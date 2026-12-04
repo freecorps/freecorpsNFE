@@ -70,7 +70,8 @@ export async function startConsoleServer({ dist, convexSite, authOrigin, port = 
       } catch {
         continue; // não existe, ou o nome não é um caminho válido (por exemplo, com NUL)
       }
-      if (inside(real) && statSync(real).isFile()) return real;
+      // Um rebuild pode apagar o arquivo entre o realpath e o stat: vira fallback, não exceção.
+      if (inside(real) && statSync(real, { throwIfNoEntry: false })?.isFile()) return real;
     }
     return null;
   }

@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, expect, it } from "vite-plus/test";
+import { afterAll, beforeAll, expect, it, vi } from "vite-plus/test";
 import { startConsoleServer } from "./console-static-server.mjs";
 
 let root: string;
@@ -60,6 +60,20 @@ it("responde 400 a pathname que não decodifica e continua servindo", async () =
   expect((await get("/%E0%A4%A")).status).toBe(400);
   expect((await get("/%")).status).toBe(400);
   expect(await get("/app.js")).toEqual({ status: 200, body: "export const app = 1;" });
+});
+
+it("responde 503 ao pedido de auth quando o Convex local não responde", async () => {
+  // A suíte proíbe HTTP real; o fetch recusado faz o papel do Convex fora do ar.
+  const upstream = vi.fn().mockRejectedValue(new TypeError("fetch failed"));
+  vi.stubGlobal("fetch", upstream);
+  expect(await get("/api/auth/get-session")).toEqual({
+    status: 503,
+    body: JSON.stringify({ code: "AUTH_UPSTREAM_UNAVAILABLE" }),
+  });
+  expect(upstream).toHaveBeenCalledWith(
+    "http://127.0.0.1:9/api/auth/get-session",
+    expect.objectContaining({ method: "GET" }),
+  );
 });
 
 it("responde 500 a falha inesperada do pedido e continua servindo", async () => {
