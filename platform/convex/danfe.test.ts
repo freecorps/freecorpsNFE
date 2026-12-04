@@ -17,7 +17,7 @@ import {
   signedIn,
   person,
 } from "../../tests/helpers/platform";
-import { inspectPdf } from "../../tests/helpers/pdf";
+import { readPdfText } from "../../tests/helpers/pdf";
 import { keepInline, writeContent } from "../../tests/helpers/document-footprint";
 import { modules } from "../../tests/helpers/convex-modules";
 
@@ -145,7 +145,7 @@ async function pdfOf(response: Response) {
   return bytes;
 }
 async function textOf(bytes: Uint8Array) {
-  return (await inspectPdf(bytes)).map((page) => page.text).join(" ");
+  return (await readPdfText(bytes)).map((page) => page.text).join(" ");
 }
 async function errorOf(response: Response) {
   return { status: response.status, code: errorResponse.parse(await response.json()).error.code };

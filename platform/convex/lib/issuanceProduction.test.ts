@@ -9,7 +9,7 @@ import { hashApiKey } from "./apiKeyCrypto";
 import * as certificateRuntime from "./certificateRuntime";
 // Same source module the platform resolves under test, so the XSD catalog is registered once.
 import { validateDpsXml } from "../../../packages/fiscal-nfse/src/index";
-import { inspectPdf } from "../../../tests/helpers/pdf";
+import { readPdfText } from "../../../tests/helpers/pdf";
 import {
   person,
   platformTest,
@@ -308,7 +308,7 @@ describe("emissão em production", () => {
         .first();
       return (await ctx.storage.get(row!.storageId))!.arrayBuffer();
     });
-    const [page] = await inspectPdf(new Uint8Array(buffer));
+    const [page] = await readPdfText(new Uint8Array(buffer));
     expect(page!.text).toContain("Tomador Sintético Ltda");
     expect(page!.text).toContain("Tipo de Ambiente: Produção");
     expect(page!.text).not.toMatch(

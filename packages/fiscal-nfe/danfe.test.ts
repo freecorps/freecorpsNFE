@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vite-plus/test";
-import { inspectPdf } from "../../tests/helpers/pdf";
+import { inspectPdf, readPdfText } from "../../tests/helpers/pdf";
 import {
   DANFE_GENERATOR_VERSION,
   MAX_EVENTS,
@@ -23,7 +23,7 @@ const ORIGIN = "evento preservado pela plataforma, sem consulta ao fisco";
 const WATERMARKS = new Set(["SEM VALOR FISCAL", "NF-e CANCELADA", "NF-e DENEGADA"]);
 const FOOTER_TOP = 20;
 
-type Pages = Awaited<ReturnType<typeof inspectPdf>>;
+type Pages = Awaited<ReturnType<typeof readPdfText>>;
 
 /**
  * Nenhum texto se sobrepõe a outro nem desce até o rodapé: blocos que invadem a tabela de itens
@@ -54,17 +54,19 @@ function overlaps(pages: Pages) {
 }
 
 /**
- * Renderiza e lê o PDF com outro motor (pdf.js). Com `DANFE_PNG_DIR`, grava cada folha em PNG
- * para conferência visual; a pasta fica fora do Git.
+ * Renderiza e lê o texto do PDF com outro motor (pdf.js). Com `DANFE_PNG_DIR`, rasteriza e grava
+ * cada folha em PNG para conferência visual; a pasta fica fora do Git.
  */
 async function render(name: string, xml: string, evidence?: Parameters<typeof renderDanfe>[1]) {
   const bytes = await renderDanfe(xml, evidence);
-  const pages = await inspectPdf(bytes);
+  const pages = await readPdfText(bytes);
   const dir = process.env.DANFE_PNG_DIR;
   if (dir) {
     mkdirSync(dir, { recursive: true });
     writeFileSync(path.join(dir, `${name}.pdf`), bytes);
-    pages.forEach((page, i) => writeFileSync(path.join(dir, `${name}-${i + 1}.png`), page.png));
+    (await inspectPdf(bytes)).forEach((page, i) =>
+      writeFileSync(path.join(dir, `${name}-${i + 1}.png`), page.png),
+    );
   }
   expect(pages.flatMap((p) => p.outside).filter((item) => !WATERMARKS.has(item))).toEqual([]);
   expect(overlaps(pages)).toEqual([]);
@@ -469,7 +471,7 @@ describe("DANFE em PDF", () => {
     expect(createHash("sha256").update(a).digest("hex")).toBe(
       createHash("sha256").update(b).digest("hex"),
     );
-    const [page] = await inspectPdf(a);
+    const [page] = await readPdfText(a);
     expect(page!.text).toContain(`gerador versão ${DANFE_GENERATOR_VERSION}`);
   });
 
@@ -672,7 +674,7 @@ describe("desempenho da quebra de linha", () => {
 
   it("infCpl de 5.000 caracteres sem espaço sai inteiro no PDF", async () => {
     const bytes = await renderDanfe(xmlWith({ infCpl: "A".repeat(5000) }));
-    const pages = await inspectPdf(bytes);
+    const pages = await readPdfText(bytes);
     const printed = pages.flatMap((p) => p.boxes).filter((b) => /^A+$/.test(b.str));
     expect(printed.reduce((total, b) => total + b.str.length, 0)).toBe(5000);
   });
