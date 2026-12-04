@@ -1,6 +1,6 @@
 import { PDFDocument, StandardFonts, type PDFFont } from "pdf-lib";
 import { describe, expect, it } from "vite-plus/test";
-import { inspectPdf } from "../../tests/helpers/pdf";
+import { inspectPdf, readPdfText } from "../../tests/helpers/pdf";
 import { buildDps, type DpsInput } from "./src/index";
 import { breakLines } from "./src/lineBreak";
 import { consultaPublicaUrl, formatDecimal, readNfseForDanfse, renderDanfse } from "./src/danfse";
@@ -12,7 +12,7 @@ import { campinasInput, exportInput, nationalInput } from "./tests/inputs";
  */
 const CHAVE = "35503082112223330001810000000000000042260800000001";
 /**
- * `inspectPdf` measures text boxes without rotation, so the diagonal watermark looks wider
+ * `readPdfText` and `inspectPdf` measure text boxes without rotation, so the diagonal watermark looks wider
  * than it is; its geometry is centered on the page in the renderer. Everything else must fit.
  */
 const outside = (pages: Array<{ outside: string[] }>) =>
@@ -479,13 +479,13 @@ describe("DANFSe em PDF", () => {
   });
 
   it("produção sai sem expressão de teste; o simulador sai com ela e com a marca d'água", async () => {
-    const [production] = await inspectPdf(
+    const [production] = await readPdfText(
       await renderDanfse(nfseXml({ ...nationalInput, tpAmb: 1 })),
     );
     expect(production!.text).toContain("Tipo de Ambiente: Produção");
     expect(production!.text).not.toMatch(/SEM VALIDADE JURÍDICA|SIMULADA|SEM VALOR FISCAL/);
     // O simulador marca o documento mesmo que o XML diga produção.
-    const [simulated] = await inspectPdf(
+    const [simulated] = await readPdfText(
       await renderDanfse(nfseXml({ ...nationalInput, tpAmb: 1 }), { mark: "simulated" }),
     );
     expect(simulated!.text).toContain("NFS-e SEM VALIDADE JURÍDICA");
@@ -493,7 +493,7 @@ describe("DANFSe em PDF", () => {
   });
 
   it("exportação mostra o tomador no exterior e a exportação do ISSQN", async () => {
-    const [page] = await inspectPdf(await renderDanfse(nfseXml(exportInput)));
+    const [page] = await readPdfText(await renderDanfse(nfseXml(exportInput)));
     for (const piece of [
       "98-7654321",
       "Example Grocery LLC",
@@ -511,7 +511,7 @@ describe("DANFSe em PDF", () => {
       nationalInput,
       `<xOutInf>${"Informação longa. ".repeat(150)}</xOutInf>`,
     ).replace(/<xDescServ>[^<]*<\/xDescServ>/, `<xDescServ>${long}</xDescServ>`);
-    const pages = await inspectPdf(await renderDanfse(xml));
+    const pages = await readPdfText(await renderDanfse(xml));
     expect(pages).toHaveLength(1);
     const text = pages[0]!.text;
     expect(text).toContain("item-0");
@@ -568,7 +568,7 @@ describe("DANFSe em PDF", () => {
     const a = await renderDanfse(xml, { mark: "simulated" });
     const b = await renderDanfse(xml, { mark: "simulated" });
     expect(Buffer.from(a).equals(Buffer.from(b))).toBe(true);
-    const [page] = await inspectPdf(a);
+    const [page] = await readPdfText(a);
     expect(page!.text).toContain("Serviço ?? ? com acento");
   });
 
@@ -577,7 +577,7 @@ describe("DANFSe em PDF", () => {
       nationalInput,
       "<xOutInf>NFS-e simulada pelo sandbox da freecorpsNFE, sem validade fiscal.</xOutInf>",
     );
-    const [page] = await inspectPdf(await renderDanfse(xml, { mark: "simulated" }));
+    const [page] = await readPdfText(await renderDanfse(xml, { mark: "simulated" }));
     expect(page!.text).toContain("INFORMAÇÕES COMPLEMENTARES");
     expect(page!.text).toContain("Inf. A. T. Mun.: NFS-e simulada pelo sandbox");
   });
@@ -609,7 +609,7 @@ describe("alíquota no DANFSe", () => {
 
   it("alíquota com 200 mil casas que não terminam em zero sai cortada na célula", async () => {
     // O caso que fazia a regex de antes recuar a cada casa; a célula corta o texto antes de medir.
-    const [page] = await inspectPdf(await renderDanfse(withRate(`2.${"0".repeat(200_000)}1`)));
+    const [page] = await readPdfText(await renderDanfse(withRate(`2.${"0".repeat(200_000)}1`)));
     expect(page!.text).toMatch(/Alíquota Aplicada +2,0{10,}\.\.\./);
   });
 });
@@ -723,7 +723,7 @@ describe("desempenho da quebra de linha do DANFSe", () => {
       /<xDescServ>[^<]*<\/xDescServ>/,
       `<xDescServ>${"A".repeat(20_000)}</xDescServ>`,
     );
-    const pages = await inspectPdf(await renderDanfse(xml));
+    const pages = await readPdfText(await renderDanfse(xml));
     expect(pages).toHaveLength(1);
     const printed = pages[0]!.boxes.filter((b) => /^A+(\.\.\.)?$/.test(b.str));
     const count = printed.reduce((total, b) => total + b.str.replace("...", "").length, 0);
