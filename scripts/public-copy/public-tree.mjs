@@ -72,7 +72,7 @@ export const rules = [
   // Opção (a) de 03/11/2026: os três recibos que o plano de release exige
   // (deploy/platform-release.json), em cópias sanitizadas; os originais ficam no arquivo.
   // Entradas de teste: medições sintéticas em convex-test que
-  // platform/convex/documentFootprint*.test.ts comparam, sem dado real.
+  // platform/convex/documentFootprint*.benchmark.test.ts comparam, sem dado real.
   ...[
     "docs/v1.0/evidence/642/document-footprint.json",
     "docs/v1.0/evidence/642/document-footprint-after.json",
