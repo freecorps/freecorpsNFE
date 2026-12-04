@@ -6,7 +6,8 @@ import { usePlatformEnvironment } from "../../tests/helpers/platform";
 /**
  * The footprint per note after phase B of ADR 0010, beside the baseline of B1
  * (`document-footprint.json`). With FNFE_FOOTPRINT_WRITE=1 it rewrites
- * docs/v1.0/evidence/642/document-footprint-after.json.
+ * docs/v1.0/evidence/642/document-footprint-after.json. Like the baseline, it
+ * runs in the benchmark area (#60).
  */
 usePlatformEnvironment({
   siteUrl: "http://localhost:5190",

@@ -5,7 +5,9 @@ import { usePlatformEnvironment } from "../../tests/helpers/platform";
 
 /**
  * Baseline of the database footprint per note before phase B of ADR 0010. With
- * FNFE_FOOTPRINT_WRITE=1 it rewrites the receipt in docs/v1.0/evidence/642/.
+ * FNFE_FOOTPRINT_WRITE=1 it rewrites the receipt in docs/v1.0/evidence/642/. A
+ * measurement, not a behavior check: it runs in the benchmark area, outside the
+ * platform loop (#60).
  */
 usePlatformEnvironment({
   siteUrl: "http://localhost:5190",

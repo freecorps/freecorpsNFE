@@ -384,8 +384,9 @@ com o 6.0.
 
 `budget.json`, na raiz, guarda dois tipos de teto: o gzip (nível 9, arquivo a
 arquivo) dos chunks principais do console e os limites que os benchmarks da
-plataforma (`platform/convex/*.benchmark.test.ts`) afirmam. Cada número é um
-teto: maior afrouxa.
+plataforma com teto (`companiesList`, `consoleHome` e `exports`, em
+`platform/convex/*.benchmark.test.ts`) afirmam. Cada número é um teto: maior
+afrouxa.
 
 Os chunks principais são o que a primeira visita ao console carrega: os dois
 scripts do `index.html` (`theme.js`, clássico e bloqueante, e o módulo
@@ -468,6 +469,19 @@ local. `bun run ci:test` ainda roda a suíte inteira num processo só.
 | `tooling`           | `scripts/`, `tooling/`, worktree, validação, CI e corpus  | 60 s    |
 | `repository`        | Os testes que leem a árvore inteira ou a história do Git  | 60 s    |
 | `benchmark`         | `*.benchmark.test.ts` de `platform/` e `tests/`           | 120 s   |
+
+`benchmark` reúne os testes cujo objetivo é medir: os que afirmam os tetos de
+`budget.json` e as medições pontuais, como a pegada por nota da ADR 0010
+(`platform/convex/documentFootprint*.benchmark.test.ts`). Assim ficam fora de
+`vp run test:platform`; no CI a área tem tarefa e cache próprios. Para regravar
+os recibos da pegada em `docs/v1.0/evidence/642/`, rode o Vitest direto, um
+arquivo depois do outro, porque a segunda medição lê o recibo da primeira e o
+Vite Task não repassa `FNFE_FOOTPRINT_WRITE` às tarefas `test:*`:
+
+```bash
+FNFE_FOOTPRINT_WRITE=1 vp test run --project benchmark platform/convex/documentFootprint.benchmark.test.ts
+FNFE_FOOTPRINT_WRITE=1 vp test run --project benchmark platform/convex/documentFootprintAfter.benchmark.test.ts
+```
 
 Cada teste fica ao lado do código que exercita: os da plataforma em
 `platform/convex/` (com `lib/` e `testing/`), os dos Workers do console em
