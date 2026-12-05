@@ -12,7 +12,7 @@ import {
 } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { usePaginatedQuery, useQuery } from "convex/react";
-import { membershipRoleLabels } from "@freecorps/contracts";
+import { membershipRoleLabels } from "@freecorps/contracts/organizations";
 import { api } from "../../../platform/convex/_generated/api";
 import type { Organization } from "./organizations";
 import {

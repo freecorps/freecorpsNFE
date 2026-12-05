@@ -1,5 +1,5 @@
 /** Formatação pt-BR compartilhada pelo console. Valores chegam como texto decimal exato. */
-export { formatCnpj } from "@freecorps/contracts";
+export { formatCnpj } from "@freecorps/contracts/companies";
 
 const integerFormat = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 });
 const dateTime = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" });

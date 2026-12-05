@@ -1,6 +1,6 @@
 import { ConvexError } from "convex/values";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
-import { normalizeCnpj } from "@freecorps/contracts";
+import { normalizeCnpj } from "@freecorps/contracts/companies";
 import type { api } from "../../../platform/convex/_generated/api";
 // The same pure rules the server applies on acceptance; here they are only feedback.
 import { decimal, multiply, quantize } from "../../../packages/fiscal-core/src/index";

@@ -7,6 +7,9 @@
   "exports": {
     ".": "./src/index.ts",
     "./organizations": "./src/organizations.ts",
+    "./companies": "./src/companies.ts",
+    "./projects": "./src/projects.ts",
+    "./documents": "./src/documents.ts",
     "./external": "./src/external.ts",
     "./webhooks": "./src/webhooks.ts",
     "./references": "./src/references.ts",

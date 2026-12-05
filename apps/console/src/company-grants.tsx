@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import { usePaginatedQuery } from "./convex-query";
 import type { FunctionReturnType } from "convex/server";
-import { membershipRoleLabels } from "@freecorps/contracts";
+import { membershipRoleLabels } from "@freecorps/contracts/organizations";
 import { api } from "../../../platform/convex/_generated/api";
 import type { Organization } from "./organizations";
 import { Button, Card, ConfirmDialog, DataTable, EmptyState, StatusBadge } from "./ui";

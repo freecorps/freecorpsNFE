@@ -6,7 +6,7 @@ import {
   releasedProductionScopes,
   type IntegrationEnvironment,
   type IntegrationScope,
-} from "@freecorps/contracts";
+} from "@freecorps/contracts/projects";
 import { api } from "../../../platform/convex/_generated/api";
 import type { Id } from "../../../platform/convex/_generated/dataModel";
 import { usePaginatedQuery, useQuery } from "./convex-query";

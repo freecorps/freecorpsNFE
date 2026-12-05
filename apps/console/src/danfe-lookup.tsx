@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { formatCnpj } from "@freecorps/contracts";
+import { formatCnpj } from "@freecorps/contracts/companies";
 // The same pure rules the import applies to a key (fiscal-nfe `validateIdentity`).
 import {
   validateAccessKey,

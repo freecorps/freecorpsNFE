@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useQuery } from "./convex-query";
 import type { FunctionReturnType } from "convex/server";
-import { membershipRoleLabels } from "@freecorps/contracts";
+import { membershipRoleLabels } from "@freecorps/contracts/organizations";
 import { api } from "../../../platform/convex/_generated/api";
 import { formatDate, formatDateTime } from "./format";
 import { UNEXPLAINED_STOP, integrationTodo, stopMessage } from "./capture-messages";

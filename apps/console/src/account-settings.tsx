@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useAction, useConvex, useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
-import { membershipRoleLabels } from "@freecorps/contracts";
+import { membershipRoleLabels } from "@freecorps/contracts/organizations";
 import { api } from "../../../platform/convex/_generated/api";
 import { authClient } from "./auth";
 import { forgetOrganization } from "./session-handoff";

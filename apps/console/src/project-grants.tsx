@@ -5,7 +5,7 @@ import {
   integrationEnvironments,
   type IntegrationEnvironment,
   type IntegrationScope,
-} from "@freecorps/contracts";
+} from "@freecorps/contracts/projects";
 import { api } from "../../../platform/convex/_generated/api";
 import type { Id } from "../../../platform/convex/_generated/dataModel";
 import { Feedback } from "./project-sections";

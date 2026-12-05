@@ -1,5 +1,5 @@
 import type { FunctionReturnType } from "convex/server";
-import type { MembershipRole } from "@freecorps/contracts";
+import type { MembershipRole } from "@freecorps/contracts/organizations";
 import type { api } from "../../../platform/convex/_generated/api";
 import type { Organization } from "./organizations";
 import type { IconName } from "./ui/icons";

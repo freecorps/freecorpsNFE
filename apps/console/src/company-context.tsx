@@ -3,7 +3,7 @@ import { usePaginatedQuery, useQuery } from "./convex-query";
 import { ConvexError } from "convex/values";
 import { Link } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
-import { membershipRoleLabels } from "@freecorps/contracts";
+import { membershipRoleLabels } from "@freecorps/contracts/organizations";
 import { api } from "../../../platform/convex/_generated/api";
 import type { Id } from "../../../platform/convex/_generated/dataModel";
 import type { Organization } from "./organizations";

@@ -15,7 +15,7 @@ import {
   servedScopes,
 } from "./connect-system";
 import { Projects } from "./projects";
-import { integrationScopes, releasedProductionScopes } from "@freecorps/contracts";
+import { integrationScopes, releasedProductionScopes } from "@freecorps/contracts/projects";
 
 // Relógio fixo: as fixtures são relativas a este instante, longe de virada de dia e de mês
 // (freecorps/no-wall-clock-in-tests).

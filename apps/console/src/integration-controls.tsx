@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { scopesWithoutRestRoute, type IntegrationScope } from "@freecorps/contracts";
+import { scopesWithoutRestRoute, type IntegrationScope } from "@freecorps/contracts/projects";
 import { Button } from "./ui/button";
 import { CopyButton } from "./ui/copy-button";
 import { Checkbox } from "./ui/form";

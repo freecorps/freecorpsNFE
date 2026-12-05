@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { usePaginatedQuery, useQuery } from "./convex-query";
 import type { FunctionReturnType } from "convex/server";
-import { formatCnpj } from "@freecorps/contracts";
+import { formatCnpj } from "@freecorps/contracts/companies";
 import { api } from "../../../platform/convex/_generated/api";
 import type { Organization } from "./organizations";
 import { Registry } from "./registry";
