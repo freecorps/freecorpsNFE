@@ -162,11 +162,21 @@ const xml = runConsumer("xml.mjs"),
 // The declarations must resolve for a NodeNext consumer, outside the monorepo.
 writeFileSync(
   join(consumer, "types.ts"),
-  ["", "/external", "/organizations", "/references", "/registry", "/webhooks"]
+  [
+    "",
+    "/companies",
+    "/documents",
+    "/external",
+    "/organizations",
+    "/projects",
+    "/references",
+    "/registry",
+    "/webhooks",
+  ]
     .map((subpath, index) => `import * as c${index} from "@freecorps/contracts${subpath}";`)
     .concat(
       'import { FreecorpsClient } from "@freecorps/freecorpsnfe-sdk";',
-      "export const used = [c0, c1, c2, c3, c4, c5, FreecorpsClient];",
+      "export const used = [c0, c1, c2, c3, c4, c5, c6, c7, c8, FreecorpsClient];",
     )
     .join("\n") + "\n",
 );

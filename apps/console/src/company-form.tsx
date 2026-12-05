@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { normalizeCnpj, type CompanyAddress } from "@freecorps/contracts";
+import { normalizeCnpj, type CompanyAddress } from "@freecorps/contracts/companies";
 import { controlProps, type FieldErrors } from "./field";
 import { FormField, Input } from "./ui";
 import { companyMessages, errorCode, errorText } from "./company-feedback";

@@ -5,7 +5,11 @@ import { useRef, useState, type FormEvent } from "react";
 import { useMutation } from "convex/react";
 import { usePaginatedQuery, useQuery } from "./convex-query";
 import type { FunctionReturnType } from "convex/server";
-import { webhookEventScope, webhookEvents, type WebhookEventType } from "@freecorps/contracts";
+import {
+  webhookEventScope,
+  webhookEvents,
+  type WebhookEventType,
+} from "@freecorps/contracts/webhooks";
 import { ConvexError } from "convex/values";
 import { useSearch, useNavigate } from "@tanstack/react-router";
 import { api } from "../../../platform/convex/_generated/api";

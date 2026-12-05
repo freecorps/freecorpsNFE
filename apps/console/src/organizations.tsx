@@ -29,7 +29,7 @@ import {
   membershipRoleLabels,
   membershipRoles,
   type MembershipRole,
-} from "@freecorps/contracts";
+} from "@freecorps/contracts/organizations";
 import { api } from "../../../platform/convex/_generated/api";
 import type { Id } from "../../../platform/convex/_generated/dataModel";
 import { useShellOrganization } from "./app-shell";

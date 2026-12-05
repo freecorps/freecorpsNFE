@@ -1,6 +1,6 @@
 import { ConvexError } from "convex/values";
 import type { FunctionReturnType } from "convex/server";
-import type { IntegrationEnvironment } from "@freecorps/contracts";
+import type { IntegrationEnvironment } from "@freecorps/contracts/projects";
 import { api } from "../../../platform/convex/_generated/api";
 import type { Organization } from "./organizations";
 import { SkeletonBlock } from "./ui/layout";

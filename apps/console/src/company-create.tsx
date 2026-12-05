@@ -3,7 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
-import { normalizeCnpj, type CompanyAddress } from "@freecorps/contracts";
+import { normalizeCnpj, type CompanyAddress } from "@freecorps/contracts/companies";
 import { api } from "../../../platform/convex/_generated/api";
 import type { Id } from "../../../platform/convex/_generated/dataModel";
 import type { Organization } from "./organizations";

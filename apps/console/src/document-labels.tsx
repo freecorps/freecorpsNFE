@@ -1,4 +1,4 @@
-import type { DocumentModel, FiscalStatus } from "@freecorps/contracts";
+import type { DocumentModel, FiscalStatus } from "@freecorps/contracts/documents";
 import { formatDateTime, formatIsoDate } from "./format";
 import { StatusBadge, type Tone } from "./ui/layout";
 

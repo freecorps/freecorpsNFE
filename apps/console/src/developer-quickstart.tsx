@@ -1,4 +1,4 @@
-import type { IntegrationEnvironment, IntegrationScope } from "@freecorps/contracts";
+import type { IntegrationEnvironment, IntegrationScope } from "@freecorps/contracts/projects";
 import type { Organization } from "./organizations";
 import { apiOrigin } from "./api-origin";
 import { SectionLink } from "./project-sections";

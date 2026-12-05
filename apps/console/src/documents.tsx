@@ -10,7 +10,7 @@ import {
   nfePaymentMeansLabelsSource,
   type DocumentModel,
   type FiscalStatus,
-} from "@freecorps/contracts";
+} from "@freecorps/contracts/documents";
 import { api } from "../../../platform/convex/_generated/api";
 import { useContent } from "./content";
 import type { Id } from "../../../platform/convex/_generated/dataModel";
