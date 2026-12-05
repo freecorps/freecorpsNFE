@@ -189,9 +189,15 @@ de 16, 32 e 48 pixels. A landing, o console e os guias recebem esses arquivos
 da raiz do mesmo site.
 
 Cache: `/assets/*` (console) e `/docs/assets/*` (documentação) têm
-`public, max-age=31536000, immutable`; o resto fica com o `no-store` da regra
-`/*`, inclusive HTML, `docs.data` e os `.data` das páginas, `search.json`,
-`llms*.txt`, os `.md`, `landing.css`, `theme.js`, `favicon.png` e `favicon.ico`. Todo nome
+`public, max-age=31536000, immutable`. Os estáticos de nome fixo, `theme.js`,
+`landing.css`, `/fonts/*`, `/landing/*`, `favicon.png` e `favicon.ico`, têm
+`no-cache`: o navegador guarda a cópia e a revalida pelo ETag a cada uso, e um
+arquivo inalterado custa um 304. O nome fica fixo porque `theme.js` é o script
+clássico do `index.html`, o `robots.txt` cita `landing.css`, `/fonts/` e
+`/landing/`, a documentação carrega as mesmas fontes, `/fonts/` guarda as
+licenças delas e os favicons são pedidos pelo nome. O resto fica com o `no-store` da regra `/*`,
+inclusive HTML, `docs.data` e os `.data` das páginas, `search.json`,
+`llms*.txt`, os `.md`, `robots.txt` e os exemplos para baixar. Todo nome
 em `/docs/assets` traz o hash do conteúdo: os do Vite, os scripts
 `inline/<hash>.js` e a folha `inline-<hash>.css` do build da documentação.
 `apps/docs/scripts/build.mjs` recusa um arquivo ali sem hash, que ficaria
