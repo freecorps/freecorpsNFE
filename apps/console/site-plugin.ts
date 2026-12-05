@@ -23,6 +23,41 @@ function pageMetadata(html: string, origin: string | null, path: string) {
 const pagePath = (file: string) =>
   file === "docs/index.html" ? "/docs/" : `/${file.replace(/\.html$/, "")}`;
 
+// The published `_headers`: the landing and the guides lose the `noindex` that
+// `/*` sets, everything else keeps it. Cloudflare takes at most 100 rules and
+// one rule per guide passed that (#285), so the rules follow the shape of the
+// docs build instead: `/docs/*` lets every guide go, then one rule for the
+// not-found page and one per extension other than .html, assets included, puts
+// `noindex` back. Rules apply in file order, and `! X-Robots-Tag` only removes
+// what an earlier rule added. A path never appears twice: with a second
+// `/docs/assets/*` rule, `wrangler dev` applied neither, and the assets lost
+// both the immutable cache and the `noindex`. `/docs/404.html` redirects to
+// `/docs/404`, so the exact path is enough.
+export function indexableHeaders(headers: string, docsFiles: string[]) {
+  const noindex = /^ {2}X-Robots-Tag: (.+)$/m.exec(headers)?.[1];
+  if (!noindex) throw new Error("public/_headers sem X-Robots-Tag em /*");
+  const docs = docsFiles.filter((file) => file.startsWith("docs/"));
+  const extensions = new Set(
+    docs.map((file) => extname(file)).filter((extension) => extension !== ".html"),
+  );
+  if (extensions.has("")) throw new Error("Arquivo sem extensão em docs/ ficaria indexável");
+  const hidden = ["/docs/404", ...[...extensions].sort().map((extension) => `/docs/*${extension}`)];
+  // One splat per rule, matching any run of characters, as the asset layer reads it.
+  const literal = (part: string) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const hiding = hidden.map((rule) => new RegExp(`^${rule.split("*").map(literal).join(".*")}$`));
+  const shadowed = docs
+    .filter((file) => file.endsWith(".html") && file !== "docs/404.html")
+    .map(pagePath)
+    .filter((path) => hiding.some((rule) => rule.test(path)));
+  if (shadowed.length > 0)
+    throw new Error(`Guias que ficariam com noindex: ${shadowed.join(", ")}`);
+  return (
+    headers +
+    ["/", "/docs/*"].map((path) => `\n${path}\n  ! X-Robots-Tag\n`).join("") +
+    hidden.map((path) => `\n${path}\n  X-Robots-Tag: ${noindex}\n`).join("")
+  );
+}
+
 // The landing's stylesheet: the shared rules, then one file per section
 // (src/site/landing/sections/*.css) and per figure (src/site/landing/figures/*.css),
 // served as a single static /landing.css.
@@ -123,12 +158,7 @@ export function publicSitePlugin(origin = process.env.PUBLIC_SITE_ORIGIN, docs =
       this.emitFile({
         type: "asset",
         fileName: "_headers",
-        source:
-          headers +
-          paths
-            .flatMap((path) => [path, ...(path.endsWith("/") ? [] : [`${path}.html`])])
-            .map((path) => `\n${path}\n  ! X-Robots-Tag\n`)
-            .join(""),
+        source: indexableHeaders(headers, [...files.keys()]),
       });
       this.emitFile({
         type: "asset",

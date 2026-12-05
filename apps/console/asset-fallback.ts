@@ -13,9 +13,10 @@
 //   404 that no cache keeps.
 //
 // The asset layer applies `_headers` only to the address it was asked for, so
-// the fallback HTML carries the rules of `/` or `/docs/404`. `/docs/404`
-// stays out of the published site's indexable list; `/` is in it, so the
-// panel's fallback sets `X-Robots-Tag` itself, as the `/*` rule did before.
+// the fallback HTML carries the rules of `/` or `/docs/404`. The published
+// site's `_headers` keeps `noindex` on `/docs/404` but lifts it from `/`
+// (indexableHeaders in site-plugin.ts), so the panel's fallback sets
+// `X-Robots-Tag` itself, as the `/*` rule did before.
 
 import { acceptsHtml, isDocsPath, isPagePath } from "./page-request.mjs";
 
