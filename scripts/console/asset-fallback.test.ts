@@ -163,4 +163,21 @@ describe("configuração dos assets publicados", () => {
       rules.filter((block) => block.includes("immutable")).map((b) => b.split("\n")[0]),
     ).toEqual(["/assets/*", "/docs/assets/*"]);
   });
+
+  it("revalida os estáticos de nome fixo e mantém no-store no resto", () => {
+    const rules = readFileSync(new URL("apps/console/public/_headers", repoUrl), "utf8")
+      .split(/\n(?=\S)/)
+      .filter((block) => !block.startsWith("#"));
+    const fixed = ["/theme.js", "/landing.css", "/fonts/*", "/landing/*"];
+    const favicons = ["/favicon.ico", "/favicon.png"];
+    for (const path of [...fixed, ...favicons])
+      expect(rules.filter((block) => block.startsWith(`${path}\n`))).toEqual([
+        `${path}\n  ! Cache-Control\n  Cache-Control: no-cache\n`,
+      ]);
+    // Só esses e os nomes com hash desligam o no-store de /*: HTML, docs.data,
+    // search.json, robots.txt e os exemplos para baixar continuam sem cópia.
+    expect(
+      rules.filter((block) => block.includes("! Cache-Control")).map((b) => b.split("\n")[0]),
+    ).toEqual(["/assets/*", "/docs/assets/*", ...fixed, ...favicons]);
+  });
 });

@@ -4,8 +4,8 @@
 // `/api/auth/*` ao site do Convex local, copiando só os cabeçalhos que o auth-proxy copia. O
 // backend local aceita apenas a origem do seu SITE_URL (o Vite do worktree), então o encaminhamento
 // troca `Origin` por ela, como o Worker faz com a origem publicada. Sem assinatura: o backend
-// local não exige o proxy assinado. Os assets saem com gzip e `Cache-Control: no-store`, como o
-// `_headers` do build pede; a CSP de produção fica de fora porque bloquearia o Convex local.
+// local não exige o proxy assinado. Os assets saem com gzip e `Cache-Control: no-store`, sem o
+// cache que o `_headers` do build dá a `/assets/*` e aos estáticos de nome fixo. A CSP de produção fica de fora porque bloquearia o Convex local.
 //
 // Um pedido malformado não derruba o processo do benchmark: pathname que não decodifica recebe
 // 400 e qualquer outra falha do pedido recebe 500, ou fecha a conexão se a resposta já começou.
