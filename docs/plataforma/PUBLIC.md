@@ -175,7 +175,7 @@ prerenderizada em `docs/404.html`. O build retira dela os scripts: hidratada
 em outro endereço, a rota de guia do React Router tentaria carregar dados que
 não existem. Saem também os botões do layout (busca e menu do celular), que
 sem JavaScript não fariam nada. A página é HTML estático com os estilos e a
-navegação em links, fica fora do sitemap e das exceções de `X-Robots-Tag`, e
+navegação em links, fica fora do sitemap, mantém `X-Robots-Tag: noindex`, e
 a prova do site confere o link de volta e a ausência de script e botão.
 Como `docs/404.html` é um arquivo, o próprio `/docs/404` está em
 `run_worker_first`, e o Worker responde a ele também com 404.
@@ -401,8 +401,13 @@ bun run console:build
 Remove-Item Env:PUBLIC_SITE_ORIGIN
 ```
 
-Isso gera canonical, sitemap e exceções exatas de `X-Robots-Tag` somente
-para páginas públicas. Rotas de painel, login e arquivos não entram no sitemap.
+Isso gera canonical, sitemap e exceções de `X-Robots-Tag` somente para
+páginas públicas. As exceções não crescem com os guias, porque a Cloudflare
+aceita no máximo 100 regras no `_headers` (#285): `/` e `/docs/*` perdem o
+`noindex`, e uma regra para `/docs/404` e uma por extensão que não é `.html`
+sob `/docs` (`/docs/*.js`, `/docs/*.md` e as demais) o devolvem. O build
+deriva as extensões dos arquivos da documentação e recusa arquivo sem
+extensão em `docs/` e guia cujo endereço uma dessas regras alcançaria. Rotas de painel, login e arquivos não entram no sitemap.
 O header geral `noindex` continua protegendo da indexação as rotas da SPA.
 O fallback da SPA no Worker entrega o HTML inicial da raiz, inclusive o
 canonical e meta públicos no opt-in. Nessas respostas o Worker grava

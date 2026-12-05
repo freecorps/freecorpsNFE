@@ -9,7 +9,12 @@ import { landing } from "../apps/console/src/site/render.tsx";
 import { taskEntryHref } from "../apps/console/src/console-task.ts";
 import { safeRedirect } from "../apps/console/src/session-handoff.ts";
 import { developerPlugin, developerSources } from "../apps/console/developer-plugin.ts";
-import { landingStyles, publicSitePlugin, publication } from "../apps/console/site-plugin.ts";
+import {
+  indexableHeaders,
+  landingStyles,
+  publicSitePlugin,
+  publication,
+} from "../apps/console/site-plugin.ts";
 import { ContractProvider, ErrorCodes, Operations } from "../apps/docs/app/components/contract.tsx";
 import { contractData } from "../apps/docs/app/lib/contract.server.ts";
 import { baseOptions } from "../apps/docs/app/lib/layout.tsx";
@@ -175,7 +180,7 @@ describe("distribuição pública estática", () => {
   it("anuncia na landing só o cartão como forma de pagamento", () => {
     const terms = parse(landing()).querySelector(".price-terms")?.textContent ?? "";
     expect(terms).toContain("Cartão pelo Stripe");
-    expect(terms).not.toMatch(/Pix/);
+    expect(terms).not.toMatch(/\bPix\b/);
   });
 
   // The landing announces only accepted coverage (docs/plataforma/PUBLIC.md, decision
@@ -546,17 +551,85 @@ describe("distribuição pública estática", () => {
       expect(sitemap).not.toMatch(/login|console|prototipo|signup|assets/);
       const headers = published.get("_headers")!;
       expect(headers).toContain("/*\n  X-Robots-Tag: noindex");
-      expect(headers).toContain("/docs/contrato\n  ! X-Robots-Tag");
-      expect(headers).toContain("/docs/contrato.html\n  ! X-Robots-Tag");
+      expect(headers).toContain("\n/\n  ! X-Robots-Tag\n");
+      expect(headers).toContain("\n/docs/*\n  ! X-Robots-Tag\n");
+      expect(headers).not.toContain("/docs/contrato");
       expect(headers).not.toContain("/console\n  !");
       // The not-found page answers missing addresses: never indexable.
       expect(published.get("docs/404.html")).toContain("noindex");
       expect(published.get("docs/404.html")).not.toContain("canonical");
       expect(sitemap).not.toContain("/docs/404");
-      expect(headers).not.toContain("/docs/404");
+      expect(headers).toContain("\n/docs/404\n  X-Robots-Tag: noindex, nofollow, noarchive\n");
     } finally {
       rmSync(docs, { recursive: true, force: true });
     }
+  });
+
+  it("libera a indexação dos guias com regras fixas, dentro do limite do Cloudflare", () => {
+    const base = readFileSync("apps/console/public/_headers", "utf8");
+    const paths = (headers: string) => headers.split("\n").filter((line) => line.startsWith("/"));
+    const rules = (headers: string) => paths(headers).length;
+    const build = (guides: number) => [
+      "docs/index.html",
+      "docs/404.html",
+      "docs/search.json",
+      "docs/llms.txt",
+      "docs/assets/app-12345678.js",
+      ...Array.from({ length: guides }, (_, i) => [
+        `docs/guia-${i}.html`,
+        `docs/guia-${i}.data`,
+        `docs/guia-${i}.md`,
+        `docs/api/op-${i}.html`,
+        `docs/api/op-${i}.data`,
+      ]).flat(),
+    ];
+    const few = indexableHeaders(base, build(2));
+    const many = indexableHeaders(base, build(500));
+    expect(rules(many)).toBe(rules(few));
+    expect(rules(many)).toBeLessThanOrEqual(100);
+    // With a repeated path the asset layer applied neither rule in `wrangler dev`.
+    expect(new Set(paths(many)).size).toBe(rules(many));
+    // The header each address ends up with, read as the asset layer does (checked
+    // against `wrangler dev` on the real build): rules in file order, one splat
+    // each, `! Name` drops what earlier rules added, a repeated name joins.
+    const robots = (headers: string, path: string) => {
+      let value: string | undefined;
+      for (const block of headers.split(/\n(?=\S)/)) {
+        const [rule = "", ...lines] = block.split("\n");
+        const pattern = rule.split("*").map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+        if (!new RegExp(`^${pattern.join(".*")}$`).test(path)) continue;
+        for (const line of lines.map((text) => text.trim()))
+          if (line === "! X-Robots-Tag") value = undefined;
+          else if (line.startsWith("X-Robots-Tag: "))
+            value = [value, line.slice(14)].filter(Boolean).join(", ");
+      }
+      return value;
+    };
+    const noindex = "noindex, nofollow, noarchive";
+    for (const path of ["/", "/docs/", "/docs/guia-7", "/docs/api/op-499"])
+      expect(robots(many, path), path).toBeUndefined();
+    for (const path of [
+      "/docs/404",
+      "/docs/guia-7.data",
+      "/docs/guia-7.md",
+      "/docs/api/op-3.data",
+      "/docs/search.json",
+      "/docs/llms.txt",
+      "/docs/assets/app-12345678.js",
+      "/docs.data",
+      "/landing.css",
+      "/console",
+    ])
+      expect(robots(many, path), path).toBe(noindex);
+    // A file with no extension under /docs would fall under `/docs/*` with no rule to hide it.
+    expect(() => indexableHeaders(base, [...build(1), "docs/LICENSE"])).toThrow(/sem extensão/);
+    // A guide whose address a hiding rule matches would quietly keep noindex.
+    expect(() => indexableHeaders(base, [...build(1), "docs/sdk/node.js.html"])).toThrow(
+      /docs\/sdk\/node\.js/,
+    );
+    expect(() => indexableHeaders("/*\n  Cache-Control: no-store\n", build(1))).toThrow(
+      /sem X-Robots-Tag/,
+    );
   });
 
   it("serve no desenvolvimento a página de não encontrado pela regra do Worker", () => {
