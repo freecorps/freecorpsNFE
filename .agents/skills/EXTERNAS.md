@@ -414,11 +414,15 @@ dependência dessa skill.
 
 Para triagem, consulte os labels atuais no GitHub. Os labels `bug` e
 `enhancement` representam as categorias; `question` sinaliza dúvidas e
-`help wanted` sinaliza pedido de ajuda. Os papéis `needs-triage`, `needs-info`,
-`ready-for-agent` e `ready-for-human` são descrições do andamento nas notas da
-issue ou PR, não labels obrigatórios. `wontfix` existe para decisões de não
-implementação. A abertura ou o fechamento continua sendo o estado da issue;
-um label sozinho não determina que ela deva ser fechada.
+`help wanted` sinaliza pedido de ajuda. O papel `needs-info` é a label
+`needs-more-info`: aplicá-la numa issue inicia o prazo do workflow
+`Stale needs-more-info`, que a fecha depois de 14 dias sem comentário do autor
+([ci.md](../../docs/desenvolvimento/ci.md#tamanho-da-pr-e-issues-sem-resposta)).
+Os papéis `needs-triage`, `ready-for-agent` e `ready-for-human` são descrições
+do andamento nas notas da issue ou PR, não labels obrigatórios. `wontfix`
+existe para decisões de não implementação. Fora a `needs-more-info`, a abertura
+ou o fechamento continua sendo o estado da issue; um label sozinho não
+determina que ela deva ser fechada.
 
 Verifique as referências com:
 
