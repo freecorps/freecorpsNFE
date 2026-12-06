@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { describe, expect, it, vi } from "vite-plus/test";
 import { api, internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import {
   ISSUANCE_SCOPES,
   issuerScope,
@@ -628,7 +628,7 @@ describe("lista filtrada, origem, correção e tomadores frequentes", () => {
       idempotencyKey: "pela-api",
       input: domestic(),
     });
-    const filtered = (filters: { state?: "rejected" | "authorized"; from?: number; to?: number }) =>
+    const filtered = (filters: { state?: Doc<"issuances">["state"]; from?: number; to?: number }) =>
       f.owner.query(api.issuanceConsole.list, {
         ...f.where,
         ...filters,
@@ -643,6 +643,17 @@ describe("lista filtrada, origem, correção e tomadores frequentes", () => {
     expect((await filtered({ to: NOW + 1000 })).page.map((row) => row.id)).toEqual([ok.issuanceId]);
     expect((await filtered({ from: NOW + 1000 })).page).toHaveLength(2);
     expect(await code(filtered({ from: NOW + 1000, to: NOW }))).toBe("INVALID_REQUEST");
+    // State and period together: the period applies inside the state's own index.
+    const ids = async (filters: Parameters<typeof filtered>[0]) =>
+      (await filtered(filters)).page.map((row) => row.id);
+    expect(await ids({ state: "authorized", to: NOW + 1000 })).toEqual([ok.issuanceId]);
+    expect(await ids({ state: "rejected", to: NOW + 1000 })).toEqual([]);
+    expect(await ids({ state: "rejected", from: NOW + 1000, to: NOW + 1_800_000 })).toEqual([
+      refused.issuanceId,
+    ]);
+    expect(await ids({ state: "rejected", from: NOW + 1_800_001 })).toEqual([]);
+    expect(await ids({ state: "processing" })).toEqual([byKey.issuance.id]);
+    expect(await ids({ state: "cancelled" })).toEqual([]);
     const integration = await f.t.run(
       async (ctx) => (await ctx.db.get("projects", f.scope.projectId))!.name,
     );
@@ -659,6 +670,65 @@ describe("lista filtrada, origem, correção e tomadores frequentes", () => {
       kind: "integration",
       integration,
     });
+  });
+
+  it("pagina pela situação e não mistura organização, empresa nem ambiente", async () => {
+    const f = await fixture();
+    const rejection = () => domestic({ description: "Teste sintético [simular:rejeicao]" });
+    const refused: Id<"issuances">[] = [];
+    for (const key of ["r1", "r2", "r3"]) {
+      vi.setSystemTime(Math.max(Date.now(), NOW) + 60_000);
+      const { issuanceId } = await request(f.owner, f.where, key, rejection());
+      await drive(f.t, issuanceId);
+      refused.push(issuanceId);
+    }
+    const ok = await request(f.owner, f.where, "ok");
+    await drive(f.t, ok.issuanceId);
+    const other = await fixture(f.t);
+    const foreign = await request(other.owner, other.where, "outra", rejection());
+    await drive(f.t, foreign.issuanceId);
+    // The same rejected row in production and in another company of the organization.
+    const companyId = await f.t.run(async (ctx) => {
+      const { _id, _creationTime, ...company } = (await ctx.db.get(
+        "companies",
+        f.where.companyId,
+      ))!;
+      const {
+        _id: _rowId,
+        _creationTime: _rowTime,
+        ...row
+      } = (await ctx.db.get("issuances", refused[0]!))!;
+      await ctx.db.insert("issuances", { ...row, environment: "production" });
+      const companyId = await ctx.db.insert("companies", { ...company, cnpj: "11444777000161" });
+      await ctx.db.insert("issuances", { ...row, companyId });
+      return companyId;
+    });
+    const rejected = (
+      client: Client,
+      where: Fixture["where"],
+      cursor: string | null = null,
+      numItems = 10,
+    ) =>
+      client.query(api.issuanceConsole.list, {
+        ...where,
+        state: "rejected",
+        paginationOpts: { numItems, cursor },
+      });
+    const first = await rejected(f.owner, f.where, null, 2);
+    expect(first.page.map((row) => row.id)).toEqual([refused[2], refused[1]]);
+    expect(first.isDone).toBe(false);
+    const second = await rejected(f.owner, f.where, first.continueCursor, 2);
+    // The copies in production and in the other company never reach this company's pages.
+    expect(second.page.map((row) => row.id)).toEqual([refused[0]]);
+    expect(second.isDone).toBe(true);
+    expect(second.page.every((row) => row.state === "rejected")).toBe(true);
+    expect((await rejected(other.owner, other.where)).page.map((row) => row.id)).toEqual([
+      foreign.issuanceId,
+    ]);
+    expect(await code(rejected(other.owner, f.where))).not.toBe("OK");
+    const elsewhere = (await rejected(f.owner, { ...f.where, companyId })).page;
+    expect(elsewhere.map((row) => row.id)).not.toContain(refused[0]);
+    expect(elsewhere).toHaveLength(1);
   });
 
   it("corrige uma rejeitada com um pedido novo, com outro número de DPS", async () => {

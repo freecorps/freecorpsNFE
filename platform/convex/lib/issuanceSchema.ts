@@ -70,6 +70,15 @@ export const issuanceTables = {
       "environment",
       "createdAt",
     ])
+    // The console list filtered by state: the state before the period, so a page reads only
+    // rows in that state instead of walking the company's history.
+    .index("by_organizationId_and_companyId_and_environment_and_state_and_createdAt", [
+      "organizationId",
+      "companyId",
+      "environment",
+      "state",
+      "createdAt",
+    ])
     .index("by_projectId_and_companyId_and_environment_and_createdAt", [
       "projectId",
       "companyId",
