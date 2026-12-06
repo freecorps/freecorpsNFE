@@ -168,19 +168,20 @@ export const list = query({
     };
     const issuances = ctx.db.query("issuances");
     // With a state, its own index: a page reads only rows in that state, however many issuances
-    // of other states the company has in the period.
+    // of other states the company has in the period. That index has no `organizationId`; every
+    // row of a company carries its organization, so the filter keeps the scope without reading
+    // more rows.
     const query = state
-      ? issuances.withIndex(
-          "by_organizationId_and_companyId_and_environment_and_state_and_createdAt",
-          (q) =>
+      ? issuances
+          .withIndex("by_companyId_and_environment_and_state_and_createdAt", (q) =>
             period(
               q
-                .eq("organizationId", scope.organizationId)
                 .eq("companyId", scope.companyId)
                 .eq("environment", scope.environment)
                 .eq("state", state),
             ),
-        )
+          )
+          .filter((q) => q.eq(q.field("organizationId"), scope.organizationId))
       : issuances.withIndex("by_organizationId_and_companyId_and_environment_and_createdAt", (q) =>
           period(
             q
