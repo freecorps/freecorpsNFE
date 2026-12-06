@@ -1044,7 +1044,9 @@ descrição, por `env:`.
 O workflow `PR size` (`.github/workflows/pr-size.yml`) deixa em cada PR uma
 só label `size/*`, pela soma das linhas adicionadas e removidas, e a troca
 quando um push ou a troca da base muda a faixa
-(`scripts/triage/pr-size.mjs`):
+(`scripts/triage/pr-size.mjs`). Roda também a cada edição do título ou da
+descrição: o grupo de concorrência por PR cancela a execução anterior antes de
+qualquer `if:` do job, e uma edição ignorada cancelaria a do push.
 
 | Label     | Linhas alteradas |
 | --------- | ---------------- |
@@ -1054,8 +1056,8 @@ quando um push ou a troca da base muda a faixa
 | `size/L`  | 500 a 999        |
 | `size/XL` | 1000 ou mais     |
 
-Os limites reproduzem as labels postas à mão nas 100 PRs mescladas até a
-#287. A contagem é a do GitHub para a PR inteira, sem descontar lockfile nem
+Os limites reproduzem as labels postas à mão nas 94 PRs rotuladas entre as
+100 mescladas até a #287. A contagem é a do GitHub para a PR inteira, sem descontar lockfile nem
 arquivo gerado. Como os termos de contribuição, usa `pull_request_target`, que
 dá ao token escrita nas labels de uma PR de fork; o workflow faz checkout só
 da base, roda o script dela, não tem secret e recebe da PR só o número. O
@@ -1072,7 +1074,8 @@ comentário com o que foi pedido leva um mantenedor a reabrir; depois tira a
 label, para que a reabertura não seja fechada de novo. Um comentário do autor
 mantém a issue aberta com a label; reaplicar a label recomeça o prazo. PRs com
 a label ficam de fora. Os dois scripts aceitam `--dry-run`, que só lê e
-mostra o que fariam, com `GITHUB_TOKEN` e `GITHUB_REPOSITORY` no ambiente.
+mostra o que fariam, com `GITHUB_TOKEN` e `GITHUB_REPOSITORY` no ambiente;
+o de tamanho pede também `PR_NUMBER`.
 
 ### Varredura pública
 

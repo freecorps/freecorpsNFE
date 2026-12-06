@@ -22,8 +22,9 @@ concurrency:
 jobs:
   size:
     name: PR size
-    # `edited` matters only when the base branch changed, which changes the diff.
-    if: github.event.action != 'edited' || github.event.changes.base != null
+    # Every `edited` runs, not only a change of base: a run joins the concurrency group before a
+    # job-level `if:` is read, so a skipped title or body edit would cancel the run of a push and
+    # leave the label stale. When the label is already right the script only reads.
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

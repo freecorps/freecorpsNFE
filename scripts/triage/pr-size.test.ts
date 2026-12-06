@@ -126,8 +126,10 @@ describe("label de tamanho da PR", () => {
     };
     expect(Object.keys(workflow.on)).toEqual(["pull_request_target"]);
     expect(workflow.permissions).toEqual({ contents: "read" });
-    const { steps, permissions } = workflow.jobs.size!;
+    const { steps, permissions, ...job } = workflow.jobs.size!;
     expect(permissions).toEqual({ contents: "read", "pull-requests": "write" });
+    // Um `if:` no job não impede a execução pulada de cancelar a do push no grupo de concorrência.
+    expect(job).not.toHaveProperty("if");
     expect(text).not.toMatch(/secrets\./);
     const checkout = steps.find((step) => step.uses?.startsWith("actions/checkout@"))!;
     expect(checkout.uses).toMatch(/^actions\/checkout@[0-9a-f]{40}$/);

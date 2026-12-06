@@ -10,8 +10,8 @@ import { githubClient } from "../lib/github-api.mjs";
 
 /**
  * Faixas por linhas alteradas (adicionadas + removidas), com o limite
- * exclusivo de cada uma. Tiradas das 100 PRs mescladas até a #287, rotuladas à
- * mão: estes limites reproduzem todas.
+ * exclusivo de cada uma. Tiradas das labels postas à mão nas 94 PRs rotuladas
+ * entre as 100 mescladas até a #287: estes limites reproduzem todas.
  */
 export const SIZE_LIMITS = Object.freeze([
   ["size/XS", 10],
