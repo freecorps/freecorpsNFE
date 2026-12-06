@@ -31,6 +31,28 @@ usePlatformEnvironment({
   secret: "synthetic-release-secret",
 });
 beforeEach(() => vi.stubEnv("FNFE_CAPTURE_FISCAL", "enabled"));
+/** The hosted site's profile, whole: a partial one is refused (#130). `local` goes back. */
+const installation = {
+  APP_ENV: "installation",
+  EMAIL_MODE: "disabled",
+  AUTH_PROXY_MODE: "signed",
+  AUTH_PROXY_SECRET: "b".repeat(64),
+  SITE_URL: "https://console.operator.invalid",
+  CONVEX_SITE_URL: "https://api.operator.invalid",
+  API_URL: "https://rest.operator.invalid",
+};
+const local = {
+  APP_ENV: "development",
+  EMAIL_MODE: "local",
+  AUTH_PROXY_MODE: undefined,
+  AUTH_PROXY_SECRET: undefined,
+  SITE_URL: "http://localhost:5208",
+  CONVEX_SITE_URL: "http://127.0.0.1:3268",
+  API_URL: undefined,
+};
+const stub = (profile: Record<string, string | undefined>) => {
+  for (const [name, value] of Object.entries(profile)) vi.stubEnv(name, value);
+};
 
 const CNPJ = "11222333000181";
 const operator = {
@@ -703,7 +725,7 @@ describe("selo da captura fiscal e leituras de Produção (#433)", () => {
     const s = await scope();
     await s.enable();
     await s.productionStream();
-    vi.stubEnv("APP_ENV", "installation");
+    stub(installation);
     await s.t.run((ctx) =>
       ctx.db.insert("captureFiscalHalts", {
         version: 1,
@@ -907,7 +929,7 @@ describe("novos termos para quem já liberou (#428)", () => {
     vi.setSystemTime(deadline);
     const s = await olderRelease();
     await s.productionStream();
-    vi.stubEnv("APP_ENV", "installation");
+    stub(installation);
     const view = () =>
       s.t.run(async (ctx) => {
         const company = (await ctx.db.get("companies", s.companyId))!;
@@ -922,9 +944,9 @@ describe("novos termos para quem já liberou (#428)", () => {
       return fiscalCaptureOf(ctx, { role: "viewer" }, company);
     });
     expect(inQuery).toEqual({ fiscalCapture: "active", fiscalCaptureTermsDeadline: deadline });
-    vi.stubEnv("APP_ENV", "development");
+    stub(local);
     await s.accept();
-    vi.stubEnv("APP_ENV", "installation");
+    stub(installation);
     expect(await view()).toEqual({ fiscalCapture: "active", fiscalCaptureTermsDeadline: null });
   });
 });

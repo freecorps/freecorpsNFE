@@ -224,7 +224,11 @@ it("the proof runner names the console project only on a validation target", asy
       organizationId: f.scope.organizationId,
     });
   await expect(call()).rejects.toThrow("FISCAL_PROOF_DENIED");
+  // Only `APP_ENV` changed is a partial profile, refused before the check (#130).
   vi.stubEnv("APP_ENV", "validation");
+  await expect(call()).rejects.toThrow("Invalid platform configuration");
+  vi.stubEnv("EMAIL_MODE", "disabled");
+  vi.stubEnv("SITE_URL", "https://freecorpsnfe-validation.freecorps.workers.dev");
   const id = await call();
   expect(await call()).toBe(id);
   expect(id).toBe(await consoleProjectFor(f.t, f.scope.organizationId));

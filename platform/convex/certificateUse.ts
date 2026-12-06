@@ -128,7 +128,7 @@ async function authorizeUse(
                 defer: { until: decision.deferUntil, audit: decision.audit },
               }
             : { refused: decision.code };
-    } else if (!(await fiscalProofAllowed(ctx, op, cert)))
+    } else if (!(await fiscalProofAllowed(ctx, platform, op, cert)))
       refused = { refused: "FISCAL_PROOF_DENIED" };
   }
   // A new production query whose plan was withdrawn or ended after `prepare` does not leave

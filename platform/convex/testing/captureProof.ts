@@ -1,10 +1,12 @@
 import { v } from "convex/values";
 import { internalMutation, internalQuery } from "../_generated/server";
+import { requirePlatformEnvironment } from "../environment";
 import { requireLocalProof } from "./operationProof";
 import schema from "../schema";
 function requireSyntheticSource() {
   requireLocalProof();
-  if (process.env.FISCAL_ENV !== "disabled") throw new Error("SYNTHETIC_FISCAL_ENV_REQUIRED");
+  if (requirePlatformEnvironment().fiscalEnv !== "disabled")
+    throw new Error("SYNTHETIC_FISCAL_ENV_REQUIRED");
 }
 export const set = internalMutation({
   args: { streamId: v.id("captureStreams"), xml: v.string() },

@@ -1,14 +1,15 @@
 import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
+import { requirePlatformEnvironment } from "../environment";
 
 /**
  * Deployment switch of the fiscal capture on a sandbox-based deployment (ADR 0007, amendment of
  * 22/10/2026). Only `FNFE_CAPTURE_FISCAL=enabled` lets companies release it; any other value,
  * including none, is the general cut: no company can release, and every released one is read as
- * withdrawn. It fails closed and never releases a company by itself.
+ * withdrawn. It fails closed and never releases a company by itself. Read through the validated
+ * profile (`captureSwitch`, #130).
  */
-export const CAPTURE_FISCAL_SWITCH = "FNFE_CAPTURE_FISCAL";
-export const fiscalCaptureEnabled = () => process.env[CAPTURE_FISCAL_SWITCH] === "enabled";
+export const fiscalCaptureEnabled = () => requirePlatformEnvironment().captureSwitch === "enabled";
 
 /**
  * Persisted general stop of the site's fiscal capture (#424), the last row of

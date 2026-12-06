@@ -63,6 +63,13 @@ const mail = {
   ACCOUNT_EMAIL_RECIPIENTS: "pessoa@operator.invalid",
   FNFE_CAPTURE_ALERT_EMAIL: "operacao@operator.invalid, plantao@operator.invalid",
 };
+/** From the site back to development: the site's proxy and REST address leave, as on a deployment. */
+const backToDevelopment = {
+  ...development,
+  AUTH_PROXY_MODE: undefined,
+  AUTH_PROXY_SECRET: undefined,
+  API_URL: undefined,
+};
 const stub = (profile: Record<string, string | undefined>) => {
   for (const [name, value] of Object.entries(profile)) vi.stubEnv(name, value);
 };
@@ -759,9 +766,14 @@ describe("e-mail operacional", () => {
     const id = await raised(f, "attention:sintetico:6");
     expect(await delivery(f, id)).toBe("unconfigured");
     expect(await f.jobs("deliver")).toEqual([]);
-    // Development never sends, even with every variable.
-    stub({ ...development, ...mail, EMAIL_MODE: "local" });
+    // Development never sends: with the alert address it stays unconfigured, and the mail
+    // credentials make a profile the platform refuses before any alert (#130).
+    stub({ ...backToDevelopment, FNFE_CAPTURE_ALERT_EMAIL: mail.FNFE_CAPTURE_ALERT_EMAIL });
     expect(await delivery(f, await raised(f, "attention:sintetico:7"))).toBe("unconfigured");
+    stub({ ...backToDevelopment, ...mail, EMAIL_MODE: "local" });
+    await expect(raised(f, "attention:sintetico:9")).rejects.toThrow(
+      "Invalid platform configuration: accounts",
+    );
     // Configured when raised, removed before its turn: nothing is sent and it is not left pending.
     stub({ ...site, ...mail });
     const fetch = vi.fn(async () => Response.json({ success: true }));
@@ -836,7 +848,7 @@ describe("e-mail operacional", () => {
         delivery: null,
         sentAt: null,
       });
-      stub({ ...development, ...mail, EMAIL_MODE: "local" });
+      stub({ ...backToDevelopment, FNFE_CAPTURE_ALERT_EMAIL: mail.FNFE_CAPTURE_ALERT_EMAIL });
       expect(
         (await f.t.action(internal.captureSupervisor.sendTestAlert, run)).alertDestination,
       ).toBe("unconfigured");

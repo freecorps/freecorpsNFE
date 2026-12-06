@@ -220,8 +220,15 @@ cofre usam os campos do perfil validado (`fiscalTarget`, `issuanceEnv`,
 `platform/convex/environmentIsolation.test.ts` › "leaves the issuance gates to
 the validated profile, with no variable read of their own"). O console também
 os usa, e uma combinação parcial é recusada em vez de passar por uma leitura solta
-(convenção, sem verificação). A captura e as rotinas ainda leem parte das
-variáveis direto ([#130](https://github.com/freecorps/freecorpsNFE/issues/130)).
+(convenção, sem verificação). A captura faz o mesmo com as chaves do site
+(`FNFE_CAPTURE_FISCAL` e `FNFE_CAPTURE_TRANSPORT`), a política da prova #50
+(`FNFE_FISCAL_PROOF`) e o destino dos alertas: lê `captureSwitch`,
+`captureTransport`, `captureFiscal`, `fiscalProof`, `webhookMode` e
+`captureAlertEmail` do perfil (prova:
+`platform/convex/environmentIsolation.test.ts` › "leaves the capture gates to
+the validated profile, with no variable read of their own"). As rotinas ainda
+leem parte das variáveis direto
+([#130](https://github.com/freecorps/freecorpsNFE/issues/130)).
 
 Há dois eixos de ambiente, e toda operação conhece ambos:
 

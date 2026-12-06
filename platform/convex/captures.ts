@@ -9,6 +9,7 @@ import {
 } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
+import { requirePlatformEnvironment } from "./environment";
 import { companyScopeFields } from "./lib/operationValues";
 import {
   captureTask,
@@ -176,7 +177,7 @@ export async function controlCapture(
     // On the site, a 656 is resumed only after the source window: retrying sooner would extend
     // the block for every system that reads the CNPJ (ADR 0007, §4).
     if (
-      process.env.APP_ENV === "installation" &&
+      requirePlatformEnvironment().installation &&
       stream.environment === "production" &&
       stream.code === "SOURCE_CONSUMPTION_BLOCKED" &&
       stream.nextAllowedAt > Date.now()
