@@ -22,11 +22,8 @@ export const usageTables = {
   }).index("by_organizationId", ["organizationId"]),
   usageEvents: defineTable({
     organizationId: v.id("organizations"),
-    /**
-     * Environment whose balance the event counts (#429). Missing only on events written before
-     * it, until `usageMigration.backfillEnvironment` attributes them; then it becomes required.
-     */
-    environment: v.optional(environment),
+    /** Environment whose balance the event counts (#429). */
+    environment,
     metric: usageMetric,
     key: v.string(),
     period: v.string(),
@@ -42,8 +39,8 @@ export const usageTables = {
     .index("by_organizationId_and_environment", ["organizationId", "environment"]),
   usageTotals: defineTable({
     organizationId: v.id("organizations"),
-    /** As in `usageEvents`: missing only on totals written before #429, until the backfill. */
-    environment: v.optional(environment),
+    /** As in `usageEvents`: each environment has its own balance. */
+    environment,
     period: v.string(),
     metric: usageMetric,
     /**

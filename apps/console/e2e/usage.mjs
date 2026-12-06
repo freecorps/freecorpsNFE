@@ -158,42 +158,6 @@ export async function usageJourney({
   await productionTab.focus();
   await page.keyboard.press("ArrowLeft");
   await page.getByText("Limite atingido em Sandbox. Novas operações", { exact: false }).waitFor();
-  // Usage written before #429, without environment: the notice, then the backfill clears it.
-  const legacyBytes = 4096;
-  await rpc(
-    "mutation",
-    "testing/usageProof:legacy",
-    {
-      organizationId: scope.organizationId,
-      fileId: accepted.data.fileIds[0],
-      quantity: legacyBytes,
-    },
-    true,
-  );
-  const unattributed = await get();
-  assert.equal(unattributed.unattributed, true);
-  const sandboxBytes = (overview) =>
-    overview.environments.sandbox.find((r) => r.metric === "bytes").committed;
-  const productionBytes = (overview) =>
-    overview.environments.production.find((r) => r.metric === "bytes").committed;
-  assert.equal(sandboxBytes(unattributed), sandboxBytes(split) + legacyBytes);
-  assert.equal(productionBytes(unattributed), productionBytes(split) + legacyBytes);
-  await page.getByText("Consumo anterior em atribuição.", { exact: true }).waitFor();
-  await both("usage-unattributed");
-  await rpc("mutation", "usageMigration:backfillEnvironment", { cursor: null }, true);
-  await page
-    .getByText("Consumo anterior em atribuição.", { exact: true })
-    .waitFor({ state: "detached" });
-  const attributed = await get();
-  assert.equal(attributed.unattributed, false);
-  // The legacy key names a sandbox import file: its bytes stay in the sandbox only.
-  assert.equal(sandboxBytes(attributed), sandboxBytes(split) + legacyBytes);
-  assert.equal(productionBytes(attributed), productionBytes(split));
-  const backfill = {
-    legacyBytes,
-    before: { sandbox: sandboxBytes(unattributed), production: productionBytes(unattributed) },
-    after: { sandbox: sandboxBytes(attributed), production: productionBytes(attributed) },
-  };
   await page.goto(`${site}/app/${slug}/imports?company=${scope.companyId}`);
   await page
     .getByLabel("Arraste os XMLs aqui ou escolha os arquivos")
@@ -342,7 +306,6 @@ export async function usageJourney({
     "expired-plan-preserves-authorized-document-and-original",
     "usage-direct-route-mobile-and-reload",
     "usage-environments-separate-balances",
-    "usage-unattributed-notice-cleared-by-backfill",
   );
   report.usage = {
     observedBeforePlan: before.environments.sandbox,
@@ -359,7 +322,6 @@ export async function usageJourney({
     },
     afterConsoleCancellation: (await get()).environments.sandbox,
     layout,
-    backfill,
   };
   writeFileSync(
     join(output, "load-source.json"),

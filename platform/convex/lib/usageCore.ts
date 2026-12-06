@@ -11,11 +11,9 @@ import { deny } from "./organizationAccess";
 
 /**
  * Each environment has its own balance under the same plan limits (#429): sandbox use never
- * pauses production and the reverse. A row without environment predates #429 and is only read
- * here until `usageMigration.backfillEnvironment` attributes it.
+ * pauses production and the reverse.
  */
 export type UsageEnvironment = typeof environment.type;
-type StoredEnvironment = UsageEnvironment | undefined;
 
 export const planFor = (ctx: QueryCtx, organizationId: Id<"organizations">) =>
   ctx.db
@@ -38,14 +36,14 @@ export const eventFor = (
 /**
  * An environment's balance is split in `USAGE_LANES` rows (#559), so concurrent reservations of
  * one organization write different documents instead of all serializing on one total. Lane 0 is
- * the row without `lane`: every total written before the lanes, and the only lane of a total not
- * yet attributed to an environment. The balance is the sum of the lanes.
+ * the row without `lane`: every total written before the lanes. The balance is the sum of the
+ * lanes.
  */
 export const USAGE_LANES = 8;
 /**
  * `FNFE_USAGE_LANES=off` in the deployment stops new reservations from spreading: they all go to
  * lane 0 and no lane receives a new allowance, while reads keep summing every lane. It is the
- * first step of a rollback (`usageMigration.foldLanes`, docs/plataforma/USAGE.md).
+ * first step of a rollback (`usageLanes.foldLanes`, docs/plataforma/USAGE.md).
  */
 export const usageLanesEnabled = () => deploymentSwitches().usageLanes;
 /**
@@ -56,11 +54,11 @@ export const usageLanesEnabled = () => deploymentSwitches().usageLanes;
  */
 export const pickLane = () => Math.floor(Math.random() * USAGE_LANES);
 const laneField = (lane: number | undefined) => (lane ? lane : undefined);
-/** One lane's row; an `undefined` environment reads the total not yet attributed (#429). */
+/** One lane's row of an environment's total. */
 export const laneTotal = (
   ctx: QueryCtx,
   organizationId: Id<"organizations">,
-  environment: StoredEnvironment,
+  environment: UsageEnvironment,
   period: string,
   metric: UsageMetric,
   lane: number | undefined,
@@ -76,11 +74,11 @@ export const laneTotal = (
         .eq("lane", laneField(lane)),
     )
     .unique();
-/** Every lane of one environment's total, or of the total not yet attributed. */
+/** Every lane of one environment's total. */
 const environmentLanes = (
   ctx: QueryCtx,
   organizationId: Id<"organizations">,
-  environment: StoredEnvironment,
+  environment: UsageEnvironment,
   period: string,
   metric: UsageMetric,
 ) =>
@@ -95,13 +93,13 @@ const environmentLanes = (
     )
     .take(USAGE_LANES);
 /**
- * The total of one environment, summed over its lanes; `undefined` reads the total not yet
- * attributed (#429). `null` when nothing was ever counted there.
+ * The total of one environment, summed over its lanes. `null` when nothing was ever counted
+ * there.
  */
 export async function totalFor(
   ctx: QueryCtx,
   organizationId: Id<"organizations">,
-  environment: StoredEnvironment,
+  environment: UsageEnvironment,
   period: string,
   metric: UsageMetric,
 ) {
@@ -110,7 +108,7 @@ export async function totalFor(
   const sum = sumTotals(rows);
   return { ...sum, updatedAt: sum.updatedAt!, startedAt: sum.startedAt! };
 }
-/** Every total of the metric in the period: the lanes of sandbox and production, and one not yet attributed. */
+/** Every total of the metric in the period: the lanes of sandbox and production. */
 export const periodTotals = (
   ctx: QueryCtx,
   organizationId: Id<"organizations">,
@@ -122,13 +120,10 @@ export const periodTotals = (
     .withIndex("by_organizationId_and_period_and_metric_and_environment", (q) =>
       q.eq("organizationId", organizationId).eq("period", period).eq("metric", metric),
     )
-    .take(2 * USAGE_LANES + 1);
-/**
- * Whether the quota of `environment` counts a total: its own and one not yet attributed, which
- * may belong to either environment and so counts against both until the backfill moves it.
- */
+    .take(2 * USAGE_LANES);
+/** Whether the quota of `environment` counts a total: only its own (#429). */
 export const countedIn = (environment: UsageEnvironment) => (row: Doc<"usageTotals">) =>
-  !row.environment || row.environment === environment;
+  row.environment === environment;
 export function sumTotals(rows: Doc<"usageTotals">[]) {
   return {
     committed: rows.reduce((sum, row) => sum + row.committed, 0),
@@ -270,7 +265,7 @@ type LaneFields = { committed: number; reserved: number; allowance?: number; gra
 async function writeLane(
   ctx: MutationCtx,
   organizationId: Id<"organizations">,
-  environment: StoredEnvironment,
+  environment: UsageEnvironment,
   period: string,
   metric: UsageMetric,
   lane: number | undefined,
@@ -296,7 +291,7 @@ async function writeLane(
     } else
       await ctx.db.insert("usageTotals", {
         organizationId,
-        ...(environment ? { environment } : {}),
+        environment,
         period,
         metric,
         ...(laneField(lane) ? { lane: laneField(lane) } : {}),
@@ -310,7 +305,7 @@ async function writeLane(
   else
     await ctx.db.insert("usageTotals", {
       organizationId,
-      ...(environment ? { environment } : {}),
+      environment,
       period,
       metric,
       ...(laneField(lane) ? { lane: laneField(lane) } : {}),
@@ -321,7 +316,7 @@ async function writeLane(
 async function changeTotal(
   ctx: MutationCtx,
   organizationId: Id<"organizations">,
-  environment: StoredEnvironment,
+  environment: UsageEnvironment,
   period: string,
   metric: UsageMetric,
   lane: number | undefined,
@@ -384,8 +379,8 @@ async function changeTotal(
  * Adds `quantity` reserved units to a lane of the environment's balance, in the caller's
  * transaction, and returns the lane. Exactness (#559): every lane may hold an `allowance`, units
  * of the plan limit already set aside for it under one `grant` (plan, version and limit). For the
- * environment, the counted units (committed and reserved of its lanes and of the total not yet
- * attributed) plus the allowances valid under the current grant never exceed the limit. A
+ * environment, the counted units (committed and reserved of its lanes) plus the allowances
+ * valid under the current grant never exceed the limit. A
  * reservation that fits its lane's allowance moves units from the allowance to `reserved` and
  * reads and writes only that lane; the invariant holds without reading the others. Otherwise it
  * reads every lane, refuses only when the counted units plus `quantity` exceed the limit, and
@@ -433,14 +428,8 @@ async function reserveLane(
     await write(own, lane, { committed, reserved, allowance: spare(own) - quantity, grant });
     return lane;
   }
-  const [lanes, unattributed] = await Promise.all([
-    environmentLanes(ctx, organizationId, environment, period, metric),
-    environmentLanes(ctx, organizationId, undefined, period, metric),
-  ]);
-  const counted = [...lanes, ...unattributed].reduce(
-    (sum, row) => sum + row.committed + row.reserved,
-    0,
-  );
+  const lanes = await environmentLanes(ctx, organizationId, environment, period, metric);
+  const counted = lanes.reduce((sum, row) => sum + row.committed + row.reserved, 0);
   const byLane = new Map(lanes.map((row) => [row.lane ?? 0, row]));
   const allowances = Array.from({ length: USAGE_LANES }, (_, i) =>
     i === lane ? 0 : spare(byLane.get(i) ?? null),
@@ -485,28 +474,6 @@ async function reserveLane(
   return lane;
 }
 /**
- * Moves an event's committed and reserved units from one total to another of the same period
- * and metric, in the caller's transaction. Only the environment backfill uses it (#429).
- */
-export async function moveTotal(
-  ctx: MutationCtx,
-  event: Doc<"usageEvents">,
-  from: StoredEnvironment,
-  to: UsageEnvironment,
-) {
-  const committed = event.state === "committed" ? event.quantity : 0;
-  const reserved = event.state === "reserved" ? event.quantity : 0;
-  if (!committed && !reserved) return;
-  const { organizationId, period, metric, lane } = event;
-  const source = await laneTotal(ctx, organizationId, from, period, metric, lane);
-  await changeTotal(ctx, organizationId, from, period, metric, lane, -committed, -reserved);
-  await changeTotal(ctx, organizationId, to, period, metric, lane, committed, reserved);
-  // The moved units were counted since the source started: keep the earliest start.
-  const target = (await laneTotal(ctx, organizationId, to, period, metric, lane))!;
-  if (source && source.startedAt < target.startedAt)
-    await ctx.db.patch("usageTotals", target._id, { startedAt: source.startedAt });
-}
-/**
  * Reservation and domain admission must commit in the same mutation. No counter shared across
  * organizations; within one, the reservation writes one lane of the balance (`reserveLane`).
  * The event's period is resolved here, once, from the plan row read in this transaction, in force
@@ -528,7 +495,7 @@ export async function reserveUsage(
   const existing = await eventFor(ctx, organizationId, metric, key);
   if (existing) {
     // A key names a record of one environment; another environment is a caller's error.
-    if (existing.state === "released" || (existing.environment ?? environment) !== environment)
+    if (existing.state === "released" || existing.environment !== environment)
       deny("OPERATION_CONFLICT");
     return existing;
   }

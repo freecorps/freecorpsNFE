@@ -48,7 +48,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** Rows with no environment: certificate audit, an orphan idempotency record, usage before #429. */
+/** Rows with no environment: certificate audit and an orphan idempotency record. */
 async function seedWithoutEnvironment(f: Fixture, membershipId: Id<"memberships">) {
   await seed(f, membershipId);
   await f.t.run(async (ctx) => {
@@ -62,16 +62,6 @@ async function seedWithoutEnvironment(f: Fixture, membershipId: Id<"memberships"
       key: "orphan",
       requestHash: "synthetic",
       operationId,
-    });
-    await ctx.db.insert("usageEvents", {
-      organizationId: f.scope.organizationId,
-      metric: "imports",
-      key: "before-429",
-      period: "2026-10",
-      quantity: 1,
-      state: "committed",
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
     });
   });
 }

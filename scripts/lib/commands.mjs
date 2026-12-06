@@ -90,11 +90,6 @@ export const commands = {
     "Compila os pacotes fiscais e confere os tipos da plataforma e do console",
   ],
   "platform:test": ["plataforma", "local", "Testes das áreas platform e packages, com cache local"],
-  "usage:migration:status": [
-    "plataforma",
-    "deployment explícito (só leitura)",
-    "Gera recibo agregado da migração de consumo; exige --deployment <nome>; não publica nem migra",
-  ],
   "console:build": [
     "plataforma",
     "configuração de validação",

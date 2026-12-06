@@ -256,7 +256,7 @@ import type * as testing_restoreProof from "../testing/restoreProof.js";
 import type * as testing_usageProof from "../testing/usageProof.js";
 import type * as unclassifiedMigration from "../unclassifiedMigration.js";
 import type * as usage from "../usage.js";
-import type * as usageMigration from "../usageMigration.js";
+import type * as usageLanes from "../usageLanes.js";
 import type * as validation from "../validation.js";
 import type * as webhookDelivery from "../webhookDelivery.js";
 import type * as webhookRest from "../webhookRest.js";
@@ -519,7 +519,7 @@ declare const fullApi: ApiFromModules<{
   "testing/usageProof": typeof testing_usageProof;
   unclassifiedMigration: typeof unclassifiedMigration;
   usage: typeof usage;
-  usageMigration: typeof usageMigration;
+  usageLanes: typeof usageLanes;
   validation: typeof validation;
   webhookDelivery: typeof webhookDelivery;
   webhookRest: typeof webhookRest;

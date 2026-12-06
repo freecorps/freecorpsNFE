@@ -84,7 +84,6 @@ function overview(
   production: Totals,
   options: {
     plan?: (typeof plan & { periodAnchor?: number }) | null;
-    unattributed?: boolean;
     period?: Period;
     current?: Period | null;
     recent?: Period[];
@@ -96,7 +95,6 @@ function overview(
     current: options.current === undefined ? (options.period ?? october) : options.current,
     recent: options.recent ?? [october, september],
     environments: { sandbox: rows(sandbox), production: rows(production) },
-    unattributed: options.unattributed ?? false,
     rows: rows(sandbox),
   };
   render(<Usage org={org} contextKey="test" />);
@@ -252,13 +250,6 @@ it("a plan with a notes quota shows notes in Production and files and queries in
   );
   expect(within(card("Documentos únicos")).getByText("sem cota")).toBeTruthy();
   expect(screen.queryByRole("article", { name: "Notas novas" })).toBeNull();
-});
-
-it("usage still unattributed is announced", () => {
-  overview({}, {}, { unattributed: true });
-  const notice = screen.getByRole("status", { name: "" });
-  expect(notice.textContent).toContain("Consumo anterior em atribuição.");
-  expect(notice.textContent).toContain("aparece e conta nos dois ambientes");
 });
 
 it("a plan without an end reads Sem vencimento and stays in force", () => {

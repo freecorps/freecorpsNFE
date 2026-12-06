@@ -22,8 +22,8 @@ import { platformTest } from "../../tests/helpers/platform";
  * exactness rests on Convex serializability over each path's read set (`reserveLane`):
  * - fast path: the plan (`usagePlans`, and `platformPlanSettings` through `requireActivePlan`)
  *   and its own lane row, which it also writes;
- * - slow path: the plan, every lane of the environment and the unattributed total (two index
- *   ranges of `usageTotals`), and the rows it writes;
+ * - slow path: the plan, every lane of the environment (one index range of `usageTotals`), and
+ *   the rows it writes;
  * - settlement (`changeTotal`): the event and the lane row it writes, plus the other lanes it
  *   reads only when that lane no longer holds the event's units.
  * Any write to a row or range in a read set between the read and the commit retries the
@@ -139,7 +139,7 @@ async function audit(
           q.eq("organizationId", organizationId).eq("period", PERIOD).eq("metric", metric),
         )
         .collect()
-    ).filter((row) => !row.environment || row.environment === environment);
+    ).filter((row) => row.environment === environment);
     const counted = rows.reduce((sum, row) => sum + row.committed + row.reserved, 0);
     const spare = rows.reduce(
       (sum, row) => sum + (row.grant === grant ? (row.allowance ?? 0) : 0),
@@ -311,16 +311,17 @@ it("replaying a key adds nothing, and commit and release land on the event's lan
   );
 });
 
-it("environments and organizations keep separate lanes, and unattributed units count in both", async () => {
+it("environments and organizations keep separate lanes and balances", async () => {
   const t = await fixture();
   const a = await organization(t, `fnfe_${"h".repeat(43)}`);
   const b = await organization(t, `fnfe_${"i".repeat(43)}`);
   await planner(t, a.organizationId)({ imports: 6 });
   await planner(t, b.organizationId)({ imports: 6 });
-  // Units of the period not yet attributed to an environment (#429) count against both.
+  // Units already counted in Production (#429) never reach the Sandbox balance.
   await t.run((ctx) =>
     ctx.db.insert("usageTotals", {
       organizationId: a.organizationId,
+      environment: "production",
       period: PERIOD,
       metric: "imports",
       committed: 2,
@@ -338,7 +339,7 @@ it("environments and organizations keep separate lanes, and unattributed units c
     Promise.all(requests(a.organizationId, "production")),
     Promise.all(requests(b.organizationId, "sandbox")),
   ]);
-  expect(sandboxA.filter((o) => o === "accepted")).toHaveLength(4);
+  expect(sandboxA.filter((o) => o === "accepted")).toHaveLength(6);
   expect(productionA.filter((o) => o === "accepted")).toHaveLength(4);
   expect(sandboxB.filter((o) => o === "accepted")).toHaveLength(6);
   for (const [organizationId, environment, counted] of [
@@ -441,7 +442,7 @@ it("rollback: with the lanes off the limit stays exact, and the fold leaves no l
   for (let i = 0; i < 5; i++) expect(await reserve(t, organizationId, `on-${i}`)).toBe("accepted");
   random.mockRestore();
   await t.run((ctx) => commitUsage(ctx, organizationId, "imports", "on-0"));
-  await expect(t.mutation(internal.usageMigration.foldLanes, { cursor: null })).rejects.toThrow(
+  await expect(t.mutation(internal.usageLanes.foldLanes, { cursor: null })).rejects.toThrow(
     "FNFE_USAGE_LANES=off",
   );
   vi.stubEnv("FNFE_USAGE_LANES", "off");
@@ -457,7 +458,7 @@ it("rollback: with the lanes off the limit stays exact, and the fold leaves no l
   // Between the stages, an event still names a lane whose row was merged: it commits on lane 0.
   const spread = events.find((e) => e.key.startsWith("on-") && e.key !== "on-0" && e.lane)!;
   expect(spread).toBeDefined();
-  await t.mutation(internal.usageMigration.foldLanes, { cursor: null });
+  await t.mutation(internal.usageLanes.foldLanes, { cursor: null });
   await t.run((ctx) => commitUsage(ctx, organizationId, "imports", spread.key));
   await t.finishAllScheduledFunctions(vi.runAllTimers);
   const rows = await t.run((ctx) => ctx.db.query("usageTotals").collect());
@@ -504,7 +505,7 @@ it("lanes turned back on mid-fold: an event's units split across lanes still set
   await onLane(2, "E2", 5);
   vi.stubEnv("FNFE_USAGE_LANES", "off");
   // Totals stage only: lanes 1 and 2 merged into lane 0; the events still name lanes 1 and 2.
-  await t.mutation(internal.usageMigration.foldLanes, { cursor: null });
+  await t.mutation(internal.usageLanes.foldLanes, { cursor: null });
   vi.stubEnv("FNFE_USAGE_LANES", "on");
   await onLane(1, "N1", 6);
   const settle = (key: string) => t.run((ctx) => commitUsage(ctx, organizationId, "bytes", key));
@@ -542,7 +543,7 @@ it("lanes turned back on mid-fold: stale events settle from the lane that holds 
   random.mockRestore();
   vi.stubEnv("FNFE_USAGE_LANES", "off");
   // Only the totals stage: lane 5 merged into lane 0, the events still name lane 5.
-  await t.mutation(internal.usageMigration.foldLanes, { cursor: null });
+  await t.mutation(internal.usageLanes.foldLanes, { cursor: null });
   vi.stubEnv("FNFE_USAGE_LANES", "on");
   random = onLane5();
   expect(await reserve(t, organizationId, "fresh-0")).toBe("accepted");
@@ -572,7 +573,7 @@ it("rollback: a zero-unit settlement after the fold writes no lane row", async (
   await t.run((ctx) => commitUsage(ctx, organizationId, "bytes", "Z", 0));
   vi.stubEnv("FNFE_USAGE_LANES", "off");
   // Totals stage only: lane 3 is folded away while the event still names it.
-  await t.mutation(internal.usageMigration.foldLanes, { cursor: null });
+  await t.mutation(internal.usageLanes.foldLanes, { cursor: null });
   await t.run((ctx) => refundUsage(ctx, organizationId, "bytes", "Z"));
   const rows = await t.run((ctx) => ctx.db.query("usageTotals").collect());
   expect(rows.some((row) => row.lane !== undefined || row.allowance !== undefined)).toBe(false);

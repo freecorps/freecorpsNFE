@@ -376,7 +376,9 @@ it("only owners/admins read organization-wide consumption, and a removed members
   const args = { organizationId: f.scope.organizationId, period: "2026-09", contextKey: "test" };
   await expect(human.query(api.usage.overview, args)).rejects.toThrow("ACCESS_DENIED");
   await f.t.run((ctx) => ctx.db.patch("memberships", member, { role: "admin" }));
-  expect((await human.query(api.usage.overview, args)).rows).toHaveLength(8);
+  const view = await human.query(api.usage.overview, args);
+  expect(view.environments.sandbox).toHaveLength(8);
+  expect(view.environments.production).toHaveLength(8);
   await f.t.run((ctx) => ctx.db.delete("memberships", member));
   await expect(human.query(api.usage.overview, args)).rejects.toThrow("ACCESS_DENIED");
 });
@@ -434,166 +436,23 @@ it("commit and release follow the event's environment, and a key cannot change e
   ).rejects.toThrow("OPERATION_CONFLICT");
 });
 
-/**
- * Usage recorded before #429, without environment: events whose keys name a sandbox import, a
- * production import and a record that no longer exists, and one total per metric that sums them.
- */
-async function legacyUsage(f: Awaited<ReturnType<typeof fixture>>) {
-  return f.t.run(async (ctx) => {
-    const file = async (environment: "sandbox" | "production") => {
-      const importId = await ctx.db.insert("imports", {
-        organizationId: f.scope.organizationId,
-        projectId: f.scope.projectId,
-        companyId: f.scope.companyId,
-        environment,
-        key: `legacy-${environment}`,
-        requestHash: "a".repeat(64),
-        createdAt: Date.now(),
-      });
-      return String(
-        await ctx.db.insert("importFiles", {
-          importId,
-          position: 0,
-          name: "nota.xml",
-          size: 10,
-          sha256: "a".repeat(64),
-          state: "reserved",
-          expiresAt: Date.now() + 3600000,
-        }),
-      );
-    };
-    const sandbox = await file("sandbox");
-    const production = await file("production");
-    const released = await file("production");
-    const event = (
-      metric: "imports" | "bytes" | "documents",
-      key: string,
-      state: "reserved" | "committed" | "released",
-      quantity = 1,
-    ) =>
-      ctx.db.insert("usageEvents", {
-        organizationId: f.scope.organizationId,
-        metric,
-        key,
-        period: "2026-09",
-        quantity,
-        state,
-        createdAt: Date.UTC(2026, 8, 2),
-        updatedAt: Date.UTC(2026, 8, 2),
-      });
-    await event("imports", sandbox, "reserved");
-    await event("bytes", sandbox, "reserved", 10);
-    await event("imports", production, "committed");
-    await event("imports", released, "released");
-    await event("documents", "record-that-is-gone", "committed");
-    for (const [metric, committed, reserved] of [
-      ["imports", 1, 1],
-      ["bytes", 0, 10],
-      ["documents", 1, 0],
-    ] as const)
-      await ctx.db.insert("usageTotals", {
-        organizationId: f.scope.organizationId,
-        period: "2026-09",
-        metric,
-        committed,
-        reserved,
-        startedAt: Date.UTC(2026, 8, 1),
-        updatedAt: Date.UTC(2026, 8, 2),
-      });
-    return { sandbox, production, released };
-  });
-}
-const usageRows = (f: Awaited<ReturnType<typeof fixture>>) =>
-  f.t.run(async (ctx) => ({
-    events: await ctx.db.query("usageEvents").collect(),
-    totals: await ctx.db.query("usageTotals").collect(),
-  }));
-async function backfill(f: Awaited<ReturnType<typeof fixture>>) {
-  const first = await f.t.mutation(internal.usageMigration.backfillEnvironment, { cursor: null });
-  await f.t.finishAllScheduledFunctions(vi.runAllTimers);
-  return first;
-}
-it("an unattributed total counts against both environments until the backfill", async () => {
-  const f = await fixture();
-  await f.plan(2);
-  await legacyUsage(f);
-  // Two legacy import units may belong to either environment: neither admits a third.
-  for (const environment of ["sandbox", "production"] as const)
-    await expect(
-      f.t.run((ctx) => reserveUsage(ctx, f.scope.organizationId, environment, "imports", "new")),
-    ).rejects.toThrow("QUOTA_EXCEEDED");
-  await backfill(f);
-  for (const environment of ["sandbox", "production"] as const)
-    await f.t.run((ctx) =>
-      reserveUsage(ctx, f.scope.organizationId, environment, "imports", `new-${environment}`),
-    );
-});
-it("the backfill attributes legacy usage by its record, keeps the balances and is idempotent", async () => {
-  const f = await fixture();
-  const { sandbox } = await legacyUsage(f);
-  // A legacy reservation committed before the backfill stays on the unattributed total.
-  await f.t.run((ctx) => commitUsage(ctx, f.scope.organizationId, "imports", sandbox));
-  expect(await f.total("imports")).toBeNull();
-  expect(
-    await f.t.run((ctx) => totalFor(ctx, f.scope.organizationId, undefined, "2026-09", "imports")),
-  ).toMatchObject({ committed: 2, reserved: 0 });
-  expect(await backfill(f)).toEqual({ scanned: 5, attributed: 5, unresolved: 1, isDone: true });
-  const after = await usageRows(f);
-  expect(after.events.every((event) => event.environment)).toBe(true);
-  expect(
-    Object.fromEntries(
-      after.events.map((event) => [`${event.metric}:${event.key}`, event.environment]),
-    ),
-  ).toMatchObject({
-    [`imports:${sandbox}`]: "sandbox",
-    [`bytes:${sandbox}`]: "sandbox",
-    "documents:record-that-is-gone": "production",
-  });
-  const start = Date.UTC(2026, 8, 1);
-  expect(
-    after.totals
-      .map(({ environment, metric, committed, reserved, startedAt }) => ({
-        environment,
-        metric,
-        committed,
-        reserved,
-        startedAt,
-      }))
-      .sort((a, b) => `${a.metric}:${a.environment}`.localeCompare(`${b.metric}:${b.environment}`)),
-  ).toEqual([
-    { environment: "sandbox", metric: "bytes", committed: 0, reserved: 10, startedAt: start },
-    { environment: "production", metric: "documents", committed: 1, reserved: 0, startedAt: start },
-    { environment: "production", metric: "imports", committed: 1, reserved: 0, startedAt: start },
-    { environment: "sandbox", metric: "imports", committed: 1, reserved: 0, startedAt: start },
-  ]);
-  // Repeating changes nothing.
-  expect(await backfill(f)).toEqual({ scanned: 5, attributed: 0, unresolved: 0, isDone: true });
-  expect(await usageRows(f)).toEqual(after);
-  // A legacy reservation released after the backfill leaves its environment's total.
-  await f.t.run((ctx) => releaseUsage(ctx, f.scope.organizationId, "bytes", sandbox));
-  expect(await f.total("bytes")).toMatchObject({ committed: 0, reserved: 0 });
-});
-it("the overview shows each environment, flags unattributed usage and keeps the summed rows", async () => {
+it("the overview shows each environment's own balance", async () => {
   const f = await fixture();
   const person = await owner(f);
-  await legacyUsage(f);
-  await f.t.run((ctx) =>
-    recordUsage(ctx, f.scope.organizationId, "sandbox", "imports", "sandbox-new"),
-  );
-  const args = { organizationId: f.scope.organizationId, period: "2026-09", contextKey: "test" };
+  await f.t.run(async (ctx) => {
+    await recordUsage(ctx, f.scope.organizationId, "sandbox", "imports", "sandbox-a");
+    await recordUsage(ctx, f.scope.organizationId, "sandbox", "imports", "sandbox-b");
+    await reserveUsage(ctx, f.scope.organizationId, "production", "imports", "production-a");
+  });
+  const args = { organizationId: f.scope.organizationId, asOf: Date.now(), contextKey: "test" };
   const imports = (rows: { metric: string; committed: number; reserved: number }[]) =>
     rows.find((row) => row.metric === "imports");
-  const before = await person.query(api.usage.overview, args);
-  expect(before.unattributed).toBe(true);
-  expect(imports(before.environments.sandbox)).toMatchObject({ committed: 2, reserved: 1 });
-  expect(imports(before.environments.production)).toMatchObject({ committed: 1, reserved: 1 });
-  expect(imports(before.rows)).toMatchObject({ committed: 2, reserved: 1 });
-  await backfill(f);
-  const after = await person.query(api.usage.overview, args);
-  expect(after.unattributed).toBe(false);
-  expect(imports(after.environments.sandbox)).toMatchObject({ committed: 1, reserved: 1 });
-  expect(imports(after.environments.production)).toMatchObject({ committed: 1, reserved: 0 });
-  expect(imports(after.rows)).toMatchObject({ committed: 2, reserved: 1 });
+  const view = await person.query(api.usage.overview, args);
+  expect(imports(view.environments.sandbox)).toMatchObject({ committed: 2, reserved: 0 });
+  expect(imports(view.environments.production)).toMatchObject({ committed: 0, reserved: 1 });
+  // `rows` sums both environments, only for a console published before it stopped reading it.
+  expect(imports(view.rows)).toMatchObject({ committed: 2, reserved: 1 });
+  expect(view).not.toHaveProperty("unattributed");
 });
 it("only owners and admins read the usage of either environment, never another organization's", async () => {
   const f = await fixture();

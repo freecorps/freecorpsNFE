@@ -78,7 +78,7 @@ const notesDescription: [string, string, string] = [
 const integer = new Intl.NumberFormat("pt-BR");
 const date = (time: number) => new Date(time).toLocaleString("pt-BR");
 type Overview = FunctionReturnType<typeof api.usage.overview>;
-type Row = Overview["rows"][number];
+type Row = Overview["environments"]["sandbox"][number];
 type Period = Overview["period"];
 /**
  * A quota period as the server named it (ADR 0012): civil month or the plan's anniversaries. The
@@ -175,7 +175,12 @@ export function Usage({ org, contextKey }: { org: Organization; contextKey: stri
   // A subscription update can activate a plan between the periodic clock ticks.
   const currentTime = Math.max(clock, Date.now());
   const inactive = plan && (currentTime < plan.startsAt || planEnded(plan, currentTime));
-  const updated = Math.max(0, ...data.rows.map((row) => row.updatedAt ?? 0));
+  const updated = Math.max(
+    0,
+    ...[...data.environments.sandbox, ...data.environments.production].map(
+      (row) => row.updatedAt ?? 0,
+    ),
+  );
   const aggregation = {
     term: "Última agregação",
     value: updated ? (
@@ -235,12 +240,6 @@ export function Usage({ org, contextKey }: { org: Organization; contextKey: stri
       </Card>
       <Plans org={org} contextKey={contextKey} />
       <PlanBilling org={org} contextKey={contextKey} />
-      {data.unattributed ? (
-        <Callout tone="info" role="status" title="Consumo anterior em atribuição.">
-          Parte do consumo deste período foi registrada antes da separação por ambiente. Até a
-          atribuição terminar, essa parte aparece e conta nos dois ambientes.
-        </Callout>
-      ) : null}
       <section className="ui-section" aria-labelledby="usage-units">
         <div className="ui-section__header">
           <h2 id="usage-units" className="ui-section__title">
