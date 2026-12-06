@@ -109,7 +109,9 @@ No site hospedado, `production` cobre:
 Continuam fora:
 
 - **Emissão NFS-e real.** Fica no deployment dedicado da ADR 0004, que não
-  muda. O site continua recusando `FNFE_ISSUANCE_ENV`.
+  muda. O site continua recusando `FNFE_ISSUANCE_ENV`. _Substituído em
+  06/12/2026 pela [ADR 0013](0013-emissao-fiscal-no-site.md): a emissão real
+  passa ao site, no mesmo modelo de liberação pela empresa._
 - **Manifestação do destinatário**, inclusive a ciência da operação. A
   captura entrega o que a fonte oferece sem manifestação; o XML completo que
   não vier fica registrado como limite.
