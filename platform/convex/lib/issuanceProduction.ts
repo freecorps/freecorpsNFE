@@ -13,9 +13,8 @@ import { CONVEX_CLOUD_DEPLOYMENT_URL } from "./convexDeployment";
 export const ISSUANCE_PRODUCTION_MARK = "FNFE_ISSUANCE_ENV";
 
 /**
- * The deployment variables these helpers read. `requirePlatformEnvironment` passes `process.env`,
- * and the issuance modules read the result from the validated profile. The capture still passes
- * `process.env` itself until it moves to the profile too (#130).
+ * The deployment variables these helpers read. Only `requirePlatformEnvironment` passes
+ * `process.env`; every other module reads the result from the validated profile (#130).
  */
 export type DeploymentVariables = Readonly<Record<string, string | undefined>>;
 

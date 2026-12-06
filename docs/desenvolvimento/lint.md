@@ -178,16 +178,21 @@ prova e nos destinos de restauração, que não têm perfil
 ([arquitetura-backend.md](../plataforma/arquitetura-backend.md)). Fora dele, a
 regra reprova `process.env` em qualquer forma: `process.env.X`,
 `process.env[x]`, `process["env"]`, `globalThis.process.env`,
-`const { env } = process` e `import { env } from "node:process"`. Os testes
+`const { env } = process`, `import { env } from "node:process"` e o `env`
+gerado pelo Convex (`import { env } from "./_generated/server"`), que é o
+próprio `process.env`. Os testes
 (`*.test.ts`) ficam de fora, porque montam o ambiente com `vi.stubEnv`.
 
 Um segredo lido na chamada fica onde é usado, e a linha diz por quê:
 `// oxlint-disable-next-line freecorps/no-process-env -- <motivo>`. Hoje são as
 chaves do cofre, a chave mestra dos webhooks, o Stripe, as credenciais do R2,
-`BETTER_AUTH_SECRET` e a conferência do marcador das prévias de prova.
+`BETTER_AUTH_SECRET`, a conferência do marcador das prévias de prova e as duas
+provas locais descritas abaixo.
 
-Limites: a regra não vê o `env` gerado pelo Convex (`_generated/server`), que
-duas provas locais usam para comparar com o `process.env` atual.
+Duas provas locais importam o `env` gerado, também com a exceção marcada: a do
+certificado lê a origem e a CA da prova, e a da restauração compara o snapshot
+gerado das chaves do cofre com o atual. Limite: a regra não segue um import de
+namespace (`import * as p from "node:process"; p.env`).
 
 ## require-suppression-reason
 

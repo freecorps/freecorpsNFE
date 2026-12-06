@@ -244,8 +244,9 @@ dois leitores, e cada um diz o que garante:
 
 As exceções ficam marcadas na linha, com motivo: os segredos lidos na chamada
 (chaves do cofre, chave mestra dos webhooks, Stripe, credenciais do R2 e
-`BETTER_AUTH_SECRET`) e a conferência do marcador das prévias de prova, que roda
-justamente onde o perfil recusa.
+`BETTER_AUTH_SECRET`), a conferência do marcador das prévias de prova, que roda
+justamente onde o perfil recusa, e duas provas locais de certificado que leem o
+`env` gerado pelo Convex.
 
 Há dois eixos de ambiente, e toda operação conhece ambos:
 

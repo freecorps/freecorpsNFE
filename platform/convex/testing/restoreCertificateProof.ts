@@ -1,6 +1,7 @@
 "use node";
 import { createHash, randomBytes } from "node:crypto";
 import { v, jsonToConvex } from "convex/values";
+// oxlint-disable-next-line freecorps/no-process-env -- compara o snapshot gerado das chaves do cofre com o atual
 import { internalAction, env } from "../_generated/server";
 import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";

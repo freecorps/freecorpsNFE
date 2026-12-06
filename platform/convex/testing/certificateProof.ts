@@ -1,5 +1,6 @@
 "use node";
 import { v } from "convex/values";
+// oxlint-disable-next-line freecorps/no-process-env -- origem e CA da prova local de certificado, fora do perfil
 import { internalAction, env } from "../_generated/server";
 import { requirePlatformEnvironment } from "../environment";
 import { envelope } from "../lib/certificateValues";
