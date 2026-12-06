@@ -720,7 +720,7 @@ it("leaves the issuance gates to the validated profile, with no variable read of
     .map((path) => path.replace("../../platform/convex/", ""))
     .filter((path) => /^(lib\/)?(issuance|nfseProfile)\w*\.ts$|^certificateUse\.ts$/.test(path));
   expect(issuance).toEqual(
-    expect.arrayContaining(["certificateUse.ts", "issuance.ts", "lib/issuanceProduction.ts"]),
+    expect.arrayContaining(["certificateUse.ts", "issuance.ts", "lib/issuanceRelease.ts"]),
   );
   const readers = issuance.filter((path) =>
     /process\.env\b(?!`)/.test(sources[`../../platform/convex/${path}`]!),

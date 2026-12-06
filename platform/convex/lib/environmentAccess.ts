@@ -3,6 +3,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { requirePlatformEnvironment } from "../environment";
 import { captureReleaseState } from "./fiscalCaptureRelease";
+import { issuanceReleaseState } from "./issuanceRelease";
 
 export type ProductEnvironment = "sandbox" | "production";
 /**
@@ -14,17 +15,18 @@ export type EnvironmentPurpose = IntegrationScope | "observability" | "capture-p
 
 /**
  * The environment every record of this deployment may use without a company release: its
- * `PRODUCT_ENV`. Dedicated targets (#50, NFS-e fiscal production) are production; the hosted
- * site, validation and development are sandbox.
+ * `PRODUCT_ENV`. The #50 target is production; the hosted site, validation and development are
+ * sandbox.
  */
 export function baseEnvironment(): ProductEnvironment {
   return requirePlatformEnvironment().productEnv === "production" ? "production" : "sandbox";
 }
 
 /**
- * What a sandbox deployment may serve in production for a released company (ADR 0007, §3):
- * the capture and the documents, exports, webhooks and monitors around it. Imports, issuance,
- * registry, references, certificates and company changes never run in production there.
+ * What a sandbox deployment may serve in production for a company whose fiscal capture is
+ * released (ADR 0007, §3): the capture and the documents, exports, webhooks and monitors around
+ * it. Imports, registry, references, certificates and company changes never run in production
+ * there; the issuance follows its own release (`issuancePurposes`).
  */
 const releasedPurposes: ReadonlySet<EnvironmentPurpose> = new Set<EnvironmentPurpose>([
   ...releasedProductionScopes,
@@ -44,6 +46,23 @@ const withdrawnPurposes: ReadonlySet<EnvironmentPurpose> = new Set([
 ]);
 
 /**
+ * What a sandbox deployment serves in production for a company that released its fiscal
+ * issuance at least once (ADR 0013): issuing, cancelling and reading its invoices, with the
+ * webhooks and monitors around them. Served while the release holds and after it is withdrawn,
+ * blocked or cut, so what was sent can still be read and reconciled; whether a new invoice, a
+ * cancellation or a resend may reach the tax authority is the gate's decision
+ * (`issuance.requireProductionGate`, `issuanceCore.productionTransportAllowed`).
+ */
+const issuancePurposes: ReadonlySet<EnvironmentPurpose> = new Set<EnvironmentPurpose>([
+  "companies:read",
+  "documents:read",
+  "documents:issue",
+  "documents:cancel",
+  "webhooks:manage",
+  "observability",
+]);
+
+/**
  * Whether this deployment serves `environment` for the company and purpose. The base environment
  * is always served (a demonstration company only in sandbox). A production deployment serves
  * nothing else. A sandbox deployment serves production only for a released company and a
@@ -60,6 +79,8 @@ export async function environmentServed(
   const base = baseEnvironment();
   if (environment === base) return true;
   if (base === "production") return false;
+  if (issuancePurposes.has(purpose) && (await issuanceReleaseState(ctx, company)) !== "none")
+    return true;
   if (!releasedPurposes.has(purpose)) return false;
   const release = await captureReleaseState(ctx, company);
   return release === "released" || (release === "withdrawn" && withdrawnPurposes.has(purpose));
@@ -67,9 +88,9 @@ export async function environmentServed(
 
 /**
  * Whether a new project grant or API key may name `environment` for the company. On the hosted
- * sandbox, production only while the company's fiscal capture is released (ADR 0007): the grant
- * or key then reaches what the release serves, never imports or issuance. Other deployments
- * keep their own rule.
+ * sandbox, production only while the company's fiscal capture (ADR 0007) or fiscal issuance
+ * (ADR 0013) is released: the grant or key then reaches what each release serves, never imports.
+ * Other deployments keep their own rule.
  */
 export async function environmentOffered(
   ctx: QueryCtx,
@@ -77,7 +98,9 @@ export async function environmentOffered(
   environment: ProductEnvironment,
 ): Promise<boolean> {
   if (environment !== "production" || baseEnvironment() !== "sandbox") return true;
-  return environmentServed(ctx, company, environment, "webhooks:manage");
+  if (company.kind === "demonstration") return false;
+  if ((await issuanceReleaseState(ctx, company)) === "released") return true;
+  return (await captureReleaseState(ctx, company)) === "released";
 }
 
 /**
@@ -93,11 +116,18 @@ export async function organizationEnvironmentServed(
 ): Promise<boolean> {
   const base = baseEnvironment();
   if (environment === base) return true;
-  if (base === "production" || !releasedPurposes.has(purpose)) return false;
-  const releases = await ctx.db
-    .query("captureReleases")
-    .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
-    .take(100);
+  if (base === "production") return false;
+  if (!releasedPurposes.has(purpose) && !issuancePurposes.has(purpose)) return false;
+  const releases = [
+    ...(await ctx.db
+      .query("captureReleases")
+      .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
+      .take(100)),
+    ...(await ctx.db
+      .query("issuanceGates")
+      .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
+      .take(100)),
+  ];
   for (const release of releases) {
     const company = await ctx.db.get("companies", release.companyId);
     if (
@@ -120,7 +150,8 @@ export async function keyEnvironmentServed(
 ): Promise<boolean> {
   const base = baseEnvironment();
   if (key.environment === base) return true;
-  if (base === "production" || !releasedPurposes.has(purpose)) return false;
+  if (base === "production") return false;
+  if (!releasedPurposes.has(purpose) && !issuancePurposes.has(purpose)) return false;
   for (const id of key.companyIds) {
     const company = await ctx.db.get("companies", id);
     if (

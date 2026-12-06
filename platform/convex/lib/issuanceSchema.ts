@@ -154,10 +154,14 @@ export const issuanceTables = {
     createdAt: v.number(),
   }).index("by_issuanceId", ["issuanceId"]),
   /**
-   * Current production gate per company, derived from its last `issuanceGateEvents` row and
-   * written in the same transaction. `actor` is the generic `operator:freecorps`: the logins
-   * stay in the history. Off unless an operator turns it on
-   * (`issuance.setProductionGate`).
+   * Fiscal issuance release per company on the hosted site (ADR 0013), derived from its last
+   * `issuanceGateEvents` row and written in the same transaction. `production` opens new
+   * invoices in `production`; `releasedBefore` keeps the cancellation and the reconciliation of
+   * what was already sent after the company withdraws it; `blocked` is the Freecorps emergency,
+   * which stops both and keeps the company from releasing again until Freecorps unblocks it.
+   * `actor` is `member:<membershipId>` or the generic `operator:freecorps`: logins stay in the
+   * history. The fields after `eventId` are absent only on rows of the retired separate
+   * deployment (ADR 0004 §8), which never existed in production.
    */
   issuanceGates: defineTable({
     organizationId: v.id("organizations"),
@@ -167,36 +171,53 @@ export const issuanceTables = {
     reason: v.string(),
     version: v.number(),
     updatedAt: v.number(),
-    /** Event that produced this state; absent on rows written before the event history. */
     eventId: v.optional(v.id("issuanceGateEvents")),
+    /** Released at least once: only then may an issuance already sent still be cancelled. */
+    releasedBefore: v.optional(v.boolean()),
+    blocked: v.optional(v.boolean()),
   })
     .index("by_companyId", ["companyId"])
     .index("by_organizationId", ["organizationId"]),
   /**
-   * Append-only history of the production gate: who changed it, approved by whom, why, from which
-   * workflow run and when. Never patched nor deleted while the organization exists; kept until the
-   * end of the fiscal guard (retention class `commercial`).
+   * Append-only history of the fiscal issuance release: the company's manager who released or
+   * withdrew it in the console, with the accepted terms, or the Freecorps person who withdrew or
+   * unblocked it by workflow, with run and attempt. Never patched nor deleted while the
+   * organization exists; kept until the end of the fiscal guard (retention class `commercial`).
    */
   issuanceGateEvents: defineTable({
     organizationId: v.id("organizations"),
     companyId: v.id("companies"),
     version: v.number(),
-    /** `enable`: the approved workflow. `emergency_disable`: the separate one, without approval. */
-    kind: v.union(v.literal("enable"), v.literal("emergency_disable")),
+    kind: v.union(
+      v.literal("console_release"),
+      v.literal("console_withdraw"),
+      v.literal("emergency_withdraw"),
+      v.literal("unblock"),
+      /** Kinds of the retired separate deployment (ADR 0004 §8); none was ever recorded. */
+      v.literal("enable"),
+      v.literal("emergency_disable"),
+    ),
     production: v.boolean(),
-    /** GitHub login of whoever triggered this run or attempt (`github.triggering_actor`). */
-    operator: v.string(),
+    blocked: v.optional(v.boolean()),
     /**
-     * `github.actor`, who dispatched the original run, when it differs from the operator (a
-     * re-run triggered by someone else).
+     * Console changes: the manager and, on release, the version of the accepted terms and the
+     * SHA-256 of their archived text (`ISSUANCE_TERMS_ARCHIVE`).
      */
+    membershipId: v.optional(v.id("memberships")),
+    terms: v.optional(v.string()),
+    termsSha256: v.optional(v.string()),
+    /** Production API keys with issuance scopes revoked by this release. */
+    revokedKeys: v.optional(v.number()),
+    /** Workflow changes: who triggered the run or attempt (`github.triggering_actor`). */
+    operator: v.optional(v.string()),
+    /** `github.actor`, who dispatched the original run, when it differs from the operator. */
     actor: v.optional(v.string()),
-    /** GitHub login of the reviewer who approved the run; always present for `enable`. */
+    /** Only on events of the retired separate deployment. */
     approver: v.optional(v.string()),
     reason: v.string(),
-    /** GitHub Actions run id and attempt. */
-    runId: v.string(),
-    runAttempt: v.number(),
+    /** GitHub Actions run id and attempt of a workflow change. */
+    runId: v.optional(v.string()),
+    runAttempt: v.optional(v.number()),
     /** Published revision of the backend (`buildSha`), `null` when unpublished. */
     buildSha: v.union(v.string(), v.null()),
     /** `CONVEX_CLOUD_URL` of the deployment that recorded the change. */

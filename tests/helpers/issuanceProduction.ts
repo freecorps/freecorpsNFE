@@ -20,19 +20,17 @@ import {
 } from "./platform";
 
 /**
- * Fixtures of the NFS-e fiscal production suites in platform/convex/lib (issuanceProduction,
- * issuanceProductionReconciliation and issuanceProductionProbe, `.test.ts`): the named synthetic
- * deployment and its profiles, a company with an active synthetic A1 and a production key, and
- * the Sefin of production replaced. Each test file mocks `deploy/issuance-production.json`
- * itself. Nothing here reaches a tax authority.
+ * Fixtures of the NFS-e fiscal production suites (ADR 0013): the hosted site with the real
+ * issuance switched on, a company with an active synthetic A1 and a production key, its release
+ * row, and the Sefin of production replaced. Nothing here reaches a tax authority.
  */
 export const NAMED = "brave-otter-123";
 export const NAMED_URL = `https://${NAMED}.convex.cloud`;
 
-/** The named deployment, marked: the hosted installation profile in fiscal production. */
+/** The hosted site (sandbox base) with the real issuance switched on for released companies. */
 export const production = {
   APP_ENV: "installation",
-  PRODUCT_ENV: "production",
+  PRODUCT_ENV: "sandbox",
   FISCAL_ENV: "disabled",
   FNFE_CRONS: "off",
   WEBHOOK_MODE: "https",
@@ -43,7 +41,7 @@ export const production = {
   CONVEX_SITE_URL: `https://${NAMED}.convex.site`,
   CONVEX_CLOUD_URL: NAMED_URL,
   API_URL: "https://api.producao.invalid",
-  FNFE_ISSUANCE_ENV: "production",
+  FNFE_ISSUANCE_FISCAL: "enabled",
 };
 /** The #50 capture target: validation profile with production data, transport closed. */
 export const target50 = {
@@ -59,7 +57,6 @@ export const target50 = {
 export const stub = (env: Record<string, string | undefined>) => {
   for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
 };
-export const MARK_REFUSED = "Invalid platform configuration: FNFE_ISSUANCE_ENV";
 
 export const NOW = Date.UTC(2026, 9, 8, 15); // Thursday, 08/10/2026 12:00 in Brasília
 const KEYRING = { active: "k1", keys: { k1: "ab".repeat(32) } };
@@ -192,23 +189,17 @@ export async function fixture(
       reasonCode: "1",
       reason,
     });
-  /** The fiscal production deployment; `list` is the content of FNFE_NFSE_PRODUCTION_COMPANIES. */
-  const onProduction = (list: string | null = scope.companyId) =>
-    stub({ ...production, FNFE_NFSE_PRODUCTION_COMPANIES: list ?? undefined });
-  /** Through the real switch, from the workflow; the list must already have the company. */
-  const gate = (on: boolean) =>
-    t.mutation(internal.issuance.setProductionGate, {
-      organizationId: scope.organizationId,
-      companyId: scope.companyId,
-      kind: on ? "enable" : "emergency_disable",
-      operator: "operador-freecorps",
-      ...(on ? { approver: "aprovador-freecorps" } : {}),
-      runId: "4242",
-      runAttempt: 1,
-      reason: "Prova sintética da produção fiscal",
-    });
-  /** A gate row as a restore could leave it, where no switch may run. */
-  const gateRow = (on: boolean) =>
+  /**
+   * The site serving the real issuance; `fiscal` is `FNFE_ISSUANCE_FISCAL`, whose absence is the
+   * general cut.
+   */
+  const onProduction = (fiscal: string | null = "enabled") =>
+    stub({ ...production, FNFE_ISSUANCE_FISCAL: fiscal ?? undefined });
+  /**
+   * The company's release row as the console leaves it: `released` (true), withdrawn by the
+   * company (false) after a release, or blocked by Freecorps (`"blocked"`).
+   */
+  const gate = (state: boolean | "blocked") =>
     t.run(async (ctx) => {
       const row = await ctx.db
         .query("issuanceGates")
@@ -217,9 +208,11 @@ export async function fixture(
       const fields = {
         organizationId: scope.organizationId,
         companyId: scope.companyId,
-        production: on,
-        actor: "operator:freecorps",
-        reason: "Linha sintética de gate",
+        production: state === true,
+        releasedBefore: true,
+        blocked: state === "blocked",
+        actor: state === "blocked" ? "operator:freecorps" : "member:synthetic",
+        reason: "Linha sintética de liberação",
         version: (row?.version ?? 0) + 1,
         updatedAt: Date.now(),
       };
@@ -269,7 +262,6 @@ export async function fixture(
     cancel,
     onProduction,
     gate,
-    gateRow,
     rows,
     dpsOf,
     drive,
@@ -319,7 +311,7 @@ export function authority(f: Fixture, behaviour: { submit?: "authorize" | "timeo
       ),
   };
 }
-/** Accepted and authorized in the fiscal production, through the real path. */
+/** Accepted and authorized in production on the site, through the real path. */
 export async function authorized(f: Fixture, key = "autorizada") {
   f.onProduction();
   await f.gate(true);

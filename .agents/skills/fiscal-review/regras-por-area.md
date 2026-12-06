@@ -49,17 +49,17 @@ Fontes: [ISSUANCE.md](../../../docs/plataforma/ISSUANCE.md) e
 [ADR 0004](../../../docs/adr/0004-motor-de-emissao-nfse.md).
 
 - **Ambientes:** `sandbox` + `simulated` é o padrão; `producao-restrita`
-  exige as duas variáveis do sandbox de transporte; `production` só existe
-  no deployment fiscal próprio, hoje `deployment: null` em
-  `deploy/issuance-production.json`. O transporte congela no aceite, e o
-  cancelamento usa o mesmo.
-- **Gate de produção:** URL do plano versionado + `APP_ENV=installation` +
-  `FNFE_ISSUANCE_ENV=production`, juntos; combinação parcial é erro de
-  configuração. Uma só decisão, `productionTransportAllowed`, lida pelo worker
-  e pelo cofre. O gate muda só pelos workflows: ligar com aprovação de outra
-  pessoa, desligar em emergência sem ela. `issuanceGateEvents` só recebe
-  acréscimos. Gate desligado bloqueia nota nova, não consulta nem
-  cancelamento. Em produção, marcadores `[simular:` são recusados.
+  exige as duas variáveis do sandbox de transporte; `production` existe no
+  site só para a empresa que liberou a emissão no console (ADR 0013). O
+  transporte congela no aceite, e o cancelamento usa o mesmo.
+- **Liberação de produção:** chave geral `FNFE_ISSUANCE_FISCAL=enabled` no
+  site; `FNFE_ISSUANCE_ENV` e `FNFE_NFSE_PRODUCTION_COMPANIES` são recusadas.
+  Uma só decisão, `productionTransportAllowed`, lida pelo worker e pelo cofre,
+  sobre `issuanceReleaseState`. Proprietário ou administrador libera com os
+  termos e retira (`issuanceFiscal.ts`); a Freecorps retira e bloqueia em
+  emergência. `issuanceGateEvents` só recebe acréscimos. Retirada bloqueia
+  nota nova e reenvio, não consulta nem cancelamento; bloqueio e chave geral
+  param tudo. Em produção, marcadores `[simular:` são recusados.
 - **Numeração:** `dpsSequences` por empresa + ambiente + série, reservada na
   mesma transação da emissão. Número rejeitado nunca é reutilizado; lacunas
   são aceitas. Rota e IBS/CBS são conferidos antes de reservar.

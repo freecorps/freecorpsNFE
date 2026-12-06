@@ -32,27 +32,18 @@ const NOW = Date.UTC(2026, 9, 8, 15);
 const realSetImmediate = globalThis.setImmediate;
 
 /**
- * No deployment of the platform is the fiscal production of the issuance yet
- * (`deploy/issuance-production.json` names none), so no caller ever reaches the production gate.
- * Here the plan names a synthetic deployment, and one test switches the backend to its profile,
- * with requests signed like the Worker's, only to prove that the gate still stops a caller with
- * access and that the others never see it. The profile itself is proven in
- * `platform/convex/lib/issuanceProduction.test.ts`.
+ * The real issuance lives on the site (ADR 0013): one test switches the backend to the site's
+ * profile with `FNFE_ISSUANCE_FISCAL=enabled`, with requests signed like the Worker's, to prove
+ * that the company's release still stops a caller with access and that the others never see it.
+ * The release itself is proven in `platform/convex/issuanceFiscal.test.ts`.
  */
-vi.mock("../../deploy/issuance-production.json", () => ({
-  default: {
-    version: 1,
-    deployment: "brave-otter-123",
-    url: "https://brave-otter-123.convex.cloud",
-  },
-}));
 const PRODUCTION_SITE = "https://brave-otter-123.convex.site";
 const PROXY_SECRET = "c".repeat(64);
 const signing = { on: false };
-function productionDeployment(companyId: string) {
+function productionDeployment() {
   for (const [name, value] of Object.entries({
     APP_ENV: "installation",
-    PRODUCT_ENV: "production",
+    PRODUCT_ENV: "sandbox",
     EMAIL_MODE: "disabled",
     WEBHOOK_MODE: "https",
     AUTH_PROXY_MODE: "signed",
@@ -61,8 +52,7 @@ function productionDeployment(companyId: string) {
     CONVEX_SITE_URL: PRODUCTION_SITE,
     CONVEX_CLOUD_URL: "https://brave-otter-123.convex.cloud",
     API_URL: "https://api.producao.invalid",
-    FNFE_ISSUANCE_ENV: "production",
-    FNFE_NFSE_PRODUCTION_COMPANIES: companyId,
+    FNFE_ISSUANCE_FISCAL: "enabled",
   }))
     vi.stubEnv(name, value);
   signing.on = true;
@@ -898,9 +888,8 @@ describe("gate de produção e acesso", () => {
     return answers;
   }
   /**
-   * The gate state the answers depend on, written as a restore could leave it: the switch itself
-   * refuses to open while the vault policy of the deployment is pending, and is proven in
-   * `platform/convex/lib/issuanceGate.test.ts`.
+   * The company's release row the answers depend on, as the console leaves it: released (true) or
+   * withdrawn (false). `issuanceFiscal.test.ts` proves the console path itself.
    */
   const setGate = async (f: Fixture, production: boolean) => {
     await f.t.run(async (ctx) => {
@@ -912,8 +901,10 @@ describe("gate de produção e acesso", () => {
         organizationId: f.scope.organizationId,
         companyId: f.scope.companyId,
         production,
-        actor: "operador-freecorps",
-        reason: "Linha sintética de gate",
+        releasedBefore: true,
+        blocked: false,
+        actor: "member:synthetic",
+        reason: "Linha sintética de liberação",
         version: (row?.version ?? 0) + 1,
         updatedAt: Date.now(),
       };
@@ -933,24 +924,21 @@ describe("gate de produção e acesso", () => {
       noScope: await extraKey(f, { environment: "production", scopes: ["documents:import"] }),
       noCompany: await extraKey(f, { environment: "production", companyIds: [], grantEpochs: [] }),
     };
-    // This sandbox deployment refuses `production` by access, for every key, before the gate.
-    const sandboxClosed = await productionAnswers(f, keys, "sandbox-fechado");
-    await setGate(f, true);
-    const sandboxOpen = await productionAnswers(f, keys, "sandbox-aberto");
-    expect(sandboxClosed).toEqual({
+    // Never released: production does not exist for the company's issuance, for every key.
+    productionDeployment();
+    const never = await productionAnswers(f, keys, "nunca-liberada");
+    expect(never).toEqual({
       allowed: ["404:NOT_FOUND", "404:NOT_FOUND"],
       noScope: ["404:NOT_FOUND", "404:NOT_FOUND"],
       noCompany: ["404:NOT_FOUND", "404:NOT_FOUND"],
     });
-    expect(sandboxOpen).toEqual(sandboxClosed);
 
-    // The fiscal production deployment: the key with access meets the gate, the others do not.
-    productionDeployment(f.scope.companyId);
+    // Released before, then withdrawn: the key with access meets the gate, the others do not.
     await setGate(f, false);
     const closed = await productionAnswers(f, keys, "producao-fechado");
     await setGate(f, true);
     const open = await productionAnswers(f, keys, "producao-aberto");
-    // Cancelling needs the list, not the gate: past it, there is no such issuance.
+    // Cancelling survives the withdrawal: past the gate, there is no such issuance.
     expect(closed).toEqual({
       allowed: ["403:ISSUANCE_PRODUCTION_DISABLED", "404:NOT_FOUND"],
       noScope: ["403:SCOPE_DENIED", "403:SCOPE_DENIED"],
@@ -965,7 +953,7 @@ describe("gate de produção e acesso", () => {
     expect(await f.t.run((ctx) => ctx.db.query("issuances").collect())).toEqual([]);
   });
 
-  it("em produção, a API aceita para a Sefin e recusa empresa fora da lista, Campinas e marcador antes do número", async () => {
+  it("em produção, a API aceita para a Sefin e recusa empresa sem liberação, Campinas e marcador antes do número", async () => {
     const f = await fixture();
     const grant = await projectGrant(f.t, f.scope.projectId, f.scope.companyId);
     await f.t.run((ctx) =>
@@ -1013,7 +1001,7 @@ describe("gate de produção e acesso", () => {
         activeId: id,
       });
     });
-    productionDeployment(f.scope.companyId);
+    productionDeployment();
     await setGate(f, true);
     const post = (idempotency: string, overrides: Record<string, unknown> = {}) =>
       f.call(
@@ -1056,11 +1044,11 @@ describe("gate de produção e acesso", () => {
       const profile = (await ctx.db.query("nfseProfiles").first())!;
       await ctx.db.patch("nfseProfiles", profile._id, { municipalityCode: "3550308" });
     });
-    vi.stubEnv("FNFE_NFSE_PRODUCTION_COMPANIES", "");
-    expect(await errorCode(await post("fora-da-lista"))).toBe("403:ISSUANCE_PRODUCTION_DISABLED");
+    await setGate(f, false);
+    expect(await errorCode(await post("retirada"))).toBe("403:ISSUANCE_PRODUCTION_DISABLED");
     expect(await f.t.run((ctx) => ctx.db.query("dpsSequences").collect())).toEqual([]);
-    // Listed, with the gate on: accepted for the Sefin Nacional of production.
-    vi.stubEnv("FNFE_NFSE_PRODUCTION_COMPANIES", f.scope.companyId);
+    // Released: accepted for the Sefin Nacional of production.
+    await setGate(f, true);
     const accepted = await post("aceito");
     expect(accepted.status).toBe(202);
     expect(routes.createIssuance.output.parse(await accepted.json()).data.issuance).toMatchObject({

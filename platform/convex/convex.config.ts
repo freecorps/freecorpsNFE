@@ -14,8 +14,7 @@ const app = defineApp({
     FNFE_CERT_PROOF_CA: v.optional(v.string()),
     FNFE_NFSE_SANDBOX_TRANSPORT: v.optional(v.string()),
     FNFE_NFSE_RESTRICTED_COMPANIES: v.optional(v.string()),
-    FNFE_ISSUANCE_ENV: v.optional(v.string()),
-    FNFE_NFSE_PRODUCTION_COMPANIES: v.optional(v.string()),
+    FNFE_ISSUANCE_FISCAL: v.optional(v.string()),
   },
 });
 app.use(betterAuth);

@@ -76,11 +76,13 @@
 /scripts/deploy/deploy-issuance-production.mjs @wolf-stievano
 /scripts/lib/issuance-release.mjs @wolf-stievano
 
-# The gate, the fiscal production profile and the vault policy of the issuance.
+# The gate, the site's fiscal issuance release (ADR 0013) and the vault policy of the issuance.
 /platform/convex/environment.ts @wolf-stievano
 /platform/convex/issuance.ts @wolf-stievano
 /platform/convex/lib/issuanceGate.ts @wolf-stievano
-/platform/convex/lib/issuanceProduction.ts @wolf-stievano
+/platform/convex/issuanceFiscal.ts @wolf-stievano
+/platform/convex/lib/issuanceRelease.ts @wolf-stievano
+/platform/convex/lib/issuanceTerms.ts @wolf-stievano
 /platform/convex/lib/issuanceCore.ts @wolf-stievano
 /platform/convex/certificateUse.ts @wolf-stievano
 

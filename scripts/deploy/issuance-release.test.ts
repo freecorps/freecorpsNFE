@@ -17,7 +17,6 @@ import {
   issuanceReleaseWorker,
 } from "../lib/issuance-release.mjs";
 import { consoleBuildEnvironment } from "../lib/selfhost.mjs";
-import { issuanceProductionForbiddenVariables } from "../../platform/convex/lib/issuanceProduction";
 import { repoRoot, repoUrl } from "../lib/repo-root.mjs";
 
 /**
@@ -142,10 +141,6 @@ describe("ambiente do deployment antes de publicar", () => {
       expect(
         code(() => issuanceReleaseEnvironment({ ...env, FNFE_HOSTED_PROOF: value }, target)),
       ).toBe("ENVIRONMENT_MISMATCH");
-  });
-
-  it("as variáveis proibidas são as mesmas da plataforma", () => {
-    expect(ISSUANCE_FORBIDDEN_VARIABLES).toEqual([...issuanceProductionForbiddenVariables]);
   });
 
   it("o Worker serve só os domínios do plano, com o console de produção", () => {

@@ -1,0 +1,395 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { api, internal } from "./_generated/api";
+import { requirePlatformEnvironment } from "./environment";
+import { environmentOffered, environmentServed } from "./lib/environmentAccess";
+import { ISSUANCE_TERMS_SHA256, ISSUANCE_TERMS_VERSION } from "./lib/issuanceTerms";
+import {
+  SYNTHETIC_ISSUER_CNPJ,
+  person,
+  usePlatformEnvironment,
+} from "../../tests/helpers/platform";
+import {
+  NOW,
+  authority,
+  code,
+  fixture,
+  production,
+  stub,
+  type Fixture,
+} from "../../tests/helpers/issuanceProduction";
+
+/**
+ * ADR 0013: the real NFS-e issuance lives on the site, released per company by its owner or admin
+ * in the console, with the terms; Freecorps only withdraws and blocks it in an emergency, or
+ * lifts the block. Synthetic companies, keys and certificates; the Sefin is replaced, nothing
+ * here reaches a tax authority.
+ */
+vi.mock("./buildInfo", () => ({ buildSha: "a".repeat(40) }));
+
+usePlatformEnvironment({
+  siteUrl: "http://localhost:5211",
+  convexSiteUrl: "http://127.0.0.1:3271",
+  secret: "synthetic-issuance-fiscal",
+  now: NOW,
+});
+beforeEach(() => vi.stubEnv("FNFE_ISSUANCE_FISCAL", "enabled"));
+afterEach(() => vi.restoreAllMocks());
+
+const operator = {
+  operator: "ana-freecorps",
+  reason: "Emergência sintética da emissão",
+  runId: "4242",
+  runAttempt: 1,
+};
+
+/** The issuance fixture, plus a manager of the company and the release calls. */
+async function released(options: { role?: "owner" | "admin" | "operator" | "viewer" } = {}) {
+  const f = await fixture();
+  const ids = { organizationId: f.scope.organizationId, companyId: f.scope.companyId };
+  const member = await person(f.t, ids.organizationId, options.role ?? "owner", {
+    companyId: ids.companyId,
+  });
+  const enable = (terms = ISSUANCE_TERMS_VERSION) =>
+    member.mutation(api.issuanceFiscal.enable, { ...ids, terms });
+  const disable = () => member.mutation(api.issuanceFiscal.disable, ids);
+  const status = () => member.query(api.issuanceFiscal.status, ids);
+  const freecorps = (kind: "emergency_withdraw" | "unblock", extra: Record<string, unknown> = {}) =>
+    f.t.mutation(internal.issuanceFiscal.set, { ...ids, kind, ...operator, ...extra });
+  /** A production key created again after the release, as the console asks. */
+  const newKey = () =>
+    f.t.run((ctx) => ctx.db.patch("apiKeys", f.scope.keyId, { revokedAt: null }));
+  const history = () =>
+    f.t.run(async (ctx) => ({
+      events: await ctx.db.query("issuanceGateEvents").collect(),
+      gates: await ctx.db.query("issuanceGates").collect(),
+      audit: (await ctx.db.query("operationalAudit").collect())
+        .filter((row) => row.action.startsWith("issuance.fiscal_"))
+        .map((row) => `${row.action}:${row.actor}`),
+    }));
+  const served = (purpose: "documents:issue" | "documents:read" | "connections:write") =>
+    f.t.run(async (ctx) =>
+      environmentServed(
+        ctx,
+        (await ctx.db.get("companies", ids.companyId))!,
+        "production",
+        purpose,
+      ),
+    );
+  return { ...f, ids, member, enable, disable, status, freecorps, newKey, history, served };
+}
+
+/** Issues in production through the real path, the Sefin replaced. */
+async function issue(f: Fixture, key: string) {
+  const fake = authority(f);
+  const accepted = await f.request(key);
+  fake.track(accepted.issuance.id);
+  await f.drive(accepted.issuance.operationId);
+  vi.restoreAllMocks();
+  return accepted.issuance;
+}
+
+describe("perfil", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("o site liga a emissão real só com FNFE_ISSUANCE_FISCAL=enabled, nunca na validação", () => {
+    stub(production);
+    expect(requirePlatformEnvironment().issuanceFiscal).toBe("enabled");
+    for (const value of ["", "disabled", "production", undefined]) {
+      stub({ ...production, FNFE_ISSUANCE_FISCAL: value });
+      expect(requirePlatformEnvironment().issuanceFiscal, String(value)).toBe("disabled");
+    }
+    vi.unstubAllEnvs();
+    stub({
+      APP_ENV: "validation",
+      PRODUCT_ENV: "sandbox",
+      FISCAL_ENV: "disabled",
+      FNFE_CRONS: "off",
+      WEBHOOK_MODE: "disabled",
+      EMAIL_MODE: "disabled",
+      SITE_URL: "https://freecorpsnfe-validation.freecorps.workers.dev",
+      CONVEX_CLOUD_URL: "https://modest-seal-118.convex.cloud",
+      FNFE_ISSUANCE_FISCAL: "enabled",
+    });
+    expect(requirePlatformEnvironment().issuanceFiscal).toBe("disabled");
+  });
+
+  it("recusa as variáveis do deployment fiscal separado, mesmo vazias", () => {
+    for (const name of ["FNFE_ISSUANCE_ENV", "FNFE_NFSE_PRODUCTION_COMPANIES"])
+      for (const value of ["", "production"]) {
+        vi.unstubAllEnvs();
+        stub({ ...production, [name]: value });
+        expect(() => requirePlatformEnvironment(), `${name}=${value}`).toThrow(name);
+      }
+  });
+});
+
+describe("liberação pelo console", () => {
+  it("o proprietário libera com os termos: histórico, estado, auditoria e chaves revogadas", async () => {
+    const f = await released();
+    expect(await f.status()).toMatchObject({
+      available: true,
+      state: "none",
+      canManage: true,
+      requirements: { declared: true, certificate: true, profile: true },
+      terms: ISSUANCE_TERMS_VERSION,
+      acceptedTerms: null,
+    });
+    expect(await f.served("documents:issue")).toBe(false);
+    expect(await f.enable()).toEqual({ version: 1, revokedKeys: 1 });
+    const { events, gates, audit } = await f.history();
+    expect(events).toEqual([
+      expect.objectContaining({
+        kind: "console_release",
+        production: true,
+        blocked: false,
+        membershipId: f.member.membershipId,
+        terms: ISSUANCE_TERMS_VERSION,
+        termsSha256: ISSUANCE_TERMS_SHA256,
+        revokedKeys: 1,
+      }),
+    ]);
+    expect(gates).toEqual([
+      expect.objectContaining({
+        production: true,
+        releasedBefore: true,
+        blocked: false,
+        actor: `member:${f.member.membershipId}`,
+        eventId: events[0]!._id,
+      }),
+    ]);
+    expect(audit).toEqual([`issuance.fiscal_released:member:${f.member.membershipId}`]);
+    // The key that existed before the release stopped working; a new one is needed.
+    expect(await code(f.request("chave-antiga"))).not.toBe("OK");
+    expect(await f.status()).toMatchObject({
+      state: "released",
+      acceptedTerms: { version: ISSUANCE_TERMS_VERSION, acceptedBy: "Pessoa sintética" },
+    });
+    expect(await f.served("documents:issue")).toBe(true);
+    // The issuance release never opens the capture in production.
+    expect(await f.served("connections:write")).toBe(false);
+  });
+
+  it("mantém as chaves de produção sem escopo de emissão", async () => {
+    const f = await released();
+    await f.t.run((ctx) =>
+      ctx.db.patch("apiKeys", f.scope.keyId, { scopes: ["companies:read", "documents:read"] }),
+    );
+    expect(await f.enable()).toMatchObject({ revokedKeys: 0 });
+    expect((await f.t.run((ctx) => ctx.db.get("apiKeys", f.scope.keyId)))!.revokedAt).toBeNull();
+  });
+
+  it("recusa quem não administra, termos errados, a chave geral desligada e liberação repetida", async () => {
+    for (const role of ["operator", "viewer"] as const) {
+      const f = await released({ role });
+      expect(await code(f.enable()), role).toBe("SCOPE_DENIED");
+      expect(await f.status()).toMatchObject({ canManage: false });
+    }
+    const f = await released({ role: "admin" });
+    expect(await code(f.enable("emissao-fiscal-antiga"))).toBe("ISSUANCE_RELEASE_TERMS_REQUIRED");
+    vi.stubEnv("FNFE_ISSUANCE_FISCAL", "disabled");
+    expect(await code(f.enable())).toBe("ISSUANCE_RELEASE_UNAVAILABLE");
+    expect(await f.status()).toMatchObject({ available: false });
+    vi.stubEnv("FNFE_ISSUANCE_FISCAL", "enabled");
+    await f.enable();
+    expect(await code(f.enable())).toBe("ISSUANCE_RELEASE_ALREADY_RELEASED");
+    expect((await f.history()).events).toHaveLength(1);
+  });
+
+  it("exige empresa declarada, A1 próprio, perfil NFS-e e organização aberta", async () => {
+    const noCertificate = await released();
+    await noCertificate.t.run(async (ctx) => {
+      const head = (await ctx.db.query("certificateHeads").first())!;
+      await ctx.db.patch("certificateHeads", head._id, { activeId: undefined });
+    });
+    expect(await code(noCertificate.enable())).toBe("ISSUANCE_RELEASE_CERTIFICATE_REQUIRED");
+
+    const foreign = await released();
+    await foreign.t.run(async (ctx) => {
+      const cert = (await ctx.db.query("certificates").first())!;
+      await ctx.db.patch("certificates", cert._id, {
+        metadata: { ...cert.metadata!, cnpj: "99888777000166" },
+      });
+    });
+    expect(await code(foreign.enable())).toBe("ISSUANCE_RELEASE_CERTIFICATE_REQUIRED");
+
+    const noProfile = await released();
+    await noProfile.t.run(async (ctx) => {
+      for (const row of await ctx.db.query("nfseProfiles").collect())
+        await ctx.db.delete("nfseProfiles", row._id);
+    });
+    expect(await code(noProfile.enable())).toBe("NFSE_PROFILE_REQUIRED");
+    expect(await noProfile.status()).toMatchObject({ requirements: { profile: false } });
+
+    const demonstration = await released();
+    await demonstration.t.run((ctx) =>
+      ctx.db.patch("companies", demonstration.ids.companyId, { kind: "demonstration" }),
+    );
+    expect(await code(demonstration.enable())).toBe("ISSUANCE_DEMONSTRATION_DENIED");
+
+    for (const f of [noCertificate, foreign, noProfile, demonstration])
+      expect((await f.history()).events).toEqual([]);
+  });
+
+  it("uma pessoa de outra organização não vê nem libera a empresa", async () => {
+    const f = await released();
+    const otherOrganization = await f.t.run((ctx) =>
+      ctx.db.insert("organizations", {
+        name: "Outra organização sintética",
+        slug: `outra-${crypto.randomUUID()}`,
+        ownerCount: 1,
+        memberCount: 1,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      }),
+    );
+    const outsider = await person(f.t, otherOrganization, "owner");
+    // Its own organization, the other company: nothing found.
+    expect(
+      await code(
+        outsider.mutation(api.issuanceFiscal.enable, {
+          organizationId: otherOrganization,
+          companyId: f.ids.companyId,
+          terms: ISSUANCE_TERMS_VERSION,
+        }),
+      ),
+    ).toBe("NOT_FOUND");
+    // The other organization: not a member.
+    expect(
+      await code(
+        outsider.mutation(api.issuanceFiscal.enable, { ...f.ids, terms: ISSUANCE_TERMS_VERSION }),
+      ),
+    ).not.toBe("OK");
+    expect(await code(outsider.query(api.issuanceFiscal.status, f.ids))).not.toBe("OK");
+    expect((await f.history()).events).toEqual([]);
+  });
+});
+
+describe("emissão, retirada e emergência", () => {
+  it("liberada, emite em produção sem mudar o sandbox; retirada, só cancela", async () => {
+    const f = await released();
+    expect(await code(f.request("antes-da-liberacao"))).toBe("NOT_FOUND");
+    await f.enable();
+    await f.newKey();
+    const issuance = await issue(f, "primeira-nota-real");
+    expect(await f.issuanceRow(issuance.id)).toMatchObject({
+      environment: "production",
+      transport: "producao",
+      state: "authorized",
+    });
+    expect((await f.rows()).uses).toContain("nfse-production:success");
+
+    expect(await f.disable()).toMatchObject({ version: 2 });
+    expect(await f.status()).toMatchObject({ state: "withdrawn", acceptedTerms: null });
+    expect(await code(f.request("depois-da-retirada"))).toBe("ISSUANCE_PRODUCTION_DISABLED");
+    // The invoice already issued stays readable and cancellable.
+    expect(await f.served("documents:read")).toBe(true);
+    const fake = authority(f);
+    fake.track(issuance.id);
+    await f.cancel("cancela-depois-da-retirada", issuance.id);
+    const [cancellation] = (await f.rows()).cancellations;
+    expect(await f.drive(cancellation!.operationId)).toMatchObject({ state: "succeeded" });
+    expect(await f.issuanceRow(issuance.id)).toMatchObject({ state: "cancelled" });
+    expect((await f.history()).audit).toEqual([
+      `issuance.fiscal_released:member:${f.member.membershipId}`,
+      `issuance.fiscal_withdrawn:member:${f.member.membershipId}`,
+    ]);
+    expect(await code(f.disable())).toBe("ISSUANCE_RELEASE_NOT_RELEASED");
+  });
+
+  it("a chave geral desligada corta tudo, até o cancelamento", async () => {
+    const f = await released();
+    await f.enable();
+    await f.newKey();
+    const issuance = await issue(f, "nota-antes-do-corte");
+    vi.stubEnv("FNFE_ISSUANCE_FISCAL", undefined);
+    expect(await f.status()).toMatchObject({ state: "cut", available: false });
+    expect(await code(f.request("nota-no-corte"))).toBe("ISSUANCE_PRODUCTION_DISABLED");
+    expect(await code(f.cancel("cancela-no-corte", issuance.id))).toBe(
+      "ISSUANCE_PRODUCTION_DISABLED",
+    );
+    // What was issued stays readable.
+    expect(await f.served("documents:read")).toBe(true);
+  });
+
+  it("a emergência da Freecorps retira e bloqueia; o desbloqueio não libera nada", async () => {
+    const f = await released();
+    await f.enable();
+    await f.newKey();
+    const issuance = await issue(f, "nota-antes-da-emergencia");
+    expect(await f.freecorps("emergency_withdraw")).toMatchObject({
+      production: false,
+      blocked: true,
+      version: 2,
+    });
+    expect(await f.status()).toMatchObject({ state: "cut", blocked: true });
+    expect(await code(f.cancel("cancela-bloqueada", issuance.id))).toBe(
+      "ISSUANCE_PRODUCTION_DISABLED",
+    );
+    expect(await code(f.enable())).toBe("ISSUANCE_RELEASE_BLOCKED");
+    expect(await f.freecorps("unblock")).toMatchObject({ production: false, blocked: false });
+    expect(await f.status()).toMatchObject({ state: "withdrawn", blocked: false });
+    expect(await code(f.freecorps("unblock"))).toBe("ISSUANCE_RELEASE_NOT_BLOCKED");
+    expect(await f.enable()).toMatchObject({ version: 4 });
+
+    const { events, gates, audit } = await f.history();
+    expect(events.map((row) => row.kind)).toEqual([
+      "console_release",
+      "emergency_withdraw",
+      "unblock",
+      "console_release",
+    ]);
+    expect(events[1]).toMatchObject({ operator: "ana-freecorps", runId: "4242", runAttempt: 1 });
+    // The Freecorps login stays in its own history; the customer sees the generic operator.
+    expect(gates[0]!.actor).toBe(`member:${f.member.membershipId}`);
+    expect(audit).toEqual([
+      `issuance.fiscal_released:member:${f.member.membershipId}`,
+      "issuance.fiscal_withdrawn:operator:freecorps",
+      "issuance.fiscal_unblocked:operator:freecorps",
+      `issuance.fiscal_released:member:${f.member.membershipId}`,
+    ]);
+    expect(JSON.stringify(audit)).not.toContain("ana-freecorps");
+  });
+
+  it("a emergência acha a empresa pelo CNPJ e recusa pedido malformado sem registrar", async () => {
+    const f = await released();
+    expect(await code(f.freecorps("emergency_withdraw", { operator: "ana@freecorps" }))).toBe(
+      "INVALID_REQUEST",
+    );
+    expect(await code(f.freecorps("emergency_withdraw", { reason: "curto" }))).toBe(
+      "INVALID_REQUEST",
+    );
+    expect(
+      await code(
+        f.t.mutation(internal.issuanceFiscal.set, {
+          kind: "emergency_withdraw",
+          ...operator,
+        }),
+      ),
+    ).toBe("ISSUANCE_RELEASE_TARGET_INVALID");
+    expect((await f.history()).events).toEqual([]);
+    // A block of a company never released keeps production closed and remembers the block.
+    expect(
+      await f.t.mutation(internal.issuanceFiscal.set, {
+        organizationId: f.ids.organizationId,
+        cnpj: SYNTHETIC_ISSUER_CNPJ,
+        kind: "emergency_withdraw",
+        ...operator,
+      }),
+    ).toMatchObject({ companyId: f.ids.companyId, blocked: true });
+    expect(await f.status()).toMatchObject({ state: "none", blocked: true });
+    expect(await code(f.enable())).toBe("ISSUANCE_RELEASE_BLOCKED");
+  });
+
+  it("a liberação oferece produção para novas chaves só enquanto vale", async () => {
+    const f = await released();
+    const offered = () =>
+      f.t.run(async (ctx) =>
+        environmentOffered(ctx, (await ctx.db.get("companies", f.ids.companyId))!, "production"),
+      );
+    expect(await offered()).toBe(false);
+    await f.enable();
+    expect(await offered()).toBe(true);
+    await f.disable();
+    expect(await offered()).toBe(false);
+  });
+});

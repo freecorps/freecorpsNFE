@@ -1,17 +1,16 @@
 import { v } from "convex/values";
 import { query } from "./_generated/server";
-import { requirePlatformEnvironment } from "./environment";
 import { baseEnvironment } from "./lib/environmentAccess";
 import { fiscalCaptureEnabled } from "./lib/fiscalCaptureRelease";
 import { findMembership, requireMembership, requireUser } from "./lib/organizationAccess";
 import { environment } from "./lib/projectValues";
 
 /**
- * The environment this deployment serves, for the console: `environment` is its `PRODUCT_ENV`
- * and `fiscalProduction` says whether it is the fiscal production deployment of the NFS-e
- * issuance (`issuanceEnv`). The console sets the scope of its fiscal screens and the environment
- * indicator from it; every function checks the environment again. Public and without a session,
- * like `/health`, which already reports both.
+ * The environment this deployment serves, for the console: `environment` is its `PRODUCT_ENV`.
+ * `fiscalProduction` named the separate fiscal production deployment of the NFS-e issuance, retired
+ * by ADR 0013: the real issuance lives on the site, released per company. It stays `false` until
+ * the console reads the issuance per chosen environment (phase 3 of the ADR). Every function
+ * checks the environment again. Public and without a session, like `/health`.
  */
 export const current = query({
   args: {},
@@ -20,11 +19,7 @@ export const current = query({
     fiscalProduction: v.boolean(),
   }),
   handler: async () => {
-    const { issuanceEnv } = requirePlatformEnvironment();
-    return {
-      environment: baseEnvironment(),
-      fiscalProduction: issuanceEnv === "production",
-    };
+    return { environment: baseEnvironment(), fiscalProduction: false };
   },
 });
 

@@ -5,11 +5,11 @@ Runbook do operador da emissão NFS-e, em duas partes:
 - [Fase 3, produção restrita](#fase-3-produção-restrita): abrir o transporte
   real da NFS-e para uma empresa no deployment hospedado, emitir e cancelar
   uma nota de teste e voltar ao simulador (passos 1 a 8);
-- [Fase 4, produção fiscal](#fase-4-produção-fiscal): o que a `main` já tem
-  para a emissão com validade fiscal, o que ainda falta e a ordem até a
-  primeira nota.
+- [Fase 4, produção fiscal](#fase-4-produção-fiscal): a emissão com validade
+  fiscal no próprio site, liberada pela empresa no console (ADR 0013), o que
+  ainda falta e a ordem até a primeira nota.
 
-O comportamento da emissão (estados, gate de produção, probe de mTLS e adesão,
+O comportamento da emissão (estados, liberação de produção, probe de mTLS e adesão,
 reconciliação e códigos) está no contrato
 [ISSUANCE.md](../plataforma/ISSUANCE.md); este documento só descreve a
 execução e muda a cada janela autorizada.
@@ -247,7 +247,7 @@ Esta prova vai à produção restrita, onde o flag já era 1, então não diz se
 Sefin de produção ainda responde E0039; isso só a fase 4 observa. A
 pré-condição da fase 4 não muda: `aderenteEmissorNacional` 1 no ADN de
 produção ou orientação escrita da Prefeitura
-([pré-condições](#pré-condições-para-ligar-o-gate)).
+([pré-condições](#pré-condições-para-a-primeira-liberação)).
 
 **Antes de marcar o dia.** Cada item precisa de um nome ou de um valor
 registrado na #197 antes da janela. Hoje (23/10/2026) estão todos pendentes:
@@ -378,275 +378,64 @@ continua a série 2 a partir de 100003.
 
 ## Fase 4, produção fiscal
 
-Issue [#198](https://github.com/freecorps/freecorpsNFE-arquivo/issues/198); decisões dos
-sócios na [ADR 0004, §8](../adr/0004-motor-de-emissao-nfse.md#8-ambientes-e-gates)
-e suas três emendas de 21/10/2026. Hoje **nenhum deployment é produção
-fiscal**. A `main` já tem o código que recusa a emissão real fora desse
-deployment, os workflows que operam o gate e o probe, a publicação e o
-backup do segundo alvo. Eles recusam rodar enquanto o plano não nomear o
-deployment. Ainda não existe o deployment: criá-lo e nomeá-lo são
-[passos humanos](#passos-humanos). Esta parte registra o que existe, os passos
-humanos e a ordem prevista.
+Issue [#6](https://github.com/freecorps/freecorpsNFE/issues/6); decisão na
+[ADR 0013](../adr/0013-emissao-fiscal-no-site.md), que substituiu o deployment
+fiscal separado da ADR 0004 §8. A emissão real roda no site: a empresa troca o
+ambiente para Produção e emite, depois de liberar a emissão no console. Nada é
+publicado à parte nem cadastrado de novo. O contrato está em
+[ISSUANCE.md](../plataforma/ISSUANCE.md#chave-geral-do-site).
 
 ### O que já existe na `main`
 
-**Perfil e plano.** O deployment só é produção fiscal quando três condições
-valem juntas. Quem confere é `requirePlatformEnvironment`
-(`platform/convex/environment.ts`), com `isIssuanceProductionDeployment`
-(`platform/convex/lib/issuanceProduction.ts`):
+- **Chave geral.** `FNFE_ISSUANCE_FISCAL=enabled` no deployment do site deixa
+  as empresas liberarem. Ausente, ou com outro valor, é o corte geral. O
+  `/health` informa `issuanceFiscal`. `FNFE_ISSUANCE_ENV` e
+  `FNFE_NFSE_PRODUCTION_COMPANIES`, do deployment separado, derrubam o perfil
+  se existirem, mesmo vazias.
+- **Liberação pela empresa.** `issuanceFiscal.enable` e `disable`, para
+  proprietário ou administrador, com os
+  [termos da emissão fiscal](../termos/README.md#termos-da-emissão-fiscal), o
+  A1 próprio, o perfil NFS-e e sem bloqueio
+  ([ISSUANCE.md](../plataforma/ISSUANCE.md#liberação-da-emissão-real)). A tela
+  do console chega na fase 3 da ADR 0013; até lá, nenhuma empresa libera
+  pelo console.
+- **Emergência.** `internal.issuanceFiscal.set` retira e bloqueia
+  (`emergency_withdraw`) ou desbloqueia (`unblock`). Os workflows
+  `nfse-gate-*.yml` e `nfse-production-probe.yml` ainda apontam para o
+  deployment separado e recusam rodar (`PLAN_NOT_NAMED`); a fase 3 os reaponta
+  para o site, com o environment protegido de hoje.
+- **Probe e verificação.** `internal.issuanceProbe.verify` com
+  `environment: "producao"` e `verifyIssued` leem a produção para uma empresa
+  liberada, ou retirada depois de liberada.
 
-- o plano versionado `deploy/issuance-production.json` nomeia o deployment, e
-  `CONVEX_CLOUD_URL` é igual à `url` dele. Hoje o plano tem
-  `"deployment": null` e `"url": null`;
-- `APP_ENV=installation`;
-- o marcador `FNFE_ISSUANCE_ENV=production` (`ISSUANCE_PRODUCTION_MARK`),
-  exatamente.
+### Pré-condições para a primeira liberação
 
-Qualquer combinação parcial é erro de configuração, nunca um sandbox
-silencioso. As variáveis do sandbox e das provas de captura
-(`issuanceProductionForbiddenVariables`) não podem existir no deployment. O
-`/health` informa `issuanceEnv` (`platform/convex/http.ts`): `production` só
-nesse deployment. Os detalhes estão em
-[ISSUANCE.md](../plataforma/ISSUANCE.md#deployment-de-produção-fiscal).
+1. a prova da exportação na Sefin restrita a partir de 01/11/2026, pelo
+   roteiro da [seção 8](#8-prova-da-exportação-na-sefin-a-partir-de-01112026);
+2. a orientação escrita da Prefeitura de Campinas sobre o canal do Simples, ou
+   `aderenteEmissorNacional` 1 no ADN de produção;
+3. a confirmação escrita do contador sobre alíquota, `regApTribSN` e campos de
+   exportação;
+4. a fase 3 da ADR 0013 na `main`: tela de liberação com os termos e o aviso
+   de validade fiscal, emissão guiada pelo seletor de ambiente e os workflows
+   de emergência e probe reapontados para o site;
+5. o texto dos termos da emissão fiscal revisado pelo dono do projeto;
+6. o leiaute da DPS de produção conferido. A DPS com `tpAmb` 1 segue o XSD
+   v1.01-20260209, o único publicado na Documentação Atual do Portal NFS-e.
+   A produção restrita passou ao leiaute da NT 009 em 20/10/2026 e recusou o
+   anterior com E1235 em 02/11/2026. Na página "Atualizações e implantações",
+   conferida em 06/12/2026, as mudanças de 20/10 e de 25/11 (pacote da
+   restrita de 24/11) estão só na coluna da produção restrita, e a
+   Documentação Atual ainda lista só o v1.01-20260209. Antes da primeira
+   liberação, confira na Documentação Atual qual pacote de XSD vale para a
+   produção; se for o da NT 009, a DPS de `tpAmb` 1 passa a esse leiaute
+   (`layout` em `platform/convex/lib/issuanceDps.ts`, com o XSD fixado em
+   `packages/fiscal-nfse`) numa PR própria, antes da primeira nota real.
 
-**Lista de empresas e gate.** `FNFE_NFSE_PRODUCTION_COMPANIES`
-(`productionCompanies` em `lib/issuanceProduction.ts`) é a lista de empresas
-que podem sair para o fisco; fora do deployment de produção fiscal, ela é erro
-de configuração. O gate de cada empresa muda só por
-`internal.issuance.setProductionGate` (`platform/convex/issuance.ts`, com a
-validação em `gateRequest` de `lib/issuanceGate.ts`). Nenhum membro, chave de
-API ou função pública chega a ela:
+### Proteções do GitHub
 
-- fora do deployment de produção fiscal, toda troca é recusada
-  (`ISSUANCE_GATE_DEPLOYMENT_DENIED`);
-- `enable` exige a empresa na lista (`ISSUANCE_GATE_COMPANY_DENIED`), a
-  organização fora de encerramento e um `approver` diferente do `operator` e
-  do `actor` (`ISSUANCE_GATE_APPROVER_INVALID`);
-- `emergency_disable` não exige aprovador e vale mesmo com a empresa fora da
-  lista: desligar nunca abre nada;
-- toda troca exige `operator`, `reason`, `runId` e `runAttempt` válidos
-  (`ISSUANCE_GATE_RUN_INVALID` para run ou tentativa inválidos).
-
-Cada troca acrescenta uma linha a `issuanceGateEvents` e regrava
-`issuanceGates`, o estado atual, na mesma transação (tabelas em
-`platform/convex/lib/issuanceSchema.ts`). O histórico só recebe acréscimos
-enquanto a organização existe; o expurgo segue a classe `commercial` de
-[RETENTION.md](../plataforma/RETENTION.md#histórico-do-gate-de-produção).
-
-**Uma resposta para sair.** `productionTransportAllowed`
-(`platform/convex/lib/issuanceCore.ts`) decide se uma emissão ou um
-cancelamento em `production` pode ir ao fisco. O executor a lê antes de cada
-tentativa (`transportAllowed` em `issuanceProcessing.ts`), e o cofre ao
-entregar o A1
-(`certificateUse.authorize`, por `issuanceCertificateAllowed`). O primeiro
-envio exige também o gate ligado (`productionGate`, no mesmo arquivo). Sem
-isso, o pedido é recusado antes de reservar número (`requireProductionGate` em
-`issuance.ts`, com `ISSUANCE_PRODUCTION_DISABLED`). Em produção, a origem só
-pode ser `https://sefin.nfse.gov.br` (`PRODUCTION_ORIGINS` em
-`issuanceWorker.ts`).
-
-**Gate desligado: cancelar e reconciliar continuam.** Com o gate desligado e a
-empresa ainda na lista, cancelar nota autorizada continua possível. A
-reconciliação de uma emissão já enviada também continua: consulta a DPS e
-autoriza sem reenviar. Reenviar depois de uma consulta que não acha a DPS é
-envio novo. `issuanceProcessing.markSubmitted` confere o gate na mesma
-transação que marca o envio; com ele desligado, nada sai
-(`ISSUANCE_RESEND_BLOCKED`). O que fazer nesse caso está em
-[Cortar a emissão](#cortar-a-emissão).
-
-**Acesso perdido antes do envio.** `markSubmitted` e
-`issuanceProcessing.markCancelSubmitted` conferem também, na mesma transação,
-a origem da operação: chave, membro ou conexão, concessão do projeto e A1.
-Sem ela, a operação pausa com `ACCESS_REVOKED` antes de transmitir, mesmo com
-o certificado já aberto pela tentativa.
-
-**Probe e verificação, só leitura.** `internal.issuanceProbe.verify` e
-`internal.issuanceProbe.verifyIssued` (`platform/convex/issuanceProbe.ts`)
-leem a Sefin e o ADN de produção com o A1 da empresa. Fazem só `GET`, para os
-hosts de `PRODUCTION_PROBE_HOSTS`, e não exigem o gate. `verifyIssued` devolve
-`single`, a evidência de uma única NFS-e para o Id da DPS. Cada execução fica
-em `issuanceProbeEvents`
-([ISSUANCE.md](../plataforma/ISSUANCE.md#histórico-do-probe)).
-
-**Workflows do gate e do probe.** São três, todos só por `workflow_dispatch`
-na `main`:
-
-| Workflow                                      | Environment                 | O que faz                                                                                                    |
-| --------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `.github/workflows/nfse-gate-enable.yml`      | `nfse-production-gate`      | Liga o gate de uma empresa (`kind: "enable"`), depois da aprovação de outra pessoa no environment            |
-| `.github/workflows/nfse-gate-emergency.yml`   | `nfse-production-emergency` | Desliga o gate (`kind: "emergency_disable"`), sem aprovação, só por quem está em `deploy/issuance-gate.json` |
-| `.github/workflows/nfse-production-probe.yml` | `nfse-production-read`      | Probe de mTLS e adesão ou verificação de uma nota autorizada, só leitura, pelas mesmas pessoas autorizadas   |
-
-Todos rodam `scripts/deploy/issuance-gate.mjs`, com as checagens em
-`scripts/lib/issuance-gate.mjs` (testes em `scripts/deploy/issuance-gate.test.ts`),
-nesta ordem, cada uma fechada antes da seguinte:
-
-1. **Plano.** O executor confere o plano antes de qualquer segredo
-   (`productionTarget`). Com `deployment: null`, ele falha com
-   `PLAN_NOT_NAMED` e a explicação no log. No ligar e no probe, um job `plan`
-   sem segredo faz isso primeiro, então o job com o environment nem começa e
-   nenhuma aprovação é pedida. A emergência é um job só, sem esse passo a
-   mais (abaixo).
-2. **Entradas.** `organization_id`, `company_id`, `reason` e, na verificação,
-   `issuance_id` chegam por `env:`, nunca interpolados no shell, e são
-   validados (`dispatchInputs`).
-3. **Run.** O run é lido da API do GitHub (`/actions/runs/{id}/attempts/{n}`)
-   e precisa ser o próprio workflow, na `main`, por dispatch, em andamento,
-   no SHA do checkout (`verifiedRun`). `operator` é o `triggering_actor` do
-   run e `actor`, o `actor` quando é outra pessoa; nenhum dos dois vem de
-   entrada.
-4. **Aprovação (só ligar).** `approver` vem de
-   `/actions/runs/{id}/approvals`. Exige uma única aprovação para
-   `nfse-production-gate`, sem revisão recusada, de alguém que não é
-   `operator` nem `actor` (`APPROVER_INVALID`) e que está em
-   `authorizedActors` de `deploy/issuance-gate.json`
-   (`APPROVER_NOT_AUTHORIZED`). Só a primeira tentativa do run liga: a API de
-   aprovações não diz de qual tentativa é a aprovação, então uma nova
-   tentativa é recusada (`RUN_ATTEMPT_REFUSED`) e o certo é disparar de novo.
-5. **Pessoas autorizadas (emergência, probe e verificação).** `operator`, e
-   `actor` quando há, precisam estar em `authorizedActors` de
-   `deploy/issuance-gate.json`.
-6. **Chave e deployment.** A chave do environment (segredo
-   `FNFE_ISSUANCE_DEPLOY_KEY`) precisa ser a do deployment do plano, com o
-   prefixo `prod:`, o nome do deployment e `|` (`deployKeyFor`). O `/health`
-   do deployment precisa responder `issuanceEnv: production`
-   (`productionHealth`).
-7. **Chamada.** `convexCall` monta a chamada interna:
-   `issuance:setProductionGate` com o `kind` fixo da ação, ou
-   `issuanceProbe:verify` / `issuanceProbe:verifyIssued`. O log e o recibo público
-   (`.ci-results/issuance-gate/receipt.json`) mostram só desfechos, códigos
-   e ids (`summary`). A resposta completa vai só cifrada para os
-   custodiantes, em `receipt.full.json.age` no mesmo artifact (30 dias),
-   por `scripts/lib/sealed-receipt.mjs`.
-
-Os jobs com credencial não instalam dependências: o executor só usa módulos
-do Node. O ligar e o probe usam `actions/setup-node`, fixado por SHA. A
-emergência depende do mínimo: um job só, num runner hospedado do GitHub
-(`ubuntu-24.04`), com o Node da imagem do runner, conferido por versão, sem
-baixar ferramenta.
-
-`.github/CODEOWNERS` põe o mantenedor como único dono dos workflows, de
-`deploy/`, desses scripts e do código do gate e do perfil de produção fiscal,
-por decisão dele de 26/10/2026 (ADR 0007). A lista de quem dispara e aprova
-este gate é outra, `authorizedActors` de `deploy/issuance-gate.json`, e não
-mudou. A regra do `CODEOWNERS` só obriga a revisão quando a proteção da
-`main`, no passo humano abaixo, exigir a aprovação de code owner. O ruleset
-da `main` de 03/11/2026 ainda não a exige
-([proteções do GitHub](#proteções-do-github)).
-
-**Console.** No deployment de produção fiscal:
-
-- O selo diz "Produção fiscal · Notas com validade fiscal". A query pública
-  `deployment.current` (`platform/convex/deployment.ts`) informa o ambiente, e
-  `EnvironmentStamp` (`apps/console/src/environment-stamp.tsx`) mostra o selo.
-  Nenhuma tela com escopo fiscal consulta antes da resposta (`useDeployment`
-  em `apps/console/src/deployment.ts`).
-- Owner e admin veem o gate da empresa só para leitura: "Liberada", com a
-  hora do último ligar, ou "Desligada". O dado vem de `productionGate` no
-  `context` de `platform/convex/issuanceConsole.ts`, e a tela usa
-  `ProductionGateState` (`apps/console/src/issuance-production.tsx`). Não há
-  botão de gate nem login da equipe na tela.
-- "Revisar pedido" e "Revisar cancelamento" abrem uma confirmação com o
-  resumo: tomador, valor, destino e, no cancelamento, a nota e o motivo. Só
-  "Pedir emissão" ou "Confirmar cancelamento" enviam. O código está em
-  `DraftForm` (`issuance-form.tsx`), `CancelForm` (`issuances.tsx`) e
-  `ConfirmDialog`, com `settleMs` (`ui/dialog.tsx`).
-- Num deployment de produção sem emissão, como o alvo da #50, o console não
-  oferece emitir (`canIssue` falso no `context`).
-
-Os testes com o plano e o ambiente substituídos estão em
-`platform/convex/lib/issuanceProduction.test.ts` e, na mesma pasta, em
-`issuanceProductionReconciliation.test.ts` e `issuanceProductionProbe.test.ts`.
-Os do console estão em `apps/console/src/issuances-production.test.tsx`, e as
-capturas, em console-ambiente-producao.
-
-### Publicação, backup e smokes
-
-Também já existem na `main`, todos fechados enquanto o plano não nomear o
-deployment ([deploy-producao.md](deploy-producao.md#segundo-alvo-produção-fiscal-da-nfs-e)):
-
-- **Publicação do segundo alvo.** O workflow `deploy-issuance-production.yml`
-  roda só por dispatch, com `scripts/deploy/deploy-issuance-production.mjs`. O job
-  `plan`, sem segredo, falha com `PLAN_NOT_NAMED` (ou `RELEASE_NOT_PLANNED`,
-  com o deployment nomeado e sem `release`) antes da CI e da publicação.
-  Antes de usar a chave de deploy, o job `publish` confere o run e a aprovação
-  na API do GitHub com o mesmo `verifiedRun` do ligar: uma aprovação em
-  `nfse-production-release`, de alguém em `authorizedActors` que não disparou
-  o run. O console sai com `VITE_PRODUCT_ENV=production` num Worker e domínios
-  próprios.
-  O smoke depois da publicação exige `issuanceEnv: production`.
-- **Backup offsite.** Os jobs `snapshot-issuance` e `check-issuance` do
-  `Offsite backup` são pulados enquanto o plano não nomear o deployment.
-- **Smokes estritos.** `scripts/lib/platform-smoke.mjs` (sandbox hospedado) e
-  `scripts/lib/validation-smoke.mjs` (validação) exigem
-  `issuanceEnv: disabled`. Na validação, uma revisão anterior à #337, sem o
-  campo, é repetida até a nova responder
-  ([deploy-validacao.md](deploy-validacao.md)), e a próxima publicação traz o
-  campo.
-
-Fica de fora, de propósito: domínio próprio para o backend Convex e URL
-regional. O backend fica no `https://<nome>.convex.cloud` versionado e na
-região padrão; os domínios próprios são os do Worker.
-
-### Passos humanos
-
-Configurações do repositório e do Convex que nenhuma PR faz. Os sócios fazem
-cada uma e registram a evidência na #198. Desde 03/11/2026, com o repositório
-público, os environments dos passos 2, 3, 4, 9 e 10 existem e aceitam só a
-`main`, ainda sem segredos; os dos passos 2 e 9 já têm required reviewers com
-_Prevent self-review_. No passo 1, o ruleset da `main` exige PR e os checks
-da CI, sem bypass, mas não a revisão aprovada nem a de code owner
-([proteções do GitHub](#proteções-do-github)).
-
-1. **Proteção da `main`.** Exigir PR com revisão aprovada e de code owner
-   (`.github/CODEOWNERS`), sem bypass de administrador, com os checks da CI
-   obrigatórios.
-2. **Environment `nfse-production-gate`.** Required reviewers com as pessoas
-   que podem aprovar, _Prevent self-review_ ligado, deployment branches só
-   `main`, e o segredo `FNFE_ISSUANCE_DEPLOY_KEY` com a chave de deploy do
-   deployment de produção fiscal.
-3. **Environment `nfse-production-emergency`.** Sem reviewers, deployment
-   branches só `main`, e o mesmo segredo `FNFE_ISSUANCE_DEPLOY_KEY`.
-4. **Environment `nfse-production-read`.** Sem reviewers, deployment branches
-   só `main`, e o mesmo segredo `FNFE_ISSUANCE_DEPLOY_KEY`.
-5. **Segredo só nos environments.** `FNFE_ISSUANCE_DEPLOY_KEY` não existe
-   como segredo do repositório nem em outro environment.
-6. **Pessoas autorizadas.** Conferir `authorizedActors` de
-   `deploy/issuance-gate.json`; mudar a lista é um commit revisado.
-7. **Deployment.** Criar o deployment Convex de produção fiscal na região
-   padrão, restringir o acesso ao painel e ao time Convex a pessoas nomeadas e
-   registrar a lista junto da evidência. Configurar as variáveis exigidas pelo
-   preflight da publicação.
-8. **Worker e domínios.** Escolher o nome do Worker e os domínios do console e
-   da API, e publicar o segredo `AUTH_PROXY_SECRET` no Worker novo.
-9. **Environment `nfse-production-release`.** Required reviewers, _Prevent
-   self-review_, deployment branches só `main`, e os segredos
-   `FNFE_ISSUANCE_DEPLOY_KEY` e `FNFE_ISSUANCE_CLOUDFLARE_API_TOKEN`.
-10. **Environment `offsite-backup-issuance`.** Deployment branches só `main`,
-    com `FNFE_ISSUANCE_DEPLOY_KEY` e as credenciais R2 de escrita e de leitura.
-11. **Plano.** Num commit revisado, nomear `deployment`, `url` e `release` em
-    `deploy/issuance-production.json`.
-
-#### Proteções do GitHub
-
-A organização `freecorps` está no plano Free do GitHub
-(`gh api orgs/freecorps --jq .plan.name` devolve `free`). Até 03/11/2026 o
-repositório era privado, e nesse plano repositório privado não tem required
-reviewers nem _Prevent self-review_ em environment; a proteção da `main` e os
-rulesets respondiam 403, "Upgrade to GitHub Pro or make this repository
-public to enable this feature" (conferido em 23/10/2026). O desenho de duas
-pessoas da
-[ADR 0004, §8](../adr/0004-motor-de-emissao-nfse.md#8-ambientes-e-gates)
-ficou bloqueado, e a decisão pendente da #198 era mudar o plano, tornar o
-repositório público ou emendar a ADR.
-
-Desde 03/11/2026 o código está no repositório público
-`freecorps/freecorpsNFE` (decisão 6 do
-[registro de 26–29/10](../v1.0/EVIDENCE.md#decisões-do-mantenedor-de-2629102026), revista em 03/11/2026), e o plano
-Free oferece esses recursos em repositório público
-([Deployments and environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#required-reviewers),
-[About protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)).
-Conferido em 03/11/2026 com `gh api repos/freecorps/freecorpsNFE/rulesets`,
+Conferido em 03/11/2026, com o código no repositório público
+`freecorps/freecorpsNFE`, com `gh api repos/freecorps/freecorpsNFE/rulesets`,
 `gh api repos/freecorps/freecorpsNFE/environments` e
 `gh api repos/freecorps/freecorpsNFE`:
 
@@ -655,168 +444,71 @@ Conferido em 03/11/2026 com `gh api repos/freecorps/freecorpsNFE/rulesets`,
   force-push e exclusão da branch. Exige 0 aprovações e não pede revisão de
   code owner.
 - **Environments.** `nfse-production-gate` e `nfse-production-release` têm
-  required reviewers com _Prevent self-review_. Todos os environments do
-  repositório aceitam deploy só da `main`. Os cinco da NFS-e
-  (`nfse-production-gate`, `nfse-production-emergency`,
-  `nfse-production-read`, `nfse-production-release` e
-  `offsite-backup-issuance`) existem e ainda não têm segredos.
+  required reviewers com _Prevent self-review_. Todos os environments aceitam
+  deploy só da `main`. Os do segundo alvo (`nfse-production-*` e
+  `offsite-backup-issuance`) não têm segredos e saem ou são reapontados na
+  fase 3 da ADR 0013.
 - **Segurança.** Secret scanning, push protection e private vulnerability
   reporting estão ligados.
 
-O que isso muda no código da `main`:
-
-- `nfse-gate-enable.yml` e `deploy-issuance-production.yml` passam a ter
-  aprovação no run. `verifiedRun` (`scripts/lib/issuance-gate.mjs`) continua
-  exigindo, em `/actions/runs/{id}/approvals`, a aprovação de alguém em
-  `authorizedActors` que não disparou o run, com `RELEASE_WORKFLOWS`
-  (`scripts/lib/issuance-release.mjs`) na publicação. Sem ela, os dois
-  terminam em `APPROVAL_MISSING` antes de chamar o Convex ou a Cloudflare.
-  `approved_sha` continua sendo entrada de quem dispara e não conta como
-  aprovação: só confere que o SHA do run é o pretendido. Enquanto os
-  environments não têm `FNFE_ISSUANCE_DEPLOY_KEY` e o plano não nomeia o
-  deployment, nenhum dos dois chega à produção fiscal.
-- Com 0 aprovações no ruleset, `.github/CODEOWNERS` ainda não obriga revisão:
-  quem tem escrita mescla a própria PR com os checks verdes, inclusive num
-  workflow que recebe a chave de deploy. A segunda emenda da ADR 0004 põe a
-  `main` com revisão obrigatória como requisito da publicação do segundo
-  alvo; esse requisito continua aberto no passo humano 1.
-
-A abertura do repositório tirou o bloqueio do plano. Exigir a revisão
-aprovada na `main` continua a cargo dos sócios; registre na #198 quando for
-feito.
-
-### Pré-condições para ligar o gate
-
-As pré-condições e os critérios de aceite estão na
-[#198](https://github.com/freecorps/freecorpsNFE-arquivo/issues/198). Em resumo, antes
-do primeiro `enable`:
-
-1. a prova da exportação na Sefin restrita a partir de 01/11/2026, pelo
-   roteiro da [seção 8](#8-prova-da-exportação-na-sefin-a-partir-de-01112026);
-2. a orientação escrita da Prefeitura de Campinas sobre o canal do Simples, ou
-   `aderenteEmissorNacional` 1 no ADN de produção;
-3. a confirmação escrita do contador sobre alíquota, `regApTribSN` e campos de
-   exportação;
-4. as [proteções do GitHub](#proteções-do-github). Desde 03/11/2026, com o
-   repositório público, os environments `nfse-production-gate` e
-   `nfse-production-release` têm required reviewers; falta exigir a revisão
-   aprovada na `main`;
-5. os [passos humanos](#passos-humanos) feitos;
-6. o leiaute da DPS de produção conferido. A DPS com `tpAmb` 1 segue o XSD
-   v1.01-20260209, o único publicado na Documentação Atual do Portal NFS-e.
-   A produção restrita passou ao leiaute da NT 009 em 20/10/2026 e recusou o
-   anterior com E1235 em 02/11/2026. Na página "Atualizações e implantações",
-   conferida em 06/12/2026, as mudanças de 20/10 e de 25/11 (pacote da
-   restrita de 24/11) estão só na coluna da produção restrita, e a
-   Documentação Atual ainda lista só o v1.01-20260209. Antes do primeiro
-   `enable`, confira na Documentação Atual qual pacote de XSD vale para a
-   produção; se for o da NT 009, a DPS de `tpAmb` 1 passa a esse leiaute
-   (`layout` em `platform/convex/lib/issuanceDps.ts`, com o XSD fixado em
-   `packages/fiscal-nfse`) numa PR própria, antes da primeira nota real.
+Com 0 aprovações no ruleset, `.github/CODEOWNERS` ainda não obriga revisão:
+quem tem escrita mescla a própria PR com os checks verdes. Exigir a revisão
+aprovada na `main` continua a cargo dos sócios.
 
 ### Cortar a emissão
 
-No deployment de produção fiscal, o gate e a lista de empresas têm efeitos
-diferentes
-([ISSUANCE.md](../plataforma/ISSUANCE.md#deployment-de-produção-fiscal)):
+Três cortes, do menor ao maior
+([ISSUANCE.md](../plataforma/ISSUANCE.md#chave-geral-do-site)):
 
-- **Desligar o gate** (`nfse-gate-emergency.yml`) barra só notas novas.
-  Cancelamentos de notas autorizadas e a reconciliação de emissões já
-  enviadas, que só consulta e nunca reenvia, continuam.
-- **Tirar a empresa de `FNFE_NFSE_PRODUCTION_COMPANIES`** é o corte total:
-  nada mais sai para ela, nem cancelamento, nem consulta. Uma emissão já
-  enviada fica em reconciliação sem desfecho até a empresa voltar à lista.
+- **A empresa retira a liberação** no console. Nada novo sai; cancelamentos e
+  a reconciliação de emissões já enviadas, que só consulta e nunca reenvia,
+  continuam.
+- **A Freecorps retira e bloqueia** (`emergency_withdraw`). Para tudo da
+  empresa, inclusive cancelamento e consulta, e impede uma nova liberação até
+  o `unblock`.
+- **A chave geral** (`FNFE_ISSUANCE_FISCAL` removida no painel do Convex do
+  site) corta todas as empresas, do mesmo jeito.
 
-Nos dois casos, uma emissão já enviada que continua incerta (consulta sem a
-nota, com o gate desligado, ou nenhuma consulta, com a empresa fora da lista)
-esgota as tentativas e termina `paused`, incerta, com `RECONCILIATION_REQUIRED`.
-Ela não anda sozinha. Para retomá-la, primeiro desfaça o corte: religue o
-gate pelo workflow aprovado (`nfse-gate-enable.yml`) ou devolva a empresa à
-lista.
-Depois retome a operação: "Retomar operação" no console ou
-`POST /v1/operations/{id}/retry`, que concede uma reconciliação além do limite
+Uma emissão já enviada que continua incerta (consulta sem a nota, com a
+liberação retirada, ou nenhuma consulta, com bloqueio ou corte) esgota as
+tentativas e termina `paused`, incerta, com `RECONCILIATION_REQUIRED`. Ela não
+anda sozinha. Para retomá-la, primeiro desfaça o corte (a empresa libera de
+novo, a Freecorps desbloqueia ou a chave geral volta). Depois retome a
+operação: "Retomar operação" no console ou `POST /v1/operations/{id}/retry`,
+que concede uma reconciliação além do limite
 ([OPERATIONS.md](../plataforma/OPERATIONS.md#recuperação-e-limites)). A
 reconciliação consulta a DPS antes de qualquer reenvio. Uma operação esgotada
 sem incerteza pausa com `ATTEMPTS_EXHAUSTED`.
 
-**Com o GitHub ou o Actions fora do ar**, o workflow de emergência não roda.
-O caminho alternativo é o corte total: no painel do Convex do deployment de
-produção fiscal, em Environment Variables, tirar o id da empresa de
-`FNFE_NFSE_PRODUCTION_COMPANIES` (ou apagar a variável, se ela for a única).
-O efeito é o do corte total descrito acima, não o do gate desligado:
-cancelamento e consulta também param. Depois, registre na
-[#198](https://github.com/freecorps/freecorpsNFE-arquivo/issues/198) quem fez, quando,
-o motivo e o valor anterior da variável; devolver a empresa à lista é a
-mesma mudança ao contrário, também registrada.
+**Com o GitHub ou o Actions fora do ar**, o caminho é a chave geral, no painel
+do Convex do site. Registre na [#6](https://github.com/freecorps/freecorpsNFE/issues/6)
+quem fez, quando e o motivo; religar é a mesma mudança ao contrário, também
+registrada.
 
 ### Ordem prevista até a primeira nota
 
-Todos os comandos já existem e recusam rodar enquanto o plano não nomear o
-deployment. Os passos 1 e 4 pressupõem a aprovação de outra pessoa no
-environment, disponível desde 03/11/2026
-([proteções do GitHub](#proteções-do-github)).
-`<org>`, `<empresa>` e `<emissão>` são os `_id` das tabelas `organizations`,
-`companies` e `issuances`.
-
-1. Publicar o deployment de produção fiscal pelo plano versionado. Outra pessoa,
-   de `authorizedActors`, aprova o run no environment
-   `nfse-production-release`, e o smoke confere `issuanceEnv: production` e o
-   SHA publicado. Como no ligar, só a primeira tentativa do run publica; se a
-   CI falhar, dispare de novo em vez de repetir o run:
-
-   ```sh
-   gh workflow run deploy-issuance-production.yml --ref main -f approved_sha=<SHA da main>
-   ```
-
-2. Cadastrar a empresa Freecorps, enviar o A1 pelo console e completar o
-   perfil NFS-e, como no passo 2 da fase 3. Pôr só ela em
-   `FNFE_NFSE_PRODUCTION_COMPANIES`.
-3. Rodar o probe de produção, sem gate, e registrar o resumo do log e o
-   artifact:
-
-   ```sh
-   gh workflow run nfse-production-probe.yml --ref main -f check=probe \
-     -f organization_id=<org> -f company_id=<empresa> \
-     -f reason="Fase 4 (#198): mTLS e adesão antes do gate"
-   ```
-
-4. Ligar o gate. Outra pessoa aprova o run no environment
-   `nfse-production-gate`; depois, conferir "Liberada" no console:
-
-   ```sh
-   gh workflow run nfse-gate-enable.yml --ref main \
-     -f organization_id=<org> -f company_id=<empresa> \
-     -f reason="Fase 4 (#198): primeira nota da Freecorps"
-   ```
-
-5. Com o [destino de webhook](#webhook-ao-app-consumidor) já cadastrado,
-   emitir por API a fatura de exportação de um app consumidor da Freecorps, de 28/11/2026, e
-   verificar a nota, guardando `single`:
-
-   ```sh
-   gh workflow run nfse-production-probe.yml --ref main -f check=verify-issued \
-     -f organization_id=<org> -f company_id=<empresa> -f issuance_id=<emissão> \
-     -f reason="Fase 4 (#198): uma única NFS-e para a DPS"
-   ```
+1. Com as pré-condições cumpridas, ligar `FNFE_ISSUANCE_FISCAL=enabled` no
+   site e conferir `issuanceFiscal: enabled` no `/health`.
+2. Na empresa Freecorps, já cadastrada no site com A1 e perfil NFS-e, o
+   proprietário libera a emissão no console, aceitando os termos.
+3. Rodar o probe de produção da empresa (`environment: "producao"`) e
+   registrar o resumo.
+4. Com o [destino de webhook](#webhook-ao-app-consumidor) já cadastrado,
+   trocar o ambiente para Produção e emitir a fatura de exportação de um app
+   consumidor da Freecorps, de 28/11/2026, por API com uma chave de produção
+   criada depois da liberação; depois, verificar a nota (`verifyIssued`) e
+   guardar `single`.
 
    28/11/2026 é sábado. Com `issueDate` 2026-11-28, a PTAX é o boletim de
    27/11 (sexta), o primeiro dia que `ptaxSaleForIssue` consulta. A API aceita
    `issueDate` passada e recusa a futura (`ISSUANCE_DATE_FUTURE`), então a
    nota pode sair num dia útil seguinte com a mesma `issueDate`; nesse caso,
    `dhEmi` vai com `T12:00:00-03:00`. Não foi conferido se a Sefin aceita
-   `dhEmi` retroativo. Quem emite e quem acompanha, no sábado ou depois:
-   pendente.
+   `dhEmi` retroativo.
 
-6. Registrar a evidência como no passo 6 da fase 3: hashes, estados,
-   auditoria, o histórico do gate, o recibo de cada run e a entrega do
-   webhook, sem XML, PDF ou dados do tomador.
-
-Em emergência, a qualquer momento:
-
-```sh
-gh workflow run nfse-gate-emergency.yml --ref main \
-  -f organization_id=<org> -f company_id=<empresa> -f reason="<motivo>"
-```
+5. Registrar a evidência como no passo 6 da fase 3: hashes, estados,
+   auditoria, o histórico da liberação e a entrega do webhook, sem XML, PDF
+   ou dados do tomador.
 
 ### Webhook ao app consumidor
 

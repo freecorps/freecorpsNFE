@@ -724,16 +724,18 @@ próprio; nenhum job a apaga.
 
 ### Histórico do gate de produção
 
-`issuanceGateEvents` registra cada troca do
-[gate de produção da emissão NFS-e](ISSUANCE.md#gate-de-produção): empresa,
-versão, tipo, motivo, run e tentativa do GitHub Actions, revisão publicada,
-URL do deployment e hora, mais os logins GitHub de quem disparou, de quem
-iniciou o run quando for outra pessoa e de quem aprovou. Os logins são de
-colaboradores da Freecorps, não de usuários do cliente.
+`issuanceGateEvents` registra cada troca da
+[liberação da emissão NFS-e real](ISSUANCE.md#liberação-da-emissão-real):
+empresa, versão, tipo, motivo, revisão publicada, URL do deployment e hora.
+Uma troca no console leva a pessoa da organização (`membershipId`) e, ao
+liberar, a versão e o SHA-256 dos termos aceitos; uma troca da Freecorps leva
+run e tentativa do GitHub Actions e os logins GitHub de quem disparou e de
+quem iniciou o run quando for outra pessoa. Os logins são de colaboradores da
+Freecorps, não de usuários do cliente.
 
-- **Papel.** A Freecorps é controladora desse registro: ele documenta uma
-  decisão da própria Freecorps, a de liberar a emissão com validade fiscal
-  para uma empresa, e quem da equipe a tomou e aprovou.
+- **Papel.** A Freecorps é controladora desse registro: ele prova quem
+  liberou a emissão com validade fiscal para uma empresa, com que termos, e
+  quem da equipe a retirou ou bloqueou numa emergência (ADR 0013).
 - **Finalidade e base legal proposta.** Comprovar quem autorizou cada nota
   real e defender essa decisão diante do cliente, do fisco ou de um processo:
   exercício regular de direitos (LGPD, art. 7º, VI), com legítimo interesse

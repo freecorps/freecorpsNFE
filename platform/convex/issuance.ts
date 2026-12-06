@@ -2,18 +2,16 @@ import { dhBrasilia } from "@freecorps/fiscal-nfse/pure";
 import { paginationOptsValidator, paginationResultValidator } from "convex/server";
 import { ConvexError, v, type Infer } from "convex/values";
 import { internal } from "./_generated/api";
-import type { Doc, Id } from "./_generated/dataModel";
+import type { Id } from "./_generated/dataModel";
 import {
   internalMutation,
   internalQuery,
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
-import { buildSha } from "./buildInfo";
-import { requirePlatformEnvironment } from "./environment";
 import { certificateHead, certificateUsable } from "./lib/certificateAccess";
-import { FREECORPS_OPERATOR, gateRequest } from "./lib/issuanceGate";
-import { closureOf } from "./lib/organizationClosure";
+import { baseEnvironment } from "./lib/environmentAccess";
+import { issuanceReleaseState } from "./lib/issuanceRelease";
 import { checkCapacity, reserveCapacity } from "./lib/capacityCore";
 import {
   buildSnapshot,
@@ -24,7 +22,6 @@ import {
   issuanceView,
   normalizeIssuanceInput,
   PRODUCTION_TARGET,
-  productionGate,
   reserveDpsNumber,
   scopeOf,
   scopedIssuance,
@@ -69,14 +66,14 @@ async function sha256(text: string) {
 }
 
 /**
- * Closed for every company unless an operator opened it. Checked right after the caller's access
- * (organization, project, company, grant, scope, environment), never before: whoever lacks
- * access gets the same answer with the gate open or closed and cannot probe its state. Before
- * the gate, the deployment itself: only the fiscal production deployment serves `production`
- * issuances. Elsewhere, such as the #50 capture target, whose environment is `production` too,
- * the request ends as `NOT_FOUND` before any number is reserved. Then the company has to be in
- * `FNFE_NFSE_PRODUCTION_COMPANIES`; a new issuance also needs the gate on, a cancellation does
- * not (`productionTransportAllowed`).
+ * Closed for every company unless its manager released the fiscal issuance in the console
+ * (ADR 0013). Checked right after the caller's access (organization, project, company, grant,
+ * scope, environment), never before: whoever lacks access gets the same answer with the release on
+ * or off and cannot probe its state. Only the hosted site issues in `production`: elsewhere, such
+ * as the #50 capture target, whose environment is `production` too, the request ends as
+ * `NOT_FOUND` before any number is reserved. A new invoice needs the release to hold; a
+ * cancellation also goes on after the company withdraws it, never after a Freecorps block or the
+ * general cut (`issuanceReleaseState`).
  */
 async function requireProductionGate(
   ctx: MutationCtx,
@@ -84,13 +81,13 @@ async function requireProductionGate(
   purpose: ProductionPurpose,
 ) {
   if (scope.environment !== "production") return;
-  const platform = requirePlatformEnvironment();
-  if (platform.issuanceEnv !== "production") deny("NOT_FOUND");
-  if (!platform.productionCompanies.has(scope.companyId)) deny("ISSUANCE_PRODUCTION_DISABLED");
-  if (purpose === "cancel") return;
-  const gate = await productionGate(ctx, scope.companyId);
-  if (!gate?.production || gate.organizationId !== scope.organizationId)
-    deny("ISSUANCE_PRODUCTION_DISABLED");
+  if (baseEnvironment() !== "sandbox") deny("NOT_FOUND");
+  const state = await issuanceReleaseState(ctx, {
+    _id: scope.companyId,
+    organizationId: scope.organizationId,
+  });
+  if (state === "released" || (purpose === "cancel" && state === "withdrawn")) return;
+  deny("ISSUANCE_PRODUCTION_DISABLED");
 }
 
 async function existingOperation(
@@ -474,84 +471,5 @@ export const list = internalQuery({
     for (const row of page.page)
       if (row.organizationId === scope.organizationId) rows.push(await issuanceView(ctx, row));
     return { ...page, page: rows };
-  },
-});
-
-/**
- * Production gate of one company (ADR 0004 §8, amendments of 21/10/2026). Internal only: no
- * member, API key or public function reaches it, and only on the fiscal production deployment.
- * `enable` comes from the approved workflow (operator, a different approver, run id and attempt,
- * `lib/issuanceGate.ts`) and needs the company in `FNFE_NFSE_PRODUCTION_COMPANIES` and an
- * organization that is not closing.
- * `emergency_disable` comes from the separate workflow without approval and is always possible.
- * Each change appends an `issuanceGateEvents` row and rewrites `issuanceGates`, the current state,
- * in the same transaction, plus the operational audit.
- */
-export const setProductionGate = internalMutation({
-  args: {
-    organizationId: v.id("organizations"),
-    companyId: v.id("companies"),
-    kind: v.union(v.literal("enable"), v.literal("emergency_disable")),
-    operator: v.string(),
-    actor: v.optional(v.string()),
-    approver: v.optional(v.string()),
-    reason: v.string(),
-    runId: v.string(),
-    runAttempt: v.number(),
-  },
-  returns: v.object({ production: v.boolean(), version: v.number() }),
-  handler: async (ctx, { organizationId, companyId, ...change }) => {
-    const platform = requirePlatformEnvironment();
-    if (platform.issuanceEnv !== "production") return deny("ISSUANCE_GATE_DEPLOYMENT_DENIED");
-    const company = await ctx.db.get("companies", companyId);
-    if (!company || company.organizationId !== organizationId) return deny("NOT_FOUND");
-    if (company.kind === "demonstration") return deny("ISSUANCE_DEMONSTRATION_DENIED");
-    const request = gateRequest(change);
-    // Closing never opens anything: it stays possible for a closing organization or a company the
-    // list no longer has. Opening needs all of them.
-    if (request.production) {
-      if (!platform.productionCompanies.has(companyId)) return deny("ISSUANCE_GATE_COMPANY_DENIED");
-      if (await closureOf(ctx, organizationId)) return deny("ORGANIZATION_CLOSED");
-    }
-    const gate: Doc<"issuanceGates"> | null = await productionGate(ctx, companyId);
-    const last = await ctx.db
-      .query("issuanceGateEvents")
-      .withIndex("by_companyId_and_version", (q) => q.eq("companyId", companyId))
-      .order("desc")
-      .first();
-    // The history numbers the change, even if the derived state was lost or restored older.
-    const version = Math.max(last?.version ?? 0, gate?.version ?? 0) + 1;
-    const now = Date.now();
-    const eventId = await ctx.db.insert("issuanceGateEvents", {
-      organizationId,
-      companyId,
-      version,
-      ...request,
-      buildSha,
-      deployment: platform.deploymentUrl,
-      createdAt: now,
-    });
-    const fields = {
-      organizationId,
-      companyId,
-      production: request.production,
-      // The customer may see this state and the audit; the logins stay in the history.
-      actor: FREECORPS_OPERATOR,
-      reason: request.reason,
-      version,
-      updatedAt: now,
-      eventId,
-    };
-    if (gate) await ctx.db.replace("issuanceGates", gate._id, fields);
-    else await ctx.db.insert("issuanceGates", fields);
-    await recordAudit(ctx, {
-      organizationId,
-      companyId,
-      environment: "production",
-      actor: FREECORPS_OPERATOR,
-      action: request.production ? "issuance.production_enabled" : "issuance.production_disabled",
-      target: companyId,
-    });
-    return { production: request.production, version };
   },
 });

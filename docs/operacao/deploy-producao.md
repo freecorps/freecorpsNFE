@@ -130,11 +130,11 @@ Publicar preserva `FNFE_CAPTURE_FISCAL`, `FNFE_CAPTURE_TRANSPORT` e
 [alertas da captura](../plataforma/CAPTURE.md#supervisão-e-alertas-422); o
 `/health` informa `captureFiscal`. O smoke recusa um
 `/health` do backend ou da API pública cujo `issuanceEnv` não seja `disabled`
-e, na API, também `productEnv` ou `fiscalEnv` fora do sandbox. O deployment
-hospedado nunca é a produção fiscal da emissão NFS-e. `APP_ENV=installation`
-deixou de significar só este sandbox: o deployment de produção fiscal da
-emissão, quando existir, usa o mesmo perfil, com `PRODUCT_ENV=production` e o
-marcador ([ISSUANCE.md](../plataforma/ISSUANCE.md#deployment-de-produção-fiscal)).
+e, na API, também `productEnv` ou `fiscalEnv` fora do sandbox. A emissão
+NFS-e real roda neste deployment, liberada por empresa, com
+`FNFE_ISSUANCE_FISCAL=enabled` como chave geral; o `/health` a informa em
+`issuanceFiscal` ([ISSUANCE.md](../plataforma/ISSUANCE.md#chave-geral-do-site),
+ADR 0013).
 
 ## Atualizações automáticas
 

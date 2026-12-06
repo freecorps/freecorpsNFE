@@ -379,12 +379,6 @@ describe("transporte real no site", () => {
   });
 });
 
-it("a produção fiscal da NFS-e recusa a chave da captura do site", async () => {
-  const forbidden = (await import("./issuanceProduction"))
-    .issuanceProductionForbiddenVariables as readonly string[];
-  expect(forbidden).toContain("FNFE_CAPTURE_FISCAL");
-});
-
 describe("agenda, 656 e retirada", () => {
   it("um intervalo fora de 1 a 24 h gravado no banco é limitado", async () => {
     const f = await siteFixture({ released: false });
