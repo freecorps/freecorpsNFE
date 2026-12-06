@@ -362,7 +362,7 @@ reenviado. Em todos os casos, registre código e mensagem e feche a janela
 | E1235  | Falha de schema no fisco: a DPS não segue o XSD que o ambiente valida                          | Compare a mensagem com o pacote de XSD do ambiente (a produção restrita valida o da NT 009 desde 20/10/2026, a causa da recusa de 02/11/2026) e corrija o leiaute numa PR própria, com o XSD novo fixado    |
 
 Qualquer outro código: registre e compare com o Anexo I v1.01-20260209
-(aba "RN DPS_NFS-e"), ou com o da produção restrita de 20/10/2026 quando a
+(aba "RN DPS_NFS-e"), ou com o da produção restrita de 24/11/2026 quando a
 recusa vier dela, antes de mudar perfil ou código.
 
 Em 02/11/2026, a primeira janela terminou em E1235: a DPS seguia o leiaute
@@ -705,8 +705,10 @@ do primeiro `enable`:
 6. o leiaute da DPS de produção conferido. A DPS com `tpAmb` 1 segue o XSD
    v1.01-20260209, o único publicado na Documentação Atual do Portal NFS-e.
    A produção restrita passou ao leiaute da NT 009 em 20/10/2026 e recusou o
-   anterior com E1235 em 02/11/2026, e a página "Atualizações e implantações"
-   anuncia as mudanças de 20/10 também para a produção. Antes do primeiro
+   anterior com E1235 em 02/11/2026. Na página "Atualizações e implantações",
+   conferida em 06/12/2026, as mudanças de 20/10 e de 25/11 (pacote da
+   restrita de 24/11) estão só na coluna da produção restrita, e a
+   Documentação Atual ainda lista só o v1.01-20260209. Antes do primeiro
    `enable`, confira na Documentação Atual qual pacote de XSD vale para a
    produção; se for o da NT 009, a DPS de `tpAmb` 1 passa a esse leiaute
    (`layout` em `platform/convex/lib/issuanceDps.ts`, com o XSD fixado em

@@ -30,7 +30,7 @@ FILES = [
 # them anyway; a conforming validator such as libxml2 reads them as literals and refuses every
 # series. The catalog keeps the original (CC BY-ND 3.0); src/schema.ts drops the BOM and the
 # two anchors in memory when loading. Here the patch is only checked and recorded in the
-# manifest. The produção restrita package of 2026-10-20 already writes the pattern unanchored.
+# manifest. The produção restrita package already writes the pattern unanchored.
 SERIE_PATCH = (
     '<xs:pattern value="^0{0,4}\\d{1,5}$"/>',
     '<xs:pattern value="0{0,4}\\d{1,5}"/>',
@@ -43,25 +43,28 @@ GROUPS = [
         "page": "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual",
         "source": (
             "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual/"
-            "nfse-esquemas_xsd-v1-01-20260209.zip"
+            "esquemas-xsd-v1.01-20260209.zip"
         ),
         "archiveSha256": "e7935cbd9470527c6cc32984c1b2263e614183bf0139ce2733eaaed2de9a8072",
         "retrievedAt": "2026-10-09",
         "prefix": "Schemas/1.01/",
         "patches": {"tiposSimples_v1.01.xsd": [SERIE_PATCH]},
     },
-    # Layout of NT 009 (finNFSe in infDPS, xDescServ after cNBS, IBSCBS reshaped), live in
-    # produção restrita: the Sefin refused a DPS of the production package with E1235 on
-    # 2026-11-02 (#197).
+    # Produção restrita: the NT 009 layout (finNFSe in infDPS, xDescServ after cNBS, IBSCBS
+    # reshaped), republished on 2026-11-24 with the changes "Atualizações e implantações" lists
+    # for 2026-11-25 in the produção restrita column only: comExt with nFatura/vFatura instead of
+    # vServMoeda, nDUIMP/nDUE instead of nDI/nRE, nContCambio, and indDest (now required) and
+    # dest moved out of IBSCBS into infDPS, right after toma. It replaced the package of 2026-10-20, no longer published. The
+    # Documentação Atual (production) still lists only v1.01-20260209.
     {
-        "id": "nfse-1.01-prodrest-20261020",
+        "id": "nfse-1.01-prodrest-20261124",
         "page": "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/producao-restrita",
         "source": (
             "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/producao-restrita/"
-            "esquemas_prod_restrita_20261020.zip"
+            "esquemas-xsd-producao-restrita-20261124.zip"
         ),
-        "archiveSha256": "25fdcecc651a67a216496ab10d7566631e6ed10f721e37d62c7845dadb0ea267",
-        "retrievedAt": "2026-11-02",
+        "archiveSha256": "1ca83c1a7929f6d5684c9a17700fe3d3a375e4ea12b7ccb832bfc369768902c0",
+        "retrievedAt": "2026-12-06",
         "prefix": "",
         "patches": {},
     },
@@ -132,10 +135,10 @@ def main():
         "files": files,
         "redistribution": {
             "license": "CC-BY-ND-3.0",
-            "source": "Portal NFS-e (gov.br/nfse): Documentação Atual, Esquemas XSD v1.01-20260209; Documentação Técnica (Homologação/testes), Esquemas XSD de 20/10/2026",
+            "source": "Portal NFS-e (gov.br/nfse): Documentação Atual, Esquemas XSD v1.01-20260209; Documentação Técnica (Homologação/testes), Esquemas XSD de 24/11/2026",
             "attribution": "Receita Federal, Portal NFS-e, https://www.gov.br/nfse",
             "xmldsig": "W3C Software Notice and License 19980720, full text in LICENSING.md",
-            "decision": "Redistributed unmodified by maintainer decision on 2026-10-20; the BOM and the TSSerieDPS anchors are adjusted in memory when loading; see LICENSING.md"
+            "decision": "Redistributed unmodified by maintainer decisions of 2026-10-20 and 2026-12-06; the BOM and the TSSerieDPS anchors are adjusted in memory when loading; see LICENSING.md"
         },
     }
     (DEST / "manifest.json").write_text(

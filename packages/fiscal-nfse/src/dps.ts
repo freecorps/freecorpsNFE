@@ -26,12 +26,15 @@ export const DPS_VERSAO = "1.01";
 
 /**
  * Pacote de XSD cujo leiaute a DPS segue. O de produção é o v1.01-20260209 da
- * Documentação Atual. A produção restrita publicou em 20/10/2026 o leiaute da
- * NT 009 (`finNFSe` em `infDPS`, `xDescServ` depois de `cNBS`, `CST` e
- * `cClassTrib` direto em `IBSCBS/valores/trib`) e recusa o anterior com E1235
- * (prova de 02/11/2026, #197). Quem monta escolhe pelo ambiente de destino.
+ * Documentação Atual. A produção restrita valida o leiaute da NT 009 desde
+ * 20/10/2026 (`finNFSe` em `infDPS`, `xDescServ` depois de `cNBS`, `CST` e
+ * `cClassTrib` direto em `IBSCBS/valores/trib`) e recusa o de produção com E1235
+ * (prova de 02/11/2026, #197). O pacote de 24/11/2026, que substituiu o de
+ * 20/10, também tira `indDest` e `dest` do `IBSCBS` (`indDest` vem depois de
+ * `toma` e é obrigatório) e troca `vServMoeda` por `vFatura` no `comExt`.
+ * Quem monta escolhe pelo ambiente de destino.
  */
-export const DPS_LAYOUTS = ["nfse-1.01-20260209", "nfse-1.01-prodrest-20261020"] as const;
+export const DPS_LAYOUTS = ["nfse-1.01-20260209", "nfse-1.01-prodrest-20261124"] as const;
 export type DpsLayout = (typeof DPS_LAYOUTS)[number];
 export const DPS_LAYOUT_DEFAULT: DpsLayout = "nfse-1.01-20260209";
 const TP_INSC_CNPJ = "2";
@@ -76,10 +79,10 @@ export const isTomaExterior = (t: DpsToma): t is TomaExterior =>
 
 /** Grupo <comExt>, obrigatório quando o tomador está no exterior. */
 export interface ComExt {
-  mdPrestacao: number; // 1 = transfronteiriço (consumido no exterior)
+  mdPrestacao: number; // 1 = transfronteiriço
   vincPrest: number; // 0 = sem vínculo entre prestador e tomador
   tpMoeda: string; // código BACEN da moeda (ver BACEN_CURRENCY)
-  vServMoeda: string; // valor na moeda original, decimal em texto (2 casas)
+  vServMoeda: string; // valor na moeda original, 2 casas; vai em <vFatura> na produção restrita
   mecAFComexP: string; // "01" = nenhum mecanismo de apoio (prestador)
   mecAFComexT: string; // "01" = nenhum (tomador)
   movTempBens: number; // 1 = não há movimentação temporária de bens
@@ -137,7 +140,8 @@ export interface DpsInput {
 
   toma: DpsToma;
   /**
-   * Grupo <dest> do XSD 1.01: filho de <IBSCBS>, depois de `indDest`. Só existe
+   * Grupo <dest>: filho de <IBSCBS>, depois de `indDest`, no leiaute de produção;
+   * no da produção restrita, filho de <infDPS>, depois de `indDest`. Só existe
    * com `ibsCbs.indDest = 1` (destinatário diferente do tomador, regra E0910);
    * com `indDest = 0` o destinatário é o próprio tomador e o grupo fica de fora.
    */
@@ -320,7 +324,11 @@ export function assembleDps(input: DpsInput): BuiltXml {
 
   const layout = input.layout ?? DPS_LAYOUT_DEFAULT;
   if (!DPS_LAYOUTS.includes(layout)) fail("DPS_FIELD_INVALID", "layout de DPS desconhecido.");
-  const nt009 = layout === "nfse-1.01-prodrest-20261020";
+  const nt009 = layout === "nfse-1.01-prodrest-20261124";
+  // Produção restrita: indDest sai do IBSCBS e é obrigatório mesmo sem o grupo; sem ele,
+  // só há o tomador, que é o destinatário (0).
+  const indDest = el("indDest", String(input.ibsCbs?.indDest ?? 0));
+  const destGroup = input.dest && party("dest", input.dest);
   const c = s.comExt;
   const g = input.ibsCbs;
   const xDescServ = el("xDescServ", text(s.xDescServ, "serv.xDescServ"));
@@ -359,6 +367,8 @@ export function assembleDps(input: DpsInput): BuiltXml {
         ]),
       ]),
       party("toma", input.toma),
+      nt009 ? indDest : undefined,
+      nt009 ? destGroup : undefined,
       el("serv", [
         el("locPrest", [el("cLocPrestacao", digits(s.cLocPrestacao, 7, "serv.cLocPrestacao"))]),
         el("cServ", [
@@ -373,7 +383,8 @@ export function assembleDps(input: DpsInput): BuiltXml {
             el("mdPrestacao", String(c.mdPrestacao)),
             el("vincPrest", String(c.vincPrest)),
             el("tpMoeda", digits(c.tpMoeda, 3, "comExt.tpMoeda")),
-            el("vServMoeda", money(c.vServMoeda, "comExt.vServMoeda")),
+            // Restrita: vFatura, o total da fatura na moeda de tpMoeda, é o mesmo valor.
+            el(nt009 ? "vFatura" : "vServMoeda", money(c.vServMoeda, "comExt.vServMoeda")),
             el("mecAFComexP", c.mecAFComexP),
             el("mecAFComexT", c.mecAFComexT),
             el("movTempBens", String(c.movTempBens)),
@@ -405,8 +416,8 @@ export function assembleDps(input: DpsInput): BuiltXml {
         el("IBSCBS", [
           nt009 ? undefined : el("finNFSe", String(g.finNFSe)),
           el("cIndOp", g.cIndOp),
-          el("indDest", String(g.indDest)),
-          input.dest && party("dest", input.dest),
+          nt009 ? undefined : indDest,
+          nt009 ? undefined : destGroup,
           el("valores", [
             el(
               "trib",

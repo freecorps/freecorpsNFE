@@ -3,7 +3,7 @@
  * e um catálogo offline (`schemas.json`), gerado por
  * `scripts/fiscal/sync-nfse-schemas.py` a partir dos originais em `schemas/`. São dois
  * pacotes do Portal NFS-e: o de produção (v1.01-20260209) e o da produção restrita
- * de 20/10/2026, com o leiaute da NT 009; `DpsLayout` escolhe qual. Nada é
+ * de 24/11/2026, com o leiaute da NT 009; `DpsLayout` escolhe qual. Nada é
  * baixado em runtime. O catálogo distribuído traz os originais intactos (CC BY-ND
  * 3.0, decisão de 20/10/2026); só ao carregar, em memória, o BOM sai e o padrão de
  * `TSSerieDPS` perde as âncoras que o manifesto registra.

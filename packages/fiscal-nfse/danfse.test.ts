@@ -350,6 +350,25 @@ describe("leitura do XML para o DANFSe", () => {
     });
   });
 
+  it("leiaute da produção restrita: indDest e dest em infDPS, depois de toma", () => {
+    const layout = "nfse-1.01-prodrest-20261124" as const;
+    const withDest = readNfseForDanfse(
+      nfseXml({
+        ...campinasInput,
+        layout,
+        ibsCbs: { ...campinasInput.ibsCbs!, indDest: 1 },
+        dest: { ...nationalInput.toma, xNome: "Destinatário Sintético" },
+      }),
+    );
+    expect(withDest.destinatario).toMatchObject({
+      documento: "111.444.777-35",
+      nome: "Destinatário Sintético",
+    });
+    expect(readNfseForDanfse(nfseXml({ ...campinasInput, layout })).destinatario).toBe(
+      "O DESTINATÁRIO É O PRÓPRIO TOMADOR/ADQUIRENTE DA OPERAÇÃO",
+    );
+  });
+
   it("monta as informações complementares na ordem e com os prefixos da norma", () => {
     const xml = nfseXml(campinasInput, "<xOutInf>Observação do município.</xOutInf>")
       .replace(

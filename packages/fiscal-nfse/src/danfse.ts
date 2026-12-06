@@ -477,8 +477,9 @@ export function readNfseForDanfse(nfseXml: string): DanfseData {
   const regTrib = child(prest, "regTrib");
   const toma = child(infDps, "toma"),
     interm = child(infDps, "interm"),
-    dest = child(dpsIbs, "dest");
-  const indDest = own(dpsIbs, "indDest");
+    // The produção restrita layout of 2026-11-24 moved both out of IBSCBS, after toma.
+    dest = child(infDps, "dest") ?? child(dpsIbs, "dest");
+  const indDest = own(infDps, "indDest") ?? own(dpsIbs, "indDest");
   const prestador = {
     ...party(prest, places, tpEmit === null || tpEmit === "1" ? emit : null),
     simplesNacional: describe(SIMPLES, own(regTrib, "opSimpNac")),
