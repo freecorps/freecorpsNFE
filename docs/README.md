@@ -106,8 +106,9 @@ pode perder, em forma resumida; o detalhe fica na referência principal.
 
 Convenções de código em [AGENTS.md](../AGENTS.md#convenções-e-gosto). Uma
 mudança de contrato REST começa em `packages/contracts`; `openapi.json` e
-`API-REFERENCE.md` saem de `bun run contracts:generate` ([SDK.md](v1.0/SDK.md)),
-e o build do console copia o contrato, o SDK.md e os exemplos para
+`API-REFERENCE.md` saem de `bun run contracts:generate` ([SDK.md](v1.0/SDK.md);
+prova: `scripts/contracts/contract-drift.test.ts` › "rejects a hand-edited or
+missing derived file while the contract is unchanged"), e o build do console copia o contrato, o SDK.md e os exemplos para
 `/developer/`. Atualize o contrato do domínio na mesma PR que muda o
 comportamento.
 

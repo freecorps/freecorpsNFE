@@ -163,10 +163,12 @@ Invariantes do modelo:
   de `_id` (convenção, sem verificação). O isolamento que isso permite tem
   prova: `platform/convex/publicSurface.test.ts` › "keeps every public
   function inside the caller's organization and company grants".
-- Índices nomeiam todos os campos, conforme as guidelines do Convex.
-  Indexação não impõe unicidade: a leitura de reserva e a escrita ocorrem na
-  mesma mutation, com teste de concorrência em cada reserva (convenção, sem
-  verificação).
+- Índices nomeiam todos os campos, na ordem, com `_and_` ou `_` entre eles
+  (prova: `platform/convex/schema.test.ts` › "nomeia em ordem todos os campos
+  de cada índice"); as exceções ficam em `unnamedFields`, no mesmo teste, cada
+  uma com o motivo. Indexação não impõe unicidade: a leitura de reserva e a
+  escrita ocorrem na mesma mutation, com teste de concorrência em cada reserva
+  (convenção, sem verificação).
 - Itens, eventos, tentativas e membros ficam em tabelas próprias; arrays não
   crescem sem limite dentro de um documento (convenção, sem verificação).
 - O mesmo CNPJ pode existir em organizações diferentes, com autorização
@@ -293,10 +295,12 @@ comuns da implementação:
   serialização (prova: `platform/convex/restTransport.test.ts` › "valida o
   resultado estruturado contra o contrato antes de serializar"), e as
   referências de operação e evento da telemetria vêm desse resultado, sem
-  reler a resposta. Upload, downloads binários e o webhook do Stripe, que
+  reler a resposta (convenção, sem verificação). Upload, downloads binários e o webhook do Stripe, que
   assina o corpo bruto, mantêm transportes próprios.
 - Erros têm `requestId` e `error` com `code`, `message` e `retryable`; sem
-  stack trace nem `200` com erro disfarçado. Códigos, status, campos seguros
+  stack trace nem `200` com erro disfarçado (prova:
+  `platform/convex/restTransport.test.ts` › "limita o corpo JSON por rota e
+  recusa UTF-8 inválido e JSON malformado"). Códigos, status, campos seguros
   (como `field`) e mensagens públicas saem de
   `platform/convex/lib/publicErrors.ts`; cada rota informa só o texto de
   `NOT_FOUND` do seu domínio. Código fora do contrato vira `UNAVAILABLE`, sem
@@ -356,7 +360,8 @@ reconstructible situation").
 
 A mutation grava a operação e agenda a execução na mesma transação (prova:
 `platform/convex/operations.test.ts` › "falha da transação desfaz reserva,
-operação e agendamento juntos"); Workpool limita a concorrência por domínio.
+operação e agendamento juntos"); Workpool limita a concorrência por domínio
+(convenção, sem verificação).
 A operação tem `generation` e lease (`leaseUntil`): o resultado de uma
 execução antiga não sobrescreve o de uma nova (prova:
 `platform/convex/operations.test.ts` › "callback perdido é recuperado;
@@ -379,8 +384,12 @@ em operations"). O ciclo, os estados e a recuperação estão em
   do banco (prova: `platform/convex/operations.test.ts` › "falha transitória e
   ausência na reconciliação nunca liberam nova execução"). Na emissão, o
   reconciliador consulta a DPS antes de qualquer reenvio
-  ([ISSUANCE.md](ISSUANCE.md)); na captura, o lote bruto e o NSU são
-  persistidos antes de avançar o cursor ([CAPTURE.md](CAPTURE.md)).
+  ([ISSUANCE.md](ISSUANCE.md); prova:
+  `platform/convex/issuanceOutcomes.test.ts` › "indisponibilidade transitória
+  volta a tentar, consultando antes de reenviar"); na captura, o lote bruto e o
+  NSU são persistidos antes de avançar o cursor ([CAPTURE.md](CAPTURE.md);
+  prova: `platform/convex/captures.test.ts` › "persists envelopes before
+  monotonic checkpoint and publishes each document only once").
 - Próxima tentativa, backoff e orçamento de tentativas ficam persistidos
   (prova: `platform/convex/operations.test.ts` › "backoff, jitter e janela
   externa persistem; orçamento não reinicia no retry"); nenhuma action dorme
@@ -415,7 +424,8 @@ XML original imutável
 ```
 
 Cada processamento identifica schema, parser e normalizador, com resultados
-separados de parsing, XSD, assinatura e evidência fiscal. Reprocessar publica
+separados de parsing, XSD, assinatura e evidência fiscal (convenção, sem
+verificação). Reprocessar publica
 uma versão completa nova sem alterar o original nem misturar resultados
 parciais (prova: `platform/convex/documents.test.ts` › "reprocesses through
 HTTP 202 using one operation and keeps old versions and exact items"). A
