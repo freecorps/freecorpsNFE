@@ -84,8 +84,10 @@ fiscal é a captura de NF-e liberada pela empresa, sob as condições de
 [CAPTURE.md](docs/plataforma/CAPTURE.md) (prova:
 `platform/convex/environmentIsolation.test.ts` › "opens production for a
 released company only for the capture and its documents"). `APP_ENV=installation` não quer dizer
-sandbox: a produção da emissão usará um deployment próprio, ainda inexistente,
-cujo gate só muda por workflow (ADR 0004, §8; prova:
+sandbox: até a implementação da [ADR 0013](docs/adr/0013-emissao-fiscal-no-site.md),
+que leva a emissão real ao site com liberação pela empresa, o código ainda
+espera um deployment próprio, inexistente, cujo gate só muda por workflow
+(ADR 0004, §8; prova:
 `scripts/deploy/issuance-gate.test.ts` › "só a publicação e o backup do segundo
 alvo recebem a chave, e nenhum outro chama o gate"). Preserve os gates de
 ambiente de cada fluxo. Transporte simulado prova o comportamento local;

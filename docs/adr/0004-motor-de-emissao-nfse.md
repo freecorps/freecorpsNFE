@@ -252,6 +252,13 @@ não foi confirmado em fonte oficial nesta pesquisa.
 - `producao`: a emissão real fica atrás de um gate de servidor desligado por
   padrão, ligado por empresa depois da prova em produção restrita (fase 3).
 
+> **Substituída em 06/12/2026.** As três emendas de 21/10/2026 abaixo, que
+> punham a emissão real num deployment separado com gate por workflow, foram
+> substituídas pela [ADR 0013](0013-emissao-fiscal-no-site.md): a emissão
+> real acontece no site, no ambiente `production`, para a empresa que a
+> liberar no console. Elas ficam como histórico até a implementação da
+> ADR 0013 retirar o segundo alvo.
+
 **Emenda de 21/10/2026 (fase 4, [#198](https://github.com/freecorps/freecorpsNFE-arquivo/issues/198)).**
 Decisão dos sócios da Freecorps (decisão registrada pelo mantenedor em
 21/10/2026). Ela detalha o `producao` acima sem mudar as demais decisões:
