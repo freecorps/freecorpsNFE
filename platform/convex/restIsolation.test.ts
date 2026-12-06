@@ -435,6 +435,10 @@ it("reproves a deliberately leaky REST route in each oracle", async () => {
   expect(problems("GET /v1/leaky/header")).toContainEqual(
     expect.stringMatching(/^c1: resposta traz inquilino-b/),
   );
+  // A mesma recusa no corpo, com outro cabeçalho: a comparação com o id inexistente vê o cabeçalho.
+  expect(problems("GET /v1/leaky/header")).toContainEqual(
+    expect.stringMatching(/^c1: responde diferente de um id inexistente/),
+  );
   // A empresa de A com o CNPJ de B: o caso que só o seletor derivado alcança.
   expect(problems("GET /v1/leaky/registry/{cnpj}")).toContainEqual(
     expect.stringMatching(/^c4:companies#cnpj: resposta traz inquilino-b/),

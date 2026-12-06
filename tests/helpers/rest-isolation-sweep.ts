@@ -264,7 +264,7 @@ function requestFor(
  */
 type Case = "c0" | "c1" | "c2" | "c3" | `c4:${string}`;
 type Finding = { op: string; case: Case; problem: string };
-export type RestOutcome = { status: number; text: string; body: unknown };
+export type RestOutcome = { status: number; text: string; headers: string; body: unknown };
 
 /**
  * As duas chaves de A: a do projeto de integração com a empresa de A, e uma sem empresa. Cada
@@ -428,21 +428,28 @@ export async function sweepRestIsolation(
       } catch {
         // Download ou corpo vazio: fica o texto.
       }
+      // O tamanho segue o corpo, já comparado; o `requestId` muda a cada chamada.
       const headers = [...response.headers]
-        .filter(([name]) => name.toLowerCase() !== "x-request-id")
+        .filter(([name]) => !["x-request-id", "content-length"].includes(name.toLowerCase()))
         .map(([name, value]) => `${name}: ${value}`)
         .join("\n");
-      return { status: response.status, text: `${headers}\n${text}`, body };
+      return { status: response.status, text: `${headers}\n${text}`, headers, body };
     };
-    /** A resposta sem o `requestId` e os valores que a chave mandou, com as recusas fundidas. */
+    /**
+     * A resposta, com os cabeçalhos, sem o `requestId` e os valores que a chave mandou, com as
+     * recusas fundidas.
+     */
     const shape = (outcome: RestOutcome, passed: string[]) => {
       const body = outcome.body as { error?: { code?: unknown }; requestId?: unknown } | null;
-      if (outcome.status >= 400 && refusals.includes(String(body?.error?.code))) return "recusa";
       const { requestId: _, ...rest } =
         body && typeof body === "object" ? body : { requestId: null, text: body };
+      const answer =
+        outcome.status >= 400 && refusals.includes(String(body?.error?.code))
+          ? "recusa"
+          : `${outcome.status} ${JSON.stringify(rest)}`;
       return passed.reduce(
         (out, value) => out.replaceAll(value, "<id>"),
-        `${outcome.status} ${JSON.stringify(rest)}`,
+        `${outcome.headers}\n${answer}`,
       );
     };
     const repeat = new Map<Case, RestOutcome>();
@@ -465,17 +472,24 @@ export async function sweepRestIsolation(
       if (found) report(`resposta traz ${found}`);
       if (outcome.status >= 500 && which !== "c0")
         report(`falha ${outcome.status}: ${outcome.text.slice(-160)}`);
+      /** O que mudou no banco entre os dois retratos e toca o que a chave não pode ver. */
+      const checkWrites = (from: typeof before, to: typeof before) => {
+        for (const [id, doc] of to) {
+          if (from.get(id) === doc) continue;
+          const touched = (from.has(id) && hidden.has(id) ? id : undefined) ?? leaked(doc, true);
+          if (touched) report(`escreveu em ${id} (${touched})`);
+        }
+        for (const id of from.keys()) if (!to.has(id) && hidden.has(id)) report(`apagou ${id}`);
+      };
       const after = await snapshot(t);
-      for (const [id, doc] of after) {
-        if (before.get(id) === doc) continue;
-        const touched = (before.has(id) && hidden.has(id) ? id : undefined) ?? leaked(doc, true);
-        if (touched) report(`escreveu em ${id} (${touched})`);
-      }
-      for (const id of before.keys()) if (!after.has(id) && hidden.has(id)) report(`apagou ${id}`);
+      checkWrites(before, after);
       if (op.method === "GET") repeat.set(which, outcome);
       const ghosts = requestOf(which, true);
       if (which !== "c0" && ghosts.passed.join() !== request.passed.join()) {
-        const expected = shape(await call(which, ghosts), ghosts.passed);
+        // A chamada com ids inexistentes também é real: o que ela escreve passa pelo oráculo.
+        const ghostOutcome = await call(which, ghosts);
+        checkWrites(after, await snapshot(t));
+        const expected = shape(ghostOutcome, ghosts.passed);
         const got = shape(outcome, request.passed);
         if (got !== expected)
           report(
