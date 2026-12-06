@@ -701,7 +701,9 @@ describe("workers and exports", () => {
 it("reads PRODUCT_ENV only in the deployment gates, never in an access check", () => {
   const readers = Object.entries(sources)
     .filter(
-      ([path, text]) => !path.includes("/_generated/") && text.includes("process.env.PRODUCT_ENV"),
+      ([path, text]) =>
+        !path.includes("/_generated/") &&
+        /process\.env(\.PRODUCT_ENV\b|\[\s*["'`]PRODUCT_ENV["'`]\s*\])/.test(text),
     )
     .map(([path]) => path.replace("../../platform/convex/", ""))
     .sort();
