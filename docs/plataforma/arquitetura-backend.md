@@ -215,10 +215,10 @@ qualquer outra combinação (prova: `platform/convex/validation.test.ts` ›
 %s=%s"; prova: `platform/convex/capturesFiscal.test.ts` › "fiscal production exists
 only on the marked validation target, with production data"). O perfil não
 escolhe o ambiente do produto nem o transporte fiscal. As variáveis do perfil
-fiscal e da emissão NFS-e (`FNFE_PROOF_FISCAL_ENV`, `FNFE_ISSUANCE_ENV`,
+fiscal e da emissão NFS-e (`FNFE_PROOF_FISCAL_ENV`, `FNFE_ISSUANCE_FISCAL`,
 `FNFE_NFSE_*` e `CONVEX_CLOUD_URL` nos gates) são lidas só ali: a emissão e o
-cofre usam os campos do perfil validado (`fiscalTarget`, `issuanceEnv`,
-`restrictedCompanies`, `productionCompanies`, `deploymentUrl`) (prova:
+cofre usam os campos do perfil validado (`fiscalTarget`, `issuanceFiscal`,
+`restrictedCompanies`, `deploymentUrl`) (prova:
 `platform/convex/environmentIsolation.test.ts` › "leaves the issuance gates to
 the validated profile, with no variable read of their own"). O console também
 os usa, e uma combinação parcial é recusada em vez de passar por uma leitura solta

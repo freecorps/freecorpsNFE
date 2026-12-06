@@ -12,11 +12,11 @@ import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/s
 import { requestCancellation, requestIssuance } from "./issuance";
 import { baseEnvironment } from "./lib/environmentAccess";
 import { findCompany } from "./lib/companyAccess";
-import { requirePlatformEnvironment } from "./environment";
+import { issuanceRelease, issuanceReleaseState } from "./lib/issuanceRelease";
+import { environment } from "./lib/projectValues";
 import {
   issuanceAccess,
   issuanceView,
-  productionGate as productionGateOf,
   scopedIssuance,
   transportModeFor,
   type IssuanceScope,
@@ -64,7 +64,12 @@ async function consoleScope(ctx: MutationCtx, scope: ConsoleScope): Promise<Issu
 
 /** Company and what the member may do there. Unknown or forbidden selectors are `null`. */
 export const context = query({
-  args: { organizationId: v.id("organizations"), company: v.string() },
+  args: {
+    organizationId: v.id("organizations"),
+    company: v.string(),
+    /** The console's mode; absent, the deployment's own environment. */
+    environment: v.optional(environment),
+  },
   returns: v.object({
     companyId: v.union(v.id("companies"), v.null()),
     company: v.union(
@@ -77,11 +82,11 @@ export const context = query({
     ),
     /** Role may issue and cancel; the server checks again on every request. */
     canIssue: v.boolean(),
-    /** Transport this deployment would use for the company, in the deployment's environment. */
+    /** Transport the request would use for the company in this environment. */
     transport: transportMode,
     /**
-     * On the fiscal production deployment, for owners and admins only: whether new invoices are
-     * open for the company (company listed and gate on) and since when. Never who changed it.
+     * In `production` on the hosted site, for owners and admins only: whether the company's fiscal
+     * issuance release holds (ADR 0013) and since when. Who changed it is in the audit.
      */
     productionGate: v.union(
       v.null(),
@@ -90,37 +95,39 @@ export const context = query({
   }),
   handler: async (ctx, args) => {
     const { membership } = await requireMembership(ctx, args.organizationId);
-    // The same reading as `deployment.current`. A production deployment that is not the fiscal
-    // production one (the #50 target) never issues: the request ends in NOT_FOUND there.
-    const environment = baseEnvironment();
-    const platform = requirePlatformEnvironment();
-    const fiscalProduction = platform.issuanceEnv === "production";
-    const issues = environment === "sandbox" || fiscalProduction;
+    const base = baseEnvironment();
+    const scopeEnvironment = args.environment ?? base;
+    // Production is issued only on the hosted site, by a released company; the #50 target, whose
+    // own environment is production, never issues.
+    const siteProduction = scopeEnvironment === "production" && base === "sandbox";
     const empty = {
       companyId: null,
       company: null,
       canIssue: false,
-      transport: environment === "production" ? ("producao" as const) : ("simulated" as const),
+      transport: scopeEnvironment === "production" ? ("producao" as const) : ("simulated" as const),
       productionGate: null,
     };
+    if (scopeEnvironment === "production" && !siteProduction) return empty;
     const companyId = ctx.db.normalizeId("companies", args.company);
     const access = companyId ? await findCompany(ctx, membership, companyId) : null;
     if (!companyId || !access) return empty;
     // In the sandbox, the real transport is opened per company; every other company stays in
     // the simulator. In production, the transport is always the real production.
-    const transport = transportModeFor({ environment, companyId });
+    const transport = transportModeFor({ environment: scopeEnvironment, companyId });
     const demonstration = access.company.kind === "demonstration";
     const company = { name: access.company.name, cnpj: access.company.cnpj, demonstration };
+    const released =
+      siteProduction &&
+      !demonstration &&
+      (await issuanceReleaseState(ctx, access.company)) === "released";
     const canIssue =
-      issues && companyCapabilities(membership.role).operateDocuments && !demonstration;
+      ((scopeEnvironment === "sandbox" && base === "sandbox") || released) &&
+      companyCapabilities(membership.role).operateDocuments &&
+      !demonstration;
     let productionGate: { open: boolean; since: number | null } | null = null;
-    if (fiscalProduction && companyCapabilities(membership.role).manage) {
-      const gate = await productionGateOf(ctx, companyId);
-      const open =
-        platform.productionCompanies.has(companyId) &&
-        !!gate?.production &&
-        gate.organizationId === args.organizationId;
-      productionGate = { open, since: open ? gate!.updatedAt : null };
+    if (siteProduction && companyCapabilities(membership.role).manage) {
+      const release = released ? await issuanceRelease(ctx, access.company) : null;
+      productionGate = { open: released, since: release?.updatedAt ?? null };
     }
     return { companyId, company, canIssue, transport, productionGate };
   },

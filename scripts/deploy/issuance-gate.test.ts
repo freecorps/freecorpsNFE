@@ -544,7 +544,8 @@ describe("CODEOWNERS", () => {
       "/scripts/lib/issuance-release.mjs",
       "/platform/convex/issuance.ts",
       "/platform/convex/lib/issuanceGate.ts",
-      "/platform/convex/lib/issuanceProduction.ts",
+      "/platform/convex/issuanceFiscal.ts",
+      "/platform/convex/lib/issuanceRelease.ts",
     ])
       expect(paths, path).toContain(path);
     for (const [, ...names] of rules) expect(names).toEqual(["@wolf-stievano"]);

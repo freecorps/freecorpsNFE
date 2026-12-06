@@ -5,9 +5,10 @@ Fase 2 da [ADR 0004](../adr/0004-motor-de-emissao-nfse.md) (issue
 aceita pedidos de emissão e cancelamento de NFS-e pela [API REST](#api-rest)
 (`/v1/issuances`), pelo SDK, pelo [console](#console), com sessão Better Auth,
 e por funções internas do Convex (`platform/convex/issuance.ts`), e avisa as
-transições por [webhooks](#webhooks). O perfil hospedado é sandbox: o
-transporte é simulado e a nota sai "sem validade fiscal". Produção fica atrás
-de um [gate por empresa](#gate-de-produção), desligado. O núcleo fiscal é
+transições por [webhooks](#webhooks). No sandbox o transporte é simulado e a
+nota sai "sem validade fiscal". A emissão real, em `production`, roda no
+próprio site, para a empresa que a [liberou no console](#liberação-da-emissão-real)
+([ADR 0013](../adr/0013-emissao-fiscal-no-site.md)). O núcleo fiscal é
 `@freecorps/fiscal-nfse` ([README](../../packages/fiscal-nfse/README.md)).
 
 > [!WARNING]
@@ -22,14 +23,14 @@ de um [gate por empresa](#gate-de-produção), desligado. O núcleo fiscal é
 
 ## Ambientes e transporte
 
-| Ambiente do projeto | Transporte                                               | Certificado                        | Condição                                                                                                                                                                                                      |
-| ------------------- | -------------------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sandbox`           | `simulated` (padrão): autoridade sintética, sem rede     | Não usa                            | Nenhuma. É o perfil hospedado e o transporte de toda empresa fora da lista abaixo.                                                                                                                            |
-| `sandbox`           | `producao-restrita`: Sefin/ADN real em produção restrita | A1 ativo da empresa no cofre, mTLS | `FNFE_NFSE_SANDBOX_TRANSPORT=producao-restrita` **e** o id da empresa em `FNFE_NFSE_RESTRICTED_COMPANIES` no deployment (fase 3)                                                                              |
-| `production`        | `producao`: produção real                                | A1 ativo da empresa no cofre, mTLS | O [deployment de produção fiscal](#deployment-de-produção-fiscal), que não existe (fase 4), **e** a empresa em `FNFE_NFSE_PRODUCTION_COMPANIES` com o [gate](#gate-de-produção) ligado pelo workflow aprovado |
+| Ambiente do projeto | Transporte                                               | Certificado                        | Condição                                                                                                                                             |
+| ------------------- | -------------------------------------------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sandbox`           | `simulated` (padrão): autoridade sintética, sem rede     | Não usa                            | Nenhuma. É o perfil hospedado e o transporte de toda empresa fora da lista abaixo.                                                                   |
+| `sandbox`           | `producao-restrita`: Sefin/ADN real em produção restrita | A1 ativo da empresa no cofre, mTLS | `FNFE_NFSE_SANDBOX_TRANSPORT=producao-restrita` **e** o id da empresa em `FNFE_NFSE_RESTRICTED_COMPANIES` no deployment (fase 3)                     |
+| `production`        | `producao`: produção real                                | A1 ativo da empresa no cofre, mTLS | O site com `FNFE_ISSUANCE_FISCAL=enabled` **e** a empresa com a [emissão liberada](#liberação-da-emissão-real) no console, sem bloqueio da Freecorps |
 
 O transporte é escolhido na aceitação e congelado na emissão. Se a variável,
-a lista de empresas ou o gate mudarem com a operação em andamento, o executor
+a lista de empresas ou a liberação mudarem com a operação em andamento, o executor
 para: falha definitiva (`ISSUANCE_TRANSPORT_DISABLED`) se nada foi enviado, ou
 resultado incerto, que fica em reconciliação, se algo pode ter chegado ao
 fisco. O cancelamento só sai pelo mesmo transporte que autorizou a nota
@@ -59,119 +60,65 @@ Olinda do Banco Central (`olinda.bcb.gov.br`), por HTTPS comum, sem
 certificado; o executor recusa outro host. O Convex não tem allowlist de
 saída: as origens permitidas são essas, fixadas no código.
 
-Hoje nenhum deployment da plataforma serve a emissão em `production`. No
-sandbox hospedado, um pedido `production` termina em `NOT_FOUND` pelo acesso,
-com o gate ligado ou desligado. O alvo da #50 tem `PRODUCT_ENV=production`, mas
-só lê a distribuição de NF-e: lá, emitir ou cancelar em `production` passa pelo
-acesso e termina em `NOT_FOUND` logo depois dele, antes do gate e de qualquer
-número reservado, porque o deployment não é a produção fiscal da emissão
-(`requireProductionGate` em `issuance.ts`). O cofre também recusa o A1 da
-emissão em qualquer `production`. O gate existe para a fase 4.
+O site é o único lugar da emissão real. Ali, `production` só existe para a
+emissão de uma empresa que a liberou ao menos uma vez: antes disso, um pedido
+`production` termina em `NOT_FOUND` pelo acesso. O alvo da #50 tem
+`PRODUCT_ENV=production`, mas só lê a distribuição de NF-e: lá, emitir ou
+cancelar em `production` termina em `NOT_FOUND`, antes de qualquer número
+reservado (`requireProductionGate` em `issuance.ts`), e o cofre recusa o A1 da
+emissão. O deployment fiscal separado da ADR 0004 §8 foi substituído pela
+ADR 0013: `FNFE_ISSUANCE_ENV` e `FNFE_NFSE_PRODUCTION_COMPANIES` são recusadas
+em qualquer deployment, mesmo vazias (`Invalid platform configuration`).
 
-### Deployment de produção fiscal
+### Chave geral do site
 
-A emissão real fica num deployment Convex próprio, separado do sandbox
-hospedado, que atende várias organizações, com console e API em domínios
-próprios. A decisão dos sócios está na
-[ADR 0004, §8](../adr/0004-motor-de-emissao-nfse.md#8-ambientes-e-gates)
-(fase 4, [#198](https://github.com/freecorps/freecorpsNFE-arquivo/issues/198)). O nome
-e a URL do deployment ficam versionados em `deploy/issuance-production.json`;
-hoje `deployment` e `url` valem `null` e nenhum deployment é produção fiscal.
-Uma variável de ambiente sozinha nunca transforma um deployment em produção:
-só um commit revisado nomeia o alvo. Um teste de ferramentas
-(`scripts/deploy/issuance-production-plan.test.ts`) lê o plano, o do sandbox
-hospedado (`deploy/platform-release.json`) e o da validação
-(`platform/validation.json`) e falha se o plano nomear um dos dois.
-
-`requirePlatformEnvironment` (`environment.ts`, com
-`lib/issuanceProduction.ts`) trata o deployment como produção fiscal só quando
-as três condições valem juntas:
-
-- o plano nomeia um deployment, e `CONVEX_CLOUD_URL` é igual, caractere a
-  caractere, à `url` versionada;
-- `APP_ENV=installation`;
-- `FNFE_ISSUANCE_ENV=production`, exatamente.
-
-Qualquer combinação parcial é erro de configuração
-(`Invalid platform configuration: FNFE_ISSUANCE_ENV`), nunca um sandbox
-silencioso: o marcador definido (inclusive vazio ou com espaços) fora do
-deployment nomeado, o que inclui o alvo da #50 (`APP_ENV=validation`), e o
-deployment nomeado sem o marcador exato ou fora de `APP_ENV=installation`.
-O erro derruba toda função que confere o perfil por
-`requirePlatformEnvironment`: o `/health` (503), a autenticação, o REST e o
-acesso de membros, chaves e operações, inclusive o pedido de emissão.
-
-No deployment de produção fiscal, `PRODUCT_ENV` precisa ser `production`,
-`FISCAL_ENV` continua `disabled` (a captura não roda ali),
-`FNFE_CAPTURE_TRANSPORT` fica ausente, vazio ou `disabled` e as variáveis do
-sandbox e das provas de captura (`FNFE_NFSE_SANDBOX_TRANSPORT`,
-`FNFE_NFSE_RESTRICTED_COMPANIES`, `FNFE_FISCAL_PROOF`, `FNFE_PROOF_FISCAL_ENV`,
-`FNFE_CERT_PROOF_ORIGIN`, `FNFE_CERT_PROOF_CA`, `FNFE_CAPTURE_FISCAL`) precisam estar ausentes.
-`FNFE_NFSE_PRODUCTION_COMPANIES`, a lista de empresas do
-[gate](#gate-de-produção), só pode existir nesse deployment; em qualquer outro,
-mesmo vazia, é erro de configuração. O
-`/health` informa `issuanceEnv`: `production` só nesse deployment, `disabled`
-nos demais. Os smokes da instalação e da validação, a publicação da prova da
-#50 e a instalação própria recusam um `/health` com outro valor; o smoke da
-instalação confere também o `/health` da API pública, servido pelo Worker. Os
-dois smokes recusam o campo ausente no SHA publicado; o da validação repete uma
-revisão anterior à #337, ainda sendo substituída. O smoke da publicação da
-produção fiscal exige
-`issuanceEnv: production`
-([deploy-producao.md](../operacao/deploy-producao.md#segundo-alvo-produção-fiscal-da-nfs-e)).
-
-Duas limitações ficaram fora da publicação, de propósito (#198, PR 6):
-
-- **Domínio próprio do backend.** Um domínio que substitua `CONVEX_CLOUD_URL`
-  não é a `url` versionada e trava o deployment (o erro de configuração acima,
-  nunca uma abertura). O backend fica no `https://<nome>.convex.cloud`; os
-  domínios próprios do console e da API são os do Worker, em `release`.
-- **URL regional.** Uma URL regional do Convex Cloud
-  (`https://<nome>.<região>.convex.cloud`) não passa no formato aceito pelo
-  plano, que só admite `https://<nome>.convex.cloud`. O deployment fica na
-  região padrão.
-
-Mudar qualquer uma é decisão nova, com mudança no plano e no código.
-
-O vínculo pela URL só vale no Convex Cloud, que define `CONVEX_CLOUD_URL` do
-deployment. Um backend próprio escolhe a própria origem; quem o opera controla
-também o código, e o vínculo não o protege de si mesmo. A instalação própria
-(`scripts/lib/selfhost.mjs`) roda com `APP_ENV=development`, onde o marcador é
-sempre recusado, e confere `issuanceEnv: disabled` depois de publicar.
+`FNFE_ISSUANCE_FISCAL=enabled` no site (`APP_ENV=installation`, base
+`sandbox`) deixa as empresas liberarem a emissão real. Na pilha local e na
+validação a chave nunca liga, qualquer que seja o valor. Qualquer outro valor, inclusive ausente, é o corte geral:
+nenhuma empresa libera, e toda empresa liberada fica cortada, inclusive para
+cancelar e reconciliar. Só a leitura do que foi emitido continua. A validação
+nunca liga a chave. O `/health` informa `issuanceFiscal` (`enabled` ou
+`disabled`); o campo antigo `issuanceEnv` vale sempre `disabled` e sai com os
+smokes que ainda o leem, na fase 3 da ADR 0013.
 
 Uma única resposta decide se uma emissão (ou cancelamento) `production` pode
 sair: `productionTransportAllowed` (`lib/issuanceCore.ts`). Ela exige a emissão
 em `production`, congelada com transporte `producao` para `sefin-nacional`, no
-deployment de produção fiscal, com a empresa em
-`FNFE_NFSE_PRODUCTION_COMPANIES`. O executor a lê antes de cada tentativa e o
-cofre a lê ao entregar o A1, então os dois nunca discordam. Se ela fecha antes
-de uma tentativa que não enviou nada, a emissão termina rejeitada com
+site, e o estado da liberação da empresa (`issuanceReleaseState` em
+`lib/issuanceRelease.ts`). O executor a lê antes de cada tentativa e o cofre a
+lê ao entregar o A1, então os dois nunca discordam. Se ela fecha antes de uma
+tentativa que não enviou nada, a emissão termina rejeitada com
 `ISSUANCE_TRANSPORT_DISABLED`, de vez e sem reconciliação.
 
-O [gate](#gate-de-produção) desligado barra só notas novas (ADR 0004, §8,
-terceira emenda):
+| Estado da liberação | Nota nova | Cancelamento | Reconciliação sem reenvio | Reenvio após 404 | Leitura |
+| ------------------- | --------- | ------------ | ------------------------- | ---------------- | ------- |
+| `none`              | Não       | Não          | Não                       | Não              | Não     |
+| `released`          | Sim       | Sim          | Sim                       | Sim              | Sim     |
+| `withdrawn`         | Não       | Sim          | Sim                       | Não              | Sim     |
+| `cut`               | Não       | Não          | Não                       | Não              | Sim     |
 
-- **Primeiro envio.** Exige também o gate da empresa ligado, na mesma
-  organização.
-- **Cancelamento de nota autorizada.** Não exige o gate: cancelar não cria nota
-  nova e precisa continuar possível numa emergência, depois de o gate ser
-  desligado. Exige o deployment de produção fiscal e a empresa ainda na lista;
-  fora dela, o pedido é recusado (`ISSUANCE_PRODUCTION_DISABLED`) e um
-  cancelamento já aceito para de vez sem enviar.
+`cut` vale para a empresa bloqueada pela Freecorps e para toda empresa
+liberada antes quando a chave geral está desligada.
+
+- **Primeiro envio.** Exige a liberação valendo (`released`).
+- **Cancelamento de nota autorizada.** Vale também depois que a empresa
+  retira a liberação: cancelar não cria nota nova. Bloqueio ou corte geral
+  recusam o pedido (`ISSUANCE_PRODUCTION_DISABLED`), e um cancelamento já
+  aceito para de vez sem enviar.
 - **Reconciliação de emissão já enviada** (`submissions` maior que zero). Segue
-  a regra do cancelamento: com o gate desligado, a tentativa consulta a DPS
-  pelo Id e, se a nota existe, autoriza sem reenviar. Reenviar depois de um 404
-  é um novo envio e exige o gate ligado, conferido na mesma transação que marca
-  o envio (`issuanceProcessing.markSubmitted`): com ele desligado, nada é
-  reenviado e a operação fica em `reconciling` com `ISSUANCE_RESEND_BLOCKED`,
-  consultando de novo a cada tentativa. Esgotadas as tentativas, ela pausa com
-  `RECONCILIATION_REQUIRED` e só anda de novo por retomada manual
-  ([Retomada](#transmissão-e-reconciliação)): religar o gate e retomar a
-  operação. Sem a DPS gravada, uma emissão já enviada nunca recebe DPS nova:
-  fica incerta com `DPS_UNAVAILABLE`.
-- **Corte total.** Tirar a empresa de `FNFE_NFSE_PRODUCTION_COMPANIES` para
-  tudo, inclusive cancelamento e consulta: a emissão já enviada fica em
-  reconciliação sem nada sair (`ISSUANCE_TRANSPORT_DISABLED`).
+  a regra do cancelamento: com a liberação retirada, a tentativa consulta a
+  DPS pelo Id e, se a nota existe, autoriza sem reenviar. Reenviar depois de
+  um 404 é um novo envio e exige a liberação valendo, conferida na mesma
+  transação que marca o envio (`issuanceProcessing.markSubmitted`): sem ela,
+  nada é reenviado e a operação fica em `reconciling` com
+  `ISSUANCE_RESEND_BLOCKED`, consultando de novo a cada tentativa. Esgotadas
+  as tentativas, ela pausa com `RECONCILIATION_REQUIRED` e só anda de novo por
+  retomada manual ([Retomada](#transmissão-e-reconciliação)). Sem a DPS
+  gravada, uma emissão já enviada nunca recebe DPS nova: fica incerta com
+  `DPS_UNAVAILABLE`.
+- **Corte.** Bloqueio ou chave geral desligada param tudo, inclusive
+  cancelamento e consulta: a emissão já enviada fica em reconciliação sem
+  nada sair (`ISSUANCE_TRANSPORT_DISABLED`).
 
 Além disso, em `production`:
 
@@ -186,11 +133,6 @@ Além disso, em `production`:
   Os códigos são os do contrato atual: um código novo exigiria uma versão
   major da API.
 
-O nome do deployment, o Worker e os domínios ainda não foram escolhidos. Até
-lá, o plano fica com `deployment`, `url` e `release` em `null`, e nada é
-provisionado, publicado ou copiado
-([deploy-producao.md](../operacao/deploy-producao.md#segundo-alvo-produção-fiscal-da-nfs-e)).
-
 ### Política do cofre na emissão
 
 `certificateUse.authorize` trata a emissão como finalidade própria, separada
@@ -200,8 +142,8 @@ está no `sandbox` e a empresa continua liberada pelas duas variáveis acima.
 Em `production`, entrega só para operação e emissão em `production`, com
 transporte congelado `producao` para `sefin-nacional`, quando
 `productionTransportAllowed` responde sim, a mesma resposta que o executor lê
-([Deployment de produção fiscal](#deployment-de-produção-fiscal)). O alvo da
-#50 nunca recebe o A1 da emissão: lá o perfil não é a produção fiscal. Se o
+([Chave geral do site](#chave-geral-do-site)). O alvo da #50 nunca recebe o
+A1 da emissão: lá a base é `production`, e a emissão real só roda no site. Se o
 cofre recusa o A1, uma única mutation
 (`issuanceProcessing.stopIfClosed`) decide o desfecho na mesma transação, sob
 o claim da tentativa e pelo que está gravado. Se algo já foi enviado antes
@@ -216,7 +158,7 @@ de `FISCAL_ENV`, que pertence à captura e fica `disabled` no perfil hospedado
 (`APP_ENV=installation` exige isso).
 
 Cada uso entra em `certificateAudit` com a ação `nfse-transport` na produção
-restrita ou `nfse-production` na produção fiscal (resultado `authorized`,
+restrita ou `nfse-production` na produção (resultado `authorized`,
 `denied`, `success`, `failed` ou `stale`), e na auditoria operacional como
 `certificate.nfse-transport` ou `certificate.nfse-production`. O ator é a
 origem da operação (a chave, a conexão Stripe ou o membro do cliente), nunca
@@ -225,122 +167,72 @@ um login da equipe da Freecorps. A captura continua usando
 distintas, emitir não consome o orçamento da prova de captura e a política de
 captura não libera a emissão.
 
-### Gate de produção
+### Liberação da emissão real
 
-Desligado para toda empresa. Muda só por `internal.issuance.setProductionGate`
-(`issuance.ts`, validação em `lib/issuanceGate.ts`), que nenhum membro, chave
-de API ou função pública alcança, e segue as decisões da
-[ADR 0004, §8](../adr/0004-motor-de-emissao-nfse.md#8-ambientes-e-gates). Toda
-troca vem de um workflow do GitHub Actions; não há caminho previsto de
-chamada direta.
+A empresa libera e retira a própria emissão real no console
+([ADR 0013](../adr/0013-emissao-fiscal-no-site.md)), como a
+[captura fiscal](CAPTURE.md#liberação-fiscal-no-site). As funções ficam em
+`issuanceFiscal.ts`; o estado, em `issuanceGates`, e o histórico, em
+`issuanceGateEvents`.
 
-- **Só no deployment de produção fiscal.** Em qualquer outro, inclusive o
-  sandbox hospedado e o alvo da #50, a troca é recusada
-  (`ISSUANCE_GATE_DEPLOYMENT_DENIED`) e nada é gravado.
-- **Ligar** (`kind: "enable"`) vem do workflow com aprovação e exige:
-  - a empresa em `FNFE_NFSE_PRODUCTION_COMPANIES`, com ids de `companies`
-    separados por vírgula. Vazia vale como nenhuma empresa, e um único item
-    inválido (inclusive vazio, como numa vírgula no fim) anula a lista
-    inteira, mesmo com a empresa nela (`ISSUANCE_GATE_COMPANY_DENIED`);
-  - a organização fora de encerramento (`ORGANIZATION_CLOSED`);
-  - `approver`, o login de quem aprovou o run, diferente de `operator` e de
-    `actor`, mesmo trocando maiúsculas e minúsculas
-    (`ISSUANCE_GATE_APPROVER_INVALID`).
-- **Desligar em emergência** (`kind: "emergency_disable"`) vem de um workflow
-  separado, sem aprovação, que uma pessoa autorizada dispara. Vale também para
-  organização em encerramento e para empresa que já saiu da lista: desligar
-  nunca abre nada. `approver` é opcional.
-- **Toda troca** leva `operator`, o login de quem disparou esta execução ou
-  tentativa (`github.triggering_actor`); `actor`, o `github.actor`, quem
-  disparou o run original, só quando for outra pessoa (uma nova tentativa
-  disparada por alguém diferente); `reason`;
-  `runId`; e `runAttempt` (`ISSUANCE_GATE_RUN_INVALID` para run ou tentativa
-  inválidos). Logins seguem o formato do GitHub (1 a 39 letras, dígitos ou
-  hífens simples, sem hífen nas pontas). `reason` tem de 10 a 500 caracteres
-  e recusa controles C0 e C1, DEL e todos os controles bidirecionais do
-  Unicode (`Bidi_Control`: U+061C, U+200E, U+200F, U+202A a U+202E e U+2066 a
-  U+2069), que fariam o texto aparecer diferente do que foi gravado
-  (`INVALID_REQUEST`). A [verificação de mTLS](#verificação-de-mtls-e-adesão)
-  usa a mesma regra para operador e motivo. Empresa de demonstração e empresa
-  de outra organização são recusadas.
+- **Liberar** (`issuanceFiscal.enable`): só proprietário ou administrador
+  (`SCOPE_DENIED`), com a chave geral ligada no site
+  (`ISSUANCE_RELEASE_UNAVAILABLE`), empresa declarada
+  (`ISSUANCE_DEMONSTRATION_DENIED`), os termos atuais
+  (`ISSUANCE_RELEASE_TERMS_REQUIRED`, [termos](../termos/README.md#termos-da-emissão-fiscal)),
+  organização aberta (`ORGANIZATION_CLOSED`), sem bloqueio
+  (`ISSUANCE_RELEASE_BLOCKED`), ainda não liberada
+  (`ISSUANCE_RELEASE_ALREADY_RELEASED`), A1 ativo e próprio da empresa
+  (`ISSUANCE_RELEASE_CERTIFICATE_REQUIRED`), perfil NFS-e
+  (`NFSE_PROFILE_REQUIRED`) e plano ativo, quando houver (`PLAN_INACTIVE`).
+  Revoga as chaves de API de produção da organização que alcançam a empresa
+  com `documents:issue` ou `documents:cancel`: uma chave criada antes da
+  liberação nunca passa a emitir por ela. As demais, como as da captura,
+  continuam.
+- **Retirar** (`issuanceFiscal.disable`): só proprietário ou administrador.
+  Nada novo sai; as notas emitidas continuam legíveis e canceláveis, e um
+  envio incerto continua reconciliado.
+- **Emergência da Freecorps** (`internal.issuanceFiscal.set`): `emergency_withdraw`
+  retira e bloqueia, o que para também cancelamento e reenvio; `unblock` tira
+  o bloqueio sem liberar nada e é recusado para empresa sem bloqueio
+  (`ISSUANCE_RELEASE_NOT_BLOCKED`). A empresa vem pelo id ou pelo CNPJ (um
+  CNPJ em mais de uma organização exige a organização). Operador, motivo, run
+  e tentativa seguem a validação de `lib/issuanceGate.ts`, a mesma da emergência da captura:
+  login do GitHub e motivo de 10 a 500 caracteres sem controles C0, C1 ou
+  bidirecionais (`INVALID_REQUEST`). Até a fase 3 da ADR 0013, os workflows
+  `nfse-gate-*.yml` ainda apontam para o deployment separado e recusam rodar
+  (`PLAN_NOT_NAMED`).
 
-Cada troca acrescenta uma linha a `issuanceGateEvents` (versão, tipo, ligado ou
-desligado, operador, `actor` quando diferente, aprovador, motivo, run,
-tentativa, `buildSha`, URL do deployment e hora), regrava `issuanceGates`, o
-estado atual, com o id desse evento, e grava `issuance.production_enabled` ou
-`issuance.production_disabled` na auditoria operacional, tudo na mesma
-transação. O estado atual e a auditoria, que o cliente pode ver, levam o ator
-genérico `operator:freecorps`; os logins da equipe ficam só no histórico, que
-é registro da Freecorps. A versão sai do maior número entre o último evento da empresa e o
-estado atual, mais um: um estado derivado apagado, ou restaurado mais antigo
-ou mais novo que o histórico, nunca faz um número se repetir. O histórico só
-recebe acréscimos ([Retenção](#documento-emitido-artefatos-uso-e-auditoria)).
-
-**O limite desta garantia.** Dentro do Convex não há como provar que uma
-chamada veio do workflow. Uma função interna aceita a chamada de quem tiver a
-chave de deploy do deployment, e quem tem acesso ao dashboard do Convex desse
-deployment consegue chamar a mutation com operador, aprovador e run
-inventados. A chave de deploy dá acesso administrativo completo ao
-deployment: os environments de emergência e de leitura, que dispensam
-aprovação, também a recebem, e quem dispara esses workflows poderia, alterando o
-comando, chamar `kind: "enable"` com um aprovador inventado. Por isso mudar um
-workflow exige a revisão de outra pessoa (`CODEOWNERS` e a proteção da `main`). O Convex não oferece chave de
-deploy restrita a uma função, então separar uma chave para ligar e outra para
-desligar não reduz esse poder (a conferir no provisionamento). O controle é
-operacional, em duas partes.
-
-O que está no repositório (PR 6 da #198):
-
-- os três workflows, só por `workflow_dispatch` na `main`:
-  `nfse-gate-enable.yml` (environment `nfse-production-gate`),
-  `nfse-gate-emergency.yml` (`nfse-production-emergency`) e
-  `nfse-production-probe.yml` (`nfse-production-read`), com a chave em
-  `FNFE_ISSUANCE_DEPLOY_KEY`;
-- o de emergência só chama `emergency_disable`: o tipo é fixo em
-  `convexCall` (`scripts/lib/issuance-gate.mjs`), sem entrada que o escolha,
-  e quem o dispara precisa estar em `authorizedActors` de
-  `deploy/issuance-gate.json`, como no probe;
-- o de ligar confere o run na API do GitHub antes de chamar a mutation:
-  `/actions/runs/{id}/attempts/{n}` com o workflow, a `main`, o evento, o SHA,
-  o estado, `actor` e `triggering_actor`, e `/actions/runs/{id}/approvals` com
-  o aprovador, que precisa ser outra pessoa e estar em `authorizedActors`
-  (`verifiedRun`). Só a primeira tentativa liga. A publicação do deployment
-  (`deploy-issuance-production.yml`) passa pela mesma conferência antes de
-  usar a chave;
-- `.github/CODEOWNERS` com o dono do projeto, único dono desde a decisão dele de
-  26/10/2026 (ADR 0007), em `.github/workflows`, `deploy/`, nos scripts dos
-  workflows e no código do gate.
-
-O passo a passo está no
-[runbook da fase 4](../operacao/emissao-nfse.md#fase-4-produção-fiscal).
-
-O que fica com os sócios, como passo humano registrado na #198
-([lista](../operacao/emissao-nfse.md#passos-humanos)):
-
-- a chave de deploy do deployment de produção fiscal só nos três environments
-  protegidos; o de ligar com aprovação de outra pessoa (_Prevent
-  self-review_);
-- os environments só aceitam a branch padrão, e a `main` exige revisão de code
-  owner, sem bypass de administrador, para que ninguém altere o comando de um
-  workflow sem outra pessoa revisar;
-- o acesso ao dashboard e ao time Convex desse deployment fica restrito a
-  pessoas nomeadas, com a lista registrada junto da evidência da publicação.
-
-Enquanto `deploy/issuance-production.json` não nomear o deployment, os
-workflows recusam rodar antes de ler segredo (`PLAN_NOT_NAMED`), nenhum
-deployment é produção fiscal e toda troca é recusada.
+Cada troca acrescenta uma linha a `issuanceGateEvents` (versão, tipo, estado,
+bloqueio, a pessoa do console com a versão e o SHA-256 dos termos, ou o
+operador do workflow com run e tentativa, chaves revogadas, motivo,
+`buildSha`, URL do deployment e hora), regrava `issuanceGates` com o id desse
+evento e grava `issuance.fiscal_released`, `issuance.fiscal_withdrawn` ou
+`issuance.fiscal_unblocked` na auditoria operacional, tudo na mesma transação.
+O estado e a auditoria, que o cliente vê, levam `member:<id>` ou o ator
+genérico `operator:freecorps`; os logins da equipe ficam só no histórico. A
+versão sai do maior número entre o último evento e o estado, mais um. O
+histórico só recebe acréscimos
+([Retenção](#documento-emitido-artefatos-uso-e-auditoria)).
+`issuanceFiscal.status` mostra a qualquer membro com acesso à empresa a
+disponibilidade, o estado, o bloqueio, o que falta para liberar e o aceite
+dos termos; o nome de quem aceitou só para proprietários e administradores.
 
 Emitir e cancelar em `production` conferem, nesta ordem: o acesso do chamador
 (organização, projeto, empresa, concessão, escopo e ambiente, em
-`issuanceAccess`); o deployment, que precisa ser a
-[produção fiscal](#deployment-de-produção-fiscal) da emissão (`NOT_FOUND` em
-qualquer outro); a empresa em `FNFE_NFSE_PRODUCTION_COMPANIES`; e, para
-emitir, o gate ligado (`ISSUANCE_PRODUCTION_DISABLED`). Emitir confere ainda o
-marcador do simulador na descrição e o canal; cancelar, o marcador no motivo.
-Tudo acontece antes de reservar número. Quem não tem acesso recebe a mesma resposta (`NOT_FOUND`, `SCOPE_DENIED` etc.) com o
-gate ligado ou desligado e não descobre o seu estado;
-`ISSUANCE_PRODUCTION_DISABLED` só chega a quem poderia emitir ou cancelar na
-empresa, no deployment de produção fiscal.
+`issuanceAccess`), que só serve `production` à empresa liberada ao menos uma
+vez; a base do deployment (`NOT_FOUND` fora do site); e o estado da
+liberação (`ISSUANCE_PRODUCTION_DISABLED`). Emitir confere ainda o marcador do
+simulador na descrição e o canal; cancelar, o marcador no motivo. Tudo
+acontece antes de reservar número. Quem não tem acesso recebe a mesma
+resposta (`NOT_FOUND`, `SCOPE_DENIED` etc.) com a liberação valendo, retirada
+ou cortada; `ISSUANCE_PRODUCTION_DISABLED` só chega a quem poderia emitir ou
+cancelar na empresa. Antes da primeira liberação, `production` não existe
+para a emissão da empresa, e toda chave recebe `NOT_FOUND`.
+
+Uma conexão Stripe nova em `production` exige a liberação valendo
+(`ISSUANCE_PRODUCTION_DISABLED`): criada com a liberação retirada ou bloqueada,
+ela começaria a emitir na liberação seguinte.
 
 ## Acesso e escopos
 
@@ -464,15 +356,14 @@ nenhum XML, tomador, motivo ou segredo. Veja [WEBHOOKS.md](WEBHOOKS.md).
 
 ## API interna
 
-| Função                                | Tipo             | Argumentos                                                                                                                                                              | Retorno                                                    |
-| ------------------------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| `internal.issuance.request`           | internalMutation | `organizationId`, `projectId`, `companyId`, `environment`, `keyHash?`, `idempotencyKey`, `input` (`IssuanceInput`)                                                      | `{ reused, issuance: IssuanceView }`                       |
-| `internal.issuance.cancel`            | internalMutation | escopo, `keyHash?`, `idempotencyKey`, `issuanceId`, `reasonCode` (`"1"` erro na emissão, `"2"` serviço não prestado, `"9"` outros), `reason` (15 a 255)                 | `{ reused, issuance: IssuanceView }`                       |
-| `internal.issuance.get`               | internalQuery    | escopo, `keyHash?`, `issuanceId`                                                                                                                                        | `IssuanceView`                                             |
-| `internal.issuance.list`              | internalQuery    | escopo, `keyHash?`, `paginationOpts`                                                                                                                                    | página de `IssuanceView`, mais nova primeiro               |
-| `internal.issuance.setProductionGate` | internalMutation | `organizationId`, `companyId`, `kind` (`enable` ou `emergency_disable`), `operator`, `actor?`, `approver?`, `reason`, `runId`, `runAttempt` ([Gate](#gate-de-produção)) | `{ production, version }`                                  |
-| `internal.issuanceProbe.verify`       | internalAction   | `organizationId`, `companyId`, `operator`, `reason`, `municipalityCode?` (padrão `3509502`), `productionAdhesion?`                                                      | ver [Verificação](#verificação-de-mtls-e-adesão)           |
-| `internal.issuanceProbe.verifyIssued` | internalAction   | `organizationId`, `companyId`, `issuanceId`, `operator`, `reason`                                                                                                       | ver [Verificação da nota](#verificação-da-nota-autorizada) |
+| Função                                | Tipo             | Argumentos                                                                                                                                                                      | Retorno                                                    |
+| ------------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `internal.issuance.request`           | internalMutation | `organizationId`, `projectId`, `companyId`, `environment`, `keyHash?`, `idempotencyKey`, `input` (`IssuanceInput`)                                                              | `{ reused, issuance: IssuanceView }`                       |
+| `internal.issuance.cancel`            | internalMutation | escopo, `keyHash?`, `idempotencyKey`, `issuanceId`, `reasonCode` (`"1"` erro na emissão, `"2"` serviço não prestado, `"9"` outros), `reason` (15 a 255)                         | `{ reused, issuance: IssuanceView }`                       |
+| `internal.issuance.get`               | internalQuery    | escopo, `keyHash?`, `issuanceId`                                                                                                                                                | `IssuanceView`                                             |
+| `internal.issuance.list`              | internalQuery    | escopo, `keyHash?`, `paginationOpts`                                                                                                                                            | página de `IssuanceView`, mais nova primeiro               |
+| `internal.issuanceProbe.verify`       | internalAction   | `organizationId`, `companyId`, `operator`, `reason`, `environment?` (`producao-restrita`, padrão, ou `producao`), `municipalityCode?` (padrão `3509502`), `productionAdhesion?` | ver [Verificação](#verificação-de-mtls-e-adesão)           |
+| `internal.issuanceProbe.verifyIssued` | internalAction   | `organizationId`, `companyId`, `issuanceId`, `operator`, `reason`                                                                                                               | ver [Verificação da nota](#verificação-da-nota-autorizada) |
 
 Os mesmos fluxos estão exportados como helpers para uma mutation pública ou
 HTTP action reaproveitar a transação: `requestIssuance(ctx, scope, key, input, keyHash?)`
@@ -1005,9 +896,10 @@ pedido em vez de consultar.
 - **Retenção.** `issuances`, `dpsSequences`, `issuanceCancellations`,
   `issuanceArtifacts` (com os arquivos), `issuanceEvents` e
   `issuanceSimulations` são classe `fiscal`: ficam até o fim da guarda e saem
-  no expurgo de `fiscalGuard`. `issuanceGateEvents`, o histórico do gate, é
-  classe `commercial`: registro da própria Freecorps, como controladora, de
-  quem da equipe liberou a produção de cada empresa, com o mesmo prazo e o
+  no expurgo de `fiscalGuard`. `issuanceGateEvents`, o histórico da
+  liberação, é classe `commercial`: registro da própria Freecorps, como
+  controladora, de quem liberou, retirou ou bloqueou a produção de cada
+  empresa, com os termos aceitos, com o mesmo prazo e o
   mesmo expurgo das notas que justifica ([RETENTION.md](RETENTION.md#histórico-do-gate-de-produção)).
   `issuanceGates`, o estado atual, é classe `closure`.
 
@@ -1019,7 +911,7 @@ pedido em vez de consultar.
 
 | Função                           | Tipo     | Quem                         | O que faz                                                                                                                                                       |
 | -------------------------------- | -------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `issuanceConsole.context`        | query    | membro                       | Resolve a empresa da URL, `canIssue`, o transporte do deployment e, em produção fiscal, o gate da empresa para `owner` e `admin`                                |
+| `issuanceConsole.context`        | query    | membro                       | Resolve a empresa da URL e do ambiente pedido, `canIssue`, o transporte e, em produção no site, a liberação da empresa para `owner` e `admin`                   |
 | `issuanceConsole.list`           | query    | leitura                      | Página de `IssuanceView` da empresa, de todos os projetos, mais nova primeiro, com o tomador e a origem; filtros opcionais `state`, `from` e `to` (`createdAt`) |
 | `issuanceConsole.detail`         | query    | leitura                      | `IssuanceView`, dados do snapshot (prestador, atividade, tomador, ISS), histórico, `canCancel`, origem                                                          |
 | `issuanceConsole.resubmission`   | query    | leitura                      | O pedido congelado de uma emissão no formato de `IssuanceInput`, sem `issueDate`, para corrigir e pedir de novo                                                 |
@@ -1044,9 +936,12 @@ regra de leitura quando é usado. Empresa de demonstração não emite
 (`ISSUANCE_DEMONSTRATION_DENIED`). O ambiente do console é o do deployment
 (`deployment.current`, ver [frontend.md](../desenvolvimento/frontend.md)):
 o `PRODUCT_ENV` do deployment, lido por `requirePlatformEnvironment`. Num
-deployment de produção que não é o de produção fiscal (o alvo da #50),
-`context.canIssue` é falso e a tela não oferece emitir; ali, como no sandbox,
-um `production` forjado esbarra no acesso (`NOT_FOUND`), antes do gate.
+deployment de base `production` (o alvo da #50), `context.canIssue` é falso
+e a tela não oferece emitir; ali, como numa empresa nunca liberada no site,
+um `production` forjado esbarra no acesso (`NOT_FOUND`). Até a fase 3 da
+ADR 0013, o console não oferece a emissão em produção: `deployment.current`
+responde `fiscalProduction: false`, e os dois itens abaixo descrevem a tela
+do deployment separado, que será refeita sobre o seletor de ambiente.
 
 - **Idempotência.** O formulário gera uma chave por tentativa de envio
   (`console-<uuid>`). Clique duplo ou reenvio dos mesmos dados depois de uma
@@ -1125,8 +1020,8 @@ um `production` forjado esbarra no acesso (`NOT_FOUND`), antes do gate.
   o último "ligar" (um desligar e religar mostra o religar); só conta com a
   empresa na lista e o gate na mesma organização. Com o gate desligado,
   "Nova emissão" e "Pedir emissão" dizem junto do botão que novos pedidos
-  serão recusados. Não há botão de gate: ele só muda pelo workflow da
-  operação ([Gate de produção](#gate-de-produção)), e o console nunca recebe
+  serão recusados. Não há botão de gate nesta tela; a liberação é a
+  do console ([Liberação](#liberação-da-emissão-real)), e o console nunca recebe
   quem ligou ou aprovou (logins e run ficam em `issuanceGateEvents`). Outros
   papéis e o sandbox recebem `null`.
 - **Confirmação em produção.** O botão do formulário vira "Revisar pedido" e
@@ -1222,9 +1117,9 @@ política e os alvos dependem do deployment:
 - **Sandbox, produção restrita.** A mesma política da emissão (variável de
   transporte e empresa em `FNFE_NFSE_RESTRICTED_COMPANIES`) e os alvos da
   tabela abaixo.
-- **Deployment de produção fiscal.** A empresa em
-  `FNFE_NFSE_PRODUCTION_COMPANIES` (o gate não é exigido: o probe não emite) e
-  só a produção: a consulta de DPS inexistente na Sefin de produção
+- **Produção, no site** (`environment: "producao"`). A empresa com a emissão
+  liberada, ou retirada depois de liberada (o probe não emite), sem bloqueio e
+  com a chave geral ligada, e só a produção: a consulta de DPS inexistente na Sefin de produção
   (`sefin.nfse.gov.br`), a adesão e os parâmetros municipais no ADN de
   produção (`adn.nfse.gov.br`). A barreira de rede é o `allowedOrigins` do
   `certificateRequest`, fixado na origem de cada leitura; além dela, o probe
@@ -1232,11 +1127,11 @@ política e os alvos dependem do deployment:
   recusa outro antes de qualquer chamada (`PROBE_HOST_DENIED`). `productionAdhesion` e
   `parameters.production` não mudam nada ali: toda leitura já é de produção.
   O formato do 404 de DPS ausente na Sefin de produção só o probe no
-  deployment hospedado revela; os testes usam a Sefin substituída.
+  site revela; os testes usam a Sefin substituída.
 
 Fora da política, a resposta é `ISSUANCE_PROBE_DISABLED`. Empresa de
 demonstração e sem A1 ativo e válido são recusadas. Operador e motivo seguem
-a mesma regra do [gate de produção](#gate-de-produção) (`operatorAndReason`
+a mesma regra da [emergência](#liberação-da-emissão-real) (`operatorAndReason`
 em `lib/issuanceGate.ts`): login do GitHub e texto sem controles nem
 caracteres bidirecionais, ou `INVALID_REQUEST`. Cada chamada grava
 `nfse-probe` em `certificateAudit` (`authorized` ou `denied`, depois
@@ -1286,8 +1181,8 @@ gravada e a NFS-e dessa chave traz o `infDPS` com o mesmo Id: é a evidência de
 "uma única NFS-e para o Id" da fase 4. Não assina, não envia nem altera a
 emissão.
 
-Exige o deployment de produção fiscal e a empresa em
-`FNFE_NFSE_PRODUCTION_COMPANIES` (`ISSUANCE_PROBE_DISABLED` fora disso);
+Exige o site e a empresa com a emissão liberada, ou retirada depois de
+liberada, sem bloqueio nem corte (`ISSUANCE_PROBE_DISABLED` fora disso);
 emissão de outra empresa responde `NOT_FOUND`, e emissão que não esteja
 autorizada ou cancelada em `production`, para `producao` e `sefin-nacional`,
 com chave, responde `ISSUANCE_NOT_AUTHORIZED`. Argumentos: `organizationId`,
@@ -1347,7 +1242,7 @@ aplica à DPS (por exemplo, a alíquota que gera a rejeição L0006), na API
 "Parâmetros Municipais" do ADN. São só `GET`, sem corpo, com o mesmo A1, a
 mesma política e a mesma auditoria. Na produção restrita, o ADN de produção
 restrita sempre e o de produção (`adn.nfse.gov.br`) só com `production: true`;
-no deployment de produção fiscal, só o ADN de produção. Nenhuma leitura de
+com `environment: "producao"`, só o ADN de produção. Nenhuma leitura de
 parâmetros vai à Sefin nem à IMA.
 
 | Argumento       | Formato                                                                                      |
@@ -1392,14 +1287,13 @@ O procedimento do operador está em
 [emissao-nfse.md](../operacao/emissao-nfse.md). A
 [fase 3](../operacao/emissao-nfse.md#fase-3-produção-restrita) cobre a primeira
 emissão em produção restrita. A
-[fase 4](../operacao/emissao-nfse.md#fase-4-produção-fiscal) registra o que a
-produção fiscal já tem na `main`, os passos humanos que faltam (deployment,
-domínios, environments e segredos) e a ordem até a primeira nota.
+[fase 4](../operacao/emissao-nfse.md#fase-4-produção-fiscal) registra a
+ordem até a primeira nota real no site (ADR 0013).
 
 ## Códigos de erro
 
 Na API REST, campos do pedido respondem `400`; estado da empresa, do perfil, da
-nota ou da numeração, `409`; gate de produção, `403`. O status de cada código
+nota ou da numeração, `409`; liberação de produção, `403`. O status de cada código
 está em `publicErrorStatus` (`packages/contracts/src/external.ts`), e
 `error.field` acompanha os erros de campo.
 
@@ -1408,8 +1302,8 @@ está em `publicErrorStatus` (`packages/contracts/src/external.ts`), e
 | `INVALID_API_KEY`                                | Chave ausente, revogada, expirada ou de projeto desativado (`401`)                                                                                                                                                                                                                                                                                                      |
 | `ENVIRONMENT_DENIED`                             | `X-Environment` diferente do ambiente da chave                                                                                                                                                                                                                                                                                                                          |
 | `SCOPE_DENIED`                                   | Chave sem `documents:issue` (emitir) ou `documents:cancel` (cancelar), ou papel sem escrita                                                                                                                                                                                                                                                                             |
-| `NOT_FOUND`                                      | Escopo inexistente, sem concessão, de outra organização/projeto/empresa, ambiente do deployment diferente ou `production` fora do deployment de produção fiscal                                                                                                                                                                                                         |
-| `ISSUANCE_PRODUCTION_DISABLED`                   | `production` com a empresa fora de `FNFE_NFSE_PRODUCTION_COMPANIES` ou, para emitir, sem o gate ligado, só depois de o acesso passar                                                                                                                                                                                                                                    |
+| `NOT_FOUND`                                      | Escopo inexistente, sem concessão, de outra organização/projeto/empresa, ambiente do deployment diferente ou `production` para empresa nunca liberada ou fora do site                                                                                                                                                                                                   |
+| `ISSUANCE_PRODUCTION_DISABLED`                   | `production` com a liberação retirada (para emitir), bloqueada ou cortada pela chave geral, só depois de o acesso passar                                                                                                                                                                                                                                                |
 | `ISSUANCE_DEMONSTRATION_DENIED`                  | Empresa de demonstração                                                                                                                                                                                                                                                                                                                                                 |
 | `NFSE_PROFILE_REQUIRED`                          | Empresa sem perfil NFS-e                                                                                                                                                                                                                                                                                                                                                |
 | `NFSE_ACTIVITY_NOT_FOUND`                        | `activityCode` fora do perfil vigente                                                                                                                                                                                                                                                                                                                                   |
@@ -1435,7 +1329,7 @@ está em `publicErrorStatus` (`packages/contracts/src/external.ts`), e
 | `ISSUANCE_COMPETENCE_FUTURE`                     | Competência posterior ao mês da emissão                                                                                                                                                                                                                                                                                                                                 |
 | `ISSUANCE_DATE_INVALID` / `ISSUANCE_DATE_FUTURE` | `issueDate` inválida ou futura                                                                                                                                                                                                                                                                                                                                          |
 | `CERTIFICATE_UNAVAILABLE`                        | Transporte real sem A1 ativo e válido da empresa                                                                                                                                                                                                                                                                                                                        |
-| `ISSUANCE_PROBE_DISABLED`                        | `issuanceProbe.verify` ou `verifyIssued` fora da política do deployment (produção restrita no sandbox; empresa na lista no deployment de produção fiscal)                                                                                                                                                                                                               |
+| `ISSUANCE_PROBE_DISABLED`                        | `issuanceProbe.verify` ou `verifyIssued` fora da política do deployment (produção restrita no sandbox; empresa liberada ou retirada, no site, para `producao`)                                                                                                                                                                                                          |
 | `IDEMPOTENCY_CONFLICT`                           | Mesma chave com outro pedido                                                                                                                                                                                                                                                                                                                                            |
 | `DPS_NUMBER_EXHAUSTED`                           | Série chegou a 15 dígitos                                                                                                                                                                                                                                                                                                                                               |
 | `CANCEL_REASON_INVALID`                          | Motivo com menos de 15 ou mais de 255 caracteres ou, em `production`, com `[simular:`                                                                                                                                                                                                                                                                                   |
@@ -1476,10 +1370,9 @@ transmitido:
 - **Envio de XML persistido.** O adaptador `nacional` ganhou `submitDps` e
   `submitCancelEvent`, que enviam um XML já montado e assinado. `issue` e
   `cancel` continuam montando, assinando e chamando esses métodos.
-- **Deployment de produção fiscal.** A ADR (§8, emendas de 21/10/2026) põe a
-  produção num deployment separado. A plataforma exige, além do marcador no
-  ambiente, o nome e a URL versionados em `deploy/issuance-production.json`;
-  é uma restrição a mais, não muda a decisão.
+- **Produção no site.** A ADR (§8, emendas de 21/10/2026) punha a produção
+  num deployment separado. A [ADR 0013](../adr/0013-emissao-fiscal-no-site.md)
+  substituiu essa parte: a produção roda no site, liberada por empresa.
 - **Produção restrita por empresa.** A ADR (§8) liga a produção restrita
   pelo deployment. A plataforma exige também a empresa em
   `FNFE_NFSE_RESTRICTED_COMPANIES`, porque o deployment hospedado é
@@ -1520,11 +1413,10 @@ a reconciliação e a retomada da operação incerta, a PTAX real do BCB, os
 parâmetros municipais e a adesão no ADN restrito e de produção e o DANFSe
 gerado de uma NFS-e real. O que segue continua sem prova real:
 
-- A produção fiscal: nenhuma nota saiu dela, e nenhum deployment é produção
-  fiscal. Os testes cobrem o cofre, o transporte para `sefin.nfse.gov.br` com
-  `tpAmb` 1, a reconciliação depois de um timeout e os casos negados com o
-  plano substituído por um deployment sintético, A1 sintético e a Sefin
-  substituída.
+- A produção: nenhuma nota real saiu dela. Os testes cobrem a liberação, o
+  cofre, o transporte para `sefin.nfse.gov.br` com `tpAmb` 1, a reconciliação
+  depois de um timeout e os casos negados com o perfil do site, A1 sintético
+  e a Sefin substituída.
 - Exportação na IMA: a DPS de exportação passa no XSD e volta com E0187, com
   ou sem NIF. Ela atende à regra 234, mas o `cIndOp` 100501 contraria o
   Anexo VII v1.03.00 para adquirente no exterior; a causa não foi
@@ -1545,7 +1437,7 @@ gerado de uma NFS-e real. O que segue continua sem prova real:
   continua no pacote v1.01-20260209, o da Documentação Atual; se ela adotar a
   NT 009 antes da fase 4, a DPS de produção também precisa trocar de leiaute
   (pré-condição 6 do
-  [runbook](../operacao/emissao-nfse.md#pré-condições-para-ligar-o-gate)).
+  [runbook](../operacao/emissao-nfse.md#pré-condições-para-a-primeira-liberação)).
   Em 02/11 e em 16/11/2026, o ADN de produção dava
   `aderenteEmissorNacional` 0 para Campinas, como em 09/10; uma notícia do Portal NFS-e de
   28/09/2026 indica, como hipótese sem prova, que a partir de 01/11/2026 o
@@ -1573,7 +1465,7 @@ gerado de uma NFS-e real. O que segue continua sem prova real:
   emissão mostrará o formato.
 - O critério do 404 na Sefin de produção: em 16/11/2026, a Sefin restrita e a
   IMA responderam ao probe 404 com o JSON de ausência (`not-found`); falta a
-  Sefin de produção, que só o probe do deployment de produção fiscal consulta.
+  Sefin de produção, que só o probe de produção no site consulta.
 - Outros perfis no canal de Campinas: os códigos IBS/CBS e a exigência de
   valores IBS/CBS de não optante não foram conferidos. A retenção também não
   foi autorizada: para 01.05.01.001, a L0009 diz que o serviço não está

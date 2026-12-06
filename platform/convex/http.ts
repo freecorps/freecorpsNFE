@@ -75,7 +75,7 @@ http.route({
   method: "GET",
   handler: httpAction(async (ctx) => {
     try {
-      const { appEnv, productEnv, fiscalEnv, issuanceEnv, captureFiscal } =
+      const { appEnv, productEnv, fiscalEnv, issuanceFiscal, captureFiscal } =
         requirePlatformEnvironment();
       // `halted`: both variables open the capture, but the persisted general stop closes it (#424).
       const halted =
@@ -87,7 +87,10 @@ http.route({
           appEnv,
           productEnv,
           fiscalEnv,
-          issuanceEnv,
+          // The separate fiscal deployment was retired (ADR 0013); the field stays `disabled` for
+          // the smokes that still read it, until they go with phase 3.
+          issuanceEnv: "disabled",
+          issuanceFiscal,
           captureFiscal: halted ? "halted" : captureFiscal,
           sha: buildSha,
         },

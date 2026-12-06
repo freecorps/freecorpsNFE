@@ -36,6 +36,7 @@ const hostedReadForbidden = [
   "FNFE_PROOF_FISCAL_ENV",
   "FNFE_ISSUANCE_ENV",
   "FNFE_NFSE_PRODUCTION_COMPANIES",
+  "FNFE_ISSUANCE_FISCAL",
 ];
 
 /**

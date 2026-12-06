@@ -20,18 +20,11 @@ import {
 } from "../../../tests/helpers/issuanceProduction";
 
 /**
- * Fiscal production (ADR 0004 §8): reconciliation of a submitted issuance, the origin lock, the
+ * Real issuance on the site (ADR 0013): reconciliation of a submitted issuance, the origin lock, the
  * policy marks and the cancellation of a real invoice.
  * Every company, key and certificate is synthetic, and the mTLS call is replaced: nothing here
  * reaches a tax authority.
  */
-vi.mock("../../../deploy/issuance-production.json", () => ({
-  default: {
-    version: 1,
-    deployment: "brave-otter-123",
-    url: "https://brave-otter-123.convex.cloud",
-  },
-}));
 
 // ---------------------------------------------------------------------------------------------
 // Issuance in `production`. The data is prepared on the loopback stack, then the deployment
@@ -145,11 +138,11 @@ describe("emissão em production", () => {
     });
   });
 
-  it("timeout e empresa fora da lista: nada sai, nem a consulta", async () => {
+  it("timeout e emissão cortada no site: nada sai, nem a consulta", async () => {
     const f = await fixture();
-    const { fake, accepted } = await timedOut(f, "timeout-fora-da-lista", { exists: true });
+    const { fake, accepted } = await timedOut(f, "timeout-cortada", { exists: true });
     const calls = fake.spy.mock.calls.length;
-    f.onProduction("");
+    f.onProduction(null);
     expect(await f.drive(accepted.issuance.operationId)).toMatchObject({
       state: "reconciling",
       code: "ISSUANCE_TRANSPORT_DISABLED",
@@ -198,14 +191,16 @@ describe("emissão em production", () => {
     f.onProduction();
     await f.gate(true);
     await moveGate(other);
-    expect(await code(f.request("gate-alheio"))).toBe("ISSUANCE_PRODUCTION_DISABLED");
+    // Without its own release, production does not exist for the company's issuance.
+    expect(await code(f.request("gate-alheio"))).toBe("NOT_FOUND");
     await moveGate(f.scope.organizationId);
     const fake = authority(f);
     const accepted = await f.request("gate-alheio-na-tentativa");
     await moveGate(other);
+    // The environment check stops it before the transport policy: paused, nothing sent.
     expect(await f.drive(accepted.issuance.operationId)).toMatchObject({
-      state: "failed",
-      code: "ISSUANCE_TRANSPORT_DISABLED",
+      state: "paused",
+      code: "ACCESS_REVOKED",
     });
     expect(fake.spy).not.toHaveBeenCalled();
   });
@@ -232,25 +227,25 @@ describe("emissão em production", () => {
     expect(fake.posts()).toHaveLength(posts);
   });
 
-  /** Closes the list after the vault handed out the A1, before the submission is marked. */
-  function closeListInsideTheVault(f: Fixture) {
+  /** Cuts the site's issuance after the vault handed out the A1, before the submission is marked. */
+  function cutInsideTheVault(f: Fixture) {
     const real = certificateRuntime.withCertificate;
     vi.spyOn(certificateRuntime, "withCertificate").mockImplementationOnce(
       async (ctx, claim, use) =>
         real(ctx, claim, async (material) => {
-          f.onProduction("");
+          f.onProduction(null);
           return use(material);
         }),
     );
   }
 
-  it("a marca do envio confere a política na mesma transação: lista fechada no meio, nada sai", async () => {
+  it("a marca do envio confere a política na mesma transação: corte no meio, nada sai", async () => {
     const f = await fixture();
     f.onProduction();
     await f.gate(true);
     const fake = authority(f);
     const accepted = await f.request("fecha-antes-da-marca");
-    closeListInsideTheVault(f);
+    cutInsideTheVault(f);
     expect(await f.drive(accepted.issuance.operationId)).toMatchObject({
       state: "failed",
       code: "ISSUANCE_TRANSPORT_DISABLED",
@@ -262,13 +257,13 @@ describe("emissão em production", () => {
     expect(fake.spy).not.toHaveBeenCalled();
   });
 
-  it("a marca do cancelamento confere a política na mesma transação: lista fechada no meio, nada sai", async () => {
+  it("a marca do cancelamento confere a política na mesma transação: corte no meio, nada sai", async () => {
     const f = await fixture();
     const issuance = await authorized(f);
     const fake = authority(f);
     await f.cancel("cancelar-fecha-antes-da-marca", issuance.id);
     const [cancellation] = (await f.rows()).cancellations;
-    closeListInsideTheVault(f);
+    cutInsideTheVault(f);
     expect(await f.drive(cancellation!.operationId)).toMatchObject({
       state: "failed",
       code: "ISSUANCE_TRANSPORT_DISABLED",
@@ -340,7 +335,7 @@ describe("emissão em production", () => {
     expect((await f.rows()).cancellations).toEqual([]);
   });
 
-  it("cancela nota real com o gate desligado, se a empresa continua na lista", async () => {
+  it("cancela nota real depois que a empresa retira a liberação", async () => {
     const f = await fixture();
     const issuance = await authorized(f);
     await f.gate(false);
@@ -357,20 +352,20 @@ describe("emissão em production", () => {
     ]);
   });
 
-  it("recusa cancelar nota real com a empresa fora da lista, antes e durante a operação", async () => {
+  it("recusa cancelar nota real com a emissão cortada, antes e durante a operação", async () => {
     const f = await fixture();
     const issuance = await authorized(f);
     const fake = authority(f);
-    f.onProduction("");
-    expect(await code(f.cancel("cancelar-fora-da-lista", issuance.id))).toBe(
+    f.onProduction(null);
+    expect(await code(f.cancel("cancelar-cortada", issuance.id))).toBe(
       "ISSUANCE_PRODUCTION_DISABLED",
     );
     expect((await f.rows()).cancellations).toEqual([]);
-    // Accepted while listed, then the company leaves the list: nothing is sent.
+    // Accepted before the cut, then cut: nothing is sent.
     f.onProduction();
-    await f.cancel("cancelar-e-sair-da-lista", issuance.id);
+    await f.cancel("cancelar-e-cortar", issuance.id);
     const [cancellation] = (await f.rows()).cancellations;
-    f.onProduction("");
+    f.onProduction(null);
     expect(await f.drive(cancellation!.operationId)).toMatchObject({
       state: "failed",
       code: "ISSUANCE_TRANSPORT_DISABLED",

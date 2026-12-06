@@ -279,22 +279,7 @@ describe("acesso, isolamento e gates", () => {
       ],
     });
     const closed = await answers("fechado");
-    // The sandbox deployment never changes the gate, from the workflow or otherwise.
-    expect(
-      await code(
-        f.t.mutation(internal.issuance.setProductionGate, {
-          organizationId: f.where.organizationId,
-          companyId: f.where.companyId,
-          kind: "enable",
-          operator: "operador-freecorps",
-          approver: "aprovador-freecorps",
-          runId: "123",
-          runAttempt: 1,
-          reason: "Prova sintética do gate de produção",
-        }),
-      ),
-    ).toBe("ISSUANCE_GATE_DEPLOYMENT_DENIED");
-    // A gate row left open (e.g. by a restore) changes nothing here.
+    // A gate row of the retired separate deployment, never released on the site, opens nothing.
     await f.t.run((ctx) =>
       ctx.db.insert("issuanceGates", {
         organizationId: f.where.organizationId,

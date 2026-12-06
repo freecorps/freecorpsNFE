@@ -35,8 +35,7 @@ type Env = {
   readonly FNFE_CERT_PROOF_ORIGIN: string | undefined;
   readonly FNFE_COLD_ARCHIVE: string | undefined;
   readonly FNFE_FISCAL_PROOF: string | undefined;
-  readonly FNFE_ISSUANCE_ENV: string | undefined;
-  readonly FNFE_NFSE_PRODUCTION_COMPANIES: string | undefined;
+  readonly FNFE_ISSUANCE_FISCAL: string | undefined;
   readonly FNFE_NFSE_RESTRICTED_COMPANIES: string | undefined;
   readonly FNFE_NFSE_SANDBOX_TRANSPORT: string | undefined;
   readonly FNFE_PLATFORM_CERT_KEYS: string | undefined;

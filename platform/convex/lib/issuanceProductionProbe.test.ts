@@ -21,17 +21,10 @@ import {
 } from "../../../tests/helpers/issuanceProduction";
 
 /**
- * Fiscal production (ADR 0004 §8): the operator probe and the read-only verification.
+ * Real issuance on the site (ADR 0013): the operator probe and the read-only verification.
  * Every company, key and certificate is synthetic, and the mTLS call is replaced: nothing here
  * reaches a tax authority.
  */
-vi.mock("../../../deploy/issuance-production.json", () => ({
-  default: {
-    version: 1,
-    deployment: "brave-otter-123",
-    url: "https://brave-otter-123.convex.cloud",
-  },
-}));
 
 // ---------------------------------------------------------------------------------------------
 // Issuance in `production`. The data is prepared on the loopback stack, then the deployment
@@ -47,7 +40,7 @@ describe("emissão em production", () => {
   afterEach(() => vi.restoreAllMocks());
 
   // -------------------------------------------------------------------------------------------
-  // Operator probe and read-only verification on the fiscal production deployment.
+  // Operator probe and read-only verification of production on the site.
 
   const ADN = "https://adn.nfse.gov.br";
   const probeArgs = (f: Fixture, extra: Record<string, unknown> = {}) => ({
@@ -58,7 +51,7 @@ describe("emissão em production", () => {
     ...extra,
   });
   const probe = (f: Fixture, extra: Record<string, unknown> = {}) =>
-    f.t.action(internal.issuanceProbe.verify, probeArgs(f, extra));
+    f.t.action(internal.issuanceProbe.verify, probeArgs(f, { environment: "producao", ...extra }));
   const verifyIssued = (f: Fixture, issuanceId: string, extra: Record<string, unknown> = {}) =>
     f.t.action(internal.issuanceProbe.verifyIssued, {
       ...probeArgs(f, { reason: "Fase 4 (#198): conferência da nota autorizada", ...extra }),
@@ -94,10 +87,10 @@ describe("emissão em production", () => {
       });
   }
 
-  it("o probe de produção recusa empresa fora da lista e registra a recusa só no histórico", async () => {
+  it("o probe de produção recusa empresa sem liberação e registra a recusa só no histórico", async () => {
     const f = await fixture();
     const fake = productionAuthority();
-    f.onProduction("");
+    f.onProduction();
     expect(await code(probe(f))).toBe("ISSUANCE_PROBE_DISABLED");
     expect(fake).not.toHaveBeenCalled();
     expect(await certificateActors(f)).toEqual(["nfse-probe-production:denied:operator:freecorps"]);
@@ -112,22 +105,23 @@ describe("emissão em production", () => {
     ]);
   });
 
-  it("fora do deployment de produção fiscal não há probe de produção nem verificação", async () => {
+  it("fora do site não há probe de produção nem verificação", async () => {
     const f = await fixture();
     const issuance = await authorized(f);
     const fake = productionAuthority({ dpsKey: KEY });
-    stub({ ...target50, FNFE_ISSUANCE_ENV: undefined, FNFE_NFSE_PRODUCTION_COMPANIES: undefined });
+    stub({ ...target50, FNFE_ISSUANCE_FISCAL: undefined });
     expect(await code(probe(f))).toBe("ISSUANCE_PROBE_DISABLED");
     expect(await code(verifyIssued(f, issuance.id))).toBe("ISSUANCE_PROBE_DISABLED");
     expect(fake).not.toHaveBeenCalled();
     expect((await history(f)).map((row) => `${row.kind}:${row.environment}:${row.result}`)).toEqual(
-      ["probe:producao-restrita:denied", "verify-issued:producao-restrita:denied"],
+      ["probe:producao:denied", "verify-issued:producao:denied"],
     );
   });
 
   it("recusa operador ou motivo inválido e empresa de demonstração, sem histórico", async () => {
     const f = await fixture();
     f.onProduction();
+    await f.gate(true);
     const fake = productionAuthority();
     for (const extra of [
       { operator: "operador@freecorps" },
@@ -168,6 +162,7 @@ describe("emissão em production", () => {
   it("probe de produção: só GET, só Sefin e ADN de produção, histórico com o login", async () => {
     const f = await fixture();
     f.onProduction();
+    await f.gate(true);
     const fake = productionAuthority();
     const result = await probe(f, {
       municipalityCode: "3550308",
@@ -220,6 +215,7 @@ describe("emissão em production", () => {
     const issuance = await authorized(f);
     const before = await f.issuanceRow(issuance.id);
     f.onProduction();
+    await f.gate(true);
     const dps = await f.dpsOf(issuance.id);
     const fake = productionAuthority({ dpsKey: KEY, nfse: nfseOf(dps) });
     const result = await verifyIssued(f, issuance.id);
@@ -248,6 +244,7 @@ describe("emissão em production", () => {
     const f = await fixture();
     const issuance = await authorized(f);
     f.onProduction();
+    await f.gate(true);
     const otherKey = `3550308${"5".repeat(43)}`;
     const foreign = nfseOf('<DPS><infDPS Id="DPS-outra"></infDPS></DPS>');
     productionAuthority({ dpsKey: otherKey, nfse: foreign });
@@ -264,6 +261,7 @@ describe("emissão em production", () => {
     const f = await fixture();
     const issuance = await authorized(f);
     f.onProduction();
+    await f.gate(true);
     const fake = productionAuthority({ dpsKey: KEY });
     const id = issuance.id as Id<"issuances">;
     for (const change of [{ state: "rejected" as const }, { environment: "sandbox" as const }]) {
@@ -280,6 +278,7 @@ describe("emissão em production", () => {
   it("o probe de produção recusa um host fora da lista fixa, sem chamada", async () => {
     const f = await fixture();
     f.onProduction();
+    await f.gate(true);
     const fake = productionAuthority();
     const real = fiscalNfse.resolveEndpoint;
     vi.spyOn(fiscalNfse, "resolveEndpoint").mockImplementation((target) => ({
@@ -294,6 +293,7 @@ describe("emissão em production", () => {
   it("o transporte do probe só faz GET sem corpo", async () => {
     const f = await fixture();
     f.onProduction();
+    await f.gate(true);
     const fake = productionAuthority();
     vi.spyOn(fiscalNfse.nacional, "consultByDps").mockImplementation(async (_, io) => {
       await io.transport({ method: "POST", url: `${SEFIN}/nfse`, headers: {}, body: "{}" });
@@ -307,6 +307,7 @@ describe("emissão em production", () => {
     const f = await fixture();
     const issuance = await authorized(f);
     f.onProduction();
+    await f.gate(true);
     vi.spyOn(certificateTransport, "certificateRequest").mockImplementation(async () => {
       throw new Error("CERTIFICATE_TIMEOUT");
     });
@@ -350,7 +351,7 @@ describe("emissão em production", () => {
       await ctx.db.patch("certificateHeads", head._id, { activeId: undefined });
     });
     expect(await code(probe(f))).toBe("CERTIFICATE_UNAVAILABLE");
-    f.onProduction("");
+    f.onProduction();
     expect(await code(probe(f))).toBe("CERTIFICATE_UNAVAILABLE");
     expect(fake).not.toHaveBeenCalled();
     const rows = await history(f);
@@ -367,17 +368,18 @@ describe("emissão em production", () => {
   it("empresa de demonstração: recusa com histórico", async () => {
     const f = await fixture({ kind: "demonstration" });
     f.onProduction();
+    await f.gate(true);
     expect(await code(probe(f))).toBe("ISSUANCE_DEMONSTRATION_DENIED");
     expect((await history(f)).map((row) => `${row.result}:${row.code}`)).toEqual([
       "denied:ISSUANCE_DEMONSTRATION_DENIED",
     ]);
   });
 
-  it("verificação recusa empresa fora da lista, com histórico", async () => {
+  it("verificação recusa com a emissão cortada no site, com histórico", async () => {
     const f = await fixture();
     const issuance = await authorized(f);
     const fake = productionAuthority({ dpsKey: KEY });
-    f.onProduction("");
+    f.onProduction(null);
     expect(await code(verifyIssued(f, issuance.id))).toBe("ISSUANCE_PROBE_DISABLED");
     expect(fake).not.toHaveBeenCalled();
     expect((await history(f)).at(-1)).toMatchObject({
@@ -392,6 +394,7 @@ describe("emissão em production", () => {
     const f = await fixture();
     const issuance = await authorized(f);
     f.onProduction();
+    await f.gate(true);
     const fake = productionAuthority({ dpsKey: KEY });
     const id = issuance.id as Id<"issuances">;
     const before = (await f.issuanceRow(issuance.id))!;
@@ -417,6 +420,7 @@ describe("emissão em production", () => {
     const f = await fixture();
     const issuance = await authorized(f);
     f.onProduction();
+    await f.gate(true);
     await f.t.run((ctx) =>
       ctx.db.patch("issuances", issuance.id as Id<"issuances">, { state: "cancelled" }),
     );
@@ -431,6 +435,7 @@ describe("emissão em production", () => {
     const f = await fixture();
     const issuance = await authorized(f);
     f.onProduction();
+    await f.gate(true);
     const dps = await f.dpsOf(issuance.id);
     productionAuthority({
       dpsKey: answer.sameKey ? KEY : `3550308${"6".repeat(43)}`,
@@ -444,6 +449,7 @@ describe("emissão em production", () => {
     const f = await fixture();
     const issuance = await authorized(f);
     f.onProduction();
+    await f.gate(true);
     productionAuthority({ dpsKey: null, nfse: null });
     expect(await verifyIssued(f, issuance.id)).toMatchObject({
       dps: { outcome: "not-found" },
@@ -455,6 +461,7 @@ describe("emissão em production", () => {
   it("o fechamento só vale para uma linha autorizada da mesma empresa, uma vez", async () => {
     const f = await fixture();
     f.onProduction();
+    await f.gate(true);
     productionAuthority();
     await probe(f);
     const rows = await history(f);
@@ -488,6 +495,7 @@ describe("emissão em production", () => {
     const open = await f.t.mutation(internal.certificateUse.authorizeProbe, {
       ...probeArgs(f),
       kind: "probe",
+      environment: "producao",
     });
     if ("denied" in open) throw new Error("expected an authorized run");
     await close(open.eventId, other, otherCertificate);
@@ -495,7 +503,7 @@ describe("emissão em production", () => {
     await close(started._id);
     await close(rows[1]!._id);
     // A denied row is never closed.
-    f.onProduction("");
+    f.onProduction(null);
     await code(probe(f));
     const denied = (await history(f)).at(-1)!;
     await close(denied._id);

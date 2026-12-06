@@ -317,7 +317,7 @@ verificação de uma nota autorizada só leem, nunca emitem, e por isso não
 exigem o gate, só a empresa na lista do deployment de produção fiscal.
 
 O contrato e os limites de cada parte estão em
-[ISSUANCE.md](../plataforma/ISSUANCE.md#deployment-de-produção-fiscal).
+[ISSUANCE.md](../plataforma/ISSUANCE.md#chave-geral-do-site), já pela ADR 0013.
 
 ## Fases
 

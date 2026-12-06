@@ -228,6 +228,7 @@ const answersWithoutA: Record<string, string> = {
   "documents:unclassifiedCount": count,
   "exports:environments": flag,
   "invitations:send": created,
+  "issuanceFiscal:status": flag,
   "keys:create": created,
   "plans:overview": "catálogo de planos desligado no ambiente da varredura",
   "projects:companyGrant": flag,

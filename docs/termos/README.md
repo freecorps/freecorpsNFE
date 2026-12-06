@@ -18,16 +18,17 @@ afirmação e as decisões ficam em `docs/v1.0/`:
 
 ## Versões arquivadas
 
-| Versão                               | No console desde                | SHA-256 do arquivo                                                 | Situação                  |
-| ------------------------------------ | ------------------------------- | ------------------------------------------------------------------ | ------------------------- |
-| `captura-fiscal-2026-10-22`          | 22/10/2026, PR #406 (`a4ec90c`) | `46dfca81f3c7413e2001d76c011417a9fd03a1f4bb3a863af7e7811a37379daa` | Atual                     |
-| `termos-de-uso-2026-11-01`           | 01/11/2026 (#428)               | `9473250bf91250e3bb6091f01eb1f6e05b6e5259a440027bd7761b3de23e1e3b` | Substituída em 02/11/2026 |
-| `termos-de-uso-2026-11-02`           | 02/11/2026 (#142)               | `3d0ebb439785d879900f7822b6d7bfa2480737ea0acdf8824db6498f85ba5984` | Substituída em 04/11/2026 |
-| `termos-de-uso-2026-11-04`           | 04/11/2026 (ADR 0012)           | `41a617856f796a8d6219d04eb4a5260effc3eb59669d6146c483ca7f2f130748` | Substituída em 05/11/2026 |
-| `termos-de-uso-2026-11-05`           | 05/11/2026 (#169)               | `6454cb58aab5a4608b3971ca3d564ebc13132d4cf7aca1cca14ef638ca15f726` | Substituída em 09/11/2026 |
-| `termos-de-uso-2026-11-09`           | 09/11/2026                      | `5e724f85a52c0cdf3fcbfcdd29699c0e94f42007a70b0ea8ec355a67242ba64b` | Atual                     |
-| `politica-de-privacidade-2026-11-01` | 01/11/2026 (#428)               | `02742f6e09412c1120dfde651216ce4c4c9c601a63fd453aaf3109dd04a3a899` | Substituída em 09/11/2026 |
-| `politica-de-privacidade-2026-11-09` | 09/11/2026                      | `73bafea7430910be042f4afa890eb02cbfab3450fd4fa30018487b67065050c5` | Atual                     |
+| Versão                               | No console desde                                      | SHA-256 do arquivo                                                 | Situação                  |
+| ------------------------------------ | ----------------------------------------------------- | ------------------------------------------------------------------ | ------------------------- |
+| `captura-fiscal-2026-10-22`          | 22/10/2026, PR #406 (`a4ec90c`)                       | `46dfca81f3c7413e2001d76c011417a9fd03a1f4bb3a863af7e7811a37379daa` | Atual                     |
+| `emissao-fiscal-2026-12-06`          | Servidor desde 06/12/2026; tela na fase 3 da ADR 0013 | `75004cc194271663e393deca0567e5804761555157e4bc47f68c7bc9c052db30` | Atual                     |
+| `termos-de-uso-2026-11-01`           | 01/11/2026 (#428)                                     | `9473250bf91250e3bb6091f01eb1f6e05b6e5259a440027bd7761b3de23e1e3b` | Substituída em 02/11/2026 |
+| `termos-de-uso-2026-11-02`           | 02/11/2026 (#142)                                     | `3d0ebb439785d879900f7822b6d7bfa2480737ea0acdf8824db6498f85ba5984` | Substituída em 04/11/2026 |
+| `termos-de-uso-2026-11-04`           | 04/11/2026 (ADR 0012)                                 | `41a617856f796a8d6219d04eb4a5260effc3eb59669d6146c483ca7f2f130748` | Substituída em 05/11/2026 |
+| `termos-de-uso-2026-11-05`           | 05/11/2026 (#169)                                     | `6454cb58aab5a4608b3971ca3d564ebc13132d4cf7aca1cca14ef638ca15f726` | Substituída em 09/11/2026 |
+| `termos-de-uso-2026-11-09`           | 09/11/2026                                            | `5e724f85a52c0cdf3fcbfcdd29699c0e94f42007a70b0ea8ec355a67242ba64b` | Atual                     |
+| `politica-de-privacidade-2026-11-01` | 01/11/2026 (#428)                                     | `02742f6e09412c1120dfde651216ce4c4c9c601a63fd453aaf3109dd04a3a899` | Substituída em 09/11/2026 |
+| `politica-de-privacidade-2026-11-09` | 09/11/2026                                            | `73bafea7430910be042f4afa890eb02cbfab3450fd4fa30018487b67065050c5` | Atual                     |
 
 O texto de `captura-fiscal-2026-10-22` é o mesmo desde que entrou no console.
 O histórico do Git mostra uma única mudança no componente, em 23/10/2026
@@ -122,6 +123,18 @@ ativa" passa a citá-lo
 ([CAPTURE.md](../plataforma/CAPTURE.md#liberação-fiscal-no-site)). Por isso
 a data em `since` precisa ser a do dia em que a versão entra no console: ela
 conta o prazo.
+
+## Termos da emissão fiscal
+
+O proprietário ou administrador aceita os termos `emissao-fiscal-<data>` ao
+liberar a emissão real de NFS-e no site ([ADR 0013](../adr/0013-emissao-fiscal-no-site.md)).
+O servidor guarda a versão e o SHA-256 de cada arquivo em
+`ISSUANCE_TERMS_ARCHIVE` (`platform/convex/lib/issuanceTerms.ts`), e
+`issuanceFiscal.enable` grava no evento `console_release` de
+`issuanceGateEvents` a pessoa, a versão e o hash, como na captura. Só a versão
+atual (`ISSUANCE_TERMS_VERSION`) libera; outra responde
+`ISSUANCE_RELEASE_TERMS_REQUIRED`. `apps/console/src/terms-of-use.test.tsx`
+confere arquivo, versão, hash, LF e ausência de BOM.
 
 ## Termos de uso
 

@@ -7,6 +7,8 @@ import { claimFields } from "./lib/operationValues";
 import { activeClaim, executionAllowed, markEffectSent, type Claim } from "./lib/operationCore";
 import { certificateAudit, certificateHead, certificateUsable } from "./lib/certificateAccess";
 import { requirePlatformEnvironment } from "./environment";
+import { baseEnvironment } from "./lib/environmentAccess";
+import { issuanceReleaseState } from "./lib/issuanceRelease";
 import { fiscalProofAllowed } from "./lib/fiscalProof";
 import { attemptUsageKey, captureTask, deferralAudit } from "./lib/captureValues";
 import { requireActivePlan, requireCapturePlan, usageError } from "./lib/usageCore";
@@ -240,19 +242,23 @@ type ProbeRequest = {
   companyId: Id<"companies">;
   kind: "probe" | "verify-issued";
   issuanceId?: Id<"issuances">;
+  /** The world a `probe` reads; `verify-issued` always reads the production. */
+  environment?: "producao-restrita" | "producao";
 };
 
 /**
- * Whether the probe may run, and why not. On the fiscal production deployment, the production
- * reads for a company in `FNFE_NFSE_PRODUCTION_COMPANIES`; anywhere else, the restricted production
- * under the sandbox variables (`restrictedTransportAllowed`). `verify-issued` reads an issuance of
- * the fiscal production only: in `production`, authorized or cancelled, frozen for `producao` and
+ * Whether the probe may run, and why not. The production reads only on the site (sandbox base), for
+ * a company whose issuance was released in the console, even if withdrawn since (ADR 0013); the
+ * restricted production under the sandbox variables (`restrictedTransportAllowed`). `verify-issued`
+ * reads an issuance of the fiscal production only: in `production`, authorized or cancelled, frozen for `producao` and
  * `sefin-nacional`, with its access key. The certificate must be active, usable and sealed.
  */
 async function probePolicy(ctx: MutationCtx, args: ProbeRequest) {
   const platform = requirePlatformEnvironment();
   const environment =
-    platform.issuanceEnv === "production" ? ("producao" as const) : ("producao-restrita" as const);
+    args.kind === "verify-issued"
+      ? ("producao" as const)
+      : (args.environment ?? "producao-restrita");
   const { deploymentUrl } = platform;
   const denied = (code: string, cert: Doc<"certificates"> | null = null) => ({
     deploymentUrl,
@@ -292,7 +298,8 @@ async function probePolicy(ctx: MutationCtx, args: ProbeRequest) {
     return denied("CERTIFICATE_UNAVAILABLE");
   const allowed =
     environment === "producao"
-      ? platform.productionCompanies.has(args.companyId)
+      ? baseEnvironment() === "sandbox" &&
+        ["released", "withdrawn"].includes(await issuanceReleaseState(ctx, company))
       : args.kind === "probe" && restrictedTransportAllowed(args.companyId);
   if (!allowed) return denied("ISSUANCE_PROBE_DISABLED", cert);
   return { deploymentUrl, environment, code: null, cert, issuance };
@@ -308,7 +315,12 @@ async function probePolicy(ctx: MutationCtx, args: ProbeRequest) {
  * the fiscal production, `nfse-probe-production`.
  */
 export const authorizeProbe = internalMutation({
-  args: { ...probeArgs, kind: probeKind, issuanceId: v.optional(v.id("issuances")) },
+  args: {
+    ...probeArgs,
+    kind: probeKind,
+    issuanceId: v.optional(v.id("issuances")),
+    environment: v.optional(probeEnvironment),
+  },
   returns: v.union(
     v.object({
       certificate: schema.doc("certificates"),

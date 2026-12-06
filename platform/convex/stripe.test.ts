@@ -23,17 +23,6 @@ import { platformTest, type PlatformTest, person } from "../../tests/helpers/pla
  * Stripe connection (ADR 0006). Every customer, id and secret is synthetic; the issuances run on
  * the simulated transport, so nothing here reaches a tax authority or Stripe.
  */
-/**
- * The versioned plan names no fiscal production deployment today; here it names a synthetic one,
- * reached only by the test that switches the backend to its profile.
- */
-vi.mock("../../deploy/issuance-production.json", () => ({
-  default: {
-    version: 1,
-    deployment: "brave-otter-123",
-    url: "https://brave-otter-123.convex.cloud",
-  },
-}));
 
 const NOW = Date.UTC(2026, 9, 8, 15); // 08/10/2026 12:00 in Brasília
 const SECRET = `whsec_${"a1".repeat(16)}`;
@@ -805,7 +794,7 @@ describe("conexão Stripe", () => {
     expect(await issuances(f)).toHaveLength(0);
   });
 
-  it("em produção fiscal, emite pela Sefin só com a empresa na lista e o gate ligado", async () => {
+  it("em produção no site, emite pela Sefin só com a emissão liberada e a chave geral ligada", async () => {
     const f = await fixture();
     const id = await connect(f);
     const keyring = { active: "k1", keys: { k1: "ab".repeat(32) } };
@@ -874,19 +863,21 @@ describe("conexão Stripe", () => {
           organizationId: f.scope.organizationId,
           companyId: f.scope.companyId,
           production,
-          actor: "operator:freecorps",
-          reason: "Linha sintética de gate",
+          releasedBefore: true,
+          blocked: false,
+          actor: "member:synthetic",
+          reason: "Linha sintética de liberação",
           version: (row?.version ?? 0) + 1,
           updatedAt: Date.now(),
         };
         if (row) await ctx.db.replace("issuanceGates", row._id, fields);
         else await ctx.db.insert("issuanceGates", fields);
       });
-    // The fiscal production deployment (the plan names a synthetic one in this file).
-    const production = (list: string) => {
+    // The site with the real issuance; `fiscal` is FNFE_ISSUANCE_FISCAL (ADR 0013).
+    const production = (fiscal: string) => {
       for (const [name, value] of Object.entries({
         APP_ENV: "installation",
-        PRODUCT_ENV: "production",
+        PRODUCT_ENV: "sandbox",
         EMAIL_MODE: "disabled",
         WEBHOOK_MODE: "https",
         AUTH_PROXY_MODE: "signed",
@@ -895,8 +886,7 @@ describe("conexão Stripe", () => {
         CONVEX_SITE_URL: "https://brave-otter-123.convex.site",
         CONVEX_CLOUD_URL: "https://brave-otter-123.convex.cloud",
         API_URL: "https://api.producao.invalid",
-        FNFE_ISSUANCE_ENV: "production",
-        FNFE_NFSE_PRODUCTION_COMPANIES: list,
+        FNFE_ISSUANCE_FISCAL: fiscal,
       }))
         vi.stubEnv(name, value);
     };
@@ -908,18 +898,18 @@ describe("conexão Stripe", () => {
 
     production("");
     await gate(true);
-    await deliver(f, id, live("evt_fora_da_lista"));
-    production(f.scope.companyId);
+    await deliver(f, id, live("evt_chave_geral_desligada"));
+    production("enabled");
     await gate(false);
-    await deliver(f, id, live("evt_gate_desligado"));
+    await deliver(f, id, live("evt_liberacao_retirada"));
     expect((await events(f)).map((e) => [e.stripeEventId, e.state, e.code ?? null])).toEqual([
-      ["evt_fora_da_lista", "failed", "ISSUANCE_PRODUCTION_DISABLED"],
-      ["evt_gate_desligado", "failed", "ISSUANCE_PRODUCTION_DISABLED"],
+      ["evt_chave_geral_desligada", "failed", "ISSUANCE_PRODUCTION_DISABLED"],
+      ["evt_liberacao_retirada", "failed", "ISSUANCE_PRODUCTION_DISABLED"],
     ]);
     expect(await issuances(f)).toEqual([]);
     expect(await f.t.run((ctx) => ctx.db.query("dpsSequences").collect())).toEqual([]);
 
-    // Listed and with the gate on: a simulator marker or a Campinas route still never leaves.
+    // Released: a simulator marker or a Campinas route still never leaves.
     await gate(true);
     const marked = live("evt_marcador");
     marked.data.object.lines = { data: [{ description: "Loja Exemplo [simular:timeout]" }] };
@@ -953,6 +943,66 @@ describe("conexão Stripe", () => {
     expect(issuance).toMatchObject({ transport: "producao", target: "sefin-nacional" });
     const op = await f.t.run((ctx) => ctx.db.get("operations", issuance!.operationId));
     expect(op).toMatchObject({ environment: "production", sourceStripeConnectionId: id });
+  });
+
+  it("conexão nova em produção no site só com a emissão liberada agora", async () => {
+    const f = await fixture();
+    const release = (production: boolean) =>
+      f.t.run(async (ctx) => {
+        const grant = (await ctx.db
+          .query("projectCompanies")
+          .withIndex("by_projectId_and_companyId", (q) =>
+            q.eq("projectId", f.scope.projectId).eq("companyId", f.scope.companyId),
+          )
+          .unique())!;
+        await ctx.db.patch("projectCompanies", grant._id, {
+          environments: ["sandbox", "production"],
+        });
+        const row = await ctx.db
+          .query("issuanceGates")
+          .withIndex("by_companyId", (q) => q.eq("companyId", f.scope.companyId))
+          .unique();
+        const fields = {
+          organizationId: f.scope.organizationId,
+          companyId: f.scope.companyId,
+          production,
+          releasedBefore: true,
+          blocked: false,
+          actor: "member:synthetic",
+          reason: "Linha sintética de liberação",
+          version: (row?.version ?? 0) + 1,
+          updatedAt: Date.now(),
+        };
+        if (row) await ctx.db.replace("issuanceGates", row._id, fields);
+        else await ctx.db.insert("issuanceGates", fields);
+      });
+    for (const [name, value] of Object.entries({
+      APP_ENV: "installation",
+      PRODUCT_ENV: "sandbox",
+      EMAIL_MODE: "disabled",
+      WEBHOOK_MODE: "https",
+      AUTH_PROXY_MODE: "signed",
+      AUTH_PROXY_SECRET: "c".repeat(64),
+      SITE_URL: "https://console.operator.invalid",
+      CONVEX_SITE_URL: "https://api.operator.invalid",
+      API_URL: "https://rest.operator.invalid",
+      FNFE_ISSUANCE_FISCAL: "enabled",
+    }))
+      vi.stubEnv(name, value);
+    const create = () =>
+      f.owner.mutation(api.stripe.createConnection, {
+        ...f.where,
+        environment: "production",
+        name: "Loja em produção",
+        config: config(),
+      });
+    // Withdrawn: a connection made now would start issuing at the next release.
+    await release(false);
+    await expect(create()).rejects.toMatchObject({
+      data: { code: "ISSUANCE_PRODUCTION_DISABLED" },
+    });
+    await release(true);
+    expect((await create()).environment).toBe("production");
   });
 
   it("em produção, só aceita evento livemode", async () => {

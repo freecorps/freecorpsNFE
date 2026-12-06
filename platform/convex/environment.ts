@@ -1,15 +1,30 @@
 import { accountPolicy } from "../account-policy.mjs";
 import { installationOrigin } from "../installation";
 import { fiscalProofPolicy, productEnvironmentOf, proofFiscalTarget } from "./lib/fiscalProof";
-import {
-  ISSUANCE_PRODUCTION_COMPANIES,
-  ISSUANCE_PRODUCTION_MARK,
-  companyList,
-  isIssuanceProductionDeployment,
-  issuanceProductionForbiddenVariables,
-  issuanceProductionMisconfigured,
-  productionCompanies,
-} from "./lib/issuanceProduction";
+
+/**
+ * The deployment variables the profile reads. Only `requirePlatformEnvironment` passes
+ * `process.env`; every other module reads the result from the validated profile (#130).
+ */
+export type DeploymentVariables = Readonly<Record<string, string | undefined>>;
+
+/**
+ * Variables of the separate fiscal production deployment that ADR 0013 retired. A deployment that
+ * still carries one is refused instead of silently ignoring it: the fiscal issuance now opens only
+ * by `FNFE_ISSUANCE_FISCAL` and the company's own release.
+ */
+const retiredIssuanceVariables = ["FNFE_ISSUANCE_ENV", "FNFE_NFSE_PRODUCTION_COMPANIES"] as const;
+
+/**
+ * Company ids separated by commas. Empty or malformed means none: a list of companies allowed to
+ * reach a tax authority fails closed.
+ */
+export function companyList(raw: string | undefined): ReadonlySet<string> {
+  const value = (raw ?? "").trim();
+  if (!value) return new Set();
+  const ids = value.split(",").map((id) => id.trim());
+  return ids.every((id) => /^[a-zA-Z0-9]{1,100}$/.test(id)) ? new Set(ids) : new Set();
+}
 
 /**
  * Profiles the platform runs under (`APP_ENV`): the loopback development stack, the controlled
@@ -51,29 +66,15 @@ export function requirePlatformEnvironment() {
     if (![undefined, "", "disabled", "sefaz"].includes(process.env.FNFE_CAPTURE_TRANSPORT))
       throw new Error("Invalid platform configuration: FNFE_CAPTURE_TRANSPORT");
   }
-  // Real transport is an explicit opt-in, with one fiscal production per purpose. The capture
-  // reads the production only on the dedicated #50 target, marked at publish; the NFS-e issuance
-  // only on the deployment versioned in `deploy/issuance-production.json` (below). On both, the
-  // platform environment is production too.
+  // The capture reads the production on the dedicated #50 target, marked at publish, where the
+  // platform environment is production too; the site reaches it per released company
+  // (`captureFiscal`, `issuanceFiscal` below).
   const fiscalTarget = proofFiscalTarget(process.env);
   if (process.env.FNFE_PROOF_FISCAL_ENV && fiscalTarget !== "production")
     throw new Error("Invalid platform configuration: FNFE_PROOF_FISCAL_ENV");
-  // Fiscal production of the NFS-e issuance: only the versioned deployment, marked, in the
-  // installation profile. The mark elsewhere (even empty), or the named deployment without it,
-  // is refused instead of being ignored.
-  if (issuanceProductionMisconfigured(process.env))
-    throw new Error(`Invalid platform configuration: ${ISSUANCE_PRODUCTION_MARK}`);
-  const issuanceProduction = isIssuanceProductionDeployment(process.env);
-  if (issuanceProduction) {
-    for (const name of issuanceProductionForbiddenVariables)
-      // Present at all, even empty, is refused: the deployment never carries them.
-      if (process.env[name] !== undefined)
-        throw new Error(`Invalid platform configuration: ${name}`);
-    if (![undefined, "", "disabled"].includes(process.env.FNFE_CAPTURE_TRANSPORT))
-      throw new Error("Invalid platform configuration: FNFE_CAPTURE_TRANSPORT");
-  } else if (process.env[ISSUANCE_PRODUCTION_COMPANIES] !== undefined)
-    // The list of companies of the fiscal production belongs to that deployment only.
-    throw new Error(`Invalid platform configuration: ${ISSUANCE_PRODUCTION_COMPANIES}`);
+  for (const name of retiredIssuanceVariables)
+    // Present at all, even empty, is refused (ADR 0013).
+    if (process.env[name] !== undefined) throw new Error(`Invalid platform configuration: ${name}`);
   const fiscalEnv =
     process.env.FISCAL_ENV === fiscalTarget && process.env.FNFE_CAPTURE_TRANSPORT === "sefaz"
       ? fiscalTarget
@@ -86,7 +87,7 @@ export function requirePlatformEnvironment() {
     throw new Error("Local platform requires loopback backend and frontend");
   const expected = {
     APP_ENV: profile,
-    PRODUCT_ENV: issuanceProduction ? "production" : productEnvironmentOf(fiscalTarget),
+    PRODUCT_ENV: productEnvironmentOf(fiscalTarget),
     FISCAL_ENV: fiscalEnv,
     FNFE_CRONS: "off",
     SITE_URL:
@@ -119,14 +120,24 @@ export function requirePlatformEnvironment() {
     convexSiteUrl: process.env.CONVEX_SITE_URL!,
     apiUrl: installation ? process.env.API_URL! : process.env.CONVEX_SITE_URL!,
     accounts,
-    /** `CONVEX_CLOUD_URL`, recorded with gate, probe and certificate events. */
+    /** `CONVEX_CLOUD_URL`, recorded with release, probe and certificate events. */
     deploymentUrl: process.env.CONVEX_CLOUD_URL ?? "",
     /** Fiscal environment the #50 target may reach; `homologation` on every other deployment. */
     fiscalTarget,
     /** `disabled`, or the fiscal target when the real capture transport is on (#50 proof). */
     fiscalEnv,
-    /** `production` only on the fiscal production deployment of the NFS-e issuance. */
-    issuanceEnv: issuanceProduction ? ("production" as const) : ("disabled" as const),
+    /**
+     * `enabled` when the hosted site may issue real NFS-e for released companies (ADR 0013):
+     * `FNFE_ISSUANCE_FISCAL=enabled` on the sandbox-based installation only: never on a
+     * developer's loopback stack nor on the validation profile. Any other value is the general
+     * cut, and it says nothing about whether any company is released.
+     */
+    issuanceFiscal:
+      installation &&
+      expected.PRODUCT_ENV === "sandbox" &&
+      process.env.FNFE_ISSUANCE_FISCAL === "enabled"
+        ? ("enabled" as const)
+        : ("disabled" as const),
     /**
      * Companies whose NFS-e leaves the simulator for the restricted production (ADR 0004 §8,
      * phase 3): the sandbox, `FNFE_NFSE_SANDBOX_TRANSPORT=producao-restrita` **and** the company
@@ -137,10 +148,6 @@ export function requirePlatformEnvironment() {
       process.env.FNFE_NFSE_SANDBOX_TRANSPORT === "producao-restrita"
         ? companyList(process.env.FNFE_NFSE_RESTRICTED_COMPANIES)
         : companyList(undefined),
-    /** Companies that may have the production gate; empty off the fiscal production deployment. */
-    productionCompanies: issuanceProduction
-      ? productionCompanies(process.env)
-      : companyList(undefined),
     /** `WEBHOOK_MODE`: `https` delivers the outbox, `disabled` keeps it. */
     webhookMode,
     /**
@@ -162,7 +169,6 @@ export function requirePlatformEnvironment() {
      */
     captureFiscal:
       installation &&
-      !issuanceProduction &&
       expected.PRODUCT_ENV === "sandbox" &&
       process.env.FNFE_CAPTURE_FISCAL === "enabled" &&
       process.env.FNFE_CAPTURE_TRANSPORT === "sefaz"

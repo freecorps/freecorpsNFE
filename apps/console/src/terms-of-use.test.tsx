@@ -9,6 +9,10 @@ import {
   TERMS_OF_USE_ARCHIVE,
   TERMS_OF_USE_VERSION,
 } from "../../../platform/convex/lib/termsOfUseArchive";
+import {
+  ISSUANCE_TERMS_ARCHIVE,
+  ISSUANCE_TERMS_VERSION,
+} from "../../../platform/convex/lib/issuanceTerms";
 import { termsBlocks } from "./capture-terms";
 import { TermsOfUseNotice, archivedTermsOfUse, effectiveDate } from "./terms-of-use";
 
@@ -33,9 +37,12 @@ const archive = join(repository(), "docs/termos/arquivo");
 describe("Termos de uso arquivados (#586)", () => {
   it("cada arquivo tem a versão e o SHA-256 que o servidor registra, e só eles", () => {
     const names = readdirSync(archive).filter((name) => name.endsWith(".md"));
-    // Every archived text belongs to the capture terms, the terms of use or the privacy policy.
+    // Every archived text belongs to the capture or issuance terms, the terms of use or the
+    // privacy policy.
     for (const name of names)
-      expect(name).toMatch(/^(captura-fiscal|termos-de-uso|politica-de-privacidade)-.+\.md$/);
+      expect(name).toMatch(
+        /^(captura-fiscal|emissao-fiscal|termos-de-uso|politica-de-privacidade)-.+\.md$/,
+      );
     const files = names
       .filter((name) => name.startsWith("termos-de-uso-"))
       .map((name) => name.slice(0, -3));
@@ -54,6 +61,24 @@ describe("Termos de uso arquivados (#586)", () => {
     }
     if (TERMS_OF_USE_VERSION !== null)
       expect(TERMS_OF_USE_ARCHIVE).toHaveProperty(TERMS_OF_USE_VERSION);
+  });
+
+  it("os termos da emissão fiscal (ADR 0013) têm a versão e o SHA-256 que o servidor registra", () => {
+    const files = readdirSync(archive)
+      .filter((name) => name.startsWith("emissao-fiscal-") && name.endsWith(".md"))
+      .map((name) => name.slice(0, -3));
+    expect(files.sort()).toEqual(Object.keys(ISSUANCE_TERMS_ARCHIVE).sort());
+    expect(ISSUANCE_TERMS_ARCHIVE).toHaveProperty(ISSUANCE_TERMS_VERSION);
+    for (const version of files) {
+      const data = readFileSync(join(archive, `${version}.md`));
+      expect(data.includes(0x0d), `${version} tem CR`).toBe(false);
+      expect(data.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf])), version).toBe(false);
+      expect(createHash("sha256").update(data).digest("hex"), version).toBe(
+        ISSUANCE_TERMS_ARCHIVE[version]?.sha256,
+      );
+      expect(ISSUANCE_TERMS_ARCHIVE[version]?.since, version).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(() => termsBlocks(data.toString("utf8"))).not.toThrow();
+    }
   });
 });
 

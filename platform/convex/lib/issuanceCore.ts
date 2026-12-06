@@ -12,6 +12,8 @@ import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { requirePlatformEnvironment } from "../environment";
+import { baseEnvironment } from "./environmentAccess";
+import { issuanceReleaseState } from "./issuanceRelease";
 import { isAmount, isCompetence, isIssRate } from "./issuanceRules";
 import {
   campinasSeries,
@@ -194,13 +196,6 @@ export async function issuanceCertificateAllowed(ctx: QueryCtx, op: Doc<"operati
   );
 }
 
-export async function productionGate(ctx: QueryCtx, companyId: Id<"companies">) {
-  return ctx.db
-    .query("issuanceGates")
-    .withIndex("by_companyId", (q) => q.eq("companyId", companyId))
-    .unique();
-}
-
 /** What a production transport is for: a new invoice, or the cancellation of a real one. */
 export type ProductionPurpose = "issue" | "cancel";
 
@@ -211,16 +206,16 @@ export type ProductionPurpose = "issue" | "cancel";
 export const PRODUCTION_TARGET = "sefin-nacional";
 
 /**
- * Policy of the fiscal production (ADR 0004 §8, amendments of 21/10/2026, #198), the single
- * source of truth of the production transport. It holds for an issuance (or its cancellation) in
- * `production`, frozen with `producao` for `sefin-nacional`, on the fiscal production deployment,
- * whose company is in `FNFE_NFSE_PRODUCTION_COMPANIES`. The company's gate, in the same
- * organization, holds back only new invoices: a first submission needs it on. A cancellation of
- * an authorized invoice, and the reconciliation of an issuance already submitted (a consultation,
- * never a resend: `productionResendAllowed`), go on with the gate off while the company is in the
- * list. Taking the company out of the list stops everything. Read by the executor before every
- * attempt and by the vault when it hands out the certificate; a `false` stops the attempt before
- * anything is sent, definitively when nothing was sent yet.
+ * Policy of the fiscal production (ADR 0013), the single source of truth of the production
+ * transport. It holds for an issuance (or its cancellation) in `production`, frozen with
+ * `producao` for `sefin-nacional`, on the hosted site, for a company of the same organization
+ * whose fiscal issuance was released at least once and is neither blocked by Freecorps nor cut
+ * for the deployment. A first submission needs the release to hold. A cancellation of an
+ * authorized invoice, and the reconciliation of an issuance already submitted (a consultation,
+ * never a resend: `productionResendAllowed`), go on after the company withdraws it. A block or the
+ * general cut stops everything. Read by the executor before every attempt and by the vault when it
+ * hands out the certificate; a `false` stops the attempt before anything is sent, definitively
+ * when nothing was sent yet.
  */
 export async function productionTransportAllowed(
   ctx: QueryCtx,
@@ -230,31 +225,33 @@ export async function productionTransportAllowed(
   if (
     issuance.environment !== "production" ||
     issuance.transport !== "producao" ||
-    issuance.target !== PRODUCTION_TARGET
+    issuance.target !== PRODUCTION_TARGET ||
+    baseEnvironment() !== "sandbox"
   )
     return false;
-  const platform = requirePlatformEnvironment();
-  if (
-    platform.issuanceEnv !== "production" ||
-    !platform.productionCompanies.has(issuance.companyId)
-  )
-    return false;
-  if (purpose === "cancel" || issuance.submissions > 0) return true;
-  return productionGateOpen(ctx, issuance);
+  const state = await issuanceReleaseState(ctx, {
+    _id: issuance.companyId,
+    organizationId: issuance.organizationId,
+  });
+  if (state === "released") return true;
+  return state === "withdrawn" && (purpose === "cancel" || issuance.submissions > 0);
 }
 
 /**
  * Whether an issuance already submitted may be sent again after the authority answered that the
- * DPS does not exist. Sending again is a new invoice as far as the gate goes: in `production` it
- * needs the gate on; elsewhere nothing changes. Read right before the resend.
+ * DPS does not exist. Sending again is a new invoice as far as the release goes: in `production`
+ * it needs the release to hold; elsewhere nothing changes. Read right before the resend.
  */
 export async function productionResendAllowed(ctx: QueryCtx, issuance: Doc<"issuances">) {
   return issuance.environment !== "production" || productionGateOpen(ctx, issuance);
 }
 
 async function productionGateOpen(ctx: QueryCtx, issuance: Doc<"issuances">) {
-  const gate = await productionGate(ctx, issuance.companyId);
-  return !!gate?.production && gate.organizationId === issuance.organizationId;
+  const state = await issuanceReleaseState(ctx, {
+    _id: issuance.companyId,
+    organizationId: issuance.organizationId,
+  });
+  return state === "released";
 }
 
 /**

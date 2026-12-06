@@ -79,17 +79,16 @@ method and origin").
 O perfil hospedado é sandbox, com `FISCAL_ENV=disabled` e crons desligados; o
 tipo `prod` do Convex não muda isso (prova:
 `scripts/deploy/platform-release.test.ts` › "preserva HTTPS no release
-autorizado e mantém o bootstrap sem envio externo"). A única consulta à produção
-fiscal é a captura de NF-e liberada pela empresa, sob as condições de
+autorizado e mantém o bootstrap sem envio externo"). O site só chega à
+produção fiscal por dois caminhos, cada um liberado pela empresa no console:
+a captura de NF-e, sob as condições de
 [CAPTURE.md](docs/plataforma/CAPTURE.md) (prova:
 `platform/convex/environmentIsolation.test.ts` › "opens production for a
-released company only for the capture and its documents"). `APP_ENV=installation` não quer dizer
-sandbox: até a implementação da [ADR 0013](docs/adr/0013-emissao-fiscal-no-site.md),
-que leva a emissão real ao site com liberação pela empresa, o código ainda
-espera um deployment próprio, inexistente, cujo gate só muda por workflow
-(ADR 0004, §8; prova:
-`scripts/deploy/issuance-gate.test.ts` › "só a publicação e o backup do segundo
-alvo recebem a chave, e nenhum outro chama o gate"). Preserve os gates de
+released company only for the capture and its documents"), e a emissão
+NFS-e, com a chave geral `FNFE_ISSUANCE_FISCAL=enabled`
+([ADR 0013](docs/adr/0013-emissao-fiscal-no-site.md); prova:
+`platform/convex/issuanceFiscal.test.ts` › "liberada, emite em produção;
+retirada, só cancela"). Preserve os gates de
 ambiente de cada fluxo. Transporte simulado prova o comportamento local;
 autorização real exige evidência do fisco no ambiente correto. Certificados A1,
 senhas, CSC e chaves de integração ficam no cofre ou no ambiente, fora de

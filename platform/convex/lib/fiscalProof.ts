@@ -3,8 +3,7 @@ import type { QueryCtx } from "../_generated/server";
 import { buildSha } from "../buildInfo";
 import { captureTask } from "./captureValues";
 import { CONVEX_CLOUD_DEPLOYMENT_URL } from "./convexDeployment";
-import type { PlatformEnvironment } from "../environment";
-import type { DeploymentVariables } from "./issuanceProduction";
+import type { DeploymentVariables, PlatformEnvironment } from "../environment";
 
 export type ProofFiscalEnvironment = "homologation" | "production";
 

@@ -20,9 +20,9 @@ import { responseDiagnostic } from "./lib/operationValues";
  * (the transport refuses anything else, `PROBE_GET_ONLY`). Nothing is signed, sent or persisted
  * at the authority, no DPS number is reserved and no operation is created.
  *
- * `verify`, before any issuance, by deployment:
+ * `verify`, before any issuance, by the environment asked (`environment`):
  *
- * - Sandbox (phase 3): the restricted production, under the issuance's sandbox policy
+ * - `producao-restrita` (default): the restricted production, under the issuance's sandbox policy
  *   (`FNFE_NFSE_SANDBOX_TRANSPORT=producao-restrita` and the company in
  *   `FNFE_NFSE_RESTRICTED_COMPANIES`). DPS consultation by an Id that cannot exist (series
  *   99999, number 999999999999999 of the company's own CNPJ) in the Sefin and in Campinas, the
@@ -287,6 +287,11 @@ export const verify = internalAction({
     reason: v.string(),
     /** IBGE code of the municipality whose agreement is read; Campinas by default. */
     municipalityCode: v.optional(v.string()),
+    /**
+     * The world read: the restricted production by default; `producao` only for a company whose
+     * issuance was released on the site (ADR 0013).
+     */
+    environment: v.optional(v.union(v.literal("producao-restrita"), v.literal("producao"))),
     /** Restricted production only: also read the agreement in the ADN of production. */
     productionAdhesion: v.optional(v.boolean()),
     /** Municipal parameters of a service in a competence; not read unless given. */
@@ -301,7 +306,7 @@ export const verify = internalAction({
     const scope = scopeOf(args);
     const answer: Granted | { denied: string } = await ctx.runMutation(
       internal.certificateUse.authorizeProbe,
-      { ...scope, kind: "probe" },
+      { ...scope, kind: "probe", ...(args.environment ? { environment: args.environment } : {}) },
     );
     // The refusal is already in the history; the certificate is sealed and usable otherwise.
     if ("denied" in answer) throw new ConvexError({ code: answer.denied });
