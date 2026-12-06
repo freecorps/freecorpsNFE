@@ -332,10 +332,9 @@ const usageRow = v.object({
 });
 /**
  * The organization's plan and its usage in a quota period, per environment (#429): each
- * environment has its own balance under the same plan limits. A total not yet attributed by the
- * backfill counts in both, as the quota counts it, and `unattributed` says so. `rows` sums every
- * total of the period, as before #429, only for a console published before it; remove it with
- * the required `environment`.
+ * environment has its own balance under the same plan limits. `rows` sums both environments only
+ * for a console published before it stopped reading the field (#62), which a tab left open keeps
+ * running; remove it in a later release.
  *
  * The period is `period`, a canonical key (ADR 0012, section 4), or else the plan's quota period
  * holding `asOf`; one of them is required, since a query does not read the clock. The answer
@@ -356,7 +355,6 @@ export const overview = query({
     current: v.union(periodValue, v.null()),
     recent: v.array(periodValue),
     environments: v.object({ sandbox: v.array(usageRow), production: v.array(usageRow) }),
-    unattributed: v.boolean(),
     rows: v.array(usageRow),
   }),
   handler: async (ctx, args) => {
@@ -411,7 +409,6 @@ export const overview = query({
         sandbox: view(countedIn("sandbox")),
         production: view(countedIn("production")),
       },
-      unattributed: totals.some(({ rows }) => rows.some((row) => !row.environment)),
       rows: view(() => true),
     };
   },

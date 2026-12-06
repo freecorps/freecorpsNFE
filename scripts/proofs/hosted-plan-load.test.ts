@@ -212,9 +212,9 @@ function simulated({ failAssignment = -1, expiring = false, events = 0, commerci
   const tables: Record<string, Row[]> = {
     platformPlanSettings: commercial ? [{ key: "platform", enabled: true }] : [],
     usagePlans: [],
-    // Unattributed and Sandbox count against the Sandbox quota; Production does not.
+    // Only Sandbox counts against the Sandbox quota; Production does not.
     usageTotals: [
-      org("jd7orgA", { committed: 5, reserved: 0 }),
+      org("jd7orgA", { environment: "sandbox", committed: 5, reserved: 0 }),
       org("jd7orgA", { environment: "production", committed: 50, reserved: 0 }),
       org("jd7orgA", { environment: "sandbox", committed: 0, reserved: 3 }),
     ],
@@ -276,7 +276,7 @@ function simulated({ failAssignment = -1, expiring = false, events = 0, commerci
     if (imports.has(key)) return reply(200, { data: imports.get(key) });
     const organizationId = scope.organizationId;
     const counted = select("usageTotals", { organizationId, period }).filter(
-      (r) => !r.environment || r.environment === "sandbox",
+      (r) => r.environment === "sandbox",
     );
     const used = counted.reduce((n, r) => n + r.committed + r.reserved, 0);
     const plan = select("usagePlans", { organizationId })[0];

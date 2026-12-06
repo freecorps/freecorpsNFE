@@ -554,9 +554,9 @@ guarda mais do que essa versão promete, nunca menos.
   Produção e não há retenção ativa, a verificação da guarda remove, já
   nessa hora, as linhas das classes `fiscal` e `commercial` dela e seus
   arquivos, com o mesmo código e os mesmos lotes de 200 do expurgo do prazo
-  (`fiscalGuard:early`). Entram também as linhas sem ambiente próprio (uso
-  anterior à #429, auditoria do certificado, idempotência, históricos do
-  gate, do probe e da liberação), porque a organização inteira só teve
+  (`fiscalGuard:early`). Entram também as linhas sem ambiente próprio (auditoria
+  do certificado, idempotência, históricos do gate, do probe e da
+  liberação), porque a organização inteira só teve
   Sandbox. Ficam até o prazo os registros da própria Freecorps sobre planos,
   pagamentos, capacidade e aceite dos termos de uso, que servem às obrigações
   dela e não dependem do ambiente: `usagePlans`, `usagePlanAudit`,

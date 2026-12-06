@@ -98,7 +98,7 @@ estorno voltam a ela. Uma faixa pode guardar uma parcela do limite do plano
 (`grant`). Uma reserva que cabe na parcela da sua faixa a consome e lê e grava
 só essa faixa; assim, admissões simultâneas da mesma organização disputam
 documentos diferentes. Quando a parcela não basta, a reserva lê todas as
-faixas e o total não atribuído, recusa só se o consumo contado mais a
+faixas do ambiente, recusa só se o consumo contado mais a
 quantidade passar do limite e reparte o que sobra, até um oitavo do limite por
 faixa. Em qualquer momento, o consumo contado mais as parcelas válidas não
 passa do limite, então nenhuma faixa admite além dele. Um plano novo, outra
@@ -109,7 +109,7 @@ além do limite. A prova está em `platform/convex/usageLanes.test.ts`.
 Os campos novos são opcionais, mas o schema anterior às faixas não os
 declara: depois que um documento os grava, publicar o código anterior falha na
 validação do schema. Para voltar atrás, defina `FNFE_USAGE_LANES=off` no
-deployment e execute `usageMigration:foldLanes` com `{"cursor":null}`. Com as
+deployment e execute `usageLanes:foldLanes` com `{"cursor":null}`. Com as
 faixas desligadas, toda gravação de total vai para a faixa 0 e não grava
 `lane`, `allowance` nem `grant`; uma linha que ainda tenha parcela a perde, o
 que só reduz o que está reservado, então a cota continua exata. O fold soma
@@ -370,89 +370,17 @@ mensagem; a chave já define o ambiente da requisição.
 
 ### Registros anteriores à separação
 
-Eventos e totais gravados antes da #429 não têm ambiente. Enquanto não forem
-atribuídos, um total sem ambiente conta contra os dois ambientes, como
-contava antes. A atribuição nunca concede a nenhum ambiente uma unidade que o
-saldo compartilhado já tinha gasto. A tela Uso e limites avisa quando o
-período ainda tem consumo sem ambiente e o mostra nos dois.
-
-A mutation interna `usageMigration:backfillEnvironment` atribui cada evento
-antigo ao ambiente do registro que a sua chave nomeia: o arquivo de
-importação, a operação, o documento, a entrega de webhook ou a NFS-e. Na mesma
-transação, ela move as unidades do evento do total sem ambiente para o total
-do ambiente e conserva o início mais antigo. Esses registros têm ambiente e só
-saem no encerramento da organização, então a atribuição é a do fato
-registrado. Uma chave cujo registro não existe mais vai para `production`:
-contar ali só pode pausar a captura fiscal mais cedo, nunca liberar uma
-consulta real a mais. Eventos liberados recebem o ambiente sem mover saldo.
-
-Depois de todos os eventos, `usageMigration:backfillTotals` apaga os totais
-sem ambiente que ficaram zerados, porque suas unidades e seu início já foram
-para os totais por ambiente. Um total sem ambiente que ainda tenha unidades
-indicaria um total sem eventos; ele fica como está, conta nos dois ambientes
-e aparece em `unresolved` para investigação. Nenhum evento é apagado.
-
-Para ativar, publique as funções no deployment conferido conforme
-[deploy-producao.md](../operacao/deploy-producao.md) e execute
-`usageMigration:backfillEnvironment` com `{"cursor":null}` nesse mesmo alvo.
-Repita em cada deployment existente com dados. O hospedado é nomeado no
-procedimento de publicação; o da produção fiscal da NFS-e ainda está ausente,
-com `deployment: null` em `deploy/issuance-production.json`, e não tem etapa
-remota a executar enquanto não for criado. A rotina percorre 100 eventos por página, agenda a próxima página e,
-ao fim, a etapa dos totais. Cada página registra no log uma linha
-`usage_environment_backfill` com `stage`, `scanned`, `attributed`,
-`unresolved` e `isDone`. Ela pode ser repetida e pode correr junto do
-tráfego: evento já atribuído é pulado, e eventos novos já nascem com
-ambiente. A rotina usa agendamento explícito e não depende de crons.
-
-Confira o término da etapa `totals` com `isDone: true` e a soma de
-`unresolved`. Só depois de todos os deployments concluídos o campo
-`environment` passa a ser obrigatório e o total sem ambiente deixa de ser
-lido, numa entrega posterior. Nessa entrega também sai `rows` de
-`usage:overview`, o total somado que o console anterior à #429 ainda lê
-durante a publicação.
-
-#### Recibo sanitizado
-
-Depois de publicar as queries `usageMigration:eventStatus` e
-`usageMigration:totalStatus`, `bun run usage:migration:status` percorre suas
-páginas e gera contagens e unidades por métrica, ambiente e estado. Não
-devolve organizações, chaves de uso nem documentos. Exige o nome do deployment;
-não publica código nem executa a migração. O comando usa o login da CLI do
-Convex, sem imprimir credenciais.
-
-No alvo conferido pelo procedimento de publicação, guarde o recibo antes e
-depois do backfill autorizado. Exemplo de leitura, com arquivos fora do Git:
-
-```powershell
-$usageTarget = 'elated-possum-295'
-$usageBefore = Join-Path $env:TEMP 'usage-429-before.json'
-$usageAfter = Join-Path $env:TEMP 'usage-429-after.json'
-bun run usage:migration:status --deployment $usageTarget --out $usageBefore
-# Entre as leituras, executar o backfill autorizado e aguardar a etapa totals.
-bun run usage:migration:status --deployment $usageTarget --out $usageAfter --compare $usageBefore
-```
-
-O script recusa sobrescrever arquivos. `localCheckout.commit` identifica quem
-fez a coleta, não a revisão publicada: registre separadamente o `sha` de
-`/health` do alvo. `observedZeroLegacy` indica ausência de eventos e totais
-sem ambiente na leitura. `comparison.observedEqual` compara contagem de eventos
-e unidades por métrica, somando os ambientes; os totais zerados apagados não
-precisam manter a quantidade de linhas. Resíduos não zerados exigem investigação.
-
-As páginas são transações distintas. Igualdade agregada não prova isolamento
-por organização nem uma fotografia transacional, e diferenças podem vir de
-tráfego entre as leituras. Para concluir conservação, registre uma janela sem
-tráfego, encerramento de organizações ou backfill durante cada coleta, e sem
-outros produtores de consumo entre elas. Sem essa condição, o recibo registra
-somente o observado; não encerra sozinho a pendência operacional.
-
-A leitura hospedada de 27/10/2026
-encontrou legado ainda sem ambiente. Não houve execução de backfill nessa
-leitura nem publicação das queries novas. O
-backfill do mesmo dia,
-já com as queries publicadas, terminou sem legado e com a soma observada igual
-nesse deployment. A validação `modest-seal-118` foi migrada em 28/10.
+Eventos e totais gravados antes da #429 não tinham ambiente. Uma migração
+atribuiu cada um ao ambiente do registro que a sua chave nomeia, e foi
+removida depois de concluída. Em 06/12/2026 o recibo de leitura achou zero
+eventos e zero totais sem ambiente no hospedado (`elated-possum-295`) e na
+validação (`modest-seal-118`). Com esse recibo, `environment` passou a ser
+obrigatório em `usageEvents` e `usageTotals`, e a cota de um ambiente lê só os
+totais dele.
+O deployment da produção fiscal da NFS-e ainda não existe e nasce com o schema
+estreito. Outra instalação com uso de antes da #429 publica e migra primeiro
+uma revisão que ainda tem `usageMigration`; com registro sem ambiente, o
+schema desta recusa a publicação.
 
 ## Admissão e recuperação
 
@@ -563,9 +491,10 @@ arredondado para baixo, então "100% usado" só aparece com o limite atingido,
 e a barra fica vazia em 0%. O volume aparece em unidades binárias com uma
 casa decimal ("9,6 KiB de 1 MiB"), calculado com inteiros
 (`apps/console/src/usage-format.ts`); o número exato de bytes fica em
-"Critério técnico". `usage:overview` devolve `environments.sandbox`,
-`environments.production` e `unattributed`, e mantém `rows`, a soma dos
-ambientes, para o console publicado antes da #429.
+"Critério técnico". `usage:overview` devolve `environments.sandbox`
+e `environments.production`, um saldo por ambiente. `rows`, a soma dos dois,
+fica só para o console publicado antes desta entrega, que uma aba aberta ainda
+executa; o console atual não o lê, e o campo sai numa entrega seguinte.
 
 O console não calcula a chave do período. `usage:overview` recebe `period`,
 uma chave canônica, ou `asOf`, um instante em milissegundos, e exige ao menos
@@ -775,8 +704,7 @@ contadores e do layout de partições está em [RETENTION.md](RETENTION.md).
 `platform/convex/usage.test.ts` cobre cotas, reversão, expiração, vigência,
 auditoria, separação entre organizações, permissões e leases. Da #429, cobre
 saldos separados por ambiente pelo REST e pelo núcleo, a conservação do ambiente
-do evento, o total sem ambiente contado nos dois, a atribuição dos registros
-antigos e sua repetição sem efeito, a leitura por papel e por organização.
+do evento, a leitura por papel e por organização.
 `platform/convex/lib/quotaPeriod.test.ts` prova o [período de cota](#período-de-cota):
 as chaves canônicas e a recusa das outras escritas, `quotaPeriod` nas viradas
 ao milissegundo, no dia 31 e no 29/02, o plano ancorado que vira no
@@ -804,15 +732,9 @@ do isolamento entre organizações e da virada do mês UTC.
 Também cobre ausência de plano, cotas não definidas, vigência, isolamento de
 organizações, pausa e retomada por atribuição, reconciliação sem nova cobrança
 e recusa antes do envio quando o plano muda depois da reserva.
-`platform/convex/usageMigration.test.ts` cobre várias páginas, repetição,
-resíduos, tráfego durante o backfill e o limite da leitura sem snapshot.
-`scripts/billing/usage-migration-status.test.ts` confere seleção explícita do alvo,
-agregação sem arredondamento e saída sanitizada, inclusive nos erros.
-A jornada `imports.mjs --usage` grava, pelas mutations locais
-`testing/usageProof:record` e `testing/usageProof:legacy`, consumo de produção e
-um uso antigo sem ambiente; confere as duas abas, o aviso de atribuição e o seu
-fim depois de `usageMigration:backfillEnvironment`, e fotografa cada estado em
-1440 e 390 px com axe. Na mesma jornada, o painel reserva dois XMLs, segura o
+A jornada `imports.mjs --usage` grava, pela mutation local
+`testing/usageProof:record`, consumo de produção; confere as duas abas e
+fotografa cada estado em 1440 e 390 px com axe. Na mesma jornada, o painel reserva dois XMLs, segura o
 envio do primeiro e cancela: o segundo nunca é enviado, o aviso conta os dois
 cancelamentos e recebe o foco, e a cota é liberada (#506). O estado com o envio
 em curso passa pelo axe inteiro, área de envio incluída, em 1440 e 390 px e nos

@@ -4,15 +4,7 @@ import { internal } from "../_generated/api";
 import { requireLocalProof } from "./operationProof";
 import { scopeFields } from "../lib/operationValues";
 import { updateListings } from "../lib/documentCore";
-import {
-  acquireUsageLease,
-  eventFor,
-  recordUsage,
-  releaseUsageLease,
-  laneTotal,
-  planFor,
-} from "../lib/usageCore";
-import { quotaPeriod } from "../lib/quotaPeriod";
+import { acquireUsageLease, recordUsage, releaseUsageLease } from "../lib/usageCore";
 import { environment } from "../lib/projectValues";
 
 export const lease = internalMutation({
@@ -25,61 +17,6 @@ export const lease = internalMutation({
       return true;
     }
     return acquireUsageLease(ctx, args.organizationId, args.key, Date.now() + 60000);
-  },
-});
-
-/**
- * Writes usage as it was before #429, without environment: a committed `bytes` event whose key
- * names an import file of the organization, and the same units on the period's unattributed
- * total, so events and totals agree as the backfill expects. The browser journey shows the notice
- * of usage still unattributed and then runs `usageMigration.backfillEnvironment`. Local proof only.
- */
-export const legacy = internalMutation({
-  args: {
-    organizationId: v.id("organizations"),
-    fileId: v.id("importFiles"),
-    quantity: v.number(),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    requireLocalProof();
-    const file = await ctx.db.get("importFiles", args.fileId);
-    const batch = file ? await ctx.db.get("imports", file.importId) : null;
-    if (!batch || batch.organizationId !== args.organizationId)
-      throw new Error("File outside the organization");
-    if (!Number.isSafeInteger(args.quantity) || args.quantity < 1)
-      throw new Error("Invalid synthetic quantity");
-    const key = `usage-proof-legacy:${args.fileId}`;
-    if (await eventFor(ctx, args.organizationId, "bytes", key)) return null;
-    const now = Date.now();
-    const period = quotaPeriod(await planFor(ctx, args.organizationId), now).key;
-    await ctx.db.insert("usageEvents", {
-      organizationId: args.organizationId,
-      metric: "bytes",
-      key,
-      period,
-      quantity: args.quantity,
-      state: "committed",
-      createdAt: now,
-      updatedAt: now,
-    });
-    const total = await laneTotal(ctx, args.organizationId, undefined, period, "bytes", undefined);
-    if (total)
-      await ctx.db.patch("usageTotals", total._id, {
-        committed: total.committed + args.quantity,
-        updatedAt: now,
-      });
-    else
-      await ctx.db.insert("usageTotals", {
-        organizationId: args.organizationId,
-        period,
-        metric: "bytes",
-        committed: args.quantity,
-        reserved: 0,
-        startedAt: now,
-        updatedAt: now,
-      });
-    return null;
   },
 });
 

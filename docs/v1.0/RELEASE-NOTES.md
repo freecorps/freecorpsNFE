@@ -150,9 +150,10 @@ deployment, conferindo o alvo por
 [deploy-producao.md](../operacao/deploy-producao.md). Acompanhe as linhas
 `usage_environment_backfill` do log até `stage: "totals"` com `isDone: true`
 e anote a soma de `unresolved`. Até lá, nessa instalação, o consumo antigo
-conta contra os dois ambientes, como antes. A entrega que tornar
-`environment` obrigatório só pode sair depois de todos os deployments
-concluídos ([USAGE.md](../plataforma/USAGE.md#registros-anteriores-à-separação)).
+conta contra os dois ambientes, como antes. Depois da #62, `environment` é
+obrigatório e `usageMigration` não existe mais: uma instalação com uso antigo
+publica e migra primeiro uma revisão anterior a ela, ou o schema recusa a
+publicação ([USAGE.md](../plataforma/USAGE.md#registros-anteriores-à-separação)).
 
 **Situação dos documentos já importados.** As situações gravadas continuam
 com `nfe-status/1` até a próxima reconstrução de cada documento. Quantos
