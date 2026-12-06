@@ -1,5 +1,10 @@
 import { companyCapabilities } from "@freecorps/contracts";
-import { paginationOptsValidator, paginationResultValidator } from "convex/server";
+import {
+  paginationOptsValidator,
+  paginationResultValidator,
+  type IndexRange,
+  type IndexRangeBuilder,
+} from "convex/server";
 import { v, type Infer } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
@@ -130,10 +135,14 @@ const listRow = v.object({
   origin: recordOrigin,
 });
 
+/** Last step of both company indexes of the list: the request period. */
+type CreatedAtRange = IndexRange &
+  Pick<IndexRangeBuilder<Doc<"issuances">, ["createdAt", "_creationTime"]>, "gte" | "lte">;
+
 /**
  * Newest first, every issuance of the company: from the console and from the integrations.
  * Optional filters: the persisted state and the request period (`createdAt`, inclusive
- * milliseconds), within the same company index.
+ * milliseconds), both inside the index range of the company.
  */
 export const list = query({
   args: {
@@ -150,22 +159,37 @@ export const list = query({
       value === undefined || (Number.isSafeInteger(value) && value >= 0);
     if (!valid(from) || !valid(to) || (from !== undefined && to !== undefined && to < from))
       return deny("INVALID_REQUEST");
-    let query = ctx.db
-      .query("issuances")
-      .withIndex("by_organizationId_and_companyId_and_environment_and_createdAt", (q) => {
-        const base = q
-          .eq("organizationId", scope.organizationId)
-          .eq("companyId", scope.companyId)
-          .eq("environment", scope.environment);
-        if (from !== undefined && to !== undefined)
-          return base.gte("createdAt", from).lte("createdAt", to);
-        if (from !== undefined) return base.gte("createdAt", from);
-        if (to !== undefined) return base.lte("createdAt", to);
-        return base;
-      })
-      .order("desc");
-    if (state) query = query.filter((q) => q.eq(q.field("state"), state));
-    const page = await query.paginate(boundedPagination(paginationOpts));
+    const period = (range: CreatedAtRange) => {
+      if (from !== undefined && to !== undefined)
+        return range.gte("createdAt", from).lte("createdAt", to);
+      if (from !== undefined) return range.gte("createdAt", from);
+      if (to !== undefined) return range.lte("createdAt", to);
+      return range;
+    };
+    const issuances = ctx.db.query("issuances");
+    // With a state, its own index: a page reads only rows in that state, however many issuances
+    // of other states the company has in the period.
+    const query = state
+      ? issuances.withIndex(
+          "by_organizationId_and_companyId_and_environment_and_state_and_createdAt",
+          (q) =>
+            period(
+              q
+                .eq("organizationId", scope.organizationId)
+                .eq("companyId", scope.companyId)
+                .eq("environment", scope.environment)
+                .eq("state", state),
+            ),
+        )
+      : issuances.withIndex("by_organizationId_and_companyId_and_environment_and_createdAt", (q) =>
+          period(
+            q
+              .eq("organizationId", scope.organizationId)
+              .eq("companyId", scope.companyId)
+              .eq("environment", scope.environment),
+          ),
+        );
+    const page = await query.order("desc").paginate(boundedPagination(paginationOpts));
     const rows = [];
     for (const row of page.page)
       rows.push({
