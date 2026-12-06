@@ -71,9 +71,9 @@ export const issuanceTables = {
       "createdAt",
     ])
     // The console list filtered by state: the state before the period, so a page reads only
-    // rows in that state instead of walking the company's history.
-    .index("by_organizationId_and_companyId_and_environment_and_state_and_createdAt", [
-      "organizationId",
+    // rows in that state instead of walking the company's history. Without `organizationId`,
+    // which a company never changes: with it the name passes Convex's 64-character limit.
+    .index("by_companyId_and_environment_and_state_and_createdAt", [
       "companyId",
       "environment",
       "state",
