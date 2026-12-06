@@ -121,7 +121,7 @@ export const context = query({
       !demonstration &&
       (await issuanceReleaseState(ctx, access.company)) === "released";
     const canIssue =
-      (scopeEnvironment === "sandbox" || released) &&
+      ((scopeEnvironment === "sandbox" && base === "sandbox") || released) &&
       companyCapabilities(membership.role).operateDocuments &&
       !demonstration;
     let productionGate: { open: boolean; since: number | null } | null = null;

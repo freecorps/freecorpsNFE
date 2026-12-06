@@ -27,6 +27,8 @@ import {
   requireProject,
 } from "./lib/projectAccess";
 import { findCompany } from "./lib/companyAccess";
+import { baseEnvironment } from "./lib/environmentAccess";
+import { issuanceReleaseState } from "./lib/issuanceRelease";
 import { assertOrganizationHot, inCustody, stableJson } from "./lib/coldArchiveCore";
 import { scopeFields } from "./lib/operationValues";
 import { readReferences } from "./lib/referenceRead";
@@ -194,6 +196,17 @@ export const createConnection = mutation({
     };
     // Access first: whoever lacks it learns nothing about the configuration rules.
     const { user, project, grant } = await manageAccess(ctx, scope, args.config);
+    // A new production connection on the site needs the company's issuance released now (ADR
+    // 0013): one created while withdrawn or blocked would start issuing at the next release.
+    if (
+      args.environment === "production" &&
+      baseEnvironment() === "sandbox" &&
+      (await issuanceReleaseState(ctx, {
+        _id: args.companyId,
+        organizationId: args.organizationId,
+      })) !== "released"
+    )
+      deny("ISSUANCE_PRODUCTION_DISABLED");
     const fields = await validateConfig(ctx, args.companyId, args.name, args.config);
     await limitOrganizationAction(ctx, "stripe-connection", args.projectId);
     const current = await ctx.db

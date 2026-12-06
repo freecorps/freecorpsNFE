@@ -73,8 +73,8 @@ em qualquer deployment, mesmo vazias (`Invalid platform configuration`).
 ### Chave geral do site
 
 `FNFE_ISSUANCE_FISCAL=enabled` no site (`APP_ENV=installation`, base
-`sandbox`), ou na pilha local de quem a define, deixa as empresas liberarem a
-emissão real. Qualquer outro valor, inclusive ausente, é o corte geral:
+`sandbox`) deixa as empresas liberarem a emissão real. Na pilha local e na
+validação a chave nunca liga, qualquer que seja o valor. Qualquer outro valor, inclusive ausente, é o corte geral:
 nenhuma empresa libera, e toda empresa liberada fica cortada, inclusive para
 cancelar e reconciliar. Só a leitura do que foi emitido continua. A validação
 nunca liga a chave. O `/health` informa `issuanceFiscal` (`enabled` ou
@@ -197,7 +197,7 @@ A empresa libera e retira a própria emissão real no console
   o bloqueio sem liberar nada e é recusado para empresa sem bloqueio
   (`ISSUANCE_RELEASE_NOT_BLOCKED`). A empresa vem pelo id ou pelo CNPJ (um
   CNPJ em mais de uma organização exige a organização). Operador, motivo, run
-  e tentativa seguem a mesma validação de `lib/issuanceGate.ts` da captura:
+  e tentativa seguem a validação de `lib/issuanceGate.ts`, a mesma da emergência da captura:
   login do GitHub e motivo de 10 a 500 caracteres sem controles C0, C1 ou
   bidirecionais (`INVALID_REQUEST`). Até a fase 3 da ADR 0013, os workflows
   `nfse-gate-*.yml` ainda apontam para o deployment separado e recusam rodar
@@ -225,9 +225,14 @@ vez; a base do deployment (`NOT_FOUND` fora do site); e o estado da
 liberação (`ISSUANCE_PRODUCTION_DISABLED`). Emitir confere ainda o marcador do
 simulador na descrição e o canal; cancelar, o marcador no motivo. Tudo
 acontece antes de reservar número. Quem não tem acesso recebe a mesma
-resposta (`NOT_FOUND`, `SCOPE_DENIED` etc.) com a liberação valendo ou não;
-`ISSUANCE_PRODUCTION_DISABLED` só chega a quem poderia emitir ou cancelar na
-empresa.
+resposta (`NOT_FOUND`, `SCOPE_DENIED` etc.) com a liberação valendo, retirada
+ou cortada; `ISSUANCE_PRODUCTION_DISABLED` só chega a quem poderia emitir ou
+cancelar na empresa. Antes da primeira liberação, `production` não existe
+para a emissão da empresa, e toda chave recebe `NOT_FOUND`.
+
+Uma conexão Stripe nova em `production` exige a liberação valendo
+(`ISSUANCE_PRODUCTION_DISABLED`): criada com a liberação retirada ou bloqueada,
+ela começaria a emitir na liberação seguinte.
 
 ## Acesso e escopos
 

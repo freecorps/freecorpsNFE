@@ -42,7 +42,12 @@ import { clockOf } from "./lib/clock";
  */
 
 const MAX_PROJECTS = 200;
-const MAX_KEYS_PER_PROJECT = 500;
+/**
+ * Keys read on a release, over all projects, revoked and expired ones included: well within a
+ * transaction's read limit, so a larger organization gets `ISSUANCE_RELEASE_KEYS_UNBOUNDED`
+ * instead of a platform error. It fails closed: nothing is released.
+ */
+const MAX_KEYS_READ = 8000;
 const scope = { organizationId: v.id("organizations"), companyId: v.id("companies") };
 const manager = (m: Doc<"memberships">) => m.role === "owner" || m.role === "admin";
 /** The scopes a production key loses on a release: what reaches the tax authority. */
@@ -66,12 +71,14 @@ async function revokeIssuanceKeys(ctx: MutationCtx, company: Doc<"companies">, n
     .take(MAX_PROJECTS + 1);
   if (projects.length > MAX_PROJECTS) return deny("ISSUANCE_RELEASE_KEYS_UNBOUNDED");
   let revoked = 0;
+  let budget = MAX_KEYS_READ;
   for (const project of projects) {
     const keys = await ctx.db
       .query("apiKeys")
       .withIndex("by_projectId", (q) => q.eq("projectId", project._id))
-      .take(MAX_KEYS_PER_PROJECT + 1);
-    if (keys.length > MAX_KEYS_PER_PROJECT) return deny("ISSUANCE_RELEASE_KEYS_UNBOUNDED");
+      .take(budget + 1);
+    if (keys.length > budget) return deny("ISSUANCE_RELEASE_KEYS_UNBOUNDED");
+    budget -= keys.length;
     for (const key of keys)
       if (
         key.environment === "production" &&

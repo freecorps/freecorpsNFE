@@ -945,6 +945,66 @@ describe("conexão Stripe", () => {
     expect(op).toMatchObject({ environment: "production", sourceStripeConnectionId: id });
   });
 
+  it("conexão nova em produção no site só com a emissão liberada agora", async () => {
+    const f = await fixture();
+    const release = (production: boolean) =>
+      f.t.run(async (ctx) => {
+        const grant = (await ctx.db
+          .query("projectCompanies")
+          .withIndex("by_projectId_and_companyId", (q) =>
+            q.eq("projectId", f.scope.projectId).eq("companyId", f.scope.companyId),
+          )
+          .unique())!;
+        await ctx.db.patch("projectCompanies", grant._id, {
+          environments: ["sandbox", "production"],
+        });
+        const row = await ctx.db
+          .query("issuanceGates")
+          .withIndex("by_companyId", (q) => q.eq("companyId", f.scope.companyId))
+          .unique();
+        const fields = {
+          organizationId: f.scope.organizationId,
+          companyId: f.scope.companyId,
+          production,
+          releasedBefore: true,
+          blocked: false,
+          actor: "member:synthetic",
+          reason: "Linha sintética de liberação",
+          version: (row?.version ?? 0) + 1,
+          updatedAt: Date.now(),
+        };
+        if (row) await ctx.db.replace("issuanceGates", row._id, fields);
+        else await ctx.db.insert("issuanceGates", fields);
+      });
+    for (const [name, value] of Object.entries({
+      APP_ENV: "installation",
+      PRODUCT_ENV: "sandbox",
+      EMAIL_MODE: "disabled",
+      WEBHOOK_MODE: "https",
+      AUTH_PROXY_MODE: "signed",
+      AUTH_PROXY_SECRET: "c".repeat(64),
+      SITE_URL: "https://console.operator.invalid",
+      CONVEX_SITE_URL: "https://api.operator.invalid",
+      API_URL: "https://rest.operator.invalid",
+      FNFE_ISSUANCE_FISCAL: "enabled",
+    }))
+      vi.stubEnv(name, value);
+    const create = () =>
+      f.owner.mutation(api.stripe.createConnection, {
+        ...f.where,
+        environment: "production",
+        name: "Loja em produção",
+        config: config(),
+      });
+    // Withdrawn: a connection made now would start issuing at the next release.
+    await release(false);
+    await expect(create()).rejects.toMatchObject({
+      data: { code: "ISSUANCE_PRODUCTION_DISABLED" },
+    });
+    await release(true);
+    expect((await create()).environment).toBe("production");
+  });
+
   it("em produção, só aceita evento livemode", async () => {
     const f = await fixture();
     const id = await connect(f);

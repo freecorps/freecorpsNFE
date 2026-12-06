@@ -68,8 +68,9 @@ async function sha256(text: string) {
 /**
  * Closed for every company unless its manager released the fiscal issuance in the console
  * (ADR 0013). Checked right after the caller's access (organization, project, company, grant,
- * scope, environment), never before: whoever lacks access gets the same answer with the release on
- * or off and cannot probe its state. Only the hosted site issues in `production`: elsewhere, such
+ * scope, environment), never before: whoever lacks access gets the same answer whether the
+ * release holds, was withdrawn or is cut, and cannot probe it; before the first release,
+ * `production` does not exist for the company's issuance and every caller gets `NOT_FOUND`. Only the hosted site issues in `production`: elsewhere, such
  * as the #50 capture target, whose environment is `production` too, the request ends as
  * `NOT_FOUND` before any number is reserved. A new invoice needs the release to hold; a
  * cancellation also goes on after the company withdraws it, never after a Freecorps block or the

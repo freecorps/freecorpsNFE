@@ -128,12 +128,12 @@ export function requirePlatformEnvironment() {
     fiscalEnv,
     /**
      * `enabled` when the hosted site may issue real NFS-e for released companies (ADR 0013):
-     * `FNFE_ISSUANCE_FISCAL=enabled` on the sandbox-based installation, or on the local stack of a
-     * developer who sets it. Never on the validation profile. Any other value is the general cut,
-     * and it says nothing about whether any company is released.
+     * `FNFE_ISSUANCE_FISCAL=enabled` on the sandbox-based installation only: never on a
+     * developer's loopback stack nor on the validation profile. Any other value is the general
+     * cut, and it says nothing about whether any company is released.
      */
     issuanceFiscal:
-      (installation || local) &&
+      installation &&
       expected.PRODUCT_ENV === "sandbox" &&
       process.env.FNFE_ISSUANCE_FISCAL === "enabled"
         ? ("enabled" as const)
