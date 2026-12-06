@@ -67,7 +67,9 @@ em downloads, respostas deduplicadas e webhooks (prova:
 `platform/convex/documents.test.ts` › "rejects foreign documents, versions and
 artifacts without revealing their existence"; prova:
 `platform/convex/publicSurface.test.ts` › "keeps every public function inside
-the caller's organization and company grants"). Cabeçalhos de proxy e IP vêm
+the caller's organization and company grants"; prova:
+`platform/convex/restIsolation.test.ts` › "keeps every REST route of an API
+key inside its project's company grants"). Cabeçalhos de proxy e IP vêm
 só do Worker, nunca do chamador (prova: `apps/console/auth-proxy.test.ts` ›
 "overwrites forged forwarding headers and signs the actual edge IP, body,
 method and origin").

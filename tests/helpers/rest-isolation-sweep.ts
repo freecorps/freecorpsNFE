@@ -1,0 +1,509 @@
+import { readFileSync } from "node:fs";
+import { integrationScopes } from "../../packages/contracts/src/projects";
+import { hashApiKey } from "../../platform/convex/lib/apiKeyCrypto";
+import type { Id } from "../../platform/convex/_generated/dataModel";
+import {
+  ghost,
+  globalTables,
+  plainText,
+  refusals,
+  seedMoreOfB,
+  seedMoreOfCompanyA,
+  snapshot,
+  tenantsTest,
+  type Tenant,
+} from "./isolation-sweep";
+import type { modules as platformModules } from "./convex-modules";
+
+/**
+ * Varredura de isolamento da API REST (#132), sobre os inquilinos gerados de
+ * `isolation-sweep.ts`. Cada operação do contrato OpenAPI autenticada por API key é chamada com
+ * a chave do projeto de integração de A, que tem a empresa de A concedida, e com uma segunda
+ * chave do mesmo projeto, sem empresa. Os ids de caminho, consulta e corpo vêm de A, de B ou
+ * misturados; `sweepRestIsolation` lista o oráculo.
+ */
+
+type Schema = {
+  $ref?: string;
+  type?: string;
+  enum?: unknown[];
+  const?: unknown;
+  pattern?: string;
+  minimum?: number;
+  maximum?: number;
+  minItems?: number;
+  properties?: Record<string, Schema>;
+  required?: string[];
+  items?: Schema;
+  oneOf?: Schema[];
+  anyOf?: Schema[];
+};
+type Parameter = { in: "path" | "query" | "header"; name: string; required?: boolean };
+type OpenApiOperation = {
+  parameters?: (Parameter | { $ref: string })[];
+  requestBody?: { content: Record<string, { schema: Schema }> };
+  security?: Record<string, string[]>[];
+};
+type OpenApi = {
+  paths: Record<string, Record<string, OpenApiOperation>>;
+  security?: Record<string, string[]>[];
+  components: { schemas?: Record<string, Schema> };
+};
+export type RestOperation = {
+  /** `MÉTODO /caminho/{param}`, como no contrato. */
+  name: string;
+  method: string;
+  path: string;
+  parameters: Parameter[];
+  body?: Schema;
+};
+
+const contract = JSON.parse(
+  readFileSync(new URL("../../docs/v1.0/openapi.json", import.meta.url), "utf8"),
+) as OpenApi;
+const methods = ["get", "post", "patch", "put", "delete"];
+
+/** Toda operação do contrato autenticada por API key, com os parâmetros e o corpo JSON. */
+export function restOperations(document: OpenApi = contract): RestOperation[] {
+  const found: RestOperation[] = [];
+  for (const [path, item] of Object.entries(document.paths))
+    for (const [method, operation] of Object.entries(item)) {
+      if (!methods.includes(method)) continue;
+      const security = operation.security ?? document.security ?? [];
+      if (!security.some((entry) => "apiKey" in entry)) continue;
+      const parameters = (operation.parameters ?? []).map((p) => {
+        if ("$ref" in p) throw new Error(`${path}: parâmetro por referência sem suporte`);
+        return p;
+      });
+      const json = operation.requestBody?.content["application/json"];
+      if (operation.requestBody && !json) throw new Error(`${path}: corpo que não é JSON`);
+      found.push({
+        name: `${method.toUpperCase()} ${path}`,
+        method: method.toUpperCase(),
+        path,
+        parameters,
+        ...(json ? { body: json.schema } : {}),
+      });
+    }
+  return found.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * O que cada parâmetro ou campo de texto seleciona. O mesmo nome com outro sentido numa operação
+ * fica em `restSelectorsByOperation`. Um texto fora destes mapas, de `plainText` e dos valores
+ * de `plainSamples` reprova a varredura: a rota nova precisa dizer se ele seleciona algo.
+ */
+const restSelectors: Record<string, string> = {
+  companyId: "companies",
+  // O registro só responde pelo CNPJ de uma empresa concedida à chave.
+  cnpj: "companies#cnpj",
+  documentId: "fiscalDocuments",
+  versionId: "documentVersions",
+  issuanceId: "issuances",
+  exportId: "documentExports",
+  partId: "exportParts",
+  importId: "imports",
+  fileId: "importFiles",
+  operationId: "operations",
+  endpointId: "webhookEndpoints",
+  deliveryId: "webhookDeliveries",
+};
+const restSelectorsByOperation: Record<string, Record<string, string>> = {
+  "GET /v1/document-artifacts/{artifactId}/original": { artifactId: "documentArtifacts" },
+  "GET /v1/issuances/{issuanceId}/artifacts/{artifactId}": { artifactId: "issuanceArtifacts" },
+};
+/** Parâmetros de texto que não selecionam registro do inquilino, com o valor de amostra. */
+const plainSamples: Record<string, string> = {
+  code: "3550308",
+};
+/** CNPJs válidos e sintéticos de A, de B e de uma empresa que não existe. */
+const cnpjs = { A: "11222333000181", B: "11444777000161", ghost: "12345678000195" };
+/** Amostras dos padrões do contrato; um padrão novo pede a sua. */
+const patternSamples: Record<string, string> = {
+  "^[a-f0-9]{64}$": "a".repeat(64),
+  "^[^/\\\\\\x00-\\x1f\\x7f]{1,180}\\.[xX][mM][lL]$": "nota.xml",
+  "^\\d{1,13}(?:\\.\\d{1,2})?$": "1.00",
+  "^\\d{1,2}(?:\\.\\d{1,4})?$": "2.00",
+};
+
+const selectorOf = (op: string, name: string) =>
+  restSelectorsByOperation[op]?.[name] ?? restSelectors[name];
+
+function resolveRef(schema: Schema, document: OpenApi): Schema {
+  if (!schema.$ref) return schema;
+  const target = document.components.schemas?.[schema.$ref.split("/").pop()!];
+  if (!target) throw new Error(`Referência sem esquema: ${schema.$ref}`);
+  return resolveRef(target, document);
+}
+const carriesSelector = (op: string, schema: Schema, name: string, document: OpenApi): boolean => {
+  const s = resolveRef(schema, document);
+  if (s.type === "string") return Boolean(selectorOf(op, name));
+  if (s.type === "array") return carriesSelector(op, s.items!, name, document);
+  if (s.type === "object")
+    return Object.entries(s.properties ?? {}).some(([k, f]) => carriesSelector(op, f, k, document));
+  return [...(s.oneOf ?? []), ...(s.anyOf ?? [])].some((m) =>
+    carriesSelector(op, m, name, document),
+  );
+};
+
+/** Corpo mínimo aceito pelo esquema, com cada seletor resolvido por `by`. */
+function sampleBody(
+  op: string,
+  schema: Schema,
+  name: string,
+  by: (selector: string) => string,
+  document: OpenApi,
+): unknown {
+  const s = resolveRef(schema, document);
+  const variants = s.oneOf ?? s.anyOf;
+  if (variants) return sampleBody(op, variants[0]!, name, by, document);
+  if ("const" in s) return s.const;
+  if (s.enum) return s.enum[0];
+  switch (s.type) {
+    case "string": {
+      const selector = selectorOf(op, name);
+      if (selector) return by(selector);
+      if (s.pattern) {
+        const value = patternSamples[s.pattern];
+        if (value === undefined) throw new Error(`${op}: padrão ${s.pattern} sem amostra`);
+        return value;
+      }
+      if (!plainText.has(name))
+        throw new Error(`${op}: o campo ${name} não diz se seleciona um registro`);
+      return "forjado";
+    }
+    case "integer":
+    case "number":
+      return Math.min(Math.max(1, s.minimum ?? 1), s.maximum ?? 1);
+    case "boolean":
+      return false;
+    case "array":
+      return (s.minItems ?? 0) > 0 || carriesSelector(op, s.items!, name, document)
+        ? [sampleBody(op, s.items!, name, by, document)]
+        : [];
+    case "object":
+      return Object.fromEntries(
+        Object.entries(s.properties ?? {})
+          .filter(
+            ([key, field]) =>
+              s.required?.includes(key) || carriesSelector(op, field, key, document),
+          )
+          .map(([key, field]) => [key, sampleBody(op, field, key, by, document)]),
+      );
+    default:
+      throw new Error(`${op}: esquema sem amostra (${JSON.stringify(s).slice(0, 80)})`);
+  }
+}
+
+/**
+ * Os seletores da operação, em caminho, consulta e corpo. Uma forma derivada conta à parte: o
+ * CNPJ do registro e o `companyId` selecionam a mesma tabela, e cada um vem de B sozinho no c4.
+ */
+function selectorsOf(op: RestOperation, document: OpenApi) {
+  const selectors = new Set<string>();
+  const by = (selector: string) => (selectors.add(selector), selector);
+  for (const p of op.parameters)
+    if (p.in !== "header") {
+      const selector = selectorOf(op.name, p.name);
+      if (selector) by(selector);
+    }
+  if (op.body) sampleBody(op.name, op.body, "", by, document);
+  return selectors;
+}
+
+/**
+ * A requisição da operação com cada seletor resolvido por `by`. `idempotency` distingue as
+ * chamadas: uma chave repetida com outro corpo responderia o conflito antes do acesso.
+ */
+function requestFor(
+  op: RestOperation,
+  by: (selector: string) => string,
+  idempotency: string,
+  overrides: { path?: Record<string, string>; body?: Record<string, unknown> } = {},
+  document: OpenApi = contract,
+) {
+  let path = op.path;
+  const query = new URLSearchParams();
+  const headers: Record<string, string> = { "X-Environment": "sandbox" };
+  for (const p of op.parameters) {
+    if (p.in === "header") {
+      if (p.name === "Idempotency-Key") headers[p.name] = idempotency;
+      else if (p.name !== "X-Environment" && p.required)
+        throw new Error(`${op.name}: cabeçalho ${p.name} sem amostra`);
+      continue;
+    }
+    const selector = selectorOf(op.name, p.name);
+    if (!selector && p.in === "query" && !p.required) continue;
+    const value = selector
+      ? by(selector)
+      : (overrides.path?.[p.name] ??
+        plainSamples[p.name] ??
+        (() => {
+          throw new Error(`${op.name}: o parâmetro ${p.name} não diz se seleciona um registro`);
+        })());
+    if (p.in === "path") path = path.replace(`{${p.name}}`, encodeURIComponent(value));
+    else query.set(p.name, value);
+  }
+  const body = op.body
+    ? {
+        ...(sampleBody(op.name, op.body, "", by, document) as object),
+        ...overrides.body,
+      }
+    : undefined;
+  if (body) headers["Content-Type"] = "application/json";
+  return {
+    url: `${path}${query.size ? `?${query}` : ""}`,
+    init: { method: op.method, headers, ...(body ? { body: JSON.stringify(body) } : {}) },
+  };
+}
+
+/**
+ * c0: ids de A, com a chave concedida; c1: ids de B; c2: `companyId` de A com os outros seletores
+ * de B; c3: ids de A, com a chave do mesmo projeto sem empresa concedida; `c4:<seletor>`: ids de
+ * A, salvo o daquele seletor, de B.
+ */
+type Case = "c0" | "c1" | "c2" | "c3" | `c4:${string}`;
+type Finding = { op: string; case: Case; problem: string };
+export type RestOutcome = { status: number; text: string; body: unknown };
+
+/**
+ * As duas chaves de A: a do projeto de integração com a empresa de A, e uma sem empresa. Cada
+ * empresa recebe um CNPJ válido, e os registros que a varredura do Convex deixa no projeto de
+ * console (operações, importações, fluxos de captura) passam ao projeto de integração, dono da
+ * chave.
+ */
+async function prepareKeys(t: Awaited<ReturnType<typeof tenantsTest>>["t"], a: Tenant, b: Tenant) {
+  const granted = `fnfe_${"g".repeat(43)}`;
+  const ungranted = `fnfe_${"u".repeat(43)}`;
+  const [grantedHash, ungrantedHash] = await Promise.all([
+    hashApiKey(granted),
+    hashApiKey(ungranted),
+  ]);
+  await t.run(async (ctx) => {
+    for (const tenant of [a, b]) {
+      const companyId = tenant.ids.companies![0] as Id<"companies">;
+      await ctx.db.patch("companies", companyId, { cnpj: cnpjs[tenant.name as "A" | "B"] });
+      const projectId = tenant.ids.projects![0] as Id<"projects">;
+      for (const table of ["operations", "imports", "captureStreams"] as const)
+        for (const id of tenant.ids[table] ?? [])
+          await ctx.db.patch(table, id as Id<typeof table>, { projectId });
+    }
+    const keyId = a.ids.apiKeys![0] as Id<"apiKeys">;
+    const key = (await ctx.db.get("apiKeys", keyId))!;
+    const project = (await ctx.db.get("projects", key.projectId))!;
+    const grant = (await ctx.db
+      .query("projectCompanies")
+      .withIndex("by_projectId_and_companyId", (q) =>
+        q.eq("projectId", project._id).eq("companyId", a.ids.companies![0] as Id<"companies">),
+      )
+      .unique())!;
+    const fields = {
+      projectEpoch: project.accessEpoch,
+      scopes: [...integrationScopes],
+      environment: "sandbox" as const,
+      revokedAt: null,
+    };
+    await ctx.db.patch("apiKeys", keyId, {
+      ...fields,
+      keyHash: grantedHash,
+      companyIds: [grant.companyId],
+      grantEpochs: [grant.accessEpoch],
+    });
+    const { _id, _creationTime, ...rest } = key;
+    await ctx.db.insert("apiKeys", {
+      ...rest,
+      ...fields,
+      keyHash: ungrantedHash,
+      companyIds: [],
+      grantEpochs: [],
+    });
+  });
+  return { granted, ungranted };
+}
+
+/**
+ * Chama cada operação de `operations` nos casos c0 a c4, num banco novo por operação, e devolve
+ * o que o oráculo encontrou:
+ * - o corpo ou um cabeçalho da resposta traz um id ou o marcador do que a chave não pode ver (B,
+ *   ou a empresa de A no c3), salvo o id que ela mesma mandou;
+ * - a chamada escreveu nesses documentos, criou um que os cita ou agendou função com eles;
+ * - a resposta aos ids de B difere da resposta aos mesmos ids trocados por inexistentes, com
+ *   `ACCESS_DENIED` e `NOT_FOUND` fundidos numa recusa;
+ * - status 5xx fora do c0, a falha sem código público;
+ * - um GET muda quando B ganha um lote extra, ou, no c3, quando a empresa de A ganha um.
+ * `overrides` completa caminho e corpo que precisam passar da validação de formato.
+ */
+export async function sweepRestIsolation(
+  operations: RestOperation[],
+  options: {
+    modules?: typeof platformModules;
+    document?: OpenApi;
+    overrides?: Record<string, { path?: Record<string, string>; body?: Record<string, unknown> }>;
+    onCall?: (op: string, which: Case, outcome: RestOutcome, seen: { bringsA: boolean }) => void;
+  } = {},
+) {
+  const document = options.document ?? contract;
+  const findings: Finding[] = [];
+  for (const op of operations) {
+    const { t, a, b, companyA } = await tenantsTest(options.modules);
+    const keys = await prepareKeys(t, a, b);
+    const pick = (tenant: Tenant) => (table: string) => {
+      const id = tenant.ids[table]?.[0];
+      if (!id) throw new Error(`${op.name}: tabela ${table} sem documento de ${tenant.name}`);
+      return id;
+    };
+    const tenantOf = (which: Case, selector: string) =>
+      which === "c1"
+        ? b
+        : which === "c2"
+          ? selector === "companies"
+            ? a
+            : b
+          : which.startsWith("c4:")
+            ? selector === which.slice(3)
+              ? b
+              : a
+            : a;
+    const tenantIds = (tenant: Tenant) =>
+      new Set(
+        Object.entries(tenant.ids)
+          .filter(([table]) => !globalTables.includes(table))
+          .flatMap(([, list]) => list),
+      );
+    const aIds = tenantIds(a);
+    const bIds = tenantIds(b);
+    // Os CNPJs entram com os ids: o que a chave mandou pode voltar ecoado, o resto não.
+    const forbidden = (which: Case) =>
+      which === "c3"
+        ? { markers: [companyA.marker], ids: new Set([...companyA.ids, cnpjs.A]) }
+        : { markers: [b.marker], ids: new Set([...bIds, cnpjs.B]) };
+    const forms: Record<string, (id: string) => string> = {
+      cnpj: (id) =>
+        id === a.ids.companies![0] ? cnpjs.A : id === b.ids.companies![0] ? cnpjs.B : cnpjs.ghost,
+    };
+    let calls = 0;
+    const requestOf = (which: Case, ghosts = false) => {
+      const passed: string[] = [];
+      const by = (selector: string) => {
+        const [table, form] = selector.split("#") as [string, string | undefined];
+        const real = pick(tenantOf(which, selector))(table);
+        const id = ghosts && forbidden(which).ids.has(real) ? ghost(table) : real;
+        const value = form ? forms[form]!(id) : id;
+        passed.push(value);
+        return value;
+      };
+      const request = requestFor(
+        op,
+        by,
+        `varredura-${(calls += 1)}`,
+        options.overrides?.[op.name],
+        document,
+      );
+      return { ...request, passed };
+    };
+    const signature = (which: Case) => {
+      const { url, init } = requestOf(which);
+      return `${url} ${init.body ?? ""}`;
+    };
+    const own = signature("c0");
+    const selected = selectorsOf(op, document);
+    const plan: Case[] = [
+      "c0",
+      ...(signature("c1") !== own ? (["c1"] as const) : []),
+      ...(signature("c2") !== own && signature("c2") !== signature("c1") ? (["c2"] as const) : []),
+      "c3",
+      ...(selected.size > 1 ? [...selected].map((selector) => `c4:${selector}` as Case) : []),
+    ];
+    const call = async (which: Case, request: ReturnType<typeof requestOf>) => {
+      const secret = which === "c3" ? keys.ungranted : keys.granted;
+      const response = await t.fetch(request.url, {
+        ...request.init,
+        headers: { ...request.init.headers, Authorization: `Bearer ${secret}` },
+      });
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      const text = new TextDecoder().decode(bytes);
+      let body: unknown = text;
+      try {
+        body = JSON.parse(text);
+      } catch {
+        // Download ou corpo vazio: fica o texto.
+      }
+      const headers = [...response.headers]
+        .filter(([name]) => name.toLowerCase() !== "x-request-id")
+        .map(([name, value]) => `${name}: ${value}`)
+        .join("\n");
+      return { status: response.status, text: `${headers}\n${text}`, body };
+    };
+    /** A resposta sem o `requestId` e os valores que a chave mandou, com as recusas fundidas. */
+    const shape = (outcome: RestOutcome, passed: string[]) => {
+      const body = outcome.body as { error?: { code?: unknown }; requestId?: unknown } | null;
+      if (outcome.status >= 400 && refusals.includes(String(body?.error?.code))) return "recusa";
+      const { requestId: _, ...rest } =
+        body && typeof body === "object" ? body : { requestId: null, text: body };
+      return passed.reduce(
+        (out, value) => out.replaceAll(value, "<id>"),
+        `${outcome.status} ${JSON.stringify(rest)}`,
+      );
+    };
+    const repeat = new Map<Case, RestOutcome>();
+    for (const which of plan) {
+      const report = (problem: string) => findings.push({ op: op.name, case: which, problem });
+      const request = requestOf(which);
+      const before = await snapshot(t);
+      const outcome = await call(which, request);
+      // Um id de A que a chave mandou e volta ecoado não mostra que a leitura trouxe A.
+      options.onCall?.(op.name, which, outcome, {
+        bringsA:
+          outcome.text.includes(a.marker) ||
+          [...aIds].some((id) => outcome.text.includes(id) && !request.passed.includes(id)),
+      });
+      const { markers, ids: hidden } = forbidden(which);
+      const leaked = (text: string, echo: boolean) =>
+        markers.find((m) => text.includes(m)) ??
+        [...hidden].find((id) => text.includes(id) && (echo || !request.passed.includes(id)));
+      const found = leaked(outcome.text, false);
+      if (found) report(`resposta traz ${found}`);
+      if (outcome.status >= 500 && which !== "c0")
+        report(`falha ${outcome.status}: ${outcome.text.slice(-160)}`);
+      const after = await snapshot(t);
+      for (const [id, doc] of after) {
+        if (before.get(id) === doc) continue;
+        const touched = (before.has(id) && hidden.has(id) ? id : undefined) ?? leaked(doc, true);
+        if (touched) report(`escreveu em ${id} (${touched})`);
+      }
+      for (const id of before.keys()) if (!after.has(id) && hidden.has(id)) report(`apagou ${id}`);
+      if (op.method === "GET") repeat.set(which, outcome);
+      const ghosts = requestOf(which, true);
+      if (which !== "c0" && ghosts.passed.join() !== request.passed.join()) {
+        const expected = shape(await call(which, ghosts), ghosts.passed);
+        const got = shape(outcome, request.passed);
+        if (got !== expected)
+          report(
+            `responde diferente de um id inexistente: ${got.slice(0, 120)} ≠ ${expected.slice(0, 120)}`,
+          );
+      }
+    }
+    if (repeat.size) {
+      await seedMoreOfB(t, b);
+      for (const which of plan) {
+        const first = repeat.get(which);
+        if (!first) continue;
+        const request = requestOf(which);
+        if (shape(first, request.passed) !== shape(await call(which, request), request.passed))
+          findings.push({ op: op.name, case: which, problem: "muda com lote extra de B" });
+      }
+      const first = repeat.get("c3");
+      if (first) {
+        await seedMoreOfCompanyA(t, a);
+        const request = requestOf("c3");
+        if (shape(first, request.passed) !== shape(await call("c3", request), request.passed))
+          findings.push({
+            op: op.name,
+            case: "c3",
+            problem: "muda com lote extra da empresa de A",
+          });
+      }
+    }
+  }
+  return findings;
+}

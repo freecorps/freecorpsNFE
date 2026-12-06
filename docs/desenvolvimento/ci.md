@@ -660,8 +660,33 @@ mínimos, e um caminho que só um estado específico alcança (conteúdo de
 documento, certificado com envelope) pode recusar antes do ponto que leria B;
 seletores opcionais vão sempre preenchidos, e o caminho que os omite não é
 chamado; tabelas de componentes (auth, filas) ficam fora da conferência de
-escrita; as rotas REST com a chave de A e ids de B ainda não entram na
-varredura.
+escrita.
+
+`platform/convex/restIsolation.test.ts` estende a varredura à API REST, com os
+mesmos inquilinos e o motor de `tests/helpers/rest-isolation-sweep.ts`. Cada
+operação de `docs/v1.0/openapi.json` autenticada por API key é chamada pela
+rota real com a chave do projeto de integração de A, que tem a empresa de A
+concedida: com os ids de A (c0), com os de B (c1), com o `companyId` de A e o
+resto de B (c2) e, quando há dois seletores ou mais, com um só deles de B (c4;
+o CNPJ do registro conta como seletor à parte do `companyId`). O c3 usa uma
+segunda chave do mesmo projeto, sem empresa concedida, com os ids de A.
+Caminho, consulta e corpo saem do contrato: cada parâmetro ou campo de texto
+tem a tabela que seleciona declarada no helper (o CNPJ do registro seleciona a
+empresa) ou está na lista de texto comum, e um padrão sem amostra reprova. O
+oráculo é o do Convex, lido na resposta HTTP: id ou marcador de B (ou da
+empresa de A, no c3) no corpo ou num cabeçalho; escrita, arquivo ou
+agendamento que toque esses documentos; resposta aos ids de B diferente da
+resposta a ids inexistentes, com `ACCESS_DENIED` e `NOT_FOUND` fundidos, como
+no Convex, porque distinguir os dois exige já ter o id; status 5xx fora do c0;
+e GET que muda com o lote extra de B ou, no c3, da empresa de A. O CNPJ de B,
+ou o da empresa de A no c3, conta como um id: pode voltar só ecoado. O teste
+declara as rotas que os dados gerados não alcançam e os GETs que respondem a A
+sem dado de A, cada um com o teste de domínio que o prova, e confere que toda
+rota de chave do roteador tem uma operação do contrato. Rotas vazadas de
+propósito provam cada oráculo. Limites: os mesmos dos documentos gerados;
+seletores opcionais (`versionId`) vão sempre preenchidos, e o caminho que os
+omite não é chamado; os parâmetros de consulta opcionais que não selecionam
+registro (filtros, cursor) não são enviados.
 
 `platform/convex/httpSurface.test.ts` faz o mesmo com as rotas HTTP: percorre
 `http.getRoutes()`, inclusive as do componente de auth, e exige de cada rota
