@@ -4,7 +4,7 @@ import {
   CAPTURE_TERMS_ARCHIVE,
   CAPTURE_TERMS_REACCEPT_DAYS,
   CAPTURE_TERMS_VERSION,
-} from "../../../platform/convex/lib/fiscalCaptureRelease";
+} from "../../../platform/convex/lib/captureTerms";
 import { formatIsoDate } from "./format";
 import { Notice } from "./route-errors";
 import { safeRedirect } from "./session-handoff";

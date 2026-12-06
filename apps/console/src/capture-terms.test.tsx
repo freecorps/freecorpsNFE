@@ -8,7 +8,7 @@ import {
   CAPTURE_TERMS_ARCHIVE,
   CAPTURE_TERMS_SHA256,
   CAPTURE_TERMS_VERSION,
-} from "../../../platform/convex/lib/fiscalCaptureRelease";
+} from "../../../platform/convex/lib/captureTerms";
 import {
   CaptureTermsPage,
   archivedTerms,
