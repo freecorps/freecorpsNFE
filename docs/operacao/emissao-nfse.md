@@ -352,17 +352,17 @@ definitiva: a emissão fica `rejected`, o número é consumido e nada é
 reenviado. Em todos os casos, registre código e mensagem e feche a janela
 (passo 7); repetir é reabrir pelos passos 3 a 7, depois de resolver a causa.
 
-| Código | Leitura                                                                                        | Ação, antes de fechar a janela                                                                                                                                                                              |
-| ------ | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| E0039  | Campinas não está parametrizado para os emissores públicos nacionais no ambiente que respondeu | Inesperado: o flag de produção restrita era 1 em 09/10. Guarde o `adhesion` do probe do mesmo dia. Não troque o canal (C6 vem da Res. CGSN 191/2026). Leve à Prefeitura (SMF/DRM) e anote na #197 e na #198 |
-| E0116  | Há registro complementar da empresa no CNC de Campinas e a DPS foi sem IM                      | Pare. Enviar a IM à Sefin pede mudança em `issuanceDps.ts`, numa PR própria                                                                                                                                 |
-| E0084  | O município emissor não confere com os cadastros CNPJ/CNC (`cLocEmi`, CNPJ e IM)               | Pare: pode ser a mesma falta de IM do E0116. Confira o cadastro e trate como o E0116 se a IM for a causa                                                                                                    |
-| E0160  | `opSimpNac` não confere com o cadastro do Simples na competência                               | Corrija o perfil com o contador                                                                                                                                                                             |
-| E0010  | Série fora da faixa do aplicativo próprio                                                      | Ajuste `dpsSeries` para 1 a 49999                                                                                                                                                                           |
-| E1235  | Falha de schema no fisco: a DPS não segue o XSD que o ambiente valida                          | Compare a mensagem com o pacote de XSD do ambiente (a produção restrita valida o da NT 009 desde 20/10/2026, a causa da recusa de 02/11/2026) e corrija o leiaute numa PR própria, com o XSD novo fixado    |
+| Código | Leitura                                                                                        | Ação, antes de fechar a janela                                                                                                                                                                                                         |
+| ------ | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| E0039  | Campinas não está parametrizado para os emissores públicos nacionais no ambiente que respondeu | Inesperado: o flag de produção restrita era 1 em 09/10. Guarde o `adhesion` do probe do mesmo dia. Não troque o canal (C6 vem da Res. CGSN 191/2026). Leve à Prefeitura (SMF/DRM) e anote na #197 e na #198                            |
+| E0116  | Há registro complementar da empresa no CNC de Campinas e a DPS foi sem IM                      | Pare. Enviar a IM à Sefin pede mudança em `issuanceDps.ts`, numa PR própria                                                                                                                                                            |
+| E0084  | O município emissor não confere com os cadastros CNPJ/CNC (`cLocEmi`, CNPJ e IM)               | Pare: pode ser a mesma falta de IM do E0116. Confira o cadastro e trate como o E0116 se a IM for a causa                                                                                                                               |
+| E0160  | `opSimpNac` não confere com o cadastro do Simples na competência                               | Corrija o perfil com o contador                                                                                                                                                                                                        |
+| E0010  | Série fora da faixa do aplicativo próprio                                                      | Ajuste `dpsSeries` para 1 a 49999                                                                                                                                                                                                      |
+| E1235  | Falha de schema no fisco: a DPS não segue o XSD que o ambiente valida                          | Compare a mensagem com o pacote de XSD do ambiente (a produção restrita valida o da NT 009 desde 20/10/2026, a causa da recusa de 02/11/2026, hoje no pacote de 24/11/2026) e corrija o leiaute numa PR própria, com o XSD novo fixado |
 
 Qualquer outro código: registre e compare com o Anexo I v1.01-20260209
-(aba "RN DPS_NFS-e"), ou com o da produção restrita de 20/10/2026 quando a
+(aba "RN DPS_NFS-e"), ou com o da produção restrita de 24/11/2026 quando a
 recusa vier dela, antes de mudar perfil ou código.
 
 Em 02/11/2026, a primeira janela terminou em E1235: a DPS seguia o leiaute
@@ -705,8 +705,10 @@ do primeiro `enable`:
 6. o leiaute da DPS de produção conferido. A DPS com `tpAmb` 1 segue o XSD
    v1.01-20260209, o único publicado na Documentação Atual do Portal NFS-e.
    A produção restrita passou ao leiaute da NT 009 em 20/10/2026 e recusou o
-   anterior com E1235 em 02/11/2026, e a página "Atualizações e implantações"
-   anuncia as mudanças de 20/10 também para a produção. Antes do primeiro
+   anterior com E1235 em 02/11/2026. Na página "Atualizações e implantações",
+   conferida em 06/12/2026, as mudanças de 20/10 e de 25/11 (pacote da
+   restrita de 24/11) estão só na coluna da produção restrita, e a
+   Documentação Atual ainda lista só o v1.01-20260209. Antes do primeiro
    `enable`, confira na Documentação Atual qual pacote de XSD vale para a
    produção; se for o da NT 009, a DPS de `tpAmb` 1 passa a esse leiaute
    (`layout` em `platform/convex/lib/issuanceDps.ts`, com o XSD fixado em

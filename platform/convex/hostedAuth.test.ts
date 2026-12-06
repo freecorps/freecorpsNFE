@@ -157,11 +157,8 @@ it("sends through the provider the operator chose, with its own credentials", ()
   ).toThrow();
 });
 it("names the sender without Validação only in the installation profile", () => {
-  vi.stubEnv("APP_ENV", "installation");
-  expect(accountSenderName()).toBe("Freecorps Fiscal");
-  vi.stubEnv("APP_ENV", "validation");
-  expect(accountSenderName()).toBe("Freecorps Fiscal · Validação");
-  vi.unstubAllEnvs();
+  expect(accountSenderName(true)).toBe("Freecorps Fiscal");
+  expect(accountSenderName(false)).toBe("Freecorps Fiscal · Validação");
 });
 it("lifts the allowlist with * only in the installation profile (#428)", () => {
   const remote = {

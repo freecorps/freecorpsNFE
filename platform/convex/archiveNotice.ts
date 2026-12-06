@@ -239,7 +239,7 @@ export async function sendNoticeMail(
   confirmed: number;
   withheld: number;
 }> {
-  const { local, accounts, siteUrl } = requirePlatformEnvironment();
+  const { local, installation, accounts, siteUrl } = requirePlatformEnvironment();
   // Account e-mail turned off since the notice: nothing goes out; the console notice stands.
   if (!local && !accounts.enabled)
     return { state: "skipped", recipients: 0, confirmed: 0, withheld: 0 };
@@ -269,13 +269,15 @@ export async function sendNoticeMail(
   let confirmed = 0;
   for (let index = 0; index < to.length; index += SEND_CONCURRENCY) {
     const sends = await Promise.allSettled(
-      to
-        .slice(index, index + SEND_CONCURRENCY)
-        .map((email) =>
-          local
-            ? ctx.runMutation(internal.mail.capture, { email, otp: notice.otp, type: notice.type })
-            : sendAccountMail(accounts, { name: accountSenderName(), to: [email], ...message }),
-        ),
+      to.slice(index, index + SEND_CONCURRENCY).map((email) =>
+        local
+          ? ctx.runMutation(internal.mail.capture, { email, otp: notice.otp, type: notice.type })
+          : sendAccountMail(accounts, {
+              name: accountSenderName(installation),
+              to: [email],
+              ...message,
+            }),
+      ),
     );
     confirmed += sends.filter((send) => send.status === "fulfilled").length;
   }

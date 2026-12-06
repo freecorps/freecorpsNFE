@@ -73,7 +73,7 @@ validatePedRegEventoXml(xml: string, layout?: DpsLayout): SchemaResult
 type SchemaResult = { valid: true } | { valid: false; issues: SchemaIssue[] }
 type SchemaIssue = { element: string | null; message: string; line: number | null }
 NFSE_SCHEMA_PACKAGE // "nfse-1.01-20260209", o leiaute padrão
-DPS_LAYOUTS // ["nfse-1.01-20260209", "nfse-1.01-prodrest-20261020"]
+DPS_LAYOUTS // ["nfse-1.01-20260209", "nfse-1.01-prodrest-20261124"]
 VER_APLIC_MAX // 20
 signDps(built, keys: SignerKeys, policy: "rsa-sha256" | "rsa-sha1"): string
 signEvent(built, keys: SignerKeys, policy): string
@@ -172,8 +172,8 @@ o `libxml2-wasm`.
 `schemas/nfse-1.01-20260209/` guarda, byte a byte, os seis arquivos do pacote
 oficial "Esquemas XSD v1.01-20260209" do Portal NFS-e
 ([Documentação Atual](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual)),
-e `schemas/nfse-1.01-prodrest-20261020/`, os mesmos seis do pacote da produção
-restrita de 20/10/2026
+e `schemas/nfse-1.01-prodrest-20261124/`, os mesmos seis do pacote da produção
+restrita de 24/11/2026
 ([Homologação/testes](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/producao-restrita)),
 com o leiaute da NT 009. São os arquivos
 de que a DPS e o pedido de registro de evento dependem: `DPS_v1.01.xsd`,
@@ -196,10 +196,14 @@ recusaria qualquer série.
 ### Leiaute por ambiente
 
 `DpsInput.layout` escolhe o pacote: ausente, o de produção
-(`nfse-1.01-20260209`); `nfse-1.01-prodrest-20261020` monta o leiaute da
-NT 009, que a produção restrita da Sefin exige desde 20/10/2026. Nele,
+(`nfse-1.01-20260209`); `nfse-1.01-prodrest-20261124` monta o leiaute da
+NT 009, que a produção restrita da Sefin exige desde 20/10/2026, no pacote
+republicado em 24/11/2026, que substituiu o de 20/10. Nele,
 `finNFSe` sai do grupo `IBSCBS` e vem em `infDPS`, entre `tpEmit` e
-`cLocEmi`, sempre informado; `xDescServ` vem depois de `cNBS`; e `CST` e
+`cLocEmi`, sempre informado; `indDest`, obrigatório, e `dest` também saem do
+`IBSCBS` e vêm depois de `toma` (sem o grupo, `indDest` vale 0: o
+destinatário é o tomador); `xDescServ` vem depois de `cNBS`; no `comExt`, o
+valor na moeda estrangeira (`vServMoeda` da entrada) vai em `vFatura`; e `CST` e
 `cClassTrib` ficam direto em `IBSCBS/valores/trib`, sem `gIBSCBS`. `buildDps`
 confere a DPS no XSD do mesmo pacote, e cada leiaute é recusado pelo XSD do
 outro. Sem `layout`, a saída é a mesma de antes, byte a byte. Em 02/11/2026 a
@@ -212,7 +216,8 @@ O que o XSD mudou em relação ao legado:
   `xBairro` obrigatórios (`TCEnderExt` e `TCEndereco`), com os tamanhos do
   XSD.
 - `dest` é filho de `IBSCBS`, depois de `indDest`, e só existe com `indDest` 1
-  (Anexo I, E0910). O legado o punha depois de `toma`.
+  (Anexo I, E0910). O legado o punha depois de `toma`, onde o leiaute da
+  produção restrita de 24/11/2026 volta a pô-lo, com `indDest`.
 - `tribMun`: sem `cLocIncid` (não existe na DPS 1.01) e `pAliq` depois de
   `tpRetISSQN`, com 2 casas (`TSDec1V2`). O legado invertia a ordem e usava 4
   casas.

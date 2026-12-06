@@ -5,7 +5,7 @@ import { findCompany } from "./companyAccess";
 import { authenticateKey, keyAccess, projectAccess } from "./operationAccess";
 import { readTask } from "./documentCore";
 import { canManageProject } from "./projectAccess";
-import { requirePlatformEnvironment } from "../environment";
+import { deploymentSwitches, requirePlatformEnvironment } from "../environment";
 import { environmentServed, organizationEnvironmentServed } from "./environmentAccess";
 import { closureOf, exportWindowOpen } from "./organizationClosure";
 import { clockOf } from "./clock";
@@ -93,10 +93,11 @@ export async function assertAssistedDestination(
   ctx: QueryCtx,
   organizationId: Doc<"documentExports">["organizationId"],
 ) {
+  const { cronsOff, fiscalDisabled, captureFiscal } = deploymentSwitches();
   if (
-    process.env.FNFE_CRONS !== "off" ||
-    process.env.FISCAL_ENV !== "disabled" ||
-    process.env.FNFE_CAPTURE_FISCAL === "enabled" ||
+    !cronsOff ||
+    !fiscalDisabled ||
+    captureFiscal ||
     (await ctx.db.get("organizations", organizationId))
   )
     return deny("ASSISTED_EXPORT_NOT_ISOLATED");

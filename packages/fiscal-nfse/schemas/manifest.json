@@ -4,16 +4,16 @@
     {
       "id": "nfse-1.01-20260209",
       "page": "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual",
-      "source": "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual/nfse-esquemas_xsd-v1-01-20260209.zip",
+      "source": "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual/esquemas-xsd-v1.01-20260209.zip",
       "archiveSha256": "e7935cbd9470527c6cc32984c1b2263e614183bf0139ce2733eaaed2de9a8072",
       "retrievedAt": "2026-10-09"
     },
     {
-      "id": "nfse-1.01-prodrest-20261020",
+      "id": "nfse-1.01-prodrest-20261124",
       "page": "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/producao-restrita",
-      "source": "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/producao-restrita/esquemas_prod_restrita_20261020.zip",
-      "archiveSha256": "25fdcecc651a67a216496ab10d7566631e6ed10f721e37d62c7845dadb0ea267",
-      "retrievedAt": "2026-11-02"
+      "source": "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/producao-restrita/esquemas-xsd-producao-restrita-20261124.zip",
+      "archiveSha256": "1ca83c1a7929f6d5684c9a17700fe3d3a375e4ea12b7ccb832bfc369768902c0",
+      "retrievedAt": "2026-12-06"
     }
   ],
   "files": [
@@ -61,42 +61,42 @@
       "runtimeUtf8Sha256": "49848f732663aecb618d72ad6130c5c3240f0a10f3a1a8544b7d48a6c726046f"
     },
     {
-      "path": "nfse-1.01-prodrest-20261020/DPS_v1.01.xsd",
+      "path": "nfse-1.01-prodrest-20261124/DPS_v1.01.xsd",
       "archivePath": "DPS_v1.01.xsd",
       "sha256": "fe45e5250a48e519aba89fc6a472863b8e602ed957778fb64692804933a00d0c",
       "byteOrderMark": false,
       "runtimeUtf8Sha256": "fe45e5250a48e519aba89fc6a472863b8e602ed957778fb64692804933a00d0c"
     },
     {
-      "path": "nfse-1.01-prodrest-20261020/pedRegEvento_v1.01.xsd",
+      "path": "nfse-1.01-prodrest-20261124/pedRegEvento_v1.01.xsd",
       "archivePath": "pedRegEvento_v1.01.xsd",
       "sha256": "e90b6816d29cca0bd5ed8f86ad98d3b7b0d8bbfc11a7583e6ff8f98170fd4009",
       "byteOrderMark": true,
       "runtimeUtf8Sha256": "e90b6816d29cca0bd5ed8f86ad98d3b7b0d8bbfc11a7583e6ff8f98170fd4009"
     },
     {
-      "path": "nfse-1.01-prodrest-20261020/tiposComplexos_v1.01.xsd",
+      "path": "nfse-1.01-prodrest-20261124/tiposComplexos_v1.01.xsd",
       "archivePath": "tiposComplexos_v1.01.xsd",
-      "sha256": "4f66f7c15bd3b05b3a16cbe5fa671b90c10e4c9c74276038730be1c8c794b721",
+      "sha256": "3e72f4d443dfefb6c9eb97c97719261e2c0bba7a1542193729a1799ac3abdb96",
       "byteOrderMark": false,
-      "runtimeUtf8Sha256": "4f66f7c15bd3b05b3a16cbe5fa671b90c10e4c9c74276038730be1c8c794b721"
+      "runtimeUtf8Sha256": "3e72f4d443dfefb6c9eb97c97719261e2c0bba7a1542193729a1799ac3abdb96"
     },
     {
-      "path": "nfse-1.01-prodrest-20261020/tiposEventos_v1.01.xsd",
+      "path": "nfse-1.01-prodrest-20261124/tiposEventos_v1.01.xsd",
       "archivePath": "tiposEventos_v1.01.xsd",
       "sha256": "1b32bea21089dc232d78b62d805e9c07382f440d4e0ea2cb3fb6b82ebde68c11",
       "byteOrderMark": true,
       "runtimeUtf8Sha256": "1b32bea21089dc232d78b62d805e9c07382f440d4e0ea2cb3fb6b82ebde68c11"
     },
     {
-      "path": "nfse-1.01-prodrest-20261020/tiposSimples_v1.01.xsd",
+      "path": "nfse-1.01-prodrest-20261124/tiposSimples_v1.01.xsd",
       "archivePath": "tiposSimples_v1.01.xsd",
-      "sha256": "562e326724f85cd7c41176d35e67c542376784d4c950ec1719704d480a8af226",
+      "sha256": "e20074f552b2000227adcc89492ed9485b776ea96695b693444001d70c441e0c",
       "byteOrderMark": false,
-      "runtimeUtf8Sha256": "562e326724f85cd7c41176d35e67c542376784d4c950ec1719704d480a8af226"
+      "runtimeUtf8Sha256": "e20074f552b2000227adcc89492ed9485b776ea96695b693444001d70c441e0c"
     },
     {
-      "path": "nfse-1.01-prodrest-20261020/xmldsig-core-schema.xsd",
+      "path": "nfse-1.01-prodrest-20261124/xmldsig-core-schema.xsd",
       "archivePath": "xmldsig-core-schema.xsd",
       "sha256": "8c9792a056aedcadfc95bf16f2d7448a35da40df71533e20aea37d0329980c48",
       "byteOrderMark": false,
@@ -105,9 +105,9 @@
   ],
   "redistribution": {
     "license": "CC-BY-ND-3.0",
-    "source": "Portal NFS-e (gov.br/nfse): Documentação Atual, Esquemas XSD v1.01-20260209; Documentação Técnica (Homologação/testes), Esquemas XSD de 20/10/2026",
+    "source": "Portal NFS-e (gov.br/nfse): Documentação Atual, Esquemas XSD v1.01-20260209; Documentação Técnica (Homologação/testes), Esquemas XSD de 24/11/2026",
     "attribution": "Receita Federal, Portal NFS-e, https://www.gov.br/nfse",
     "xmldsig": "W3C Software Notice and License 19980720, full text in LICENSING.md",
-    "decision": "Redistributed unmodified by maintainer decision on 2026-10-20; the BOM and the TSSerieDPS anchors are adjusted in memory when loading; see LICENSING.md"
+    "decision": "Redistributed unmodified by maintainer decisions of 2026-10-20 and 2026-12-06; the BOM and the TSSerieDPS anchors are adjusted in memory when loading; see LICENSING.md"
   }
 }

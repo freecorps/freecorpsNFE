@@ -522,9 +522,15 @@ export default defineConfig({
         files: ["platform/convex/**/*.ts"],
         rules: {
           "freecorps/require-access-helper-in-convex-functions": "error",
+          "freecorps/no-process-env": "error",
           "import/no-cycle": ["error", { ignoreTypes: true }],
           "typescript/no-import-type-side-effects": "error",
         },
+      },
+      // O perfil é o leitor do ambiente (#130); os testes montam o ambiente com `vi.stubEnv`.
+      {
+        files: ["platform/convex/environment.ts", "platform/convex/**/*.test.ts"],
+        rules: { "freecorps/no-process-env": "off" },
       },
       {
         files: ["**/*.test.{ts,tsx,mts,mjs,js}"],

@@ -2,6 +2,7 @@ import { chargeDownload } from "./lib/capacityCore";
 import { v } from "convex/values";
 import { internalMutation, mutation, type MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
+import { requirePlatformEnvironment } from "./environment";
 import type { Id } from "./_generated/dataModel";
 import { exportActor, exportAllowed } from "./lib/exportAccess";
 import { deny, limitOrganizationAction } from "./lib/organizationAccess";
@@ -94,7 +95,7 @@ export const authorize = internalMutation({
 // freecorps-access: ticket — o token de download é conferido por exportDownloads.authorize
 export const route = observedAction(async (ctx, request) => {
   const origin = request.headers.get("Origin");
-  const allowed = origin === process.env.SITE_URL;
+  const allowed = origin === requirePlatformEnvironment().siteUrl;
   const cors: Record<string, string> = allowed
     ? { "Access-Control-Allow-Origin": origin!, Vary: "Origin" }
     : {};

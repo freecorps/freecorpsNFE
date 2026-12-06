@@ -115,6 +115,8 @@ export function requirePlatformEnvironment() {
     appEnv: profile,
     productEnv: expected.PRODUCT_ENV,
     siteUrl: process.env.SITE_URL!,
+    /** `CONVEX_SITE_URL`, the backend's own HTTP address (Better Auth's `baseURL`). */
+    convexSiteUrl: process.env.CONVEX_SITE_URL!,
     apiUrl: installation ? process.env.API_URL! : process.env.CONVEX_SITE_URL!,
     accounts,
     /** `CONVEX_CLOUD_URL`, recorded with gate, probe and certificate events. */
@@ -170,3 +172,30 @@ export function requirePlatformEnvironment() {
 }
 
 export type PlatformEnvironment = ReturnType<typeof requirePlatformEnvironment>;
+
+/**
+ * Operational switches read on any deployment, with or without a platform profile (#130). The bare
+ * proof previews (`testing/operationProof.ts`) and the restore destinations of the cold archive
+ * run the cold tier, the archive, imports and usage without one, and `requirePlatformEnvironment`
+ * refuses there on purpose. So these are read as written, unvalidated, on every call (Node may
+ * replace `process.env`); none of them opens a fiscal, account or delivery path, which stay
+ * behind the validated profile.
+ */
+export function deploymentSwitches() {
+  return {
+    /** `FNFE_CRONS=off`, as every profile requires; a restore destination proves it before use. */
+    cronsOff: process.env.FNFE_CRONS === "off",
+    /** `FISCAL_ENV=disabled`: no real fiscal transport on the deployment. */
+    fiscalDisabled: process.env.FISCAL_ENV === "disabled",
+    /** `FNFE_CAPTURE_FISCAL=enabled`: the site capture switch, for the isolation checks only. */
+    captureFiscal: process.env.FNFE_CAPTURE_FISCAL === "enabled",
+    /** `FNFE_COLD_TIER=enabled`, the cold tier's gate (`coldTier.ts`). */
+    coldTier: process.env.FNFE_COLD_TIER === "enabled",
+    /** `FNFE_COLD_LOCKED_THROUGH` as written; `coldTier.lockedThrough` validates it. */
+    coldLockedThrough: process.env.FNFE_COLD_LOCKED_THROUGH,
+    /** `FNFE_COLD_ARCHIVE` as written; only `enabled` opens the archive (`lib/coldArchiveCore.ts`). */
+    coldArchive: process.env.FNFE_COLD_ARCHIVE ?? null,
+    /** `FNFE_USAGE_LANES`: anything but `off` spreads reservations over the lanes. */
+    usageLanes: process.env.FNFE_USAGE_LANES !== "off",
+  };
+}

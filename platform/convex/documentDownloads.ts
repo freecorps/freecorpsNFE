@@ -4,6 +4,7 @@ import { internalMutation, mutation, type MutationCtx, type QueryCtx } from "./_
 import { observedAction } from "./lib/externalHttp";
 import { recordAudit } from "./lib/operationalAudit";
 import { internal } from "./_generated/api";
+import { requirePlatformEnvironment } from "./environment";
 import { companyScopeFields } from "./lib/operationValues";
 import {
   documentAccess,
@@ -290,7 +291,7 @@ export const responseHeaders = {
 export const route = observedAction(async (ctx, request) => {
   const requestId = request.headers.get("X-Request-Id")!;
   const origin = request.headers.get("Origin"),
-    allowed = origin === process.env.SITE_URL;
+    allowed = origin === requirePlatformEnvironment().siteUrl;
   const cors: Record<string, string> = allowed
     ? { "Access-Control-Allow-Origin": origin!, Vary: "Origin" }
     : {};

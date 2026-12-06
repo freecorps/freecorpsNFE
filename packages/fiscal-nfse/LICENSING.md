@@ -10,14 +10,15 @@ mantêm suas licenças, preservadas em `THIRD_PARTY_NOTICES.txt`.
 O artefato incorpora em `src/schemas.json` e, por ele, em `dist/schemas.json`
 o pacote "Esquemas XSD v1.01-20260209" do Portal NFS-e, Receita Federal
 (https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual),
-e o pacote "NFSe – Esquemas XSD (Produção Restrita)" de 20/10/2026, da mesma
+e o pacote "Esquemas XSD Produção Restrita 20261124" de 24/11/2026, da mesma
 fonte (https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/producao-restrita).
 Os originais ficam em `schemas/`, e `schemas/manifest.json` registra fonte,
 data de obtenção e SHA-256 de cada arquivo. O rodapé do portal publica o
 conteúdo do site sob Creative Commons Atribuição-SemDerivações 3.0 Não
 Adaptada (https://creativecommons.org/licenses/by-nd/3.0/legalcode). Em
 20/10/2026 o mantenedor decidiu redistribuir os arquivos sob essa licença (em
-02/11/2026, também os do pacote da produção restrita),
+02/11/2026, também os do pacote da produção restrita de 20/10/2026, e em
+06/12/2026 os do pacote de 24/11/2026, que o substituiu),
 com esta atribuição, sem alterar o conteúdo: `dist/schemas.json` traz os bytes
 originais de cada arquivo, conferidos contra os hashes de `schemas/manifest.json`.
 Só ao carregar, em memória, o validador remove o BOM de alguns arquivos e, em

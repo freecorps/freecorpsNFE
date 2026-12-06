@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vite-plus/test";
-import { createAccountMailProvider, deliverMail } from "./accountMail";
+import { accountSenderName, createAccountMailProvider, deliverMail } from "./accountMail";
 const message = {
   email: "recipient@development.invalid",
   otp: "12345678",
@@ -25,6 +25,7 @@ function remote(extra: { siteUrl?: string } = {}) {
     provider: "remote",
     service,
     from: "sender@development.invalid",
+    senderName: accountSenderName(false),
     allowedRecipients: [message.email],
     ...extra,
   });
@@ -104,6 +105,7 @@ it("refuses to build the remote adapter without a provider", () => {
       provider: "remote",
       service: null,
       from: "sender@development.invalid",
+      senderName: accountSenderName(false),
       allowedRecipients: [message.email],
     }),
   ).toThrow("requires credentials");
@@ -195,6 +197,7 @@ it("Email Sending through the account adapter: codes go out, a refusal throws", 
     provider: "remote",
     service: emailSending,
     from: "sender@development.invalid",
+    senderName: accountSenderName(false),
     allowedRecipients: [message.email],
   });
   await provider.send(message);

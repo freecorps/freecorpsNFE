@@ -105,8 +105,8 @@ describe("XSD oficial incorporado", () => {
         archiveSha256: "e7935cbd9470527c6cc32984c1b2263e614183bf0139ce2733eaaed2de9a8072",
       }),
       expect.objectContaining({
-        id: "nfse-1.01-prodrest-20261020",
-        archiveSha256: "25fdcecc651a67a216496ab10d7566631e6ed10f721e37d62c7845dadb0ea267",
+        id: "nfse-1.01-prodrest-20261124",
+        archiveSha256: "1ca83c1a7929f6d5684c9a17700fe3d3a375e4ea12b7ccb832bfc369768902c0",
       }),
     ]);
     expect(manifest.sources.map((source) => source.id)).toEqual([...DPS_LAYOUTS]);
@@ -208,7 +208,7 @@ describe("DPS no XSD oficial", () => {
         expect(validateDpsXml(signDps(built, signerKeys(), policy))).toEqual({ valid: true });
     });
 
-  const NT009 = "nfse-1.01-prodrest-20261020" as const;
+  const NT009 = "nfse-1.01-prodrest-20261124" as const;
   for (const [name, input] of Object.entries(fixtures))
     it(`${name}, leiaute da NT 009 (produção restrita): passa sem assinatura e assinada`, () => {
       const built = buildDps({ ...input, layout: NT009 });
@@ -240,6 +240,29 @@ describe("DPS no XSD oficial", () => {
     expect(code(() => buildDps({ ...nationalInput, layout: "x" as typeof NT009 }))).toBe(
       "DPS_FIELD_INVALID",
     );
+  });
+
+  it("restrita de 24/11/2026: indDest e dest depois de toma, vFatura no lugar de vServMoeda", () => {
+    const withDest = buildDps({
+      ...campinasInput,
+      layout: NT009,
+      dest: { ...(campinasInput.toma as TomaNacional), xNome: "Destinatário Sintético" },
+      ibsCbs: { ...campinasInput.ibsCbs!, indDest: 1 },
+    }).xml;
+    expect(validateDpsXml(withDest, NT009)).toEqual({ valid: true });
+    expect(withDest).toMatch(/<\/toma><indDest>1<\/indDest><dest>.*<\/dest><serv>/);
+    expect(withDest).toMatch(/<IBSCBS><cIndOp>[^<]+<\/cIndOp><valores>/);
+    // Obrigatório no leiaute: sem o grupo IBSCBS, o destinatário é o tomador.
+    expect(buildDps({ ...nationalInput, layout: NT009 }).xml).toContain(
+      "</toma><indDest>0</indDest><serv>",
+    );
+    const exported = buildDps({ ...exportInput, layout: NT009 }).xml;
+    expect(validateDpsXml(exported, NT009)).toEqual({ valid: true });
+    expect(exported).toMatch(/<tpMoeda>\d{3}<\/tpMoeda><vFatura>[\d.]+<\/vFatura><mecAFComexP>/);
+    expect(exported).not.toContain("<vServMoeda>");
+    // O leiaute de produção não muda: indDest segue no IBSCBS, vServMoeda no comExt.
+    expect(buildDps(exportInput).xml).toContain("<vServMoeda>");
+    expect(buildDps(nationalInput).xml).not.toContain("<indDest>");
   });
 
   it("a exportação equivalente leva endExt completo, USD, série 20001 e o grupo IBSCBS", () => {

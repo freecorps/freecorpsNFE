@@ -1,6 +1,8 @@
 "use node";
 import { v } from "convex/values";
+// oxlint-disable-next-line freecorps/no-process-env -- origem e CA da prova local de certificado, fora do perfil
 import { internalAction, env } from "../_generated/server";
+import { requirePlatformEnvironment } from "../environment";
 import { envelope } from "../lib/certificateValues";
 import { currentCertificateKeyring, decryptCertificate } from "../lib/certificateCrypto";
 import { validateCertificate } from "../lib/certificateValidation";
@@ -34,10 +36,11 @@ export const run = internalAction({
   handler: async (_ctx, args) => {
     const origin = env.FNFE_CERT_PROOF_ORIGIN,
       ca = env.FNFE_CERT_PROOF_CA;
+    const platform = requirePlatformEnvironment();
     if (
-      process.env.FISCAL_ENV !== "disabled" ||
-      process.env.PRODUCT_ENV !== "sandbox" ||
-      !["development", "validation"].includes(process.env.APP_ENV ?? "") ||
+      platform.fiscalEnv !== "disabled" ||
+      platform.productEnv !== "sandbox" ||
+      platform.installation ||
       !origin ||
       !/^https:\/\/[a-z0-9.-]+\.pinggy-free\.link:\d+$/.test(origin) ||
       !ca ||

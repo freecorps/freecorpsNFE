@@ -26,7 +26,7 @@ import { fiscalGuardUntil } from "./lib/retentionClasses";
 
 const HOUR = 3_600_000;
 import { internal } from "./_generated/api";
-import { requirePlatformEnvironment } from "./environment";
+import { deploymentSwitches, requirePlatformEnvironment } from "./environment";
 import { sandboxOnly } from "./fiscalGuard";
 import { releaseDatabaseRecord, releaseStoredFile } from "./lib/capacityCore";
 import { storageHolders } from "./lib/storageHolders";
@@ -867,12 +867,11 @@ export const restoreRemaining = internalQuery({
 export const restoreSafety = internalQuery({
   args: {},
   returns: v.string(),
-  handler: async () =>
-    JSON.stringify({
-      cronsOff: process.env.FNFE_CRONS === "off",
-      fiscalDisabled: process.env.FISCAL_ENV === "disabled",
-      captureDisabled: process.env.FNFE_CAPTURE_FISCAL !== "enabled",
-    }),
+  handler: async () => {
+    // Asked of bare proof previews and restore destinations too, so not the platform profile.
+    const { cronsOff, fiscalDisabled, captureFiscal } = deploymentSwitches();
+    return JSON.stringify({ cronsOff, fiscalDisabled, captureDisabled: !captureFiscal });
+  },
 });
 /**
  * Logical document bytes only: indexes, replicas and query bandwidth are additional costs. After

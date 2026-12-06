@@ -75,10 +75,12 @@ export function dpsInputOf(snapshot: FrozenSnapshot, brlAmount: string | null): 
   // Snapshots frozen without the field keep omitting it.
   const im = campinas ? snapshot.profile.municipalRegistration : undefined;
   // The Sefin's produção restrita runs the NT 009 layout since 2026-10-20 and refused the
-  // production one with E1235 on 2026-11-02 (#197). Production and the IMA keep the
-  // v1.01-20260209 layout until the Portal NFS-e publishes otherwise for them.
+  // production one with E1235 on 2026-11-02 (#197); its package was republished on
+  // 2026-11-24 (indDest out of IBSCBS, vFatura in comExt). Production and the IMA keep the
+  // v1.01-20260209 layout until the Portal NFS-e publishes otherwise for them (it still did
+  // on 2026-12-06).
   const layout =
-    !campinas && snapshot.tpAmb === 2 ? ("nfse-1.01-prodrest-20261020" as const) : undefined;
+    !campinas && snapshot.tpAmb === 2 ? ("nfse-1.01-prodrest-20261124" as const) : undefined;
   return {
     ...(layout ? { layout } : {}),
     tpAmb: snapshot.tpAmb,

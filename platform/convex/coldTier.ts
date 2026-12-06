@@ -12,6 +12,7 @@ import { patchFiscal, releaseStoredFile } from "./lib/capacityCore";
 import { moveOriginalCold } from "./lib/originalStore";
 import { storageHolders } from "./lib/storageHolders";
 import { storedRef } from "./lib/documentContentPlan";
+import { deploymentSwitches } from "./environment";
 import { coldConfig, contentObjectKey, originalObjectKey } from "./lib/coldObjects";
 import { fiscalGuardUntil } from "./lib/retentionClasses";
 
@@ -32,7 +33,7 @@ import { fiscalGuardUntil } from "./lib/retentionClasses";
  * and the sweep skips one with a run: the passage and a run never meet.
  */
 export function coldTierEnabled() {
-  return process.env.FNFE_COLD_TIER === "enabled" && coldConfig() !== null;
+  return deploymentSwitches().coldTier && coldConfig() !== null;
 }
 
 /** A claim older than this is taken again: the action that held it is gone. */
@@ -274,7 +275,7 @@ export const step = internalMutation({
  * whose guard ends later stays hot: no object goes to the bucket without its lock.
  */
 export function lockedThrough() {
-  const value = Number(process.env.FNFE_COLD_LOCKED_THROUGH);
+  const value = Number(deploymentSwitches().coldLockedThrough);
   return Number.isSafeInteger(value) && value > 2000 ? value : null;
 }
 /**

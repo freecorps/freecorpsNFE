@@ -203,7 +203,7 @@ export function observedAction(
       // An installation refuses direct calls; elsewhere they stay accepted without a record.
       // A forged or stale signature is always refused.
       let ip: string | null = null;
-      const { accounts, installation } = requirePlatformEnvironment();
+      const { accounts, installation, siteUrl } = requirePlatformEnvironment();
       if (proxied || installation) {
         ip = proxied && accounts.proxy ? await verifyApiRequest(original, accounts.secret) : null;
         if (!ip) return errorJson(requestId, refusal("INVALID_REQUEST"));
@@ -263,7 +263,7 @@ export function observedAction(
         const origin = request.headers.get("Origin");
         return errorJson(requestId, refusal("RATE_LIMITED"), {
           "Retry-After": String(retryAfter),
-          ...(origin && origin === process.env.SITE_URL
+          ...(origin && origin === siteUrl
             ? {
                 "Access-Control-Allow-Origin": origin,
                 Vary: "Origin",
