@@ -705,9 +705,9 @@ it("reads PRODUCT_ENV only in the deployment gates, never in an access check", (
     )
     .map(([path]) => path.replace("../../platform/convex/", ""))
     .sort();
-  // The #50 proof policy and a local proof; `environment.ts` checks the profile by name. Access
-  // goes through `lib/environmentAccess.ts`.
-  expect(readers).toEqual(["lib/fiscalProof.ts", "testing/certificateProof.ts"]);
+  // A local proof; `environment.ts` checks the profile by name and the #50 proof policy reads it
+  // there (#130). Access goes through `lib/environmentAccess.ts`.
+  expect(readers).toEqual(["testing/certificateProof.ts"]);
 });
 
 it("leaves the issuance gates to the validated profile, with no variable read of their own", () => {
@@ -721,6 +721,32 @@ it("leaves the issuance gates to the validated profile, with no variable read of
     expect.arrayContaining(["certificateUse.ts", "issuance.ts", "lib/issuanceProduction.ts"]),
   );
   const readers = issuance.filter((path) =>
+    /process\.env\b(?!`)/.test(sources[`../../platform/convex/${path}`]!),
+  );
+  expect(readers).toEqual([]);
+});
+
+it("leaves the capture gates to the validated profile, with no variable read of their own", () => {
+  // #130: the capture, its release and supervision, the #50 proof policy and the synthetic source
+  // take the switches, the transport and the proof from `requirePlatformEnvironment`. Found by
+  // name so a new capture module is covered.
+  const capture = Object.keys(sources)
+    .map((path) => path.replace("../../platform/convex/", ""))
+    .filter((path) =>
+      /^(lib\/)?(capture|siteCapture|fiscalCapture|fiscalProof)\w*\.ts$|^testing\/captureProof\.ts$/.test(
+        path,
+      ),
+    );
+  expect(capture).toEqual(
+    expect.arrayContaining([
+      "captureWorker.ts",
+      "captures.ts",
+      "lib/fiscalProof.ts",
+      "lib/siteCapture.ts",
+      "testing/captureProof.ts",
+    ]),
+  );
+  const readers = capture.filter((path) =>
     /process\.env\b(?!`)/.test(sources[`../../platform/convex/${path}`]!),
   );
   expect(readers).toEqual([]);

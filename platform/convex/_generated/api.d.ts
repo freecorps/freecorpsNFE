@@ -89,6 +89,7 @@ import type * as lib_captureCore from "../lib/captureCore.js";
 import type * as lib_captureGap from "../lib/captureGap.js";
 import type * as lib_captureSchema from "../lib/captureSchema.js";
 import type * as lib_captureSupervision from "../lib/captureSupervision.js";
+import type * as lib_captureTerms from "../lib/captureTerms.js";
 import type * as lib_captureValues from "../lib/captureValues.js";
 import type * as lib_certificateAccess from "../lib/certificateAccess.js";
 import type * as lib_certificateCrypto from "../lib/certificateCrypto.js";
@@ -351,6 +352,7 @@ declare const fullApi: ApiFromModules<{
   "lib/captureGap": typeof lib_captureGap;
   "lib/captureSchema": typeof lib_captureSchema;
   "lib/captureSupervision": typeof lib_captureSupervision;
+  "lib/captureTerms": typeof lib_captureTerms;
   "lib/captureValues": typeof lib_captureValues;
   "lib/certificateAccess": typeof lib_certificateAccess;
   "lib/certificateCrypto": typeof lib_certificateCrypto;

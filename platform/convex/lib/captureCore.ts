@@ -7,6 +7,7 @@ import { activeClaim, executionAllowed, type Claim } from "./operationCore";
 import { captureTask } from "./captureValues";
 import { certificateHead } from "./certificateAccess";
 import { clockOf } from "./clock";
+import { requirePlatformEnvironment } from "../environment";
 import {
   CAPTURE_FISCAL_HALTED,
   CAPTURE_TERMS_PENDING,
@@ -95,16 +96,14 @@ export async function streamSituation(ctx: QueryCtx, stream: Doc<"captureStreams
     stream.state === "active" && op && ["paused", "failed"].includes(op.state)
       ? ("attention" as const)
       : stream.state;
+  const { installation } = requirePlatformEnvironment();
   const halted =
     state === "active" &&
     stream.environment === "production" &&
-    process.env.APP_ENV === "installation" &&
+    installation &&
     (await captureFiscalHalted(ctx));
   const termsDeadline =
-    !halted &&
-    state === "active" &&
-    stream.environment === "production" &&
-    process.env.APP_ENV === "installation"
+    !halted && state === "active" && stream.environment === "production" && installation
       ? await termsDeadlineFor(ctx, stream)
       : null;
   const now = clockOf(ctx);

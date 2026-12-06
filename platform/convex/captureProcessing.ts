@@ -62,7 +62,7 @@ import {
   streamOfOperation,
 } from "./lib/captureAttention";
 import { requirePlatformEnvironment } from "./environment";
-import { fiscalProofAllowed, fiscalProofPolicy } from "./lib/fiscalProof";
+import { fiscalProofAllowed } from "./lib/fiscalProof";
 import { isSiteCapture, siteCaptureDecision, siteCapturePin } from "./lib/siteCapture";
 import { captureRelease } from "./lib/fiscalCaptureRelease";
 import {
@@ -108,12 +108,12 @@ export const proofEvidence = internalQuery({
     authorizedCalls: v.number(),
   }),
   handler: async (ctx, { streamId }) => {
-    const policy = fiscalProofPolicy();
+    const { fiscalProof: policy, deploymentUrl } = requirePlatformEnvironment();
     const stream = await ctx.db.get("captureStreams", streamId);
     if (
       !policy ||
       policy.sha !== buildSha ||
-      policy.deploymentUrl !== process.env.CONVEX_CLOUD_URL ||
+      policy.deploymentUrl !== deploymentUrl ||
       !stream ||
       stream.companyId !== policy.companyId ||
       stream.organizationId !== policy.organizationId ||
@@ -215,11 +215,12 @@ export const prepare = internalMutation({
           : nsuAfter(stream.checkpoint)
         : stream.checkpoint);
     if (!batch && stream.nextAllowedAt <= Date.now()) {
-      if (requirePlatformEnvironment().fiscalEnv !== "disabled") {
+      const platform = requirePlatformEnvironment();
+      if (platform.fiscalEnv !== "disabled") {
         const certificate = op.certificate
           ? await ctx.db.get("certificates", op.certificate.id)
           : null;
-        if (!certificate || !(await fiscalProofAllowed(ctx, op, certificate))) {
+        if (!certificate || !(await fiscalProofAllowed(ctx, platform, op, certificate))) {
           await abandonBeforeEffect(ctx, op, "FISCAL_PROOF_DENIED");
           return null;
         }
@@ -986,7 +987,8 @@ export const proofConsoleProject = internalMutation({
   args: { organizationId: v.id("organizations") },
   returns: v.id("projects"),
   handler: async (ctx, { organizationId }) => {
-    if (process.env.APP_ENV !== "validation") throw new Error("FISCAL_PROOF_DENIED");
+    if (requirePlatformEnvironment().profile !== "validation")
+      throw new Error("FISCAL_PROOF_DENIED");
     const members = await ctx.db
       .query("memberships")
       .withIndex("by_organizationId_and_state", (q) =>

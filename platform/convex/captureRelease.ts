@@ -12,6 +12,7 @@ import {
 import { buildSha } from "./buildInfo";
 import { certificateHead } from "./lib/certificateAccess";
 import { findCompany } from "./lib/companyAccess";
+import { requirePlatformEnvironment } from "./environment";
 import { baseEnvironment } from "./lib/environmentAccess";
 import {
   CAPTURE_TERMS_SHA256,
@@ -195,7 +196,7 @@ async function record(
     reason: change.reason,
     ...change.person,
     buildSha,
-    deployment: process.env.CONVEX_CLOUD_URL ?? "",
+    deployment: requirePlatformEnvironment().deploymentUrl,
     createdAt: now,
   });
   const fields = {
@@ -431,7 +432,7 @@ export const updateInterval = mutation({
       reason,
       membershipId: membership._id,
       buildSha,
-      deployment: process.env.CONVEX_CLOUD_URL ?? "",
+      deployment: requirePlatformEnvironment().deploymentUrl,
       createdAt: now,
     });
     await ctx.db.patch("captureReleases", current._id, {
@@ -563,7 +564,7 @@ export const acceptTerms = mutation({
       terms: CAPTURE_TERMS_VERSION,
       termsSha256: CAPTURE_TERMS_SHA256,
       buildSha,
-      deployment: process.env.CONVEX_CLOUD_URL ?? "",
+      deployment: requirePlatformEnvironment().deploymentUrl,
       createdAt: now,
     });
     await ctx.db.patch("captureReleases", current._id, {
@@ -719,7 +720,7 @@ export const setHalt = internalMutation({
       runId: request.runId,
       runAttempt: request.runAttempt,
       buildSha,
-      deployment: process.env.CONVEX_CLOUD_URL ?? "",
+      deployment: requirePlatformEnvironment().deploymentUrl,
       createdAt: Date.now(),
     });
     return { halted, version };

@@ -1,14 +1,20 @@
 import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
+import { requirePlatformEnvironment } from "../environment";
+import {
+  CAPTURE_TERMS_ARCHIVE,
+  CAPTURE_TERMS_REACCEPT_DAYS,
+  CAPTURE_TERMS_VERSION,
+} from "./captureTerms";
 
 /**
  * Deployment switch of the fiscal capture on a sandbox-based deployment (ADR 0007, amendment of
  * 22/10/2026). Only `FNFE_CAPTURE_FISCAL=enabled` lets companies release it; any other value,
  * including none, is the general cut: no company can release, and every released one is read as
- * withdrawn. It fails closed and never releases a company by itself.
+ * withdrawn. It fails closed and never releases a company by itself. Read through the validated
+ * profile (`captureSwitch`, #130).
  */
-export const CAPTURE_FISCAL_SWITCH = "FNFE_CAPTURE_FISCAL";
-export const fiscalCaptureEnabled = () => process.env[CAPTURE_FISCAL_SWITCH] === "enabled";
+export const fiscalCaptureEnabled = () => requirePlatformEnvironment().captureSwitch === "enabled";
 
 /**
  * Persisted general stop of the site's fiscal capture (#424), the last row of
@@ -24,32 +30,12 @@ export const captureFiscalHalted = async (ctx: QueryCtx) =>
 /** Code shown on an active production stream of the site while the general stop holds. */
 export const CAPTURE_FISCAL_HALTED = "CAPTURE_FISCAL_HALTED";
 
-/**
- * Every version of the capture terms ever offered in the console: the SHA-256 of its archived text,
- * `docs/termos/arquivo/<version>.md`, which is also the text the console shows, and the day it
- * started being asked for new releases (Brasília). A version stays here after a newer one replaces
- * it: the releases accepted under it still name it, and the newer one's `since` is the day it was
- * replaced. `apps/console/src/capture-terms.test.tsx` fails if a file and its hash part ways.
- */
-export const CAPTURE_TERMS_ARCHIVE: Readonly<Record<string, { sha256: string; since: string }>> = {
-  "captura-fiscal-2026-10-22": {
-    sha256: "46dfca81f3c7413e2001d76c011417a9fd03a1f4bb3a863af7e7811a37379daa",
-    since: "2026-10-22",
-  },
-};
-/**
- * Version of the terms the company's manager accepts in the console to release the capture. A new
- * text is a new version, archived next to the old one, and only applies to new releases.
- */
-export const CAPTURE_TERMS_VERSION = "captura-fiscal-2026-10-22";
-export const CAPTURE_TERMS_SHA256 = CAPTURE_TERMS_ARCHIVE[CAPTURE_TERMS_VERSION]!.sha256;
-
-/**
- * Days a company released under an older version has to accept the current one, counted from the
- * current version's `since` (#428). Past them, its queries wait for the acceptance, as in the
- * general stop: the release, its keys and what was received stay.
- */
-export const CAPTURE_TERMS_REACCEPT_DAYS = 30;
+export {
+  CAPTURE_TERMS_ARCHIVE,
+  CAPTURE_TERMS_REACCEPT_DAYS,
+  CAPTURE_TERMS_SHA256,
+  CAPTURE_TERMS_VERSION,
+} from "./captureTerms";
 /** Code of a production stream waiting for the company to accept the current terms. */
 export const CAPTURE_TERMS_PENDING = "CAPTURE_TERMS_PENDING";
 

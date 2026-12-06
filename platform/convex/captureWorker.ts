@@ -7,7 +7,8 @@ import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { claimFields, outcome } from "./lib/operationValues";
 import { RefusedBeforeSend, transportWithCertificate } from "./lib/certificateRuntime";
-import { productEnvironmentOf, proofFiscalTarget } from "./lib/fiscalProof";
+import { requirePlatformEnvironment } from "./environment";
+import { productEnvironmentOf } from "./lib/fiscalProof";
 import { siteCaptureProfile } from "./lib/siteCapture";
 import { cutByVariable } from "./lib/captureAttention";
 
@@ -41,17 +42,19 @@ export const execute = internalAction({
       }
       batchId = input.batch._id;
     } else {
+      // Read now, not at the start: Node can replace `process.env` between invocations, and the
+      // profile reads the current object.
+      const platform = requirePlatformEnvironment();
       const synthetic: string | null =
-        process.env.APP_ENV === "development" && process.env.FISCAL_ENV === "disabled"
+        platform.local && platform.fiscalEnv === "disabled"
           ? await ctx.runMutation(internal.testing.captureProof.next, {
               streamId: input.stream._id,
             })
           : null;
-      // Node can replace process.env between invocations; read the current object.
+      // `fiscalEnv` is the #50 target only with the real transport on (`environment.ts`).
       const proofTransport =
-        process.env.FNFE_CAPTURE_TRANSPORT === "sefaz" &&
-        process.env.FISCAL_ENV === proofFiscalTarget(process.env) &&
-        input.stream.environment === productEnvironmentOf(proofFiscalTarget(process.env));
+        platform.fiscalEnv !== "disabled" &&
+        input.stream.environment === productEnvironmentOf(platform.fiscalTarget);
       // The hosted site: only production streams, whose operation `prepare` and the vault
       // authorize against the company's release (`lib/siteCapture.ts`).
       const siteTransport = siteCaptureProfile() && input.stream.environment === "production";

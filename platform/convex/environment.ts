@@ -1,6 +1,6 @@
 import { accountPolicy } from "../account-policy.mjs";
 import { installationOrigin } from "../installation";
-import { productEnvironmentOf, proofFiscalTarget } from "./lib/fiscalProof";
+import { fiscalProofPolicy, productEnvironmentOf, proofFiscalTarget } from "./lib/fiscalProof";
 import {
   ISSUANCE_PRODUCTION_COMPANIES,
   ISSUANCE_PRODUCTION_MARK,
@@ -21,8 +21,9 @@ export type PlatformProfile = (typeof platformProfiles)[number];
 
 /**
  * Checks the deployment against its profile. Accounts are separate from fiscal integrations. The
- * profile is the only reader of the fiscal and issuance variables (#130): a module that needs one
- * reads the validated field here, so a partial or invalid combination is refused everywhere.
+ * profile is the only reader of the fiscal, issuance and capture variables (#130): a module that
+ * needs one reads the validated field here, so a partial or invalid combination is refused
+ * everywhere.
  */
 export function requirePlatformEnvironment() {
   const profile: PlatformProfile =
@@ -93,7 +94,8 @@ export function requirePlatformEnvironment() {
         ? process.env.SITE_URL
         : "https://freecorpsnfe-validation.freecorps.workers.dev",
   };
-  if (!["disabled", "https"].includes(process.env.WEBHOOK_MODE ?? ""))
+  const webhookMode = process.env.WEBHOOK_MODE;
+  if (webhookMode !== "disabled" && webhookMode !== "https")
     throw new Error("Invalid platform configuration: WEBHOOK_MODE");
   for (const [name, value] of Object.entries(expected)) {
     if (process.env[name] !== value) {
@@ -137,6 +139,21 @@ export function requirePlatformEnvironment() {
     productionCompanies: issuanceProduction
       ? productionCompanies(process.env)
       : companyList(undefined),
+    /** `WEBHOOK_MODE`: `https` delivers the outbox, `disabled` keeps it. */
+    webhookMode,
+    /**
+     * `FNFE_CAPTURE_FISCAL=enabled`: companies may release the site capture, and released ones
+     * read as released (`lib/fiscalCaptureRelease.ts`). Any other value is the general cut.
+     */
+    captureSwitch:
+      process.env.FNFE_CAPTURE_FISCAL === "enabled" ? ("enabled" as const) : ("disabled" as const),
+    /** `FNFE_CAPTURE_TRANSPORT=sefaz`: the real capture adapter answers; anything else refuses. */
+    captureTransport:
+      process.env.FNFE_CAPTURE_TRANSPORT === "sefaz" ? ("sefaz" as const) : ("disabled" as const),
+    /** The #50 proof policy (`FNFE_FISCAL_PROOF`), or null when absent or malformed. */
+    fiscalProof: fiscalProofPolicy(process.env.FNFE_FISCAL_PROOF),
+    /** `FNFE_CAPTURE_ALERT_EMAIL` as written; `lib/captureSupervision.ts` validates it. */
+    captureAlertEmail: process.env.FNFE_CAPTURE_ALERT_EMAIL ?? "",
     /**
      * `enabled` when the hosted site may query the source for released companies: both site
      * switches on (`lib/siteCapture.ts`). It says nothing about whether any company is released.
@@ -151,3 +168,5 @@ export function requirePlatformEnvironment() {
         : ("disabled" as const),
   };
 }
+
+export type PlatformEnvironment = ReturnType<typeof requirePlatformEnvironment>;

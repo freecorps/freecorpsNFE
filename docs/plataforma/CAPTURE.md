@@ -1367,8 +1367,9 @@ usa autorizações persistidas em `certificateAudit`, em transação com a
 nova autorização. Falha ou timeout consome o limite; alterar a janela não
 zera o histórico do certificado. Retry HTTP, manual e agendado usam o mesmo
 gate. Desligar transporte impede autorização de uma action antiga.
-Actions Node leem o opt-in em `process.env` a cada execução, pois o executor
-pode substituir o objeto entre chamadas. Na prova, a reserva conservadora de
+Actions Node leem o opt-in pelo perfil validado, que consulta o
+`process.env` atual a cada execução, pois o executor pode substituir o
+objeto entre chamadas. Na prova, a reserva conservadora de
 uma hora permanece mesmo quando uma tentativa para antes do transporte; não
 antecipar essa janela na operação real. Uma recusa do cofre na prova pausa com
 `FISCAL_PROOF_DENIED`, sem incerteza nem reconciliação.

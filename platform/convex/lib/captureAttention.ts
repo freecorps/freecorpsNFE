@@ -4,8 +4,8 @@ import type { MutationCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { emitEvent } from "./webhookOutbox";
 import { attentionSignal, siteProductionStream, superviseCompany } from "./captureSupervision";
-import { fiscalCaptureEnabled } from "./fiscalCaptureRelease";
 import { siteCaptureProfile } from "./siteCapture";
+import { requirePlatformEnvironment } from "../environment";
 
 /**
  * Attention of a capture stream and its automatic resumption. Kept apart from `captureCore.ts`
@@ -58,11 +58,12 @@ export async function captureAudit(
  * "Retomar captura", which a revoked access needed anyway, and the resume checks everything again.
  */
 export function cutByVariable(stream: Pick<Doc<"captureStreams">, "environment">, code: string) {
-  if (process.env.APP_ENV !== "installation" || !siteProductionStream(stream)) return false;
-  const fiscalCut = !fiscalCaptureEnabled();
+  const platform = requirePlatformEnvironment();
+  if (!platform.installation || !siteProductionStream(stream)) return false;
+  const fiscalCut = platform.captureSwitch !== "enabled";
   if (code === "ACCESS_REVOKED") return fiscalCut;
   if (code === "FISCAL_TRANSPORT_DISABLED")
-    return fiscalCut || process.env.FNFE_CAPTURE_TRANSPORT !== "sefaz";
+    return fiscalCut || platform.captureTransport !== "sefaz";
   return false;
 }
 
@@ -76,7 +77,7 @@ export function cutByVariable(stream: Pick<Doc<"captureStreams">, "environment">
 function freecorpsCutOf(stream: Doc<"captureStreams">, code: string, cut?: boolean) {
   return (
     (code === "ACCESS_REVOKED" || code === "FISCAL_TRANSPORT_DISABLED") &&
-    process.env.APP_ENV === "installation" &&
+    requirePlatformEnvironment().installation &&
     siteProductionStream(stream) &&
     (cut ?? cutByVariable(stream, code))
   );

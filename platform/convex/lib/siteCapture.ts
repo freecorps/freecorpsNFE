@@ -10,10 +10,9 @@ import {
   captureRelease,
   captureTermsExpired,
   captureReleaseState,
-  fiscalCaptureEnabled,
   ownCertificate,
 } from "./fiscalCaptureRelease";
-import { isIssuanceProductionDeployment } from "./issuanceProduction";
+import { requirePlatformEnvironment } from "../environment";
 import { closureOf } from "./organizationClosure";
 import { isConsoleProject } from "./projectAccess";
 
@@ -37,21 +36,18 @@ export const SITE_CAPTURE_ACTION = "capture-production";
 export const SITE_CAPTURE_HOURLY_LIMIT = 120;
 const HOUR = 3_600_000;
 
-/** The deployment switches, read on every call (Node may replace `process.env`). */
+/**
+ * The deployment switches, read from the profile on every call (Node may replace `process.env`):
+ * `captureFiscal` holds both switches, on the installation and off the issuance production.
+ */
 export function siteCaptureProfile() {
-  return (
-    process.env.APP_ENV === "installation" &&
-    process.env.FISCAL_ENV === "disabled" &&
-    process.env.FNFE_CAPTURE_TRANSPORT === "sefaz" &&
-    fiscalCaptureEnabled() &&
-    !isIssuanceProductionDeployment(process.env)
-  );
+  return requirePlatformEnvironment().captureFiscal === "enabled";
 }
 
 /** A production capture operation of the hosted site, whatever the switches say now. */
 export function isSiteCapture(op: Doc<"operations">) {
   return (
-    process.env.APP_ENV === "installation" &&
+    requirePlatformEnvironment().installation &&
     op.environment === "production" &&
     op.task.name === captureTask.name &&
     op.task.executor === captureTask.executor &&
@@ -200,7 +196,7 @@ export async function releaseSourceFor(ctx: QueryCtx, parent: Doc<"operations">)
 export async function releaseSourceAllowed(ctx: QueryCtx, op: Doc<"operations">) {
   if (
     !op.sourceCaptureReleaseId ||
-    process.env.APP_ENV !== "installation" ||
+    !requirePlatformEnvironment().installation ||
     op.environment !== "production" ||
     baseEnvironment() !== "sandbox"
   )

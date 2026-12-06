@@ -1,6 +1,7 @@
 import { v, type Infer } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
+import { requirePlatformEnvironment } from "./environment";
 import { internalAction, internalMutation } from "./_generated/server";
 import { deliverMail } from "./lib/accountMail";
 import { certificateHead } from "./lib/certificateAccess";
@@ -356,7 +357,7 @@ export const survey = internalMutation({
     return {
       deployment: {
         captureFiscal: fiscalCaptureEnabled(),
-        transport: process.env.FNFE_CAPTURE_TRANSPORT === "sefaz",
+        transport: requirePlatformEnvironment().captureTransport === "sefaz",
         halted: await captureFiscalHalted(ctx),
         alertDestination: captureAlertDestination()
           ? ("email" as const)
