@@ -4,7 +4,7 @@ import { action, internalMutation, mutation, query, type MutationCtx } from "./_
 import { components, internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { requirePlatformEnvironment } from "./environment";
-import { createAccountMailProvider } from "./lib/accountMail";
+import { accountSenderName, createAccountMailProvider } from "./lib/accountMail";
 import { limitAccountMail } from "./lib/authRequest";
 import {
   audit,
@@ -213,7 +213,7 @@ export const requestEmailChange = action({
   args: { email: v.string() },
   returns: v.object({ requestAccepted: v.literal(true) }),
   handler: async (ctx, args): Promise<{ requestAccepted: true }> => {
-    const { local, accounts } = requirePlatformEnvironment();
+    const { local, installation, accounts } = requirePlatformEnvironment();
     await requireUser(ctx);
     const email = normalizeEmail(args.email);
     // The recipient budget comes first, for every address, as in the account routes.
@@ -236,6 +236,7 @@ export const requestEmailChange = action({
                   provider: "remote",
                   service: accounts.service,
                   from: accounts.from,
+                  senderName: accountSenderName(installation),
                   allowedRecipients: accounts.allowedRecipients,
                 }
               : { provider: "disabled" },

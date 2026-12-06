@@ -1,6 +1,7 @@
 import { capacityPlan, capacityPolicy } from "./capacityCore";
 import { ConvexError } from "convex/values";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { deploymentSwitches } from "../environment";
 import type { Doc, Id } from "../_generated/dataModel";
 import { components } from "../_generated/api";
 import { noteLimit, planEnded, planLimit, type UsageMetric } from "./usageValues";
@@ -46,7 +47,7 @@ export const USAGE_LANES = 8;
  * lane 0 and no lane receives a new allowance, while reads keep summing every lane. It is the
  * first step of a rollback (`usageMigration.foldLanes`, docs/plataforma/USAGE.md).
  */
-export const usageLanesEnabled = () => process.env.FNFE_USAGE_LANES !== "off";
+export const usageLanesEnabled = () => deploymentSwitches().usageLanes;
 /**
  * One lane index for everything an admission charges: its usage totals and its rate-limiter
  * budgets, also partitioned in 8 lanes (`rateUsage`). Two admissions of the same organization

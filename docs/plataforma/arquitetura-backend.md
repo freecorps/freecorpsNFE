@@ -226,9 +226,26 @@ os usa, e uma combinação parcial é recusada em vez de passar por uma leitura 
 `captureTransport`, `captureFiscal`, `fiscalProof`, `webhookMode` e
 `captureAlertEmail` do perfil (prova:
 `platform/convex/environmentIsolation.test.ts` › "leaves the capture gates to
-the validated profile, with no variable read of their own"). As rotinas ainda
-leem parte das variáveis direto
-([#130](https://github.com/freecorps/freecorpsNFE/issues/130)).
+the validated profile, with no variable read of their own").
+
+Fora de `environment.ts`, o backend não lê `process.env` (prova: a regra de lint
+[`freecorps/no-process-env`](../desenvolvimento/lint.md#no-process-env)). Há
+dois leitores, e cada um diz o que garante:
+
+- `requirePlatformEnvironment` valida o perfil e recusa uma combinação parcial
+  ou inválida. As rotas HTTP, as contas, os webhooks, a emissão e a captura leem
+  dele, inclusive `siteUrl` e `convexSiteUrl`.
+- `deploymentSwitches` lê, sem validar, as chaves que também valem num
+  deployment sem perfil: as prévias de prova (`testing/operationProof.ts`) e os
+  destinos de restauração do arquivo frio. São `FNFE_COLD_TIER`,
+  `FNFE_COLD_LOCKED_THROUGH`, `FNFE_COLD_ARCHIVE`, `FNFE_USAGE_LANES` e as
+  condições de isolamento de `coldArchive:restoreSafety`. Nenhuma delas abre
+  caminho fiscal, de contas ou de entrega.
+
+As exceções ficam marcadas na linha, com motivo: os segredos lidos na chamada
+(chaves do cofre, chave mestra dos webhooks, Stripe, credenciais do R2 e
+`BETTER_AUTH_SECRET`) e a conferência do marcador das prévias de prova, que roda
+justamente onde o perfil recusa.
 
 Há dois eixos de ambiente, e toda operação conhece ambos:
 

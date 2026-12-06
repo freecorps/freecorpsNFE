@@ -19,7 +19,7 @@ export const environmentVersions = internalAction({
     requireLocalProof();
     return {
       generated: Object.keys(certificateKeyring(env.FNFE_PLATFORM_CERT_KEYS).keys),
-      current: Object.keys(certificateKeyring(process.env.FNFE_PLATFORM_CERT_KEYS).keys),
+      current: Object.keys(currentCertificateKeyring().keys),
     };
   },
 });

@@ -1,5 +1,6 @@
 /** Ciphertext stays in internal tables. A dedicated deployment key protects endpoint secrets. */
 async function master() {
+  // oxlint-disable-next-line freecorps/no-process-env -- chave mestra dos webhooks, segredo lido na chamada
   const source = process.env.FNFE_WEBHOOK_MASTER_KEY;
   if (!source || !/^[a-f0-9]{64}$/.test(source))
     throw new Error("Webhook encryption is not configured");

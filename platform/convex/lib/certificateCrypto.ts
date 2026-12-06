@@ -14,6 +14,7 @@ export type Keyring = { active: string; keys: Record<string, string> };
 /** The local Node executor replaces process.env between invocations. The generated
  * `env = process.env` captures the previous object, so rotated keys must be read now. */
 export function currentCertificateKeyring(): Keyring {
+  // oxlint-disable-next-line freecorps/no-process-env -- chaves do cofre, segredo lido na chamada (veja acima)
   return certificateKeyring(process.env.FNFE_PLATFORM_CERT_KEYS);
 }
 export function certificateKeyring(raw: string | undefined): Keyring {

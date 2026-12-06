@@ -15,6 +15,7 @@ código, não pelo tipo TypeScript.
 | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------- | -------------------------------------------- |
 | [`no-float-fiscal-values`](#no-float-fiscal-values)                                       | AGENTS.md §3, decimal exato                                | Todo arquivo, exceto `packages/fiscal-core/` |
 | [`require-access-helper-in-convex-functions`](#require-access-helper-in-convex-functions) | AGENTS.md §1 e §4, servidor confere o acesso               | `platform/convex/`                           |
+| [`no-process-env`](#no-process-env)                                                       | AGENTS.md §5, o ambiente passa pelo perfil                 | `platform/convex/`, exceto `environment.ts`  |
 | [`no-wall-clock-in-tests`](#no-wall-clock-in-tests)                                       | [ci.md](ci.md#isolamento), relógio nos testes              | `*.test.*`, exceto benchmarks                |
 | [`require-suppression-reason`](#require-suppression-reason)                               | Toda supressão diz por quê                                 | Todo arquivo                                 |
 | [`require-disposable-render`](#require-disposable-render)                                 | [testes.md](testes.md#jsdom-ou-navegador), tela desmontada | `*.browser.test.*`                           |
@@ -167,6 +168,26 @@ dia e de mês, como `2026-06-15T15:00:00Z` (meio-dia em São Paulo).
 A detecção de timers falsos é por arquivo. `*.benchmark.test.ts` mede tempo de
 propósito e fica de fora. Um teste que mede tempo real inerente, como o
 encerramento de um processo bloqueado, desliga a regra na linha com motivo.
+
+## no-process-env
+
+O backend lê o ambiente só por `platform/convex/environment.ts` (#130).
+`requirePlatformEnvironment` valida o perfil e recusa uma combinação parcial ou
+inválida; `deploymentSwitches` lê as chaves que também valem nas prévias de
+prova e nos destinos de restauração, que não têm perfil
+([arquitetura-backend.md](../plataforma/arquitetura-backend.md)). Fora dele, a
+regra reprova `process.env` em qualquer forma: `process.env.X`,
+`process.env[x]`, `process["env"]`, `globalThis.process.env`,
+`const { env } = process` e `import { env } from "node:process"`. Os testes
+(`*.test.ts`) ficam de fora, porque montam o ambiente com `vi.stubEnv`.
+
+Um segredo lido na chamada fica onde é usado, e a linha diz por quê:
+`// oxlint-disable-next-line freecorps/no-process-env -- <motivo>`. Hoje são as
+chaves do cofre, a chave mestra dos webhooks, o Stripe, as credenciais do R2,
+`BETTER_AUTH_SECRET` e a conferência do marcador das prévias de prova.
+
+Limites: a regra não vê o `env` gerado pelo Convex (`_generated/server`), que
+duas provas locais usam para comparar com o `process.env` atual.
 
 ## require-suppression-reason
 

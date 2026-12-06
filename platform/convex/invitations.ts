@@ -13,7 +13,7 @@ import {
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requirePlatformEnvironment } from "./environment";
-import { createAccountMailProvider } from "./lib/accountMail";
+import { accountSenderName, createAccountMailProvider } from "./lib/accountMail";
 import {
   audit,
   boundedPagination,
@@ -169,7 +169,7 @@ export const send = action({
   args: { organizationId: v.id("organizations"), email: v.string(), role: membershipRole },
   returns: v.object({ invitationId: v.id("invitations"), delivered: v.boolean() }),
   handler: async (ctx, args): Promise<{ invitationId: Id<"invitations">; delivered: boolean }> => {
-    const { local, accounts, siteUrl } = requirePlatformEnvironment();
+    const { local, installation, accounts, siteUrl } = requirePlatformEnvironment();
     const email = normalizeEmail(args.email);
     const token = Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) =>
       byte.toString(16).padStart(2, "0"),
@@ -192,6 +192,7 @@ export const send = action({
                 provider: "remote",
                 service: accounts.service,
                 from: accounts.from,
+                senderName: accountSenderName(installation),
                 allowedRecipients: accounts.allowedRecipients,
                 siteUrl,
               }

@@ -45,17 +45,20 @@ const hostedReadForbidden = [
  * transport disabled. Every platform function refuses the marker (`environment.ts`).
  */
 export function requireReadProof() {
-  if (process.env.FNFE_HOSTED_PROOF === undefined) return requireLocalProof();
+  // The marker check runs exactly where the platform profile refuses, so it reads the variables
+  // itself: the only reader of `process.env` besides `environment.ts` and the secrets (#130).
+  // oxlint-disable-next-line freecorps/no-process-env -- marcador da prévia sem perfil, que o perfil recusa
+  const env = process.env;
+  if (env.FNFE_HOSTED_PROOF === undefined) return requireLocalProof();
   if (
-    (process.env.FNFE_HOSTED_PROOF !== HOSTED_READ_PROOF &&
-      process.env.FNFE_HOSTED_PROOF !== HOSTED_COLD_PROOF) ||
-    process.env.FNFE_CRONS !== "off" ||
-    process.env.FISCAL_ENV !== "disabled" ||
+    (env.FNFE_HOSTED_PROOF !== HOSTED_READ_PROOF && env.FNFE_HOSTED_PROOF !== HOSTED_COLD_PROOF) ||
+    env.FNFE_CRONS !== "off" ||
+    env.FISCAL_ENV !== "disabled" ||
     // The URL shape only rules out loopback and self-hosted backends; it cannot tell a preview
     // from production. The real protection is the forbidden list, the exact variables the runner
     // checks before writing and every platform function refusing the marker.
-    !/^https:\/\/[a-z]+-[a-z]+-\d+\.convex\.cloud$/.test(process.env.CONVEX_CLOUD_URL ?? "") ||
-    hostedReadForbidden.some((name) => process.env[name] !== undefined)
+    !/^https:\/\/[a-z]+-[a-z]+-\d+\.convex\.cloud$/.test(env.CONVEX_CLOUD_URL ?? "") ||
+    hostedReadForbidden.some((name) => env[name] !== undefined)
   )
     throw new Error("Local synthetic proof only");
 }

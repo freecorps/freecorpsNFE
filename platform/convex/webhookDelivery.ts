@@ -2,6 +2,7 @@ import { recordAudit } from "./lib/operationalAudit";
 import { v } from "convex/values";
 import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
+import { requirePlatformEnvironment } from "./environment";
 import type { Doc } from "./_generated/dataModel";
 import schema from "./schema";
 import { pools } from "./lib/operationCore";
@@ -70,7 +71,7 @@ export const claim = internalMutation({
     const code =
       !e || !event || !(await endpointAllowed(ctx, e, event.type))
         ? "ACCESS_REVOKED"
-        : process.env.WEBHOOK_MODE !== "https"
+        : requirePlatformEnvironment().webhookMode !== "https"
           ? "DELIVERY_DISABLED"
           : undefined;
     if (code) {
@@ -279,7 +280,7 @@ export const canSend = internalQuery({
       !!e &&
       !!event &&
       e.version === args.endpointVersion &&
-      process.env.WEBHOOK_MODE === "https" &&
+      requirePlatformEnvironment().webhookMode === "https" &&
       (await endpointAllowed(ctx, e, event.type))
     );
   },

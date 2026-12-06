@@ -29,16 +29,17 @@ async function accessUser(path: string, response: Response): Promise<unknown> {
 }
 
 export function createAuth(ctx: GenericCtx<DataModel>, provision = false) {
-  const { local, accounts } = requirePlatformEnvironment();
+  const { local, installation, accounts, siteUrl, convexSiteUrl } = requirePlatformEnvironment();
+  const senderName = accountSenderName(installation);
   // registerRoutesLazy creates this instance for one HTTP request. Better Auth
   // awaits mail but swallows callback errors; retain a safe outcome for the wrapper.
   const delivery = { failure: false };
-  const siteUrl = process.env.SITE_URL!;
+  // oxlint-disable-next-line freecorps/no-process-env -- segredo do Better Auth, lido na chamada e fora do perfil
   const secret = process.env.BETTER_AUTH_SECRET;
   if (!secret || secret.length < 32) throw new Error("Missing validation auth secret");
   const auth = betterAuth({
-    appName: accountSenderName(),
-    baseURL: process.env.CONVEX_SITE_URL,
+    appName: senderName,
+    baseURL: convexSiteUrl,
     secret,
     trustedOrigins: [siteUrl],
     hooks: {
@@ -148,6 +149,7 @@ export function createAuth(ctx: GenericCtx<DataModel>, provision = false) {
                           provider: "remote",
                           service: accounts.service,
                           from: accounts.from,
+                          senderName,
                           allowedRecipients: accounts.allowedRecipients,
                         },
                   );

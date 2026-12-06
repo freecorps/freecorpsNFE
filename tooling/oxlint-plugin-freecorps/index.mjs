@@ -3,6 +3,7 @@
 // ao lado e a sua seção em docs/desenvolvimento/lint.md.
 import { definePlugin } from "vite-plus/lint/plugins";
 import noFloatFiscalValues from "./rules/no-float-fiscal-values.mjs";
+import noProcessEnv from "./rules/no-process-env.mjs";
 import noWallClockInTests from "./rules/no-wall-clock-in-tests.mjs";
 import requireAccessHelperInConvexFunctions from "./rules/require-access-helper-in-convex-functions.mjs";
 import requireDisposableRender from "./rules/require-disposable-render.mjs";
@@ -12,6 +13,7 @@ export default definePlugin({
   meta: { name: "freecorps" },
   rules: {
     "no-float-fiscal-values": noFloatFiscalValues,
+    "no-process-env": noProcessEnv,
     "require-access-helper-in-convex-functions": requireAccessHelperInConvexFunctions,
     "no-wall-clock-in-tests": noWallClockInTests,
     "require-disposable-render": requireDisposableRender,

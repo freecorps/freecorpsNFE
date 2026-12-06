@@ -1,6 +1,7 @@
 import { convexToJson, ConvexError } from "convex/values";
 import type { Doc, Id, TableNames } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { deploymentSwitches } from "../environment";
 
 export const ARCHIVE_DAY = 86_400_000;
 export const ARCHIVE_DATABASE_LIMIT = 256 * 1024 * 1024;
@@ -237,5 +238,5 @@ export async function archiveOwner(
   throw new Error("ARCHIVE_UNRESOLVED_OWNER");
 }
 export function archiveGate() {
-  if (process.env.FNFE_COLD_ARCHIVE !== "enabled") throw new Error("ARCHIVE_DISABLED");
+  if (deploymentSwitches().coldArchive !== "enabled") throw new Error("ARCHIVE_DISABLED");
 }

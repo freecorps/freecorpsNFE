@@ -28,7 +28,11 @@ const NAMES = {
 /** The bucket configuration, or `null` when none of it is set. A partial one is an error. */
 export function coldConfig(): ColdConfig | null {
   const values = Object.fromEntries(
-    Object.entries(NAMES).map(([field, name]) => [field, process.env[name]?.trim() || undefined]),
+    Object.entries(NAMES).map(([field, name]) => [
+      field,
+      // oxlint-disable-next-line freecorps/no-process-env -- credenciais do R2, segredo lido na chamada, também nas prévias sem perfil
+      process.env[name]?.trim() || undefined,
+    ]),
   ) as Partial<ColdConfig>;
   const present = Object.values(values).filter((value) => value !== undefined).length;
   if (present === 0) return null;

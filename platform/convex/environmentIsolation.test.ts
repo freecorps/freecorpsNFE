@@ -705,9 +705,9 @@ it("reads PRODUCT_ENV only in the deployment gates, never in an access check", (
     )
     .map(([path]) => path.replace("../../platform/convex/", ""))
     .sort();
-  // A local proof; `environment.ts` checks the profile by name and the #50 proof policy reads it
-  // there (#130). Access goes through `lib/environmentAccess.ts`.
-  expect(readers).toEqual(["testing/certificateProof.ts"]);
+  // Only `environment.ts` checks the profile by name, and `freecorps/no-process-env` keeps it that
+  // way (#130). Access goes through `lib/environmentAccess.ts`.
+  expect(readers).toEqual([]);
 });
 
 it("leaves the issuance gates to the validated profile, with no variable read of their own", () => {

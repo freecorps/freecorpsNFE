@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
+import { deploymentSwitches } from "../environment";
 import { requireLocalProof, requireReadProof } from "./operationProof";
 import { ARCHIVE_DAY, archiveHash } from "../lib/coldArchiveCore";
 
@@ -8,7 +9,7 @@ export const gate = internalQuery({
   returns: v.union(v.string(), v.null()),
   handler: async () => {
     requireLocalProof();
-    return process.env.FNFE_COLD_ARCHIVE ?? null;
+    return deploymentSwitches().coldArchive;
   },
 });
 export const store = internalAction({
