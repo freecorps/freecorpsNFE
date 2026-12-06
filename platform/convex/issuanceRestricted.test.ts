@@ -277,7 +277,8 @@ describe("produção restrita (fase 3)", () => {
           "<regApTribSN>1</regApTribSN>",
           "<cNBS>111032200</cNBS>",
           "<vServ>5432.10</vServ>",
-          "<tpMoeda>220</tpMoeda><vServMoeda>1000.00</vServMoeda>",
+          "<tpMoeda>220</tpMoeda><vFatura>1000.00</vFatura>",
+          "</toma><indDest>0</indDest><serv>",
           "<tribISSQN>3</tribISSQN><cPaisResult>US</cPaisResult><tpRetISSQN>1</tpRetISSQN></tribMun>",
           "nifAbsence" in taker
             ? `<toma><cNaoNIF>${taker.nifAbsence}</cNaoNIF>`

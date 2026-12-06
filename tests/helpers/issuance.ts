@@ -25,8 +25,8 @@ import { encryptCertificate } from "../../platform/convex/lib/certificateCrypto"
  * synthetic A1 and authority of the restricted production. Nothing here reaches a tax authority.
  */
 
-/** Sefin produção restrita (and the simulated sandbox, tpAmb 2): NT 009 layout since 20/10/2026. */
-export const PRODREST = "nfse-1.01-prodrest-20261020" as const;
+/** Sefin produção restrita (and the simulated sandbox, tpAmb 2): NT 009 layout since 20/10/2026, package of 24/11/2026. */
+export const PRODREST = "nfse-1.01-prodrest-20261124" as const;
 type T = PlatformTest;
 
 /** Organization, project, declared company with an NFS-e profile in São Paulo (Sefin Nacional). */

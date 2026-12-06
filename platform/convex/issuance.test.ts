@@ -194,7 +194,7 @@ describe("emissão em sandbox", () => {
       "<NIF>98-7654321</NIF>",
       "<cPais>US</cPais>",
       "<tpMoeda>220</tpMoeda>",
-      "<vServMoeda>1000.00</vServMoeda>",
+      "<vFatura>1000.00</vFatura>",
       "<vServ>5432.10</vServ>",
       "<tribISSQN>3</tribISSQN>",
       "<cPaisResult>US</cPaisResult>",

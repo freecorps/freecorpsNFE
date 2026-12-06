@@ -65,8 +65,9 @@ describe("grupo IBSCBS pelo Ato Conjunto 4/2026", () => {
   const GROUP =
     /<IBSCBS><finNFSe>0<\/finNFSe><cIndOp>100501<\/cIndOp><indDest>0<\/indDest><valores><trib><gIBSCBS><CST>000<\/CST><cClassTrib>000001<\/cClassTrib><\/gIBSCBS><\/trib><\/valores><\/IBSCBS><\/infDPS>/;
   /** The Sefin (tpAmb 2) gets the NT 009 shape: finNFSe left for infDPS, CST and cClassTrib in trib. */
+  // Sefin restrita (pacote de 24/11/2026): indDest sai do grupo e vai depois de toma.
   const SEFIN_GROUP =
-    /<IBSCBS><cIndOp>100501<\/cIndOp><indDest>0<\/indDest><valores><trib><CST>000<\/CST><cClassTrib>000001<\/cClassTrib><\/trib><\/valores><\/IBSCBS><\/infDPS>/;
+    /<\/toma><indDest>0<\/indDest><serv>.*<IBSCBS><cIndOp>100501<\/cIndOp><valores><trib><CST>000<\/CST><cClassTrib>000001<\/cClassTrib><\/trib><\/valores><\/IBSCBS><\/infDPS>/;
   type Frozen = { ibsCbsGroup?: { required: boolean; ruleId: string }; dCompet: string };
   const frozenOf = (f: Fixture, id: string) =>
     f.t.run(async (ctx) => {

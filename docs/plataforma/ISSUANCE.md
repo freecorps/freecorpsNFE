@@ -848,7 +848,7 @@ pedido de cancelamento assinados assim em 09/10/2026.
 
 **XSD oficial antes de assinar.** O pacote `@freecorps/fiscal-nfse` incorpora
 os esquemas da NFS-e nacional (pacote v1.01-20260209 do Portal NFS-e e o da
-produção restrita de 20/10/2026, com manifesto e hashes em
+produção restrita de 24/11/2026, com manifesto e hashes em
 `packages/fiscal-nfse/schemas/`) e confere cada DPS e
 cada pedido de cancelamento montados contra eles, com `libxml2-wasm`, na action
 Node, antes de assinar. Desvio do esquema rejeita a emissão (ou o
@@ -860,9 +860,15 @@ Anexo II; `sequence` é só a ordem interna.
 
 **Leiaute por ambiente.** A DPS para a Sefin Nacional com `tpAmb` 2
 (produção restrita e o sandbox simulado) segue o leiaute da NT 009, do pacote
-da produção restrita de 20/10/2026: `finNFSe` em `infDPS`, `xDescServ` depois
-de `cNBS` e, no grupo `IBSCBS`, `CST` e `cClassTrib` direto em `trib`. Em
-02/11/2026 a Sefin restrita recusou a DPS do leiaute anterior com E1235. A
+da produção restrita de 24/11/2026: `finNFSe` em `infDPS`; `indDest`
+(obrigatório, 0 sem o grupo `IBSCBS`) e `dest` depois de `toma`; `xDescServ`
+depois de `cNBS`; `vFatura` no lugar de `vServMoeda` no `comExt`; e, no grupo
+`IBSCBS`, `CST` e `cClassTrib` direto em `trib`. Em 02/11/2026 a Sefin
+restrita recusou a DPS do leiaute anterior com E1235. O pacote de 24/11
+substituiu o de 20/10, que o Portal não publica mais; uma DPS de restrita
+congelada antes da troca e ainda não montada sai no leiaute novo; uma já
+montada no leiaute de 20/10 é reenviada como está e deve ser recusada com
+E1235. A
 DPS de produção (`tpAmb` 1) e a da IMA seguem o v1.01-20260209: a página
 Documentação Atual do Portal ainda o publica, e a IMA aceitou esse leiaute em
 09/10/2026. O leiaute sai do snapshot congelado (destino e `tpAmb`), então
