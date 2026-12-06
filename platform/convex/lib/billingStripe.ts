@@ -34,7 +34,9 @@ export type BillingConfig = { secretKey: string; webhookSecret: string; livemode
  * hosted installation, is refused instead of silently ignored.
  */
 export function billingConfig(installation: boolean): BillingConfig | null {
+  // oxlint-disable-next-line freecorps/no-process-env -- chave secreta do Stripe, lida na chamada
   const secretKey = process.env.STRIPE_BILLING_SECRET_KEY;
+  // oxlint-disable-next-line freecorps/no-process-env -- segredo do webhook do Stripe, lido na chamada
   const webhookSecret = process.env.STRIPE_BILLING_WEBHOOK_SECRET;
   if (!secretKey && !webhookSecret) return null;
   const key = /^(?:sk|rk)_(test|live)_[A-Za-z0-9]{10,}$/.exec(secretKey ?? "");

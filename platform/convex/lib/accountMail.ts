@@ -16,6 +16,8 @@ export type AccountMailConfiguration =
       /** The provider `EMAIL_MODE` chose and its credentials (`mailServiceOf`). */
       service: MailService | null;
       from: string;
+      /** `accountSenderName` of the deployment's profile. */
+      senderName: string;
       /** `any` only in the installation profile, with `ACCOUNT_EMAIL_RECIPIENTS=*`. */
       allowedRecipients: readonly string[] | "any";
       /** Console origin. Invitations carry a link to it, with the code in the fragment. */
@@ -32,10 +34,8 @@ export function invitationLink(siteUrl: string, code: string) {
 }
 
 /** Sender name and Better Auth app name: the customers' installation never says "Validação". */
-export function accountSenderName() {
-  return process.env.APP_ENV === "installation"
-    ? "Freecorps Fiscal"
-    : "Freecorps Fiscal · Validação";
+export function accountSenderName(installation: boolean) {
+  return installation ? "Freecorps Fiscal" : "Freecorps Fiscal · Validação";
 }
 
 /** Delivery port. Enabling a remote adapter does not grant signup or product access. */
@@ -95,7 +95,7 @@ export function createAccountMailProvider(config: AccountMailConfiguration): Acc
       await sendAccountMail(
         { service: config.service, from: config.from },
         {
-          name: accountSenderName(),
+          name: config.senderName,
           to: [message.email],
           subject,
           text: `${link ? `Abrir o convite: ${link}\n\n` : ""}${label}: ${message.otp}\n\n${instructions}`,
