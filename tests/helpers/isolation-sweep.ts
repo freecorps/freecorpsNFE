@@ -109,7 +109,7 @@ export function sample(
 // Inquilinos
 
 type Tables = Record<string, string[]>;
-type Tenant = { name: string; marker: string; ids: Tables };
+export type Tenant = { name: string; marker: string; ids: Tables };
 
 const tableJson = (name: string) =>
   (schema.tables as unknown as Record<string, { validator: { json: Validator } }>)[name]!.validator
@@ -167,7 +167,7 @@ const scopedBy = (root: string, field: string) => {
 const tenantScoped = scopedBy("organizations", "organizationId");
 const companyScoped = scopedBy("companies", "companyId");
 /** Tabelas da plataforma, sem dono: referências, filas de manutenção, e-mail de desenvolvimento. */
-const globalTables = tableNames.filter((name) => !tenantScoped(name));
+export const globalTables = tableNames.filter((name) => !tenantScoped(name));
 
 /**
  * Campos que levam o documento mínimo ao estado comum, para que a chamada com ids de A passe da
@@ -296,7 +296,7 @@ const terminal = ["organizationClosures"];
  * Um banco novo com A, B e as tabelas globais, e os dois chamadores de A. O owner é o membro que
  * os registros de A citam (quem pediu a exportação, criou o projeto, enviou o certificado).
  */
-async function tenantsTest(modules: Modules = platformModules) {
+export async function tenantsTest(modules: Modules = platformModules) {
   const t = convexTest(schema, modules);
   register(t);
   const scoped = tableNames.filter((name) => tenantScoped(name) && !terminal.includes(name));
@@ -337,7 +337,7 @@ async function tenantsTest(modules: Modules = platformModules) {
 }
 
 /** Um segundo lote de B: uma query que só lê A não muda com ele. */
-async function seedMoreOfB(t: PlatformTest, b: Tenant) {
+export async function seedMoreOfB(t: PlatformTest, b: Tenant) {
   const scoped = tableNames.filter(
     (name) => tenantScoped(name) && name !== "organizations" && !terminal.includes(name),
   );
@@ -352,13 +352,17 @@ async function seedMoreOfB(t: PlatformTest, b: Tenant) {
  * Um segundo lote da empresa de A: o que o operator sem concessão lê da organização não muda
  * com ele.
  */
-async function seedMoreOfCompanyA(t: PlatformTest, a: Tenant) {
+export async function seedMoreOfCompanyA(t: PlatformTest, a: Tenant) {
   // Só as tabelas que exigem a empresa: as que a citam como opcional (`onboarding`) guardam um
-  // estado por organização, que um segundo documento tornaria impossível.
+  // estado por organização, que um segundo documento tornaria impossível. Pelo mesmo motivo fica
+  // de fora a concessão: há uma por projeto e empresa, e a REST a lê com `.unique()`.
   const required = (name: string): boolean =>
     name === "companies" || requires.get(name)!.some(required);
   const scoped = tableNames.filter(
-    (name) => required(name) && name !== "companies" && !terminal.includes(name),
+    (name) =>
+      required(name) &&
+      !["companies", "projectCompanies"].includes(name) &&
+      !terminal.includes(name),
   );
   await t.run(async (ctx) => {
     const extra: Tables = {};
@@ -367,7 +371,7 @@ async function seedMoreOfCompanyA(t: PlatformTest, a: Tenant) {
 }
 
 /** Todos os documentos das tabelas do schema e os agendamentos, com os argumentos, por id. */
-async function snapshot(t: PlatformTest) {
+export async function snapshot(t: PlatformTest) {
   const rows = await t.run(async (ctx) => {
     const all: [string, string][] = [];
     const add = (doc: { _id: unknown }) =>
@@ -416,7 +420,7 @@ const textSelectorsByFunction: Record<string, Record<string, string>> = {
   "organizations:create": { slug: "" },
 };
 /** Argumentos de texto que não selecionam registro: conteúdo, chaves de idempotência, filtros. */
-const plainText = new Set([
+export const plainText = new Set([
   "action",
   "activityCode",
   "campinasDpsSeries",
@@ -563,7 +567,7 @@ function argsFor(fn: PublicFunction, resolve: Resolve, also?: Resolve): Record<s
 export type Outcome =
   | { resolved: true; value: unknown }
   | { resolved: false; code: string; data: unknown; message: string };
-const serialize = (value: unknown) =>
+export const serialize = (value: unknown) =>
   JSON.stringify(value, (_, v) =>
     typeof v === "bigint" ? `${v}n` : v instanceof ArrayBuffer ? `bytes:${v.byteLength}` : v,
   ) ?? "undefined";
@@ -574,7 +578,7 @@ const serialize = (value: unknown) =>
  */
 export const refusals = ["UNAUTHENTICATED", "ACCESS_DENIED", "NOT_FOUND"];
 /** Um id no formato do convex-test que nenhum documento usa. */
-const ghost = (table: string) => `${"9".repeat(Math.max(1, 32 - table.length))}${table}`;
+export const ghost = (table: string) => `${"9".repeat(Math.max(1, 32 - table.length))}${table}`;
 
 /**
  * Chama cada função de `functions` nos casos c0 a c4, num banco novo por função, e devolve o que

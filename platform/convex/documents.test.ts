@@ -85,6 +85,12 @@ it("rejects foreign documents, versions and artifacts without revealing their ex
   const original = await f.importXml(),
     foreign = await other.importXml();
   expect((await f.get(`/v1/documents/${foreign.file.documentId}`)).status).toBe(404);
+  // Os itens exigem a versão; as outras leituras do documento, não.
+  for (const suffix of ["/items", "/json", "/events", "/versions", "/files"]) {
+    const version = suffix === "/items" ? `&versionId=${foreign.file.versionId}` : "";
+    const response = await f.get(`/v1/documents/${foreign.file.documentId}${suffix}`, version);
+    expect(response.status, suffix).toBe(404);
+  }
   expect(
     (
       await f.get(
@@ -99,6 +105,9 @@ it("rejects foreign documents, versions and artifacts without revealing their ex
   expect((await f.request(`/v1/documents?companyId=${other.scope.companyId}`, "GET")).status).toBe(
     404,
   );
+  expect(
+    (await f.request(`/v1/document-artifacts?companyId=${other.scope.companyId}`, "GET")).status,
+  ).toBe(404);
   // A corrupt/forged listing must not turn page-level authorization into cross-tenant access.
   await f.t.run((ctx) =>
     ctx.db.insert("documentListings", {

@@ -711,6 +711,13 @@ it("mesmo hash em outra organização não revela existência nem concede acesso
     "Idempotency-Key": "another-org",
   };
   expect((await f.t.fetch(`/v1/imports/${first.importId}`, { headers })).status).toBe(404);
+  expect(
+    (
+      await f.t.fetch(`/v1/imports/${first.importId}/files/${first.fileIds[0]}/history`, {
+        headers,
+      })
+    ).status,
+  ).toBe(404);
   const created = await f.t.fetch("/v1/imports", {
     method: "POST",
     headers,
