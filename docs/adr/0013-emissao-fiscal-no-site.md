@@ -146,6 +146,16 @@ Cada item muda na fase que o implementa.
 - `scripts/lib/platform-release.mjs`, `scripts/lib/hosted-read-proof.mjs`,
   `deploy/receipts.json` e `.github/workflows/ci.yml` deixam de conferir o
   plano do segundo alvo.
+- `deploy/issuance-gate.json` (pessoas autorizadas e environments) e
+  `scripts/lib/issuance-gate.mjs` também servem a captura
+  (`scripts/deploy/capture-release.test.ts`): ficam, sem as entradas do
+  segundo alvo.
+- Testes de ferramentas que fixam o segundo alvo:
+  `scripts/deploy/issuance-gate.test.ts`,
+  `issuance-production-plan.test.ts`, `issuance-release.test.ts`,
+  `sealed-receipt.test.ts`, `repository.test.ts`, `platform-smoke.test.ts`
+  (o `issuanceEnv` do `/health`), `scripts/backup/offsite-backup.test.ts` e
+  `scripts/repo/receipts.test.ts`.
 - `.github/CODEOWNERS`: os caminhos que saem saem também dele, e os novos da
   liberação entram.
 - Environments do GitHub: `nfse-production-release`, `nfse-production-gate`
