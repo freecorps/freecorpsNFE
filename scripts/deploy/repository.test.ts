@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { publicationSha } from "../lib/ci.mjs";
-import { GATE_WORKFLOWS, verifiedRun } from "../lib/issuance-gate.mjs";
+import { verifiedRun } from "../lib/issuance-gate.mjs";
+import { NFSE_WORKFLOWS } from "../lib/nfse-fiscal.mjs";
 import {
   isProjectRepository,
   LOCAL_REPOSITORY,
@@ -76,7 +77,7 @@ describe.each(PROJECT_REPOSITORIES)("guardas de origem em %s", (repository) => {
   });
 
   it("confere o run do gate fiscal no próprio repositório", () => {
-    const file = GATE_WORKFLOWS.probe.file;
+    const file = NFSE_WORKFLOWS.probe.file;
     const env = {
       GITHUB_REPOSITORY: repository,
       GITHUB_REF: "refs/heads/main",
@@ -104,8 +105,8 @@ describe.each(PROJECT_REPOSITORIES)("guardas de origem em %s", (repository) => {
           action: "probe",
           env: { ...env, ...patch.env },
           run: { ...run, ...patch.run },
-          approvals: [],
           config: { authorizedActors: ["ana-freecorps"] },
+          workflows: NFSE_WORKFLOWS,
         });
         return "ok";
       } catch (error) {

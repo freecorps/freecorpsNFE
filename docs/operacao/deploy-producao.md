@@ -12,10 +12,9 @@ assets usam `not_found_handling: "none"`: o Worker responde aos endereços sem
 arquivo pelas regras de `apps/console/asset-fallback.ts` (rotas do painel,
 não encontrado da documentação e 404 sem cache), descritas em
 [PUBLIC.md](../plataforma/PUBLIC.md#endereços-ausentes-favicon-e-cache). O
-backoffice legado e seu Worker de dry-run saíram do repositório na #345. Dois
-outros alvos ficam fora deste pipeline: a [produção fiscal da NFS-e](#segundo-alvo-produção-fiscal-da-nfs-e),
-com workflow, script e Worker próprios. As caixas de e-mail ficam no
-[Ember Mail](email.md), fora deste repositório.
+backoffice legado e seu Worker de dry-run saíram do repositório na #345. As caixas
+de e-mail ficam no [Ember Mail](email.md), fora deste repositório. A
+[emissão NFS-e real](#emissão-nfs-e-real) roda neste mesmo deployment.
 `bun run build` compila a plataforma e o console.
 
 O workflow `Deploy production` publica uma atualização a cada push na `main`.
@@ -121,16 +120,18 @@ variáveis: publicações durante a janela as preservam. Passos, evidência e
 reversão no [runbook](emissao-nfse.md).
 Até a janela ser aberta e registrada, as duas ficam ausentes.
 
-O preflight também recusa `FNFE_ISSUANCE_ENV`,
-`FNFE_NFSE_PRODUCTION_COMPANIES` e `FNFE_FISCAL_PROOF`, com qualquer valor, e
+O preflight também recusa `FNFE_ISSUANCE_ENV` e
+`FNFE_NFSE_PRODUCTION_COMPANIES`, marcas do deployment de produção fiscal que
+saiu (ADR 0013), e `FNFE_FISCAL_PROOF`, com qualquer valor, e
 aceita `FNFE_CAPTURE_TRANSPORT` só ausente, `disabled` ou `sefaz`, o adaptador
 da [captura fiscal no site](../plataforma/CAPTURE.md#liberação-fiscal-no-site).
 Publicar preserva `FNFE_CAPTURE_FISCAL`, `FNFE_CAPTURE_TRANSPORT` e
 `FNFE_CAPTURE_ALERT_EMAIL`, o endereço dos
 [alertas da captura](../plataforma/CAPTURE.md#supervisão-e-alertas-422); o
 `/health` informa `captureFiscal`. O smoke recusa um
-`/health` do backend ou da API pública cujo `issuanceEnv` não seja `disabled`
-e, na API, também `productEnv` ou `fiscalEnv` fora do sandbox. A emissão
+`/health` do backend sem `issuanceFiscal` (`enabled` ou `disabled`), uma API
+pública cujo `issuanceFiscal` difira do backend e, na API, também `productEnv`
+ou `fiscalEnv` fora do sandbox. A emissão
 NFS-e real roda neste deployment, liberada por empresa, com
 `FNFE_ISSUANCE_FISCAL=enabled` como chave geral; o `/health` a informa em
 `issuanceFiscal` ([ISSUANCE.md](../plataforma/ISSUANCE.md#chave-geral-do-site),
@@ -320,136 +321,17 @@ bootstrap e, após a prova de login, antes do release. A manutenção termina
 com o bootstrap; a emissão permanece desativada durante e após a prova de login.
 Não restaurar o backend legado nesse intervalo.
 
-## Segundo alvo: produção fiscal da NFS-e
+## Emissão NFS-e real
 
-O deployment de produção fiscal da emissão (#198,
-[ADR 0004, §8](../adr/0004-motor-de-emissao-nfse.md#8-ambientes-e-gates)) é
-um alvo separado do sandbox hospedado. Ele tem console e API em domínios
-próprios, num Worker próprio. O `Deploy production` acima continua publicando
-só o `elated-possum-295`: `deploy.yml`, `scripts/deploy/deploy-platform.mjs` e
-`scripts/lib/platform-release.mjs` não leem o plano da produção fiscal (teste
-em `scripts/deploy/issuance-release.test.ts`).
-
-**Plano.** `deploy/issuance-production.json` nomeia o deployment (`deployment`
-e `url`) e a publicação (`release`: `worker`, `accountId`, `frontend` e `api`).
-Hoje os três valem `null`. `issuanceReleaseTarget`
-(`scripts/lib/issuance-release.mjs`) recusa:
-
-- deployment `null` (`PLAN_NOT_NAMED`);
-- `release` `null` (`RELEASE_NOT_PLANNED`);
-- o Worker ou os domínios do sandbox, o console da validação e domínios
-  do provedor (`*.convex.cloud`, `*.convex.site`, `*.workers.dev`)
-  (`RELEASE_INVALID`).
-
-**Workflow.** `Deploy NFS-e fiscal production`
-(`.github/workflows/deploy-issuance-production.yml`) roda só por
-`workflow_dispatch` na `main`, com `approved_sha`, nunca em push:
-
-1. o job `plan`, sem segredo, roda `scripts/deploy/deploy-issuance-production.mjs
-   plan`; com o plano de hoje, falha com `PLAN_NOT_NAMED` e o motivo, e a CI e
-   a publicação nem começam;
-2. a CI (`ci.yml`) valida o SHA aprovado;
-3. o job `publish`, no environment `nfse-production-release`, roda
-   `scripts/deploy/deploy-issuance-production.mjs publish`, com os segredos
-   `FNFE_ISSUANCE_DEPLOY_KEY` e `FNFE_ISSUANCE_CLOUDFLARE_API_TOKEN`, a
-   variável `CLOUDFLARE_ACCOUNT_ID` e o `github.token`, só com
-   `contents: read` e `actions: read`, para ler as aprovações do run.
-
-**Publicação.** Na ordem:
-
-1. **Run e aprovação**, antes de qualquer uso da chave de deploy. O run e
-   `/actions/runs/{id}/approvals` vêm da API do GitHub e passam pelo mesmo
-   `verifiedRun` do `nfse-gate-enable.yml` (`scripts/lib/issuance-gate.mjs`),
-   com `RELEASE_WORKFLOWS` (`scripts/lib/issuance-release.mjs`): o próprio
-   workflow, na `main`, por dispatch, em andamento, no SHA do run, e uma única
-   aprovação em `nfse-production-release` de alguém em `authorizedActors` de
-   `deploy/issuance-gate.json` que não é `triggering_actor` nem `actor`. Sem
-   aprovação, `APPROVAL_MISSING`; aprovador igual a quem disparou,
-   `APPROVER_INVALID`; fora da lista, `APPROVER_NOT_AUTHORIZED`. Só a primeira
-   tentativa do run publica (`RUN_ATTEMPT_REFUSED`): se a CI falhar, dispare
-   de novo. O operador e o aprovador vão ao recibo.
-2. **Revisão e credenciais.** A revisão precisa ser a aprovada e testada, na
-   `main`, com o checkout limpo: o `HEAD` publicado é igual a
-   `approved_sha`, ao SHA testado pela CI e ao `GITHUB_SHA` do run, que a API
-   confirmou no passo anterior. A chave é a do deployment do plano e a conta
-   Cloudflare é a do plano.
-3. **Preflight do ambiente** (`issuanceReleaseEnvironment`):
-   - `APP_ENV=installation`, `PRODUCT_ENV=production`, `FISCAL_ENV=disabled`,
-     `FNFE_CRONS=off`, `FNFE_ISSUANCE_ENV=production` e `WEBHOOK_MODE=https`;
-   - `SITE_URL` e `API_URL` com os domínios do plano e
-     `AUTH_PROXY_MODE=signed`;
-   - nenhuma variável do sandbox ou das provas de captura;
-   - a política de contas e `BETTER_AUTH_SECRET`.
-4. **Build.** Pacotes fiscais e o console da produção fiscal
-   (`selfhost.mjs build-hosted-production`, com `VITE_PRODUCT_ENV=production`
-   em `.selfhost/hosted-production`). Depois, o dry-run do Worker.
-5. **Publicação.** O backend com o SHA, depois o Worker
-   (`issuanceReleaseWorker`).
-6. **Smoke estrito** (`issuanceHealth`). O `/health` do backend e o da API
-   precisam responder a revisão publicada com `appEnv: installation`,
-   `productEnv: production`, `fiscalEnv: disabled` e
-   `issuanceEnv: production`.
-7. **Aviso dos termos de uso.** `termsOfUseNotice:start` no deployment
-   publicado, com o desfecho em `termsOfUseNotice` no recibo. `failed` não
-   recusa a publicação; a próxima chama de novo.
-
-O recibo vai a `.ci-results/issuance-release/receipt.json`, no artifact do run.
-Um `approved_sha` que não seja o SHA completo da `main` deste run falha já no
-job `plan`, com `APPROVED_SHA_MISMATCH`, em vez de pular a CI e a publicação
-em silêncio.
-
-**Fora do escopo, de propósito:**
-
-- **Domínio próprio para o backend.** O Convex fica no
-  `https://<nome>.convex.cloud` da `url` versionada. Os domínios próprios são
-  os do Worker, como no sandbox. Um domínio próprio do Convex no lugar de
-  `CONVEX_CLOUD_URL` travaria o deployment (erro de configuração, nunca
-  abertura).
-- **URL regional.** O deployment precisa ficar na região padrão do Convex
-  Cloud. O plano só aceita `https://<nome>.convex.cloud`, e uma URL regional
-  não passa.
-
-Mudar qualquer um dos dois é decisão nova, com mudança no plano e no código.
-
-**Backup externo.** O workflow `Offsite backup` ganhou os jobs
-`snapshot-issuance` e `check-issuance`, com o mesmo bucket, custódia e
-cadência, sob o prefixo do deployment da produção fiscal, no environment
-`offsite-backup-issuance`. Antes deles, o job `issuance-plan`, sem segredo,
-lê o plano. Com `deployment: null`, os dois jobs são pulados, o environment
-não é usado e nada é copiado. `scripts/backup/backup-offsite.mjs snapshot|check
---target issuance` também pula com `result: "skipped"` (`PLAN_NOT_NAMED`). O
-alerta usa o rótulo `offsite-backup-issuance-alert`.
-
-**Passos humanos antes da primeira publicação**, registrados na #198. Até
-03/11/2026 o passo 4 estava bloqueado: com o repositório privado no plano Free
-do GitHub, não havia required reviewers nem _Prevent self-review_ em
-environment, e a API recusava a proteção da `main` com HTTP 403. Desde a
-abertura, em 03/11/2026, o environment `nfse-production-release` tem required
-reviewers com _Prevent self-review_ e aceita só a `main`, ainda sem os
-segredos, e a `main` tem um ruleset que exige PR e os checks `Validate` e
-`Public scan`, sem aprovação obrigatória. Sem uma aprovação no run,
-`deploy-issuance-production.yml` recusa a publicação com `APPROVAL_MISSING`,
-antes de usar a chave (passo 1 da publicação, acima): a falha é fechada, como
-no `nfse-gate-enable.yml`. Sem aprovação obrigatória na `main`, porém, quem tem
-escrita no repositório ainda pode mudar o próprio workflow ou o script sem
-outra pessoa revisar. O estado conferido e o que falta estão em
-[emissao-nfse.md](emissao-nfse.md#proteções-do-github).
-
-1. Criar o deployment Convex na região padrão, com o acesso ao painel e ao
-   time restrito a pessoas nomeadas, e configurar as variáveis do preflight.
-2. Definir `FNFE_NFSE_PRODUCTION_COMPANIES` só com a empresa Freecorps, e
-   `AUTH_PROXY_SECRET`, `BETTER_AUTH_SECRET` e e-mail como no sandbox, com
-   valores próprios.
-3. Escolher o nome do Worker e os domínios do console e da API na zona da
-   Freecorps; publicar o segredo `AUTH_PROXY_SECRET` no Worker novo.
-4. Criar o environment `nfse-production-release`, com required reviewers,
-   _Prevent self-review_, deployment branches só `main`, e os segredos
-   `FNFE_ISSUANCE_DEPLOY_KEY` e `FNFE_ISSUANCE_CLOUDFLARE_API_TOKEN`; conferir
-   que `CLOUDFLARE_ACCOUNT_ID` é a conta do plano.
-5. Criar o environment `offsite-backup-issuance`, só `main`, com
-   `FNFE_ISSUANCE_DEPLOY_KEY` e as credenciais R2 de escrita e de leitura.
-6. Num commit revisado, nomear `deployment`, `url` e `release` em
-   `deploy/issuance-production.json`.
+Não há segundo alvo de publicação. Desde a
+[ADR 0013](../adr/0013-emissao-fiscal-no-site.md), a emissão real da NFS-e
+acontece no próprio site, o deployment que o `Deploy production` publica, e o
+dono ou administrador de cada empresa a libera no console. O deployment
+separado de produção fiscal nunca foi criado. Seu plano
+(`deploy/issuance-production.json`), o workflow de publicação, o backup e os
+cinco environments do GitHub que só ele usava saíram na fase 3 da ADR
+([lista](emissao-nfse.md#proteções-do-github)). A chave geral `FNFE_ISSUANCE_FISCAL` e as operações da Freecorps
+estão em [emissao-nfse.md](emissao-nfse.md).
 
 ## Falhas de publicação
 

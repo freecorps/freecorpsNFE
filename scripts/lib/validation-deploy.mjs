@@ -70,8 +70,8 @@ export function sameRevision(expected, frontend, backend) {
     backend.status !== "ok" ||
     backend.productEnv !== "sandbox" ||
     backend.fiscalEnv !== "disabled" ||
-    // Every revision since #337 reports it: without it, the services are not the approved one.
-    backend.issuanceEnv !== "disabled"
+    // Every revision since #300 reports it: without it, the services are not the approved one.
+    backend.issuanceFiscal !== "disabled"
   )
     throw new Error("Published services do not match the approved validation revision");
 }

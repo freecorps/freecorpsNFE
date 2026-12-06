@@ -1,20 +1,21 @@
-# Owners of what can publish the platform, change the NFS-e fiscal production or open the fiscal
-# capture transport of the hosted site (#198, ADR 0004 §8, ADR 0007, #424). The ruleset of `main`
+# Owners of what can publish the platform, change the real NFS-e issuance or open the fiscal
+# capture transport of the hosted site (ADR 0013, ADR 0007, #424). The ruleset of `main`
 # requires no approval, so this file only requests the owner's review. Since 03/11/2026, by the
 # project owner's decision, no gate reads it before publishing (ADR 0007, note of 03/11/2026).
 # Single owner: wolf-stievano, the project owner, by his decision of 26/10/2026.
 
-# Workflows, including the gate and probe of the fiscal production, and this file.
+# Workflows, including the NFS-e and capture operations of the site, and this file.
 /.github/workflows/ @wolf-stievano
 /.github/CODEOWNERS @wolf-stievano
 
-# Versioned plans: release, offsite backup, fiscal production and its authorized people.
+# Versioned plans: release, offsite backup and the people authorized to operate the site.
 /deploy/ @wolf-stievano
-# Who may trigger the emergency workflows of the NFS-e gate and of the fiscal capture.
+# Who may trigger the Freecorps workflows over the NFS-e issuance and the fiscal capture.
 /deploy/issuance-gate.json @wolf-stievano
 
 # What the workflows run with production credentials.
-/scripts/deploy/issuance-gate.mjs @wolf-stievano
+/scripts/deploy/nfse-fiscal.mjs @wolf-stievano
+/scripts/lib/nfse-fiscal.mjs @wolf-stievano
 /scripts/lib/issuance-gate.mjs @wolf-stievano
 /scripts/deploy/capture-release.mjs @wolf-stievano
 /scripts/lib/capture-release.mjs @wolf-stievano
@@ -73,8 +74,6 @@
 /packages/fiscal-nfse/package.json @wolf-stievano
 /packages/sdk/package.json @wolf-stievano
 /scripts/backup/backup-offsite.mjs @wolf-stievano
-/scripts/deploy/deploy-issuance-production.mjs @wolf-stievano
-/scripts/lib/issuance-release.mjs @wolf-stievano
 
 # The gate, the site's fiscal issuance release (ADR 0013) and the vault policy of the issuance.
 /platform/convex/environment.ts @wolf-stievano

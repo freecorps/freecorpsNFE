@@ -78,8 +78,8 @@ validação a chave nunca liga, qualquer que seja o valor. Qualquer outro valor,
 nenhuma empresa libera, e toda empresa liberada fica cortada, inclusive para
 cancelar e reconciliar. Só a leitura do que foi emitido continua. A validação
 nunca liga a chave. O `/health` informa `issuanceFiscal` (`enabled` ou
-`disabled`); o campo antigo `issuanceEnv` vale sempre `disabled` e sai com os
-smokes que ainda o leem, na fase 3 da ADR 0013.
+`disabled`); o campo antigo `issuanceEnv` saiu na fase 3 da ADR 0013, e os
+smokes leem `issuanceFiscal`.
 
 Uma única resposta decide se uma emissão (ou cancelamento) `production` pode
 sair: `productionTransportAllowed` (`lib/issuanceCore.ts`). Ela exige a emissão
@@ -199,9 +199,9 @@ A empresa libera e retira a própria emissão real no console
   CNPJ em mais de uma organização exige a organização). Operador, motivo, run
   e tentativa seguem a validação de `lib/issuanceGate.ts`, a mesma da emergência da captura:
   login do GitHub e motivo de 10 a 500 caracteres sem controles C0, C1 ou
-  bidirecionais (`INVALID_REQUEST`). Até a fase 3 da ADR 0013, os workflows
-  `nfse-gate-*.yml` ainda apontam para o deployment separado e recusam rodar
-  (`PLAN_NOT_NAMED`).
+  bidirecionais (`INVALID_REQUEST`). O workflow `nfse-fiscal.yml` chama as
+  duas operações só pelo id da empresa e da organização
+  ([emissao-nfse.md](../operacao/emissao-nfse.md#o-que-já-existe-na-main)).
 
 Cada troca acrescenta uma linha a `issuanceGateEvents` (versão, tipo, estado,
 bloqueio, a pessoa do console com a versão e o SHA-256 dos termos, ou o
@@ -1229,7 +1229,8 @@ auditoria visível ao cliente, só de acréscimo e classe `commercial`
 ([RETENTION.md](RETENTION.md#histórico-do-probe)).
 
 O login só é confiável quando vem do workflow do GitHub. O
-`nfse-production-probe.yml` chama `verify` e `verifyIssued` com o
+`nfse-fiscal.yml` (operações `probe` e `verify_issued`) chama `verify`, com
+`environment: "producao"`, e `verifyIssued` com o
 `triggering_actor` lido da API do GitHub, e só para quem está em
 `authorizedActors` de `deploy/issuance-gate.json`. Chamado pelo painel ou pela
 CLI do Convex, o operador é o que quem chamou digitou; por isso o acesso ao

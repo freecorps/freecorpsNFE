@@ -128,8 +128,8 @@ recibo versionado traz a conclusão e só identificadores sanitizados
 4. Para conferir, um custodiante baixa e decifra o arquivo e compara o
    SHA-256 do original com o do recibo.
 
-A exceção é o recibo dos workflows de operação (`capture-*`, `nfse-gate-*`
-e `nfse-production-probe`), decidida pelo mantenedor em 03/11/2026. O
+A exceção é o recibo dos workflows de operação (`capture-fiscal` e
+`nfse-fiscal`), decidida pelo mantenedor em 03/11/2026. O
 `receipt.full.json.age` vai cifrado no artefato do run para o operador ler
 no prazo de retenção, de 30 dias, por `scripts/lib/sealed-receipt.mjs`.
 O artefato serve à operação e não é custódia: uma prova que dependa desse

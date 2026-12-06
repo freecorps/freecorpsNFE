@@ -92,8 +92,9 @@ Uma pergunta concisa com recomendação, seguindo no que não depende dela:
 
 - comando Convex que publica funções, altera variáveis ou escreve fora do
   deployment local do worktree; recurso Cloudflare além do desenvolvimento;
-- qualquer coisa da produção fiscal: gate de emissão, liberação de captura,
-  `deploy/issuance-production.json`, workflows de gate ou chamada real ao fisco;
+- qualquer coisa da produção fiscal: liberação da emissão ou da captura,
+  `FNFE_ISSUANCE_FISCAL`, workflows `nfse-fiscal.yml` e `capture-fiscal.yml`
+  ou chamada real ao fisco;
 - credencial, certificado A1, CSC ou serviço pago;
 - decisão que ADRs e contratos não resolvem e é cara de reverter
   (considere `council`);

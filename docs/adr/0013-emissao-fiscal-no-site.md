@@ -139,14 +139,17 @@ Cada item muda na fase que o implementa.
   `scripts/lib/issuance-release.mjs` e seus testes.
 - `nfse-gate-emergency.yml` e `nfse-production-probe.yml` passam a apontar o
   site; `scripts/deploy/issuance-gate.mjs` e `scripts/lib/issuance-gate.mjs`
-  acompanham.
+  acompanham. Feito na fase 3 como um workflow só, `nfse-fiscal.yml`
+  (`probe`, `verify_issued`, `emergency_withdraw` e `unblock`), no molde do
+  `capture-fiscal.yml`, com o runner `scripts/deploy/nfse-fiscal.mjs` e as
+  verificações em `scripts/lib/nfse-fiscal.mjs`.
 - `offsite-backup.yml` e `scripts/lib/offsite-backup.mjs`: o alvo
   `issuance` e o environment `offsite-backup-issuance` saem; o backup do site
   passa a cobrir as notas reais.
 - `scripts/lib/platform-release.mjs`, `scripts/lib/hosted-read-proof.mjs`,
   `deploy/receipts.json` e `.github/workflows/ci.yml` deixam de conferir o
   plano do segundo alvo.
-- `deploy/issuance-gate.json` (pessoas autorizadas e environments) e
+- `deploy/issuance-gate.json` (pessoas autorizadas) e
   `scripts/lib/issuance-gate.mjs` também servem a captura
   (`scripts/deploy/capture-release.test.ts`): ficam, sem as entradas do
   segundo alvo.
@@ -161,7 +164,9 @@ Cada item muda na fase que o implementa.
 - Environments do GitHub: `nfse-production-release`, `nfse-production-gate`
   e `offsite-backup-issuance` deixam de ser usados e podem ser apagados depois
   da fase 3; `nfse-production-emergency` e `nfse-production-read` passam a
-  usar a chave de deploy do site.
+  usar a chave de deploy do site. Na fase 3, o `nfse-fiscal.yml` passou a
+  usar o `capture-fiscal-emergency`, que já guarda essa chave, e os cinco
+  environments do segundo alvo podem ser apagados.
 
 **Documentos e skills**
 

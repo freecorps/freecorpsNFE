@@ -186,9 +186,7 @@ describe("workflows de operação no repositório público", () => {
   const backup = workflow("offsite-backup.yml").env!;
   const operational = [
     ["capture-fiscal.yml", "capture-release"],
-    ["nfse-gate-emergency.yml", "issuance-gate"],
-    ["nfse-gate-enable.yml", "issuance-gate"],
-    ["nfse-production-probe.yml", "issuance-gate"],
+    ["nfse-fiscal.yml", "nfse-fiscal"],
   ] as const;
 
   it.each(operational)(

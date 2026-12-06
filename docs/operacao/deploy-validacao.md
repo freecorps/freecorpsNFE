@@ -90,13 +90,14 @@ antigo, depois frontend novo, só em entrega posterior remover contratos antigos
 Esta entrega acrescenta somente `sha` ao health, sem mudar tabelas, dados ou
 operações autenticadas existentes. Rollback de código não desfaz schema/dados.
 
-O `/health` do backend precisa informar `issuanceEnv: disabled`
-(`scripts/lib/validation-smoke.mjs`, estrito desde a #198, PR 6). Uma resposta
-sem o campo é de uma revisão anterior à #337, ainda sendo substituída: conta
-como SHA diferente e é repetida. Com o SHA publicado e sem o campo, é o
-deployment errado (`ENVIRONMENT_MISMATCH`). O `modest-seal-118` foi publicado
-pela última vez em 05/10/2026, antes da #337; a próxima publicação da
-validação traz o `issuanceEnv`. Nada antes da publicação lê o `/health`: o
+O `/health` do backend precisa informar `issuanceFiscal: disabled`
+(`scripts/lib/validation-smoke.mjs`; a chave geral da emissão real nunca liga
+na validação, ADR 0013). Uma resposta sem o campo é de uma revisão anterior à
+#300, ainda sendo substituída: conta como SHA diferente e é repetida. Com o
+SHA publicado e sem o campo, é o deployment errado (`ENVIRONMENT_MISMATCH`).
+Uma revisão publicada antes da #300 informa o campo antigo `issuanceEnv`; a
+próxima publicação da validação traz o `issuanceFiscal`. Nada antes da
+publicação lê o `/health`: o
 build antigo leva a uma republicação normal (teste em
 `tests/validationDeploy.test.ts`).
 

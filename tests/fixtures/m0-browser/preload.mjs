@@ -13,7 +13,7 @@ const answers = {
     appEnv: "validation",
     productEnv: "sandbox",
     fiscalEnv: "disabled",
-    issuanceEnv: "disabled",
+    issuanceFiscal: "disabled",
   },
   "/api/query": { status: "error" },
 };

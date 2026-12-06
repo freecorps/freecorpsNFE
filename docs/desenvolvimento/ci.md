@@ -11,8 +11,7 @@ histórico das entregas no CI.
 ## Workflows e gatilhos
 
 `.github/workflows/ci.yml` executa em PRs, incluindo Draft, em push na `main`,
-por `workflow_dispatch` e como workflow reutilizável. `deploy-validation.yml` e
-`deploy-issuance-production.yml` o chamam, quando disparados manualmente na
+por `workflow_dispatch` e como workflow reutilizável. `deploy-validation.yml` o chama, quando disparado manualmente na
 `main`; `deploy.yml` não o chama nem espera por ele ([Produção sem nova validação](#produção-sem-nova-validação)). Não usa `pull_request_target` (só os workflows dos [termos de contribuição](#termos-de-contribuição) e do [tamanho da PR](#tamanho-da-pr-e-issues-sem-resposta) usam), environments com credenciais ou secrets
 herdados. O token do job tem `contents: read`, `actions: read` e
 `pull-requests: read`; os dois últimos servem ao push na `main`, que procura
@@ -20,8 +19,7 @@ o run da PR mesclada e baixa o cache dela ([Cache do grafo](#cache-do-grafo)),
 e à PR, que lê as próprias labels no gate do
 [orçamento](#orçamento-de-bundle-e-benchmarks); o token só chega a esses passos. O repositório é público: as duas permissões
 leem o que qualquer pessoa vê. Um workflow chamado não recebe mais que o
-chamador concede, então `deploy-validation.yml` e
-`deploy-issuance-production.yml` concedem as mesmas três ao job que chama o
+chamador concede, então `deploy-validation.yml` concede as mesmas três ao job que chama o
 CI. Checkout não persiste credenciais. Em PR, um push novo cancela a execução
 anterior do mesmo PR; cada push na `main` tem grupo próprio e termina, para
 salvar o cache que as PRs seguintes restauram.
@@ -211,8 +209,8 @@ O artifact é gerado pelo código da PR, inclusive `vite.config.ts` e os scripts
 e o que ele restaura chega ao cache da `main`. Aceitá-lo equivale a confiar no
 código revisado que a PR mesclou. As publicações manuais não leem cache nenhum.
 
-Execuções manuais do `ci.yml` e as chamadas por `workflow_call` (publicação de
-validação e da produção fiscal da emissão) rodam o grafo com `--no-cache`, sem
+Execuções manuais do `ci.yml` e as chamadas por `workflow_call` (publicação da
+validação) rodam o grafo com `--no-cache`, sem
 restaurar nem salvar: toda tarefa executa, como antes de 04/11/2026. Para uma
 execução limpa de uma revisão, dispare o CI manualmente.
 

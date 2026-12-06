@@ -672,18 +672,13 @@ export const findingAllowlist = [
   // Decisão 1 de 28/10: o login fica onde o processo exige uma pessoa nomeada
   // e o código o lê; no resto da cópia, o mantenedor é citado pelo papel.
   ...[
-    [".github/CODEOWNERS", 71, "Dono dos caminhos que o GitHub pede para revisar"],
+    [".github/CODEOWNERS", 70, "Dono dos caminhos que o GitHub pede para revisar"],
     [
       "deploy/issuance-gate.json",
       2,
-      "Quem pode disparar os workflows de emergência do gate fiscal",
+      "Quem pode disparar os workflows da emissão NFS-e e da captura fiscal",
     ],
     ["scripts/deploy/issuance-gate.test.ts", 2, "Teste que confere o dono no CODEOWNERS real"],
-    [
-      "scripts/deploy/issuance-release.test.ts",
-      19,
-      "Teste do gate fiscal com a lista real de autorizados",
-    ],
     [
       "scripts/deploy/capture-release.test.ts",
       2,
@@ -702,7 +697,7 @@ export const findingAllowlist = [
       2,
       "Teste do plano de backup com os custodiantes reais",
     ],
-    [".github/workflows/offsite-backup.yml", 2, "Pessoa a quem o alerta do backup é atribuído"],
+    [".github/workflows/offsite-backup.yml", 1, "Pessoa a quem o alerta do backup é atribuído"],
     // A LGPD (art. 41, §1º) exige divulgar a identidade do encarregado.
     [
       "docs/termos/arquivo/politica-de-privacidade-2026-11-01.md",

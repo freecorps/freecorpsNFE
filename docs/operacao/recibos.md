@@ -20,7 +20,7 @@ prova é trabalho do dono, não da PR.
 | `owner`          | Login do GitHub de quem refaz a prova.                                                                                         |
 | `everyDays`      | Validade do recibo em dias, contada de `provedAt`.                                                                             |
 | `riskPaths`      | Arquivos ou pastas cuja mudança depois do `codeSha` deixa o recibo velho. Todos precisam existir.                              |
-| `applicableWhen` | `always`, ou `issuanceProduction`: só enquanto `deploy/issuance-production.json` nomeia um deployment.                         |
+| `applicableWhen` | `always`. O antigo `issuanceProduction` saiu com o deployment de produção fiscal (ADR 0013).                                   |
 | `last`           | `null` enquanto não há recibo neste repositório; `{ path, sha256 }` para um arquivo; `{ run, provedAt, codeSha }` para um run. |
 
 Dono, cadência e caminhos de cada prova estão no próprio JSON. Na abertura da
@@ -29,8 +29,10 @@ tabela (#127), o estado do último recibo era este:
 - `restore-second-custodian` e `d03-provider-logs`: sem recibo aqui. O ensaio
   de 02/11/2026 e o inventário de 21/10/2026 estão no repositório arquivado,
   e o commit deles não existe nesta história.
-- `nfse-producao-restrita`: não se aplica, porque
-  `deploy/issuance-production.json` tem `deployment: null`.
+- `nfse-producao-restrita`: não se aplicava, porque
+  `deploy/issuance-production.json` tinha `deployment: null`. Desde a fase 3
+  da ADR 0013, sem esse plano, vale sempre, e o teste avisa enquanto não há
+  recibo.
 - `capture-alert`: o teste de 09/11/2026
   ([recibo](../v1.0/evidence/126/2026-11-09/alert-test.json)), ainda pelo
   Email Sending. O teste avisa que `platform/convex/lib/accountMail.ts`,

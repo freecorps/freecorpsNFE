@@ -187,7 +187,6 @@ describe("run, aprovação e chamada", () => {
       action,
       env: envFor(action),
       run: runFor(action, operator),
-      approvals: null,
       config,
       workflows: CAPTURE_WORKFLOWS,
     });
@@ -208,7 +207,6 @@ describe("run, aprovação e chamada", () => {
         action: "unblock",
         env: envFor("unblock"),
         run: runFor("unblock", "wolf-stievano"),
-        approvals: null,
         config: parsed,
         workflows: CAPTURE_WORKFLOWS,
       }),
@@ -479,7 +477,8 @@ describe("workflow", () => {
     for (const name of readdirSync(directory).filter((n) => /\.ya?ml$/.test(n))) {
       if (name === own) continue;
       const text = readFileSync(new URL(name, directory), "utf8");
-      expect(text, name).not.toContain("FNFE_SITE_DEPLOY_KEY");
+      // The NFS-e operations of the site use the same key, for issuanceFiscal (ADR 0013).
+      if (name !== "nfse-fiscal.yml") expect(text, name).not.toContain("FNFE_SITE_DEPLOY_KEY");
       expect(text, name).not.toContain("capture-release.mjs");
       expect(text, name).not.toContain("captureRelease");
     }

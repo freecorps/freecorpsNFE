@@ -262,8 +262,8 @@ export async function configure(instance) {
   const health = await (await fetch(`${instance.site}/health`)).json();
   assert.equal(health.appEnv, "development");
   assert.equal(health.fiscalEnv, "disabled");
-  // A self-hosted backend chooses its own origin: it is never the NFS-e fiscal production.
-  assert.equal(health.issuanceEnv, "disabled");
+  // A self-hosted backend runs the development profile: the real NFS-e issuance never opens.
+  assert.equal(health.issuanceFiscal, "disabled");
   assert.equal(health.sha, revision);
   return health;
 }

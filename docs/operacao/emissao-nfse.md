@@ -399,14 +399,23 @@ publicado à parte nem cadastrado de novo. O contrato está em
   ([ISSUANCE.md](../plataforma/ISSUANCE.md#liberação-da-emissão-real)). A tela
   do console chega na fase 3 da ADR 0013; até lá, nenhuma empresa libera
   pelo console.
-- **Emergência.** `internal.issuanceFiscal.set` retira e bloqueia
-  (`emergency_withdraw`) ou desbloqueia (`unblock`). Os workflows
-  `nfse-gate-*.yml` e `nfse-production-probe.yml` ainda apontam para o
-  deployment separado e recusam rodar (`PLAN_NOT_NAMED`); a fase 3 os reaponta
-  para o site, com o environment protegido de hoje.
-- **Probe e verificação.** `internal.issuanceProbe.verify` com
-  `environment: "producao"` e `verifyIssued` leem a produção para uma empresa
-  liberada, ou retirada depois de liberada.
+- **Workflow `NFS-e fiscal`** (`.github/workflows/nfse-fiscal.yml`). Uma
+  operação por run, escolhida em `operation`, disparada por alguém de
+  `authorizedActors` em `deploy/issuance-gate.json`, sem aprovação, no
+  environment `capture-fiscal-emergency`, o da chave do site
+  (`FNFE_SITE_DEPLOY_KEY`) que a captura já usa. A organização e a empresa
+  entram só pelo id do Convex, porque as entradas de um run são públicas:
+  - `emergency_withdraw` retira e bloqueia, e `unblock` desbloqueia
+    (`internal.issuanceFiscal.set`);
+  - `probe` lê a produção com o A1 da empresa (`internal.issuanceProbe.verify`
+    com `environment: "producao"`), e `verify_issued` confere uma nota
+    autorizada pelo id da emissão (`verifyIssued`), para uma empresa liberada
+    ou retirada depois de liberada.
+
+  As verificações estão em `scripts/lib/nfse-fiscal.mjs`, e as do run em
+  `scripts/lib/issuance-gate.mjs`. Um `/health` que não confirma o site recusa
+  tudo, menos a retirada, que segue com aviso. O recibo público e o recibo
+  selado vão ao artifact do run.
 
 ### Pré-condições para a primeira liberação
 
@@ -416,9 +425,8 @@ publicado à parte nem cadastrado de novo. O contrato está em
    `aderenteEmissorNacional` 1 no ADN de produção;
 3. a confirmação escrita do contador sobre alíquota, `regApTribSN` e campos de
    exportação;
-4. a fase 3 da ADR 0013 na `main`: tela de liberação com os termos e o aviso
-   de validade fiscal, emissão guiada pelo seletor de ambiente e os workflows
-   de emergência e probe reapontados para o site;
+4. a tela de liberação do console (fase 3 da ADR 0013), com os termos e o
+   aviso de validade fiscal, e a emissão guiada pelo seletor de ambiente;
 5. o texto dos termos da emissão fiscal revisado pelo dono do projeto;
 6. o leiaute da DPS de produção conferido. A DPS com `tpAmb` 1 segue o XSD
    v1.01-20260209, o único publicado na Documentação Atual do Portal NFS-e.
@@ -443,11 +451,11 @@ Conferido em 03/11/2026, com o código no repositório público
   checks `Validate` e `Public scan` e as conversas resolvidas, e recusa
   force-push e exclusão da branch. Exige 0 aprovações e não pede revisão de
   code owner.
-- **Environments.** `nfse-production-gate` e `nfse-production-release` têm
-  required reviewers com _Prevent self-review_. Todos os environments aceitam
-  deploy só da `main`. Os do segundo alvo (`nfse-production-*` e
-  `offsite-backup-issuance`) não têm segredos e saem ou são reapontados na
-  fase 3 da ADR 0013.
+- **Environments.** Todos aceitam deploy só da `main`. Os do deployment de
+  produção fiscal que saiu (`nfse-production-gate`, `nfse-production-release`,
+  `nfse-production-emergency`, `nfse-production-read` e
+  `offsite-backup-issuance`) nunca tiveram segredos e nenhum workflow os usa
+  desde a fase 3 da ADR 0013; podem ser apagados.
 - **Segurança.** Secret scanning, push protection e private vulnerability
   reporting estão ligados.
 
@@ -533,15 +541,14 @@ ela, este critério fica aberto.
    `issuance.cancellation_rejected`
    ([catálogo](../plataforma/WEBHOOKS.md#eventos-e-identidade)). O corpo só
    traz ids; o receptor lê a nota por `GET /v1/issuances/{id}?companyId=`.
-3. **Cadastro.** No console da produção fiscal, em
+3. **Cadastro.** No console do site, no ambiente Produção, em
    `/app/<organização>/developer/webhooks/<projeto>`, ou por
-   `POST /v1/webhook-endpoints` na API da produção fiscal, com chave do
+   `POST /v1/webhook-endpoints` na API do site, com chave do
    projeto e `X-Environment: production`
    ([REST](../plataforma/WEBHOOKS.md#rest-e-painel)). URL HTTPS, nome DNS,
    porta 443. O segredo `whsec_…` aparece uma vez: vai direto ao receptor,
-   nunca a ticket ou evidência. O preflight da publicação já exige
-   `WEBHOOK_MODE=https` no deployment
-   ([deploy-producao.md](deploy-producao.md#segundo-alvo-produção-fiscal-da-nfs-e)).
+   nunca a ticket ou evidência. O preflight da publicação do site já exige
+   `WEBHOOK_MODE=https` ([deploy-producao.md](deploy-producao.md#configuração)).
 4. **Teste sintético.** "Enviar teste sintético" no painel, ou
    `POST /v1/webhook-endpoints/{id}/test` com `Idempotency-Key`: o
    `webhook.test` precisa terminar em 2xx no histórico. Prova o transporte e a

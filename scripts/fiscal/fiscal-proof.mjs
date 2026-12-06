@@ -237,8 +237,8 @@ async function main() {
       published.appEnv === "validation" &&
         published.productEnv === productEnv &&
         published.fiscalEnv === "disabled" &&
-        // The #50 target never serves the NFS-e fiscal production; older revisions omit the field.
-        (published.issuanceEnv ?? "disabled") === "disabled",
+        // The #50 target never issues real NFS-e; older revisions omit the field.
+        (published.issuanceFiscal ?? "disabled") === "disabled",
       "TARGET_BASELINE_INVALID",
     );
     const crons = await admin.query(ref("_system/frontend/listCronJobs"), {});

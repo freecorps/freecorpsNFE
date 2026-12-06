@@ -43,7 +43,6 @@
       "owner": "wolf-stievano",
       "everyDays": 90,
       "riskPaths": [
-        "deploy/issuance-production.json",
         "packages/fiscal-nfse/src",
         "platform/convex/issuanceWorker.ts",
         "platform/convex/issuanceProbe.ts",
@@ -56,7 +55,7 @@
         "platform/convex/lib/issuanceGate.ts",
         "platform/convex/lib/nfseProfile.ts"
       ],
-      "applicableWhen": "issuanceProduction",
+      "applicableWhen": "always",
       "last": null
     },
     {
