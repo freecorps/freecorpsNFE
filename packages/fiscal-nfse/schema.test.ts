@@ -249,6 +249,7 @@ describe("DPS no XSD oficial", () => {
       dest: { ...(campinasInput.toma as TomaNacional), xNome: "Destinatário Sintético" },
       ibsCbs: { ...campinasInput.ibsCbs!, indDest: 1 },
     }).xml;
+    expect(validateDpsXml(withDest, NT009)).toEqual({ valid: true });
     expect(withDest).toMatch(/<\/toma><indDest>1<\/indDest><dest>.*<\/dest><serv>/);
     expect(withDest).toMatch(/<IBSCBS><cIndOp>[^<]+<\/cIndOp><valores>/);
     // Obrigatório no leiaute: sem o grupo IBSCBS, o destinatário é o tomador.
@@ -256,6 +257,7 @@ describe("DPS no XSD oficial", () => {
       "</toma><indDest>0</indDest><serv>",
     );
     const exported = buildDps({ ...exportInput, layout: NT009 }).xml;
+    expect(validateDpsXml(exported, NT009)).toEqual({ valid: true });
     expect(exported).toMatch(/<tpMoeda>\d{3}<\/tpMoeda><vFatura>[\d.]+<\/vFatura><mecAFComexP>/);
     expect(exported).not.toContain("<vServMoeda>");
     // O leiaute de produção não muda: indDest segue no IBSCBS, vServMoeda no comExt.
