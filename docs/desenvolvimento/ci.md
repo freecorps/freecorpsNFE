@@ -13,7 +13,7 @@ histórico das entregas no CI.
 `.github/workflows/ci.yml` executa em PRs, incluindo Draft, em push na `main`,
 por `workflow_dispatch` e como workflow reutilizável. `deploy-validation.yml` e
 `deploy-issuance-production.yml` o chamam, quando disparados manualmente na
-`main`; `deploy.yml` não o chama nem espera por ele ([Produção sem nova validação](#produção-sem-nova-validação)). Não usa `pull_request_target` (só o check dos [termos de contribuição](#termos-de-contribuição) usa), environments com credenciais ou secrets
+`main`; `deploy.yml` não o chama nem espera por ele ([Produção sem nova validação](#produção-sem-nova-validação)). Não usa `pull_request_target` (só os workflows dos [termos de contribuição](#termos-de-contribuição) e do [tamanho da PR](#tamanho-da-pr-e-issues-sem-resposta) usam), environments com credenciais ou secrets
 herdados. O token do job tem `contents: read`, `actions: read` e
 `pull-requests: read`; os dois últimos servem ao push na `main`, que procura
 o run da PR mesclada e baixa o cache dela ([Cache do grafo](#cache-do-grafo)),
@@ -947,6 +947,7 @@ mais de um domínio usa ficam em `scripts/lib/`.
 | `proofs/`       | Provas hospedadas e locais sem domínio mais estreito                            |
 | `public-copy/`  | Varredura pública, `pre-push` e varredura de credenciais                        |
 | `repo/`         | Catálogo de `bun run help` e guardas do próprio repositório                     |
+| `triage/`       | Label de tamanho das PRs e fechamento das issues sem resposta do autor          |
 | `validation/`   | Deployment de validação e diagnóstico do smoke                                  |
 | `worktree/`     | `bun run dev` e testes do ciclo de vida dos worktrees                           |
 
@@ -1031,11 +1032,47 @@ frase de aceite de `CONTRIBUICOES.md` no texto visível da descrição; a
 frase dentro de um comentário HTML, como no modelo de PR, não conta. A
 frase vem do próprio `CONTRIBUICOES.md` (`scripts/contribution-terms.mjs`).
 
-É o único workflow que usa `pull_request_target`: assim o workflow e o script
-são os da `main`, e a PR não muda o check que a julga, e ele roda numa PR de
-fork sem esperar a aprovação dos workflows de contribuidores externos. Ele
-não faz checkout, build nem execução do código da PR, não tem secret e só lê
-do evento a associação e o tipo do autor e a descrição, por `env:`.
+Usa `pull_request_target`, como o [tamanho da PR](#tamanho-da-pr-e-issues-sem-resposta):
+assim o workflow e o script são os da `main`, e a PR não muda o check que a
+julga, e ele roda numa PR de fork sem esperar a aprovação dos workflows de
+contribuidores externos. Ele não faz checkout, build nem execução do código da
+PR, não tem secret e só lê do evento a associação e o tipo do autor e a
+descrição, por `env:`.
+
+### Tamanho da PR e issues sem resposta
+
+O workflow `PR size` (`.github/workflows/pr-size.yml`) deixa em cada PR uma
+só label `size/*`, pela soma das linhas adicionadas e removidas, e a troca
+quando um push ou a troca da base muda a faixa
+(`scripts/triage/pr-size.mjs`):
+
+| Label     | Linhas alteradas |
+| --------- | ---------------- |
+| `size/XS` | menos de 10      |
+| `size/S`  | 10 a 99          |
+| `size/M`  | 100 a 499        |
+| `size/L`  | 500 a 999        |
+| `size/XL` | 1000 ou mais     |
+
+Os limites reproduzem as labels postas à mão nas 100 PRs mescladas até a
+#287. A contagem é a do GitHub para a PR inteira, sem descontar lockfile nem
+arquivo gerado. Como os termos de contribuição, usa `pull_request_target`, que
+dá ao token escrita nas labels de uma PR de fork; o workflow faz checkout só
+da base, roda o script dela, não tem secret e recebe da PR só o número. O
+script lê as linhas e as labels pela API, adiciona a nova antes de remover as
+antigas e não escreve quando a label já é a certa.
+
+O workflow `Stale needs-more-info` (`.github/workflows/stale-needs-more-info.yml`)
+roda todo dia às 09:17 UTC e por `workflow_dispatch`, na `main`, com
+`issues: write`. Ele fecha como "não planejada" a issue aberta que está com a
+label `needs-more-info` há 14 dias, contados da última vez que a label foi
+aplicada, sem comentário do autor depois disso
+(`scripts/triage/stale-needs-more-info.mjs`). Antes de fechar, comenta que um
+comentário com o que foi pedido leva um mantenedor a reabrir; depois tira a
+label, para que a reabertura não seja fechada de novo. Um comentário do autor
+mantém a issue aberta com a label; reaplicar a label recomeça o prazo. PRs com
+a label ficam de fora. Os dois scripts aceitam `--dry-run`, que só lê e
+mostra o que fariam, com `GITHUB_TOKEN` e `GITHUB_REPOSITORY` no ambiente.
 
 ### Varredura pública
 

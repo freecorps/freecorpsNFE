@@ -1,0 +1,46 @@
+name: PR size
+
+# Labels every pull request with the size/* of its changed lines (additions plus deletions), and
+# swaps the label when a push crosses a range (scripts/triage/pr-size.mjs, which holds the
+# limits). pull_request_target runs the workflow and the script of the base branch, so a PR
+# cannot change what labels it, and its token can label a PR from a fork. It never checks out,
+# builds or runs the PR's code and has no secret: the script reads the PR's line counts and
+# labels from the API and gets only the PR number by env.
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, edited]
+
+permissions:
+  contents: read
+
+# Labeling is idempotent: a newer run for the same PR reads the current state and supersedes an
+# older one.
+concurrency:
+  group: pr-size-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  size:
+    name: PR size
+    # `edited` matters only when the base branch changed, which changes the diff.
+    if: github.event.action != 'edited' || github.event.changes.base != null
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      # The base revision, never the PR head.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/lib/github-api.mjs
+            scripts/triage/pr-size.mjs
+          sparse-checkout-cone-mode: false
+      - name: Label the pull request with its size
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node scripts/triage/pr-size.mjs

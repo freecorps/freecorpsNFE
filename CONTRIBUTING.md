@@ -5,7 +5,9 @@ contrato do domínio afetado e as decisões em `docs/adr/`. Use `main` como
 base. A plataforma fica em `apps/console` e `platform/convex`, com pacotes em
 `packages/*`. Abra uma PR por assunto, com problema,
 comportamento resultante, prova e limitações. Descreva textos visíveis em
-português do Brasil.
+português do Brasil. Uma issue com a label `needs-more-info` espera
+informações do autor: sem comentário dele em 14 dias, ela é fechada, e um
+comentário com o que foi pedido leva um mantenedor a reabri-la.
 
 O caminho mais rápido é o [devcontainer](docs/worktrees.md#devcontainer):
 com Docker e a extensão Dev Containers do VS Code, clone o repositório num
