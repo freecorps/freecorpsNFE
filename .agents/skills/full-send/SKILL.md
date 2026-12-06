@@ -29,8 +29,9 @@ Antes do merge, releia o estado atual e confira o gate do passo 8 de
 - a PR ainda corresponde ao título e a uma preocupação só;
 - a branch está atualizada com a `main` ou o merge não traz conflito.
 
-Se um item falhar, volte ao full-stop. Se a PR toca a produção fiscal (gate de
-emissão, captura, `deploy/issuance-production.json`), pare e pergunte mesmo
+Se um item falhar, volte ao full-stop. Se a PR toca a produção fiscal (liberação
+da emissão, `FNFE_ISSUANCE_FISCAL`, captura, workflows `nfse-fiscal.yml` ou
+`capture-fiscal.yml`), pare e pergunte mesmo
 com tudo verde: o merge publica esse efeito.
 
 ## 2. Merge

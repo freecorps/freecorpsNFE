@@ -1,0 +1,118 @@
+name: NFS-e fiscal
+run-name: "NFS-e fiscal: ${{ inputs.operation }}"
+
+# The Freecorps operations over the real NFS-e issuance of the hosted site (ADR 0013), one
+# workflow, each operation chosen in `operation`. The company's owner or admin releases the
+# issuance in the console; no workflow releases it.
+# - probe: reads the production of the Emissor Nacional with the company's A1 (mTLS and the
+#   municipality's adhesion), only GET requests to the hosts fixed in the code
+#   (`issuanceProbe:verify`, environment producao). Only for a company whose issuance is released
+#   or withdrawn. organization_id, company and reason.
+# - verify_issued: reads one authorized note by its DPS id (`issuanceProbe:verifyIssued`).
+#   organization_id, company, issuance_id and reason.
+# - emergency_withdraw: withdraws the real issuance of one company and blocks it from releasing it
+#   again in the console; cancellation, reconciliation and reads stay. organization_id, company
+#   and reason.
+# - unblock: lifts that block, so the company's owner or admin may release the issuance again; it
+#   releases nothing by itself and is refused for a company that is not blocked. organization_id,
+#   company and reason.
+# Without approval, and only a person in authorizedActors of deploy/issuance-gate.json may trigger
+# it. The Convex call of each operation is fixed in scripts/lib/nfse-fiscal.mjs; the runner refuses
+# an input the chosen operation does not take. The company comes only by its Convex id, because
+# the inputs of a run are public. A /health that does not confirm the site only warns for
+# emergency_withdraw and refuses the others. If GitHub or Actions is down, the alternative is
+# removing FNFE_ISSUANCE_FISCAL from the site in the Convex dashboard, which cuts the real issuance
+# of every company (docs/operacao/emissao-nfse.md).
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: "probe or verify_issued: read-only. emergency_withdraw or unblock: change one company's release."
+        required: true
+        type: choice
+        # The read-only probe first, as the default: a dispatch without a choice changes nothing.
+        default: probe
+        options:
+          - probe
+          - verify_issued
+          - emergency_withdraw
+          - unblock
+      organization_id:
+        description: Convex id of the organization (organizations)
+        required: true
+        type: string
+      company:
+        description: "Convex id of the company (not its CNPJ, the inputs of a run are public)"
+        required: true
+        type: string
+      issuance_id:
+        description: "verify_issued only: Convex id of the issuance (issuances)"
+        required: false
+        type: string
+      reason:
+        description: "10 to 500 characters. Public: no customer name, CNPJ or personal data."
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# One group per operation: an unblock or a probe never queues an emergency withdraw.
+concurrency:
+  group: nfse-fiscal-${{ inputs.operation }}
+  cancel-in-progress: false
+
+jobs:
+  # One job on a GitHub-hosted runner, without a download the action depends on, as the capture's.
+  operate:
+    name: ${{ inputs.operation }}
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # The site's deploy key, the same environment as the capture's workflow (both operate the site).
+    environment: capture-fiscal-emergency
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Seals the full receipt for the custodians (scripts/lib/sealed-receipt.mjs). It never
+      # blocks the action: without age, the public receipt records sealed.state "unavailable".
+      - name: Install pinned age for the sealed receipt
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          AGE_VERSION: v1.3.2
+          AGE_SHA256: cbe24006683f8eb669266162894b9a522a1af52f2665fbc63a4bb032ed26ac10
+        run: |
+          curl -fsSL --max-time 60 -o "$RUNNER_TEMP/age.tar.gz" "https://github.com/FiloSottile/age/releases/download/$AGE_VERSION/age-$AGE_VERSION-linux-amd64.tar.gz"
+          echo "$AGE_SHA256  $RUNNER_TEMP/age.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/age.tar.gz" -C "$RUNNER_TEMP"
+          echo "AGE_BIN=$RUNNER_TEMP/age/age" >> "$GITHUB_ENV"
+      # The Node of the runner image runs the executor, which only uses Node built-in modules
+      # (fetch and AbortSignal.timeout need 20 or newer).
+      - name: Check the Node.js of the runner image
+        run: node -e 'const major = Number(process.versions.node.split(".")[0]); if (!(major >= 20)) { console.error("Node " + process.versions.node + " is older than 20"); process.exit(1); }'
+      - name: Check the run, the authorized person and the inputs, then act
+        env:
+          NFSE_OPERATION: ${{ inputs.operation }}
+          GATE_ORGANIZATION_ID: ${{ inputs.organization_id }}
+          GATE_COMPANY: ${{ inputs.company }}
+          GATE_ISSUANCE_ID: ${{ inputs.issuance_id }}
+          GATE_REASON: ${{ inputs.reason }}
+          CONVEX_DEPLOY_KEY: ${{ secrets.FNFE_SITE_DEPLOY_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/deploy/nfse-fiscal.mjs "$NFSE_OPERATION"
+      - name: Record the result or the refusal
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nfse-fiscal-${{ inputs.operation }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            .ci-results/nfse-fiscal/receipt.json
+            .ci-results/nfse-fiscal/receipt.full.json.age
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 30

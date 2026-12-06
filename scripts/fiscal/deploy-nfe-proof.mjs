@@ -45,7 +45,7 @@ try {
     appEnv: "validation",
     productEnv: "sandbox",
     fiscalEnv: "disabled",
-    issuanceEnv: "disabled",
+    issuanceFiscal: "disabled",
     sha,
   });
   writeFileSync(

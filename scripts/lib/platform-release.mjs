@@ -19,8 +19,8 @@ export function releaseEnvironment(actual, target, operation) {
     API_URL: target.api,
   }))
     if (actual[key] !== value) throw new Error(`Unexpected backend variable: ${key}`);
-  // The hosted sandbox is never the fiscal production of the NFS-e issuance.
-  // Nor the throwaway preview of the read evaluation (#642).
+  // The retired marks of the fiscal production deployment (ADR 0013), which Convex refuses even
+  // empty, and the throwaway preview of the read evaluation (#642).
   for (const name of [
     "FNFE_ISSUANCE_ENV",
     "FNFE_NFSE_PRODUCTION_COMPANIES",

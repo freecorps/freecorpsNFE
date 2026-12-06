@@ -191,13 +191,12 @@ export function parsePreviewKey(key) {
   return refuse("PREVIEW_KEY_REQUIRED");
 }
 
-/** Nomes que nunca são alvo: validação, produção e a produção fiscal da emissão. */
+/** Nomes que nunca são alvo: a validação e o site hospedado. */
 export function deniedDeployments(root) {
   const read = (path) => JSON.parse(readFileSync(resolve(root, path), "utf8"));
   return [
     read("platform/validation.json").deploymentName,
     read("deploy/platform-release.json").target?.deployment,
-    read("deploy/issuance-production.json").deployment,
   ].filter((name) => typeof name === "string");
 }
 

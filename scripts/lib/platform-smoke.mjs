@@ -82,17 +82,18 @@ export async function smokePlatform(
       backend.value.appEnv !== "installation" ||
       backend.value.productEnv !== "sandbox" ||
       backend.value.fiscalEnv !== "disabled" ||
-      // Every revision since #337 reports it; a missing field is not the hosted sandbox.
-      backend.value.issuanceEnv !== "disabled"
+      // Every revision since #300 reports it; a missing field is not the hosted site. The site
+      // may issue real NFS-e for released companies (ADR 0013), so both values are the site.
+      !["enabled", "disabled"].includes(backend.value.issuanceFiscal)
     )
       throw fail(backend.context, "ENVIRONMENT_MISMATCH");
     // The Worker could route the public API to another backend: its `/health` must describe the
-    // same sandbox, never the NFS-e fiscal production.
+    // same site, with the same switch of the real issuance.
     for (const result of api)
       if (
         result.value.productEnv !== "sandbox" ||
         result.value.fiscalEnv !== "disabled" ||
-        result.value.issuanceEnv !== "disabled"
+        result.value.issuanceFiscal !== backend.value.issuanceFiscal
       )
         throw fail(result.context, "ENVIRONMENT_MISMATCH");
     if (frontend.value.environment !== "installation")

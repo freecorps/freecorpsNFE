@@ -143,12 +143,12 @@ it("requires matching full SHAs and disabled fiscal effects", () => {
     appEnv: "validation",
     productEnv: "sandbox",
     fiscalEnv: "disabled",
-    issuanceEnv: "disabled",
+    issuanceFiscal: "disabled",
   };
   expect(() => sameRevision(sha, frontend, backend)).not.toThrow();
-  // A build before #337 (no `issuanceEnv`) is not the approved revision: the same answer as an
+  // A build before #300 (no `issuanceFiscal`) is not the approved revision: the same answer as an
   // older SHA, never another kind of error.
-  const { issuanceEnv: _, ...older } = backend;
+  const { issuanceFiscal: _, ...older } = backend;
   expect(() => sameRevision(sha, frontend, older)).toThrow(
     "Published services do not match the approved validation revision",
   );
@@ -157,8 +157,8 @@ it("requires matching full SHAs and disabled fiscal effects", () => {
     { sha: null },
     { fiscalEnv: "production" },
     { appEnv: "production" },
-    { issuanceEnv: "production" },
-    { issuanceEnv: "" },
+    { issuanceFiscal: "production" },
+    { issuanceFiscal: "" },
   ])
     expect(() => sameRevision(sha, frontend, { ...backend, ...changes })).toThrow();
 });
@@ -255,7 +255,7 @@ it("keeps the writer serialized and secret-free PR validation separate from depl
 });
 
 it("o smoke estrito só roda depois de publicar o backend e conferir o SHA", async () => {
-  // The validation target before #337 (no `issuanceEnv`) leads to a normal republication: no
+  // The validation target before #300 (no `issuanceFiscal`) leads to a normal republication: no
   // step before publishing reads `/health`, and the smoke comes after backend and frontend.
   const ops = operations();
   const order: string[] = [];

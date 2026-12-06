@@ -21,10 +21,12 @@ import { repoRoot } from "../lib/repo-root.mjs";
  */
 
 export const tablePath = "deploy/receipts.json";
-const issuanceProductionPath = "deploy/issuance-production.json";
 
-/** Quando a prova é exigida. `issuanceProduction`: só com deployment de produção da emissão. */
-const applicability = ["always", "issuanceProduction"] as const;
+/**
+ * Quando a prova é exigida: sempre. O valor `issuanceProduction`, que dependia do deployment de
+ * produção fiscal, saiu com ele (ADR 0013): a emissão real é do próprio site.
+ */
+const applicability = ["always"] as const;
 const DAY = 24 * 60 * 60 * 1000;
 
 const entryKeys = [
@@ -113,16 +115,6 @@ function receiptRun(last: Record<string, unknown>): Proof | string {
   return { provedAt: new Date(last.provedAt), codeSha: last.codeSha };
 }
 
-function issuanceProductionNamed(root: string): boolean | string {
-  try {
-    const plan: unknown = JSON.parse(readFileSync(join(root, issuanceProductionPath), "utf8"));
-    if (!isObject(plan) || !("deployment" in plan)) throw new Error();
-    return plan.deployment !== null;
-  } catch {
-    return `${issuanceProductionPath} ilegível ou sem \`deployment\``;
-  }
-}
-
 /** Confere a tabela de `root` contra o HEAD de `root`, com `now` como data de referência. */
 export function checkReceipts(root: string, now: Date): ReceiptStatus {
   const problems: string[] = [];
@@ -190,13 +182,7 @@ export function checkReceipts(root: string, now: Date): ReceiptStatus {
       }
     }
 
-    let applicable = entry.applicableWhen === "always";
-    if (entry.applicableWhen === "issuanceProduction") {
-      const named = issuanceProductionNamed(root);
-      if (typeof named === "string") problem(named);
-      else applicable = named;
-    }
-    if (!applicable || problems.some((text) => text.startsWith(`${name}: `))) continue;
+    if (problems.some((text) => text.startsWith(`${name}: `))) continue;
 
     // Sem problemas registrados, owner e issue já passaram pelas regex acima.
     const owner = `dono ${entry.owner as string}, ${entry.issue as string}`;
@@ -258,7 +244,6 @@ describe("checkReceipts", () => {
       return run("rev-parse", "HEAD");
     };
     run("init", "--quiet");
-    write(issuanceProductionPath, JSON.stringify({ version: 1, deployment: null }));
     write("src/risk.ts", "export const a = 1;\n");
     write("src/other.ts", "export const b = 1;\n");
     const codeSha = commitAll("prova");
@@ -400,18 +385,15 @@ describe("checkReceipts", () => {
       ]);
     }));
 
-  it("asks for a receipt only while the proof applies", () =>
-    withFixture(({ root, write, entry, table }) => {
+  it("asks for a missing receipt and refuses the retired issuanceProduction", () =>
+    withFixture(({ root, entry, table }) => {
       table(entry({ last: null }));
       expect(checkReceipts(root, clean).warnings).toEqual([
         "proof: sem recibo registrado (dono dono-1, freecorps/freecorpsNFE#1)",
       ]);
+      // The fiscal production deployment is gone (ADR 0013): its applicability is unknown now.
       table(entry({ last: null, applicableWhen: "issuanceProduction" }));
-      expect(checkReceipts(root, clean)).toEqual({ problems: [], warnings: [] });
-      write(issuanceProductionPath, JSON.stringify({ version: 1, deployment: "prod-x" }));
-      expect(checkReceipts(root, clean).warnings).toEqual([
-        "proof: sem recibo registrado (dono dono-1, freecorps/freecorpsNFE#1)",
-      ]);
+      expect(checkReceipts(root, clean).problems).toEqual(["proof: `applicableWhen` em always"]);
     }));
 
   it("rejects a malformed entry", () =>
@@ -435,7 +417,7 @@ describe("checkReceipts", () => {
         "Prova: `issue` no formato dono/repositório#número",
         "Prova: `owner` precisa ser um login do GitHub",
         "Prova: `everyDays` inteiro positivo",
-        "Prova: `applicableWhen` em always ou issuanceProduction",
+        "Prova: `applicableWhen` em always",
         "outra: riskPath inexistente: src/sumiu.ts",
         "outra: `last` em arquivo precisa só de `path` e `sha256` com 64 dígitos hexadecimais",
         "proof: `id` repetido",

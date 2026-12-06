@@ -98,7 +98,6 @@ try {
     action,
     env: process.env,
     run,
-    approvals: null,
     config,
     workflows: CAPTURE_WORKFLOWS,
   });

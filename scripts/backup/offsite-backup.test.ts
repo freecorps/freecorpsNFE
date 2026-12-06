@@ -27,7 +27,6 @@ import {
 } from "../lib/offsite-backup.mjs";
 import { incrementalPlan } from "../lib/incremental-backup.mjs";
 import { releaseTarget } from "../lib/platform-release.mjs";
-import { productionTarget } from "../lib/issuance-gate.mjs";
 import { backendRequest } from "../lib/validation.mjs";
 import { repoRoot } from "../lib/repo-root.mjs";
 import {
@@ -75,8 +74,6 @@ it("keeps target validation failures actionable before snapshot metrics exist", 
     () =>
       releaseTarget({ ...valid, target: { ...valid.target, frontend: "https://example.invalid" } }),
     () => releaseTarget({ ...valid, target: { ...valid.target, api: "https://example.invalid" } }),
-    () => productionTarget({ version: 0 }),
-    () => productionTarget({ version: 1, deployment: "invalid", url: "https://example.invalid" }),
   ];
   for (const run of invalid) {
     let failure: unknown;
@@ -202,9 +199,6 @@ it("preserves every explicit backup diagnostic from its source without assertion
 it("keeps actionable backup diagnostics without external payloads or assertion diffs", () => {
   const secret = "synthetic-private-marker";
   expect(backupFailure(new Error("Informe --identity e --custody"))).toContain("--identity");
-  expect(backupFailure(new Error("Use --target issuance, ou nenhum"))).toContain(
-    "--target issuance",
-  );
   expect(
     backupFailure(new Error(`O diretório de recuperação precisa estar vazio\n${secret}`)),
   ).toBe("O diretório de recuperação precisa estar vazio");

@@ -152,7 +152,7 @@ recibo do produtor:
    Actions antes de publicar código nesse SHA.
 
 A flag só vale para `fetch` e `rehearse`, que recuperam o deployment do
-site; a produção fiscal ainda não tem deployment nem cópias antigas. Sem
+site, o único com dados de clientes desde a ADR 0013. Sem
 recibo do Actions, a cópia antiga não tem prova de origem e não deve ser
 restaurada.
 

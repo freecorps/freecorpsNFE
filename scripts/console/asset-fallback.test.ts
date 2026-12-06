@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
 import { isPageRequest, serveAsset } from "../../apps/console/asset-fallback.ts";
 import { checkConsoleWorker } from "../lib/console.mjs";
-import { issuanceReleaseWorker } from "../lib/issuance-release.mjs";
 import { releaseWorker } from "../lib/platform-release.mjs";
 import { repoUrl } from "../lib/repo-root.mjs";
 
@@ -129,12 +128,7 @@ describe("configuração dos assets publicados", () => {
     const example = JSON.parse(
       readFileSync(new URL("deploy/selfhost/wrangler.example.json", repoUrl), "utf8"),
     );
-    for (const config of [
-      releaseWorker(target, root),
-      issuanceReleaseWorker(target, root),
-      validation,
-      example,
-    ]) {
+    for (const config of [releaseWorker(target, root), validation, example]) {
       expect(config.assets.not_found_handling).toBe("none");
       expect(config.assets.run_worker_first).toContain("/docs/404");
     }

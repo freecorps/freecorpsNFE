@@ -23,7 +23,7 @@ function fixture(frontendRevisions = [sha]) {
         appEnv: "installation",
         productEnv: "sandbox",
         fiscalEnv: "disabled",
-        issuanceEnv: "disabled",
+        issuanceFiscal: "disabled",
       });
     if (url.endsWith("/build.json"))
       return Response.json({ sha: frontendRevisions.shift() ?? sha, environment: "installation" });
@@ -65,20 +65,23 @@ it("aguarda a propagação do SHA sem republicar nem perder a sonda", async () =
   expect(f.pause).toHaveBeenCalledTimes(1);
 });
 
-it("aceita o backend que informa issuanceEnv disabled", async () => {
-  const f = fixture();
-  f.request.mockResolvedValueOnce(
-    Response.json({
-      status: "ok",
-      sha,
-      appEnv: "installation",
-      productEnv: "sandbox",
-      fiscalEnv: "disabled",
-      issuanceEnv: "disabled",
-    }),
-  );
-  expect(await publish(f)).toMatchObject({ state: "validated", phase: "complete" });
-});
+it.each(["disabled", "enabled"])(
+  "aceita o backend que informa issuanceFiscal %s: o site emite com a chave ligada (ADR 0013)",
+  async (issuanceFiscal) => {
+    const f = fixture();
+    f.request.mockResolvedValueOnce(
+      Response.json({
+        status: "ok",
+        sha,
+        appEnv: "installation",
+        productEnv: "sandbox",
+        fiscalEnv: "disabled",
+        issuanceFiscal,
+      }),
+    );
+    expect(await publish(f)).toMatchObject({ state: "validated", phase: "complete" });
+  },
+);
 
 it("preserva a causa de uma divergência permanente no recibo, sem UNKNOWN", async () => {
   const f = fixture(Array(6).fill(previous));
@@ -154,11 +157,11 @@ it.each([
       appEnv: "installation",
       productEnv: "sandbox",
       fiscalEnv: "disabled",
-      issuanceEnv: "production",
+      issuanceFiscal: "production",
     }),
     "ENVIRONMENT_MISMATCH",
   ],
-  // Strict since #198, PR 6: the hosted sandbox has reported the field since #337.
+  // Strict since #198, PR 6: the hosted sandbox has reported the field since #300.
   [
     Response.json({
       sha,
@@ -209,12 +212,12 @@ it("identifica a API pública no recibo quando só ela falha", async () => {
 });
 
 it.each([
-  { issuanceEnv: "production" },
-  { issuanceEnv: "" },
-  { issuanceEnv: undefined },
+  { issuanceFiscal: "production" },
+  { issuanceFiscal: "" },
+  { issuanceFiscal: undefined },
   { productEnv: "production" },
   { fiscalEnv: "production" },
-])("recusa a API pública que não serve o mesmo sandbox (%o)", async (change) => {
+])("recusa a API pública que não serve o mesmo site (%o)", async (change) => {
   const f = fixture();
   const request = f.request.getMockImplementation()!;
   f.request.mockImplementation(async (input, init) => {
@@ -239,11 +242,11 @@ it.each([
   expect(f.pause).not.toHaveBeenCalled();
 });
 
-it("aceita a API pública com issuanceEnv disabled", async () => {
+it("aceita a API pública com issuanceFiscal disabled", async () => {
   const to = { ...target, api: "https://rest.example.com" };
   // The console's CSP has to name the API address too, so the whole smoke can pass.
   const csp = policy.replace(";", " https://rest.example.com;");
-  for (const extra of [{ issuanceEnv: "disabled" }]) {
+  for (const extra of [{ issuanceFiscal: "disabled" }]) {
     const f = fixture();
     const request = f.request.getMockImplementation()!;
     const api = vi.fn();

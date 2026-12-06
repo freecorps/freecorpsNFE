@@ -170,7 +170,7 @@ Antes de ligar o gate:
    `deploy/offsite-backup.json`. Sem isso, o snapshot com nota fria falha.
 2. Crie um token R2 **Object Read only** restrito ao bucket frio e grave-o
    nos secrets `R2_COLD_READ_ACCESS_KEY_ID` e `R2_COLD_READ_SECRET_ACCESS_KEY`
-   dos environments `offsite-backup` e `offsite-backup-issuance`. O snapshot e
+   do environment `offsite-backup`. O snapshot e
    a conferência leem o bucket frio só com ele; o token de escrita do backup
    não ganha acesso ao bucket frio. Sem esses secrets, o backup usa as
    próprias credenciais R2, que então precisam de leitura no bucket frio.

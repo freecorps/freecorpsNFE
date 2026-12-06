@@ -87,9 +87,10 @@ it.each([
   vi.stubEnv(name, value);
   expect(() => requirePlatformEnvironment()).toThrow();
 });
-it("refuses the NFS-e fiscal production mark while no deployment is named", async () => {
+it("refuses the retired NFS-e fiscal production mark on any deployment", async () => {
   const t = convexTest(schema, modules);
-  // `deploy/issuance-production.json` names no deployment: nothing turns into fiscal production.
+  // The fiscal production deployment is gone; only FNFE_ISSUANCE_FISCAL on the site issues for
+  // real (ADR 0013), so the old mark is refused even empty.
   for (const url of [
     "https://elated-possum-295.convex.cloud",
     "https://modest-seal-118.convex.cloud",
@@ -112,7 +113,7 @@ it("refuses the NFS-e fiscal production mark while no deployment is named", asyn
   vi.stubEnv("FNFE_ISSUANCE_ENV", undefined);
   expect(await (await t.fetch("/health")).json()).toMatchObject({
     productEnv: "sandbox",
-    issuanceEnv: "disabled",
+    issuanceFiscal: "disabled",
   });
 });
 it("keeps validation pinned to its existing origin", () => {

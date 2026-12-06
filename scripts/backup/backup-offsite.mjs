@@ -16,8 +16,6 @@ import { join, resolve } from "node:path";
 import { webcrypto } from "node:crypto";
 import { convexToJson, jsonToConvex } from "convex/values";
 import { releaseTarget } from "../lib/platform-release.mjs";
-import { GateRefusal } from "../lib/issuance-gate.mjs";
-import { issuanceBackupTarget } from "../lib/issuance-release.mjs";
 import { backendRequest } from "../lib/validation.mjs";
 import { subprocessEnvironment } from "../lib/subprocess-environment.mjs";
 import { validateBackupDirectory } from "../lib/validation-backup.mjs";
@@ -82,24 +80,12 @@ for (let i = 0; i < rest.length; i++) {
 // Loaded inside the receipt's try: an incomplete plan must still produce a receipt.
 let plan;
 const readJson = (path) => JSON.parse(readFileSync(join(root, path), "utf8"));
-/**
- * The hosted sandbox by default, as always. `--target issuance` is the NFS-e fiscal production
- * deployment (#198): the same bucket, custody and cadence, under its own prefix; while
- * deploy/issuance-production.json names no deployment, it is skipped (`PLAN_NOT_NAMED`).
- */
-const loadPlan = () => {
-  const raw = readJson("deploy/offsite-backup.json");
-  const sandbox = releaseTarget(readJson("deploy/platform-release.json"));
-  if (options.target === undefined) return backupPlan(raw, sandbox);
-  if (options.target !== "issuance") throw new Error("Use --target issuance, ou nenhum");
-  if (mode !== "snapshot" && mode !== "check")
-    throw new Error("--target issuance só vale para snapshot e check");
-  const target = issuanceBackupTarget(
-    readJson("deploy/issuance-production.json"),
-    sandbox.accountId,
+/** The hosted site, the one deployment with customer data since ADR 0013. */
+const loadPlan = () =>
+  backupPlan(
+    readJson("deploy/offsite-backup.json"),
+    releaseTarget(readJson("deploy/platform-release.json")),
   );
-  return backupPlan({ ...raw, prefix: `${target.deployment}/` }, target);
-};
 const age = process.env.AGE_BIN || "age",
   ageKeygen = process.env.AGE_KEYGEN_BIN || "age-keygen";
 const storage = (metrics) =>
@@ -997,16 +983,10 @@ try {
     );
   receipt.result = "passed";
 } catch (error) {
-  if (error instanceof GateRefusal && error.code === "PLAN_NOT_NAMED") {
-    // Nothing to copy: no fiscal production deployment exists yet.
-    receipt.result = "skipped";
-    receipt.error = error.message;
-  } else {
-    receipt.result = "failed";
-    // Arbitrary provider/assertion errors can contain payloads, paths or credentials.
-    receipt.error = backupFailure(error);
-    process.exitCode = 1;
-  }
+  receipt.result = "failed";
+  // Arbitrary provider/assertion errors can contain payloads, paths or credentials.
+  receipt.error = backupFailure(error);
+  process.exitCode = 1;
 }
 if (receipt.metrics) {
   receipt.metrics.observed.durationsMs.total = performance.now() - receiptStart;
@@ -1014,7 +994,6 @@ if (receipt.metrics) {
 }
 receipt.finishedAt = new Date().toISOString();
 const name = ["snapshot", "check", "fetch", "rehearse"].includes(mode) ? mode : "usage";
-const file = options.target === "issuance" ? `${name}-issuance` : name;
 if (mode !== "collect")
-  writeFileSync(join(output, `${file}.json`), JSON.stringify(receipt, null, 2) + "\n", "utf8");
+  writeFileSync(join(output, `${name}.json`), JSON.stringify(receipt, null, 2) + "\n", "utf8");
 console.log(JSON.stringify({ mode, result: receipt.result, error: receipt.error }));

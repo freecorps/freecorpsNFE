@@ -500,8 +500,6 @@ export function backupFailure(error) {
   const known = [
     "BACKUP_BUSY: backup ou coleta em andamento; lease sem expiração automática",
     "BACKUP_LEASE_CHANGED",
-    "Use --target issuance, ou nenhum",
-    "--target issuance só vale para snapshot e check",
     "BACKUP_CRYPTO_TOOL_FAILED: confira age e age-keygen no runner",
     "Produção não informa o SHA publicado",
     "Validation backend rejected the operation",
@@ -660,8 +658,6 @@ export function backupFailure(error) {
     "Existing backoffice Worker and account required",
     "Approved backoffice address required",
     "Approved API address required",
-    "PLAN_INVALID: deploy/issuance-production.json fora do formato da versão 1.",
-    "PLAN_INVALID: deploy/issuance-production.json com deployment ou url inválidos.",
   ];
   const diagnostic = known.find((text) => message === text || message.startsWith(`${text}\n`));
   if (diagnostic) return diagnostic;

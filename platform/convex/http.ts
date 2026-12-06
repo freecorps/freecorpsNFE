@@ -87,9 +87,6 @@ http.route({
           appEnv,
           productEnv,
           fiscalEnv,
-          // The separate fiscal deployment was retired (ADR 0013); the field stays `disabled` for
-          // the smokes that still read it, until they go with phase 3.
-          issuanceEnv: "disabled",
           issuanceFiscal,
           captureFiscal: halted ? "halted" : captureFiscal,
           sha: buildSha,

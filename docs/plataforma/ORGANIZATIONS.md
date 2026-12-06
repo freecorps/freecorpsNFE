@@ -301,12 +301,11 @@ criadas desde então a aceitam na criação, e as que já existiam têm até
   e-mail aos proprietários e administradores, com 30 dias de antecedência.
   Cada publicação de um perfil com organizações chama a mutation interna
   `termsOfUseNotice.start` depois que a revisão serve: o sandbox hospedado
-  (`scripts/deploy/deploy-platform.mjs`, release, revisão sem mudança e bootstrap),
-  a produção fiscal da emissão (`scripts/deploy/deploy-issuance-production.mjs`), a
+  (`scripts/deploy/deploy-platform.mjs`, release, revisão sem mudança e bootstrap), a
   validação (`scripts/validation/deploy-validation.mjs`) e a instalação própria local
   (`scripts/selfhost.mjs up`). No worktree e na instalação hospedada
   independente, que usa o mesmo perfil `APP_ENV=installation` do sandbox
-  hospedado e da produção fiscal, mas que nenhum script publica, o operador
+  hospedado, mas que nenhum script publica, o operador
   chama a mesma mutation pela CLI do Convex
   ([instalação própria](../operacao/instalacao-propria.md#convex-cloud-e-servidor-próprio-hospedado)).
   `start` não faz nada sem versão em vigor, com o

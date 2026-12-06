@@ -162,7 +162,6 @@ const routes: Record<string, Expected> = {
       appEnv: "development",
       productEnv: "sandbox",
       fiscalEnv: "disabled",
-      issuanceEnv: "disabled",
       issuanceFiscal: "disabled",
       captureFiscal: "disabled",
       sha: null,

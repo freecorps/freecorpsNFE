@@ -91,11 +91,11 @@ export async function smokeValidation(
       backend.value.status !== "ok" ||
       backend.value.productEnv !== "sandbox" ||
       backend.value.fiscalEnv !== "disabled" ||
-      // Every revision since #337 reports `issuanceEnv`. Without it, the answer is an older
-      // revision still being replaced: the SHA mismatch above retries it. With the published SHA,
-      // a missing or other value is the wrong deployment.
-      (backend.value.issuanceEnv !== undefined && backend.value.issuanceEnv !== "disabled") ||
-      (backend.value.sha === sha && backend.value.issuanceEnv !== "disabled")
+      // Every revision since #300 reports `issuanceFiscal`, always `disabled` on validation.
+      // Without it, the answer is an older revision still being replaced: the SHA mismatch above
+      // retries it. With the published SHA, a missing or other value is the wrong deployment.
+      (backend.value.issuanceFiscal !== undefined && backend.value.issuanceFiscal !== "disabled") ||
+      (backend.value.sha === sha && backend.value.issuanceFiscal !== "disabled")
     )
       throw fail(backend.context, "ENVIRONMENT_MISMATCH");
     if (!mismatch) break;

@@ -57,7 +57,7 @@ function responses() {
       appEnv: "validation",
       productEnv: "sandbox",
       fiscalEnv: "disabled",
-      issuanceEnv: "disabled",
+      issuanceFiscal: "disabled",
     }),
     new Response('<div id="root"></div>', { headers: { "Content-Type": "text/html" } }),
     new Response('<div id="root"></div>', { headers: { "Content-Type": "text/html" } }),
@@ -177,7 +177,7 @@ it("refuses a backend that reports the NFS-e fiscal production before login", as
     status: "ok",
     productEnv: "sandbox",
     fiscalEnv: "disabled",
-    issuanceEnv: "production",
+    issuanceFiscal: "production",
   });
   const request = vi.fn(async () => pending.shift()!);
   await expect(smokeValidation(sha, credentials, request, { attempts: 1 })).rejects.toThrow(
@@ -195,7 +195,7 @@ it("waits for edge propagation before authentication without retrying sign-in", 
       appEnv: "validation",
       productEnv: "sandbox",
       fiscalEnv: "disabled",
-      issuanceEnv: "disabled",
+      issuanceFiscal: "disabled",
     }),
     ...responses(),
   ];
@@ -208,8 +208,8 @@ it("waits for edge propagation before authentication without retrying sign-in", 
   expect(request).toHaveBeenCalledTimes(11);
 });
 
-// Strict since #198, PR 6: every revision since #337 reports `issuanceEnv`. The validation target
-// still serving a build before #337 is an older revision, retried until the published one answers.
+// Strict since #198, PR 6: every revision since #300 reports `issuanceFiscal`. The validation target
+// still serving a build before #300 is an older revision, retried until the published one answers.
 const beforeIssuanceEnv = (revision: string) =>
   Response.json({
     sha: revision,
@@ -219,7 +219,7 @@ const beforeIssuanceEnv = (revision: string) =>
     fiscalEnv: "disabled",
   });
 
-it("an older build without issuanceEnv is a revision still being replaced, retried", async () => {
+it("an older build without issuanceFiscal is a revision still being replaced, retried", async () => {
   const pending = [
     Response.json({ sha, environment: "validation" }),
     beforeIssuanceEnv("b".repeat(40)),
@@ -233,7 +233,7 @@ it("an older build without issuanceEnv is a revision still being replaced, retri
   expect(pause).toHaveBeenCalledOnce();
 });
 
-it("the published SHA without issuanceEnv is the wrong deployment", async () => {
+it("the published SHA without issuanceFiscal is the wrong deployment", async () => {
   const pending = responses();
   pending[1] = beforeIssuanceEnv(sha);
   const request = vi.fn(async () => pending.shift()!);
