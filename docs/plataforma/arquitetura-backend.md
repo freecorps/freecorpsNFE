@@ -295,19 +295,20 @@ comuns da implementação:
   serialização (prova: `platform/convex/restTransport.test.ts` › "valida o
   resultado estruturado contra o contrato antes de serializar"), e as
   referências de operação e evento da telemetria vêm desse resultado, sem
-  reler a resposta (convenção, sem verificação). Upload, downloads binários e o webhook do Stripe, que
-  assina o corpo bruto, mantêm transportes próprios.
-- Erros têm `requestId` e `error` com `code`, `message` e `retryable`; sem
-  stack trace nem `200` com erro disfarçado (prova:
-  `platform/convex/restTransport.test.ts` › "limita o corpo JSON por rota e
-  recusa UTF-8 inválido e JSON malformado"). Códigos, status, campos seguros
+  reler a resposta (convenção, sem verificação). Upload, downloads binários e
+  o webhook do Stripe, que assina o corpo bruto, mantêm transportes próprios.
+- Erros têm `requestId`, no corpo e no `X-Request-Id`, e `error` com `code`,
+  `message` e `retryable`, sem stack trace nem `200` com erro disfarçado; cada
+  rota informa só o texto de `NOT_FOUND` do seu domínio (prova:
+  `platform/convex/restTransport.test.ts` › "o domínio recebe a entrada
+  interpretada e nomeia o que não encontrou"). Códigos, status, campos seguros
   (como `field`) e mensagens públicas saem de
-  `platform/convex/lib/publicErrors.ts`; cada rota informa só o texto de
-  `NOT_FOUND` do seu domínio. Código fora do contrato vira `UNAVAILABLE`, sem
-  copiar texto do erro interno (prova: `platform/convex/restTransport.test.ts`
-  › "mapeia erros de domínio para o vocabulário público sem copiar texto
-  livre"). Os status em uso são `400`, `401`, `403`, `404` (inexistente ou não
-  visível), `409` (conflito ou idempotência divergente), `413`, `429` e `503`.
+  `platform/convex/lib/publicErrors.ts`. Código fora do contrato vira
+  `UNAVAILABLE`, sem copiar texto do erro interno (prova:
+  `platform/convex/restTransport.test.ts` › "mapeia erros de domínio para o
+  vocabulário público sem copiar texto livre"). Os status em uso são `400`,
+  `401`, `403`, `404` (inexistente ou não visível), `409` (conflito ou
+  idempotência divergente), `413`, `429` e `503`.
 - `Idempotency-Key` é obrigatória em pedidos assíncronos com efeito
   (convenção, sem verificação; cada rota a declara no contrato). A
   identidade é organização + projeto + operação lógica + chave, com hash do
