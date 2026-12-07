@@ -35,7 +35,8 @@ type PlannedObject =
  * it back and compares the hash. The key is fixed by organization, row and hash, so an object
  * there is one an earlier passage wrote and never attached (a refused item, a claim that changed):
  * under the lock of a Production guard year the bucket refuses to overwrite it, so writing it
- * again would fail at every sweep.
+ * again would fail at every sweep. A different object there is written over: on Sandbox the put
+ * replaces it; under the lock the bucket refuses (409) and the object is not attached.
  */
 async function place(
   bucket: Bucket,

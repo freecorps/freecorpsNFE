@@ -311,7 +311,7 @@ function lockPending(guardYear: number | null) {
 
 /**
  * The XML originals that go cold with a note (ADR 0010, decision 8), each with the key it takes.
- * `movePlan`, `attachOriginal`, `finish` and `giveBack` all read this one rule, so they agree on
+ * `movePlan`, `attachSlice`, `finish` and `giveBack` all read this one rule, so they agree on
  * what "the note is cold" means. An original goes when it is the note's own:
  *
  * - an artifact named by a version of the note, whose `documentId` is the note;

@@ -1208,6 +1208,104 @@ describe("cold tier passage in slices (#163)", () => {
       contentObjectSize: version!.objectSize,
     });
   });
+
+  /** Puts other bytes under the first version key the passage reads, before it reads it. */
+  const foreignObject = new Uint8Array([9, 9, 9]);
+  const occupyVersionKey = () => {
+    let occupied: string | null = null;
+    bucket.stepInto(({ method, key }) => {
+      if (occupied === null && method === "GET" && key.includes("/content-")) {
+        occupied = key;
+        bucket.objects.set(key, foreignObject);
+      }
+    });
+    return () => occupied;
+  };
+
+  it("a different object already at the key is overwritten on Sandbox, and the passage completes", async () => {
+    const f = await setup();
+    enable();
+    const occupied = occupyVersionKey();
+    await f.sweep(13);
+    expect(await coldness(f)).toEqual({ state: "cold", version: true, original: true });
+    expect(bucket.objects.get(occupied()!)).not.toEqual(foreignObject);
+    expect(await objectsMatch(f)).toBe(true);
+  });
+
+  it("a different object already at a Production key is never overwritten, and the note does not attach it", async () => {
+    const f = await setup();
+    await production(f);
+    enable();
+    const occupied = occupyVersionKey();
+    await f.sweep(13);
+    expect(await coldness(f)).toEqual({ state: undefined, version: false, original: false });
+    expect(bucket.objects.get(occupied()!)).toEqual(foreignObject);
+    expect(bucket.calls).toContain(`PUT ${occupied()}`);
+  });
+
+  /** An ADR 0009 run of the note's organization, in `state`. */
+  const archiveRun = (f: Fixture, state: "hot" | "frozen") =>
+    f.t.run((ctx) =>
+      ctx.db.insert("coldArchiveRuns", {
+        organizationId: f.doc.organizationId,
+        key: `synthetic-${state}`,
+        version: 1,
+        state,
+        reason: "free_inactive",
+        noticeAt: 0,
+        eligibleAt: 0,
+        retainUntil: Date.now() + 86_400_000,
+        createdAt: 0,
+        updatedAt: 0,
+        phase: 0,
+        cursor: null,
+        rows: 0,
+        files: 0,
+        bytes: 0,
+        digest: "",
+      }),
+    );
+
+  it.each([
+    ["an archive run", (f: Fixture) => archiveRun(f, "frozen")],
+    [
+      "a legal hold",
+      (f: Fixture) =>
+        f.t.run((ctx) =>
+          ctx.db.insert("retentionHolds", {
+            organizationId: f.doc.organizationId,
+            reference: "processo-sintetico",
+            reviewAt: Date.UTC(2100, 0, 1),
+            createdAt: Date.now(),
+          }),
+        ),
+    ],
+  ])("a slice attaches nothing once %s blocks the organization", async (_, block) => {
+    const f = await setup();
+    enable();
+    const { claim, items } = await claimedSlice(f);
+    await block(f);
+    expect(await f.t.mutation(internal.coldTier.attachMany, { ...claim, items })).toBe(0);
+    expect(await coldness(f)).toMatchObject({ version: false, original: false });
+  });
+
+  it.each(["version", "original"] as const)(
+    "a rehydration slice attaches no %s without the run's upload intent",
+    async (kind) => {
+      const f = await setup();
+      enable();
+      const { claim, items } = await claimedSlice(f);
+      const runId = await archiveRun(f, "hot");
+      expect(
+        await f.t.mutation(internal.coldTier.attachMany, {
+          ...claim,
+          runId,
+          items: items.filter((item) => item.kind === kind),
+        }),
+      ).toBe(0);
+      expect(await coldness(f)).toMatchObject({ version: false, original: false });
+    },
+  );
 });
 
 describe("cold tier helpers", () => {

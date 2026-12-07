@@ -21,7 +21,8 @@ import {
  * with 63 published versions and its XML original, 64 objects in one passage; the imported note
  * as it usually is, one version and one original; and one with 64 versions, each with its own
  * original, 128 objects, which bounds the index ranges and documents read by the heaviest slice
- * transaction (Convex allows 4,096 reads and queries per transaction). With
+ * transaction. Convex allows 4,096 index ranges (queries) per transaction, with separate limits on
+ * documents and bytes read; this counts ranges and documents, not bytes. With
  * FNFE_COLD_TIER_PASSAGE_OUT=<file>
  * each run appends its report as a JSON line.
  */
@@ -71,7 +72,8 @@ async function measure(f: ColdTierFixture) {
       transactionsTouchingTotals: app.filter((tx) => touches(tx, "capacityTotals")).length,
       totalsWrites: Object.values(byFunction).reduce((n, entry) => n + entry.writes, 0),
       // The heaviest slice transaction (intents, attaches, hot-file drops): index ranges opened
-      // and documents read, against Convex's 4,096 reads and queries per transaction.
+      // and documents read (not bytes). Convex allows 4,096 index ranges per transaction and
+      // limits documents and bytes read separately.
       sliceRanges: Math.max(0, ...app.filter(isSlice).map((tx) => tx.ranges.length)),
       sliceReads: Math.max(0, ...app.filter(isSlice).map((tx) => tx.reads.length)),
       slicePeaks: Object.fromEntries(

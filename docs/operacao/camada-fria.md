@@ -159,8 +159,19 @@ passagem de um objeto por vez deixava:
   varredura seguinte move o resto, sem gravar de novo os objetos vinculados.
 
 Um objeto que ficou só com a intenção é apagado pela coleta de órfãos fora do
-lock. Sob o lock, ele espera, e a próxima passagem da nota o encontra no lugar
-e o vincula sem gravar de novo.
+lock. Sob o lock, ele espera. Quando é o objeto que a action gravaria, com o
+mesmo SHA-256 e o mesmo tamanho, a próxima passagem da nota o encontra no
+lugar e o vincula sem gravar de novo.
+
+Fora desse caso, a passagem não converge antes do fim do lock, como já
+acontecia antes das fatias:
+
+- um objeto diferente na chave (a releitura que de fato não confere) recebe
+  409 do bucket em cada varredura de Produção, e a nota fica em `moving` até
+  o fim do lock, o que impede o arquivo econômico do ADR 0009
+  (`ARCHIVE_COLD_TIER_MOVING`);
+- um vínculo recusado porque a linha mudou (o conteúdo ganhou outra chave)
+  deixa o objeto antigo esperando o fim do lock para a coleta.
 
 Repetir uma fatia já vinculada não grava nada além de apagar a intenção
 repetida: a linha que já aponta para o mesmo objeto, com o mesmo SHA-256 e o

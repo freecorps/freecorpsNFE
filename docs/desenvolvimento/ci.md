@@ -523,8 +523,10 @@ versões e o original), uma nota comum (uma versão e o original) e uma nota de
 64 versões, cada uma com o seu original. Afirma os tetos de transações do app,
 de transações de intenção e vínculo, de transações que apagam o arquivo
 quente, de transações que tocam `capacityTotals`, de gravações nessa tabela e
-de faixas de índice e documentos lidos pela transação de fatia mais pesada
-(o Convex aceita 4.096 leituras e consultas por transação);
+de faixas de índice e documentos lidos pela transação de fatia mais pesada.
+O Convex aceita 4.096 faixas de índice (consultas) por transação e tem
+limites próprios para documentos e bytes lidos; o benchmark conta faixas e
+documentos, não bytes;
 `FNFE_COLD_TIER_PASSAGE_OUT=<arquivo>` grava o relatório da mesma forma.
 
 Cada teste fica ao lado do código que exercita: os da plataforma em
