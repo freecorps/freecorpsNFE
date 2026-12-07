@@ -73,14 +73,17 @@ export interface SignedCancelEvent {
 /**
  * Forma de uma resposta que o adaptador não soube ler, para o chamador
  * persistir junto da tentativa. Só metadados: status, tipo de mídia sem
- * parâmetros, a natureza do corpo e os NOMES das chaves de topo do JSON (até
- * 20). Nunca valores, que podem trazer XML fiscal, chave ou dados do tomador.
+ * parâmetros, a natureza do corpo, os NOMES das chaves de topo do JSON (até
+ * 20) e os códigos de erro do fisco (`codes`, até 10, como E0010, só quando
+ * há). Nunca valores livres, que podem trazer XML fiscal, chave ou dados do
+ * tomador.
  */
 export interface ResponseDiagnostic {
   httpStatus: number;
   contentType: string | null;
   body: "empty" | "json-object" | "json-other" | "html" | "xml" | "text";
   keys: string[];
+  codes?: string[];
 }
 
 /** Campos comuns: o que o chamador persiste para reconciliar. */
@@ -224,6 +227,24 @@ function accessKeyOf(value: unknown): string | null {
 
 const DIAGNOSTIC_KEYS = 20;
 const KEY_NAME = /^[A-Za-z_][A-Za-z0-9_-]{0,63}$/;
+const DIAGNOSTIC_CODES = 10;
+/** Só o formato de código do fisco (E0010, L0006, 1235): nada de texto livre. */
+const FISCAL_CODE = /^[A-Z]{0,2}\d{1,5}$/;
+
+/** Códigos de erro do envelope (`erro`/`erros`, objeto ou lista), sem mensagens. */
+function errorCodes(body: Record<string, unknown>): string[] {
+  const codes: string[] = [];
+  for (const key of ["erro", "Erro", "erros", "Erros"]) {
+    const value = body[key];
+    for (const item of Array.isArray(value) ? value : [value]) {
+      if (!item || typeof item !== "object") continue;
+      const e = item as Record<string, unknown>;
+      const code = e.codigo ?? e.Codigo ?? e.code ?? e.Code;
+      if (typeof code === "string" && FISCAL_CODE.test(code)) codes.push(code);
+    }
+  }
+  return [...new Set(codes)].slice(0, DIAGNOSTIC_CODES);
+}
 const MEDIA_TYPE = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,63}$/;
 
 /** Metadados de uma resposta ilegível; veja `ResponseDiagnostic`. */
@@ -232,6 +253,7 @@ export function diagnose(response: NfseHttpResponse): ResponseDiagnostic {
   const text = response.body.trim();
   let body: ResponseDiagnostic["body"] = "text";
   let keys: string[] = [];
+  let codes: string[] = [];
   if (!text) body = "empty";
   else if (/^[{["]/.test(text)) {
     const parsed = parseJson(text);
@@ -241,6 +263,7 @@ export function diagnose(response: NfseHttpResponse): ResponseDiagnostic {
       keys = Object.keys(parsed)
         .filter((key) => KEY_NAME.test(key))
         .slice(0, DIAGNOSTIC_KEYS);
+      codes = errorCodes(parsed);
     } else if (isJson(text)) body = "json-other";
   } else if (/^<(!doctype\s+html|html[\s>])/i.test(text)) body = "html";
   else if (text.startsWith("<")) body = "xml";
@@ -249,6 +272,7 @@ export function diagnose(response: NfseHttpResponse): ResponseDiagnostic {
     contentType: MEDIA_TYPE.test(media) ? media : null,
     body,
     keys,
+    ...(codes.length ? { codes } : {}),
   };
 }
 

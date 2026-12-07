@@ -110,7 +110,7 @@ describe("verificação de mTLS e adesão (issuanceProbe.verify)", () => {
     openRestricted(f.where.companyId);
     const authority = answers();
     const result = await probe(f);
-    const dpsId = `DPS35095022${ISSUER_CNPJ}99999${"9".repeat(15)}`;
+    const dpsId = `DPS35095022${ISSUER_CNPJ}49999${"9".repeat(15)}`;
     expect(result).toEqual({
       certificate: { id: certificateId, version: 1 },
       dpsId,

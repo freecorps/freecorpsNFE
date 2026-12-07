@@ -58,14 +58,16 @@ export const claimFields = {
 };
 /**
  * Shape of an answer the adapter could not read (`ResponseDiagnostic` of `@freecorps/fiscal-nfse`):
- * status, media type, body kind and the NAMES of the top-level JSON keys, never values. Kept on
- * the attempt to learn an authority's format without logging its body.
+ * status, media type, body kind, the NAMES of the top-level JSON keys and the authority's error
+ * codes (`codes`, such as E0010), never free values. Kept on the attempt to learn an authority's
+ * format without logging its body.
  */
 export const responseDiagnostic = v.object({
   httpStatus: v.number(),
   contentType: v.union(v.string(), v.null()),
   body: v.string(),
   keys: v.array(v.string()),
+  codes: v.optional(v.array(v.string())),
 });
 export const outcome = v.union(
   v.object({ kind: v.literal("absent"), code: v.string(), notBefore: v.optional(v.number()) }),

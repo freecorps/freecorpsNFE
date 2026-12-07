@@ -25,7 +25,7 @@ import { responseDiagnostic } from "./lib/operationValues";
  * - `producao-restrita` (default): the restricted production, under the issuance's sandbox policy
  *   (`FNFE_NFSE_SANDBOX_TRANSPORT=producao-restrita` and the company in
  *   `FNFE_NFSE_RESTRICTED_COMPANIES`). DPS consultation by an Id that cannot exist (series
- *   99999, number 999999999999999 of the company's own CNPJ) in the Sefin and in Campinas, the
+ *   49999, number 999999999999999 of the company's own CNPJ) in the Sefin and in Campinas, the
  *   municipal agreement in the Sefin and the ADN of the restricted production and, if asked, in
  *   the ADN of production, and the municipal parameters.
  * - Fiscal production deployment (phase 4): the company in `FNFE_NFSE_PRODUCTION_COMPANIES`, and
@@ -44,7 +44,9 @@ import { responseDiagnostic } from "./lib/operationValues";
  * with the GitHub login); the customer's certificate audit gets `nfse-probe` or, in production,
  * `nfse-probe-production`, with the generic operator.
  */
-export const PROBE_SERIES = 99_999;
+// Inside the series range of an own application (1 to 49999, E0010): the Sefin may refuse a
+// series outside it before looking the Id up, and the probe would not see the 404 of an absence.
+export const PROBE_SERIES = 49_999;
 export const PROBE_NUMBER = 999_999_999_999_999;
 export const ADN_HOSTS = {
   producaoRestrita: "adn.producaorestrita.nfse.gov.br",

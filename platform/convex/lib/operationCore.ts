@@ -197,13 +197,14 @@ export async function schedule(ctx: MutationCtx, id: Id<"operations">) {
   await ctx.scheduler.runAt(recoveryAt, internal.operations.recoverOne, { operationId: id });
 }
 type Diagnostic = Infer<typeof responseDiagnostic>;
-/** Bounded copy: media type and key names only, at most 20 names of 64 characters. */
+/** Bounded copy: media type, at most 20 key names of 64 characters and 10 codes of 8. */
 function boundedDiagnostic(diagnostic: Diagnostic): Diagnostic {
   return {
     httpStatus: diagnostic.httpStatus,
     contentType: diagnostic.contentType?.slice(0, 128) ?? null,
     body: diagnostic.body.slice(0, 16),
     keys: diagnostic.keys.slice(0, 20).map((key) => key.slice(0, 64)),
+    ...(diagnostic.codes ? { codes: diagnostic.codes.slice(0, 10).map((c) => c.slice(0, 8)) } : {}),
   };
 }
 export async function finishAttempt(
