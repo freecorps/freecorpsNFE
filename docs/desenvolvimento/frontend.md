@@ -614,9 +614,10 @@ principal, no foco e no passo ativo.
 `ui/tokens.css`. O início de `ui/ui.css` traz a base dos elementos sem classe
 (`box-sizing`, margens de `body`, `p` e títulos, fonte herdada dos controles,
 sublinhado dos links) e a escala densa da área da organização (`.app-content`,
-13 px de corpo); os componentes a sobrepõem pela classe. Não há outro
-vocabulário de classes: tela nova compõe os componentes de `ui/` e, quando
-precisa de arranjo próprio, usa um arquivo de tela com tokens.
+13 px de corpo); os componentes a sobrepõem pela classe. Tela nova compõe os
+componentes de `ui/` e os arranjos de `ui/patterns.css` (pilha, lista em cartão,
+linha, rodapé, grupo de campos, grade de opções, referência) antes de criar
+classes; só quando precisa de arranjo próprio usa um arquivo de tela com tokens.
 
 **Componentes** (`ui/`, exportados por `ui/index.ts`):
 `Button`/`IconButton`/`buttonClass` (primary, secondary, ghost, danger e link;
@@ -648,8 +649,10 @@ entram por `main.tsx` só sob `import.meta.env.DEV` e ficam fora do `main.css` p
 Arranjos próprios ficam na camada `ui`, só com tokens: a moldura da organização
 (lateral, busca, seletor de ambiente, gaveta) em `app-shell.css`, o início da
 organização em `organization-home.css`, conta e textos públicos em
-`auth-layout.css`, telas de gestão em
-`gestao.css` (prefixo `gestao-`), telas fiscais em `fiscal.css` (prefixo
+`auth-layout.css`, os arranjos que várias telas compõem (pilha, texto de apoio, lista em cartão,
+linha com título e metadados, rodapé de cartão, grupo de campos, grade de opções e
+referência copiável, ainda com o prefixo `gestao-`) em `ui/patterns.css`, logo antes
+das telas de gestão em `gestao.css` (prefixo `gestao-`), telas fiscais em `fiscal.css` (prefixo
 `fiscal-`) e empresas em `companies.css`. Listas com colunas usam `DataTable`
 dentro de `Card flush`. Evidências em
 console-design-telas-gestao,

@@ -18,6 +18,7 @@ import "../src/ui/ui.css";
 import "../src/app-shell.css";
 import "../src/organization-home.css";
 import "../src/auth-layout.css";
+import "../src/ui/patterns.css";
 import "../src/gestao.css";
 import "../src/fiscal.css";
 import "../src/companies.css";
