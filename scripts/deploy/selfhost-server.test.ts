@@ -23,7 +23,8 @@ afterEach(() => {
 async function start(withNotFoundPage = true) {
   const dist = mkdtempSync(join(tmpdir(), "selfhost-dist-"));
   mkdirSync(join(dist, "docs"), { recursive: true });
-  writeFileSync(join(dist, "index.html"), '<div id="root"></div>');
+  writeFileSync(join(dist, "index.html"), "<h1>Landing</h1>");
+  writeFileSync(join(dist, "console.html"), '<div id="root"></div>');
   writeFileSync(join(dist, "docs/index.html"), "<h1>Documentação</h1>");
   writeFileSync(join(dist, "docs/webhooks.html"), "<h1>Webhooks</h1>");
   if (withNotFoundPage)

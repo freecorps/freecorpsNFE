@@ -26,6 +26,11 @@ export default defineConfig({
     // the router's 300 ms of minimum pending) before asking for its data. The entry grows about
     // 5 KB gzip. docs/v1.0/evidence/console-navegacao/README.md has the measurements.
     rolldownOptions: {
+      // Two pages, two entries: index.html (src/entry.ts) carries the landing and only answers /;
+      // console.html (src/console-entry.ts) is the panel's light HTML, the Worker's answer to
+      // every other page (asset-fallback.ts). Before, the panel downloaded the landing's markup on every
+      // load (62 KB gzip, no-store) and landing.css (26 KB gzip) to hide it (#165).
+      input: { index: "index.html", console: "console.html" },
       output: {
         codeSplitting: {
           groups: [

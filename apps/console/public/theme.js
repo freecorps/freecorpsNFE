@@ -16,9 +16,6 @@
       !!window.matchMedia &&
       window.matchMedia("(prefers-color-scheme: dark)").matches);
   var root = document.documentElement;
-  // Página do painel: o HTML compartilhado traz a página pública, que landing.css esconde aqui
-  // antes da primeira pintura (sem piscar a landing nem pedir as fontes dela).
-  root.dataset.console = "";
   root.dataset.theme = dark ? "dark" : "light";
   root.dataset.themePreference = preference;
   // O CSS do painel chega depois (import dinâmico): fundo e controles já no tema escolhido.

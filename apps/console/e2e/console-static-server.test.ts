@@ -16,7 +16,8 @@ beforeAll(async () => {
   const outside = join(root, "fora");
   mkdirSync(dist);
   mkdirSync(outside);
-  writeFileSync(join(dist, "index.html"), "<p>spa</p>");
+  writeFileSync(join(dist, "index.html"), "<p>landing</p>");
+  writeFileSync(join(dist, "console.html"), "<p>spa</p>");
   writeFileSync(join(dist, "app.js"), "export const app = 1;");
   writeFileSync(join(outside, "segredo.txt"), "fora do build");
   // Junção no Windows, que não pede privilégio; symlink de diretório nos demais sistemas.
@@ -51,7 +52,7 @@ function get(path: string) {
   });
 }
 
-it("serve o arquivo do build e devolve o index.html ao que não é arquivo", async () => {
+it("serve o arquivo do build e devolve o console.html ao que não é arquivo", async () => {
   expect(await get("/app.js")).toEqual({ status: 200, body: "export const app = 1;" });
   expect(await get("/empresas/123")).toEqual({ status: 200, body: "<p>spa</p>" });
 });

@@ -2,9 +2,13 @@
 
 A landing em `/` e a documentação em `/docs/` são HTML estático gerado no build
 do console. O painel continua em `/console`, `/app` e nas rotas de conta
-existentes. `apps/console/src/entry.ts` carrega React, autenticação e Convex
-somente nas rotas do painel. A leitura da landing e da documentação não exige
-sessão nem JavaScript.
+existentes. São duas páginas HTML do mesmo build, cada uma com o seu módulo
+de entrada: `index.html` (`src/entry.ts`) traz a landing e só responde a `/`;
+`console.html` (`src/console-entry.ts`) é o HTML curto do painel, que carrega
+React, autenticação e Convex. O visitante da landing não baixa código nem
+fontes do console, e, desde a #165, o painel também não baixa a marcação da
+landing nem `landing.css`; o shader só carrega em `/`. A leitura da landing e da documentação não exige sessão nem
+JavaScript.
 
 ## Fontes e construção
 
@@ -157,10 +161,10 @@ decide a resposta:
   ausência do header, e último segmento sem extensão ou terminado em
   `.html`) sob `/docs` recebe `/docs/404`, a página de não encontrado da
   documentação, com status 404 e link para `/docs/`;
-- outra navegação recebe o `index.html` com status 200, e o roteador do
-  console resolve a rota: acesso direto e recarga continuam funcionando. O
-  Worker grava `X-Robots-Tag: noindex` nessa resposta, porque os headers vêm
-  da regra de `/`, que o opt-in de indexação libera;
+- outra navegação recebe o `console.html` (lido em `/console`) com status
+  200, e o roteador do console resolve a rota: acesso direto e recarga
+  continuam funcionando. O Worker grava `X-Robots-Tag: noindex` nessa
+  resposta, além do `noindex` que a regra `/*` já dá a `/console`;
 - o resto (script, folha, imagem, `.data`, `/favicon.ico` ou pedido de JSON)
   recebe 404 em texto curto, com `Cache-Control: no-store`, sem o HTML da
   landing e sem o cache imutável de `/assets/*`.
@@ -182,8 +186,8 @@ Como `docs/404.html` é um arquivo, o próprio `/docs/404` está em
 Capturas em evidence/453.
 
 O ícone usa o símbolo angular da Freecorps em fósforo sobre fundo noite,
-conforme [DESIGN.md](../../DESIGN.md#ícone-de-aba). O `index.html` do console
-e o layout da documentação declaram os mesmos arquivos por `<link rel="icon">`:
+conforme [DESIGN.md](../../DESIGN.md#ícone-de-aba). O `index.html` e o
+`console.html` do console e o layout da documentação declaram os mesmos arquivos por `<link rel="icon">`:
 `public/favicon.png`, de 48 × 48 pixels, e `public/favicon.ico`, com versões
 de 16, 32 e 48 pixels. A landing, o console e os guias recebem esses arquivos
 da raiz do mesmo site.
@@ -193,7 +197,7 @@ Cache: `/assets/*` (console) e `/docs/assets/*` (documentação) têm
 `landing.css`, `/fonts/*`, `/landing/*`, `favicon.png` e `favicon.ico`, têm
 `no-cache`: o navegador guarda a cópia e a revalida pelo ETag a cada uso, e um
 arquivo inalterado custa um 304. O nome fica fixo porque `theme.js` é o script
-clássico do `index.html`, o `robots.txt` cita `landing.css`, `/fonts/` e
+clássico do `index.html` e do `console.html`, o `robots.txt` cita `landing.css`, `/fonts/` e
 `/landing/`, a documentação carrega as mesmas fontes, `/fonts/` guarda as
 licenças delas e os favicons são pedidos pelo nome. O resto fica com o `no-store` da regra `/*`,
 inclusive HTML, `docs.data` e os `.data` das páginas, `search.json`,
@@ -409,12 +413,12 @@ sob `/docs` (`/docs/*.js`, `/docs/*.md` e as demais) o devolvem. O build
 deriva as extensões dos arquivos da documentação e recusa arquivo sem
 extensão em `docs/` e guia cujo endereço uma dessas regras alcançaria. Rotas de painel, login e arquivos não entram no sitemap.
 O header geral `noindex` continua protegendo da indexação as rotas da SPA.
-O fallback da SPA no Worker entrega o HTML inicial da raiz, inclusive o
-canonical e meta públicos no opt-in. Nessas respostas o Worker grava
-`X-Robots-Tag: noindex`, que prevalece sobre o meta menos restritivo. Ao iniciar, `entry.ts` remove o canonical e
-troca o meta para `noindex`. O recibo HTTP registra o HTML antes dessa execução;
-não deve ser confundido com o DOM depois de carregar o painel. Hospedagens
-alternativas precisam preservar os headers, como faz o servidor de instalação.
+O fallback da SPA no Worker entrega o `console.html`, que não tem canonical e
+traz o meta `noindex` mesmo no opt-in: o plugin do site só ajusta os metadados
+do `index.html`. Nessas respostas o Worker grava também
+`X-Robots-Tag: noindex`. Hospedagens alternativas precisam preservar os
+headers e servir o `console.html` às rotas do painel, como faz o servidor de
+instalação.
 Robots não é autorização: dados continuam protegidos pelo backend.
 O build de instalação hospedada conserva essas exceções ao ajustar a CSP.
 

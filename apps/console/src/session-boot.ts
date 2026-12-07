@@ -5,7 +5,7 @@ import { browserSessionHint } from "./session-hint";
 export const earlyAuthWaitMs = 4_000;
 
 /**
- * The session this browser holds, asked as soon as the console starts: `entry.ts` loads this
+ * The session this browser holds, asked as soon as the console starts: `console-entry.ts` loads this
  * small module next to `main`, so the requests travel while the console's code downloads, not
  * after React rendered. Two requests, in parallel:
  *

@@ -133,7 +133,9 @@ export function publicSitePlugin(origin = process.env.PUBLIC_SITE_ORIGIN, docs =
     buildStart() {
       if (building) docsFiles(docs);
     },
-    transformIndexHtml(html: string) {
+    // Only the landing's page; console.html stays noindex and without canonical.
+    transformIndexHtml(html: string, context: { path: string }) {
+      if (context.path !== "/index.html") return html;
       return pageMetadata(html.replace("<!-- public-site -->", landing()), publishedOrigin, "/");
     },
     generateBundle(this: Emitter) {
@@ -179,6 +181,21 @@ export function publicSitePlugin(origin = process.env.PUBLIC_SITE_ORIGIN, docs =
           res.setHeader("Cache-Control", "no-store");
           res.end(landingStyles());
           return;
+        }
+        // A panel navigation gets console.html, as from the Worker (asset-fallback.ts); Vite's
+        // own fallback would answer it with index.html and the landing.
+        if (
+          (req.method === "GET" || req.method === "HEAD") &&
+          (req.headers.accept ?? "").includes("text/html") &&
+          path !== "/" &&
+          !path.includes(".") &&
+          !isDocsPath(path) &&
+          !path.startsWith("/@") &&
+          !path.startsWith("/__") &&
+          !path.startsWith("/api/")
+        ) {
+          req.url = "/console.html";
+          return next();
         }
         if (path !== "/docs.data" && path !== "/docs" && !path.startsWith("/docs/")) return next();
         if (path === "/docs") {

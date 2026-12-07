@@ -66,9 +66,10 @@
         "src/main.tsx",
         "e2e/**/*.{mjs,ts}",
         "src/**/*.test.{ts,tsx}",
-        // Script do index.html e figuras que site/landing/client.ts carrega por
-        // import.meta.glob.
+        // Scripts do index.html e do console.html e figuras que
+        // site/landing/client.ts carrega por import.meta.glob.
         "src/entry.ts",
+        "src/console-entry.ts",
         "src/site/landing/figures/*.client.ts",
       ],
       "project": ["**/*.{ts,tsx,mjs}"],
