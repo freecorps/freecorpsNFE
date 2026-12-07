@@ -1,6 +1,12 @@
 import type { ChildProcess } from "node:child_process";
 
-type ProcessRecord = { pid?: number; pids?: number[] };
+type ProcessRecord = {
+  pid?: number;
+  pids?: number[];
+  identities?: Record<string | number, string | null>;
+};
+
+const isRunning = (child: ChildProcess) => child.exitCode === null && child.signalCode === null;
 
 /**
  * Substituto de `stopRecordedProcesses` para os testes de sessão e limpeza do
@@ -18,9 +24,14 @@ export async function stopSyntheticChildren(
 ): Promise<number[]> {
   const stopped: number[] = [];
   for (const pid of new Set(record.pids ?? [record.pid])) {
-    const child = children.find((candidate) => candidate.pid === pid);
+    // Como a parada real, recusa PID sem identidade registrada. Só a chave
+    // conta: o valor pode ser null quando a sonda do PowerShell esgota sob carga.
+    if (!record.identities || !Object.hasOwn(record.identities, String(pid)))
+      throw new Error(`O PID ${pid} não tem identidade registrada.`);
+    const matches = children.filter((candidate) => candidate.pid === pid);
+    const child = matches.find(isRunning) ?? matches[0];
     if (!child) throw new Error(`O PID ${pid} não é filho sintético deste teste.`);
-    if (child.exitCode !== null || child.signalCode !== null) continue;
+    if (!isRunning(child)) continue;
     // `events.once` rejeitaria num "error" sintético; aqui só importa a saída.
     const exited = new Promise((resolve) => child.once("exit", resolve));
     child.kill("SIGKILL");

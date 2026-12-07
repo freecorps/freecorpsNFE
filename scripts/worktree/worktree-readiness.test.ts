@@ -683,7 +683,7 @@ it("preload do bootstrap preserva erros e recusa uso sem --skip-push", () => {
 
 it("prontidão do backend repete descritor parcial sem aceitar configuração inválida", async () => {
   const paths = fixture();
-  const runner = childScript("setTimeout(() => {}, 3000)");
+  const runner = childScript("setInterval(() => {}, 1000)");
   const config = {
     deploymentName: "local-fixture",
     ports: { cloud: 3210, site: 3211 },
@@ -714,7 +714,7 @@ it("prontidão do backend repete descritor parcial sem aceitar configuração in
 
 it("prontidão do backend não envia a chave quando a porta não é do usuário", async () => {
   const paths = fixture();
-  const runner = childScript("setTimeout(() => {}, 3000)");
+  const runner = childScript("setInterval(() => {}, 1000)");
   vi.mocked(readLocalConfig).mockReturnValue({
     deploymentName: "local-fixture",
     ports: { cloud: 3210, site: 3211 },
