@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { processNfe } from "./src/index";
 import { LIMITS } from "./src/xml";
-import { accessKey, eventXml, nfeXml } from "./tests/danfeFixtures";
+import { accessKey, eventXml, nfeXml, sign, unsignedNfe } from "./tests/danfeFixtures";
 
 /**
  * A assinatura da NF-e e do evento referencia só o atributo `Id` (#69). Estes casos provam, pela
@@ -92,9 +92,10 @@ describe("referência da assinatura NF-e (#69)", () => {
       expect(result.signature.referenceSha256).toBeNull();
     });
 
-    it("recusa na conferência da URI quando o forjado troca o Id", () => {
-      // O Id do alvo deixa de ser o da URI (`#NFe<chave original>`): signature.ts recusa antes
-      // de chamar o xml-crypto.
+    it("recusa quando o forjado troca o Id (URI e nó verificado, camadas redundantes)", () => {
+      // O Id do alvo deixa de ser o da URI (`#NFe<chave original>`). Duas camadas de signature.ts
+      // recusam isto, cada uma sozinha: a conferência da URI, antes do xml-crypto, e a do Id do nó
+      // verificado contra o alvo, depois dele. O teste prende o par; tirar só uma delas não o falha.
       const forged = forgedContent.replaceAll(key, accessKey("11444777000161"));
       const result = run(wrap(forged, original));
       expect(result.checks.parsing.status).toBe("passed");
@@ -102,6 +103,50 @@ describe("referência da assinatura NF-e (#69)", () => {
       expect(result.signature.referenceSha256).toBeNull();
     });
   });
+
+  // Assinatura válida cuja referência aponta para `ID` ou `id` em vez de `Id`: o `sign` dos
+  // fixtures acha o atributo pela lista padrão do xml-crypto (Id, ID, id) e põe o valor na URI.
+  const eventBody = /<evento [\s\S]*<\/evento>/.exec(eventXml(key))![0];
+  const unsignedEvent = eventBody.replace(/<Signature[\s\S]*<\/Signature>/, "");
+  const signedWith = {
+    "NF-e": (name: string) =>
+      sign(unsignedNfe().replace(`Id="${invoiceId}"`, `${name}="${invoiceId}"`), "infNFe", "NFe"),
+    evento: (name: string) =>
+      sign(unsignedEvent.replace(`Id="${eventId}"`, `${name}="${eventId}"`), "infEvento", "evento"),
+  };
+  it.each(["NF-e", "evento"] as const)("%s: controle assinado sobre Id verifica", (kind) => {
+    expect(run(signedWith[kind]("Id")).checks.signature).toEqual({
+      status: "passed",
+      code: "SIGNATURE_INTEGRITY_VALID",
+    });
+  });
+  it.each(["ID", "id"])("NF-e com a assinatura sobre infNFe/@%s: recusa no parsing", (name) => {
+    const xml = signedWith["NF-e"](name);
+    expect(xml).toContain(`URI="#${invoiceId}"`);
+    // O parser exige infNFe/@Id (parser.ts) antes de qualquer verificação.
+    const result = run(xml);
+    expect(result.checks.parsing).toEqual({ status: "failed", code: "XML_FIELD_INVALID" });
+    expect(result.checks.signature.status).toBe("not_checked");
+  });
+  it.each(["ID", "id"])(
+    "evento com a assinatura sobre infEvento/@%s: recusa na assinatura",
+    (name) => {
+      const xml = signedWith.evento(name);
+      expect(xml).toContain(`URI="#${eventId}"`);
+      // O parsing do evento não lê o Id. signature.ts recusa primeiro o alvo sem `Id`, antes do
+      // xml-crypto; atrás disso, a URI não confere com o Id ausente. Sem essas duas conferências, a
+      // busca restrita a `Id` ainda recusa, porque não acha o alvo; sem ela também, a assinatura
+      // sobre `ID` verificaria. A identidade recusa o Id do evento à parte.
+      const result = run(xml);
+      expect(result.checks.parsing.status).toBe("passed");
+      expect(result.checks.signature).toEqual({
+        status: "failed",
+        code: "SIGNATURE_INVALID_OR_UNSUPPORTED",
+      });
+      expect(result.signature.referenceSha256).toBeNull();
+      expect(result.checks.identity).toEqual({ status: "failed", code: "NFE_EVENT_ID_MISMATCH" });
+    },
+  );
 
   it(`verifica uma NF-e com o máximo de ${LIMITS.items} itens`, () => {
     const result = run(nfeXml({ items: LIMITS.items }));
