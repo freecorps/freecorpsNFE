@@ -82,23 +82,25 @@ export const reserve = internalMutation({
     }
     if (!/^[\x21-\x7e]{1,128}$/.test(args.key) || !/^[a-z][a-z0-9_.-]{0,79}$/.test(args.task.name))
       deny("INVALID_REQUEST");
-    let request: string, requestIdentity: string;
+    let request: string, identity: string;
     try {
       request = canonicalRequest(args.request);
-      requestIdentity = canonicalRequest(args.idempotencyRequest ?? request);
-    } catch {
-      return deny("INVALID_REQUEST");
-    }
-    // Environment/company belong to request identity, while the reservation namespace is deliberately stable across environments.
-    const requestHash = await hashApiKey(
-      canonicalRequest(
+      const requestIdentity = canonicalRequest(args.idempotencyRequest ?? request);
+      // Environment/company belong to request identity, while the reservation namespace is
+      // deliberately stable across environments. Inside the `try`: an identity that passes the
+      // 32 KiB limit alone can exceed it here, and that is the caller's request, not an
+      // unavailable service (#314).
+      identity = canonicalRequest(
         JSON.stringify({
           request: JSON.parse(requestIdentity) as unknown,
           environment: args.environment,
           companyId: args.companyId,
         }),
-      ),
-    );
+      );
+    } catch {
+      return deny("INVALID_REQUEST");
+    }
+    const requestHash = await hashApiKey(identity);
     // People act only through the console project, also when an earlier request is reused.
     if (!key && !connection) {
       const target = await ctx.db.get("projects", args.projectId);

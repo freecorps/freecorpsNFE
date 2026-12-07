@@ -2,6 +2,17 @@
 
 ## Não publicado
 
+- Duas recusas da REST ficam mais úteis (#314). A URL de webhook recusada no
+  cadastro ou na edição (`POST` e `PATCH /v1/webhook-endpoints`: sem nome DNS
+  público, com IP, porta alternativa, credenciais, parâmetros ou fragmento)
+  continua `400 INVALID_REQUEST` e passa a trazer `error.field: "url"`, que o
+  SDK expõe em `FreecorpsError.field`; o console mostra a recusa no campo
+  "URL HTTPS". Um pedido cuja identidade canônica passa de 32 KiB, numa rota
+  que reserva operação ou na reserva de importação, respondia
+  `503 UNAVAILABLE` retentável e agora responde `400 INVALID_REQUEST`; com os
+  limites atuais (corpo REST de 16 KiB e lote de 20 arquivos), isso não
+  acontece na prática. O schema de erro do contrato não muda: `field` já era
+  opcional.
 - O console guarda em memória as alterações não salvas do cadastro da empresa
   e do perfil de emissão NFS-e (#31). Uma queda de conexão ainda desmonta os
   formulários para revalidar o acesso, mas o que foi digitado volta depois
