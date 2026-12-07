@@ -904,8 +904,9 @@ com uma chave RSA gerada em memória e verifica a assinatura, resolve a rota e
 gera um DANFSe com a marca de simulado. O recibo fica em
 `.ci-results/nfse/independent.json`. Para fiscal-nfe,
 `scripts/lib/nfe-consumer.mjs` confere que `./distribution` do pacote
-instalado é o mesmo módulo que a entrada principal reexporta. Localmente, a prova exige npm junto do
-Node. Nada disso prova autorização fiscal.
+instalado é o mesmo módulo que a entrada principal reexporta e gera, por
+`./danfe`, o DANFE da NF-e autorizada sintética do corpus. Localmente, a prova
+exige npm junto do Node. Nada disso prova autorização fiscal.
 
 ### Distribuição
 

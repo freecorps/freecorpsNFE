@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { processNfe, deriveFiscalSituation, distribute } from "@freecorps/fiscal-nfe";
 import { distribute as distributeSubpath } from "@freecorps/fiscal-nfe/distribution";
+import { DANFE_GENERATOR_VERSION, renderDanfe } from "@freecorps/fiscal-nfe/danfe";
 import { gzipSync } from "node:zlib";
 import { proveExcludedEvents } from "./nfe-situation-proof.mjs";
 const base = new URL("./corpus/", import.meta.url);
@@ -57,6 +58,13 @@ const first = await distribute(input),
 assert.deepEqual(first, second);
 assert.equal(calls, 2);
 assert.deepEqual(Buffer.from(first.envelopes[0].xml), summary);
+// The `./danfe` subpath of the installed package renders a PDF from the synthetic authorized NF-e.
+const invoice = readFileSync(
+  new URL(manifest.cases.find((c) => c.id === "invoice-authorized").path, base),
+);
+const danfe = Buffer.from(await renderDanfe(invoice));
+assert.equal(danfe.subarray(0, 5).toString("latin1"), "%PDF-", "DANFE não gerou PDF");
+assert.equal(typeof DANFE_GENERATOR_VERSION, "string");
 console.log(
   JSON.stringify({
     result: "passed",
@@ -75,5 +83,6 @@ console.log(
       source: "injected-synthetic",
       inputSha256: createHash("sha256").update(distributionRaw).digest("hex"),
     },
+    danfe: { bytes: danfe.length, generator: DANFE_GENERATOR_VERSION },
   }),
 );

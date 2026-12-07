@@ -14,6 +14,10 @@
   fiscal-core novo, que sai antes deles. O DANFSe imprime como está no XML
   uma data fora do calendário (30/02), como o DANFE, e a data vazia sai com
   o traço "-" dos demais campos vazios.
+- `@freecorps/fiscal-nfe` ganha o subcaminho `./distribution` (#164), com os
+  mesmos `distribute`, `distributionRequest` e `parseDistribution` da entrada
+  principal, sem carregar `xml-crypto`. A mudança é aditiva: a entrada
+  principal continua reexportando tudo.
 - O DANFSe de `@freecorps/fiscal-nfse/danfse` segue o modelo da NT
   SE/CGNFS-e nº 008 v1.02 (#243): página A4 única com os blocos do Anexo I,
   rótulos e formatos da norma, traço no campo vazio e QR para
