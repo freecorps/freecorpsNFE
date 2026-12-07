@@ -6,6 +6,7 @@ import {
   consoleEnvironment,
   consolePublicationEnvironment,
   checkPreparedConsole,
+  checkValidationOrigin,
 } from "../lib/console.mjs";
 import { requireIntegrationWriter } from "../lib/validation.mjs";
 import { repoRoot, repoUrl } from "../lib/repo-root.mjs";
@@ -35,6 +36,9 @@ try {
   const sha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
   const env = consoleEnvironment(process.env, sha);
   const publishes = command === "deploy" || command === "publish";
+  const origin = env.PUBLIC_SITE_ORIGIN ?? null;
+  // Refused before building, so a deploy never compiles an artifact it would not publish.
+  if (command === "deploy") checkValidationOrigin(origin);
   const publishEnv = publishes ? consolePublicationEnvironment(process.env) : null;
   if (publishes) {
     requireIntegrationWriter(process.env, flags.includes("--bootstrap"));
@@ -51,8 +55,8 @@ try {
     // Build and package without publication credentials, including direct deploy.
     // Says what the artifact is: only a public origin makes the site indexable.
     console.log(
-      env.PUBLIC_SITE_ORIGIN
-        ? `public site origin: ${env.PUBLIC_SITE_ORIGIN} (canonical, sitemap, index)`
+      origin
+        ? `public site origin: ${origin} (canonical, sitemap, index)`
         : "public site origin: none (noindex, no sitemap)",
     );
     run("scripts/build/typecheck.mjs", ["--project", "tsconfig.json"], env);
@@ -61,10 +65,13 @@ try {
     run("node_modules/vite-plus/bin/vp", ["build"], env);
     writeFileSync(
       `${cwd}/dist/build.json`,
-      `${JSON.stringify({ environment: "validation", sha })}\n`,
+      `${JSON.stringify({ environment: "validation", sha, publicSiteOrigin: origin })}\n`,
     );
   }
-  checkPreparedConsole(JSON.parse(readFileSync(`${cwd}/dist/build.json`, "utf8")), sha);
+  const receipt = JSON.parse(readFileSync(`${cwd}/dist/build.json`, "utf8"));
+  checkPreparedConsole(receipt, sha);
+  // `publish` ships whatever dist holds, built by an earlier command.
+  if (publishes) checkValidationOrigin(receipt.publicSiteOrigin);
   run("scripts/console/prove-public-site.mjs", [`${cwd}/dist`], env);
   if (command !== "build")
     run(

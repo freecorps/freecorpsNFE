@@ -21,9 +21,9 @@ export function consoleEnvironment(env, sha, target = validationTarget) {
       throw new Error(`Unexpected ${name} for validation console`);
   }
   // The public origin is the build's opt-in to indexing (#288): apps/console/site-plugin.ts
-  // reads it and validates its format in `publication`; without it the site stays noindex.
-  const origin =
-    env.PUBLIC_SITE_ORIGIN === undefined ? {} : { PUBLIC_SITE_ORIGIN: env.PUBLIC_SITE_ORIGIN };
+  // reads it and validates its format in `publication`; without it, or empty, the site stays
+  // noindex.
+  const origin = env.PUBLIC_SITE_ORIGIN ? { PUBLIC_SITE_ORIGIN: env.PUBLIC_SITE_ORIGIN } : {};
   return { ...subprocessEnvironment(env), WRANGLER_SEND_METRICS: "false", ...origin, ...fixed };
 }
 
@@ -43,6 +43,22 @@ export function consolePublicationEnvironment(env) {
 export function checkPreparedConsole(receipt, sha) {
   if (!/^[a-f0-9]{40}$/.test(sha) || receipt?.sha !== sha || receipt?.environment !== "validation")
     throw new Error("Prepared console differs from the publication revision");
+}
+
+// The validation Worker answers on workers.dev: an indexable build there would hand search
+// engines a test host whose pages point, by canonical, at the public origin (#288). `origin` is
+// PUBLIC_SITE_ORIGIN before a deploy builds, or `publicSiteOrigin` of dist/build.json before a
+// publication; a receipt without that field predates the record and is refused too.
+export function checkValidationOrigin(origin) {
+  if (origin === undefined)
+    throw new Error(
+      "dist/build.json não registra a origem pública; gere o console de novo antes de publicar",
+    );
+  if (origin)
+    throw new Error(
+      `O console de validação não recebe site indexável (origem ${origin}); ` +
+        "remova PUBLIC_SITE_ORIGIN e gere o console de novo",
+    );
 }
 
 export function checkConsoleWorker(config) {
