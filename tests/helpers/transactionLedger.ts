@@ -18,10 +18,14 @@
  * besides the queries it just opened, starts a new transaction; so does a new snapshot timestamp.
  * A query or a rolled-back mutation commits nothing, so the next transaction shares its snapshot
  * and only the counters tell them apart. Nested `ctx.runQuery`/`ctx.runMutation` calls inherit
- * their parent's counters and join its transaction. Limits:
+ * their parent's counters and join its transaction; after a nested mutation that threw, whose
+ * rollback can leave the counters at zero, the next call on the same snapshot stays in the
+ * parent's transaction. Limits:
  * - A transaction with no database call is not recorded.
  * - A transaction whose first call schedules a function, right after a query or a rollback, is
  *   joined to it.
+ * - A transaction that ends right after a nested mutation threw, and commits nothing, is joined to
+ *   the next one on its snapshot.
  *
  * Naming. A transaction is named after its outermost function: the caller of a nested call
  * (`1.0/runUdf`) is named before the callee, so a mutation whose first database call happens inside
@@ -36,6 +40,12 @@
  * database call marks the latest writes `rolledBack`; one rolled back at the very end of its
  * parent goes unnoticed. A rolled-back mutation followed by a committed transaction with no
  * database call is also missed. The summaries below skip rolled-back writes.
+ *
+ * Unseen documents. A patch, replace or delete of a document the transaction did not read first is
+ * marked `unseen`: the ledger does not read it (that would add a read to the transaction), so it
+ * does not know the version before the write. Its `doc` takes the fields it lacks from the last
+ * version recorded in any transaction, for the row key; `zeroDelta` never counts it, and
+ * `rowSurface` counts a write whose key stays unknown apart (`unknownKeyWrites`).
  *
  * Component tables are recorded too; their ids still name their table.
  */
@@ -52,6 +62,8 @@ export type DocWrite = {
   doc: Json | null;
   /** The last version this transaction saw before the write (null on insert or if unseen). */
   before: Json | null;
+  /** The transaction wrote the document without reading it first: `before` is unknown. */
+  unseen: boolean;
   /** Undone by a rollback of its mutation (see the module comment for what is detected). */
   rolledBack: boolean;
 };
@@ -104,12 +116,20 @@ export function transactionLedger() {
   const transactions: LedgerTransaction[] = [];
   type State = { tx: LedgerTransaction; snapshot: string; seen: Map<string, Json> };
   let current: State | null = null;
-  type Opened = { queries: number; ranges: RangeRead[]; callers: Promise<Meta | null>[] };
+  type Opened = {
+    queries: number;
+    ranges: RangeRead[];
+    callers: Promise<Meta | null>[];
+    /** A nested call threw since the last database call, on this snapshot. */
+    nestedFailure: string | null;
+  };
   /** Queries opened and nested calls made since the last database call. */
-  let pending: Opened = { queries: 0, ranges: [], callers: [] };
+  let pending: Opened = { queries: 0, ranges: [], callers: [], nestedFailure: null };
   let recording = true;
   let chain: Promise<void> = Promise.resolve();
   const failures: unknown[] = [];
+  /** The last version of each document recorded in any transaction, for unseen writes' keys. */
+  const known = new Map<string, Json>();
 
   /**
    * Reads the calling function's metadata now; resolves to null outside a function. The test's
@@ -136,6 +156,7 @@ export function transactionLedger() {
     if (!doc || typeof doc._id !== "string") return;
     state.tx.reads.push(doc._id);
     state.seen.set(doc._id, doc);
+    known.set(doc._id, doc);
   };
 
   /** Places a database call in its transaction, from what was read when it was made. */
@@ -146,7 +167,10 @@ export function transactionLedger() {
     opened: Opened,
     metas: (Meta | null)[],
   ) => {
-    const fresh = !current || current.snapshot !== snapshot || used === opened.queries;
+    const fresh =
+      !current ||
+      current.snapshot !== snapshot ||
+      (used === opened.queries && opened.nestedFailure !== snapshot);
     if (fresh) {
       // The same snapshot after a transaction with writes: that one committed nothing.
       if (current)
@@ -224,6 +248,7 @@ export function transactionLedger() {
         const id = (JSON.parse(output) as { _id: string })._id;
         const doc = { ...(parsed.value as Json), _id: id };
         state.seen.set(id, doc);
+        known.set(id, doc);
         state.tx.writes.push({
           op: "insert",
           table: tableOf(id),
@@ -231,6 +256,7 @@ export function transactionLedger() {
           changed: Object.keys(parsed.value as Json),
           doc,
           before: null,
+          unseen: false,
           rolledBack: false,
         });
         break;
@@ -239,7 +265,8 @@ export function transactionLedger() {
       case "1.0/replace": {
         const id = String(parsed.id);
         const value = parsed.value as Json;
-        const prior = before ?? {};
+        // Unseen: the fields the write lacks come from the last version recorded anywhere.
+        const prior = before ?? known.get(id) ?? {};
         const doc: Json =
           op === "1.0/replace"
             ? { ...value, _id: id, _creationTime: prior._creationTime }
@@ -248,11 +275,12 @@ export function transactionLedger() {
           ...Object.keys(value),
           ...(op === "1.0/replace" ? Object.keys(prior) : []),
         ]);
-        const changed = [...keys].filter(
-          (k) => k !== "_id" && k !== "_creationTime" && !same(prior[k], doc[k]),
-        );
+        const changed = before
+          ? [...keys].filter((k) => k !== "_id" && k !== "_creationTime" && !same(prior[k], doc[k]))
+          : [...keys].filter((k) => k !== "_id" && k !== "_creationTime");
         if (!before) state.tx.reads.push(id); // The syscall reads it before writing.
         state.seen.set(id, doc);
+        known.set(id, doc);
         state.tx.writes.push({
           op: op === "1.0/replace" ? "replace" : "patch",
           table: tableOf(id),
@@ -260,6 +288,7 @@ export function transactionLedger() {
           changed,
           doc,
           before,
+          unseen: !before,
           rolledBack: false,
         });
         break;
@@ -271,11 +300,13 @@ export function transactionLedger() {
           table: tableOf(id),
           id,
           changed: ["*"],
-          doc: before,
+          doc: before ?? known.get(id) ?? null,
           before,
+          unseen: !before,
           rolledBack: false,
         });
         state.seen.delete(id);
+        known.delete(id);
         break;
       }
     }
@@ -303,11 +334,22 @@ export function transactionLedger() {
       if (!recording) return original.asyncSyscall(op, args);
       if (op === "1.0/runUdf") {
         pending.callers.push(metadataNow());
-        return original.asyncSyscall(op, args);
+        let snapshot: string | null = null;
+        try {
+          snapshot = original.syscall("1.0/getSnapshotTs", "{}");
+        } catch {
+          // Outside a transaction.
+        }
+        const result = original.asyncSyscall(op, args);
+        // Runs before the caller's own handler, which was attached after this one.
+        result.catch(() => {
+          if (snapshot !== null) pending.nestedFailure = snapshot;
+        });
+        return result;
       }
       if (!DATABASE_CALLS.has(op)) return original.asyncSyscall(op, args);
       const opened = pending;
-      pending = { queries: 0, ranges: [], callers: [] };
+      pending = { queries: 0, ranges: [], callers: [], nestedFailure: null };
       let snapshot: string;
       try {
         snapshot = original.syscall("1.0/getSnapshotTs", "{}");
@@ -389,6 +431,7 @@ export type TransactionLedger = ReturnType<typeof transactionLedger>;
  * counts from zero); without, a patch that changes at most `updatedAt`.
  */
 export function zeroDelta(w: DocWrite, fields?: readonly string[]) {
+  if (w.unseen) return false; // The version before it is unknown.
   if (!fields) return w.op === "patch" && w.changed.every((f) => f === "updatedAt");
   if (w.op === "delete" || !w.doc) return false;
   return fields.every((f) => Number(w.doc![f] ?? 0) - Number((w.before ?? {})[f] ?? 0) === 0);
@@ -407,7 +450,9 @@ export function rowSurface(
   values?: readonly string[],
 ) {
   const keyOf = (doc: Json | null) =>
-    doc ? JSON.stringify(fields.map((f) => doc[f] ?? null)) : null;
+    doc && fields.every((f) => doc[f] !== undefined)
+      ? JSON.stringify(fields.map((f) => doc[f]))
+      : null;
   const idKey = new Map<string, string>();
   for (const tx of transactions)
     for (const w of tx.writes) {
@@ -433,6 +478,8 @@ export function rowSurface(
   /** Per transaction: writes to the same row beyond the first. */
   let repeatedWrites = 0;
   let rangeReads = 0;
+  /** Writes of an unseen document whose row no recorded version names. */
+  let unknownKeyWrites = 0;
   for (const tx of transactions) {
     for (const range of tx.ranges)
       if (range.table === table && range.index === index && range.eq.length === fields.length) {
@@ -443,7 +490,10 @@ export function rowSurface(
     for (const w of tx.writes.filter(live)) {
       if (w.table !== table) continue;
       const key = idKey.get(w.id) ?? keyOf(w.doc);
-      if (!key) continue;
+      if (!key) {
+        unknownKeyWrites++;
+        continue;
+      }
       const r = row(key);
       r.writers.add(tx.seq);
       r.writes++;
@@ -455,6 +505,7 @@ export function rowSurface(
   return {
     rangeReads,
     repeatedWrites,
+    unknownKeyWrites,
     rows: [...rows.values()].map((r) => ({
       key: r.key,
       readers: r.readers.size,
@@ -464,6 +515,15 @@ export function rowSurface(
     })),
   };
 }
+
+/**
+ * Whether the transaction touched `table`: a committed write, an index range or a read by id.
+ * Every summary uses this one definition.
+ */
+export const touches = (tx: LedgerTransaction, table: string) =>
+  tx.writes.some((w) => live(w) && w.table === table) ||
+  tx.ranges.some((r) => r.table === table) ||
+  tx.reads.some((id) => tableOf(id) === table);
 
 /** Transactions of the app's own functions, without those of its components. */
 export const appTransactions = (transactions: LedgerTransaction[]) =>
@@ -478,11 +538,7 @@ export function transactionsByFunction(transactions: LedgerTransaction[], table?
     entry.transactions++;
     if (!table) continue;
     const writes = tx.writes.filter((w) => live(w) && w.table === table).length;
-    const touched =
-      writes > 0 ||
-      tx.ranges.some((r) => r.table === table) ||
-      tx.reads.some((id) => tableOf(id) === table);
-    if (touched) entry.touching++;
+    if (touches(tx, table)) entry.touching++;
     entry.writes += writes;
   }
   return out;

@@ -23,6 +23,7 @@ import { benchmarkLimits } from "../../scripts/lib/budget.mjs";
 import {
   appTransactions,
   rowSurface,
+  touches,
   transactionLedger,
   transactionsByFunction,
   zeroDelta,
@@ -168,10 +169,7 @@ function report(transactions: LedgerTransaction[], operations: number) {
   const surface = rowSurface(transactions, TOTALS[0], [...TOTALS[1]], TOTALS[2], VALUES);
   const writes = surface.rows.reduce((n, r) => n + r.writes, 0);
   const zero = surface.rows.reduce((n, r) => n + r.zeroDeltaWrites, 0);
-  const touching = transactions.filter(
-    (tx) =>
-      tx.writes.some((w) => w.table === TOTALS[0]) || tx.ranges.some((r) => r.table === TOTALS[0]),
-  );
+  const touching = transactions.filter((tx) => touches(tx, TOTALS[0]));
   return {
     operations,
     transactions: transactions.length,
@@ -182,6 +180,7 @@ function report(transactions: LedgerTransaction[], operations: number) {
     totalsWrites: writes,
     zeroDeltaWrites: zero,
     repeatedWritesInOneTransaction: surface.repeatedWrites,
+    unknownKeyWrites: surface.unknownKeyWrites,
     perOperation: {
       transactions: +(transactions.length / operations).toFixed(2),
       totalsRangeReads: +(surface.rangeReads / operations).toFixed(2),
@@ -551,29 +550,81 @@ it("the ledger names a transaction after its outermost function and marks rolled
   }
 });
 
-it("counts a zero insert as a zero-delta write, and stop is safe to repeat", async () => {
+it("counts a zero insert as a zero-delta write, never an unseen patch, and stop is safe to repeat", async () => {
   const t = platformTest();
   const { organizationId } = await t.mutation(internal.testing.operationProof.prepare, {
     keyHash: await hashApiKey(`fnfe_${"f".repeat(43)}`),
     suffix: crypto.randomUUID(),
   });
-  const ledger = transactionLedger();
-  await t.run((ctx) => ctx.db.insert("capacityTotals", totalsRow(organizationId, "filesBytes", 0)));
-  await t.run((ctx) => ctx.db.insert("capacityTotals", totalsRow(organizationId, "databaseBytes")));
-  const transactions = await ledger.finish(t);
-  ledger.stop();
-  const zeros = rowSurface(transactions, TOTALS[0], [...TOTALS[1]], TOTALS[2], VALUES).rows.map(
-    (r) => [JSON.parse(r.key)[2], r.zeroDeltaWrites],
-  );
-  expect(zeros).toEqual([
-    ["filesBytes", 1],
-    ["databaseBytes", 0],
-  ]);
-  // Stopped: nothing more is recorded.
-  await t.run((ctx) =>
+  // Written before the ledger starts: no recorded version names its row.
+  const hidden = await t.run((ctx) =>
     ctx.db.insert("capacityTotals", totalsRow(organizationId, "temporaryBytes")),
   );
-  expect(transactions).toHaveLength(2);
+  const ledger = transactionLedger();
+  try {
+    const zero = await t.run((ctx) =>
+      ctx.db.insert("capacityTotals", totalsRow(organizationId, "filesBytes", 0)),
+    );
+    await t.run((ctx) =>
+      ctx.db.insert("capacityTotals", totalsRow(organizationId, "databaseBytes")),
+    );
+    // Patches without a read first: the version before them is unknown.
+    await t.run((ctx) => ctx.db.patch("capacityTotals", zero, { committed: 0 }));
+    await t.run((ctx) => ctx.db.patch("capacityTotals", hidden, { committed: 1 }));
+    const transactions = await ledger.finish(t);
+    ledger.stop();
+    expect(transactions.flatMap((tx) => tx.writes.map((w) => [w.op, w.unseen]))).toEqual([
+      ["insert", false],
+      ["insert", false],
+      ["patch", true],
+      ["patch", true],
+    ]);
+    const surface = rowSurface(transactions, TOTALS[0], [...TOTALS[1]], TOTALS[2], VALUES);
+    // The unseen patch of the zero row takes its key from the insert, and is no zero-delta write.
+    expect(surface.rows.map((r) => [JSON.parse(r.key)[2], r.writes, r.zeroDeltaWrites])).toEqual([
+      ["filesBytes", 2, 1],
+      ["databaseBytes", 1, 0],
+    ]);
+    expect(surface.unknownKeyWrites).toBe(1);
+    // Stopped: nothing more is recorded.
+    await t.run((ctx) =>
+      ctx.db.insert("capacityTotals", totalsRow(organizationId, "temporaryBytes")),
+    );
+    expect(transactions).toHaveLength(4);
+  } finally {
+    ledger.stop();
+  }
+});
+
+it("a nested mutation that throws as the first database work keeps one committed transaction", async () => {
+  const t = platformTest(withLedgerProof);
+  const { organizationId } = await t.mutation(internal.testing.operationProof.prepare, {
+    keyHash: await hashApiKey(`fnfe_${"9".repeat(43)}`),
+    suffix: crypto.randomUUID(),
+  });
+  const ledger = transactionLedger();
+  try {
+    await t.run(async (ctx) => {
+      try {
+        await ctx.runMutation(inner, { organizationId, fail: true });
+      } catch {
+        // Its insert is rolled back; the transaction carries on.
+      }
+      await ctx.db.insert("capacityTotals", totalsRow(organizationId, "filesBytes"));
+    });
+    const transactions = await ledger.finish(t);
+    expect(transactions).toHaveLength(1);
+    expect(transactions[0]).toMatchObject({
+      functions: ["(test)", "testing/operationProof:ledgerInner"],
+      rolledBack: false,
+    });
+    expect(transactions[0]!.writes.map((w) => [w.doc!.metric, w.rolledBack])).toEqual([
+      ["temporaryBytes", true],
+      ["filesBytes", false],
+    ]);
+  } finally {
+    ledger.stop();
+  }
 });
 
 it(`${N} concurrent imports in one organization, capacity policy off and on`, async () => {
