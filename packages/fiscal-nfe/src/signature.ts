@@ -80,6 +80,13 @@ export function verifyNfeSignature(
       throw new Error();
     result.certificateSha256 = createHash("sha256").update(cert.raw).digest("hex");
     const verifier = new SignedXml({ publicCert: cert.toString(), getCertFromKeyInfo: () => null });
+    // NF-e and event references target only `Id` (infNFe/@Id, infEvento/@Id), and each listed name
+    // costs a full-document search; the constructor's `idAttribute` prepends to the default list
+    // instead of restricting it. The binding stays: xml-crypto matches `Id` by local name in any
+    // namespace and throws on more than one match, the URI must be `#` + the target's Id (above),
+    // and the verified node is checked against the target (below). `assertUniqueIds` (xml.ts), run
+    // by parseNfeModel on these same bytes earlier, also rejects a value repeated in any id spelling.
+    verifier.idAttributes = ["Id"];
     verifier.loadSignature(signature);
     if (!verifier.checkSignature(xml)) throw new Error();
     const authenticated = verifier.getSignedReferences();
