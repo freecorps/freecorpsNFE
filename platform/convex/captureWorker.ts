@@ -1,8 +1,8 @@
 "use node";
 import { createHash } from "node:crypto";
-import { v, type Infer } from "convex/values";
+import { ConvexError, v, type Infer } from "convex/values";
 import { distributionRequest, parseDistribution } from "@freecorps/fiscal-nfe/distribution";
-import { internalAction } from "./_generated/server";
+import { internalAction, type ActionCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { claimFields, outcome } from "./lib/operationValues";
@@ -11,6 +11,41 @@ import { requirePlatformEnvironment } from "./environment";
 import { productEnvironmentOf } from "./lib/fiscalProof";
 import { siteCaptureProfile } from "./lib/siteCapture";
 import { cutByVariable } from "./lib/captureAttention";
+import { CAPTURE_ENVELOPE_SLICE, CAPTURE_STORE_PARALLELISM } from "./lib/captureValues";
+
+/**
+ * Deletes files no record holds. A failed delete leaves an orphan file, never a wrong record, so
+ * it does not replace the result or the error the caller is about to return.
+ */
+const deleteFiles = async (ctx: ActionCtx, storageIds: Id<"_storage">[]) => {
+  await Promise.allSettled(storageIds.map((storageId) => ctx.storage.delete(storageId)));
+};
+
+/**
+ * Stores a slice's envelopes, `CAPTURE_STORE_PARALLELISM` at a time, and returns their ids in
+ * order. If one store fails, the files already stored are deleted before the error escapes.
+ */
+async function storeSlice(ctx: ActionCtx, files: Uint8Array[]) {
+  const storageIds: Id<"_storage">[] = [];
+  for (let start = 0; start < files.length; start += CAPTURE_STORE_PARALLELISM) {
+    const stored = await Promise.allSettled(
+      files
+        .slice(start, start + CAPTURE_STORE_PARALLELISM)
+        .map((xml) =>
+          ctx.storage.store(new Blob([Uint8Array.from(xml)], { type: "application/xml" })),
+        ),
+    );
+    for (const result of stored) if (result.status === "fulfilled") storageIds.push(result.value);
+    const failure = stored.find(
+      (result): result is PromiseRejectedResult => result.status === "rejected",
+    );
+    if (failure) {
+      await deleteFiles(ctx, storageIds);
+      throw failure.reason;
+    }
+  }
+  return storageIds;
+}
 
 export const execute = internalAction({
   args: { ...claimFields, request: v.string() },
@@ -148,22 +183,40 @@ export const execute = internalAction({
       }))
     )
       return { kind: "uncertain", code: "CAPTURE_CHANGED" };
-    for (const [position, envelope] of result.envelopes.entries()) {
-      const storageId = await ctx.storage.store(
-        new Blob([Uint8Array.from(envelope.xml)], { type: "application/xml" }),
+    // One transaction per slice, not per envelope (#163). A retry resumes at the batch's
+    // `saved`: the slices before it find their entries and only delete the repeated files.
+    for (let from = 0; from < result.envelopes.length; from += CAPTURE_ENVELOPE_SLICE) {
+      const slice = result.envelopes.slice(from, from + CAPTURE_ENVELOPE_SLICE);
+      const storageIds = await storeSlice(
+        ctx,
+        slice.map((envelope) => envelope.xml),
       );
-      const saved = await ctx.runMutation(internal.captureProcessing.envelope, {
-        ...claim,
-        batchId,
-        position,
-        nsu: envelope.nsu,
-        schema: envelope.schema,
-        sha256: envelope.sha256,
-        size: envelope.xml.length,
-        storageId,
-      });
-      if (!saved) {
-        await ctx.storage.delete(storageId);
+      let saved: { saved: number; stop: "changed" | "conflict" | null };
+      try {
+        saved = await ctx.runMutation(internal.captureProcessing.envelopes, {
+          ...claim,
+          batchId,
+          from,
+          items: slice.map((envelope, index) => ({
+            nsu: envelope.nsu,
+            schema: envelope.schema,
+            sha256: envelope.sha256,
+            size: envelope.xml.length,
+            storageId: storageIds[index]!,
+          })),
+        });
+      } catch (error) {
+        // A refusal (`deny`) rolled the whole slice back, so none of its files is attached, and
+        // the storage sweep (`importUpload.sweepPage`) only collects the import, content and
+        // export types, not `application/xml`. Any other error may come after the commit: the
+        // files stay, and the operation watchdog retains the uncertain effect.
+        if (error instanceof ConvexError) await deleteFiles(ctx, storageIds);
+        throw error;
+      }
+      if (saved.stop !== null) {
+        // `changed`: nothing of the slice was written. `conflict`: the items before `saved` were,
+        // with the stream's attention; the rest keep no record.
+        await deleteFiles(ctx, storageIds.slice(saved.saved));
         return { kind: "uncertain", code: "CAPTURE_CHANGED" };
       }
     }

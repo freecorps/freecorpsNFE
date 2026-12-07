@@ -104,6 +104,38 @@ fonte e próxima consulta. `operations` fornece lease, fencing, autorização e
 retomada; `captureBatches` guarda bruto/hash e `captureEnvelopes` guarda
 NSU/schema/hash/artefato. Depois de todos os envelopes persistidos, a
 transação de checkpoint agenda processamento documental e registra auditoria.
+
+**Envelopes em fatias** (#163). O worker grava os envelopes de uma resposta em
+fatias de 16 (`CAPTURE_ENVELOPE_SLICE`): guarda os arquivos da fatia, até 8 ao
+mesmo tempo, e chama `captureProcessing.envelopes`, que grava a fatia inteira
+numa transação, em ordem, com as regras de cada envelope: posição já gravada
+é repetição (o arquivo repetido é apagado), a próxima posição tem de ser o
+`saved` do lote, NSU já guardado no stream com o mesmo conteúdo é reaproveitado,
+o teto de bytes reservado vale para o lote, e a fatia que grava o último
+envelope fecha a capacidade e o uso de bytes. Uma resposta de 50 envelopes,
+que abria 52 transações do app (50 de envelope, cada uma lendo e gravando
+`capacityTotals` e `capacityAccounts`), abre 6, das quais 4 de envelope
+(`captureEnvelopes.benchmark.test.ts`, com tetos em `budget.json`). Quando a
+fatia não termina:
+
+- **Claim trocada** (lease vencida, stream pausado, transferido ou em atenção):
+  nada da fatia é gravado; o worker apaga os arquivos dela e responde
+  `uncertain` com `CAPTURE_CHANGED`. As fatias anteriores ficam.
+- **Mesmo NSU com outro conteúdo** no envelope k da fatia: os envelopes antes
+  de k ficam gravados, na mesma transação da atenção `NSU_CONTENT_CONFLICT`; o
+  worker apaga os arquivos de k em diante e responde `CAPTURE_CHANGED`, como
+  antes das fatias.
+- **Recusa** (`INVALID_FILE`, `OPERATION_CONFLICT`): a fatia inteira volta
+  atrás. A varredura de arquivos sem dono (`importUpload.cleanup`) só recolhe
+  os tipos da importação, do conteúdo dos documentos e da exportação, e não o
+  `application/xml` da captura; por isso o worker apaga os arquivos da fatia
+  antes de propagar o erro. Um erro que não é recusa pode vir depois do commit,
+  e os arquivos ficam. O watchdog repete a operação, que retoma do `saved` do
+  lote; as posições já gravadas só apagam o arquivo repetido.
+
+`captureProcessing.envelope`, um envelope por transação, continua por uma
+versão como fatia de um, para uma ação do código anterior em andamento
+terminar o lote; sai numa PR seguinte.
 Resumo, XML e evento conservam bytes e origem `distribution-xml`.
 Deduplicação e webhooks reutilizam consulta de documentos e entrega de webhooks.
 
@@ -1413,7 +1445,12 @@ do que a fonte devolver.
 fiscal, os desfechos que a prova real não deve provocar de propósito: crash
 antes e depois do bruto, crash entre o `describe` e os envelopes (sem outra
 consulta à fonte), lease antiga, lote parcial, envelope repetido na mesma
-posição (o arquivo da repetição é apagado), bruto tardio da mesma claim (não
+posição (o arquivo da repetição é apagado), as fatias de envelopes (resposta
+de 50, claim trocada no meio de uma fatia, NSU repetido na fatia ou guardado
+antes, conflito de conteúdo no meio da fatia depois de NSU novos, teto de bytes
+cruzado pela soma da fatia, fatia fora da próxima posição, falha ao guardar um
+arquivo da fatia, recusa desfeita e erro depois do commit, ambos com retomada
+pelo watchdog), bruto tardio da mesma claim (não
 substitui o lote guardado), lacuna, NSU repetido, 589, 656, ativação
 concorrente, transferência durante IO incerto e revogação do certificado com
 consulta reservada. Também conferem que sync, pausa/retomada, retry genérico e

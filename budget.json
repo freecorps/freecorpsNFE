@@ -39,6 +39,12 @@
       "exportTransactionsTouchingTotals": 6,
       "exportTotalsWrites": 14,
       "zeroDeltaWrites": 0
+    },
+    "captureEnvelopes": {
+      "appTransactions": 6,
+      "envelopeTransactions": 4,
+      "transactionsTouchingTotals": 4,
+      "totalsWrites": 101
     }
   }
 }

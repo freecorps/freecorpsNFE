@@ -6,6 +6,14 @@ import { firstId } from "./coldArchiveOrigin";
 export const CAPTURE_HOUR = 3_600_000;
 export const ZERO_NSU = "000000000000000";
 /**
+ * Envelopes the capture worker writes per transaction (#163): an answer of up to 50 becomes at
+ * most 4 transactions instead of 50, so at most 4 transactions touch the capacity rows
+ * (`capacityTotals`, `capacityAccounts`) where there were 50. Each envelope still patches them.
+ */
+export const CAPTURE_ENVELOPE_SLICE = 16;
+/** Blobs of a slice the worker stores at once. */
+export const CAPTURE_STORE_PARALLELISM = 8;
+/**
  * The company's minimum interval at the end of the queue, in hours (ADR 0007, §4). `enable`
  * validates 1 to 24; a stored value outside it never stalls nor shortens the stream.
  */

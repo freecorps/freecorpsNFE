@@ -8,8 +8,13 @@ import {
   capacityEvent,
 } from "./lib/capacityCore";
 import { insertOriginal } from "./lib/originalStore";
-import { v } from "convex/values";
-import { internalMutation, internalQuery, type QueryCtx } from "./_generated/server";
+import { v, type Infer } from "convex/values";
+import {
+  internalMutation,
+  internalQuery,
+  type MutationCtx,
+  type QueryCtx,
+} from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { claimFields } from "./lib/operationValues";
@@ -20,6 +25,7 @@ import {
   rejectedProbeReachedEnd,
 } from "./lib/captureCore";
 import {
+  CAPTURE_ENVELOPE_SLICE,
   CAPTURE_HOUR,
   captureTask,
   deferralAudit,
@@ -30,6 +36,7 @@ import {
 import {
   abandonBeforeEffect,
   activeClaim,
+  type Claim,
   continueOperation,
   executionAllowed,
   patchOperationDomain,
@@ -493,6 +500,173 @@ export const describe = internalMutation({
     return true;
   },
 });
+/** One envelope of an answer, as the worker parsed it and stored its file. */
+const envelopeItem = v.object({
+  nsu: v.string(),
+  schema: v.string(),
+  sha256: v.string(),
+  storageId: v.id("_storage"),
+  size: v.number(),
+});
+/**
+ * How a slice ended. `saved`: how many items of the slice, from the first, are durable (written
+ * now or already there); the worker deletes the files of the items from `saved` on. `stop` says
+ * why the rest was not written: `changed`, the claim is no longer this attempt's and nothing of
+ * the slice was written; `conflict`, the item at `saved` repeats a stored NSU of the stream with
+ * other content, and the stream went to attention with `NSU_CONTENT_CONFLICT` in the same
+ * transaction as the items before it.
+ */
+const sliceResult = v.object({
+  saved: v.number(),
+  stop: v.union(v.null(), v.literal("changed"), v.literal("conflict")),
+});
+type SliceResult = Infer<typeof sliceResult>;
+
+/**
+ * Writes one slice of an answer's envelopes, in order, at positions `from`, `from + 1`, ... in
+ * the caller's transaction (#163). Each item keeps the rules of a single envelope: an entry
+ * already at its position is idempotent (the repeated file is deleted); otherwise its position
+ * must be the next one to save; a stored NSU of the stream with the same content is reused (the
+ * file is deleted), with other content it stops in attention; a new one must fit
+ * `CAPTURE_RESERVED_BYTES` and becomes a tracked file, an original and an envelope. Every item
+ * gets its `captureBatchEntries` row. The slice that saves the batch's last envelope closes its
+ * capacity and byte usage. A refusal (`deny`) rolls back the whole slice.
+ */
+async function saveSlice(
+  ctx: MutationCtx,
+  claim: Claim,
+  batchId: Id<"captureBatches">,
+  from: number,
+  items: Infer<typeof envelopeItem>[],
+): Promise<SliceResult> {
+  const current = await captureClaim(ctx, claim);
+  if (!current) return { saved: 0, stop: "changed" };
+  const batch = await ctx.db.get("captureBatches", batchId);
+  if (
+    !batch ||
+    batch.operationId !== claim.operationId ||
+    batch.committed ||
+    items.length < 1 ||
+    items.length > CAPTURE_ENVELOPE_SLICE ||
+    !Number.isSafeInteger(from)
+  )
+    return deny("OPERATION_CONFLICT");
+  let saved = batch.saved;
+  let storedBytes = batch.storedBytes ?? 0;
+  let handled = 0;
+  let stop: SliceResult["stop"] = null;
+  for (const [index, item] of items.entries()) {
+    const position = from + index;
+    if (position < 0 || position >= (batch.envelopeCount ?? 0)) return deny("OPERATION_CONFLICT");
+    const entry = await ctx.db
+      .query("captureBatchEntries")
+      .withIndex("by_batchId_position", (q) => q.eq("batchId", batch._id).eq("position", position))
+      .unique();
+    if (entry) {
+      await ctx.storage.delete(item.storageId);
+      handled++;
+      continue;
+    }
+    if (position !== saved) return deny("OPERATION_CONFLICT");
+    // Sees the envelopes this slice inserted: a repeated NSU inside the slice is reused too.
+    let existing = await ctx.db
+      .query("captureEnvelopes")
+      .withIndex("by_streamId_nsu", (q) => q.eq("streamId", current.stream._id).eq("nsu", item.nsu))
+      .unique();
+    if (existing && (existing.sha256 !== item.sha256 || existing.schema !== item.schema)) {
+      await captureAttention(ctx, current.stream, "NSU_CONTENT_CONFLICT");
+      stop = "conflict";
+      break;
+    }
+    if (!existing) {
+      const metadata = await ctx.db.system.get("_storage", item.storageId);
+      if (
+        !metadata ||
+        metadata.size !== item.size ||
+        storedBytes + item.size > CAPTURE_RESERVED_BYTES
+      )
+        return deny("INVALID_FILE");
+      await trackStoredFile(
+        ctx,
+        current.op.organizationId,
+        item.storageId,
+        batch.usageKey ? `capture:${batch.usageKey}` : undefined,
+      );
+      const artifactId = await insertOriginal(ctx, {
+        organizationId: current.op.organizationId,
+        projectId: current.op.projectId,
+        companyId: current.op.companyId,
+        environment: current.op.environment,
+        captureStreamId: current.stream._id,
+        source: "distribution-xml",
+        storageId: item.storageId,
+        sha256: item.sha256,
+        size: item.size,
+        importedAt: Date.now(),
+      });
+      const id = await ctx.db.insert("captureEnvelopes", {
+        streamId: current.stream._id,
+        batchId: batch._id,
+        nsu: item.nsu,
+        schema: item.schema,
+        sha256: item.sha256,
+        artifactId,
+      });
+      existing = (await ctx.db.get("captureEnvelopes", id))!;
+      storedBytes += item.size;
+    } else await ctx.storage.delete(item.storageId);
+    await ctx.db.insert("captureBatchEntries", {
+      batchId: batch._id,
+      position,
+      envelopeId: existing._id,
+    });
+    saved++;
+    handled++;
+  }
+  if (saved === batch.saved) return { saved: handled, stop };
+  await ctx.db.patch("captureBatches", batch._id, { saved, storedBytes });
+  if (saved === batch.envelopeCount && batch.usageKey) {
+    await commitCapacity(
+      ctx,
+      current.op.organizationId,
+      "filesBytes",
+      `capture:${batch.usageKey}`,
+      0,
+    );
+    await commitUsage(
+      ctx,
+      current.op.organizationId,
+      "bytes",
+      `capture:${batch.usageKey}`,
+      storedBytes,
+    );
+  }
+  return { saved: handled, stop };
+}
+const claimOf = (args: Claim): Claim => ({
+  operationId: args.operationId,
+  generation: args.generation,
+  fence: args.fence,
+});
+/**
+ * Up to `CAPTURE_ENVELOPE_SLICE` envelopes of the batch, from position `from`, in one transaction
+ * (#163): the worker's way to persist an answer.
+ */
+export const envelopes = internalMutation({
+  args: {
+    ...claimFields,
+    batchId: v.id("captureBatches"),
+    from: v.number(),
+    items: v.array(envelopeItem),
+  },
+  returns: sliceResult,
+  handler: (ctx, args) => saveSlice(ctx, claimOf(args), args.batchId, args.from, args.items),
+});
+/**
+ * One envelope, as the worker called it before #163: a slice of one, `false` when it stopped.
+ * It stays for one release, so an action of the previous code still running finishes its batch;
+ * a later PR removes it.
+ */
 export const envelope = internalMutation({
   args: {
     ...claimFields,
@@ -506,98 +680,11 @@ export const envelope = internalMutation({
   },
   returns: v.boolean(),
   handler: async (ctx, args) => {
-    const current = await captureClaim(ctx, args);
-    if (!current) return false;
-    const batch = await ctx.db.get("captureBatches", args.batchId);
-    if (
-      !batch ||
-      batch.operationId !== args.operationId ||
-      batch.committed ||
-      args.position < 0 ||
-      args.position >= (batch.envelopeCount ?? 0)
-    )
-      return deny("OPERATION_CONFLICT");
-    const entry = await ctx.db
-      .query("captureBatchEntries")
-      .withIndex("by_batchId_position", (q) =>
-        q.eq("batchId", batch._id).eq("position", args.position),
-      )
-      .unique();
-    if (entry) {
-      await ctx.storage.delete(args.storageId);
-      return true;
-    }
-    if (args.position !== batch.saved) return deny("OPERATION_CONFLICT");
-    let existing = await ctx.db
-      .query("captureEnvelopes")
-      .withIndex("by_streamId_nsu", (q) => q.eq("streamId", current.stream._id).eq("nsu", args.nsu))
-      .unique();
-    if (existing && (existing.sha256 !== args.sha256 || existing.schema !== args.schema)) {
-      await captureAttention(ctx, current.stream, "NSU_CONTENT_CONFLICT");
-      return false;
-    }
-    if (!existing) {
-      const metadata = await ctx.db.system.get("_storage", args.storageId);
-      if (
-        !metadata ||
-        metadata.size !== args.size ||
-        (batch.storedBytes ?? 0) + args.size > CAPTURE_RESERVED_BYTES
-      )
-        return deny("INVALID_FILE");
-      await trackStoredFile(
-        ctx,
-        current.op.organizationId,
-        args.storageId,
-        batch.usageKey ? `capture:${batch.usageKey}` : undefined,
-      );
-      const artifactId = await insertOriginal(ctx, {
-        organizationId: current.op.organizationId,
-        projectId: current.op.projectId,
-        companyId: current.op.companyId,
-        environment: current.op.environment,
-        captureStreamId: current.stream._id,
-        source: "distribution-xml",
-        storageId: args.storageId,
-        sha256: args.sha256,
-        size: args.size,
-        importedAt: Date.now(),
-      });
-      const id = await ctx.db.insert("captureEnvelopes", {
-        streamId: current.stream._id,
-        batchId: batch._id,
-        nsu: args.nsu,
-        schema: args.schema,
-        sha256: args.sha256,
-        artifactId,
-      });
-      existing = (await ctx.db.get("captureEnvelopes", id))!;
-      await ctx.db.patch("captureBatches", batch._id, {
-        storedBytes: (batch.storedBytes ?? 0) + args.size,
-      });
-    } else await ctx.storage.delete(args.storageId);
-    await ctx.db.insert("captureBatchEntries", {
-      batchId: batch._id,
-      position: args.position,
-      envelopeId: existing._id,
-    });
-    await ctx.db.patch("captureBatches", batch._id, { saved: batch.saved + 1 });
-    if (batch.saved + 1 === batch.envelopeCount && batch.usageKey) {
-      await commitCapacity(
-        ctx,
-        current.op.organizationId,
-        "filesBytes",
-        `capture:${batch.usageKey}`,
-        0,
-      );
-      await commitUsage(
-        ctx,
-        current.op.organizationId,
-        "bytes",
-        `capture:${batch.usageKey}`,
-        (await ctx.db.get("captureBatches", batch._id))!.storedBytes ?? 0,
-      );
-    }
-    return true;
+    const { nsu, schema, sha256, storageId, size } = args;
+    const result = await saveSlice(ctx, claimOf(args), args.batchId, args.position, [
+      { nsu, schema, sha256, storageId, size },
+    ]);
+    return result.stop === null;
   },
 });
 export const failed = internalMutation({
