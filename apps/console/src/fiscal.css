@@ -733,7 +733,7 @@
   }
 
   /* Página da emissão: âncoras do índice de seções, situação e rejeições. A margem de rolagem
-     da âncora desconta o índice fixo no topo (`.fiscal-index`). */
+     da âncora desconta o índice que fica no topo ao rolar (`.fiscal-index`). */
   .fiscal-anchor {
     min-width: 0;
     scroll-margin-top: calc(var(--space-12) + var(--space-2));
