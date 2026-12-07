@@ -42,15 +42,6 @@ await withLocalBrowser(root, "captures", async () => {
   };
   const finalization = createBrowserFinalization(report);
   let browser, context, page;
-  /**
-   * With the fiscal capture offered by the deployment, Produção comes first and the Sandbox is a
-   * collapsed block (#432): open it, so the journey reads the Sandbox in both setups.
-   */
-  async function openSandbox() {
-    const block = page.locator("details.capture-sandbox");
-    if ((await block.count()) && !(await block.evaluate((el) => el.open)))
-      await block.locator(":scope > summary").click();
-  }
   async function capture(name) {
     await page.evaluate(() => {
       document.activeElement?.blur();
@@ -162,7 +153,6 @@ await withLocalBrowser(root, "captures", async () => {
       expectedVersion: 0,
     });
     await page.getByRole("tab", { name: "Captura", exact: true }).waitFor();
-    await openSandbox();
     await page
       .getByText("A captura ainda não foi ativada para esta empresa.", { exact: true })
       .waitFor();
@@ -180,7 +170,6 @@ await withLocalBrowser(root, "captures", async () => {
     await page.getByRole("button", { name: "Enviar para validação", exact: true }).click();
     await page.getByText("Validado para uso no serviço", { exact: true }).waitFor();
     await page.getByRole("tab", { name: "Captura", exact: true }).click();
-    await openSandbox();
     await page.getByRole("button", { name: "Ativar captura no sandbox", exact: true }).click();
     // The reason and what to do, in plain words (#432); the same reason in the query's row of
     // the last queries (#433).
@@ -326,7 +315,6 @@ await withLocalBrowser(root, "captures", async () => {
     };
     await page.reload();
     await page.getByRole("tab", { name: "Captura", exact: true }).waitFor();
-    await openSandbox();
     await page.getByText("Captura ativa", { exact: true }).first().waitFor();
     // One live region, saying changes of situation only (#432); copy buttons answer their click.
     assert.equal(

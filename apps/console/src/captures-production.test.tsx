@@ -774,12 +774,14 @@ describe("organização da tela (#432)", () => {
     expect(screen.queryByRole("region", { name: "Captura fiscal (Produção)" })).toBeNull();
     expect(state.requested.has("captures:get:production")).toBe(true);
     cleanup();
-    // Without the fiscal capture, the Sandbox is the only card, open.
+    // Without the fiscal capture, the Sandbox is the only card, open: its situation shows without
+    // opening a disclosure.
     state.queries["captures:get:sandbox"] = live();
     state.queries["captureRelease:status"] = { ...release("none"), available: false };
     render(<Captures org={org} companyId={"company" as never} />);
-    expect(screen.getByRole("region", { name: "Captura de teste (Sandbox)" })).toBeTruthy();
-    expect(document.querySelector("details.capture-sandbox")).toBeNull();
+    const sandbox = screen.getByRole("region", { name: "Captura de teste (Sandbox)" });
+    expect(sandbox.closest("details")).toBeNull();
+    expect(within(sandbox).getByRole("group", { name: "Situação" })).toBeTruthy();
   });
 
   it("agrupa Situação, Agenda, Volume e Certificado, sem NSU fora dos detalhes", () => {
