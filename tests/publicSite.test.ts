@@ -334,8 +334,8 @@ describe("distribuição pública estática", () => {
   });
 
   // #4: the per-resource methods (#149) came with an SDK version npm does not have yet. The
-  // landing panel is copied as is, so it shows `call`; a guide that shows the methods names the
-  // version they need. The check lapses once published.json records that version.
+  // landing panel and the downloadable examples are copied as is, so they use `call`; a guide
+  // that shows the methods names the version they need. The check lapses once published.json records that version.
   it("não ensina pelo npm métodos de uma versão do SDK ainda não publicada", () => {
     const local = JSON.parse(readFileSync("packages/sdk/package.json", "utf8")).version as string;
     const published = JSON.parse(readFileSync("packages/sdk/published.json", "utf8")).published
@@ -343,12 +343,14 @@ describe("distribuição pública estática", () => {
     if (local === published) return;
     const resourceMethod = /\b(?:client|fiscal)\.[a-z]+\.[a-zA-Z]+\(/;
     expect(landing()).not.toMatch(resourceMethod);
+    // The downloadable examples run as is after `npm install`: no method of the newer version.
+    // scripts/contracts/examples-published-sdk.test.ts compiles them against the published types.
+    for (const example of ["examples/quickstart.ts", "examples/nfse-issuance.ts"])
+      expect(readFileSync(example, "utf8"), example).not.toMatch(resourceMethod);
     const sources = {
       ...guides,
       "README.md": readFileSync("README.md", "utf8"),
       "docs/v1.0/SDK.md": readFileSync("docs/v1.0/SDK.md", "utf8"),
-      "examples/quickstart.ts": readFileSync("examples/quickstart.ts", "utf8"),
-      "examples/nfse-issuance.ts": readFileSync("examples/nfse-issuance.ts", "utf8"),
     };
     for (const [name, source] of Object.entries(sources))
       if (resourceMethod.test(source))
