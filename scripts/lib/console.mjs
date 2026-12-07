@@ -64,6 +64,8 @@ export function checkConsoleWorker(config) {
     config.assets?.binding !== "ASSETS" ||
     JSON.stringify(config.assets?.run_worker_first) !==
       JSON.stringify(["/api/auth/*", "/docs/404"]) ||
+    // Sem `html_handling`: as rotas do painel dependem do padrão, que serve `console.html` em
+    // `/console` (apps/console/asset-fallback.ts); com "none", toda rota do painel seria 404.
     Object.keys(config.assets).length !== 4
   )
     throw new Error("Unexpected validation Worker configuration");

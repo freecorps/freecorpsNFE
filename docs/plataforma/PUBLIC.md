@@ -5,9 +5,9 @@ do console. O painel continua em `/console`, `/app` e nas rotas de conta
 existentes. São duas páginas HTML do mesmo build, cada uma com o seu módulo
 de entrada: `index.html` (`src/entry.ts`) traz a landing e só responde a `/`;
 `console.html` (`src/console-entry.ts`) é o HTML curto do painel, que carrega
-React, autenticação e Convex. Assim o visitante da landing não baixa código nem
-fontes do console, e o painel não baixa a marcação da landing, `landing.css` nem
-o shader (#165). A leitura da landing e da documentação não exige sessão nem
+React, autenticação e Convex. O visitante da landing não baixa código nem
+fontes do console, e, desde a #165, o painel também não baixa a marcação da
+landing nem `landing.css`; o shader só carrega em `/`. A leitura da landing e da documentação não exige sessão nem
 JavaScript.
 
 ## Fontes e construção
