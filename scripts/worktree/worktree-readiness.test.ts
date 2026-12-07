@@ -35,6 +35,7 @@ import { readLocalConfig } from "../lib/worktree/deployment.mjs";
 import { readProcessIdentity, stopRecordedProcesses } from "../lib/worktree/process-identity.mjs";
 import { assertBackendPortOwnedByCurrentUser } from "../lib/worktree/port-owner.mjs";
 import { WorktreeError } from "../lib/worktree/exec.mjs";
+import { stopSyntheticChildren } from "../../tests/helpers/worktree-children";
 
 vi.mock("node:child_process", async (original) => {
   const actual = await original<typeof import("node:child_process")>();
@@ -109,7 +110,9 @@ function childScript(code: string, args: string[] = []) {
   child.stderr!.on("data", (chunk) => {
     output += chunk;
   });
-  return { child, exited: once(child, "exit"), output: () => output };
+  // "close" só chega depois de stdout e stderr esvaziarem; "exit" pode chegar
+  // antes do último "data" e deixar a saída vazia sob carga (#310).
+  return { child, exited: once(child, "close"), output: () => output };
 }
 const operationModule = pathToFileURL(resolve("scripts/lib/worktree/operation.mjs")).href;
 const pathsModule = pathToFileURL(resolve("scripts/lib/worktree/paths.mjs")).href;
@@ -303,10 +306,14 @@ it("cleanup para dev identificado sem varrer órfãos sob o lock de dev", async 
   const paths = fixture();
   const runner = childScript("setInterval(() => {}, 1000)");
   await once(runner.child, "spawn");
+  vi.mocked(stopRecordedProcesses).mockImplementationOnce((record) =>
+    stopSyntheticChildren(children, record),
+  );
   await withOperation(paths, "dev", async () => {
     writeProcessRecord(paths, { cwd: paths.root, pid: runner.child.pid });
     const record = readProcessRecord(paths);
     await cleanup({ root: paths.root, quiet: true });
+    expect(stopRecordedProcesses).toHaveBeenCalledWith(record);
     await runner.exited;
     expect(readProcessRecord(paths)).toEqual(record);
     // O dono remove o registro ainda sob seu lock, como no encerramento de dev.
@@ -676,7 +683,7 @@ it("preload do bootstrap preserva erros e recusa uso sem --skip-push", () => {
 
 it("prontidão do backend repete descritor parcial sem aceitar configuração inválida", async () => {
   const paths = fixture();
-  const runner = childScript("setTimeout(() => {}, 3000)");
+  const runner = childScript("setInterval(() => {}, 1000)");
   const config = {
     deploymentName: "local-fixture",
     ports: { cloud: 3210, site: 3211 },
@@ -707,7 +714,7 @@ it("prontidão do backend repete descritor parcial sem aceitar configuração in
 
 it("prontidão do backend não envia a chave quando a porta não é do usuário", async () => {
   const paths = fixture();
-  const runner = childScript("setTimeout(() => {}, 3000)");
+  const runner = childScript("setInterval(() => {}, 1000)");
   vi.mocked(readLocalConfig).mockReturnValue({
     deploymentName: "local-fixture",
     ports: { cloud: 3210, site: 3211 },

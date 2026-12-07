@@ -16,7 +16,13 @@ const state = vi.hoisted(() => ({
   /** Queries the route loaders asked ahead (`convex.prewarmQuery`), with their arguments. */
   prewarmed: [] as Array<{ name: string; args: Record<string, unknown> }>,
 }));
-vi.mock("./auth", () => ({ authClient: { signOut: vi.fn() } }));
+// Better Auth holds the session the transport was opened with.
+vi.mock("./auth", () => ({
+  authClient: {
+    signOut: vi.fn(),
+    useSession: () => ({ data: { session: { id: "s" } }, isPending: false, error: null }),
+  },
+}));
 // `useQueries` answers each entry as the `useQuery` mock does.
 const withQueries = vi.hoisted(
   () =>
