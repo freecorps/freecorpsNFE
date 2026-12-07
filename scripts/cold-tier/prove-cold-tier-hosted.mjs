@@ -163,9 +163,9 @@ try {
   assert.ok(safety.cronsOff && safety.fiscalDisabled && safety.captureDisabled, "PREVIEW_UNSAFE");
   const bucket = r2Client({ accountId: COLD_ACCOUNT, bucket: COLD_BUCKET, credentials });
 
-  // Synthetic organization and four Sandbox notes, published by the real writer and audited by
-  // the real B7 audit. No plan: 12 hot months. 500 and 400 days go cold; 200 days is read by the
-  // sweep and stays in the window; 30 days is not even read.
+  // Synthetic organization and four Sandbox notes, published by the real writer, which reads each
+  // blob back and marks the version verified. No plan: 12 hot months. 500 and 400 days go cold;
+  // 200 days is read by the sweep and stays in the window; 30 days is not even read.
   const xml = await readFile(join(root, PROOF_XML), "utf8");
   const fixture = parsedFixture(root);
   const scope = await call("mutation", "testing/operationProof:prepare", {
@@ -208,15 +208,12 @@ try {
   const inspect = async () =>
     JSON.parse(await call("query", "testing/coldTierProof:inspect", { organizationId }));
   const view = (state, name) => state.notes.find((n) => n.documentId === notes[name].documentId);
-  await waitFor(async () => {
+  const verified = await waitFor(async () => {
     const state = await inspect();
-    return plan.every(([name]) => view(state, name)?.versions[0]?.contentStored === true);
-  });
-  await call("mutation", "contentMigration:start", { kind: "audit", restart: true });
-  const audited = await waitFor(async () => {
-    const state = await inspect();
-    return state.audit?.state === "done" &&
-      plan.every(([name]) => view(state, name)?.versions[0]?.verified)
+    return plan.every(([name]) => {
+      const version = view(state, name)?.versions[0];
+      return version?.contentStored === true && version.verified;
+    })
       ? state
       : null;
   });
@@ -230,7 +227,6 @@ try {
     environment: "sandbox",
     original: PROOF_XML,
     phaseBBlobs: 4,
-    b7Audit: audited.audit.counts,
   });
 
   const readAll = async () =>
@@ -258,7 +254,7 @@ try {
     assert.ok(value.contentTier === "hot" && value.originalTier === "hot");
   const hotFiles = Object.fromEntries(
     ["old500", "old400"].map((name) => {
-      const note = view(audited, name);
+      const note = view(verified, name);
       return [name, [note.versions[0].contentStorageId, note.artifacts[0].storageId]];
     }),
   );

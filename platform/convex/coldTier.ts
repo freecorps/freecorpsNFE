@@ -449,9 +449,9 @@ type Ready = {
 /**
  * What a passage of the note would move, from its rows alone: every published version with a
  * verified hot blob, then the note's hot XML originals (`noteOriginals`). A note with a version in
- * flight, published without a blob or with a blob not yet verified (B7), with no published version,
- * or with an object whose guard year has no confirmed lock rule (`lockPending`) is skipped and
- * stays hot. The sweep's `movePlan` and the rehydration's cold stage both read this one rule.
+ * flight, published without a blob or with a blob the writer did not verify, with no published
+ * version, or with an object whose guard year has no confirmed lock rule (`lockPending`) is skipped
+ * and stays hot. The sweep's `movePlan` and the rehydration's cold stage both read this one rule.
  */
 export async function notePlan(
   ctx: QueryCtx,

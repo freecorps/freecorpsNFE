@@ -222,8 +222,9 @@ export const importTables = {
     contentSize: v.optional(v.number()),
     contentFormat: v.optional(v.literal(DOCUMENT_CONTENT_FORMAT)),
     card: v.optional(documentCard),
-    // B7: when the audit (`contentMigration.ts`) read the blob back with its hash and found it
-    // equal to the inline content. B8 clears the inline copy only of a version that has it.
+    // When the writer read the blob back through the codec and found it equal to what it encoded
+    // from the inline content (`importProcessing.storeContent`). B8 clears the inline copy only of
+    // a version that has it.
     contentVerifiedAt: v.optional(v.number()),
     itemCount: v.number(),
     writtenItems: v.number(),

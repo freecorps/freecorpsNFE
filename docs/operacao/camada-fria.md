@@ -31,7 +31,7 @@ Uma nota não passa enquanto:
   `hot`;
 - a organização tem uma retenção legal ativa;
 - a nota tem uma versão em processamento (`staging`), uma versão publicada sem
-  blob, ou um blob ainda não verificado pela auditoria da B7.
+  blob, ou um blob que o escritor não conseguiu reler e verificar.
 
 Nesses casos, a nota fica quente e a varredura seguinte confere de novo.
 

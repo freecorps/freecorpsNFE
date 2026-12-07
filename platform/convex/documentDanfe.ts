@@ -73,7 +73,10 @@ async function sources(
   const events = new Map<string, Sources["events"][number]>();
   for (const event of versions) {
     if (event.state !== "complete") continue;
-    // The card says it once the blob exists (ADR 0010, B5); before, the inline content does.
+    // The card says it once the blob exists (ADR 0010, B5); without a card (no blob), the inline
+    // content does. A card without the flag, written before B5, falls back to the inline content
+    // too: the 07/12/2026 reading found none left, but that is data, not something the code rules
+    // out, and the cleanup keeps the inline copy of such a version (`clearInlineContent`).
     if (!(event.card?.cancellation ?? cardOf(doc, event).cancellation)) continue;
     const artifact = await ctx.db.get("documentArtifacts", event.artifactId);
     if (

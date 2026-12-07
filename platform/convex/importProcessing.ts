@@ -1,11 +1,7 @@
 import { insertFiscal, patchFiscal } from "./lib/capacityCore";
 import { linkOriginal } from "./lib/originalStore";
 import { readStoredContent } from "./lib/documentContentRead";
-import {
-  clearInlineContent,
-  markVerified,
-  stagedVersionChanged,
-} from "./lib/documentContentCleanup";
+import { stagedVersionChanged, verifyVersionContent } from "./lib/documentContentCleanup";
 import { v } from "convex/values";
 import {
   internalAction,
@@ -30,15 +26,26 @@ import { recordUsage } from "./lib/usageCore";
 import { releaseBatchNotes, releasePendingNote } from "./lib/importCore";
 import { firstId } from "./lib/coldArchiveOrigin";
 import { syncNfseBatch } from "./lib/unclassifiedArtifacts";
-import { encodeDocumentContent, type DocumentContentError } from "./lib/documentContent";
+import {
+  encodeDocumentContent,
+  type DocumentContentError,
+  type DocumentContentRef,
+} from "./lib/documentContent";
 import {
   attachVersionContent,
   requestContentWindow,
   scheduleVersionContent,
+  unverifiedBlob,
   writerRetryDelay,
   versionContentSource,
 } from "./lib/documentContentWriter";
-import { declaredTpAmb, DOCUMENT_CONTENT_MIME } from "./lib/documentValues";
+import { inCustody } from "./lib/coldArchiveCore";
+import { paginationOptsValidator } from "convex/server";
+import {
+  declaredTpAmb,
+  DOCUMENT_CONTENT_FORMAT,
+  DOCUMENT_CONTENT_MIME,
+} from "./lib/documentValues";
 
 export const load = internalMutation({
   args: claimFields,
@@ -455,6 +462,14 @@ export const contentSource = internalQuery({
     v.object({
       skip: v.union(v.literal("TOO_LARGE"), v.literal("ITEM_POSITIONS"), v.literal("INLINE_GONE")),
     }),
+    v.object({
+      verify: v.object({
+        storageId: v.id("_storage"),
+        contentSha256: v.string(),
+        contentSize: v.number(),
+        format: v.literal(DOCUMENT_CONTENT_FORMAT),
+      }),
+    }),
     documentContent,
   ),
   handler: (ctx, { versionId }) => versionContentSource(ctx, versionId),
@@ -472,12 +487,13 @@ export const storeContent = internalAction({
       return await storeVersionContent(ctx, versionId, attempt);
     } catch (error) {
       // A transient failure (a write conflict on the organization's capacity, storage): the pool
-      // does not retry the writer, so it queues itself again, spread out. Every step
-      // repeats safely: a version that already holds a blob is skipped, and an unattached blob
-      // goes to the sweep. Past the last try the version stays inline, a normal state that the
-      // backfill (B7) picks up.
+      // does not retry the writer, so it queues itself again, spread out. Every step repeats
+      // safely: a version that already holds a verified blob is skipped, an unattached blob goes
+      // to the sweep, and a blob attached but not verified is read back again. Past the last try
+      // the version stays inline, a normal state.
       const delay = writerRetryDelay(attempt);
       if (delay !== null) await scheduleVersionContent(ctx, versionId, attempt + 1, delay);
+      else console.warn(`document content of ${versionId} failed ${attempt} tries; stays inline`);
       throw error;
     }
   },
@@ -489,6 +505,12 @@ async function storeVersionContent(
 ): Promise<null> {
   const source = await ctx.runQuery(internal.importProcessing.contentSource, { versionId });
   if (!source) return null;
+  if ("verify" in source) {
+    // A blob an earlier try attached but did not verify: read back, the copy may go.
+    const { storageId, ...ref } = source.verify;
+    await verifyStored(ctx, versionId, storageId, ref);
+    return null;
+  }
   if ("skip" in source) {
     // Over the cap or with item gaps: the version stays inline-only, and the import stands.
     console.warn(`document content of ${versionId} stays inline: ${source.skip}`);
@@ -518,36 +540,107 @@ async function storeVersionContent(
     attempt,
   });
   if (outcome !== "attached") return null;
-  // B8: the blob read back through the codec is the verification; only then the inline copy
-  // goes. A read that fails leaves the version inline, and the audit (B7) reports it.
-  const ref = {
+  await verifyStored(ctx, versionId, storageId, {
     contentSha256: encoded.contentSha256,
     contentSize: encoded.contentSize,
     format: encoded.format,
-  };
-  try {
-    await readStoredContent(ctx.storage, storageId, ref);
-  } catch {
-    console.warn(`document content of ${versionId} did not read back; stays inline`);
-    return null;
-  }
-  await ctx.runMutation(internal.importProcessing.verifiedContent, {
-    versionId,
-    contentSha256: encoded.contentSha256,
   });
   return null;
 }
 /**
+ * B8: the blob read back through the codec is the verification; only then the inline copy goes.
+ * A read or a verification that fails throws, and the writer tries again (`storeContent`), which
+ * reads the attached blob back without encoding it again.
+ */
+async function verifyStored(
+  ctx: ActionCtx,
+  versionId: Id<"documentVersions">,
+  storageId: Id<"_storage">,
+  ref: DocumentContentRef,
+) {
+  await readStoredContent(ctx.storage, storageId, ref);
+  await ctx.runMutation(internal.importProcessing.verifiedContent, {
+    versionId,
+    contentSha256: ref.contentSha256,
+  });
+}
+/**
  * A blob `storeContent` read back equal to what it encoded from the inline copy: the version is
- * verified and its inline copy goes (B8). Nothing if the version now holds another blob.
+ * verified and its inline copy goes (B8). Nothing if the version is gone, now holds another blob
+ * or belongs to an organization in archive custody (`verifyVersionContent`).
  */
 export const verifiedContent = internalMutation({
   args: { versionId: v.id("documentVersions"), contentSha256: v.string() },
   returns: v.null(),
   handler: async (ctx, { versionId, contentSha256 }) => {
-    if (!(await markVerified(ctx, versionId, contentSha256))) return null;
-    await clearInlineContent(ctx, (await ctx.db.get("documentVersions", versionId))!);
+    await verifyVersionContent(ctx, versionId, contentSha256);
     return null;
+  },
+});
+/** Versions read per page of `unverifiedContent`, whatever the caller asks. */
+const UNVERIFIED_PAGE = 100;
+/**
+ * For the operator: the published versions holding a hot blob the writer never verified, with
+ * their inline copy still there (`unverifiedBlob`). Nothing retries them on its own: a writer that
+ * died between the attach and the verification, or a version skipped under archive custody. Each
+ * is repaired by running `storeContent` for it. When `inCustody`, only after the restore, and with
+ * the id this query lists then: the restore recreates the rows under new ids (the old one only as
+ * `originId`), and `storeContent` with an old id does nothing. Read-only. `current` says whether
+ * the version is still its note's published one; a version replaced by reprocessing, or a batch
+ * version without a note, is listed too, with `current: false`. The scan follows
+ * `by_contentStorageId` from the first version with a hot blob, so versions without one or
+ * already in the cold tier are never read; a page may come back with fewer entries than it
+ * scanned, or none, until `isDone`.
+ */
+export const unverifiedContent = internalQuery({
+  args: { paginationOpts: paginationOptsValidator },
+  returns: v.object({
+    page: v.array(
+      v.object({
+        versionId: v.id("documentVersions"),
+        organizationId: v.id("organizations"),
+        inCustody: v.boolean(),
+        publishedAt: v.number(),
+        current: v.boolean(),
+      }),
+    ),
+    scanned: v.number(),
+    continueCursor: v.string(),
+    isDone: v.boolean(),
+  }),
+  handler: async (ctx, { paginationOpts }) => {
+    const result = await ctx.db
+      .query("documentVersions")
+      .withIndex("by_contentStorageId", (q) => q.gt("contentStorageId", undefined))
+      .paginate({
+        cursor: paginationOpts.cursor,
+        numItems: Math.min(Math.max(1, Math.floor(paginationOpts.numItems)), UNVERIFIED_PAGE),
+        maximumBytesRead: 4 * 1024 * 1024,
+      });
+    const custody = new Map<Id<"organizations">, boolean>();
+    const page = [];
+    for (const version of result.page) {
+      if (!unverifiedBlob(version)) continue;
+      const operation = await ctx.db.get("operations", version.operationId);
+      if (!operation) continue;
+      const organizationId = operation.organizationId;
+      if (!custody.has(organizationId))
+        custody.set(organizationId, await inCustody(ctx, organizationId));
+      const doc = version.documentId && (await ctx.db.get("fiscalDocuments", version.documentId));
+      page.push({
+        versionId: version._id,
+        organizationId,
+        inCustody: custody.get(organizationId)!,
+        publishedAt: version.publishedAt!,
+        current: !!doc && doc.publishedVersionId === version._id,
+      });
+    }
+    return {
+      page,
+      scanned: result.page.length,
+      continueCursor: result.continueCursor,
+      isDone: result.isDone,
+    };
   },
 });
 /** The sweep window of the blob `storeContent` is about to store. */

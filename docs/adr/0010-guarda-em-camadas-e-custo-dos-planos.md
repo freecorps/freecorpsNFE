@@ -503,6 +503,35 @@ de um blob que deixou de ler ou que diverge. Medido em convex-test, o banco
 de uma NF-e cai de 22,7 KB para 5,9 KB por nota
 (recibo).
 
+Nota de 07/12/2026: a B7 e a etapa `cleanup` da B8 rodaram no hospedado e na
+validação, sem bloqueio, e todas as versões publicadas ficaram com blob e sem
+cópia em linha
+([registro](../operacao/compactacao-documentos.md#resultado-em-07122026)).
+`contentMigration.ts`, `contentMigrationNode.ts` e a tabela
+`contentMigrations` saíram do código (#62). O escritor da B4 continua
+verificando o blob e retirando a cópia de cada versão nova. A auditoria
+também reparava a versão com blob vinculado e não verificado, quando a
+releitura falhava ou a verificação não chegava a gravar. Esse reparo passou
+para o próprio escritor: a nova tentativa de `importProcessing.storeContent`
+relê o blob vinculado sem codificá-lo de novo, marca `contentVerifiedAt` e
+retira a cópia, que só sai se ainda codificar para o hash do blob. As
+tentativas são as mesmas três do escritor. Depois da última, a versão guarda
+a cópia em linha, com aviso no log, e fica quente.
+
+Não há nova tentativa automática para um escritor que morre entre o vínculo
+e a verificação (limite de tempo, reinício ou publicação) nem para uma versão
+de organização sob custódia da ADR 0009, em que nada é lido nem gravado e o
+log registra o aviso. Os mantenedores escolheram uma consulta de detecção, só
+de leitura, em vez de um reconciliador: o operador acha essas versões com
+`importProcessing.unverifiedContent` e repara cada uma rodando
+`storeContent` para ela. No caso da custódia, o reparo vem depois da
+restauração, que recria as linhas com `_id` novo (o antigo fica só em
+`originId`): o operador roda a consulta de novo e usa os ids novos, porque
+`storeContent` com o id antigo não faz nada
+([procedimento](../operacao/compactacao-documentos.md#encontrar-e-reparar)).
+Sem a auditoria, nada mais tira `contentVerifiedAt` de um blob que deixe de
+ler.
+
 A fase C entra em PRs pela
 [#689](https://github.com/freecorps/freecorpsNFE-arquivo/issues/689). A C1 move o
 conteúdo da versão (o blob da fase B) para um bucket R2 próprio da camada

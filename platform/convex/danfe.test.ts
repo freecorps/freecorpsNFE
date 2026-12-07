@@ -679,7 +679,8 @@ it("finds the cancellation through the version card, without the event's content
     await ctx.db.patch("documentVersions", event!._id, { result: JSON.stringify(result) });
   });
   expect(await textOf(await pdfOf(await f.danfe(invoice.documentId)))).toContain("NF-e CANCELADA");
-  // A card from before B5, without the flag, is read inline again.
+  // A card from before B5, without the flag, is read inline again. None was left on 07/12/2026,
+  // but only the data says so, so the fallback and this check stay.
   await f.t.run(async (ctx) => {
     const { cancellation: _flag, ...card } = event!.card!;
     await ctx.db.patch("documentVersions", event!._id, { card });

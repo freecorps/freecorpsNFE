@@ -41,11 +41,11 @@ export function writerRetryDelay(attempt: number) {
 
 /**
  * The queue of the content writers. Each attach and verification rewrites the organization's
- * stock totals (`capacityTotals`), one row per metric, so a batch import or the backfill that
- * started one writer per version at once collided on those rows until the writes failed for good
- * (OCC). Two at a time keeps the writers of one organization from piling on the same rows, in a
- * pool of their own so imports never wait behind content blobs. The writer retries itself
- * (`writerRetryDelay`), so the pool does not.
+ * stock totals (`capacityTotals`), one row per metric, so a batch import that started one writer
+ * per version at once collided on those rows until the writes failed for good (OCC). Two at a
+ * time keeps the writers of one organization from piling on the same rows, in a pool of their own
+ * so imports never wait behind content blobs. The writer retries itself (`writerRetryDelay`), so
+ * the pool does not.
  */
 const contentPool = new Workpool(components.contentPool, {
   maxParallelism: 2,
@@ -53,8 +53,8 @@ const contentPool = new Workpool(components.contentPool, {
 });
 
 /**
- * Queues the content writer of a version: once per publication, again after a writer failure or a
- * `changed` refusal (`attempt`), and by the backfill. `runAfter` spreads a retry out.
+ * Queues the content writer of a version: once per publication, and again after a writer failure
+ * or a `changed` refusal (`attempt`). `runAfter` spreads a retry out.
  */
 export async function scheduleVersionContent(
   ctx: MutationCtx | ActionCtx,
@@ -86,6 +86,35 @@ const pending = (version: Doc<"documentVersions"> | null): version is Doc<"docum
   version.contentStorageId === undefined &&
   // A version already moved to the cold tier (ADR 0010, phase C) has its blob there.
   version.contentObjectKey === undefined;
+
+/**
+ * A published version whose blob the writer attached but did not verify: the read-back failed,
+ * or the verification did not commit. Its inline copy is still there, so the writer's next try
+ * only reads the blob back and verifies it (`importProcessing.storeContent`); the cleanup then
+ * clears the copy only if it still encodes to the blob's hash. A partial reference is left alone.
+ * Nothing retries a writer that died between the attach and the verification, or a version skipped
+ * under custody: `importProcessing.unverifiedContent` lists them for the operator.
+ */
+export function unverifiedBlob(version: Doc<"documentVersions"> | null) {
+  if (
+    version?.state !== "complete" ||
+    version.publishedAt === undefined ||
+    version.result === undefined ||
+    version.contentVerifiedAt !== undefined ||
+    version.contentStorageId === undefined ||
+    version.contentObjectKey !== undefined ||
+    version.contentSha256 === undefined ||
+    version.contentSize === undefined ||
+    version.contentFormat === undefined
+  )
+    return null;
+  return {
+    storageId: version.contentStorageId,
+    contentSha256: version.contentSha256,
+    contentSize: version.contentSize,
+    format: version.contentFormat,
+  };
+}
 
 /** The evidence row this version wrote at publication, found as `recordEvidence` keys it. */
 export async function writtenEvidence(ctx: QueryCtx, version: Doc<"documentVersions">) {
@@ -148,8 +177,8 @@ async function readContent(ctx: QueryCtx, version: Doc<"documentVersions">): Pro
 }
 
 /**
- * The identity of a version's inline content, as the writer would encode it now (B7 audit): the
- * same reading as `storeContent`, so a blob and its inline source are compared exactly. `null`
+ * The identity of a version's inline content, as the writer would encode it now: the same reading
+ * as `storeContent`, so the cleanup (B8) compares a blob and its inline source exactly. `null`
  * when the inline copy cannot be encoded (over the cap or with item gaps).
  */
 export async function inlineContentRef(ctx: QueryCtx, version: Doc<"documentVersions">) {
@@ -157,9 +186,24 @@ export async function inlineContentRef(ctx: QueryCtx, version: Doc<"documentVers
   return "skip" in read ? null : documentContentRef(read.content).catch(() => null);
 }
 
-/** What `storeContent` encodes: null when the version is gone, unpublished or already holds one. */
+/**
+ * What `storeContent` does next: the content to encode, the blob to read back and verify
+ * (`verify`), or null when the version is gone, unpublished or already holds a verified blob. An
+ * unverified blob of an organization in archive custody is skipped with a warning: the operator
+ * repairs it after the restore.
+ */
 export async function versionContentSource(ctx: QueryCtx, versionId: Id<"documentVersions">) {
   const version = await ctx.db.get("documentVersions", versionId);
+  const verify = unverifiedBlob(version);
+  if (verify) {
+    const operation = await ctx.db.get("operations", version!.operationId);
+    if (!operation) return null;
+    if (await inCustody(ctx, operation.organizationId)) {
+      console.warn(`document content of ${versionId} not verified: organization in custody`);
+      return null;
+    }
+    return { verify };
+  }
   if (!pending(version)) return null;
   const read = await readContent(ctx, version);
   return "skip" in read ? read : read.content;

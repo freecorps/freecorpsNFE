@@ -1,92 +1,130 @@
-# Compactação dos documentos (ADR 0010, fase B)
+# Compactação dos documentos (ADR 0010, fase B): registro
 
-Este procedimento migra o conteúdo das versões de documento para o blob
-`document-content/1`. Ele roda uma vez em cada deployment, depois da
-publicação do código da B7. O desenho está na
-[ADR 0010](../adr/0010-guarda-em-camadas-e-custo-dos-planos.md), e as funções
-estão em `platform/convex/contentMigration.ts`.
+A migração do conteúdo das versões de documento para o blob
+`document-content/1` rodou uma vez em cada deployment e saiu do código em
+07/12/2026 (#62). Este documento registra o que ela fez e o resultado. O
+desenho está na
+[ADR 0010](../adr/0010-guarda-em-camadas-e-custo-dos-planos.md).
 
-| Etapa      | O que faz                                                                                                 | Apaga dados |
-| ---------- | --------------------------------------------------------------------------------------------------------- | ----------- |
-| `backfill` | Agenda o escritor da B4 para cada versão publicada sem blob e regrava o cartão de evento anterior à B5.   | Não         |
-| `audit`    | Lê cada blob pelo codec, compara seu hash com o do conteúdo em linha e marca `contentVerifiedAt`.         | Não         |
-| `cleanup`  | Retira a cópia em linha das versões verificadas (B8). Só começa com a auditoria concluída e sem bloqueio. | Sim         |
+## O que a migração fazia
 
-## Antes de começar
+A migração tinha três etapas, cada uma com um cursor e contagens gravados em
+`contentMigrations`:
 
-- O código publicado é o da `main` com a B7. O `Deploy production` é disparado
-  pelo dono ([deploy-producao.md](deploy-producao.md)).
-- Nenhuma recontagem de `capacity:inventory` está em curso.
-- Confira o alvo antes de cada comando: em produção, só com a chave de
-  deploy de produção, por `--env-file`, nunca por variável do terminal.
+| Etapa      | O que fazia                                                                                                 |
+| ---------- | ----------------------------------------------------------------------------------------------------------- |
+| `backfill` | Agendava o escritor da B4 para cada versão publicada sem blob e regravava o cartão de evento anterior à B5. |
+| `audit`    | Lia cada blob pelo codec, comparava seu hash com o do conteúdo em linha e marcava `contentVerifiedAt`.      |
+| `cleanup`  | Retirava a cópia em linha das versões verificadas (B8), só com a auditoria concluída e sem bloqueio.        |
 
-## Executar
+## Resultado em 07/12/2026
 
-Em `platform/`, com `<arquivo>` contendo a linha `CONVEX_DEPLOY_KEY=...` do
-alvo, fora de qualquer repositório:
+| Deployment                      | `backfill`           | `audit`              | `cleanup`            | Versões publicadas                                  |
+| ------------------------------- | -------------------- | -------------------- | -------------------- | --------------------------------------------------- |
+| Hospedado (`elated-possum-295`) | `done`               | `done`, sem bloqueio | `done`               | 268, todas com blob verificado e sem cópia em linha |
+| Validação (`modest-seal-118`)   | `done`, 25 agendadas | `done`, 25 `cleaned` | `done`, 25 `already` | 25, todas com blob e sem cópia em linha             |
+
+Nenhum dos dois deployments tem run ou entrada do arquivo frio da ADR 0009.
+Por isso, não existe pacote anterior à B7 que uma restauração possa trazer de
+volta. Cada deployment guarda três linhas em `contentMigrations`, uma por
+etapa. A tabela saiu do schema na mesma entrega, e as linhas ficam no
+deployment, fora do schema, até serem apagadas pelo painel do Convex.
+
+## O que continua sem a migração
+
+O escritor da B4 grava o blob de cada versão publicada, relê o blob pelo codec,
+marca `contentVerifiedAt` e retira a cópia em linha
+(`lib/documentContentCleanup.ts`). Uma versão publicada sem blob (acima de
+8 MiB, com itens fora de posição, de organização arquivada quando escrita ou
+depois de três falhas do escritor) guarda a cópia em linha e é lida dela. Esse
+estado é normal, não uma pendência da migração. Para refazer o conteúdo de uma
+versão sem a cópia, reprocesse o documento a partir do XML original.
+
+## Versão com blob não verificado
+
+Se a releitura do blob falhar ou a verificação não gravar (um conflito de
+escrita nos totais de capacidade, por exemplo), a versão fica com o blob
+vinculado, sem `contentVerifiedAt` e com a cópia em linha. A auditoria
+reparava esse caso. Agora a nova tentativa do escritor repara: relê o blob
+vinculado, sem gravar outro, marca `contentVerifiedAt` e retira a cópia, que
+só sai se ainda codificar para o hash do blob. Um blob que não lê ou que
+difere da referência nunca retira a cópia. O escritor tenta três vezes; depois
+da última, o log registra `document content of <versão> failed 3 tries; stays
+inline`.
+
+Dois casos não têm nova tentativa automática:
+
+- um escritor que morre entre o vínculo e a verificação (limite de tempo,
+  reinício ou publicação), porque nada o reagenda;
+- uma versão de organização sob custódia do arquivo econômico (ADR 0009): o
+  escritor não lê nem grava nada, e o log registra `document content of
+  <versão> not verified: organization in custody`.
+
+Essas versões guardam a cópia em linha e ficam quentes: a camada fria não
+move blob sem verificação.
+
+Quando a verificação grava, mas a limpeza guarda a cópia, o log registra
+`document content of <versão> keeps its inline copy: <motivo>`. Os motivos
+são `changed` (a cópia em linha mudou depois do vínculo e não confere mais
+com o blob) e `cardPending` (versão com documento sem cartão, ou cartão de
+evento sem `cancellation`).
+
+## Encontrar e reparar
+
+Confira o alvo antes de cada comando. Execute em `platform/`, com `<arquivo>`
+contendo a linha `CONVEX_DEPLOY_KEY=...` do alvo, fora de qualquer
+repositório. Em produção, use só a chave de deploy de produção, por
+`--env-file`, nunca por variável do terminal.
+
+A consulta `importProcessing:unverifiedContent` só lê. Ela lista as versões
+publicadas com blob vinculado, sem `contentVerifiedAt` e com a cópia em linha,
+com `versionId`, `organizationId`, `inCustody`, `publishedAt` e `current`:
 
 ```sh
-bunx convex run --env-file <arquivo> contentMigration:start '{"kind":"backfill"}'
-bunx convex run --env-file <arquivo> contentMigration:status
+bunx convex run --env-file <arquivo> importProcessing:unverifiedContent '{"paginationOpts":{"cursor":null,"numItems":100}}'
 ```
 
-Cada etapa avança sozinha, uma página por transação, e grava o cursor e as
-contagens em `contentMigrations`. Espere `backfill` chegar a `done`, aguarde os
-escritores agendados terminarem (alguns segundos por versão) e rode
-`audit` da mesma forma. Os escritores que ainda não terminaram aparecem na
-auditoria como `inlineOnly`. Se isso acontecer, repita a auditoria com
-`{"kind":"audit","restart":true}`.
+Cada página lê até 100 versões com blob quente e pode voltar com menos
+entradas, ou nenhuma. Repita com o `continueCursor` devolvido no lugar de
+`null` até `isDone` ser `true`.
 
-## Ler o resultado
+A consulta filtra por versão publicada, não pela versão publicada atual da
+nota. Uma versão substituída por reprocessamento continua listada, com a
+cópia em linha, e vem com `current: false`; a versão de lote sem nota também.
+Ela não aparece mais na listagem da nota, e repará-la só libera a cópia em
+linha.
 
-`status` devolve, por etapa, o estado, as contagens e o erro.
-
-- `backfill`: `scanned`, `scheduled` (versões que receberão blob), `withBlob`,
-  `cardRefreshed`, `unpublished` e `corrupt` (referência de blob parcial, que
-  o backfill não regrava).
-- `audit`: `verified`, `inlineOnly` (sem blob: acima de 8 MiB, itens fora de
-  posição ou organização arquivada quando escrita, um estado normal),
-  `cleaned`, `unpublished` e os bloqueios `missing`, `corrupt`, `mismatch`,
-  `unverified` e `changedDuringAudit` (o blob mudou entre a leitura e o
-  registro).
-
-Qualquer bloqueio impede a limpeza (`CONTENT_AUDIT_REQUIRED`). Investigue a
-versão antes de seguir: um blob ausente ou diferente se refaz apagando a
-referência da versão e rodando o `backfill` de novo, enquanto a cópia em linha
-existir.
-
-## Limpeza (B8)
-
-Com a auditoria `done` e sem bloqueios, rode a limpeza:
+Para cada versão listada, rode o escritor de novo:
 
 ```sh
-bunx convex run --env-file <arquivo> contentMigration:start '{"kind":"cleanup"}'
+bunx convex run --env-file <arquivo> importProcessing:storeContent '{"versionId":"<versão>","attempt":1}'
 ```
 
-As contagens são `cleared`, `already`, `noBlob` (versão sem blob, que guarda a
-cópia em linha), `unverified` (gravada depois da auditoria e não relida;
-repita a auditoria) e `cardPending` (cartão de evento anterior à B5; repita o
-`backfill`), `corrupt` (referência de blob parcial) e `changed` (a cópia em
-linha mudou depois da verificação, como uma evidência tardia; repita a
-auditoria). Antes de apagar, a limpeza recodifica a cópia em linha e a compara
-com o blob. A limpeza apaga a cópia em linha, e só o blob e o XML original
-continuam. Para refazer uma versão sem a cópia, reprocesse o documento a
-partir do original.
+Numa versão com `inCustody: true`, espere a restauração da organização. A
+restauração recria as linhas com `_id` novo e guarda o antigo só em
+`originId`, e `storeContent` com o id antigo não faz nada. Depois da
+restauração, rode a consulta de novo e use os ids que ela listar.
 
-Depois da B8, uma versão nova perde a cópia em linha assim que o escritor relê
-o seu blob, e não precisa desta etapa.
+Para confirmar, rode a consulta de novo depois do reparo: a versão não deve
+mais aparecer. Se a releitura falhou, as tentativas 2 e 3 do escritor ainda
+podem estar na fila por alguns segundos; repita a consulta depois delas.
 
-## Falhas e retomada
+Não é preciso migração. O que a execução faz depende da versão:
 
-O escritor de uma versão se reagenda até três vezes depois de uma falha
-passageira. Se a auditoria ainda mostrar `inlineOnly` acima do esperado,
-repita o `backfill` com `restart: true`: ele só agenda as versões sem blob. A
-execução em produção está registrada em
-production-migration.md.
+- com `contentStorageId` preenchido, sem `contentVerifiedAt` e com `result`
+  presente, relê o blob vinculado e verifica, sem gravar outro;
+- sem `contentStorageId` nem `contentObjectKey`, roda o escritor completo:
+  codifica, grava, vincula e verifica, com as mesmas três tentativas. Sob
+  custódia, o vínculo recusa o blob (`archived`) e a varredura de arquivos o
+  recolhe;
+- de organização sob custódia, com blob vinculado: não faz nada e registra o
+  aviso de custódia;
+- com `contentVerifiedAt` preenchido, já na camada fria, não publicada ou
+  apagada: não faz nada;
+- com blob vinculado e `result` já retirado: não faz nada.
 
-Cada `start` sobe a geração da etapa, e um passo agendado antes dele, atrasado
-ou repetido, não muda nada. Uma etapa que falha fica `failed`, com o erro, no
-cursor em que parou.
-`start` com o mesmo `kind` retoma desse cursor. Um passo repetido ou atrasado
-não avança nada, porque cada passo confere o cursor antes de gravar. `start`
-numa etapa `done` não faz nada, e `restart: true` começa do início.
+Repetir a execução numa versão já verificada não muda nada. Se o blob não
+ler ou diferir da referência em toda execução, a versão guarda a cópia em
+linha e fica quente. Para ter um blob íntegro, reprocesse o documento a
+partir do XML original: o reprocessamento publica uma versão nova, com o seu
+próprio blob.
