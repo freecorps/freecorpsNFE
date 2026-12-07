@@ -244,11 +244,14 @@ O build usa o ambiente reduzido de `subprocess-environment.mjs`. Credenciais
 Cloudflare e Convex não chegam ao TypeScript, Vite ou build dos pacotes.
 `scripts/validation/deploy-validation.mjs` prepara o console antes da publicação e chama
 `node scripts/console/console.mjs publish` para publicar o artefato já produzido.
-Esse comando exige `dist/build.json` com o mesmo SHA e ambiente `validation`,
-revalida o site público e mantém as restrições de alvo, escritor e checkout limpo.
+Esse comando exige `dist/build.json` com o mesmo SHA, ambiente `validation` e
+`publicSiteOrigin` nulo (o site da validação nunca é indexável; veja
+[PUBLIC.md](../plataforma/PUBLIC.md#indexação-e-publicação)), revalida o site
+público e mantém as restrições de alvo, escritor e checkout limpo.
 
-`console.mjs deploy` continua disponível: compila com ambiente reduzido e só
-entrega o token Cloudflare ao subprocesso Wrangler de publicação.
+`console.mjs deploy` continua disponível: compila com ambiente reduzido, recusa
+`PUBLIC_SITE_ORIGIN` definida e só entrega o token Cloudflare ao subprocesso
+Wrangler de publicação.
 `console.mjs package` compila e executa Wrangler com `--dry-run`, sem token.
 O publicador da plataforma também separa o ambiente de build das credenciais.
 Um recibo de SHA identifica a revisão preparada; não substitui o controle do
