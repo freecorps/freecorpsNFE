@@ -67,10 +67,22 @@ durante o render fica guardado como estava: o relógio (`Date.now()`,
 `useNow(prazo)`, `useMinute()` ou `useTodayInBrasilia()`
 (`product-components.tsx`) para o relógio, `useLocation` ou `useRouterState` do
 TanStack Router para a URL, e estado ou `useSyncExternalStore` para o
-armazenamento (`subscribeRememberedOrganization` em `session-handoff.ts`). Uma função auxiliar fora do
-componente que recebe o dado e lê o relógio por dentro também serve: ela roda
-de novo quando o dado muda (`outOfForce` em `usage.tsx`). Ler esses valores num
-handler, num efeito ou no inicializador de `useState` continua certo.
+armazenamento (`subscribeRememberedOrganization` em `session-handoff.ts`).
+
+Uma função auxiliar fora do componente que lê o relógio por dentro não resolve
+sozinha: o compilador guarda a chamada pelos argumentos e só chama de novo
+quando um deles muda. Ela serve quando um argumento muda com o tempo (o valor de
+`useNow`, de `useMinute` ou de um estado que um timer atualiza): `outOfForce` em
+`usage.tsx` recebe o `clock` que avança a cada 30 s. Sem isso, leia o relógio
+por um hook, como `referenceScope` em `municipality.tsx` passou a receber o dia
+de `useTodayInBrasilia()`. Ler esses valores num handler, num efeito ou no
+inicializador de `useState` continua certo.
+
+Quando uma PR tira de uma função o motivo que fazia o compilador pulá-la,
+confira as leituras de relógio, URL e armazenamento no render dela: hoje
+`todayInBrasilia()` em `DraftForm` (`issuance-form.tsx`) e em `ProfileForm`
+(`nfse-profile.tsx`) e `Date.now()` em `PlanCatalog` (`plans.tsx`) só estão
+certos porque essas funções são puladas.
 
 Com o compilador, um pai que renderiza de novo com as mesmas props devolve os
 filhos memorizados. Num teste, um mock que lê dados de uma variável durante o

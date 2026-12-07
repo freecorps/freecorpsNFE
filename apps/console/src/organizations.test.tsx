@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import {
@@ -48,6 +48,7 @@ vi.mock("convex/react", () => ({
 }));
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   state.params = {};
   state.context = undefined;
   state.capabilities = undefined;
@@ -272,5 +273,41 @@ describe("lista de organizações segue o e-mail de convites (#538)", () => {
     expect(screen.getByText("Use o formulário para criar uma organização.")).toBeTruthy();
     expect(screen.getByText("Você será o primeiro proprietário.")).toBeTruthy();
     expect(screen.queryByText(/convite/)).toBeNull();
+  });
+});
+
+describe("organização encerrada", () => {
+  it("a exportação sai da tela quando o prazo passa, com a página aberta", () => {
+    vi.useFakeTimers();
+    const now = Date.UTC(2026, 11, 7, 12);
+    vi.setSystemTime(now);
+    state.params = { organizationSlug: "equipe" };
+    state.context = {
+      id: "org",
+      slug: "equipe",
+      name: "Equipe",
+      role: "owner",
+      membershipVersion: 1,
+      closure: { state: "closing", requestedAt: now - 86_400_000, exportUntil: now + 1_000 },
+      termsOfUse: null,
+      capabilities: {
+        manageMembers: true,
+        manageOrganization: true,
+        manageIntegrations: true,
+        operateDocuments: true,
+        readDocuments: true,
+      },
+    };
+    render(
+      <OrganizationFrame view="overview">
+        <p>Início</p>
+      </OrganizationFrame>,
+    );
+    expect(screen.getByRole("link", { name: "Exportar dados" })).toBeTruthy();
+    act(() => {
+      vi.advanceTimersByTime(2_000);
+    });
+    expect(screen.queryByRole("link", { name: "Exportar dados" })).toBeNull();
+    expect(screen.getByText(/O prazo de exportação terminou\./)).toBeTruthy();
   });
 });
