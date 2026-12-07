@@ -15,6 +15,11 @@ import "@fontsource/geist-mono/latin-500.css";
 // Tokens primeiro (declaram a camada `ui`), depois a base e os componentes.
 import "./ui/tokens.css";
 import "./ui/ui.css";
+// Moldura da organização, início da organização e conta (login, cadastro, textos públicos), na
+// camada `ui`, na mesma ordem em que estavam no fim de `ui/ui.css`.
+import "./app-shell.css";
+import "./organization-home.css";
+import "./auth-layout.css";
 // Telas de gestão (organizações, membros, integrações, uso, operação), na camada `ui`.
 import "./gestao.css";
 // Telas fiscais (documentos, importação, emissão, exportações, referências), na camada `ui`.
@@ -24,6 +29,11 @@ import "./fiscal.css";
 // base e dos componentes, que passariam a vencer os arranjos da tela.
 import "./companies.css";
 import { applyTheme } from "./ui/theme";
+
+// Estilos da referência de componentes (`/console/componentes`), que só existe no
+// desenvolvimento: fora do `main.css` publicado. As classes `reference-*` não colidem com
+// nenhuma outra, então chegar depois do resto não muda a cascata.
+if (import.meta.env.DEV) void import("./dev/component-reference.css");
 
 // public/theme.js já aplicou o tema; aqui só a meta theme-color e o color-scheme definitivos.
 applyTheme();

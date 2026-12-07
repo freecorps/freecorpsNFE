@@ -15,6 +15,9 @@ import { OrganizationQueryCache } from "../src/convex-query";
 // que a pessoa vê. As fontes ficam de fora; o navegador desenha com a fonte de reserva.
 import "../src/ui/tokens.css";
 import "../src/ui/ui.css";
+import "../src/app-shell.css";
+import "../src/organization-home.css";
+import "../src/auth-layout.css";
 import "../src/gestao.css";
 import "../src/fiscal.css";
 import "../src/companies.css";
