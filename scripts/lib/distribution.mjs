@@ -38,6 +38,13 @@ const acceptedPackages = new Set([
   "@freecorps/fiscal-nfe",
   "@freecorps/fiscal-nfse",
 ]);
+/**
+ * The version of a package the maintainer accepted for publication, or null. A later version
+ * (the SDK minor of #149) is prepared private, without publishConfig, until its own acceptance
+ * updates this record (docs/operacao/release.md).
+ * @param {string} name
+ */
+export const acceptedVersion = (name) => (acceptedPackages.has(name) ? acceptance.version : null);
 // Packages that ship LICENSE-MIT for the files named in docs/licenses/first-party.json.
 const mixedLicensePackages = new Set(["@freecorps/contracts"]);
 // Packages whose dist embeds an XSD catalog, checked against its manifest.
@@ -173,13 +180,12 @@ export function checkPackageFiles(entries, expectedName, corpus) {
   )
     throw new Error("Identidade ou licença divergente");
   // Only an accepted version leaves the private preparation, and always public.
-  const accepted = acceptedPackages.has(expectedName);
+  const accepted = acceptedVersion(expectedName) === manifest.version;
   if (!accepted && (manifest.private !== true || manifest.publishConfig !== undefined))
     throw new Error("Pacote não aceito precisa continuar privado, sem publicação");
   if (
     accepted &&
-    (manifest.version !== acceptance.version ||
-      manifest.private !== undefined ||
+    (manifest.private !== undefined ||
       manifest.publishConfig?.access !== "public" ||
       Object.keys(manifest.publishConfig).length !== 1)
   )

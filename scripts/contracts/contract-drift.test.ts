@@ -14,6 +14,8 @@ import { repoRoot } from "../lib/repo-root.mjs";
 const root = repoRoot;
 const temporary: string[] = [];
 const derivedFromRoutes = ["docs/v1.0/openapi.json", "docs/v1.0/API-REFERENCE.md"];
+// A new route also adds a method to the SDK resources (#149); a scope does not reach them.
+const derivedWithSdk = [...derivedFromRoutes, "packages/sdk/src/resources.ts"];
 type Route = (typeof routes)[keyof typeof routes];
 const mutable = routes as unknown as typeof routes & Record<string, Route | undefined>;
 
@@ -38,6 +40,7 @@ it("accepts the committed derived artifacts of the current contract", async () =
 it.each([
   {
     change: "scope of an existing route",
+    derived: derivedFromRoutes,
     apply: () => {
       const route = mutable.getExport;
       const scope = route.scope;
@@ -47,6 +50,7 @@ it.each([
   },
   {
     change: "new route",
+    derived: derivedWithSdk,
     apply: () => {
       mutable.driftProbe = { ...mutable.getExport, path: "/v1/drift-probe/{exportId}" };
       return () => void delete mutable.driftProbe;
@@ -54,11 +58,11 @@ it.each([
   },
 ])(
   "rejects a $change without regenerated artifacts and accepts the regeneration",
-  async ({ apply }) => {
+  async ({ apply, derived }) => {
     const restore = apply();
     try {
       const changed = await renderContractArtifacts(openApi());
-      expect(staleContractArtifacts(changed, root)).toEqual(derivedFromRoutes);
+      expect(staleContractArtifacts(changed, root)).toEqual(derived);
       expect(staleContractArtifacts(changed, regenerate(changed))).toEqual([]);
     } finally {
       restore();

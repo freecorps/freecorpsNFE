@@ -28,9 +28,23 @@ O cliente não lê variáveis de ambiente por conta própria: credenciais, ambie
 
 ## Chamar uma operação [#chamar]
 
-Toda operação do contrato é chamada pelo nome, com `path`, `query` e `body` tipados:
+Cada recurso da API é uma propriedade do cliente, com um método por operação. Os parâmetros de path vêm primeiro, na ordem da rota, e os campos de query e de body vêm juntos num objeto só:
 
 ```ts title="Consultar um documento"
+const { data } = await client.documents.get(documentId, { companyId });
+```
+
+Escritas idempotentes recebem a chave nas opções, depois dos campos:
+
+```ts title="Reservar uma importação"
+await client.imports.reserve({ companyId, files }, { idempotencyKey: "pedido-42" });
+```
+
+O recurso é o primeiro segmento do path, e o método é o `operationId` da [tabela de operações](/docs/contrato#operacoes) sem o nome do recurso: `listCompanies` é `client.companies.list`, e `rotateWebhookSecret`, em `/v1/webhook-endpoints`, é `client.webhooks.rotateSecret`. Uma operação sem campos não recebe o objeto: `client.imports.confirm(importId, fileId)`.
+
+Os métodos chamam `call`, a forma de baixo nível, que recebe o `operationId` e `path`, `query` e `body` separados, com a mesma validação, as mesmas retentativas e o mesmo prazo:
+
+```ts title="A mesma consulta por call"
 const { data } = await client.call("getDocument", {
   path: { documentId },
   query: { companyId },
@@ -38,13 +52,7 @@ const { data } = await client.call("getDocument", {
 });
 ```
 
-Os nomes são os `operationId` da [tabela de operações](/docs/contrato#operacoes). Escritas idempotentes recebem a chave no segundo argumento:
-
-```ts title="Reservar uma importação"
-await client.call("reserveImport", { path: {}, query: {}, body }, { idempotencyKey: "pedido-42" });
-```
-
-Além de `call`, o cliente tem `upload`, para enviar os bytes de uma importação, `downloadOriginal`, para baixar o XML original, `downloadDanfe`, para o PDF do DANFE de uma NF-e, e `downloadIssuanceArtifact`, para o XML e o DANFSe de uma emissão.
+O cliente também tem `upload`, para enviar os bytes de uma importação. Os downloads binários ficam nos recursos: `client.documents.downloadOriginal`, para o XML original, `client.documents.downloadDanfe`, para o PDF do DANFE de uma NF-e, e `client.issuances.downloadArtifact`, para o XML e o DANFSe de uma emissão.
 
 ## Erros, timeout e retentativas [#erros]
 
@@ -60,7 +68,7 @@ Depois da reativação, os documentos, importações, operações e emissões vo
 import { FreecorpsError } from "@freecorps/freecorpsnfe-sdk";
 
 try {
-  await client.call("getDocument", request);
+  await client.documents.get(documentId, { companyId });
 } catch (error) {
   if (error instanceof FreecorpsError && error.code === "NOT_FOUND") return null;
   throw error;

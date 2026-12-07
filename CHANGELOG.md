@@ -2,6 +2,20 @@
 
 ## Não publicado
 
+- `@freecorps/freecorpsnfe-sdk` 0.2.0 (#149), preparada e ainda não aceita nem
+  publicada: cada recurso da API vira uma propriedade do cliente, com um
+  método por operação, gerado do contrato por `bun run contracts:generate`
+  (`packages/sdk/src/resources.ts`). `client.companies.list({ limit: 20 })`
+  substitui
+  `client.call("listCompanies", { path: {}, query: { limit: 20 }, body: {} })`:
+  os parâmetros de path vêm por posição, query e body num objeto só e, por
+  último, as opções `{ idempotencyKey, signal }` de `call`. Os downloads
+  binários também ficam nos recursos (`client.documents.downloadOriginal`,
+  `client.documents.downloadDanfe`, `client.issuances.downloadArtifact`). A
+  mudança é aditiva: `call` e os métodos antigos continuam iguais, e os
+  métodos novos têm a mesma validação, as mesmas retentativas e o mesmo prazo.
+  O gate do SDK (#135) compara cada método por recurso, e uma versão acima da
+  aceita sai privada do `sdk:build` até o aceite dela.
 - `formatDecimal` sai de `@freecorps/fiscal-nfe/danfe` e de
   `@freecorps/fiscal-nfse/danfse` (#160): DANFE, DANFSe e console passam a
   usar uma só formatação, em `@freecorps/fiscal-core`, que ganha

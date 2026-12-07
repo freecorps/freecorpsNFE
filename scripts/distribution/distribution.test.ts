@@ -52,6 +52,20 @@ describe("distribuição aceita na #83", () => {
     expect(decision.status).toBe("accepted");
     expect(decision.acceptedConditions).toEqual(["rights", "release-acceptance"]);
   });
+  it("prepara privada a versão do SDK posterior à aceita, até o aceite dela (#149)", () => {
+    const files = valid();
+    const manifest = JSON.parse(files[0]!.bytes.toString());
+    manifest.name = "@freecorps/freecorpsnfe-sdk";
+    manifest.license = "MIT";
+    manifest.version = "0.2.0";
+    files.push({ path: "types/sdk/src/index.d.ts", bytes: Buffer.from("export {};") });
+    files[0]!.bytes = Buffer.from(JSON.stringify(manifest));
+    expect(() => checkPackageFiles(files, manifest.name)).toThrow("privado");
+    delete manifest.publishConfig;
+    manifest.private = true;
+    files[0]!.bytes = Buffer.from(JSON.stringify(manifest));
+    expect(checkPackageFiles(files, manifest.name).distribution.status).toBe("private");
+  });
   // contracts: Freecorps em LICENSE e MIT só para os quatro arquivos externos.
   const contracts = (mitHeaderIn = ["dist/external.js", "dist/external.d.ts"]) => {
     const files = valid().filter((file) => file.path !== "dist/index.js");

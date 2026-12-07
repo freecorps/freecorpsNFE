@@ -90,6 +90,10 @@ const sdk = new FreecorpsClient({ ...options, timeoutMs: 2_147_483_647 });
 await sdk.call("getImport", { path: { importId: "import" }, query: {}, body: {} });
 assert.equal(new TextDecoder().decode(await sdk.downloadOriginal({ artifactId: "artifact", companyId: "company" })), "<synthetic/>");
 assert.equal(requests, 2);
+// The resource form (#149) is the same request through call and the binary download.
+assert.deepEqual(await sdk.imports.get("import"), { data: { id: "import", createdAt: 1, files: [] }, requestId: "timeout-proof" });
+assert.equal(new TextDecoder().decode(await sdk.documents.downloadOriginal("artifact", { companyId: "company" })), "<synthetic/>");
+assert.equal(requests, 4);
 const vectors = JSON.parse(readFileSync(new URL("./vectors.json", import.meta.url), "utf8"));
 let vector = vectors[0], reads = 0;
 const client = { async call() { reads++; return { data: { summary: { resourceVersion: vector.body ? JSON.parse(vector.body).resource.version : 3 } } }; } };
@@ -119,7 +123,7 @@ assert.deepEqual(historyLimited, ["APPLIED", "DUPLICATE"]);
 assert.deepEqual(receiver.inspect().historyLimits, [{ ...lost, decidedBy: "owner" }]);
 assert.equal(reads, 1, "A connection event reads no document");
 receiver.close();
-console.log(JSON.stringify({ vectors: results, authenticatedDocumentReads: reads, state, restart: "DUPLICATE", historyLimited: { codes: historyLimited, lost }, timeout: { rejectedBeforeIO: 7, maximum: 2_147_483_647, json: "passed", download: "passed" } }));
+console.log(JSON.stringify({ vectors: results, authenticatedDocumentReads: reads, state, restart: "DUPLICATE", historyLimited: { codes: historyLimited, lost }, timeout: { rejectedBeforeIO: 7, maximum: 2_147_483_647, json: "passed", download: "passed" }, resources: "passed" }));
 `,
 );
 const stdout = execFileSync("node", ["verify.mjs"], { cwd: consumer, encoding: "utf8" });
@@ -134,7 +138,13 @@ const exact: string = result.data.page[0]!.unitPrice;
 const number: number = result.data.page[0]!.unitPrice;
 // @ts-expect-error The required version must be provided.
 await client.call("documentItems", { path: { documentId: "doc" }, query: { companyId: "company" }, body: {} });
-void exact; void number;
+const items = await client.documents.items("doc", { companyId: "company", versionId: "version", limit: 25 });
+const same: string = items.data.page[0]!.unitPrice;
+// @ts-expect-error The required version must be provided in the resource form too.
+await client.documents.items("doc", { companyId: "company" });
+// @ts-expect-error The document id is positional.
+await client.documents.items({ companyId: "company", versionId: "version" });
+void exact; void number; void same;
 `,
 );
 writeFileSync(
@@ -163,7 +173,8 @@ const report = {
   dirty,
   rebuiltFromCheckout: true,
   result: "passed",
-  typecheck: "passed; exact decimals and required version checked from packaged declarations",
+  typecheck:
+    "passed; exact decimals and required version checked from packaged declarations, in call and in the resource form",
   consumer,
   runtime: execFileSync("node", ["--version"], { encoding: "utf8" }).trim(),
   tarballSha256: createHash("sha256").update(readFileSync(tarball)).digest("hex"),

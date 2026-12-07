@@ -13,11 +13,8 @@ const client = new FreecorpsClient({
   apiKey: process.env.FREECORPS_API_KEY!,
   environment: "sandbox",
 });
-const companies = await client.call("listCompanies", {
-  path: {},
-  query: { limit: 20 },
-  body: {},
-});
+const companies = await client.companies.list({ limit: 20 });
+const document = await client.documents.get(documentId, { companyId });
 ```
 
 No serviço hospedado, `baseUrl` é `https://api.nfe.freecorps.com.br`, sem `/v1`.
@@ -27,7 +24,26 @@ referência requer Node 22.13+ ou 24. O subpath `@freecorps/freecorpsnfe-sdk/web
 somente Web Crypto; não importa Zod, Convex, React ou bibliotecas de login.
 Outros runtimes não são declarados como testados.
 
-`call` recebe o nome da operação da referência OpenAPI e seus parâmetros tipados.
+Cada recurso da API é uma propriedade do cliente (`companies`, `documents`,
+`imports`, `issuances`, `webhooks`...), com um método por operação. Os
+parâmetros de path vêm primeiro, na ordem da rota; query e body vêm juntos num
+objeto só, omitido quando a operação não tem nenhum dos dois; por último vêm as
+opções `{ idempotencyKey, signal }`:
+
+```ts
+await client.imports.reserve({ companyId, files }, { idempotencyKey: "lote-42" });
+await client.webhooks.rotateSecret(
+  endpointId,
+  { expectedVersion: 3, overlapMs: 3_600_000 },
+  { idempotencyKey: "rotacao-42" },
+);
+const xml = await client.documents.downloadOriginal(artifactId, { companyId });
+```
+
+Esses métodos são gerados do contrato e chamam `call`, a forma de baixo nível,
+que recebe o nome da operação da referência OpenAPI e `path`, `query` e `body`
+separados: `client.call("listCompanies", { path: {}, query: { limit: 20 }, body: {} })`.
+As duas formas têm a mesma validação, as mesmas retentativas e o mesmo prazo.
 O timeout padrão de 30 segundos cobre todas as tentativas. `timeoutMs` aceita
 inteiros de 1 a 2.147.483.647 ms; valores fora dessa faixa são recusados antes
 de qualquer chamada. São no máximo dois

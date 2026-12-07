@@ -333,9 +333,10 @@ respondem a emissão atual; ela e seus artefatos trazem `originalId`, o
 primeiro ID ([SDK.md](../v1.0/SDK.md#ids-depois-da-reativação)). O
 cancelamento compara a chave de idempotência pelo ID como foi enviado.
 
-No SDK, as operações são `createIssuance`, `listIssuances`, `getIssuance` e
-`cancelIssuance` por `client.call`, e `client.downloadIssuanceArtifact` para o
-XML e o PDF do DANFSe (`danfse`, `filename="danfse.pdf"`) ([SDK.md](../v1.0/SDK.md#emissão-nfs-e-em-sandbox),
+No SDK, as operações são `client.issuances.create`, `list`, `get` e `cancel`
+(ou `createIssuance`, `listIssuances`, `getIssuance` e `cancelIssuance` por
+`client.call`), e `client.issuances.downloadArtifact` para o XML e o PDF do
+DANFSe (`danfse`, `filename="danfse.pdf"`) ([SDK.md](../v1.0/SDK.md#emissão-nfs-e-em-sandbox),
 [exemplo](../../examples/nfse-issuance.ts)).
 
 ## Webhooks

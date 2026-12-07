@@ -42,9 +42,8 @@ const fiscal = new FreecorpsClient({
 });
 
 // files: nome, tamanho e SHA-256 de cada XML do lote.
-const { data } = await fiscal.call(
-  "reserveImport",
-  { path: {}, query: {}, body: { companyId, files } },
+const { data } = await fiscal.imports.reserve(
+  { companyId, files },
   // Uma chave por lote: repetir nunca reserva outro.
   { idempotencyKey: \`lote-\${lote.id}\` },
 );

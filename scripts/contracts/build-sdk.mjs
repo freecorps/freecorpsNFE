@@ -10,6 +10,7 @@ import {
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 import { assertMitSources, assertSdkDeclarations } from "../lib/first-party-licenses.mjs";
+import { acceptedVersion } from "../lib/distribution.mjs";
 
 if (!process.versions.bun) throw new Error("Execute com bun run sdk:build usando a versão fixada.");
 // Only remove generated output inside this checkout; reject a linked package directory.
@@ -62,7 +63,10 @@ writeFileSync(
       name: manifest.name,
       version: manifest.version,
       license: manifest.license,
-      publishConfig: { access: "public" },
+      // A version not yet accepted stays private, so no tarball of it can be published.
+      ...(acceptedVersion(manifest.name) === manifest.version
+        ? { publishConfig: { access: "public" } }
+        : { private: true }),
       type: "module",
       engines: { node: ">=22" },
       exports: {

@@ -10,6 +10,7 @@
     "text": "LICENSES/MIT.txt",
     "files": [
       "packages/sdk/src/index.ts",
+      "packages/sdk/src/resources.ts",
       "packages/sdk/src/webhooks.ts",
       "packages/contracts/src/external.ts",
       "packages/contracts/src/references.ts",

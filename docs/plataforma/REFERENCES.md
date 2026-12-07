@@ -117,11 +117,7 @@ inventa esses registros nem promete histórico anterior à primeira coleta.
 início de vigência dos municípios. A UI expõe esses limites junto à fonte.
 
 ```ts
-const result = await client.call("getNcm", {
-  path: { code: "01012100" },
-  query: { companyId, date: "2026-09-22" },
-  body: {},
-});
+const result = await client.references.getNcm("01012100", { companyId, date: "2026-09-22" });
 console.log(result.data.status, result.data.manifest.version);
 ```
 
