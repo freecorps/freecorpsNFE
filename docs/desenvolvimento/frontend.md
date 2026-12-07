@@ -688,7 +688,7 @@ sublinhado dos links) e a escala densa da área da organização (`.app-content`
 13 px de corpo); os componentes a sobrepõem pela classe. Tela nova compõe os
 componentes de `ui/` e os arranjos de `ui/patterns.css` (pilha, lista em cartão,
 linha, rodapé, grupo de campos, grade de opções, referência, nota secundária,
-motivo de recusa) antes de criar
+motivo de recusa, lista num aviso, liberação e termos da captura) antes de criar
 classes; só quando precisa de arranjo próprio usa um arquivo de tela com tokens.
 
 **Componentes** (`ui/`, exportados por `ui/index.ts`):
@@ -723,8 +723,9 @@ Arranjos próprios ficam na camada `ui`, só com tokens: a moldura da organizaç
 organização em `organization-home.css`, conta e textos públicos em
 `auth-layout.css`, os arranjos que várias telas compõem (pilha, texto de apoio, lista em cartão,
 linha com título e metadados, rodapé de cartão, grupo de campos, grade de opções,
-referência copiável, nota secundária e motivo de recusa focável, ainda com o prefixo de
-origem, `gestao-` ou `fiscal-`) em `ui/patterns.css`, logo antes
+referência copiável, nota secundária, motivo de recusa focável, lista dentro de um `Callout`
+e a liberação e o texto dos termos da captura; os nomes mantêm o prefixo de origem,
+`gestao-`, `fiscal-`, `ui-` ou `capture-`) em `ui/patterns.css`, logo antes
 das telas de gestão em `gestao.css` (prefixo `gestao-`), telas fiscais em `fiscal.css` (prefixo
 `fiscal-`) e empresas em `companies.css`. Listas com colunas usam `DataTable`
 dentro de `Card flush`. Evidências em
