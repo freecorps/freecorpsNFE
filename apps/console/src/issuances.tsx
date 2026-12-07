@@ -45,6 +45,7 @@ import {
   formatDecimal,
   formatIsoDate,
   formatMoney,
+  formatRate,
   groupKey,
 } from "./format";
 import { Button, buttonClass } from "./ui/button";
@@ -186,9 +187,6 @@ const codeLabels: Record<string, string> = {
   ENVIRONMENT_MISMATCH: "Ambiente divergente",
 };
 const codeLabel = (code: string) => codeLabels[code] ?? code;
-/** "2.5000" → "2,5": the rate is exact text; only trailing zeros go away. */
-const formatRate = (rate: string) =>
-  formatDecimal(rate.includes(".") ? rate.replace(/\.?0+$/, "") : rate);
 const eventLabels: Record<Detail["events"][number]["kind"], string> = {
   accepted: "Pedido aceito e número da DPS reservado",
   exchange_frozen: "Cotação PTAX congelada",
@@ -1225,7 +1223,7 @@ export function IssuanceDetail({
               view.market === "export"
                 ? "Não incide na exportação de serviços"
                 : snapshot.iss.rate
-                  ? `${formatRate(snapshot.iss.rate)}%${snapshot.iss.amount ? ` · ${formatBRL(snapshot.iss.amount)}` : ""}${snapshot.iss.withheld ? " · retido pelo tomador" : ""}`
+                  ? `${formatRate(snapshot.iss.rate)}${snapshot.iss.amount ? ` · ${formatBRL(snapshot.iss.amount)}` : ""}${snapshot.iss.withheld ? " · retido pelo tomador" : ""}`
                   : "Sem alíquota na DPS (Simples Nacional sem retenção)",
             ],
             ...(view.exchange

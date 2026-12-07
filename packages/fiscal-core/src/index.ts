@@ -4,6 +4,7 @@ export {
   formatDecimal,
   formatIsoDate,
   formatIsoDateTime,
+  formatRate,
   splitIsoDateTime,
   type DisplayOptions,
 } from "./display.js";

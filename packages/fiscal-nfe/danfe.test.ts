@@ -521,19 +521,19 @@ describe("DANFE em PDF", () => {
       "VALOR DO IMPOSTO SELETIVO",
       "10,00",
       "cClassTrib 000001",
-      "CBS 0,3600%",
-      "IBS UF 0,1000%",
-      "IBS MUN 0,0000%",
-      "IS 10,0000%",
+      "CBS 0,36%",
+      "IBS UF 0,10%",
+      "IBS MUN 0,00%",
+      "IS 10,00%",
       "IBS/CBS 100,00",
     ])
       expect(text).toContain(piece);
     expect(text).not.toContain("VALOR DO IBS MONOFÁSICO");
     // Base, alíquota e valor de cada tributo na mesma linha de base.
     const y = (str: string) => pages[0]!.boxes.find((b) => b.str === str)!.y;
-    expect(y("IS 100,00")).toBe(y("IS 10,0000%"));
+    expect(y("IS 100,00")).toBe(y("IS 10,00%"));
     expect(y("IPI 100,00")).toBe(y("IPI 5,00%"));
-    expect(y("IBS/CBS 100,00")).toBe(y("CBS 0,3600%"));
+    expect(y("IBS/CBS 100,00")).toBe(y("CBS 0,36%"));
   });
 
   it("CNPJ alfanumérico na chave e no emitente", async () => {

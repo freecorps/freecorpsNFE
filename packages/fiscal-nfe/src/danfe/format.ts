@@ -1,9 +1,4 @@
-/** Formatação própria do DANFE; valores e datas vêm de `display.ts` do fiscal-core. */
-import { formatDecimal } from "@freecorps/fiscal-core";
-
-/** Alíquota com as casas do XML, ao menos duas, seguida de "%". */
-export const formatPercent = (value: string | null) =>
-  value === null ? "" : `${formatDecimal(value)}%`;
+/** Formatação própria do DANFE; valores, alíquotas e datas vêm de `display.ts` do fiscal-core. */
 
 /** CNPJ numérico ou alfanumérico (12.ABC.345/01DE-35) e CPF; outro texto volta como veio. */
 export function formatDocument(value: string | null): string {

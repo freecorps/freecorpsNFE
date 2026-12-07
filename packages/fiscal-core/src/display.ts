@@ -27,6 +27,26 @@ export function formatDecimal(
 }
 
 /**
+ * Alíquota em pt-BR com "%": "2.5000" → "2,50%", "2.0125" → "2,0125%", "5" → "5,00%". Zeros à
+ * direita saem até sobrarem duas casas; casa significativa nunca sai, então nada arredonda.
+ * DANFE, DANFSe e console usam esta regra; o motivo está em `display.test.ts`. Texto que não é
+ * decimal volta como veio, sem "%". O corte percorre as casas uma vez: o XML não limita o tamanho.
+ */
+export function formatRate(
+  value: string | null | undefined,
+  { absent = "" }: DisplayOptions = {},
+): string {
+  const trimmed = value?.trim() ?? "";
+  if (trimmed === "") return absent;
+  if (!/^-?\d+(?:\.\d+)?$/.test(trimmed)) return value!;
+  const dot = trimmed.indexOf(".");
+  if (dot < 0) return `${formatDecimal(trimmed)}%`;
+  let end = trimmed.length;
+  while (end > dot + 3 && trimmed[end - 1] === "0") end--;
+  return `${formatDecimal(trimmed.slice(0, end))}%`;
+}
+
+/**
  * "1234567" → "1.234.567". Laço em grupos de três a partir da esquerda: o valor vem do XML sem
  * limite de tamanho, e uma regex com lookahead revarreria o resto do número em cada posição.
  */

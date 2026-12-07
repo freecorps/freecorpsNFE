@@ -2,6 +2,7 @@
 import {
   formatDecimal as formatDecimalText,
   formatIsoDate as formatIsoDateText,
+  formatRate as formatRateText,
 } from "../../../packages/fiscal-core/src/display";
 export { formatCnpj } from "@freecorps/contracts/companies";
 
@@ -60,6 +61,10 @@ export function formatMoney(value: string | null | undefined, currency: string):
  */
 export const formatDecimal = (value: string | null | undefined) =>
   formatDecimalText(value, { minScale: 0, absent: "—" });
+
+/** "2.5000" → "2,50%": a alíquota do DANFE e do DANFSe, com o "%", ou "—" quando falta. */
+export const formatRate = (value: string | null | undefined) =>
+  formatRateText(value, { absent: "—" });
 
 /** Competência fiscal "2026-10" → "10/2026". */
 export function formatCompetence(value: string): string {
