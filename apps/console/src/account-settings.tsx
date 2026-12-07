@@ -9,6 +9,7 @@ import { forgetOrganization } from "./session-handoff";
 import { Button } from "./ui/button";
 import { FormField, Input, controlProps } from "./ui/form";
 import { Callout, Card, DescriptionList, Page, PageHeader, SkeletonBlock } from "./ui/layout";
+import { discardDrafts } from "./form-drafts";
 
 const messages: Record<string, string> = {
   INVALID_NAME: "Informe um nome entre 2 e 100 caracteres.",
@@ -93,6 +94,7 @@ function useLeave() {
     // The server already ended the sessions; this clears what the browser still holds.
     await authClient.signOut().catch(() => undefined);
     forgetOrganization();
+    discardDrafts();
     convex.clearAuth();
     await navigate({ to: "/login", search: email ? { email } : {} });
   };

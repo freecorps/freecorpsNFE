@@ -506,7 +506,68 @@ mesma organização não gera chave nova nem desmonta o layout; cada tela zera p
 estado o que depende do parâmetro. Trocar de organização, perder o membership
 ou desconectar desmonta formulários e consultas privadas; reconectar exige uma
 consulta nova. Alterar a versão do membership desmonta as telas
-administrativas.
+administrativas. O que a pessoa digitou nos formulários elegíveis volta depois
+dessa revalidação, pelas regras de [Rascunhos recuperáveis](#rascunhos-recuperáveis).
+
+### Rascunhos recuperáveis
+
+A desmontagem na queda de conexão continua: é ela que obriga a revalidar o
+acesso. Para não perder o trabalho, `form-drafts.ts` guarda as alterações não
+salvas de alguns formulários **só na memória da aba**, nunca em
+localStorage, sessionStorage, IndexedDB, URL ou servidor; recarregar a página
+as perde.
+
+- **O que entra.** Cada formulário elegível declara em `draftAllowlists` os
+  campos que podem ser guardados, um a um e com o tipo. Valores com outro
+  campo não compilam, e `sanitize` descarta em tempo de execução o que a lista
+  não nomeia. Senha, certificado/PFX, API key, segredo de webhook, token e
+  qualquer outro segredo ficam fora por construção; um teste reprova nomes
+  assim na lista.
+- **De quem é.** A chave junta o membership (pessoa e organização) e sua
+  versão, a organização, a empresa e sua `accessVersion`, e o formulário.
+  Papel ou concessão alterados deixam o rascunho anterior inalcançável.
+- **Quando volta.** Só quando o formulário monta de novo, e ele só monta
+  depois de `organizations.context` e `companies.get` responderem autorizados
+  com a chave nova. Durante a queda e a revalidação não há formulário nem
+  botão de salvar; a tela de reconexão avisa que as alterações ficam
+  guardadas. O formulário abre já em edição, sem tirar o foco, com
+  "Recuperamos as alterações que você ainda não salvou." e a opção de
+  descartá-las. Sair para outra aba da empresa e voltar recupera do mesmo
+  jeito; salvar ou cancelar apaga o rascunho.
+- **Quando vai embora.** Sair da conta, escolher outra organização (ou
+  "Todas as organizações"), a organização deixar de abrir, outro membership ou
+  versão confirmado pelo layout (`claimDrafts`) e a empresa deixar de abrir
+  (`discardCompanyDrafts`). Cada descarte avança uma geração: um formulário
+  aberto antes dele, ou já desmontado, não escreve mais, então um evento ou
+  resposta atrasada não traz o rascunho de volta.
+- **Conflito.** O formulário guarda a versão de origem e salva com
+  `expectedVersion` igual a ela. Uma versão nova vinda de outra sessão só
+  atualiza os campos quando não há alteração local (ou quando a alteração é
+  igual a ela). Com alteração local, aparece "Outra sessão salvou … enquanto
+  você editava.", salvar fica bloqueado até a pessoa escolher, e nada é
+  sobrescrito de nenhum lado: "Comparar as versões" lista campo, versão salva
+  e alteração; "Manter minhas alterações" passa a esperar a versão nova;
+  "Descartar as minhas e usar a versão salva" adota a do servidor. O servidor
+  continua recusando a versão vencida (`COMPANY_CHANGED`,
+  `NFSE_PROFILE_CHANGED`).
+
+Formulários cobertos: edição do cadastro da empresa (`companies.tsx`,
+`company-registration`) e perfil de emissão NFS-e (`nfse-profile.tsx`,
+`nfse-profile`). Os demais ficam de fora:
+
+| Formulário                                                | Por quê                                                                                                  |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Certificado A1, API keys, webhooks, Stripe, login e conta | Carregam senha, PFX, chave ou segredo                                                                    |
+| Cadastro de empresa nova (`company-create.tsx`)           | A consulta CNPJ tem estado próprio no servidor; elegível, fica para uma mudança que religue a consulta   |
+| Pedido de emissão NFS-e (`issuance-form.tsx`)             | Pedido fiscal com confirmação de produção; recuperá-lo pede regra própria para não reenviar sem revisão  |
+| Nome da organização, convite, papel, projeto e concessões | Um ou dois campos ou uma escolha: refazer custa menos que guardar e-mail de terceiros e listas de acesso |
+| Número inicial da DPS (`dps-numbering.tsx`)               | Um número que trava na primeira emissão; o servidor confere a série e a versão                           |
+
+Uploads não entram no rascunho: a importação retoma pelo estado persistido do
+lote, e só quando a pessoa pede "Retomar esta importação"
+([IMPORTS.md](../plataforma/IMPORTS.md)). Provas em `form-drafts.test.tsx`,
+`form-drafts-frame.test.tsx`, `companies.test.tsx`, `nfse-profile.test.tsx`,
+`session-guard.test.tsx` e `imports-review.test.tsx`.
 
 ### Contexto de empresa
 
@@ -942,7 +1003,8 @@ esquecer a falha, um `resetKey`.
 - Redirecionamentos internos passam por `safeRedirect`; a CSP não aceita script
   nem estilo inline.
 - Token, senha, API key, código de convite e PFX nunca vão para URL,
-  analytics ou armazenamento persistente do navegador. O `localStorage` guarda
+  analytics ou armazenamento persistente do navegador, nem para os rascunhos
+  em memória ([Rascunhos recuperáveis](#rascunhos-recuperáveis)). O `localStorage` guarda
   só endereço da organização, id opaco da empresa, tema, a última aba de
   Documentos de cada empresa (`fnfe:console-documents-env:<organização>:<empresa>`,
   ids opacos e o nome do ambiente) e a tarefa do Início de cada organização

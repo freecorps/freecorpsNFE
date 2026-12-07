@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterAll, afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 
@@ -88,6 +88,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
     ),
 }));
 import { ProtectedLayout } from "./session-layout";
+import { hasDraft, useFormDraft } from "./form-drafts";
 
 // Relógio fixo: as fixtures são relativas a este instante, longe de virada de dia e de mês
 // (freecorps/no-wall-clock-in-tests).
@@ -251,6 +252,40 @@ it("sends the menu's logout to the landing, ending the session first", async () 
   expect(state.clearAuth).toHaveBeenCalledTimes(1);
   expect(window.localStorage.getItem("fnfe:console-organization")).toBeNull();
   expect(screen.queryByText("Sua sessão não é mais válida.")).toBeNull();
+});
+
+it("the logout discards the unsaved drafts of this tab before leaving", async () => {
+  const scope = {
+    membershipId: "m1",
+    membershipVersion: 1,
+    organizationId: "org",
+    companyId: "c1",
+    accessVersion: "a1",
+  };
+  const values = {
+    name: "Oficina",
+    address: {
+      street: "",
+      number: "",
+      complement: "",
+      district: "",
+      city: "",
+      state: "",
+      postalCode: "",
+    },
+  };
+  const draft = renderHook(() =>
+    useFormDraft("company-registration", scope, { version: 1, values }),
+  );
+  act(() => draft.result.current.edit({ ...values, name: "Oficina Renovada" }));
+  draft.unmount();
+  expect(hasDraft("company-registration", scope)).toBe(true);
+  state.session = { name: "Ana Sintética", role: "operator" };
+  state.profile = { name: "Ana Sintética" };
+  render(createElement(ProtectedLayout));
+  fireEvent.click(screen.getByRole("button", { name: "Sair" }));
+  await vi.waitFor(() => expect(state.leave).toHaveBeenCalledWith("/"));
+  expect(hasDraft("company-registration", scope)).toBe(false);
 });
 
 it("sends an invalid session to the login, returning to the page it was on", async () => {

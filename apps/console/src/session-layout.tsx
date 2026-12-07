@@ -26,6 +26,7 @@ import { AuthLayout } from "./auth-layout";
 import { deploymentLabel, local, version } from "./environment";
 import { Button, buttonClass } from "./ui/button";
 import { Page, SkeletonBlock } from "./ui/layout";
+import { discardDrafts } from "./form-drafts";
 
 /** The session is being checked: the authentication transport or the server's answer. */
 export function Pending() {
@@ -167,6 +168,7 @@ export function ProtectedLayout() {
       const result = await authClient.signOut();
       if (result.error) throw new Error("Sign out failed");
       forgetOrganization();
+      discardDrafts();
       convex.clearAuth();
       // "Encerrando sua sessão…" stays until the next page replaces this one.
       leaveConsole(destination);

@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import { Companies } from "./companies";
 import { companyErrors } from "./company-form";
 import { companyTabs } from "./company-tabs";
 import { Onboarding, onboardingStatus } from "./onboarding";
+import { discardDrafts } from "./form-drafts";
 
 const state = vi.hoisted(() => ({
   navigate: vi.fn(),
@@ -80,6 +81,8 @@ const org = (role = "owner") =>
     id: "org",
     slug: "equipe",
     role,
+    membershipId: "m1",
+    membershipVersion: 1,
     capabilities: {
       manageOrganization: role === "owner" || role === "admin",
       operateDocuments: ["owner", "admin", "operator"].includes(role),
@@ -120,6 +123,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  // Unsaved edits stay in this tab's memory across remounts; each test starts without them.
+  discardDrafts();
   vi.resetAllMocks();
 });
 
@@ -367,6 +372,135 @@ describe("cadastro em modo leitura", () => {
       "company-state",
       "company-postalCode",
     ]);
+  });
+});
+
+describe("rascunho do cadastro (#31)", () => {
+  const nameField = () => screen.getByLabelText<HTMLInputElement>("Nome da empresa");
+  const saveButton = () =>
+    screen.getByRole<HTMLButtonElement>("button", { name: "Salvar alterações" });
+  function editName(value: string) {
+    fireEvent.click(screen.getByRole("button", { name: "Editar cadastro" }));
+    fireEvent.change(nameField(), { target: { value } });
+  }
+  /** Another session saved a new version: the subscription hands it over with a new render. */
+  function serverSaves(view: ReturnType<typeof renderCompany>, name: string) {
+    state.company = { ...declared(), version: 4, name };
+    view.rerender(<Companies org={org()} contextKey="k" companyId="c1" />);
+  }
+
+  it("o que foi digitado volta depois que o formulário desmonta e monta de novo, sem tirar o foco", async () => {
+    state.mutate.mockResolvedValue(null);
+    const first = renderCompany();
+    editName("Oficina Renovada");
+    // A disconnect unmounts the organization's pages; the reconnect mounts them again.
+    first.unmount();
+    renderCompany();
+    expect(screen.getByText("Recuperamos as alterações que você ainda não salvou.")).toBeTruthy();
+    expect(nameField().value).toBe("Oficina Renovada");
+    expect(document.activeElement).not.toBe(nameField());
+    await act(async () => {
+      fireEvent.submit(saveButton().closest("form")!);
+    });
+    expect(state.mutate).toHaveBeenCalledWith(
+      "companies:update",
+      expect.objectContaining({ expectedVersion: 3, name: "Oficina Renovada" }),
+    );
+    // Saved: nothing is recovered next time.
+    cleanup();
+    renderCompany();
+    expect(screen.queryByLabelText("Nome da empresa")).toBeNull();
+  });
+
+  it("descartar o que foi recuperado volta à versão salva", () => {
+    const first = renderCompany();
+    editName("Oficina Renovada");
+    first.unmount();
+    renderCompany();
+    fireEvent.click(screen.getByRole("button", { name: "Descartar estas alterações" }));
+    expect(nameField().value).toBe("Oficina Sintética");
+    expect(screen.queryByText("Recuperamos as alterações que você ainda não salvou.")).toBeNull();
+  });
+
+  it("cancelar a edição não deixa nada para recuperar", () => {
+    const first = renderCompany();
+    editName("Oficina Renovada");
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    first.unmount();
+    renderCompany();
+    expect(screen.queryByLabelText("Nome da empresa")).toBeNull();
+  });
+
+  it("sem alterações locais, a versão nova de outra sessão só atualiza os campos", () => {
+    const view = renderCompany();
+    fireEvent.click(screen.getByRole("button", { name: "Editar cadastro" }));
+    serverSaves(view, "Oficina Deles");
+    expect(nameField().value).toBe("Oficina Deles");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("com alterações locais, a versão nova vira conflito: salvar fica bloqueado e dá para comparar", async () => {
+    const view = renderCompany();
+    editName("Oficina Minha");
+    serverSaves(view, "Oficina Deles");
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toContain(
+      "Outra sessão salvou o cadastro desta empresa enquanto você editava.",
+    );
+    expect(alert.textContent).toContain("Nada foi sobrescrito.");
+    // Mine stays on screen; saving waits for a decision.
+    expect(nameField().value).toBe("Oficina Minha");
+    expect(saveButton().disabled).toBe(true);
+    await act(async () => {
+      fireEvent.submit(saveButton().closest("form")!);
+    });
+    expect(state.mutate).not.toHaveBeenCalled();
+    expect(within(alert).getByText("Comparar as versões (1 campo diferente)")).toBeTruthy();
+    const row = within(alert).getByRole("row", { name: /Nome da empresa/ });
+    expect(row.textContent).toContain("Oficina Deles");
+    expect(row.textContent).toContain("Oficina Minha");
+  });
+
+  it("manter as minhas salva sobre a versão nova", async () => {
+    state.mutate.mockResolvedValue(null);
+    const view = renderCompany();
+    editName("Oficina Minha");
+    serverSaves(view, "Oficina Deles");
+    fireEvent.click(screen.getByRole("button", { name: "Manter minhas alterações" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(nameField().value).toBe("Oficina Minha");
+    await act(async () => {
+      fireEvent.submit(saveButton().closest("form")!);
+    });
+    expect(state.mutate).toHaveBeenCalledWith(
+      "companies:update",
+      expect.objectContaining({ expectedVersion: 4, name: "Oficina Minha" }),
+    );
+  });
+
+  it("descartar as minhas adota a versão salva", () => {
+    const view = renderCompany();
+    editName("Oficina Minha");
+    serverSaves(view, "Oficina Deles");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Descartar as minhas e usar a versão salva" }),
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(nameField().value).toBe("Oficina Deles");
+    expect(saveButton().disabled).toBe(false);
+  });
+
+  it("a empresa que deixa de abrir leva o rascunho junto", () => {
+    const view = renderCompany();
+    editName("Oficina Renovada");
+    state.company = null;
+    view.rerender(<Companies org={org()} contextKey="k" companyId="c1" />);
+    expect(screen.getByRole("heading", { name: "Empresa indisponível." })).toBeTruthy();
+    // Access comes back: the company opens, the draft does not.
+    state.company = declared();
+    view.rerender(<Companies org={org()} contextKey="k" companyId="c1" />);
+    expect(screen.getByRole("button", { name: "Editar cadastro" })).toBeTruthy();
+    expect(screen.queryByLabelText("Nome da empresa")).toBeNull();
   });
 });
 

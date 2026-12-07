@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { usePaginatedQuery, useQuery } from "./convex-query";
 import type { FunctionReturnType } from "convex/server";
-import { formatCnpj } from "@freecorps/contracts/companies";
+import { formatCnpj, type CompanyAddress } from "@freecorps/contracts/companies";
 import { api } from "../../../platform/convex/_generated/api";
 import type { Organization } from "./organizations";
 import { Registry } from "./registry";
@@ -35,9 +35,10 @@ import { Feedback, Loading, More, errorText } from "./company-feedback";
 import {
   CREATE_ANCHOR,
   CompanyFields,
+  addressLabels,
+  type CompanyValues,
   companyErrors,
   companyFieldOrder,
-  fields,
   focusCreate,
   formValue,
   useCompanyForm,
@@ -47,6 +48,14 @@ import { CompanyStatus, useCertificatePage } from "./company-status";
 import { formatCep } from "./format";
 import { Disclosure } from "./ui/disclosure";
 import { companyTabs, resolveTab, tabSearch, type CompanyTab } from "./company-tabs";
+import {
+  discardCompanyDrafts,
+  draftDifferences,
+  hasDraft,
+  useFormDraft,
+  type DraftScope,
+} from "./form-drafts";
+import { DraftConflictNotice, DraftRecovered } from "./draft-notices";
 
 type Company = NonNullable<FunctionReturnType<typeof api.companies.get>>;
 type ScopeProps = { org: Organization; contextKey: string };
@@ -205,6 +214,10 @@ export function Companies({ org, contextKey, companyId }: ScopeProps & { company
 }
 function CompanyContext({ org, contextKey, companyId }: ScopeProps & { companyId: string }) {
   const company = useQuery(api.companies.get, companyArgs({ org, contextKey }, companyId));
+  // The server no longer opens this company to the person: unsaved edits of it go too.
+  useEffect(() => {
+    if (company === null) discardCompanyDrafts(companyId);
+  }, [company, companyId]);
   if (company === undefined)
     return (
       <Page>
@@ -284,26 +297,58 @@ function CompanySelector({
     </div>
   );
 }
-function CompanyRegistration({ org, company }: { org: Organization; company: Company }) {
+/** Scope of the company's recoverable drafts: this membership and this company access. */
+const draftScope = (org: Organization, company: Company): DraftScope => ({
+  membershipId: org.membershipId,
+  membershipVersion: org.membershipVersion,
+  organizationId: org.id,
+  companyId: company.id,
+  accessVersion: company.accessVersion,
+});
+const companyValues = (company: Company): CompanyValues => ({
+  name: company.name,
+  address: { ...company.address },
+});
+function companyDifferences(theirs: CompanyValues, mine: CompanyValues) {
+  return draftDifferences("company-registration", theirs, mine).map(({ path, ...values }) => ({
+    field:
+      path[0] === "address" && path.length === 2
+        ? addressLabels[path[1] as keyof CompanyAddress]
+        : "Nome da empresa",
+    ...values,
+  }));
+}
+function CompanyEditForm({
+  org,
+  company,
+  focus,
+  onClose,
+}: {
+  org: Organization;
+  company: Company;
+  /** Opened by the person (the focus goes to the first field), not recovered after a reconnect. */
+  focus: boolean;
+  onClose: (message: string) => void;
+}) {
   const update = useMutation(api.companies.update);
   const form = useCompanyForm();
-  const [editing, setEditing] = useState(false),
-    [message, setMessage] = useState("");
-  const editRef = useRef<HTMLButtonElement>(null);
-  const manage = company.capabilities.manage && company.kind === "declared";
+  // Edits survive a reconnect (in memory) and a newer version is a conflict, not an overwrite.
+  const draft = useFormDraft("company-registration", draftScope(org, company), {
+    version: company.version,
+    values: companyValues(company),
+  });
   useEffect(() => {
-    if (editing) focusField("company-name");
-  }, [editing]);
+    if (focus) focusField("company-name");
+  }, [focus]);
   function close(text: string) {
+    draft.close();
     form.clear();
-    setEditing(false);
-    setMessage(text);
-    requestAnimationFrame(() => editRef.current?.focus());
+    onClose(text);
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (form.busy) return;
-    const input = fields(new FormData(event.currentTarget));
+    if (form.busy || draft.conflict) return;
+    const input = draft.values;
     const found = companyErrors(input);
     if (Object.keys(found).length) return form.refuse(found);
     form.clear();
@@ -312,7 +357,7 @@ function CompanyRegistration({ org, company }: { org: Organization; company: Com
       await update({
         organizationId: org.id,
         companyId: company.id,
-        expectedVersion: company.version,
+        expectedVersion: draft.baseVersion,
         ...input,
       });
       close("Cadastro salvo.");
@@ -321,6 +366,88 @@ function CompanyRegistration({ org, company }: { org: Organization; company: Com
     } finally {
       form.setBusy(false);
     }
+  }
+  // While saving, a new version may be this very save arriving before its answer.
+  const blocked = !!draft.conflict && !form.busy;
+  return (
+    <Card
+      title="Editar cadastro"
+      description="O CNPJ identifica esta empresa e permanece fixo. Os campos só mudam depois que você salvar."
+    >
+      <form className="ui-form" onSubmit={submit} aria-busy={form.busy} noValidate>
+        {blocked && draft.conflict ? (
+          <DraftConflictNotice
+            subject="o cadastro desta empresa"
+            differences={companyDifferences(draft.conflict.theirs, draft.values)}
+            onKeep={draft.keepMine}
+            onDiscard={draft.takeTheirs}
+          />
+        ) : draft.restored ? (
+          <DraftRecovered onDiscard={draft.discard} />
+        ) : null}
+        <ErrorSummary
+          id="edit-company-errors"
+          title="O cadastro não foi salvo."
+          errors={form.errors}
+          fields={companyFieldOrder}
+          general={form.general}
+          focusKey={form.attempt}
+        />
+        <div className="company-form-grid">
+          <CompanyFields
+            values={draft.values}
+            onEdit={(key, value) =>
+              draft.edit(
+                key === "name"
+                  ? { ...draft.values, name: value }
+                  : { ...draft.values, address: { ...draft.values.address, [key]: value } },
+              )
+            }
+            disabled={form.busy}
+            errors={form.errors}
+          />
+        </div>
+        <div className="ui-actions">
+          <Button
+            type="submit"
+            variant="primary"
+            loading={form.busy}
+            loadingLabel="Salvando…"
+            disabled={blocked}
+            aria-describedby={blocked ? "company-conflict-reason" : undefined}
+          >
+            Salvar alterações
+          </Button>
+          <Button disabled={form.busy} onClick={() => close("")}>
+            Cancelar
+          </Button>
+        </div>
+        {blocked && (
+          <p id="company-conflict-reason" className="ui-help">
+            Escolha entre manter suas alterações ou usar a versão salva antes de salvar.
+          </p>
+        )}
+        {form.busy && (
+          <p className="ui-help" role="status">
+            Aguardando o servidor salvar o cadastro.
+          </p>
+        )}
+      </form>
+    </Card>
+  );
+}
+function CompanyRegistration({ org, company }: { org: Organization; company: Company }) {
+  // A draft recovered after a reconnect reopens the form with it, without moving the focus.
+  const [editing, setEditing] = useState<false | "opened" | "recovered">(() =>
+      hasDraft("company-registration", draftScope(org, company)) ? "recovered" : false,
+    ),
+    [message, setMessage] = useState("");
+  const editRef = useRef<HTMLButtonElement>(null);
+  const manage = company.capabilities.manage && company.kind === "declared";
+  function close(text: string) {
+    setEditing(false);
+    setMessage(text);
+    requestAnimationFrame(() => editRef.current?.focus());
   }
   const fromRegistry = {
     name: company.fieldSources.name === "registry",
@@ -334,40 +461,9 @@ function CompanyRegistration({ org, company }: { org: Organization; company: Com
         : fromRegistry.address
           ? "Endereço da consulta CNPJ (OpenCNPJ), confirmado pela equipe; razão social preenchida à mão."
           : "Razão social e endereço preenchidos à mão.";
-  if (editing)
+  if (editing && manage)
     return (
-      <Card
-        title="Editar cadastro"
-        description="O CNPJ identifica esta empresa e permanece fixo. Os campos só mudam depois que você salvar."
-      >
-        <form className="ui-form" onSubmit={submit} aria-busy={form.busy} noValidate>
-          <ErrorSummary
-            id="edit-company-errors"
-            title="O cadastro não foi salvo."
-            errors={form.errors}
-            fields={companyFieldOrder}
-            general={form.general}
-            focusKey={form.attempt}
-          />
-          {/* A new version from another session refreshes the fields. */}
-          <div className="company-form-grid" key={company.version}>
-            <CompanyFields company={company} disabled={form.busy} errors={form.errors} />
-          </div>
-          <div className="ui-actions">
-            <Button type="submit" variant="primary" loading={form.busy} loadingLabel="Salvando…">
-              Salvar alterações
-            </Button>
-            <Button disabled={form.busy} onClick={() => close("")}>
-              Cancelar
-            </Button>
-          </div>
-          {form.busy && (
-            <p className="ui-help" role="status">
-              Aguardando o servidor salvar o cadastro.
-            </p>
-          )}
-        </form>
-      </Card>
+      <CompanyEditForm org={org} company={company} focus={editing === "opened"} onClose={close} />
     );
   return (
     <Card
@@ -384,7 +480,7 @@ function CompanyRegistration({ org, company }: { org: Organization; company: Com
             size="sm"
             onClick={() => {
               setMessage("");
-              setEditing(true);
+              setEditing("opened");
             }}
           >
             Editar cadastro
