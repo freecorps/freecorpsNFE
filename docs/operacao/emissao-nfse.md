@@ -384,6 +384,12 @@ da DPS impossível estava fora da faixa de 1 a 49999 do aplicativo próprio; o
 probe passou a usar a série 49999, e o diagnóstico passou a guardar os códigos
 de erro do fisco (`codes`). Adesão no mesmo probe: ADN de produção restrita
 1/1 e ADN de produção 1/0, como em 16/11. A série 2 continua em 100002.
+Com a #303 publicada, uma segunda janela, das 12:05:15Z às 12:05:35Z,
+também sem emitir, recebeu de novo 400, agora com o código E2400 ("O ID da
+DPS deve conter 42 números"): a Sefin restrita passou a recusar o Id com o
+prefixo "DPS" na consulta. A série não era a causa. A consulta da Sefin
+passou a usar os 42 dígitos; sem isso, uma emissão em reconciliação também
+não acharia a própria DPS.
 
 ## Fase 4, produção fiscal
 

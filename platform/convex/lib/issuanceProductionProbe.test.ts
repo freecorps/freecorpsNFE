@@ -227,7 +227,7 @@ describe("emissão em production", () => {
       single: true,
     });
     expect(fake.mock.calls.map(([target]) => [target.body, target.url])).toEqual([
-      [undefined, `${SEFIN}/dps/${issuance.dpsId}`],
+      [undefined, `${SEFIN}/dps/${issuance.dpsId.slice(3)}`],
       [undefined, `${SEFIN}/nfse/${KEY}`],
     ]);
     expect(await f.issuanceRow(issuance.id)).toEqual(before);
