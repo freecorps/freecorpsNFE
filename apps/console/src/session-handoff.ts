@@ -103,12 +103,33 @@ export function afterLoginHref(redirect: string | undefined) {
 
 /** Last organization opened in this browser: only its public address, checked by the server. */
 const organizationKey = "fnfe:console-organization";
+/**
+ * Who shows the remembered organization (the brand's link) and must follow it: a render that
+ * read `localStorage` would keep the first answer under the React Compiler (#166). Another tab
+ * changes it through the `storage` event.
+ */
+const organizationListeners = new Set<() => void>();
+function organizationChanged() {
+  for (const listener of organizationListeners) listener();
+}
+export function subscribeRememberedOrganization(listener: () => void) {
+  organizationListeners.add(listener);
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === organizationKey || event.key === null) listener();
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    organizationListeners.delete(listener);
+    window.removeEventListener("storage", onStorage);
+  };
+}
 export function rememberOrganization(slug: string) {
   try {
     localStorage.setItem(organizationKey, slug);
   } catch {
     /* Private mode: the console still opens the list. */
   }
+  organizationChanged();
 }
 export function rememberedOrganization() {
   try {
@@ -123,6 +144,7 @@ export function forgetOrganization() {
   } catch {
     /* Nothing to forget. */
   }
+  organizationChanged();
 }
 
 /** Leaves the console with a full load, without an entry for Back (the logout). */

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { ConvexError } from "convex/values";
 import { Button } from "./ui/button";
 import { Callout, StatusBadge } from "./ui/layout";
+import { todayInBrasilia } from "./format";
 
 /** The console works on a company: choose it, then act. Projects belong to the integrations. */
 export function ScopeSteps({ company, finalLabel }: { company: boolean; finalLabel: string }) {
@@ -88,6 +89,19 @@ export function useMinute() {
     return () => clearTimeout(timer);
   }, [minute]);
   return minute;
+}
+/**
+ * The civil day of Brasília, "AAAA-MM-DD", for a query that asks a table by date. It turns when
+ * the day does: checked each minute, the same day keeps the same string, so the query's
+ * arguments, and its subscription, stay the same within the day.
+ */
+export function useTodayInBrasilia() {
+  const [today, setToday] = useState(() => todayInBrasilia());
+  useEffect(() => {
+    const timer = setInterval(() => setToday(todayInBrasilia()), MINUTE);
+    return () => clearInterval(timer);
+  }, []);
+  return today;
 }
 /**
  * The last answer of a query while a new `asOf` loads, for the same `key` (the organization):

@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
   type ReactNode,
 } from "react";
@@ -30,7 +31,7 @@ import { Menu, MenuGroup, MenuHeader, MenuItem, MenuRadioItem, MenuSeparator } f
 import { CommandPalette, type Command } from "./ui/command-palette";
 import { themeLabels, useTheme, type ThemePreference } from "./ui/theme";
 import { focusableIn, trapTab } from "./ui/focus";
-import { rememberedOrganizationSlug } from "./session-handoff";
+import { rememberedOrganizationSlug, subscribeRememberedOrganization } from "./session-handoff";
 
 /**
  * A organização aberta, informada pelo layout que já a autorizou (`OrganizationContext`). O
@@ -355,7 +356,11 @@ export function HomeLink({
   children: ReactNode;
   "aria-label"?: string;
 }) {
-  const slug = rememberedOrganizationSlug();
+  const slug = useSyncExternalStore(
+    subscribeRememberedOrganization,
+    rememberedOrganizationSlug,
+    () => undefined,
+  );
   return slug ? (
     <Link
       to="/app/$organizationSlug"

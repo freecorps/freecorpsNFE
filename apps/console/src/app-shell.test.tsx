@@ -72,6 +72,7 @@ vi.mock("convex/react", () => ({
 }));
 
 import { AppShell, sectionRoot, useShellOrganization, type ShellOrganization } from "./app-shell";
+import { forgetOrganization, rememberOrganization } from "./session-handoff";
 import type { Organization } from "./organizations";
 
 const org = {
@@ -277,6 +278,20 @@ describe("shell do console", () => {
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     expect(document.querySelector(".app-shell")?.getAttribute("data-drawer")).toBe("closed");
     expect(document.activeElement).toBe(open);
+  });
+
+  it("a marca deixa de levar à organização esquecida", () => {
+    rememberOrganization("sumiu");
+    state.pathname = "/app/sumiu";
+    const view = render(shell());
+    const brand = () =>
+      screen.getByRole("link", { name: "Freecorps Fiscal, início" }).getAttribute("href");
+    expect(brand()).toBe("/app/sumiu");
+    // The organization's layout forgets an address the server no longer opens.
+    forgetOrganization();
+    state.pathname = "/app";
+    view.rerender(shell());
+    expect(brand()).toBe("/console");
   });
 
   it("a gaveta fecha ao navegar", () => {
