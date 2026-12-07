@@ -3,7 +3,7 @@
  * `ui/tokens.css`): pilha, texto de apoio, lista em cartão, linha com título e metadados,
  * rodapé de cartão, grupo de campos, grade de opções, referência copiável, nota secundária,
  * motivo de recusa focável, lista num aviso e a liberação e os termos da captura. Os nomes
- * mantêm o prefixo de onde vieram (`gestao-`, `fiscal-`, `capture-`). Entra por `main.tsx`,
+ * mantêm o prefixo de onde vieram (`gestao-`, `fiscal-`, `ui-`, `capture-`). Entra por `main.tsx`,
  * logo antes de `gestao.css`, para seguir depois da base, dos componentes e da moldura.
  */
 @layer ui {

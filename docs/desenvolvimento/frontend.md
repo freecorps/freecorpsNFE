@@ -723,9 +723,9 @@ Arranjos próprios ficam na camada `ui`, só com tokens: a moldura da organizaç
 organização em `organization-home.css`, conta e textos públicos em
 `auth-layout.css`, os arranjos que várias telas compõem (pilha, texto de apoio, lista em cartão,
 linha com título e metadados, rodapé de cartão, grupo de campos, grade de opções,
-referência copiável, nota secundária e motivo de recusa focável, ainda com o prefixo de
-origem, `gestao-` ou `fiscal-`, a lista dentro de um `Callout` e a liberação e o texto dos
-termos da captura, com o prefixo `capture-`) em `ui/patterns.css`, logo antes
+referência copiável, nota secundária, motivo de recusa focável, lista dentro de um `Callout`
+e a liberação e o texto dos termos da captura; os nomes mantêm o prefixo de origem,
+`gestao-`, `fiscal-`, `ui-` ou `capture-`) em `ui/patterns.css`, logo antes
 das telas de gestão em `gestao.css` (prefixo `gestao-`), telas fiscais em `fiscal.css` (prefixo
 `fiscal-`) e empresas em `companies.css`. Listas com colunas usam `DataTable`
 dentro de `Card flush`. Evidências em
