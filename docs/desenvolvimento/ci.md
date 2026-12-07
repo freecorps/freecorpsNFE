@@ -519,10 +519,12 @@ tetos de transações do app, de transações de envelope, de transações que t
 `coldTierPassage.benchmark.test.ts` usa o registro numa varredura da camada
 fria, do `coldTier.start` ao fim da hora de espera dos arquivos quentes, com o
 worker real e o bucket simulado (#163). Mede uma nota de 64 objetos (63
-versões e o original) e uma nota comum (uma versão e o original), e afirma os
-tetos de transações do app, de transações de intenção e vínculo, de
-transações que apagam o arquivo quente, de transações que tocam
-`capacityTotals` e de gravações nessa tabela;
+versões e o original), uma nota comum (uma versão e o original) e uma nota de
+64 versões, cada uma com o seu original. Afirma os tetos de transações do app,
+de transações de intenção e vínculo, de transações que apagam o arquivo
+quente, de transações que tocam `capacityTotals`, de gravações nessa tabela e
+de faixas de índice e documentos lidos pela transação de fatia mais pesada
+(o Convex aceita 4.096 leituras e consultas por transação);
 `FNFE_COLD_TIER_PASSAGE_OUT=<arquivo>` grava o relatório da mesma forma.
 
 Cada teste fica ao lado do código que exercita: os da plataforma em

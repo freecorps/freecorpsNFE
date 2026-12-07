@@ -330,9 +330,12 @@ export async function noteOriginals(
   ctx: QueryCtx,
   doc: Doc<"fiscalDocuments">,
   versions: Doc<"documentVersions">[],
+  only?: ReadonlySet<Id<"documentArtifacts">>,
 ) {
   const out = [];
   for (const artifactId of new Set(versions.map((version) => version.artifactId))) {
+    // Each original is decided on its own: `only` skips the others, never changes a verdict.
+    if (only && !only.has(artifactId)) continue;
     const artifact = await ctx.db.get("documentArtifacts", artifactId);
     if (
       !artifact ||
@@ -667,14 +670,12 @@ async function attachOriginalObject(
   doc: Doc<"fiscalDocuments">,
   runId: Id<"coldArchiveRuns"> | undefined,
   item: ObjectFields & { artifactId: Id<"documentArtifacts"> },
+  originals: Map<Id<"documentArtifacts">, { key: string; guardYear: number | null }>,
   drops: Id<"_storage">[],
 ) {
-  const versions = await documentVersions(ctx, doc._id);
-  if (versions.length > MAX_VERSIONS) return false;
-  const original = (await noteOriginals(ctx, doc, versions)).find(
-    (entry) => entry.artifact._id === item.artifactId,
-  );
-  const artifact = original?.artifact;
+  const original = originals.get(item.artifactId);
+  // Read again: an earlier item of the same slice may have moved it.
+  const artifact = original ? await ctx.db.get("documentArtifacts", item.artifactId) : null;
   if (!original || !artifact) return false;
   if (
     sameObject(
@@ -715,9 +716,9 @@ async function attachOriginalObject(
 /**
  * Points a slice's objects at the bucket, in order, under one check of the gate, the claim and the
  * organization's block. Stops at the first object refused and returns how many it attached: those
- * before it stay attached, as when each object had its own transaction, and the rest keep their
- * intents for the orphan collection. The hot files of the attached objects leave together after
- * `HOT_GRACE` (`dropHotMany`).
+ * before it stay attached, and the rest keep their intents, for the orphan collection or for a
+ * later passage that finds the objects in place (`coldTierWorker`). The hot files of the attached
+ * objects leave together after `HOT_GRACE` (`dropHotMany`).
  */
 async function attachSlice(
   ctx: MutationCtx,
@@ -731,13 +732,26 @@ async function attachSlice(
   if (!coldTierEnabled() || items.length > COLD_SLICE) return 0;
   const doc = await claimed(ctx, args.documentId, args.claimedAt);
   if (!doc || (await organizationBlock(ctx, doc.organizationId, args.runId))) return 0;
+  // The originals the note takes, decided once per slice and only for the slice's own artifacts
+  // (`noteOriginals` reads each one's readers and holders): decided per item, a note of 64
+  // originals read past the 4,096 queries of a transaction.
+  const artifactIds = new Set(
+    items.flatMap((item) => (item.kind === "original" ? [item.artifactId] : [])),
+  );
+  const originals = new Map<Id<"documentArtifacts">, { key: string; guardYear: number | null }>();
+  if (artifactIds.size) {
+    const versions = await documentVersions(ctx, doc._id);
+    if (versions.length <= MAX_VERSIONS)
+      for (const entry of await noteOriginals(ctx, doc, versions, artifactIds))
+        originals.set(entry.artifact._id, entry);
+  }
   const drops: Id<"_storage">[] = [];
   let attached = 0;
   for (const item of items) {
     const done =
       item.kind === "version"
         ? await attachVersion(ctx, doc, args.runId, item, drops)
-        : await attachOriginalObject(ctx, doc, args.runId, item, drops);
+        : await attachOriginalObject(ctx, doc, args.runId, item, originals, drops);
     if (!done) break;
     attached++;
   }

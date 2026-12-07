@@ -53,7 +53,9 @@
       "dropHotTransactions": 2,
       "transactionsTouchingTotals": 6,
       "totalsWrites": 130,
-      "noteBookkeepingTransactions": 2
+      "noteBookkeepingTransactions": 2,
+      "sliceRanges": 451,
+      "sliceReads": 355
     }
   }
 }

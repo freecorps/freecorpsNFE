@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalAction, type ActionCtx } from "./_generated/server";
-import { monthsBefore } from "./coldTier";
+import { HOT_GRACE, monthsBefore } from "./coldTier";
 import { signColdRequest } from "./lib/coldObjects";
 import { encodeOriginal } from "./lib/documentOriginalRead";
 import { signRequest } from "../../scripts/lib/offsite-backup.mjs";
@@ -1018,6 +1018,195 @@ describe("cold tier passage in slices (#163)", () => {
     expect(await f.t.mutation(internal.coldTier.finish, claim)).toBe("cold");
     expect(await f.t.run((ctx) => ctx.db.query("coldObjectUploads").collect())).toEqual([]);
     expect((await f.request(await f.originalPath())).status).toBe(200);
+  });
+
+  /** The note as a Production one: its keys fall under the lock of their guard year. */
+  const production = (f: Fixture) =>
+    f.t.run((ctx) => ctx.db.patch("fiscalDocuments", f.doc._id, { environment: "production" }));
+
+  it("on Production, a refused object leaves the rest of the slice locked in place, and the next sweep attaches it without writing it again", async () => {
+    const { f, hot } = await bigNote();
+    await production(f);
+    enable();
+    // Before the 10th write, the 5th version gets another hot file of the same content: its
+    // attach is refused, and the 27 objects written after it stay unattached under the lock.
+    const refused = hot[4]!;
+    bucket.stepInto(async ({ method, n }) => {
+      if (method !== "PUT" || n !== 10) return;
+      await f.t.run(async (ctx) => {
+        const copy = await ctx.storage.store((await ctx.storage.get(refused.storageId))!);
+        await ctx.db.patch("documentVersions", refused.id, { contentStorageId: copy });
+      });
+    });
+    await f.sweep(13);
+    bucket.stepInto(null);
+    const others = hot.filter((row) => row !== refused);
+    expect(await passage(f, others)).toMatchObject({
+      state: "moving",
+      versionsCold: 4,
+      intents: 28,
+    });
+    expect(bucket.objects.size).toBe(32);
+    await f.sweep(14);
+    expect(await passage(f, others)).toEqual(converged);
+    expect(await objectsMatch(f)).toBe(true);
+    // Each object written once: the locked ones were found in place, never written again.
+    expect(bucket.objects.size).toBe(64);
+    expect(puts()).toBe(64);
+  });
+
+  it("on Production, a claim changed inside a slice leaves its objects locked in place, and the next sweep attaches them", async () => {
+    const { f, hot } = await bigNote();
+    await production(f);
+    enable();
+    bucket.stepInto(async ({ method, n }) => {
+      if (method !== "PUT" || n !== 40) return;
+      await f.t.run((ctx) =>
+        ctx.db.patch("fiscalDocuments", f.doc._id, { coldClaimedAt: Date.now() + 1 }),
+      );
+    });
+    await f.sweep(13);
+    bucket.stepInto(null);
+    expect(await passage(f, hot)).toMatchObject({ versionsCold: 32, intents: 32 });
+    expect(bucket.objects.size).toBe(64);
+    await f.sweep(14);
+    expect(await passage(f, hot)).toEqual(converged);
+    expect(await objectsMatch(f)).toBe(true);
+    expect(puts()).toBe(64);
+  });
+
+  /** Answers the read-back of the first object whose key matches with other bytes. */
+  const damagedReadBack = (pattern: RegExp) =>
+    bucket.stepInto(({ method, key }) =>
+      method === "GET" && pattern.test(key) && bucket.objects.has(key)
+        ? new Response(new Uint8Array([1, 2, 3]), { status: 200 })
+        : undefined,
+    );
+  const coldness = async (f: Fixture) => ({
+    state: (await f.note()).coldState,
+    version: (await f.versions()).every((v) => v.contentObjectKey !== undefined),
+    original: (await f.artifact()).objectKey !== undefined,
+  });
+
+  it("a version whose read-back differs is not attached", async () => {
+    const f = await setup();
+    enable();
+    damagedReadBack(/\/content-/);
+    await f.sweep(13);
+    expect(await coldness(f)).toEqual({ state: undefined, version: false, original: false });
+  });
+
+  it("an original whose read-back differs is not attached", async () => {
+    const f = await setup();
+    enable();
+    damagedReadBack(/\/original-/);
+    await f.sweep(13);
+    expect(await coldness(f)).toEqual({ state: "moving", version: true, original: false });
+  });
+
+  it.each([
+    ["size", (a: { size: number; sha256: string }) => ({ size: a.size + 1 })],
+    ["hash", () => ({ sha256: "0".repeat(64) })],
+  ])("an original whose hot file differs from its %s is not written", async (_, change) => {
+    const f = await setup();
+    const artifact = await f.artifact();
+    await f.t.run((ctx) => ctx.db.patch("documentArtifacts", artifact._id, change(artifact)));
+    enable();
+    await f.sweep(13);
+    expect(await coldness(f)).toEqual({ state: "moving", version: true, original: false });
+    expect(bucket.calls.some((call) => call.startsWith("PUT") && call.includes("/original-"))).toBe(
+      false,
+    );
+  });
+
+  it("a version whose hot blob does not decode is not written", async () => {
+    const f = await setup();
+    await f.t.run(async (ctx) => {
+      const damaged = await ctx.storage.store(new Blob([new Uint8Array([1, 2, 3])]));
+      await ctx.db.patch("documentVersions", f.doc.publishedVersionId!, {
+        contentStorageId: damaged,
+      });
+    });
+    enable();
+    await f.sweep(13);
+    expect(await coldness(f)).toEqual({ state: undefined, version: false, original: false });
+    expect(bucket.calls.some((call) => call.startsWith("PUT") && call.includes("/content-"))).toBe(
+      false,
+    );
+  });
+
+  it("an original whose lock year is withdrawn during the slice is not attached", async () => {
+    const f = await setup();
+    await production(f);
+    enable();
+    bucket.stepInto(({ method, key }) => {
+      if (method === "PUT" && key.includes("/original-"))
+        vi.stubEnv("FNFE_COLD_LOCKED_THROUGH", "");
+    });
+    await f.sweep(13);
+    expect(await coldness(f)).toEqual({ state: "moving", version: true, original: false });
+  });
+
+  it("the hot files of a slice leave only after the grace", async () => {
+    const f = await setup();
+    enable();
+    const { claim, items } = await claimedSlice(f);
+    expect(await f.t.mutation(internal.coldTier.attachMany, { ...claim, items })).toBe(
+      items.length,
+    );
+    const hotFiles = () =>
+      f.t.run(async (ctx) => {
+        let left = 0;
+        for (const item of items) if (await ctx.db.system.get("_storage", item.storageId)) left++;
+        return left;
+      });
+    vi.advanceTimersByTime(HOT_GRACE - 60_000);
+    await f.t.finishInProgressScheduledFunctions();
+    expect(await hotFiles()).toBe(items.length);
+    vi.advanceTimersByTime(120_000);
+    await f.t.finishInProgressScheduledFunctions();
+    expect(await hotFiles()).toBe(0);
+  });
+
+  it("a refused object stops the slice: nothing after it is attached", async () => {
+    const f = await setup();
+    enable();
+    const { claim, items } = await claimedSlice(f);
+    const [version, original] = items;
+    expect(version!.kind).toBe("version");
+    const wrongKey = version!.objectKey.replace(
+      /content-[a-f0-9]{64}/,
+      `content-${"0".repeat(64)}`,
+    );
+    expect(
+      await f.t.mutation(internal.coldTier.attachMany, {
+        ...claim,
+        items: [{ ...version!, objectKey: wrongKey }, original!],
+      }),
+    ).toBe(0);
+    expect(await coldness(f)).toMatchObject({ version: false, original: false });
+  });
+
+  it("an object counts as already attached only with the same key, hash and size", async () => {
+    const f = await setup();
+    enable();
+    const { claim, items } = await claimedSlice(f);
+    expect(await f.t.mutation(internal.coldTier.attachMany, { ...claim, items })).toBe(
+      items.length,
+    );
+    const [version] = items;
+    for (const other of [
+      { ...version!, objectSha256: "f".repeat(64) },
+      { ...version!, objectSize: version!.objectSize + 1 },
+    ])
+      expect(await f.t.mutation(internal.coldTier.attachMany, { ...claim, items: [other] })).toBe(
+        0,
+      );
+    const row = (await f.versions()).find((v) => v._id === version!.versionId)!;
+    expect(row).toMatchObject({
+      contentObjectSha256: version!.objectSha256,
+      contentObjectSize: version!.objectSize,
+    });
   });
 });
 

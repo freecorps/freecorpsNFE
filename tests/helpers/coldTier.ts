@@ -2,7 +2,12 @@ import { createHash } from "node:crypto";
 import { afterEach, beforeEach, vi } from "vite-plus/test";
 import { internal } from "../../platform/convex/_generated/api";
 import type { Id } from "../../platform/convex/_generated/dataModel";
-import { insertFiscal, trackStoredFile } from "../../platform/convex/lib/capacityCore";
+import { keyLockedUntil } from "../../platform/convex/coldTier";
+import {
+  insertFiscal,
+  trackDatabaseRecord,
+  trackStoredFile,
+} from "../../platform/convex/lib/capacityCore";
 import { importAll, nfeWithItems } from "./document-footprint";
 import type { platformTest } from "./platform";
 
@@ -16,6 +21,8 @@ export const COLD_BUCKET = "fnfe-cold-test";
 export const MONTH = 31 * 86_400_000;
 export const COLD_SECRET = `fnfe_${"b".repeat(43)}`;
 export const XML = nfeWithItems(5).full;
+/** Whether the bucket's lock still keeps `key` (`coldTier.keyLockedUntil`). */
+const locked = (key: string) => keyLockedUntil(key) > Date.now();
 
 /**
  * What a test may do on one bucket call before it is answered: `n` counts the calls of that
@@ -60,6 +67,10 @@ export function useBucket() {
       counts.set(method, n);
       const answered = await state.hook?.({ method, key, n });
       if (answered) return answered;
+      // As the bucket's lock rules: a Production key stays until the end of its guard year, so
+      // overwriting or deleting an object there is refused.
+      if ((method === "PUT" || method === "DELETE") && objects.has(key) && locked(key))
+        return new Response(null, { status: 409 });
       if (method === "PUT") {
         const body = new Uint8Array(init!.body as ArrayBuffer);
         const hash = createHash("sha256").update(body).digest("hex");
@@ -175,22 +186,42 @@ export async function coldTierSetup({
   /**
    * Gives the note `count` more published versions, each with its own hot blob (a copy of the
    * published version's, so it decodes to the same content) tracked in the capacity inventory, as
-   * a note reprocessed `count` times would have. Returns the ids of the new versions.
+   * a note reprocessed `count` times would have. With `ownOriginals`, each new version reads its
+   * own XML original (a copy of the note's, with its own hot file), so the note has one original
+   * per version, each one the note takes. Returns the ids of the new versions.
    */
-  const addVersions = (count: number) =>
+  const addVersions = (count: number, { ownOriginals = false } = {}) =>
     t.run(async (ctx) => {
       const published = (await ctx.db.get("documentVersions", doc.publishedVersionId!))!;
       const blob = (await ctx.storage.get(published.contentStorageId!))!;
+      const source = (await ctx.db.get("documentArtifacts", published.artifactId))!;
+      const raw = (await ctx.storage.get(source.storageId!))!;
       const ids: Id<"documentVersions">[] = [];
       for (let n = 0; n < count; n++) {
         const storageId = await ctx.storage.store(blob);
         await trackStoredFile(ctx, doc.organizationId, storageId);
+        let artifactId = published.artifactId;
+        if (ownOriginals) {
+          const { _id, _creationTime, fileId: _file, ...copy } = source;
+          const original = await ctx.storage.store(raw);
+          await trackStoredFile(ctx, doc.organizationId, original);
+          artifactId = await ctx.db.insert("documentArtifacts", { ...copy, storageId: original });
+          const row = (await ctx.db.get("documentArtifacts", artifactId))!;
+          await trackDatabaseRecord(
+            ctx,
+            doc.organizationId,
+            "documentArtifacts",
+            artifactId,
+            row,
+            false,
+          );
+        }
         const { _id, _creationTime, ...fields } = published;
         ids.push(
           await insertFiscal(
             ctx,
             "documentVersions",
-            { ...fields, contentStorageId: storageId },
+            { ...fields, artifactId, contentStorageId: storageId },
             false,
           ),
         );
