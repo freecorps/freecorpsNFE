@@ -524,7 +524,10 @@ de organização sob custódia da ADR 0009, em que nada é lido nem gravado e o
 log registra o aviso. Os mantenedores escolheram uma consulta de detecção, só
 de leitura, em vez de um reconciliador: o operador acha essas versões com
 `importProcessing.unverifiedContent` e repara cada uma rodando
-`storeContent` para ela, depois da restauração no caso da custódia
+`storeContent` para ela. No caso da custódia, o reparo vem depois da
+restauração, que recria as linhas com `_id` novo (o antigo fica só em
+`originId`): o operador roda a consulta de novo e usa os ids novos, porque
+`storeContent` com o id antigo não faz nada
 ([procedimento](../operacao/compactacao-documentos.md#encontrar-e-reparar)).
 Sem a auditoria, nada mais tira `contentVerifiedAt` de um blob que deixe de
 ler.

@@ -66,8 +66,8 @@ move blob sem verificação.
 Quando a verificação grava, mas a limpeza guarda a cópia, o log registra
 `document content of <versão> keeps its inline copy: <motivo>`. Os motivos
 são `changed` (a cópia em linha mudou depois do vínculo e não confere mais
-com o blob), `cardPending` (versão com documento sem cartão, ou cartão de
-evento sem `cancellation`) e `corrupt` (referência de blob parcial).
+com o blob) e `cardPending` (versão com documento sem cartão, ou cartão de
+evento sem `cancellation`).
 
 ## Encontrar e reparar
 
@@ -78,7 +78,7 @@ repositório. Em produção, use só a chave de deploy de produção, por
 
 A consulta `importProcessing:unverifiedContent` só lê. Ela lista as versões
 publicadas com blob vinculado, sem `contentVerifiedAt` e com a cópia em linha,
-com `versionId`, `organizationId`, `inCustody` e `publishedAt`:
+com `versionId`, `organizationId`, `inCustody`, `publishedAt` e `current`:
 
 ```sh
 bunx convex run --env-file <arquivo> importProcessing:unverifiedContent '{"paginationOpts":{"cursor":null,"numItems":100}}'
@@ -88,12 +88,26 @@ Cada página lê até 100 versões com blob quente e pode voltar com menos
 entradas, ou nenhuma. Repita com o `continueCursor` devolvido no lugar de
 `null` até `isDone` ser `true`.
 
-Para cada versão listada, rode o escritor de novo. Numa versão com
-`inCustody: true`, espere a restauração da organização e só então rode:
+A consulta filtra por versão publicada, não pela versão publicada atual da
+nota. Uma versão substituída por reprocessamento continua listada, com a
+cópia em linha, e vem com `current: false`; a versão de lote sem nota também.
+Ela não aparece mais na listagem da nota, e repará-la só libera a cópia em
+linha.
+
+Para cada versão listada, rode o escritor de novo:
 
 ```sh
 bunx convex run --env-file <arquivo> importProcessing:storeContent '{"versionId":"<versão>","attempt":1}'
 ```
+
+Numa versão com `inCustody: true`, espere a restauração da organização. A
+restauração recria as linhas com `_id` novo e guarda o antigo só em
+`originId`, e `storeContent` com o id antigo não faz nada. Depois da
+restauração, rode a consulta de novo e use os ids que ela listar.
+
+Para confirmar, rode a consulta de novo depois do reparo: a versão não deve
+mais aparecer. Se a releitura falhou, as tentativas 2 e 3 do escritor ainda
+podem estar na fila por alguns segundos; repita a consulta depois delas.
 
 Não é preciso migração. O que a execução faz depende da versão:
 

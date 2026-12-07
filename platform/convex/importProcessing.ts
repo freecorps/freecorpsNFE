@@ -583,10 +583,14 @@ const UNVERIFIED_PAGE = 100;
  * For the operator: the published versions holding a hot blob the writer never verified, with
  * their inline copy still there (`unverifiedBlob`). Nothing retries them on its own: a writer that
  * died between the attach and the verification, or a version skipped under archive custody. Each
- * is repaired by running `storeContent` for it (after the restore, when `inCustody`). Read-only.
- * The scan follows `by_contentStorageId` from the first version with a hot blob, so versions
- * without one or already in the cold tier are never read; a page may come back with fewer
- * entries than it scanned, or none, until `isDone`.
+ * is repaired by running `storeContent` for it. When `inCustody`, only after the restore, and with
+ * the id this query lists then: the restore recreates the rows under new ids (the old one only as
+ * `originId`), and `storeContent` with an old id does nothing. Read-only. `current` says whether
+ * the version is still its note's published one; a version replaced by reprocessing, or a batch
+ * version without a note, is listed too, with `current: false`. The scan follows
+ * `by_contentStorageId` from the first version with a hot blob, so versions without one or
+ * already in the cold tier are never read; a page may come back with fewer entries than it
+ * scanned, or none, until `isDone`.
  */
 export const unverifiedContent = internalQuery({
   args: { paginationOpts: paginationOptsValidator },
@@ -597,6 +601,7 @@ export const unverifiedContent = internalQuery({
         organizationId: v.id("organizations"),
         inCustody: v.boolean(),
         publishedAt: v.number(),
+        current: v.boolean(),
       }),
     ),
     scanned: v.number(),
@@ -621,11 +626,13 @@ export const unverifiedContent = internalQuery({
       const organizationId = operation.organizationId;
       if (!custody.has(organizationId))
         custody.set(organizationId, await inCustody(ctx, organizationId));
+      const doc = version.documentId && (await ctx.db.get("fiscalDocuments", version.documentId));
       page.push({
         versionId: version._id,
         organizationId,
         inCustody: custody.get(organizationId)!,
         publishedAt: version.publishedAt!,
+        current: !!doc && doc.publishedVersionId === version._id,
       });
     }
     return {

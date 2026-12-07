@@ -432,7 +432,14 @@ describe("a blob attached and never verified", () => {
         (version) => version.contentStorageId,
       );
       expect(versions).toHaveLength(6);
-      const [verified, noBlob, cold, partial, cleared, target] = versions;
+      // The target is a note's published version; the others are patched into each case.
+      const published = new Set(
+        (await ctx.db.query("fiscalDocuments").collect()).map((doc) => doc.publishedVersionId),
+      );
+      const target = versions.find((version) => published.has(version._id));
+      const [verified, noBlob, cold, partial, cleared] = versions.filter(
+        (version) => version !== target,
+      );
       await ctx.db.patch("documentVersions", verified!._id, { contentVerifiedAt: Date.now() });
       await ctx.db.patch("documentVersions", noBlob!._id, {
         contentStorageId: undefined,
@@ -454,7 +461,7 @@ describe("a blob attached and never verified", () => {
       let cursor: string | null = null;
       for (let n = 0; n < 20; n++) {
         const page: {
-          page: { versionId: Id<"documentVersions">; inCustody: boolean }[];
+          page: { versionId: Id<"documentVersions">; inCustody: boolean; current: boolean }[];
           continueCursor: string;
           isDone: boolean;
         } = await t.query(internal.importProcessing.unverifiedContent, {
@@ -472,7 +479,19 @@ describe("a blob attached and never verified", () => {
         organizationId: ids.organizationId,
         inCustody: false,
         publishedAt: ids.target.publishedAt,
+        current: true,
       },
+    ]);
+    // Replaced as its note's published version (a reprocess), it stays listed, not current.
+    await t.run(async (ctx) => {
+      const doc = (await ctx.db.get("fiscalDocuments", ids.target.documentId!))!;
+      const other = (await ctx.db.query("documentVersions").collect()).find(
+        (version) => version._id !== ids.target._id,
+      )!;
+      await ctx.db.patch("fiscalDocuments", doc._id, { publishedVersionId: other._id });
+    });
+    expect((await listed()).map((row) => [row.versionId, row.current])).toEqual([
+      [ids.target._id, false],
     ]);
     await t.run(async (ctx) => {
       const now = Date.now();
