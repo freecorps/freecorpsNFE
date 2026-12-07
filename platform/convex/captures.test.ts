@@ -4,6 +4,8 @@ import { internal } from "./_generated/api";
 import { distributionXml, nsu } from "../../tests/helpers/distribution";
 import { fixture as corpus } from "../../tests/helpers/nfe-corpus";
 import { payload } from "./lib/documentCore";
+import { parseDistribution } from "../../packages/fiscal-nfe/src/distribution";
+import type { Id } from "./_generated/dataModel";
 import { fixture, claim, raw, persist, expireAndRerun } from "../../tests/helpers/captures";
 
 /**
@@ -364,4 +366,280 @@ it("recovers raw response after crash without another source call; old lease can
   expect((await f.command()).checkpoint).toBe(nsu(1));
   expect(await f.t.mutation(internal.operations.checkpoint, old)).toBe(false);
   expect(await f.t.run((ctx) => ctx.db.query("captureEnvelopes").collect())).toHaveLength(1);
+});
+
+/** An answer of `count` envelopes from NSU 1, with `xml(nsu)` as each one's content. */
+const answer = (count: number, xml: (n: number) => Buffer = () => corpus("summary-authorized")) =>
+  distributionXml({
+    envelopes: Array.from({ length: count }, (_, i) => ({ nsu: i + 1, xml: xml(i + 1) })),
+  });
+const nsus = (count: number) => Array.from({ length: count }, (_, i) => nsu(i + 1));
+
+/** What the persistence of a capture left: rows, files and each batch's progress. */
+const persisted = (f: Awaited<ReturnType<typeof fixture>>) =>
+  f.t.run(async (ctx) => {
+    const envelopes = await ctx.db.query("captureEnvelopes").collect();
+    return {
+      nsus: envelopes.map((e) => e.nsu).sort(),
+      envelopes: envelopes.length,
+      entries: (await ctx.db.query("captureBatchEntries").collect()).length,
+      artifacts: (await ctx.db.query("documentArtifacts").collect()).length,
+      trackedFiles: (await ctx.db.query("capacityFiles").collect()).length,
+      files: (await ctx.db.system.query("_storage").collect()).length,
+      batches: (await ctx.db.query("captureBatches").collect()).map((b) => b.saved),
+    };
+  });
+
+type Syscalls = {
+  syscall: (op: string, args: string) => string;
+  asyncSyscall: (op: string, args: string) => Promise<string>;
+  jsSyscall: (op: string, args: unknown) => Promise<unknown>;
+};
+/**
+ * Steps into the worker as convex-test runs it: `stored(n, id)` runs right after the n-th file
+ * stored from now on. Restores the runtime on dispose.
+ */
+function afterStore(stored: (n: number, id: Id<"_storage">) => Promise<void>) {
+  const host = globalThis as unknown as { Convex: Syscalls };
+  const original = host.Convex;
+  let stores = 0;
+  host.Convex = {
+    syscall: (op, args) => original.syscall(op, args),
+    asyncSyscall: (op, args) => original.asyncSyscall(op, args),
+    jsSyscall: async (op, args) => {
+      const result = await original.jsSyscall(op, args);
+      if (op === "storage/storeBlob") await stored(++stores, result as Id<"_storage">);
+      return result;
+    },
+  };
+  return {
+    [Symbol.dispose]: () => {
+      host.Convex = original;
+    },
+  };
+}
+
+it("persists a full answer of 50 envelopes in slices and closes the batch's usage once (#163)", async () => {
+  const f = await fixture();
+  await f.command("activate");
+  const token = await claim(f);
+  const bytes = answer(50);
+  await raw(f, token, bytes);
+  expect(await f.t.action(internal.captureWorker.execute, { ...token, request: "{}" })).toEqual({
+    kind: "success",
+    response: JSON.stringify({ status: "138", count: 50 }),
+  });
+  expect(await persisted(f)).toEqual({
+    nsus: nsus(50),
+    envelopes: 50,
+    entries: 50,
+    artifacts: 50,
+    trackedFiles: 51,
+    files: 51,
+    batches: [50],
+  });
+  const envelopeBytes = parseDistribution(bytes, "sandbox").envelopes.reduce(
+    (sum, e) => sum + e.xml.length,
+    0,
+  );
+  const usage = await f.t.run((ctx) => ctx.db.query("usageEvents").collect());
+  expect(usage.filter((e) => e.metric === "bytes")).toEqual([
+    expect.objectContaining({ state: "committed", quantity: bytes.length + envelopeBytes }),
+  ]);
+  await f.t.mutation(internal.operations.recordOutcome, {
+    ...token,
+    outcome: { kind: "success", response: "{}" },
+  });
+  await f.t.mutation(internal.operations.checkpoint, token);
+  expect((await f.command()).checkpoint).toBe(nsu(50));
+});
+
+it("a claim changed while a slice is stored writes nothing of it and deletes its files (#163)", async () => {
+  const f = await fixture();
+  await f.command("activate");
+  const token = await claim(f);
+  await raw(f, token, answer(50));
+  // The stream is paused right after the 4th file of the second slice is stored.
+  using _ = afterStore(async (n) => {
+    if (n === 20) await f.command("pause", (await f.command()).version);
+  });
+  expect(await f.t.action(internal.captureWorker.execute, { ...token, request: "{}" })).toEqual({
+    kind: "uncertain",
+    code: "CAPTURE_CHANGED",
+  });
+  // The first slice stays; the second left no row and no file; the rest was never stored.
+  expect(await persisted(f)).toEqual({
+    nsus: nsus(16),
+    envelopes: 16,
+    entries: 16,
+    artifacts: 16,
+    trackedFiles: 17,
+    files: 17,
+    batches: [16],
+  });
+});
+
+it("an NSU repeated in the same slice reuses its envelope and deletes the repeated file (#163)", async () => {
+  const f = await fixture();
+  await f.command("activate");
+  const token = await claim(f);
+  const bytes = answer(2);
+  const batchId = await raw(f, token, bytes);
+  // The parser refuses a repeated NSU in one answer; the mutation holds the rule anyway.
+  await f.t.mutation(internal.captureProcessing.describe, {
+    ...token,
+    batchId,
+    status: "138",
+    lastNsu: nsu(2),
+    maxNsu: nsu(2),
+    count: 3,
+  });
+  const [first, second] = parseDistribution(bytes, "sandbox").envelopes;
+  const store = (xml: Uint8Array) =>
+    f.t.run((ctx) => ctx.storage.store(new Blob([Uint8Array.from(xml)])));
+  const slice = async () =>
+    Promise.all(
+      [first!, second!, first!].map(async (e) => ({
+        nsu: e.nsu,
+        schema: e.schema,
+        sha256: e.sha256,
+        size: e.xml.length,
+        storageId: await store(e.xml),
+      })),
+    );
+  const items = await slice();
+  const write = (sent: typeof items) =>
+    f.t.mutation(internal.captureProcessing.envelopes, {
+      ...token,
+      batchId,
+      from: 0,
+      items: sent,
+    });
+  expect(await write(items)).toEqual({ saved: 3, stop: null });
+  expect(await persisted(f)).toMatchObject({
+    nsus: [nsu(1), nsu(2)],
+    entries: 3,
+    artifacts: 2,
+    files: 3,
+    batches: [3],
+  });
+  expect(await f.t.run((ctx) => ctx.storage.getUrl(items[2]!.storageId))).toBeNull();
+  // Sent again, the slice finds its entries: nothing more is written and its files go.
+  expect(await write(await slice())).toEqual({ saved: 3, stop: null });
+  expect(await persisted(f)).toMatchObject({ entries: 3, artifacts: 2, files: 3, batches: [3] });
+});
+
+/** A first query that stored NSU 1 to `count`, checkpointed, and the next claim of the stream. */
+async function storedBefore(f: Awaited<ReturnType<typeof fixture>>, count: number) {
+  await f.command("activate");
+  const first = await claim(f);
+  await persist(f, first, answer(count));
+  await f.t.mutation(internal.operations.checkpoint, first);
+  await f.t.mutation(internal.operations.publish, first);
+  vi.setSystemTime(Math.max(Date.now(), (await f.command()).nextAllowedAt));
+  return claim(f);
+}
+
+it("an NSU stored by an earlier query is reused, without another original (#163)", async () => {
+  const f = await fixture();
+  const next = await storedBefore(f, 3);
+  await raw(f, next, answer(20));
+  expect(await f.t.action(internal.captureWorker.execute, { ...next, request: "{}" })).toEqual({
+    kind: "success",
+    response: JSON.stringify({ status: "138", count: 20 }),
+  });
+  // Two raw answers, 3 originals from the first and 17 new ones; the 3 repeated files are gone.
+  expect(await persisted(f)).toEqual({
+    nsus: nsus(20),
+    envelopes: 20,
+    entries: 23,
+    artifacts: 20,
+    trackedFiles: 22,
+    files: 22,
+    batches: [3, 20],
+  });
+});
+
+it("a content conflict inside a slice keeps the envelopes before it and deletes the rest (#163)", async () => {
+  const f = await fixture();
+  const next = await storedBefore(f, 20);
+  const stored = () =>
+    f.t.run(async (ctx) =>
+      (await ctx.db.query("captureEnvelopes").collect()).find((e) => e.nsu === nsu(20)),
+    );
+  const before = await stored();
+  // NSU 20, the 4th envelope of the second slice, comes back with other content.
+  await raw(
+    f,
+    next,
+    answer(40, (n) => corpus(n === 20 ? "invoice-authorized" : "summary-authorized")),
+  );
+  expect(await f.t.action(internal.captureWorker.execute, { ...next, request: "{}" })).toEqual({
+    kind: "uncertain",
+    code: "CAPTURE_CHANGED",
+  });
+  expect(
+    await f.t.run(async (ctx) => (await ctx.db.query("captureStreams").first())!),
+  ).toMatchObject({ state: "attention", code: "NSU_CONTENT_CONFLICT" });
+  // NSU 1 to 19 of the second answer are in its batch, reusing the first one's envelopes; the
+  // stored NSU 20 keeps its content; no file of the second answer's envelopes is left.
+  expect(await persisted(f)).toEqual({
+    nsus: nsus(20),
+    envelopes: 20,
+    entries: 39,
+    artifacts: 20,
+    trackedFiles: 22,
+    files: 22,
+    batches: [20, 19],
+  });
+  expect(await stored()).toEqual(before);
+});
+
+it("a refused slice is rolled back with its files, and the watchdog's retry converges (#163)", async () => {
+  const f = await fixture();
+  await f.command("activate");
+  const token = await claim(f);
+  await raw(f, token, answer(50));
+  {
+    // The 4th file of the second slice is gone before the slice is written: `INVALID_FILE`
+    // after 3 writes, which roll back with it.
+    using _ = afterStore(async (n, id) => {
+      if (n === 20) await f.t.run((ctx) => ctx.storage.delete(id));
+    });
+    await expect(
+      f.t.action(internal.captureWorker.execute, { ...token, request: "{}" }),
+    ).rejects.toThrow("INVALID_FILE");
+  }
+  // The first slice stays; none of the second slice's files is left.
+  expect(await persisted(f)).toEqual({
+    nsus: nsus(16),
+    envelopes: 16,
+    entries: 16,
+    artifacts: 16,
+    trackedFiles: 17,
+    files: 17,
+    batches: [16],
+  });
+  await expireAndRerun(f, token);
+  expect((await f.command()).checkpoint).toBe(nsu(50));
+  expect(await persisted(f)).toEqual({
+    nsus: nsus(50),
+    envelopes: 50,
+    entries: 50,
+    artifacts: 50,
+    trackedFiles: 51,
+    files: 51,
+    batches: [50],
+  });
+  const capacity = await f.t.run(async (ctx) => {
+    const files = await ctx.db.query("capacityFiles").collect();
+    const totals = await ctx.db.query("capacityTotals").collect();
+    return {
+      tracked: files.reduce((sum, file) => sum + file.size, 0),
+      stock: totals.filter((row) => row.period === "stock" && row.metric === "filesBytes"),
+    };
+  });
+  expect(capacity.stock).toEqual([
+    expect.objectContaining({ committed: capacity.tracked, reserved: 0 }),
+  ]);
 });

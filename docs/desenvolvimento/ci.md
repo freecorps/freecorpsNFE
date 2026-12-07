@@ -382,8 +382,9 @@ com o 6.0.
 
 `budget.json`, na raiz, guarda dois tipos de teto: o gzip (nível 9, arquivo a
 arquivo) dos chunks principais do console e os limites que os benchmarks da
-plataforma com teto (`companiesList`, `consoleHome`, `exports` e
-`capacityContention`, em `platform/convex/*.benchmark.test.ts`) afirmam. Cada número é um teto: maior
+plataforma com teto (`companiesList`, `consoleHome`, `exports`,
+`capacityContention` e `captureEnvelopes`, em
+`platform/convex/*.benchmark.test.ts`) afirmam. Cada número é um teto: maior
 afrouxa.
 
 Os chunks principais são o que a primeira visita ao console carrega: os dois
@@ -509,6 +510,11 @@ registro não a veria. O relógio
 fica fixo, para que períodos e prazos não dependam do dia da execução.
 Com `FNFE_CONTENTION_OUT=<arquivo>`, cada execução acrescenta o relatório
 completo ao arquivo, uma linha JSON por fluxo.
+`captureEnvelopes.benchmark.test.ts` usa o mesmo registro no worker real da
+captura, com uma resposta de 50 envelopes já guardada (#163), e afirma os
+tetos de transações do app, de transações de envelope, de transações que tocam
+`capacityTotals` e de gravações nessa tabela;
+`FNFE_CAPTURE_ENVELOPES_OUT=<arquivo>` grava o relatório da mesma forma.
 
 Cada teste fica ao lado do código que exercita: os da plataforma em
 `platform/convex/` (com `lib/` e `testing/`), os dos Workers do console em
