@@ -1,0 +1,130 @@
+import { DirectAggregate } from "@convex-dev/aggregate";
+import { components } from "../_generated/api";
+import type { Doc, Id, TableNames } from "../_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
+import type { ProductEnvironment } from "./environmentAccess";
+
+/**
+ * Count and position of the document list (#39), kept by `@convex-dev/aggregate` beside
+ * `documentListings`. One tree per company, environment and `filterKey`, the same equality prefix
+ * as the index `by_companyId_environment_filterKey_date`; inside it the key is the listing's
+ * `date` and the item id is the document, which a namespace lists at most once. The list reads the
+ * total, the page N and the last page in O(log n), without walking the cursor.
+ *
+ * Every write of a `documentListings` row passes its row before and after the write to
+ * `countRowWrite` (or `countListing`) in the same mutation, so the tree never drifts from the
+ * table. The writes are idempotent (`insertIfDoesNotExist`, `deleteIfExists`): a row written
+ * before the tree existed, and not yet reached by the backfill (`documentListingBackfill.ts`), is
+ * simply missing from it. `listingCountReady` says when the backfill ended; until then the list
+ * keeps the cursor and shows no total. `listingCount.test.ts` finds every writer of the table.
+ */
+type Listing = Pick<
+  Doc<"documentListings">,
+  "companyId" | "environment" | "filterKey" | "date" | "documentId"
+>;
+export type ListingNamespace = [Id<"companies">, ProductEnvironment, string];
+
+const listings = new DirectAggregate<{
+  Key: number;
+  Id: Id<"fiscalDocuments">;
+  Namespace: ListingNamespace;
+}>(components.documentListingCount, { name: "documentListings" });
+/** One item once the backfill went through every listing written before the tree. */
+const backfill = new DirectAggregate<{ Key: number; Id: string }>(components.documentListingCount, {
+  name: "documentListingsBackfill",
+});
+const BACKFILLED = { key: 1, id: "documentListings/1" };
+
+export function listingNamespace(
+  row: Pick<Listing, "companyId" | "environment" | "filterKey">,
+): ListingNamespace {
+  return [row.companyId, row.environment, row.filterKey];
+}
+function item(row: Listing) {
+  return { namespace: listingNamespace(row), key: row.date, id: row.documentId };
+}
+function same(a: Listing, b: Listing) {
+  return (
+    a.companyId === b.companyId &&
+    a.environment === b.environment &&
+    a.filterKey === b.filterKey &&
+    a.date === b.date &&
+    a.documentId === b.documentId
+  );
+}
+
+/** Mirrors one write of a `documentListings` row: `before` and `after` the write, null if absent. */
+export async function countListing(
+  ctx: MutationCtx,
+  before: Listing | null,
+  after: Listing | null,
+) {
+  if (before && after && same(before, after)) return;
+  if (before) await listings.deleteIfExists(ctx, item(before));
+  if (after) await listings.insertIfDoesNotExist(ctx, item(after));
+}
+/** `countListing` for the writers that take any table: other tables pass through untouched. */
+export async function countRowWrite(
+  ctx: MutationCtx,
+  table: TableNames,
+  before: unknown,
+  after: unknown,
+) {
+  if (table !== "documentListings") return;
+  await countListing(ctx, before as Listing | null, after as Listing | null);
+}
+/** The row a generic writer is about to change, when it is a listing; null for other tables. */
+export async function listingBefore(ctx: MutationCtx, table: TableNames, id: string) {
+  if (table !== "documentListings") return null;
+  const normalized = ctx.db.normalizeId("documentListings", id);
+  return normalized ? await ctx.db.get("documentListings", normalized) : null;
+}
+
+/** Brings one listing written before the tree into it; repeating it changes nothing. */
+export async function backfillListing(ctx: MutationCtx, row: Listing) {
+  await listings.insertIfDoesNotExist(ctx, item(row));
+}
+export async function markListingCountReady(ctx: MutationCtx) {
+  await backfill.insertIfDoesNotExist(ctx, BACKFILLED);
+}
+/** Whether every listing is in the tree: false until the backfill ends on this deployment. */
+export async function listingCountReady(ctx: QueryCtx) {
+  return (await backfill.count(ctx)) > 0;
+}
+
+/**
+ * Page `requested` (1-based, newest first) of the listings in `namespace` dated within
+ * [`from`, `to`]: the total, the page actually served (a page past the end serves the last one)
+ * and its documents in list order.
+ */
+export async function listingPage(
+  ctx: QueryCtx,
+  namespace: ListingNamespace,
+  range: { from: number; to: number },
+  requested: number,
+  limit: number,
+) {
+  // Without a period the whole tree counts: no bound, so no key is compared on the way.
+  const lower = range.from > 0 ? { key: range.from, inclusive: true } : undefined;
+  const upper = range.to < Number.MAX_SAFE_INTEGER ? { key: range.to, inclusive: true } : undefined;
+  const bounds = { lower, upper };
+  const total = await listings.count(ctx, { namespace, bounds });
+  const page = Math.min(requested, Math.max(1, Math.ceil(total / limit)));
+  if (!total) return { total, page, documentIds: [] };
+  const offset = (page - 1) * limit;
+  // The first row of the page; the first page starts at the bound. `at` walks from the end its
+  // offset counts from, so a page in the older half is found from the oldest row.
+  const start = !offset
+    ? null
+    : await listings.at(ctx, offset < total / 2 ? -(offset + 1) : total - 1 - offset, {
+        namespace,
+        bounds,
+      });
+  const result = await listings.paginate(ctx, {
+    namespace,
+    bounds: start ? { lower, upper: { key: start.key, id: start.id, inclusive: true } } : bounds,
+    order: "desc",
+    pageSize: limit,
+  });
+  return { total, page, documentIds: result.page.map((row) => row.id) };
+}

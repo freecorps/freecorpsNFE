@@ -29,6 +29,7 @@ import { internal } from "./_generated/api";
 import { deploymentSwitches, requirePlatformEnvironment } from "./environment";
 import { sandboxOnly } from "./fiscalGuard";
 import { releaseDatabaseRecord, releaseStoredFile } from "./lib/capacityCore";
+import { countRowWrite } from "./lib/listingCount";
 import { storageHolders } from "./lib/storageHolders";
 import { activeTerm } from "./lib/planTerms";
 import { hasMovingNotes } from "./coldTier";
@@ -525,6 +526,7 @@ export const removeHotBatch = internalMutation({
         } else {
           if (!row || (await archiveHash(archiveRowJson(row))) !== entry.sha256)
             throw new Error("ARCHIVE_ROW_CHANGED");
+          await countRowWrite(ctx, table, row, null);
           await ctx.db.delete(table, row._id);
           await releaseDatabaseRecord(ctx, run.organizationId, table, row._id);
         }

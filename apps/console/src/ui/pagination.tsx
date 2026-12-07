@@ -6,10 +6,91 @@ export const firstPage: PageCursor = { current: null, previous: [] };
 
 /** Above this many pages, the middle ones fold into an ellipsis. */
 const SHOWN_PAGES = 7;
+type PageItem = number | "gap";
 
 /**
- * Anterior/próxima sobre uma consulta paginada por cursor: o único padrão de paginação das
- * listas do console. Quem chama guarda o cursor, para que trocar o filtro volte à primeira
+ * The numbered pages: the current one marked (`aria-current`), each other one a button that opens
+ * it, and `…` where pages are hidden (`more`: past the last one shown).
+ */
+function PageNumbers({
+  pages,
+  current,
+  onGo,
+  more,
+}: {
+  pages: PageItem[];
+  current: number;
+  onGo: (page: number) => void;
+  more?: boolean;
+}) {
+  return (
+    <ol className="ui-pagination__pages">
+      {pages.map((page, index) =>
+        page === "gap" ? (
+          <li key={`gap-${index}`} className="ui-pagination__gap" aria-hidden="true">
+            …
+          </li>
+        ) : (
+          <li key={page}>
+            {page === current ? (
+              <span className="ui-pagination__page" aria-current="page">
+                <span className="ui-visually-hidden">Página </span>
+                {page}
+              </span>
+            ) : (
+              <button
+                type="button"
+                className="ui-pagination__page"
+                aria-label={`Ir para a página ${page}`}
+                onClick={() => onGo(page)}
+              >
+                {page}
+              </button>
+            )}
+          </li>
+        ),
+      )}
+      {more ? (
+        <li className="ui-pagination__gap" aria-hidden="true">
+          …
+        </li>
+      ) : null}
+    </ol>
+  );
+}
+/** Anterior/próxima, the same on both pagers. */
+function StepButton({
+  direction,
+  disabled,
+  onClick,
+}: {
+  direction: "previous" | "next";
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  return direction === "previous" ? (
+    <Button
+      size="sm"
+      icon="arrowLeft"
+      aria-label="Página anterior"
+      disabled={disabled}
+      onClick={onClick}
+    >
+      {/* On the phone the word "página" leaves only the eye; the name stays whole. */}
+      <span className="ui-pagination__long">Página anterior</span>
+      <span className="ui-pagination__short">Anterior</span>
+    </Button>
+  ) : (
+    <Button size="sm" aria-label="Próxima página" disabled={disabled} onClick={onClick}>
+      <span className="ui-pagination__long">Próxima página</span>
+      <span className="ui-pagination__short">Próxima</span>
+    </Button>
+  );
+}
+
+/**
+ * Anterior/próxima sobre uma consulta paginada por cursor, o padrão das listas do console; a
+ * lista de documentos, que conhece o total, usa `NumberedPager`. Quem chama guarda o cursor, para que trocar o filtro volte à primeira
  * página. Sem página anterior nem próxima, não aparece.
  *
  * O cursor só conhece as páginas já percorridas: elas viram números, e qualquer uma volta num
@@ -40,7 +121,7 @@ export function CursorPager({
       current: cursor.previous[page - 1] ?? null,
       previous: cursor.previous.slice(0, page - 1),
     });
-  const pages: Array<number | "gap"> =
+  const pages: PageItem[] =
     current <= SHOWN_PAGES
       ? Array.from({ length: current }, (_, index) => index + 1)
       : [
@@ -56,10 +137,8 @@ export function CursorPager({
       aria-label={label}
       className={sticky ? "ui-pagination ui-pagination--sticky" : "ui-pagination"}
     >
-      <Button
-        size="sm"
-        icon="arrowLeft"
-        aria-label="Página anterior"
+      <StepButton
+        direction="previous"
         disabled={!cursor.previous.length}
         onClick={() =>
           onChange({
@@ -67,54 +146,79 @@ export function CursorPager({
             previous: cursor.previous.slice(0, -1),
           })
         }
-      >
-        {/* On the phone the word "página" leaves only the eye; the name stays whole. */}
-        <span className="ui-pagination__long">Página anterior</span>
-        <span className="ui-pagination__short">Anterior</span>
-      </Button>
-      <ol className="ui-pagination__pages">
-        {pages.map((page, index) =>
-          page === "gap" ? (
-            <li key={`gap-${index}`} className="ui-pagination__gap" aria-hidden="true">
-              …
-            </li>
-          ) : (
-            <li key={page}>
-              {page === current ? (
-                <span className="ui-pagination__page" aria-current="page">
-                  <span className="ui-visually-hidden">Página </span>
-                  {page}
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  className="ui-pagination__page"
-                  aria-label={`Ir para a página ${page}`}
-                  onClick={() => goTo(page)}
-                >
-                  {page}
-                </button>
-              )}
-            </li>
-          ),
-        )}
-        {nextCursor ? (
-          <li className="ui-pagination__gap" aria-hidden="true">
-            …
-          </li>
-        ) : null}
-      </ol>
-      <Button
-        size="sm"
-        aria-label="Próxima página"
+      />
+      <PageNumbers pages={pages} current={current} onGo={goTo} more={!!nextCursor} />
+      <StepButton
+        direction="next"
         disabled={!nextCursor}
         onClick={() =>
           onChange({ current: nextCursor, previous: [...cursor.previous, cursor.current] })
         }
-      >
-        <span className="ui-pagination__long">Próxima página</span>
-        <span className="ui-pagination__short">Próxima</span>
-      </Button>
+      />
+      {children ? <div className="ui-pagination__extra">{children}</div> : null}
+    </nav>
+  );
+}
+
+/**
+ * The pages shown out of `count`: the first, the last, the current one and its neighbours, in
+ * order. `…` stands for two or more hidden pages; a single hidden page is shown instead, since
+ * it takes the same room.
+ */
+export function pageWindow(current: number, count: number): PageItem[] {
+  const shown = [1, current - 1, current, current + 1, count]
+    .filter((page) => page >= 1 && page <= count)
+    .sort((a, b) => a - b)
+    .filter((page, index, all) => page !== all[index - 1]);
+  const pages: PageItem[] = [];
+  for (const page of shown) {
+    const previous = pages.at(-1);
+    if (typeof previous === "number" && page - previous === 2) pages.push(previous + 1);
+    else if (typeof previous === "number" && page - previous > 2) pages.push("gap");
+    pages.push(page);
+  }
+  return pages;
+}
+
+/**
+ * Anterior/próxima sobre uma lista que conhece o total (#39): mostra a primeira, a última, a atual
+ * em destaque e as vizinhas dela, e qualquer uma abre num clique, mesmo as que ainda não foram
+ * percorridas. Com uma página só, não aparece. `page` e `onChange` contam de 1; quem chama guarda
+ * a página, para que trocar o filtro volte à primeira. `sticky` e `children` como em `CursorPager`.
+ */
+export function NumberedPager({
+  label,
+  page,
+  pageCount,
+  onChange,
+  sticky,
+  children,
+}: {
+  label: string;
+  page: number;
+  pageCount: number;
+  onChange: (page: number) => void;
+  sticky?: boolean;
+  children?: ReactNode;
+}) {
+  if (pageCount <= 1) return null;
+  const current = Math.min(Math.max(1, page), pageCount);
+  return (
+    <nav
+      aria-label={label}
+      className={sticky ? "ui-pagination ui-pagination--sticky" : "ui-pagination"}
+    >
+      <StepButton
+        direction="previous"
+        disabled={current === 1}
+        onClick={() => onChange(current - 1)}
+      />
+      <PageNumbers pages={pageWindow(current, pageCount)} current={current} onGo={onChange} />
+      <StepButton
+        direction="next"
+        disabled={current === pageCount}
+        onClick={() => onChange(current + 1)}
+      />
       {children ? <div className="ui-pagination__extra">{children}</div> : null}
     </nav>
   );

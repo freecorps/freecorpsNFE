@@ -19,7 +19,7 @@ export { ConfirmDialog } from "./dialog";
 export { Menu, MenuGroup, MenuHeader, MenuItem, MenuRadioItem, MenuSeparator } from "./menu";
 export { TabNav, Tabs, tabLinkClass, type TabItem } from "./tabs";
 export { CopyButton } from "./copy-button";
-export { CursorPager, firstPage, type PageCursor } from "./pagination";
+export { CursorPager, NumberedPager, firstPage, type PageCursor } from "./pagination";
 export { CommandPalette, filterCommands, type Command } from "./command-palette";
 export { Icon, type IconName } from "./icons";
 export { useTheme, setThemePreference, themeLabels, type ThemePreference } from "./theme";

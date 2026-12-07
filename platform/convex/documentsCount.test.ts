@@ -1,0 +1,252 @@
+import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
+import { api, internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import { deleteFiscal, patchFiscal } from "./lib/capacityCore";
+import { updateListings } from "./lib/documentCore";
+import { purger } from "./lib/purge";
+import { actor, documentsFixture } from "../../tests/helpers/documents";
+import { backfillListingCount, listingCounts } from "../../tests/helpers/listingCount";
+import { fixture as xmlFixture } from "../../tests/helpers/nfe-corpus";
+
+/**
+ * The total and the page by position of the console's document list (#39): the count follows
+ * every write of `documentListings`, opens page N and the last page, keeps the cursor while its
+ * backfill has not ended, and answers to the same access as the list.
+ */
+beforeEach(() => {
+  vi.useFakeTimers();
+  for (const [key, value] of Object.entries({
+    APP_ENV: "development",
+    PRODUCT_ENV: "sandbox",
+    FISCAL_ENV: "disabled",
+    FNFE_CRONS: "off",
+    EMAIL_MODE: "local",
+    WEBHOOK_MODE: "disabled",
+    SITE_URL: "http://localhost:5190",
+    CONVEX_SITE_URL: "http://127.0.0.1:3239",
+    BETTER_AUTH_SECRET: "synthetic-import-secret",
+  }))
+    vi.stubEnv(key, value);
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+});
+
+/** One imported NF-e and `count` synthetic copies, a millisecond apart from `offset` on. */
+async function company(count: number) {
+  const f = await documentsFixture();
+  const imported = await f.importXml();
+  const sourceId = imported.file.documentId as Id<"fiscalDocuments">;
+  await f.t.mutation(internal.testing.usageProof.seed, {
+    organizationId: f.scope.organizationId,
+    projectId: f.scope.projectId,
+    companyId: f.scope.companyId,
+    environment: "sandbox",
+    sourceId,
+    offset: 1000,
+    count,
+  });
+  const owner = await actor(f.t, f.scope.organizationId, "owner");
+  const list = (args: Record<string, unknown> = {}) =>
+    owner.client.query(api.documents.list, {
+      ...f.queryScope,
+      cursor: null,
+      limit: 20,
+      ...args,
+    });
+  /** The documents of the company, newest first, as the REST cursor walks them. */
+  const documents = (extra: Record<string, unknown> = {}) =>
+    f.t.run(async (ctx) =>
+      (
+        await ctx.db
+          .query("fiscalDocuments")
+          .withIndex("by_companyId_environment_listedAt", (q) =>
+            q.eq("companyId", f.scope.companyId).eq("environment", "sandbox"),
+          )
+          .collect()
+      )
+        .filter((doc) => Object.entries(extra).every(([k, v]) => doc[k as "_id"] === v))
+        .sort((a, b) => b.createdAt - a.createdAt),
+    );
+  return { f, sourceId, owner, list, documents };
+}
+async function walk(
+  list: (args: Record<string, unknown>) => Promise<{
+    page: { id: string }[];
+    nextCursor: string | null;
+  }>,
+  args: Record<string, unknown> = {},
+) {
+  const ids: string[] = [];
+  let cursor: string | null = null;
+  do {
+    const result = await list({ ...args, cursor });
+    ids.push(...result.page.map((row) => row.id));
+    cursor = result.nextCursor;
+  } while (cursor);
+  return ids;
+}
+/** Marks `ids` as cancelled by the fiscal situation, through the list's own writer. */
+async function cancel(f: Awaited<ReturnType<typeof company>>["f"], ids: Id<"fiscalDocuments">[]) {
+  await f.t.run(async (ctx) => {
+    for (const id of ids) {
+      const doc = (await ctx.db.get("fiscalDocuments", id))!;
+      await patchFiscal(ctx, "fiscalDocuments", id, {
+        fiscalSituation: { ...doc.fiscalSituation!, reportedStatus: "cancelled" },
+      });
+      await updateListings(ctx, (await ctx.db.get("fiscalDocuments", id))!);
+    }
+  });
+}
+
+it("counts the list with each filter and opens page N and the last page in list order", async () => {
+  const { f, list, documents } = await company(44);
+  await backfillListingCount(f.t);
+  const all = await documents();
+  expect(all).toHaveLength(45);
+  const first = await list({ page: 1 });
+  expect(first.position).toEqual({ total: 45, page: 1 });
+  expect(first.nextCursor).toBeNull();
+  // Pages 1, 2 and 3 by position are the cursor's walk, in the same order.
+  const pages = await Promise.all([1, 2, 3].map((page) => list({ page })));
+  expect(pages.map((page) => page.page.length)).toEqual([20, 20, 5]);
+  const byPosition = pages.flatMap((page) => page.page.map((row) => row.id));
+  expect(byPosition).toEqual(await walk(list));
+  expect(byPosition).toEqual(all.map((doc) => doc._id));
+  // The last page opens directly; a page past the end serves the last.
+  const last = await list({ page: 99 });
+  expect(last.position).toEqual({ total: 45, page: 3 });
+  expect(last.page.map((row) => row.id)).toEqual(byPosition.slice(40));
+  expect((await list({ page: 2, limit: 50 })).position).toEqual({ total: 45, page: 1 });
+
+  const cancelled = all.slice(10, 15).map((doc) => doc._id);
+  await cancel(f, cancelled);
+  const status = all[0]!.fiscalSituation?.reportedStatus ?? "unknown";
+  expect((await list({ page: 1, status: "cancelled" })).page.map((row) => row.id)).toEqual(
+    cancelled,
+  );
+  expect((await list({ page: 1, status: "cancelled" })).position).toEqual({ total: 5, page: 1 });
+  expect((await list({ page: 2, status })).position).toEqual({ total: 40, page: 2 });
+  expect((await list({ page: 1, source: "imported-xml" })).position?.total).toBe(45);
+  const none = await list({ page: 1, source: "distribution-xml" });
+  expect(none).toMatchObject({ page: [], position: { total: 0, page: 1 } });
+  expect(
+    (await list({ page: 1, status: "cancelled", source: "imported-xml" })).position?.total,
+  ).toBe(5);
+  // The period bounds the count to the documents dated in it, ends included.
+  const window = all.slice(5, 17);
+  const dated = await list({ page: 1, from: window.at(-1)!.createdAt, to: window[0]!.createdAt });
+  expect(dated.position).toEqual({ total: 12, page: 1 });
+  expect(dated.page.map((row) => row.id)).toEqual(window.map((doc) => doc._id));
+  const lastDated = await list({
+    page: 2,
+    limit: 10,
+    status: "cancelled",
+    from: window.at(-1)!.createdAt,
+    to: window[0]!.createdAt,
+  });
+  expect(lastDated.position).toEqual({ total: 5, page: 1 });
+  const counts = await listingCounts(f.t, f.scope.companyId, "sandbox");
+  expect(counts.counted).toEqual(counts.listed);
+});
+
+it("follows every write of the listings: import, rebuild, status, purge and fiscal delete", async () => {
+  const { f, sourceId, list, documents } = await company(4);
+  // The import and the writer of the copies kept the count before any backfill.
+  const before = await listingCounts(f.t, f.scope.companyId, "sandbox");
+  expect(before.counted).toEqual(before.listed);
+  expect(before.counted["*:*"]).toHaveLength(5);
+  await backfillListingCount(f.t);
+  const check = async (total: number) => {
+    const counts = await listingCounts(f.t, f.scope.companyId, "sandbox");
+    expect(counts.counted).toEqual(counts.listed);
+    expect((await list({ page: 1 })).position?.total).toBe(total);
+  };
+  await check(5);
+  // A new version of the same note rewrites its listings; a new document adds one.
+  const again = await f.importXml(xmlFixture("invoice-authorized"));
+  await check(5);
+  await f.rebuild(again.file.documentId!);
+  await check(5);
+  await f.t.mutation(internal.testing.usageProof.seed, {
+    organizationId: f.scope.organizationId,
+    projectId: f.scope.projectId,
+    companyId: f.scope.companyId,
+    environment: "sandbox",
+    sourceId,
+    offset: 5000,
+    count: 1,
+  });
+  await check(6);
+  const [newest, second, third] = await documents();
+  await cancel(f, [newest!._id]);
+  await check(6);
+  // Organization closure and the fiscal guard remove rows through the purger.
+  await f.t.run(async (ctx) => {
+    const { del } = purger(ctx, { left: 100 });
+    for (const row of await ctx.db
+      .query("documentListings")
+      .withIndex("by_documentId", (q) => q.eq("documentId", second!._id))
+      .collect())
+      await del("documentListings")(row);
+  });
+  await check(5);
+  await f.t.run(async (ctx) => {
+    for (const row of await ctx.db
+      .query("documentListings")
+      .withIndex("by_documentId", (q) => q.eq("documentId", third!._id))
+      .collect())
+      await deleteFiscal(ctx, "documentListings", row._id);
+  });
+  await check(4);
+  expect((await list({ page: 1, status: "cancelled" })).position?.total).toBe(1);
+});
+
+it("keeps the cursor without a total until the backfill ends, then counts the older listings", async () => {
+  const { f, list, documents } = await company(3);
+  const [older] = await documents();
+  // A listing written before the count existed: in the table, missing from the count.
+  await f.t.run(async (ctx) => {
+    for (const row of await ctx.db
+      .query("documentListings")
+      .withIndex("by_documentId", (q) => q.eq("documentId", older!._id))
+      .collect()) {
+      const { _id, _creationTime, ...fields } = row;
+      void _creationTime;
+      await deleteFiscal(ctx, "documentListings", _id);
+      await ctx.db.insert("documentListings", fields);
+    }
+  });
+  const pending = await list({ page: 1, limit: 2 });
+  expect(pending.position).toBeNull();
+  expect(pending.nextCursor).not.toBeNull();
+  expect(await walk(list, { limit: 2 })).toContain(older!._id);
+  await expect(list({ page: 2 })).rejects.toThrow("INVALID_REQUEST");
+  await backfillListingCount(f.t);
+  const ready = await list({ page: 1 });
+  expect(ready.position).toEqual({ total: 4, page: 1 });
+  expect(ready.page.map((row) => row.id)).toContain(older!._id);
+  // Repeating it changes nothing.
+  await backfillListingCount(f.t);
+  const counts = await listingCounts(f.t, f.scope.companyId, "sandbox");
+  expect(counts.counted).toEqual(counts.listed);
+  expect((await list({ page: 1 })).position).toEqual({ total: 4, page: 1 });
+});
+
+it("keeps the cursor for the summaries, counts the key search and refuses a malformed page", async () => {
+  const { f, list, documents } = await company(2);
+  await backfillListingCount(f.t);
+  const summaries = await list({ page: 1, completeness: "summary" });
+  expect(summaries.position).toBeNull();
+  await expect(list({ page: 2, completeness: "summary" })).rejects.toThrow("INVALID_REQUEST");
+  const [doc] = await documents();
+  expect((await list({ page: 1, key: doc!.fiscalKey })).position).toEqual({ total: 1, page: 1 });
+  const absent = `${doc!.fiscalKey.slice(0, 43)}${doc!.fiscalKey.endsWith("9") ? "8" : "9"}`;
+  expect((await list({ page: 1, key: absent })).position).toEqual({ total: 0, page: 1 });
+  // Without `page`, the list answers by cursor exactly as before.
+  expect((await list()).position).toBeNull();
+  for (const page of [0, 1.5, -1]) await expect(list({ page })).rejects.toThrow("INVALID_REQUEST");
+  const cursor = (await list({ limit: 1 })).nextCursor;
+  await expect(list({ page: 1, limit: 1, cursor })).rejects.toThrow("INVALID_REQUEST");
+});

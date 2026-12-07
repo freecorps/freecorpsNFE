@@ -44,6 +44,7 @@ import type * as deployment from "../deployment.js";
 import type * as documentContentNode from "../documentContentNode.js";
 import type * as documentDanfe from "../documentDanfe.js";
 import type * as documentDownloads from "../documentDownloads.js";
+import type * as documentListingBackfill from "../documentListingBackfill.js";
 import type * as documentProjection from "../documentProjection.js";
 import type * as documentProjectionWorker from "../documentProjectionWorker.js";
 import type * as documentRest from "../documentRest.js";
@@ -142,6 +143,7 @@ import type * as lib_issuanceRules from "../lib/issuanceRules.js";
 import type * as lib_issuanceSchema from "../lib/issuanceSchema.js";
 import type * as lib_issuanceTerms from "../lib/issuanceTerms.js";
 import type * as lib_issuanceValues from "../lib/issuanceValues.js";
+import type * as lib_listingCount from "../lib/listingCount.js";
 import type * as lib_nfseProfile from "../lib/nfseProfile.js";
 import type * as lib_nfseProfileRules from "../lib/nfseProfileRules.js";
 import type * as lib_nfseProfileSchema from "../lib/nfseProfileSchema.js";
@@ -307,6 +309,7 @@ declare const fullApi: ApiFromModules<{
   documentContentNode: typeof documentContentNode;
   documentDanfe: typeof documentDanfe;
   documentDownloads: typeof documentDownloads;
+  documentListingBackfill: typeof documentListingBackfill;
   documentProjection: typeof documentProjection;
   documentProjectionWorker: typeof documentProjectionWorker;
   documentRest: typeof documentRest;
@@ -405,6 +408,7 @@ declare const fullApi: ApiFromModules<{
   "lib/issuanceSchema": typeof lib_issuanceSchema;
   "lib/issuanceTerms": typeof lib_issuanceTerms;
   "lib/issuanceValues": typeof lib_issuanceValues;
+  "lib/listingCount": typeof lib_listingCount;
   "lib/nfseProfile": typeof lib_nfseProfile;
   "lib/nfseProfileRules": typeof lib_nfseProfileRules;
   "lib/nfseProfileSchema": typeof lib_nfseProfileSchema;
@@ -563,4 +567,5 @@ export declare const components: {
   exportPool: import("@convex-dev/workpool/_generated/component.js").ComponentApi<"exportPool">;
   issuancePool: import("@convex-dev/workpool/_generated/component.js").ComponentApi<"issuancePool">;
   contentPool: import("@convex-dev/workpool/_generated/component.js").ComponentApi<"contentPool">;
+  documentListingCount: import("@convex-dev/aggregate/_generated/component.js").ComponentApi<"documentListingCount">;
 };

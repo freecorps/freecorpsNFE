@@ -21,6 +21,11 @@
       "captureDocumentsReadPerCompany": 3,
       "captureDatabaseQueriesPerCompany": 3
     },
+    "documentsList": {
+      "positionDocumentsRead": 95,
+      "positionBytesRead": 240000,
+      "positionDatabaseQueries": 105
+    },
     "consoleHome": {
       "bytesRead": 16777216,
       "documentsRead": 32000,
