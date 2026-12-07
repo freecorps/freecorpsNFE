@@ -642,9 +642,13 @@ Regras de uso: uma ação primária por área; ações destrutivas pedem
 depende só de cor; texto do usuário quebra (`overflow-wrap: anywhere`); números
 em `tabular-nums`; nada de hover que mexa layout em toque. A referência interna
 fica em `/console/componentes`, só no desenvolvimento, com os dois temas e o
-seletor "Dados de exemplo / Pior caso".
+seletor "Dados de exemplo / Pior caso". Os estilos dela (`dev/component-reference.css`)
+entram por `main.tsx` só sob `import.meta.env.DEV` e ficam fora do `main.css` publicado.
 
-Arranjos próprios ficam na camada `ui`, só com tokens: telas de gestão em
+Arranjos próprios ficam na camada `ui`, só com tokens: a moldura da organização
+(lateral, busca, seletor de ambiente, gaveta) em `app-shell.css`, o início da
+organização em `organization-home.css`, conta e textos públicos em
+`auth-layout.css`, telas de gestão em
 `gestao.css` (prefixo `gestao-`), telas fiscais em `fiscal.css` (prefixo
 `fiscal-`) e empresas em `companies.css`. Listas com colunas usam `DataTable`
 dentro de `Card flush`. Evidências em

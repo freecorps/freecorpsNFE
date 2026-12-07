@@ -235,8 +235,9 @@ bun run validation:browser
 Remove-Item Env:VALIDATION_E2E_CANDIDATE_CSS
 ```
 
-Esse modo acrescenta `apps/console/src/ui/ui.css` à resposta CSS somente dentro
-do navegador do teste. O backend e o JavaScript continuam publicados. O relatório
+Esse modo acrescenta `apps/console/src/ui/ui.css`, `app-shell.css`,
+`organization-home.css` e `auth-layout.css`, nessa ordem, à resposta CSS somente
+dentro do navegador do teste. O backend e o JavaScript continuam publicados. O relatório
 marca `review-candidate-css` e o SHA-256 do CSS; isso não comprova que a correção
 está hospedada. CI recusa qualquer override. Para outras mudanças de frontend,
 é preciso publicação de validação ou ambiente local completo da plataforma B00.

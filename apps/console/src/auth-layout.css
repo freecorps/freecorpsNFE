@@ -1,0 +1,149 @@
+/*
+ * Conta (login, cadastro, recuperação de senha) e textos públicos (termos e privacidade), na
+ * camada `ui`. Só tokens de `ui/tokens.css`. Entra por `main.tsx`, depois de
+ * `organization-home.css`.
+ */
+@layer ui {
+  .auth-page {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    min-height: 100dvh;
+    padding: var(--space-6) max(var(--space-4), env(safe-area-inset-right))
+      max(var(--space-6), env(safe-area-inset-bottom))
+      max(var(--space-4), env(safe-area-inset-left));
+    color: var(--color-text);
+    background: var(--color-bg);
+    font-size: var(--text-md);
+  }
+  .auth-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    width: 100%;
+    max-width: var(--content-width);
+    margin: 0 auto;
+  }
+  .auth-center {
+    display: grid;
+    place-items: center;
+    padding: var(--space-8) 0;
+  }
+  .auth-card {
+    width: min(100%, 420px);
+    padding: var(--space-8);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface-1);
+    box-shadow: var(--elevation-1);
+  }
+  .auth-card__eyebrow {
+    margin: 0 0 var(--space-2);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    color: var(--color-text-muted);
+  }
+  .auth-card__title {
+    margin: 0;
+    font-size: var(--text-xl);
+    font-weight: var(--weight-semibold);
+    letter-spacing: -0.02em;
+    line-height: var(--leading-tight);
+    text-wrap: balance;
+  }
+  .auth-card__description {
+    margin: var(--space-2) 0 var(--space-6);
+    font-size: var(--text-md);
+    line-height: var(--leading-normal);
+    color: var(--color-text-muted);
+  }
+  .auth-card .ui-form {
+    gap: var(--space-4);
+  }
+  .auth-card .ui-form .ui-button--primary {
+    margin-top: var(--space-2);
+  }
+  .auth-status {
+    display: grid;
+    gap: var(--space-4);
+  }
+  .auth-status p {
+    margin: 0;
+  }
+  .auth-links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-2) var(--space-4);
+    margin-top: var(--space-6);
+    padding-top: var(--space-6);
+    border-top: 1px solid var(--color-border-subtle);
+    font-size: var(--text-sm);
+  }
+  .auth-links a {
+    display: inline;
+    text-decoration: none;
+    padding: 0;
+    border-radius: 0;
+    font-size: var(--text-sm);
+    background: none;
+    color: var(--color-text-muted);
+    text-underline-offset: 3px;
+  }
+  .auth-links a:hover {
+    color: var(--color-text);
+  }
+  .auth-note {
+    margin: var(--space-4) 0 0;
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+    color: var(--color-text-muted);
+  }
+  .auth-note code {
+    font-family: var(--font-mono);
+    font-size: 0.92em;
+    overflow-wrap: anywhere;
+  }
+  /* Termos de uso e política de privacidade, públicos: a largura de leitura, não a do cartão. */
+  .public-text {
+    width: min(100%, 760px);
+    margin-inline: auto;
+  }
+  .public-text__header {
+    display: grid;
+    gap: var(--space-2);
+  }
+  .public-text__header > * {
+    margin: 0;
+  }
+  .public-text__versions {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    padding-left: var(--space-6);
+  }
+  .auth-footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--space-3);
+    width: 100%;
+    max-width: var(--content-width);
+    margin: 0 auto;
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+  }
+  .auth-footer .version {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+  @media (max-width: 640px) {
+    .auth-card {
+      padding: var(--space-6) var(--space-4);
+    }
+    .auth-center {
+      align-items: start;
+      padding-top: var(--space-6);
+    }
+  }
+}

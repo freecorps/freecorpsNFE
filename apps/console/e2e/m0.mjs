@@ -152,7 +152,10 @@ try {
   report.publishedSha = plan.sha;
   const candidateCss =
     process.env.VALIDATION_E2E_CANDIDATE_CSS === "1"
-      ? readFileSync(join(root, "apps/console/src/ui/ui.css"), "utf8")
+      ? // Componentes, moldura, início e conta, na ordem de main.tsx.
+        ["ui/ui.css", "app-shell.css", "organization-home.css", "auth-layout.css"]
+          .map((file) => readFileSync(join(root, "apps/console/src", file), "utf8"))
+          .join("\n")
       : null;
   if (candidateCss) {
     report.mode = "review-candidate-css";
