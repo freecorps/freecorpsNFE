@@ -76,7 +76,7 @@ function ValidationOverview() {
             {
               term: "Fora da 1.0",
               value:
-                "Emissão com validade fiscal, emissão de NF-e e NFC-e e cálculo tributário. A produção fiscal da NFS-e continua desligada.",
+                "Emissão de NF-e e NFC-e e cálculo tributário. A NFS-e com validade fiscal só sai para a empresa cuja emissão real foi ativada.",
             },
             {
               term: "Integrações fiscais",

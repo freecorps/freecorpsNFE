@@ -1,0 +1,143 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { getFunctionName } from "convex/server";
+import type { IssuanceScope } from "./municipality";
+import type { Organization } from "./organizations";
+import { IssuanceWork } from "./issuances";
+
+/**
+ * Emissões follows the environment chosen in the shell (ADR 0013): in Produção on the site, the
+ * company's release comes first, and the list is read only once the company was released. Every
+ * query is replaced; nothing reaches a tax authority.
+ */
+const state = vi.hoisted(() => ({
+  queries: {} as Record<string, unknown>,
+  asked: [] as { name: string; args: unknown }[],
+}));
+type Fn = Parameters<typeof getFunctionName>[0];
+const lookup = (fn: Fn, args: unknown) => {
+  if (args === "skip") return undefined;
+  const name = getFunctionName(fn);
+  state.asked.push({ name, args });
+  return state.queries[name];
+};
+vi.mock("./convex-query", () => ({
+  useQuery: (fn: Fn, args: unknown) => lookup(fn, args),
+  usePaginatedQuery: (fn: Fn, args: unknown) => {
+    lookup(fn, args);
+    return { results: [], status: "Exhausted", loadMore: vi.fn(), isLoading: false };
+  },
+}));
+vi.mock("convex/react", () => ({
+  useQuery: (fn: Fn, args: unknown) => lookup(fn, args),
+  usePaginatedQuery: () => ({ results: [], status: "Exhausted", loadMore: vi.fn() }),
+  useMutation: () => vi.fn(),
+}));
+vi.mock("@tanstack/react-router", () => ({
+  useParams: () => ({ organizationSlug: "equipe" }),
+  useNavigate: () => vi.fn(),
+  Link: ({ children, to }: { children: React.ReactNode; to: string }) => (
+    <a href={to}>{children}</a>
+  ),
+}));
+afterEach(() => {
+  cleanup();
+  state.queries = {};
+  state.asked = [];
+});
+
+const org = {
+  id: "org",
+  slug: "equipe",
+  role: "owner",
+  capabilities: { operateDocuments: true, manage: true },
+} as unknown as Organization;
+const scope = {
+  organizationId: "org",
+  companyId: "company",
+  environment: "production",
+} as unknown as IssuanceScope;
+const status = (state: "none" | "released") => ({
+  available: true,
+  state,
+  blocked: false,
+  updatedAt: state === "released" ? Date.UTC(2026, 11, 6, 15) : null,
+  canManage: true,
+  requirements: { declared: true, certificate: true, profile: true },
+  terms: "emissao-fiscal-2026-12-06",
+  acceptedTerms: null,
+});
+const work = () =>
+  render(<IssuanceWork org={org} scope={scope} search={{}} change={() => {}} actions={null} />)
+    .container;
+
+describe("Emissões em Produção no site", () => {
+  it("antes da liberação, só a liberação: nenhuma leitura da lista de Produção", () => {
+    state.queries = {
+      "deployment:current": { environment: "sandbox" },
+      "issuanceConsole:context": {
+        companyId: "company",
+        company: { name: "Empresa", cnpj: "11444777000161", demonstration: false },
+        canIssue: false,
+        transport: "producao",
+        productionGate: { open: false, since: null },
+      },
+      "issuanceFiscal:status": status("none"),
+    };
+    const view = work();
+    expect(screen.getByRole("button", { name: "Ativar emissão real" })).toBeTruthy();
+    expect(view.textContent).not.toContain("As DPS desta empresa vão à Sefin Nacional");
+    const names = state.asked.map((each) => each.name);
+    expect(names).not.toContain("issuanceConsole:list");
+    expect(state.asked.find((each) => each.name === "issuanceConsole:context")?.args).toMatchObject(
+      { environment: "production" },
+    );
+  });
+
+  it("liberada, a liberação, a nota de Produção e a lista do ambiente", () => {
+    state.queries = {
+      "deployment:current": { environment: "sandbox" },
+      "issuanceConsole:context": {
+        companyId: "company",
+        company: { name: "Empresa", cnpj: "11444777000161", demonstration: false },
+        canIssue: true,
+        transport: "producao",
+        productionGate: { open: true, since: Date.UTC(2026, 11, 6, 15) },
+      },
+      "issuanceFiscal:status": status("released"),
+      "nfseProfiles:get": { opSimpNac: 1, activities: [], version: 1 },
+    };
+    const view = work();
+    expect(view.textContent).toContain("Emissão real ativa");
+    expect(view.textContent).toContain("As DPS desta empresa vão à Sefin Nacional");
+    expect(state.asked.find((each) => each.name === "issuanceConsole:list")?.args).toMatchObject({
+      environment: "production",
+    });
+  });
+
+  it("no Sandbox, nada da liberação nem da nota de Produção", () => {
+    state.queries = {
+      "deployment:current": { environment: "sandbox" },
+      "issuanceConsole:context": {
+        companyId: "company",
+        company: { name: "Empresa", cnpj: "11444777000161", demonstration: false },
+        canIssue: true,
+        transport: "simulated",
+        productionGate: null,
+      },
+      "nfseProfiles:get": { opSimpNac: 1, activities: [], version: 1 },
+    };
+    render(
+      <IssuanceWork
+        org={org}
+        scope={{ ...scope, environment: "sandbox" }}
+        search={{}}
+        change={() => {}}
+        actions={null}
+      />,
+    );
+    expect(state.asked.map((each) => each.name)).not.toContain("issuanceFiscal:status");
+    expect(document.body.textContent).toContain("Ambiente simulado");
+  });
+});

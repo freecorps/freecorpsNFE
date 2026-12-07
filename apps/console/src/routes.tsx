@@ -540,14 +540,8 @@ const issuancesRoute = createRoute({
   ...view("issuances"),
   component: organizationPage(
     () => import("./issuances"),
-    (m, { org, contextKey }) => (
-      <SandboxOnly
-        title="Emissão NFS-e"
-        reason="A emissão com validade fiscal ainda não existe neste ambiente. Emita no Sandbox, com transporte simulado e sem validade fiscal."
-      >
-        <m.Issuances org={org} contextKey={contextKey} />
-      </SandboxOnly>
-    ),
+    // Produção is the company's real issuance, released inside the page (ADR 0013).
+    (m, { org, contextKey }) => <m.Issuances org={org} contextKey={contextKey} />,
   ),
   loader: companyChoiceLoader,
   validateSearch: (

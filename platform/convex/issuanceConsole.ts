@@ -378,6 +378,17 @@ export const detail = query({
     const row = await scopedIssuance(ctx, scope, issuanceId);
     const snapshot = frozenSnapshot(row);
     const { membership } = await requireMembership(ctx, scope.organizationId);
+    // In production a cancellation goes on while the release holds or after the company
+    // withdraws it, never after a Freecorps block or the general cut (`requireProductionGate`).
+    const cancelOpen =
+      row.environment !== "production" ||
+      (baseEnvironment() === "sandbox" &&
+        ["released", "withdrawn"].includes(
+          await issuanceReleaseState(ctx, {
+            _id: row.companyId,
+            organizationId: row.organizationId,
+          }),
+        ));
     const events = await ctx.db
       .query("issuanceEvents")
       .withIndex("by_issuanceId", (q) => q.eq("issuanceId", row._id))
@@ -439,6 +450,7 @@ export const detail = query({
       })),
       canCancel:
         companyCapabilities(membership.role).operateDocuments &&
+        cancelOpen &&
         view.state === "authorized" &&
         view.cancellation?.state !== "processing",
       origin: await originOf(ctx, row),

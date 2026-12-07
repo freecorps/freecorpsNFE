@@ -333,7 +333,8 @@ export const serverMessages: Record<string, string> = {
     "Seu papel não permite emitir. Emitir exige papel de Operador, Administrador ou Proprietário.",
   NOT_FOUND:
     "Empresa indisponível ou seu acesso a ela mudou. Peça a um proprietário ou administrador para conferir.",
-  ISSUANCE_PRODUCTION_DISABLED: "A emissão em produção está desligada para esta empresa.",
+  ISSUANCE_PRODUCTION_DISABLED:
+    "A emissão real não está ativa para esta empresa. Veja a situação em Emissão NFS-e, em Produção.",
   ISSUANCE_DEMONSTRATION_DENIED: "A empresa de demonstração não emite NFS-e.",
   NFSE_PROFILE_REQUIRED: "Configure o perfil de emissão NFS-e da empresa antes de emitir.",
   NFSE_ACTIVITY_NOT_FOUND: "A atividade escolhida não está mais no perfil de emissão vigente.",

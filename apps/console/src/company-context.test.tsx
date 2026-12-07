@@ -24,7 +24,7 @@ const state = vi.hoisted(() => ({
   solePending: false,
   askedSole: 0,
   /** deployment.current; `undefined` while the server has not answered. */
-  deployment: undefined as { environment: string; fiscalProduction: boolean } | undefined,
+  deployment: undefined as { environment: string } | undefined,
 }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, to }: { children: React.ReactNode; to: string }) => (
@@ -96,7 +96,7 @@ beforeEach(() => {
   state.asked = [];
   state.solePending = false;
   state.askedSole = 0;
-  state.deployment = { environment: "sandbox", fiscalProduction: false };
+  state.deployment = { environment: "sandbox" };
 });
 afterEach(cleanup);
 
@@ -280,12 +280,8 @@ it("explica que o registro de integração é gerido pela integração", () => {
 
 it("o escopo das telas fiscais vem do ambiente do deployment", () => {
   state.companies = [a];
-  state.deployment = { environment: "production", fiscalProduction: true };
-  view();
-  expect(screen.getByText("Trabalhando em Empresa A (a, production)")).toBeTruthy();
-  cleanup();
-  // Validation target with production data and no issuance: still the production scope.
-  state.deployment = { environment: "production", fiscalProduction: false };
+  // The #50 target, with production data and no issuance: the production scope.
+  state.deployment = { environment: "production" };
   view();
   expect(screen.getByText("Trabalhando em Empresa A (a, production)")).toBeTruthy();
 });
@@ -297,7 +293,7 @@ it("sem a resposta do deployment, espera: nenhuma tela parte com o ambiente da d
   expect(screen.queryByText(/Trabalhando em/)).toBeNull();
   expect(screen.getByText("Carregando empresas disponíveis…")).toBeTruthy();
   cleanup();
-  state.deployment = { environment: "sandbox", fiscalProduction: false };
+  state.deployment = { environment: "sandbox" };
   view();
   expect(screen.getByText("Trabalhando em Empresa A (a, sandbox)")).toBeTruthy();
 });

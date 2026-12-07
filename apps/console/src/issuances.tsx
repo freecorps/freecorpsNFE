@@ -28,7 +28,9 @@ import {
 } from "./issuance-production";
 import { ConfirmDialog } from "./ui/dialog";
 import { useFiscalRead } from "./fiscal-read";
-import { environmentNames, useDeployment } from "./deployment";
+import { environmentNames, useDeployment, type ProductEnvironment } from "./deployment";
+import { IssuanceRelease } from "./issuance-release";
+import { useProductEnvironment } from "./product-environment";
 import { targetLabels, transportLabels, type Transport } from "./issuance-draft";
 import type { IssuanceScope } from "./municipality";
 import {
@@ -331,7 +333,12 @@ export function Issuances({ org, contextKey }: { org: Organization; contextKey: 
   // An issuance opens on its own page: the list's title, steps and picker give way to it.
   const detail = !!search.issuance;
   const choice = useCompanyChoice(org, contextKey, search.company ?? "");
-  const { environment } = useDeployment();
+  const deployment = useDeployment();
+  const chosen = useProductEnvironment().environment;
+  // The environment chosen in the shell (ADR 0013): on the site, Produção is the company's real
+  // issuance, released in the console; a production deployment serves only its own.
+  const environment: ProductEnvironment =
+    deployment.environment === "production" ? "production" : chosen;
   return (
     <Page>
       {detail ? null : (
@@ -361,9 +368,10 @@ export function Issuances({ org, contextKey }: { org: Organization; contextKey: 
       >
         {(company, scope) => (
           <IssuanceWork
-            key={`${contextKey}:${company.id}`}
+            // Another company or environment is another context: its list and form start over.
+            key={`${contextKey}:${company.id}:${environment}`}
             org={org}
-            scope={scope}
+            scope={{ ...scope, environment }}
             search={search}
             change={change}
             actions={actions}
@@ -416,7 +424,7 @@ function useNarrow(query = "(max-width: 640px)") {
   return narrow;
 }
 
-function IssuanceWork({
+export function IssuanceWork({
   org,
   scope,
   search,
@@ -433,6 +441,7 @@ function IssuanceWork({
   const selection = useQuery(api.issuanceConsole.context, {
     organizationId: org.id,
     company: scope.companyId,
+    environment: scope.environment,
   });
   // Filters and the issuance being corrected live here, so opening a detail and coming back
   // keeps them (the route has no search parameters for them).
@@ -440,6 +449,13 @@ function IssuanceWork({
   const [correction, setCorrection] = useState<{ issuanceId: string; label: string } | null>(null);
   const canIssue = selection?.canIssue ?? false;
   const deployment = useDeployment();
+  // Produção on the site: the company's release (ADR 0013), read by every member. Before the
+  // first release there is nothing to list, and the server refuses reading that environment.
+  const siteProduction = scope.environment === "production" && deployment.environment === "sandbox";
+  const release = useQuery(
+    api.issuanceFiscal.status,
+    siteProduction ? { organizationId: scope.organizationId, companyId: scope.companyId } : "skip",
+  );
   // Owners and admins see the gate; with it off, "Nova emissão" and "Pedir emissão" say so.
   const productionClosed = selection?.productionGate?.open === false;
   const list = useListPosition(!search.issuance);
@@ -457,7 +473,8 @@ function IssuanceWork({
         }
       : "skip",
   );
-  if (selection === undefined) return <SkeletonBlock label="Carregando a empresa…" lines={2} />;
+  if (selection === undefined || (siteProduction && release === undefined))
+    return <SkeletonBlock label="Carregando a empresa…" lines={2} />;
   const { transport } = selection;
   // Leaving an issuance returns to the list where it was; leaving the form, to its top.
   const back = () => change({ company: scope.companyId }, { resetScroll: !search.issuance });
@@ -488,9 +505,14 @@ function IssuanceWork({
           </Callout>
         </div>
       )}
-      {transport === "producao" && deployment.fiscalProduction && (
-        <ProductionNote gate={selection.productionGate} />
-      )}
+      {release ? (
+        <IssuanceRelease
+          organizationId={scope.organizationId}
+          companyId={scope.companyId}
+          status={release}
+        />
+      ) : null}
+      {transport === "producao" && release && release.state !== "none" ? <ProductionNote /> : null}
       {selection.company?.demonstration ? (
         <div role="note">
           <Callout tone="warning">
@@ -502,6 +524,9 @@ function IssuanceWork({
   );
   // The boundaries forget a failure when the address changes, without remounting their content.
   const resetKey = JSON.stringify(search);
+  // Never released: only the release above, no list to read.
+  if (release?.state === "none")
+    return <div className="fiscal-stack fiscal-stack--loose">{notes}</div>;
   return (
     <>
       {search.issuance ? (
@@ -552,7 +577,9 @@ function IssuanceWork({
                 <>
                   {search.view === "new" && (
                     <Callout tone="warning" role="alert">
-                      {deployment.environment === "production" && !deployment.fiscalProduction ? (
+                      {siteProduction && release?.state !== "released" ? (
+                        <p>A emissão real não está ativa para esta empresa.</p>
+                      ) : deployment.environment === "production" ? (
                         <p>Este deployment de produção não emite NFS-e.</p>
                       ) : (
                         <p>
@@ -1351,6 +1378,8 @@ const cancelMessages: Record<string, string> = {
   IDEMPOTENCY_CONFLICT: "Esta tentativa já foi usada para outro pedido. Revise e envie novamente.",
   CERTIFICATE_UNAVAILABLE: "A empresa não tem certificado A1 ativo e válido para este envio.",
   RATE_LIMITED: "Muitas tentativas. Aguarde um minuto e tente novamente.",
+  ISSUANCE_PRODUCTION_DISABLED:
+    "A emissão real desta empresa está suspensa ou interrompida: nenhum cancelamento é enviado.",
 };
 export function cancelError(error: unknown) {
   const data: unknown = error instanceof ConvexError ? error.data : null;

@@ -31,8 +31,8 @@ vi.mock("./auth", () => ({
   },
 }));
 
-const sandbox = { environment: "sandbox", fiscalProduction: false };
-const fiscalProduction = { environment: "production", fiscalProduction: true };
+const sandbox = { environment: "sandbox" };
+const production = { environment: "production" };
 
 /**
  * O login como cada build o compila: `VITE_APP_ENV` entra no bundle, então cada perfil carrega
@@ -119,8 +119,8 @@ describe("login em cada perfil (#517)", () => {
       expect(page.textContent).toContain("Versão local");
     });
 
-  it("regressão: o selo do deployment não volta ao login, nem na produção fiscal", async () => {
-    state.queries["deployment:current"] = fiscalProduction;
+  it("regressão: o selo do deployment não volta ao login, nem num deployment de produção", async () => {
+    state.queries["deployment:current"] = production;
     const page = await renderLogin("installation");
     expect(page.textContent).not.toContain("validade fiscal");
     expect(page.textContent).not.toContain("Produção");

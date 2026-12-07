@@ -130,7 +130,10 @@ Cada item muda na fase que o implementa.
 
 - `issuances.tsx`, `issuance-form.tsx` e `issuance-production.tsx`: a
   emissão passa a seguir o seletor de modo, com a liberação e o aviso de
-  validade fiscal; `dev/component-reference.tsx` acompanha.
+  validade fiscal; `dev/component-reference.tsx` acompanha. Feito na fase 3:
+  `issuance-release.tsx` traz a liberação para dentro de Emissão NFS-e em
+  Produção, `deployment.environments` oferece Produção a quem ativa, e
+  `fiscalProduction` sai de `deployment.current`.
 
 **Deploy, backup e CI**
 
@@ -166,7 +169,7 @@ Cada item muda na fase que o implementa.
   da fase 3; `nfse-production-emergency` e `nfse-production-read` passam a
   usar a chave de deploy do site. Na fase 3, o `nfse-fiscal.yml` passou a
   usar o `capture-fiscal-emergency`, que já guarda essa chave, e os cinco
-  environments do segundo alvo podem ser apagados.
+  environments do segundo alvo foram apagados em 06/12/2026.
 
 **Documentos e skills**
 
@@ -195,7 +198,8 @@ os webhooks, o uso e a cobrança já são por ambiente e não leem `issuanceEnv`
    isolamento entre `sandbox` e `production` e os casos negados.
 3. Console: seletor na emissão, tela de liberação com confirmação e termos,
    aviso de validade fiscal. Retirada do segundo alvo (plano, workflows,
-   backup, CI e documentos).
+   backup, CI e documentos). Feita em duas PRs: a retirada (#301) e o
+   console.
 4. Primeira nota real da Freecorps no site (#6), depois das confirmações da
    Prefeitura e do contador.
 

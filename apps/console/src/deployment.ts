@@ -14,15 +14,13 @@ export const environmentNames: Record<ProductEnvironment, string> = {
  */
 export type Deployment = {
   environment: ProductEnvironment;
-  fiscalProduction: boolean;
   confirmed: boolean;
 };
 
 const hinted: Deployment = {
   environment: productEnvironmentHint,
-  // Fiscal validity waits for the server: a production build may serve a deployment that does
-  // not issue (the #50 target), and the stamp never claims notes are valid before it is sure.
-  fiscalProduction: false,
+  // The stamp waits for the server: a production build may serve a deployment that does not
+  // issue (the #50 target), and it never claims anything before it is sure.
   confirmed: false,
 };
 

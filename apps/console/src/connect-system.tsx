@@ -75,11 +75,19 @@ const covers = (held: readonly string[], wanted: readonly string[]) =>
 const sameSet = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && covers(a, b);
 const companies = (n: number) => (n === 1 ? "1 empresa" : `${n} empresas`);
+/**
+ * What Produção on the site serves beyond the capture's scopes: issuing and cancelling NFS-e, for
+ * a company whose real issuance is released (ADR 0013). The server checks each company again.
+ */
+const issuanceProductionScopes: Scopes = ["documents:issue", "documents:cancel"];
 /** Scopes the role may grant that the environment actually serves in this deployment. */
 export function servedScopes(deployment: Env, environment: Env, grantable: Scopes) {
   return environment === deployment
     ? [...grantable]
-    : grantable.filter((s) => (releasedProductionScopes as Scopes).includes(s));
+    : grantable.filter(
+        (s) =>
+          (releasedProductionScopes as Scopes).includes(s) || issuanceProductionScopes.includes(s),
+      );
 }
 type Target = { companyId: Id<"companies">; name: string };
 type SavedGrant = Pick<Grant, "companyId" | "name" | "scopes" | "environments" | "version">;
@@ -833,7 +841,7 @@ function ConnectSteps({
                 Ambiente: {environmentLabel[environment]}, o escolhido na lateral.{" "}
                 {environment === "sandbox"
                   ? "Importação, consulta, emissão simulada e webhooks."
-                  : "Só para empresas com a Captura fiscal liberada: documentos capturados, captura e webhooks."}
+                  : "Documentos capturados, captura e webhooks para empresas com a Captura fiscal ativada; emissão e cancelamento de NFS-e para as com a emissão real ativada."}
               </p>
               {choices.find((c) => c.environment === environment)?.reason ? (
                 <Callout tone="warning">

@@ -2,33 +2,33 @@ import { v } from "convex/values";
 import { query } from "./_generated/server";
 import { baseEnvironment } from "./lib/environmentAccess";
 import { fiscalCaptureEnabled } from "./lib/fiscalCaptureRelease";
+import { fiscalIssuanceEnabled } from "./lib/issuanceRelease";
 import { findMembership, requireMembership, requireUser } from "./lib/organizationAccess";
 import { environment } from "./lib/projectValues";
 
 /**
  * The environment this deployment serves, for the console: `environment` is its `PRODUCT_ENV`.
- * `fiscalProduction` named the separate fiscal production deployment of the NFS-e issuance, retired
- * by ADR 0013: the real issuance lives on the site, released per company. It stays `false` until
- * the console reads the issuance per chosen environment (phase 3 of the ADR). Every function
- * checks the environment again. Public and without a session, like `/health`.
+ * The real NFS-e issuance lives on the site, released per company and read per chosen
+ * environment (ADR 0013), so no deployment is marked as the fiscal one. Every function checks
+ * the environment again. Public and without a session, like `/health`.
  */
 export const current = query({
   args: {},
   returns: v.object({
     environment: v.union(v.literal("sandbox"), v.literal("production")),
-    fiscalProduction: v.boolean(),
   }),
   handler: async () => {
-    return { environment: baseEnvironment(), fiscalProduction: false };
+    return { environment: baseEnvironment() };
   },
 });
 
 /**
- * The environments the console's selector offers for the organization (ADR 0007, §1 and §2): the
- * deployment's own always; Produção beside the Sandbox once a company of the organization had its
- * fiscal capture released, even if it was withdrawn later, since its documents stay for reading.
- * Before that, only to an owner or admin while the deployment offers the fiscal capture: the
- * release is made inside Produção, never from the Sandbox. Only a view: every function checks
+ * The environments the console's selector offers for the organization (ADR 0007, §1 and §2, and
+ * ADR 0013): the deployment's own always; Produção beside the Sandbox once a company of the
+ * organization had its fiscal capture or its fiscal issuance released, even if withdrawn later,
+ * since its documents and notes stay for reading. Before that, only to an owner or admin while the
+ * deployment offers the fiscal capture or the fiscal issuance: each release is made inside
+ * Produção, never from the Sandbox. Only a view: every function checks
  * the environment against the company again.
  *
  * `null` for a signed-in person who is not an active member, as `organizations.context` answers:
@@ -53,8 +53,15 @@ export const environments = query({
       .withIndex("by_organizationId", (q) => q.eq("organizationId", args.organizationId))
       .filter((q) => q.eq(q.field("releasedBefore"), true))
       .first();
+    const issued = released
+      ? null
+      : await ctx.db
+          .query("issuanceGates")
+          .withIndex("by_organizationId", (q) => q.eq("organizationId", args.organizationId))
+          .filter((q) => q.eq(q.field("releasedBefore"), true))
+          .first();
     const manager = membership.role === "owner" || membership.role === "admin";
-    return released || (manager && fiscalCaptureEnabled())
+    return released || issued || (manager && (fiscalCaptureEnabled() || fiscalIssuanceEnabled()))
       ? ["sandbox" as const, "production" as const]
       : ["sandbox" as const];
   },

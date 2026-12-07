@@ -935,13 +935,14 @@ integração notifica o projeto dono dela. O ticket de download confere a mesma
 regra de leitura quando é usado. Empresa de demonstração não emite
 (`ISSUANCE_DEMONSTRATION_DENIED`). O ambiente do console é o do deployment
 (`deployment.current`, ver [frontend.md](../desenvolvimento/frontend.md)):
-o `PRODUCT_ENV` do deployment, lido por `requirePlatformEnvironment`. Num
-deployment de base `production` (o alvo da #50), `context.canIssue` é falso
-e a tela não oferece emitir; ali, como numa empresa nunca liberada no site,
-um `production` forjado esbarra no acesso (`NOT_FOUND`). Até a fase 3 da
-ADR 0013, o console não oferece a emissão em produção: `deployment.current`
-responde `fiscalProduction: false`, e os dois itens abaixo descrevem a tela
-do deployment separado, que será refeita sobre o seletor de ambiente.
+o `PRODUCT_ENV` do deployment, lido por `requirePlatformEnvironment`, ou, no
+site, o ambiente escolhido no seletor da lateral. Num deployment de base
+`production` (o alvo da #50), `context.canIssue` é falso e a tela não oferece
+emitir. No site, Emissão NFS-e em Produção (ADR 0013) mostra primeiro a
+liberação da empresa (`issuance-release.tsx`, ver
+[Liberação](#liberação-da-emissão-real)); a lista e o formulário só aparecem
+depois que a empresa teve a emissão real ativada, e um `production` forjado
+numa empresa nunca liberada esbarra no acesso (`NOT_FOUND`).
 
 - **Idempotência.** O formulário gera uma chave por tentativa de envio
   (`console-<uuid>`). Clique duplo ou reenvio dos mesmos dados depois de uma
@@ -1008,22 +1009,26 @@ do deployment separado, que será refeita sobre o seletor de ambiente.
   ambiente do ticket.
 - **Sandbox.** Com transporte `simulated`, a tela avisa que o simulador
   responde no lugar do fisco e que a nota não tem validade fiscal.
-- **Produção fiscal.** Só no deployment de produção fiscal (transporte
-  `producao`; `issuance-production.tsx`). O indicador de ambiente diz
-  "Produção fiscal · Notas com validade fiscal"; a tela de emissão avisa, em
-  tom de atenção, que as DPS vão à Sefin Nacional, assinadas com o A1 da
-  empresa, com validade fiscal.
-- **Gate na tela.** Para `owner` e `admin`, `context.productionGate` traz o
-  gate da empresa só para leitura, abaixo da nota: "Liberada", neutro, com
-  "desde dd/mm/aaaa hh:mm", ou "Desligada", em atenção, com o que continua
-  (cancelamentos e consultas). A hora é o `updatedAt` do gate ligado, isto é,
-  o último "ligar" (um desligar e religar mostra o religar); só conta com a
-  empresa na lista e o gate na mesma organização. Com o gate desligado,
-  "Nova emissão" e "Pedir emissão" dizem junto do botão que novos pedidos
-  serão recusados. Não há botão de gate nesta tela; a liberação é a
-  do console ([Liberação](#liberação-da-emissão-real)), e o console nunca recebe
-  quem ligou ou aprovou (logins e run ficam em `issuanceGateEvents`). Outros
-  papéis e o sandbox recebem `null`.
+- **Produção.** Com Produção escolhida na lateral (transporte `producao`;
+  `issuance-production.tsx`), o indicador de ambiente diz "Produção · Notas
+  reais, com validade fiscal", e a tela de emissão avisa, em tom de atenção,
+  que as DPS vão à Sefin Nacional, assinadas com o A1 da empresa, com
+  validade fiscal.
+- **Liberação na tela.** Acima da lista, `issuance-release.tsx` mostra o
+  estado de `issuanceFiscal.status` para qualquer membro que lê a empresa:
+  "Emissão real ativa desde dd/mm/aaaa hh:mm", com a data dos termos
+  aceitos; "Emissão real desativada"; "Emissão real suspensa pela
+  Freecorps" (bloqueio); ou "Emissão real interrompida neste site" (chave
+  geral desligada). Antes da primeira ativação, Proprietário e Administrador
+  veem o que falta (empresa declarada, certificado A1 ativo, perfil NFS-e),
+  os termos vigentes, a caixa "Li e aceito os termos da emissão fiscal" e
+  "Ativar emissão real"; outros papéis leem que só Proprietário ou
+  Administrador ativa. "Desativar" pede confirmação. Com a emissão real fora
+  do ar, "Nova emissão" e "Pedir emissão" dizem junto do botão que novos
+  pedidos serão recusados. Desativada pela empresa, as notas já emitidas
+  continuam canceláveis; suspensa ou interrompida, `detail.canCancel` é falso
+  e nenhum cancelamento sai, como em `requireProductionGate`. As consultas
+  continuam nos três casos.
 - **Confirmação em produção.** O botão do formulário vira "Revisar pedido" e
   abre "Emitir NFS-e em produção?", que confirma com "Pedir emissão"; a nota
   abaixo dos botões diz que nada é enviado antes da confirmação. No

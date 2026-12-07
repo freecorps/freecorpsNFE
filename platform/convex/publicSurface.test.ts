@@ -49,7 +49,7 @@ const answersWithoutSession: Record<string, { reason: string; value: unknown }> 
   },
   "deployment:current": {
     reason: "ambiente do deployment para o selo do login e do shell; o endereço já o revela",
-    value: { environment: "sandbox", fiscalProduction: false },
+    value: { environment: "sandbox" },
   },
 };
 // Argumentos que passam da validação de formato para chegar à checagem de

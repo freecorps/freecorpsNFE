@@ -1,19 +1,18 @@
 import type { Deployment, ProductEnvironment } from "./deployment";
 import { StatusBadge } from "./ui/layout";
 
-const sandbox: Deployment = { environment: "sandbox", fiscalProduction: false, confirmed: true };
+const sandbox: Deployment = { environment: "sandbox", confirmed: true };
 
 /**
  * O selo do ambiente, igual na casca e no login. O texto diz o ambiente; a cor só acompanha.
  * Sandbox (atenção): a emissão é simulada e não tem validade fiscal. O selo fala da emissão, não
- * das notas: uma NF-e real importada no Sandbox continua valendo (#108). Produção fiscal
- * (destaque, o tom `info` do sistema, distinto do sandbox): só no deployment marcado para emitir
- * NFS-e, com notas que valem. Produção sem emissão (alvos de captura, como o da #50) e produção ainda não confirmada
- * pelo servidor: neutro, sem afirmar nada sobre validade.
+ * das notas: uma NF-e real importada no Sandbox continua valendo (#108). Um deployment de
+ * produção (alvos de captura, como o da #50), que não emite NFS-e, e a produção ainda não
+ * confirmada pelo servidor: neutro, sem afirmar nada sobre validade.
  *
- * No deployment sandbox que guarda também a captura fiscal (ADR 0007, §1), o selo diz o ambiente
- * escolhido na lateral (`chosen`): Produção no tom `info`, a marcação permanente do modo fiscal,
- * ou o Sandbox de sempre. Nunca "Sem validade fiscal" sobre notas, que podem ser reais.
+ * No site, que guarda também a captura e a emissão fiscal (ADR 0007, §1, e ADR 0013), o selo diz
+ * o ambiente escolhido na lateral (`chosen`): Produção no tom `info`, a marcação permanente do
+ * modo fiscal, com notas reais, ou o Sandbox de sempre.
  */
 export function EnvironmentStamp({
   label,
@@ -29,13 +28,6 @@ export function EnvironmentStamp({
   const profile = label ? ` · ${label}` : "";
   if (deployment.environment === "production" && !deployment.confirmed)
     return <StatusBadge>Produção</StatusBadge>;
-  if (deployment.fiscalProduction)
-    return (
-      <>
-        <StatusBadge tone="info">Produção fiscal</StatusBadge>
-        <span>Notas com validade fiscal{profile}</span>
-      </>
-    );
   if (deployment.environment === "production")
     return (
       <>
@@ -47,7 +39,7 @@ export function EnvironmentStamp({
     return (
       <>
         <StatusBadge tone="info">Produção</StatusBadge>
-        <span>Notas reais da captura fiscal{profile}</span>
+        <span>Notas reais, com validade fiscal{profile}</span>
       </>
     );
   return (

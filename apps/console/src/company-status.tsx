@@ -9,7 +9,7 @@ import { ErrorBoundary } from "./route-errors";
 import { Card, DescriptionList, StatusBadge, buttonClass, type Tone } from "./ui";
 import { tabSearch, type CompanyTab } from "./company-tabs";
 
-// Summary of the company: registry, certificate, NFS-e profile and fiscal production, each with
+// Summary of the company: registry, certificate, NFS-e profile and real NFS-e issuance, each with
 // the shortcut to the tab where it changes.
 
 type Company = NonNullable<FunctionReturnType<typeof api.companies.get>>;
@@ -168,6 +168,33 @@ function StatusLine({ children, shortcut }: { children: ReactNode; shortcut?: Re
     </span>
   );
 }
+/** The company's real NFS-e issuance on this site (ADR 0013): released per company in Emissões. */
+function IssuanceReleaseLine({ org, company }: { org: Organization; company: Company }) {
+  const status = useQuery(api.issuanceFiscal.status, {
+    organizationId: org.id,
+    companyId: company.id,
+  });
+  if (status === undefined) return <StatusBadge>Carregando…</StatusBadge>;
+  if (status.state === "released") return <StatusBadge tone="success">Ativa</StatusBadge>;
+  if (status.state === "cut" || status.blocked)
+    return (
+      <StatusLine>
+        <StatusBadge tone="warning">Suspensa</StatusBadge>
+        <span className="ui-help">Novos pedidos de produção são recusados.</span>
+      </StatusLine>
+    );
+  if (status.state === "withdrawn") return <StatusBadge>Desativada</StatusBadge>;
+  return (
+    <StatusLine>
+      <StatusBadge>Não ativada</StatusBadge>
+      <span className="ui-help">
+        {status.available
+          ? "Ative em Emissão NFS-e, no ambiente Produção."
+          : "Emissão e consultas usam somente o sandbox."}
+      </span>
+    </StatusLine>
+  );
+}
 export function CompanyStatus({
   org,
   company,
@@ -185,16 +212,15 @@ export function CompanyStatus({
   const certificateReady = certificate.tone === "success";
   const registryReady = company.registryStatus === "found";
   const production = {
-    term: "Produção fiscal",
-    value:
-      company.fiscalAccess === "not-configured" ? (
-        <StatusLine>
-          <StatusBadge>Desligada</StatusBadge>
-          <span className="ui-help">Emissão e consultas usam somente o sandbox.</span>
-        </StatusLine>
-      ) : (
-        <StatusBadge tone="success">Liberada</StatusBadge>
-      ),
+    term: "Emissão real",
+    value: demonstration ? (
+      <span className="ui-help">A demonstração não emite notas reais.</span>
+    ) : (
+      // A failing release read must not take the whole company page down.
+      <ErrorBoundary fallback={<span className="ui-help">Confira em Emissão NFS-e</span>}>
+        <IssuanceReleaseLine org={org} company={company} />
+      </ErrorBoundary>
+    ),
   };
   // The demonstration has none of the three: one line says so, instead of three alike.
   if (demonstration)

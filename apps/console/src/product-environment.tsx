@@ -10,9 +10,11 @@ import type { Deployment, ProductEnvironment } from "./deployment";
  * a visão; nenhum registro troca de ambiente, e toda função confere o ambiente contra a empresa
  * de novo.
  *
- * - O deployment da produção fiscal (#50) só serve Produção, sem seletor.
- * - No deployment sandbox, Produção aparece para uma organização com alguma empresa que já teve a
- *   captura fiscal liberada (`deployment.environments`). Sem ela, o Sandbox, sem seletor.
+ * - Um deployment de produção só serve Produção, sem seletor.
+ * - No deployment do site, Produção aparece para uma organização com alguma empresa que já teve a
+ *   emissão real ativada, ou a um proprietário ou administrador quando o site oferece a emissão
+ *   real ou a captura fiscal (`deployment.environments`, ADR 0013). Sem isso, o Sandbox, sem
+ *   seletor.
  * - A escolha vale por organização nesta aba do navegador (`sessionStorage`): outra aba, ou o
  *   console reaberto, começa no Sandbox. Ninguém abre o console já em Produção sem ter escolhido.
  */

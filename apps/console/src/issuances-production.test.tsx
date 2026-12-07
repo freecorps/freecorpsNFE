@@ -7,14 +7,8 @@ import { emptyDraft, type Draft } from "./issuance-draft";
 import { IssuanceForm } from "./issuance-form";
 import type { IssuanceScope } from "./municipality";
 import { IssuanceDetail } from "./issuances";
-import {
-  ProductionGateState,
-  ProductionNote,
-  productionSummary,
-  takerLabel,
-} from "./issuance-production";
+import { ProductionNote, productionSummary, takerLabel } from "./issuance-production";
 import { EnvironmentStamp } from "./environment-stamp";
-import { formatDateTime } from "./format";
 
 /**
  * The console in the fiscal production deployment (#198): the summary confirmed before a request
@@ -221,7 +215,7 @@ describe("pedido em produção fiscal", () => {
     form("producao", vi.fn(), true);
     const button = screen.getByRole("button", { name: "Revisar pedido" });
     const note = document.getElementById(button.getAttribute("aria-describedby")!)!;
-    expect(note.textContent).toMatch(/desligada para esta empresa: novos pedidos serão recusados/);
+    expect(note.textContent).toMatch(/desativada para esta empresa: novos pedidos serão recusados/);
   });
 
   it("no sandbox, o pedido sai direto, sem confirmação a mais", async () => {
@@ -416,30 +410,12 @@ describe("cancelamento em produção fiscal", () => {
   });
 });
 
-describe("gate e indicador de ambiente", () => {
-  it("liberada em tom neutro com a hora; desligada em atenção com o que continua; sem login", () => {
-    const { container, rerender } = render(
-      <ProductionGateState gate={{ open: true, since: NOW }} />,
-    );
-    // Local time of the browser, like every other time in the console.
-    expect(container.textContent).toBe(`Emissão em produção:Liberadadesde ${formatDateTime(NOW)}`);
-    expect(container.querySelector(".ui-badge")!.className).toBe("ui-badge ui-badge--neutral");
-    rerender(<ProductionGateState gate={{ open: false, since: null }} />);
-    expect(container.querySelector(".ui-badge")!.className).toBe("ui-badge ui-badge--warning");
-    expect(container.textContent).toMatch(
-      /^Emissão em produção:Desligada.*cancelamentos e consultas/,
-    );
-    expect(screen.queryByRole("button")).toBeNull();
-  });
-
-  it("a nota de produção, em atenção, mostra o gate só a quem o servidor entregou", () => {
-    const { rerender } = render(<ProductionNote gate={null} />);
+describe("nota de Produção e indicador de ambiente", () => {
+  it("a nota de produção, em atenção, diz que as notas valem", () => {
+    render(<ProductionNote />);
     const note = screen.getByRole("note");
     expect(note.querySelector(".ui-callout--warning")).toBeTruthy();
-    expect(note.textContent).toMatch(/^Produção fiscal\. .*validade fiscal/);
-    expect(note.textContent).not.toMatch(/Emissão em produção/);
-    rerender(<ProductionNote gate={{ open: false, since: null }} />);
-    expect(screen.getByRole("note").textContent).toMatch(/Emissão em produção:Desligada/);
+    expect(note.textContent).toMatch(/^Produção\. .*validade fiscal/);
   });
 
   it("carimba cada ambiente em texto e tom próprios; o sandbox fica como era", () => {
@@ -448,20 +424,17 @@ describe("gate e indicador de ambiente", () => {
       cleanup();
       return render(<EnvironmentStamp label={label} deployment={deployment} />).container;
     };
-    let view = stamp({ environment: "production", fiscalProduction: true, confirmed: true });
-    expect(view.textContent).toBe("Produção fiscalNotas com validade fiscal · Instalação");
-    expect(view.querySelector(".ui-badge")!.className).toBe("ui-badge ui-badge--info");
-    view = stamp({ environment: "production", fiscalProduction: false, confirmed: true });
+    let view = stamp({ environment: "production", confirmed: true });
     expect(view.textContent).toBe("ProduçãoSem emissão de NFS-e · Instalação");
     expect(view.querySelector(".ui-badge")!.className).toBe("ui-badge ui-badge--neutral");
     // Before the server answers, a production build says only "Produção", neutral.
-    view = stamp({ environment: "production", fiscalProduction: false, confirmed: false });
+    view = stamp({ environment: "production", confirmed: false });
     expect(view.innerHTML).toBe('<span class="ui-badge ui-badge--neutral">Produção</span>');
     // Byte for byte the markup the sandbox had before this change, confirmed or not.
     for (const deployment of [
       undefined,
-      { environment: "sandbox", fiscalProduction: false, confirmed: true },
-      { environment: "sandbox", fiscalProduction: false, confirmed: false },
+      { environment: "sandbox", confirmed: true },
+      { environment: "sandbox", confirmed: false },
     ] as const)
       expect(stamp(deployment, "Local").innerHTML).toBe(
         '<span class="ui-badge ui-badge--warning">Sandbox</span><span>Emissão sem validade fiscal · Local</span>',

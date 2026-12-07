@@ -339,6 +339,17 @@ describe("emissão, retirada e emergência", () => {
     await f.enable();
     await f.newKey();
     const issuance = await issue(f, "nota-antes-da-emergencia");
+    // The console offers "Cancelar" only while the server would accept it.
+    const canCancel = async () =>
+      (
+        await f.member.query(api.issuanceConsole.detail, {
+          organizationId: f.ids.organizationId,
+          companyId: f.ids.companyId,
+          environment: "production",
+          issuanceId: issuance.id,
+        })
+      ).canCancel;
+    expect(await canCancel()).toBe(true);
     expect(await f.freecorps("emergency_withdraw")).toMatchObject({
       production: false,
       blocked: true,
@@ -349,8 +360,10 @@ describe("emissão, retirada e emergência", () => {
       "ISSUANCE_PRODUCTION_DISABLED",
     );
     expect(await code(f.enable())).toBe("ISSUANCE_RELEASE_BLOCKED");
+    expect(await canCancel()).toBe(false);
     expect(await f.freecorps("unblock")).toMatchObject({ production: false, blocked: false });
     expect(await f.status()).toMatchObject({ state: "withdrawn", blocked: false });
+    expect(await canCancel()).toBe(true);
     expect(await code(f.freecorps("unblock"))).toBe("ISSUANCE_RELEASE_NOT_BLOCKED");
     expect(await f.enable()).toMatchObject({ version: 4 });
 
@@ -497,5 +510,27 @@ describe("fora do site, console e numeração", () => {
     expect(await f.status()).toMatchObject({ state: "none" });
     expect(await f.served("documents:issue")).toBe(false);
     expect(await code(f.request("linha-antiga"))).toBe("NOT_FOUND");
+  });
+});
+
+describe("ambientes do seletor do console (ADR 0013)", () => {
+  it("Produção para o gestor com a chave ligada e, depois da liberação, para todo membro", async () => {
+    const f = await released();
+    // Only the issuance opens Produção here: the capture's switch stays off.
+    vi.stubEnv("FNFE_CAPTURE_FISCAL", "disabled");
+    const viewer = await person(f.t, f.ids.organizationId, "viewer");
+    const offered = (who: typeof viewer) =>
+      who.query(api.deployment.environments, { organizationId: f.ids.organizationId });
+    expect(await offered(f.member)).toEqual(["sandbox", "production"]);
+    expect(await offered(viewer)).toEqual(["sandbox"]);
+    vi.stubEnv("FNFE_ISSUANCE_FISCAL", "disabled");
+    expect(await offered(f.member)).toEqual(["sandbox"]);
+    vi.stubEnv("FNFE_ISSUANCE_FISCAL", "enabled");
+    await f.enable();
+    expect(await offered(viewer)).toEqual(["sandbox", "production"]);
+    // Withdrawn, and even with the switch off, the notes stay to read in Produção.
+    await f.disable();
+    vi.stubEnv("FNFE_ISSUANCE_FISCAL", "disabled");
+    expect(await offered(viewer)).toEqual(["sandbox", "production"]);
   });
 });
