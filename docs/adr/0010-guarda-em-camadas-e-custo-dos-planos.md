@@ -503,6 +503,17 @@ de um blob que deixou de ler ou que diverge. Medido em convex-test, o banco
 de uma NF-e cai de 22,7 KB para 5,9 KB por nota
 (recibo).
 
+Nota de 07/12/2026: a B7 e a etapa `cleanup` da B8 rodaram no hospedado e na
+validação, sem bloqueio, e todas as versões publicadas ficaram com blob e sem
+cópia em linha
+([registro](../operacao/compactacao-documentos.md#resultado-em-07122026)).
+`contentMigration.ts`, `contentMigrationNode.ts` e a tabela
+`contentMigrations` saíram do código (#62). O escritor da B4 continua
+verificando o blob e retirando a cópia de cada versão nova. Sem a auditoria,
+nada mais tira `contentVerifiedAt` de um blob que deixe de ler. Um blob que o
+escritor não conseguiu reler fica sem verificação, guarda a cópia em linha e
+não passa para a camada fria.
+
 A fase C entra em PRs pela
 [#689](https://github.com/freecorps/freecorpsNFE-arquivo/issues/689). A C1 move o
 conteúdo da versão (o blob da fase B) para um bucket R2 próprio da camada

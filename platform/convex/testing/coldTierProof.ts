@@ -34,8 +34,8 @@ const hexOf = (base64: string) =>
  * One Sandbox note that entered the platform `ageDays` ago: operation, note, original (the stored
  * XML, its own file) and a complete version with the parsed `result` and `items`, not yet
  * published, the note's key in place of the fixture's. The runner
- * publishes it by `importProcessing:published`, whose writer stores the phase B blob, and audits
- * it with the B7 audit (`contentMigration:start`).
+ * publishes it by `importProcessing:published`, whose writer stores the phase B blob, reads it
+ * back and marks the version verified.
  */
 export const seed = internalMutation({
   args: {
@@ -240,10 +240,6 @@ export const inspect = internalQuery({
     const mine = <T extends { organizationId: Id<"organizations"> }>(rows: T[]) =>
       rows.filter((row) => row.organizationId === org._id);
     const sweep = await ctx.db.query("coldTierSweeps").first();
-    const audit = await ctx.db
-      .query("contentMigrations")
-      .withIndex("by_kind", (q) => q.eq("kind", "audit"))
-      .unique();
     return JSON.stringify({
       notes: await Promise.all(docs.map((doc) => noteView(ctx, doc._id))),
       uploads: mine(await ctx.db.query("coldObjectUploads").take(256)).map((row) => ({
@@ -254,7 +250,6 @@ export const inspect = internalQuery({
         (row) => row.objectKey,
       ),
       sweep: sweep && { state: sweep.state, counts: sweep.counts },
-      audit: audit && { state: audit.state, counts: audit.counts },
     });
   },
 });

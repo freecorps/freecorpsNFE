@@ -40,8 +40,6 @@ export const retentionClass = {
   coldArchiveEntries: "control",
   // Upload intents of a rehydration (ADR 0009, §5, item 4): rows of the job itself.
   coldArchiveUploads: "control",
-  // ADR 0010, phase B: the migration runs themselves (`contentMigration.ts`).
-  contentMigrations: "control",
   // ADR 0010, phase C: the cold tier's sweep and its queue of bucket deletions, rows of the job.
   // A deletion outlives the purged version on purpose: it is what removes the cold object.
   coldTierSweeps: "control",

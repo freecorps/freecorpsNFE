@@ -107,7 +107,6 @@ const domains: [name: string, modules: string[]][] = [
   [
     "documents",
     [
-      "contentMigration*",
       "contentRead*",
       "danfeWorker",
       "document*",

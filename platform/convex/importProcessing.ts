@@ -474,8 +474,7 @@ export const storeContent = internalAction({
       // A transient failure (a write conflict on the organization's capacity, storage): the pool
       // does not retry the writer, so it queues itself again, spread out. Every step
       // repeats safely: a version that already holds a blob is skipped, and an unattached blob
-      // goes to the sweep. Past the last try the version stays inline, a normal state that the
-      // backfill (B7) picks up.
+      // goes to the sweep. Past the last try the version stays inline, a normal state.
       const delay = writerRetryDelay(attempt);
       if (delay !== null) await scheduleVersionContent(ctx, versionId, attempt + 1, delay);
       throw error;
@@ -519,7 +518,7 @@ async function storeVersionContent(
   });
   if (outcome !== "attached") return null;
   // B8: the blob read back through the codec is the verification; only then the inline copy
-  // goes. A read that fails leaves the version inline, and the audit (B7) reports it.
+  // goes. A read that fails leaves the version inline, with a warning in the log.
   const ref = {
     contentSha256: encoded.contentSha256,
     contentSize: encoded.contentSize,

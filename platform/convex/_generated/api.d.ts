@@ -36,8 +36,6 @@ import type * as coldTierWorker from "../coldTierWorker.js";
 import type * as companies from "../companies.js";
 import type * as consoleCompany from "../consoleCompany.js";
 import type * as consoleHome from "../consoleHome.js";
-import type * as contentMigration from "../contentMigration.js";
-import type * as contentMigrationNode from "../contentMigrationNode.js";
 import type * as contentRead from "../contentRead.js";
 import type * as contentReadArgs from "../contentReadArgs.js";
 import type * as crons from "../crons.js";
@@ -301,8 +299,6 @@ declare const fullApi: ApiFromModules<{
   companies: typeof companies;
   consoleCompany: typeof consoleCompany;
   consoleHome: typeof consoleHome;
-  contentMigration: typeof contentMigration;
-  contentMigrationNode: typeof contentMigrationNode;
   contentRead: typeof contentRead;
   contentReadArgs: typeof contentReadArgs;
   crons: typeof crons;

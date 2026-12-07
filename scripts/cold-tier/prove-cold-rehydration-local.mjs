@@ -172,21 +172,12 @@ try {
       await source.mutation("importProcessing:published", { operationId: seeded.operationId });
       notes[name] = { ...seeded, ageDays, fiscalKey };
     }
+    // The writer stores each blob, reads it back and marks the version verified.
     await waitFor(async () =>
       (await Promise.all(names.map(([name]) => byKey(notes[name].fiscalKey)))).every(
-        (note) => note?.versions[0]?.contentStored,
+        (note) => note?.versions[0]?.contentStored && note.versions[0].verified,
       ),
     );
-    await source.mutation("contentMigration:start", { kind: "audit", restart: true });
-    await waitFor(async () => {
-      const state = await inspect();
-      return (
-        state.audit?.state === "done" &&
-        (await Promise.all(names.map(([name]) => byKey(notes[name].fiscalKey)))).every(
-          (note) => note?.versions[0]?.verified,
-        )
-      );
-    });
   };
   const read = async (name) => {
     const note = await byKey(notes[name].fiscalKey);

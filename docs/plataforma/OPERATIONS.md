@@ -7,8 +7,7 @@ simultâneas. A exportação tem um quarto pool próprio, `exportPool`, com 2, e
 emissão NFS-e (workload `issuance`, tarefas `documents.issue` e
 `documents.cancel`) usa `issuancePool`, com 2; veja [ISSUANCE.md](ISSUANCE.md).
 O blob de conteúdo de cada versão publicada (ADR 0010, B4) passa por
-`contentPool`, com 2, inclusive nas novas tentativas do writer e no backfill
-da B7. Cada writer regrava os totais de estoque da organização em
+`contentPool`, com 2, inclusive nas novas tentativas do writer. Cada writer regrava os totais de estoque da organização em
 `capacityTotals`; sem o limite, um lote importado disparava um writer por
 versão ao mesmo tempo, e os conflitos de escrita nessas linhas esgotavam as
 retentativas.

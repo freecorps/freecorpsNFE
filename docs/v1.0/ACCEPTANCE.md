@@ -13,11 +13,10 @@ não transforma projeções em custos observados.
 A compactação dos documentos da #642 (fase B da ADR 0010) tem a
 margem de memória do leitor medida num preview
 hospedado: o Node leu 3× o limite. Os leitores REST, de exportação, de
-projeção e do console leem o blob. A migração e a limpeza estão descritas em
-[compactacao-documentos.md](../operacao/compactacao-documentos.md). A redução
-por nota foi medida em convex-test,
-sem dado real. A execução em cada deployment segue esse procedimento e fica
-registrada na issue. As avaliações locais anteriores
+projeção e do console leem o blob. A redução por nota foi medida em
+convex-test, sem dado real. A migração e a limpeza rodaram no hospedado e na
+validação em 07/12/2026 e saíram do código; o resultado está em
+[compactacao-documentos.md](../operacao/compactacao-documentos.md). As avaliações locais anteriores
 (V8 e Node)
 continuam como histórico.
 

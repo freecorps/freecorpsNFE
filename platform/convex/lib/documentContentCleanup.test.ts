@@ -2,7 +2,7 @@ import { getDocumentSize } from "convex/values";
 import { describe, expect, it } from "vite-plus/test";
 import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
-import { stagedVersionChanged } from "./documentContentCleanup";
+import { clearInlineContent, stagedVersionChanged } from "./documentContentCleanup";
 import { importAll, nfeWithItems } from "../../../tests/helpers/document-footprint";
 import { usePlatformEnvironment } from "../../../tests/helpers/platform";
 
@@ -102,29 +102,16 @@ describe("B8, the inline copy leaves", () => {
     );
   });
 
-  it("runs the cleanup only over verified versions with a complete card, and frees the bytes", async () => {
+  it("clears only verified versions with a blob, and frees the bytes", async () => {
+    // The writer reads each blob back and marks the version verified; the inline copy stays.
     const f = await importAll([nfeWithItems(4).full, nfeWithItems(6).full, nfeWithItems(8).full], {
       contentBlobs: true,
     });
-    await f.t.mutation(internal.contentMigration.start, { kind: "audit" });
-    for (let n = 0; n < 50; n++) {
-      const run = (await f.t.run((ctx) =>
-        ctx.db
-          .query("contentMigrations")
-          .withIndex("by_kind", (q) => q.eq("kind", "audit"))
-          .unique(),
-      ))!;
-      if (run.state !== "running") break;
-      await f.t.action(internal.contentMigrationNode.auditStep, {
-        cursor: run.cursor,
-        generation: run.generation,
-      });
-    }
     const [kept, unverified] = await f.t.run(async (ctx) => {
       const versions = (await ctx.db.query("documentVersions").collect()).filter(
         (version) => version.contentStorageId,
       );
-      // A version left without a blob (over the cap) and one written after the audit.
+      // A version left without a blob (over the cap) and one whose read-back never happened.
       await ctx.storage.delete(versions[0]!.contentStorageId!);
       await ctx.db.patch("documentVersions", versions[0]!._id, {
         contentStorageId: undefined,
@@ -137,23 +124,16 @@ describe("B8, the inline copy leaves", () => {
       return versions;
     });
     const before = await fiscalBytes(f.t);
-    await f.t.mutation(internal.contentMigration.start, { kind: "cleanup" });
-    let run: Doc<"contentMigrations"> | null = null;
-    for (let n = 0; n < 50; n++) {
-      run = await f.t.run((ctx) =>
-        ctx.db
-          .query("contentMigrations")
-          .withIndex("by_kind", (q) => q.eq("kind", "cleanup"))
-          .unique(),
-      );
-      if (run!.state !== "running") break;
-      await f.t.mutation(internal.contentMigration.cleanupStep, {
-        cursor: run!.cursor,
-        generation: run!.generation,
-      });
-    }
-    expect(run!.state).toBe("done");
-    expect(run!.counts).toMatchObject({ noBlob: 1, unverified: 1, cleared: 1 });
+    const outcomes = await f.t.run(async (ctx) => {
+      const counts: Record<string, number> = {};
+      for (const version of await ctx.db.query("documentVersions").collect()) {
+        if (version.publishedAt === undefined) continue;
+        const outcome = await clearInlineContent(ctx, version);
+        counts[outcome] = (counts[outcome] ?? 0) + 1;
+      }
+      return counts;
+    });
+    expect(outcomes).toEqual({ noBlob: 1, unverified: 1, cleared: 1 });
     const after = await f.t.run((ctx) => ctx.db.query("documentVersions").collect());
     expect(after.find((row) => row._id === kept!._id)!.result).toBeDefined();
     expect(after.find((row) => row._id === unverified!._id)!.result).toBeDefined();
@@ -207,7 +187,6 @@ it("keeps the inline copy of a version with a partial blob reference and goes on
     await ctx.db.patch("documentVersions", version._id, { contentSha256: undefined });
     return version;
   });
-  const { clearInlineContent } = await import("./documentContentCleanup");
   const outcome = await f.t.run(async (ctx) =>
     clearInlineContent(ctx, (await ctx.db.get("documentVersions", version._id))!),
   );
@@ -228,7 +207,6 @@ it("keeps an inline copy that changed after its verification, such as a late evi
     });
     return version;
   });
-  const { clearInlineContent } = await import("./documentContentCleanup");
   const outcome = await f.t.run(async (ctx) =>
     clearInlineContent(ctx, (await ctx.db.get("documentVersions", version._id))!),
   );

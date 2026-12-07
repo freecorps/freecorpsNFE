@@ -42,23 +42,6 @@ export const documentTables = {
     objectKey: v.string(),
     requestedAt: v.number(),
   }).index("by_requestedAt", ["requestedAt"]),
-  /**
-   * The phase B migration runs of ADR 0010 (B7 backfill and audit, B8 cleanup), one row per kind:
-   * where the scan is, what it found, and whether it ended. A run resumes from its cursor.
-   */
-  contentMigrations: defineTable({
-    kind: v.union(v.literal("backfill"), v.literal("audit"), v.literal("cleanup")),
-    state: v.union(v.literal("running"), v.literal("done"), v.literal("failed")),
-    // Raised by every `start`: a step scheduled before it, delayed or repeated, finds another
-    // generation and changes nothing.
-    generation: v.number(),
-    cursor: v.union(v.string(), v.null()),
-    counts: v.record(v.string(), v.number()),
-    error: v.optional(v.string()),
-    startedAt: v.number(),
-    updatedAt: v.number(),
-    finishedAt: v.optional(v.number()),
-  }).index("by_kind", ["kind"]),
   documentFiscalEvidence: defineTable({
     ...archiveOriginFields,
     documentId: v.id("fiscalDocuments"),

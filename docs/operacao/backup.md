@@ -16,8 +16,9 @@ leitura em fluxo e ordenação em disco, mantendo os digests anteriores. O códi
 do formato 2 admite orçamento explícito de até 8 GiB; o plano ativo usa o
 formato 2 com 4 GiB, conforme o
 [gate de ativação](#gate-de-ativação-e-retenção-de-objetos). Na fase B da ADR 0010, o blob compactado de cada versão
-é lido pelos leitores (B5), as versões antigas passam pela migração (B7), e a
-limpeza (B8) retira a cópia em linha só de versão com blob verificado.
+é lido pelos leitores (B5), as versões antigas passaram pela migração (B7)
+em 07/12/2026, e a limpeza (B8) retira a cópia em linha só de versão com blob
+verificado.
 
 Bucket, environment, secrets e cofre foram configurados em 08/10/2026. Desde
 19/10/2026, o plano cifra para o substituto e o mantenedor, duas pessoas

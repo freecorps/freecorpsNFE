@@ -148,8 +148,8 @@ async function readContent(ctx: QueryCtx, version: Doc<"documentVersions">): Pro
 }
 
 /**
- * The identity of a version's inline content, as the writer would encode it now (B7 audit): the
- * same reading as `storeContent`, so a blob and its inline source are compared exactly. `null`
+ * The identity of a version's inline content, as the writer would encode it now: the same reading
+ * as `storeContent`, so the cleanup (B8) compares a blob and its inline source exactly. `null`
  * when the inline copy cannot be encoded (over the cap or with item gaps).
  */
 export async function inlineContentRef(ctx: QueryCtx, version: Doc<"documentVersions">) {
