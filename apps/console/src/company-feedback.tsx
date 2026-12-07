@@ -1,4 +1,4 @@
-import { ConvexError } from "convex/values";
+import { messageForError } from "./errors";
 import { Button, Icon, SkeletonBlock } from "./ui";
 
 // Messages and feedback shared by the company pages: registration, access, status and the first
@@ -24,18 +24,12 @@ export const companyMessages: Record<string, string> = {
   ACCESS_DENIED: "Seu acesso mudou ou esta ação não está disponível para seu papel.",
   UNAUTHENTICATED: "Sua sessão terminou. Entre novamente para continuar.",
 };
-export const errorCode = (error: unknown) => {
-  const data: unknown = error instanceof ConvexError ? error.data : null;
-  return data && typeof data === "object" && "code" in data && typeof data.code === "string"
-    ? data.code
-    : "";
-};
-export function errorText(error: unknown) {
-  return (
-    companyMessages[errorCode(error)] ??
-    "Não foi possível concluir. Confira sua conexão e tente novamente."
+export const errorText = (error: unknown) =>
+  messageForError(
+    error,
+    companyMessages,
+    "Não foi possível concluir. Confira sua conexão e tente novamente.",
   );
-}
 /** Result of an action next to its button: the error first, then the confirmation. */
 export function Feedback({ error, message }: { error: string; message?: string }) {
   return (

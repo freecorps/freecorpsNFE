@@ -8,13 +8,11 @@ import {
   MAX_EVENTS,
   MAX_ORIGIN_LENGTH,
   code128Values,
-  formatDecimal,
   readNfeForDanfe,
   renderDanfe,
 } from "./src/danfe";
 import { code128Bars, code128Widths } from "./src/danfe/code128";
 import { breakLines } from "./src/danfe/draw";
-import { splitDateTime } from "./src/danfe/format";
 import { accessKey, eventXml, nfeXml, type FixtureOptions } from "./tests/danfeFixtures";
 
 const KEY = accessKey();
@@ -114,9 +112,7 @@ function decodeBars(text: string) {
 }
 
 describe("CODE-128 da chave de acesso", () => {
-  it("valor decimal ausente fica em branco; item sem quantidade é recusado antes do leiaute", async () => {
-    expect(formatDecimal("")).toBe("");
-    expect(formatDecimal(null)).toBe("");
+  it("item sem quantidade é recusado antes do leiaute", async () => {
     const xml = nfeXml({})
       .replace(/<qCom>[^<]*<\/qCom>/, "")
       .replace(/<vProd>[^<]*<\/vProd>/, "");
@@ -195,22 +191,6 @@ describe("leitura do XML para o DANFE", () => {
     expect(() => readNfeForDanfe(xml.replace("<vFrete>12.34", "<vFrete>12,34"))).toThrow(
       expect.objectContaining({ code: "DANFE_XML_INVALID", field: "vFrete" }),
     );
-  });
-
-  it("formata decimal sem arredondar nem passar por ponto flutuante", () => {
-    expect(formatDecimal("1234567.89")).toBe("1.234.567,89");
-    expect(formatDecimal("50.0000000001")).toBe("50,0000000001");
-    expect(formatDecimal("0.1")).toBe("0,10");
-    expect(formatDecimal("9007199254740993.01")).toBe("9.007.199.254.740.993,01");
-  });
-
-  it("data só é reformatada quando é de calendário; senão sai o texto do XML", () => {
-    expect(splitDateTime("2028-02-29T10:00:00-03:00")).toEqual({
-      date: "29/02/2028",
-      time: "10:00:00",
-    });
-    expect(splitDateTime("2026-02-30")).toEqual({ date: "2026-02-30", time: "" });
-    expect(splitDateTime("2026-13-01")).toEqual({ date: "2026-13-01", time: "" });
   });
 });
 

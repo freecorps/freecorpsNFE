@@ -15,6 +15,14 @@ resultado fora dos limites. `quantize` exige escolha explícita entre `reject`,
 `truncate`, `half-up` e `half-even`; o modo `reject` recusa perda de precisão.
 Escalas fiscais pertencem ao pacote do modelo, não a este núcleo.
 
+`formatDecimal`, `formatIsoDate`, `formatIsoDateTime` e `splitIsoDateTime`
+exibem texto fiscal em pt-BR para DANFE, DANFSe e console, sem `number` nem
+`Date`: `"1234.5"` vira `"1.234,50"` (milhar com ponto, todas as casas
+declaradas, ao menos `minScale`, padrão 2) e `"2026-10-08T12:00:00-03:00"`
+vira `"08/10/2026 12:00:00"`, sem aplicar fuso. Nada é arredondado; texto que
+não é decimal nem data de calendário volta como veio, e o valor ausente vira
+`absent` (padrão vazio).
+
 `validateAccessKey` aceita só chave de acesso de NF-e modelo 55: uma chave
 válida de outro modelo, como a NFC-e 65, é recusada com o motivo `model`
 (`NFE_MODEL_MISMATCH`). É regra de projeto, não lacuna: a plataforma importa

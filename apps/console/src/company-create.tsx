@@ -12,7 +12,8 @@ import { ErrorSummary, controlProps } from "./field";
 import { ErrorBoundary } from "./route-errors";
 import { UsageGuidance } from "./usage-errors";
 import { formatCep, formatDate, formatDateTime } from "./format";
-import { companyMessages, errorCode, errorText } from "./company-feedback";
+import { companyMessages, errorText } from "./company-feedback";
+import { errorCode } from "./errors";
 import {
   CREATE_ANCHOR,
   CompanyFields,

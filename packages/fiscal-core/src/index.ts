@@ -1,6 +1,13 @@
 export { normalizeCnpj } from "./cnpj.js";
 export { validCpf } from "./cpf.js";
 export {
+  formatDecimal,
+  formatIsoDate,
+  formatIsoDateTime,
+  splitIsoDateTime,
+  type DisplayOptions,
+} from "./display.js";
+export {
   accessKeyDigit,
   accessKeyNumber,
   accessKeyStates,

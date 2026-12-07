@@ -3,7 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { inspectPdf, readPdfText } from "../../tests/helpers/pdf";
 import { buildDps, type DpsInput } from "./src/index";
 import { breakLines } from "./src/lineBreak";
-import { consultaPublicaUrl, formatDecimal, readNfseForDanfse, renderDanfse } from "./src/danfse";
+import { consultaPublicaUrl, readNfseForDanfse, renderDanfse } from "./src/danfse";
 import { campinasInput, exportInput, nationalInput } from "./tests/inputs";
 
 /**
@@ -430,27 +430,6 @@ describe("leitura do XML para o DANFSe", () => {
     expect(() => readNfseForDanfse(withoutPrest)).toThrow(
       expect.objectContaining({ code: "DANFSE_XML_INVALID", message: "prest ausente na DPS." }),
     );
-  });
-
-  it("formata decimal sem ponto flutuante", () => {
-    expect(formatDecimal("1234567.5")).toBe("1.234.567,50");
-    expect(formatDecimal("0.1")).toBe("0,10");
-    expect(formatDecimal("2.0125", 2)).toBe("2,0125");
-  });
-
-  it("agrupa os milhares como o agrupamento por regex, em qualquer tamanho", () => {
-    // Referência: a regex de antes, que revarria o resto do número em cada posição.
-    const legacy = (int: string) => int.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-    for (let length = 1; length <= 40; length++) {
-      const digits = "9876543210".repeat(4).slice(0, length);
-      expect(formatDecimal(`-${digits}.5`)).toBe(`-${legacy(digits)},50`);
-    }
-    expect(formatDecimal("000012345.678")).toBe("12.345,678");
-    expect(formatDecimal("0")).toBe("0,00");
-  });
-
-  it("formata um valor de 300 mil dígitos", () => {
-    expect(formatDecimal("1".repeat(300_000))).toBe(`${Array(100_000).fill("111").join(".")},00`);
   });
 });
 

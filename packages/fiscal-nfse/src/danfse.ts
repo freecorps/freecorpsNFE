@@ -20,7 +20,15 @@
  * ainda a marca d'água "SIMULADA". Nenhuma das duas pode ser desligada para esses documentos.
  */
 import { DOMParser } from "@xmldom/xmldom";
-import { accessKeyStates, add, decimal, quantize, type ExactDecimal } from "@freecorps/fiscal-core";
+import {
+  accessKeyStates,
+  add,
+  decimal,
+  formatDecimal,
+  formatIsoDateTime,
+  quantize,
+  type ExactDecimal,
+} from "@freecorps/fiscal-core";
 import { PDFDocument, StandardFonts, degrees, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import QRCode from "qrcode";
 import { NFSE_NS } from "./dps.js";
@@ -255,26 +263,6 @@ const fmtNbs = (d: string) =>
 /** UF pelo prefixo do código IBGE do município. */
 const ufOf = (cMun: string | null) => (cMun ? (accessKeyStates[cMun.slice(0, 2)] ?? null) : null);
 
-/**
- * "1234567" → "1.234.567". Laço em grupos de três a partir da esquerda: o valor vem do XML sem
- * limite de tamanho, e uma regex com lookahead revarreria o resto do número em cada posição.
- */
-function groupThousands(digits: string): string {
-  const head = digits.length % 3 || 3;
-  let grouped = digits.slice(0, head);
-  for (let i = head; i < digits.length; i += 3) grouped += `.${digits.slice(i, i + 3)}`;
-  return grouped;
-}
-
-/** "1234.5" → "1.234,50": texto decimal, sem ponto flutuante. */
-export function formatDecimal(value: string, places = 2): string {
-  const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(value.trim());
-  if (!match) return value;
-  const [, sign, int, frac = ""] = match;
-  const grouped = groupThousands(int!.replace(/^0+(?=\d)/, ""));
-  const decimals = frac.length >= places ? frac : frac.padEnd(places, "0");
-  return `${sign}${grouped}${decimals ? `,${decimals}` : ""}`;
-}
 const brl = (value: string | null) => (value === null ? DASH : `R$ ${formatDecimal(value)}`);
 /**
  * Alíquota com as casas do XML, sem zeros à direita além de duas: "2.5000" → "2,50%". Só as
@@ -287,16 +275,10 @@ function percent(value: string | null): string {
   const frac = value.slice(dot + 1);
   let end = frac.length;
   if (dot >= 0 && /^\d+$/.test(frac)) while (end > 2 && frac[end - 1] === "0") end--;
-  return `${formatDecimal(value.slice(0, dot + 1) + frac.slice(0, end), 2)}%`;
+  return `${formatDecimal(value.slice(0, dot + 1) + frac.slice(0, end))}%`;
 }
 /** "2026-10-08T12:00:00-03:00" → "08/10/2026 12:00:00": a hora local do XML, sem o fuso. */
-function dateTime(value: string | null) {
-  if (value === null) return DASH;
-  const match = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}:\d{2}:\d{2}))?/.exec(value);
-  if (!match) return value;
-  const date = `${match[3]}/${match[2]}/${match[1]}`;
-  return match[4] ? `${date} ${match[4]}` : date;
-}
+const dateTime = (value: string | null) => formatIsoDateTime(value, { absent: DASH });
 
 /** Soma exata dos valores presentes; null sem nenhum, ou com algum ilegível. */
 function sum(values: Array<string | null>): string | null {

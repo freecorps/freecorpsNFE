@@ -1,3 +1,4 @@
+import { formatDecimal, formatIsoDateTime, splitIsoDateTime } from "@freecorps/fiscal-core";
 import { PDFDocument, StandardFonts, degrees, rgb, type PDFPage } from "pdf-lib";
 import { fail } from "../xml.js";
 import {
@@ -20,15 +21,12 @@ import {
 } from "./draw.js";
 import {
   formatCep,
-  formatDateTime,
-  formatDecimal,
   formatDocument,
   formatKey,
   formatNumber,
   formatPercent,
   formatPhone,
   formatSeries,
-  splitDateTime,
 } from "./format.js";
 import { readNfeForDanfe, type DanfeData, type DanfeEvidence, type DanfeItem } from "./read.js";
 
@@ -103,7 +101,7 @@ function plainCells(item: DanfeItem): string[][] {
         .join("  "),
     ],
     [`CST ${item.cst}`, `CFOP ${item.cfop}`],
-    [formatDecimal(item.quantity, 0), item.unit],
+    [formatDecimal(item.quantity, { minScale: 0 }), item.unit],
     [formatDecimal(item.unitValue)],
     [formatDecimal(item.total)],
   ];
@@ -172,7 +170,7 @@ function banners(data: DanfeData): string[] {
   if (status.kind === "cancelled") {
     lines.push(
       `NF-e CANCELADA - evento de cancelamento registrado sob o protocolo ${status.event.number} ` +
-        `em ${formatDateTime(status.event.registeredAt)}. Origem da informação: ${status.origin}.`,
+        `em ${formatIsoDateTime(status.event.registeredAt)}. Origem da informação: ${status.origin}.`,
     );
     if ("missing" in status.authorization)
       lines.push(
@@ -207,7 +205,7 @@ function watermark(data: DanfeData) {
 function protocolText(data: DanfeData) {
   const status = data.status;
   const show = (p: { number: string; receivedAt: string }) =>
-    `${p.number} - ${formatDateTime(p.receivedAt)}`;
+    `${p.number} - ${formatIsoDateTime(p.receivedAt)}`;
   if (status.kind === "authorized") return show(status.protocol);
   if (status.kind === "denied") return `DENEGADA - ${show(status.protocol)}`;
   if (status.kind === "cancelled" && !("missing" in status.authorization))
@@ -245,7 +243,7 @@ function duplicateRows(data: DanfeData): Cell[][] {
       { label: "DUPLICATA", value: dup?.number ?? "", weight: 1 },
       {
         label: "VENCIMENTO",
-        value: dup ? splitDateTime(dup.due).date : "",
+        value: dup ? splitIsoDateTime(dup.due).date : "",
         weight: 1,
         align: "center",
       },
@@ -260,8 +258,18 @@ function volumeRows(data: DanfeData): Cell[][] {
     { label: "ESPÉCIE", value: vol.species ?? "", weight: 1.5 },
     { label: "MARCA", value: vol.brand ?? "", weight: 1.5 },
     { label: "NUMERAÇÃO", value: vol.numbering ?? "", weight: 1.5 },
-    { label: "PESO BRUTO", value: formatDecimal(vol.gross, 3), weight: 1.2, align: "right" },
-    { label: "PESO LÍQUIDO", value: formatDecimal(vol.net, 3), weight: 1.2, align: "right" },
+    {
+      label: "PESO BRUTO",
+      value: formatDecimal(vol.gross, { minScale: 3 }),
+      weight: 1.2,
+      align: "right",
+    },
+    {
+      label: "PESO LÍQUIDO",
+      value: formatDecimal(vol.net, { minScale: 3 }),
+      weight: 1.2,
+      align: "right",
+    },
   ]);
 }
 
@@ -800,8 +808,8 @@ function drawFirstPageBlocks(
   });
 
   const r = data.recipient;
-  const issued = splitDateTime(data.issuedAt);
-  const moved = splitDateTime(data.movedAt);
+  const issued = splitIsoDateTime(data.issuedAt);
+  const moved = splitIsoDateTime(data.movedAt);
   section("DESTINATÁRIO / REMETENTE", [
     [
       { label: "NOME / RAZÃO SOCIAL", value: r?.name ?? "", weight: 5 },

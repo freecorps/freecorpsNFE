@@ -2,11 +2,11 @@ import { UsageErrorNotice, UsageGuidance, isUsageCode } from "./usage-errors";
 import { useState } from "react";
 import { useMutation } from "convex/react";
 import { useQuery } from "./convex-query";
-import { ConvexError } from "convex/values";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../platform/convex/_generated/api";
 import type { Id } from "../../../platform/convex/_generated/dataModel";
 import type { RegistryLookup } from "@freecorps/contracts/registry";
+import { messageForError } from "./errors";
 import type { Organization } from "./organizations";
 import { useNow } from "./product-components";
 import {
@@ -170,14 +170,17 @@ export function Registry({
   );
 }
 /** Failure other than a quota or plan refusal, which `UsageErrorNotice` explains by role. */
-function errorText(error: unknown) {
-  const data = error instanceof ConvexError ? error.data : null;
-  const code = data && typeof data === "object" && "code" in data ? data.code : null;
-  if (code === "RATE_LIMITED") return "Limite atingido. Aguarde um minuto e tente novamente.";
-  if (code === "COMPANY_CHANGED" || code === "REGISTRY_CHANGED")
-    return "Os dados mudaram. Confira a nova versão antes de confirmar.";
-  return "Não foi possível concluir. Confira o acesso, os campos e sua conexão.";
-}
+const registryMessages: Record<string, string> = {
+  RATE_LIMITED: "Limite atingido. Aguarde um minuto e tente novamente.",
+  COMPANY_CHANGED: "Os dados mudaram. Confira a nova versão antes de confirmar.",
+  REGISTRY_CHANGED: "Os dados mudaram. Confira a nova versão antes de confirmar.",
+};
+const errorText = (error: unknown) =>
+  messageForError(
+    error,
+    registryMessages,
+    "Não foi possível concluir. Confira o acesso, os campos e sua conexão.",
+  );
 /** The console refreshes for the company itself; the request belongs to the console project. */
 function Refresh({
   org,

@@ -37,6 +37,8 @@ it("formats ISO dates without shifting the time zone", () => {
   expect(formatIsoDate("2026-10-02")).toBe("02/10/2026");
   expect(formatIsoDate(null)).toBe("—");
   expect(formatIsoDate("sem data")).toBe("sem data");
+  // Fora do calendário sai como está, como no DANFE, em vez de imprimir 30/02.
+  expect(formatIsoDate("2026-02-30")).toBe("2026-02-30");
 });
 
 it("groups and shortens 44-position access keys only", () => {
@@ -53,6 +55,13 @@ it("formats foreign amounts with the ISO code and exact decimals", () => {
   expect(formatDecimal("5.123400")).toBe("5,123400");
   expect(formatDecimal("2")).toBe("2");
   expect(formatCompetence("2026-10")).toBe("10/2026");
+});
+
+it("prints a quantity as the DANFE does: thousands grouped, declared places, dash when absent", () => {
+  expect(formatDecimal("1234.5")).toBe("1.234,5");
+  expect(formatDecimal("0001234")).toBe("1.234");
+  expect(formatDecimal(null)).toBe("—");
+  expect(formatDecimal("n/d")).toBe("n/d");
 });
 
 it("takes the civil date of Brasília, not of the browser", () => {
