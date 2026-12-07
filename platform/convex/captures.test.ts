@@ -11,6 +11,7 @@ import type { Id } from "./_generated/dataModel";
 import { internalAction, type ActionCtx } from "./_generated/server";
 import { claimFields, outcome } from "./lib/operationValues";
 import { CAPTURE_RESERVED_BYTES } from "./captureProcessing";
+import { PLATFORM_PLANS } from "./lib/planCatalog";
 import { platformTest } from "../../tests/helpers/platform";
 import {
   fixture,
@@ -825,4 +826,114 @@ it("a refused slice is rolled back with its files, and the watchdog's retry conv
   expect(capacity.stock).toEqual([
     expect.objectContaining({ committed: capacity.tracked, reserved: 0 }),
   ]);
+});
+
+/** Capacity policy on, with room for the capture: the plan alone opens no capacity account. */
+const capacityPolicyOn = (f: Awaited<ReturnType<typeof fixture>>) =>
+  f.t.run(async (ctx) => {
+    await ctx.db.insert("platformPlanSettings", {
+      key: "platform",
+      enabled: true,
+      version: 1,
+      filesBytes: 1e12,
+      databaseBytes: 1e12,
+      custodyCents: 1e9,
+      freeMonthlyCents: 1e9,
+      allocatedFilesBytes: 0,
+      allocatedDatabaseBytes: 0,
+      allocatedCustodyCents: 0,
+      allocatedFreeMonthlyCents: 0,
+      admissionsUntil: Date.now() + 86_400_000,
+      evidence: "synthetic-capture-capacity",
+      updatedAt: Date.now(),
+    });
+    await ctx.db.insert("usagePlans", {
+      organizationId: f.scope.organizationId,
+      catalogTier: "free",
+      name: "Prova",
+      startsAt: 0,
+      endsAt: null,
+      limits: PLATFORM_PLANS.free.limits,
+      concurrency: 2,
+      capacity: { ...PLATFORM_PLANS.free.capacity, filesBytes: 1e12, databaseBytes: 1e12 },
+      version: 1,
+      updatedAt: Date.now(),
+    });
+  });
+const capacityAccounts = (f: Awaited<ReturnType<typeof fixture>>) =>
+  f.t.run((ctx) => ctx.db.query("capacityAccounts").collect());
+
+it("capture activated before any reservation opens a ready capacity account, and its stock writes never rewrite it (#309)", async () => {
+  const f = await fixture();
+  await capacityPolicyOn(f);
+  expect(await capacityAccounts(f)).toEqual([]);
+  // Concurrent activations converge on one stream and one account.
+  await Promise.all([f.command("activate"), f.command("activate")]);
+  const [opened, ...others] = await capacityAccounts(f);
+  expect(others).toEqual([]);
+  expect(opened).toMatchObject({ ready: true });
+  const token = await claim(f);
+  await persist(
+    f,
+    token,
+    distributionXml({ envelopes: [{ nsu: 1, xml: corpus("invoice-authorized") }] }),
+  );
+  await f.t.mutation(internal.operations.checkpoint, token);
+  await f.t.mutation(internal.operations.publish, token);
+  for (const e of await f.t.run((ctx) => ctx.db.query("captureEnvelopes").collect()))
+    await f.t.action(internal.operationWorker.run, { operationId: e.operationId!, generation: 1 });
+  expect(
+    await f.t.run(async (ctx) => (await ctx.db.query("fiscalDocuments").collect()).length),
+  ).toBe(1);
+  // Read, never written: no revision bump for a recount that does not exist.
+  expect(await capacityAccounts(f)).toEqual([opened]);
+  // The totals stay exact: what the ledgers of files and records hold.
+  const capacity = await f.t.run(async (ctx) => {
+    const files = await ctx.db.query("capacityFiles").collect();
+    const records = await ctx.db.query("capacityRecords").collect();
+    const totals = await ctx.db.query("capacityTotals").collect();
+    const stock = (metric: string) =>
+      totals.find((row) => row.period === "stock" && row.metric === metric);
+    return {
+      files: files.reduce((sum, row) => sum + row.size, 0),
+      records: records.reduce((sum, row) => sum + row.size, 0),
+      filesBytes: stock("filesBytes"),
+      databaseBytes: stock("databaseBytes"),
+    };
+  });
+  expect(capacity.files).toBeGreaterThan(0);
+  expect(capacity.records).toBeGreaterThan(0);
+  expect(capacity.filesBytes).toMatchObject({ committed: capacity.files, reserved: 0 });
+  expect(capacity.databaseBytes).toMatchObject({ committed: capacity.records, reserved: 0 });
+});
+it("capture activated in an organization with earlier fiscal data keeps the account not ready and stops before the fiscal call", async () => {
+  const f = await fixture();
+  await capacityPolicyOn(f);
+  await f.t.run((ctx) =>
+    ctx.db.insert("fiscalDocuments", {
+      organizationId: f.scope.organizationId,
+      companyId: f.scope.companyId,
+      environment: "sandbox",
+      model: "55",
+      fiscalKey: "synthetic",
+      completeness: 0,
+      createdAt: 0,
+    }),
+  );
+  const view = await f.command("activate");
+  expect(await capacityAccounts(f)).toEqual([expect.objectContaining({ ready: false })]);
+  const op = (await f.t.run((ctx) => ctx.db.get("operations", view.operationId)))!;
+  vi.setSystemTime(Math.max(Date.now(), op.nextAttemptAt));
+  const claimed = (await f.t.mutation(internal.operations.claim, {
+    operationId: op._id,
+    generation: op.generation,
+  }))!;
+  const token = { operationId: op._id, generation: claimed.generation, fence: claimed.fence };
+  await f.t.mutation(internal.operations.beginEffect, token);
+  expect(await f.t.mutation(internal.captureProcessing.prepare, token)).toBeNull();
+  expect(await f.t.run((ctx) => ctx.db.get("operations", op._id))).toMatchObject({
+    state: "paused",
+    code: "CAPACITY_INVENTORY_REQUIRED",
+    uncertain: false,
+  });
 });

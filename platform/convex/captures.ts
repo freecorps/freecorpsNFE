@@ -45,6 +45,7 @@ import { emitEvent } from "./lib/webhookOutbox";
 import { notesQuotaStop, planFor, requireCapturePlan } from "./lib/usageCore";
 import { noteLimit } from "./lib/usageValues";
 import { firstCreation } from "./lib/coldArchiveOrigin";
+import { ensureCapacityReady } from "./lib/capacityCore";
 import { HISTORY_LIMITED_EVENT } from "@freecorps/contracts/webhooks";
 
 type OwnedScope = DocumentScope & { projectId: Id<"projects"> };
@@ -125,6 +126,11 @@ export async function startCapture(
     return deny("TRANSFER_NOT_FOUND");
   }
   if (existing) return captureView(ctx, existing);
+  // The capacity account opens before the stream exists, as imports and exports open it before
+  // their rows (#309). Opened after, `ensureCapacityReady` would find this stream and leave an
+  // organization with no stock not ready until a `capacity:inventory` nobody runs: every stock
+  // write of the capture would rewrite the account, and the capacity policy would refuse it.
+  await ensureCapacityReady(ctx, scope.organizationId);
   const id = await ctx.db.insert("captureStreams", {
     ...scope,
     identity: company.cnpj,

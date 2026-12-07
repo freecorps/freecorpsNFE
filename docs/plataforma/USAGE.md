@@ -306,6 +306,12 @@ fiscal interrompida por limite mantém o original para reparação. Exportar
 continua possível com o estoque original cheio, sujeito à reserva temporária
 e às cotas de tráfego. Não há cobrança de excedente nem exclusão por atingir cota.
 
+A conta de capacidade (`capacityAccounts`) nasce pronta quando a organização
+ainda não tem fonte fiscal. Ela é aberta antes da primeira fonte: na reserva
+de importação, exportação ou emissão, no plano e na ativação da captura, antes
+de gravar o fluxo (#309). Uma captura ativada primeiro não deixa a conta à
+espera de um inventário que ninguém dispara.
+
 Contas com dados anteriores ou restaurados exigem `capacity:inventory`, em
 páginas. O inventário reconcilia fontes, remove contabilidade órfã e reconta
 reservas e estoque; gravações concorrentes reiniciam a recontagem. Enquanto

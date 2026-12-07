@@ -346,16 +346,17 @@ async function concurrentExports(policy: boolean) {
  * One capture batch of N notes of the same issuer: envelopes persisted one transaction each, then
  * each envelope's processing operation run at once, as the capture pool would.
  */
-async function concurrentCapture(policy: boolean, ready: boolean) {
+async function concurrentCapture(policy: boolean, account: "ready" | "notReady" | "none") {
   const f = await captureFixture();
   if (policy) await policyOn(f.t, f.scope.organizationId);
-  // A plan claimed before the first source proves the account ready (`planCore`); a capture
-  // activated first finds its own stream and leaves it not ready until `capacity:inventory`.
-  if (ready)
+  // "ready": a plan claimed before the first source proved the account ready (`planCore`).
+  // "notReady": an organization with earlier stock, waiting for `capacity:inventory`.
+  // "none": the capture is the first source; its activation opens the account (#309).
+  if (account !== "none")
     await f.t.run((ctx) =>
       ctx.db.insert("capacityAccounts", {
         organizationId: f.scope.organizationId,
-        ready: true,
+        ready: account === "ready",
         phase: 0,
         cursor: null,
         updatedAt: Date.now(),
@@ -726,14 +727,21 @@ it("2 concurrent exports in one organization, capacity policy off and on", async
 }, 120_000);
 
 it(`a capture batch of ${N} notes in one organization, capacity policy off and on`, async () => {
-  const off = await concurrentCapture(false, true);
-  const on = await concurrentCapture(true, true);
-  // A capture activated before any plan leaves the account not ready (`ensureCapacityReady` finds
-  // the stream), and every stock write then also bumps the account's revision.
-  const notReady = await concurrentCapture(false, false);
-  record({ flow: "capture", policy: false, ready: true, ...off });
-  record({ flow: "capture", policy: true, ready: true, ...on });
-  record({ flow: "capture", policy: false, ready: false, ...notReady });
+  const off = await concurrentCapture(false, "ready");
+  const on = await concurrentCapture(true, "ready");
+  // An account not ready (earlier stock, no recount yet) has every stock write also bump its
+  // revision, for a running recount to restart on.
+  const notReady = await concurrentCapture(false, "notReady");
+  // A capture activated before any reservation opens a ready account (#309): it only reads it.
+  const first = await concurrentCapture(false, "none");
+  const firstOn = await concurrentCapture(true, "none");
+  record({ flow: "capture", policy: false, account: "ready", ...off });
+  record({ flow: "capture", policy: true, account: "ready", ...on });
+  record({ flow: "capture", policy: false, account: "notReady", ...notReady });
+  record({ flow: "capture", policy: false, account: "none", ...first });
+  record({ flow: "capture", policy: true, account: "none", ...firstOn });
+  for (const result of [off, on, first, firstOn])
+    expect(result.capacityAccounts.reduce((n, row) => n + row.writes, 0)).toBe(0);
   withinLimits(
     off,
     LIMITS.captureTransactionsTouchingTotals,
@@ -742,5 +750,6 @@ it(`a capture batch of ${N} notes in one organization, capacity policy off and o
   );
   withinLimits(on, LIMITS.captureTransactionsTouchingTotals, LIMITS.captureTotalsWrites);
   expect(on.totalsWrites).toBe(off.totalsWrites);
-  expect(notReady.totalsWrites).toBe(off.totalsWrites);
+  for (const result of [notReady, first, firstOn])
+    expect(result.totalsWrites).toBe(off.totalsWrites);
 }, 120_000);

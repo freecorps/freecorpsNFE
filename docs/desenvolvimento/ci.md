@@ -497,6 +497,8 @@ de conflitos, que só os insights do deployment mostram. `capacityContention.ben
 importações, captura e exportações concorrentes da mesma organização (#67) e
 afirma em `budget.json` os tetos de transações, de transações que tocam
 `capacityTotals`, de gravações nessa tabela e de gravações sem movimento (zero).
+Na captura, afirma também que uma conta de capacidade pronta, inclusive a
+aberta pela ativação (#309), só é lida: nenhuma gravação em `capacityAccounts`.
 O teto de transações conta só as funções do app (`appTransactions`), sem o
 laço do workpool e o limitador de taxa, que são dos componentes, nem o `t.run`
 do próprio teste. Cada transação leva o nome da função mais externa, mesmo que
