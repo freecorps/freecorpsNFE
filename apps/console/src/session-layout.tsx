@@ -152,9 +152,18 @@ export function ProtectedLayout() {
   useEffect(() => {
     if (pending && asking && organizationSlug) prewarmOrganization(convex, organizationSlug);
   }, [pending, asking, organizationSlug]);
-  // A session that ended without the menu's "Sair" (expired, signed out in another tab, refused
-  // by the server) takes this tab's unsaved drafts with it, like the logout (form-drafts.ts).
-  const ended = !pending && (!isAuthenticated || !current);
+  // A session that ended without the menu's "Sair" takes this tab's unsaved drafts with it, like
+  // the logout (form-drafts.ts), but only on an answer that says so: the server refused the
+  // session (`current === null`), or Better Auth finished asking and has none (expired, signed
+  // out in another tab, a 401). Convex's `isAuthenticated` alone also turns false when a token
+  // refresh fails offline, the very drop the drafts survive; Better Auth keeps its data on a
+  // network error. Drafts of another person never reach this one anyway (`claimDrafts`).
+  const authSession = authClient.useSession();
+  const ended =
+    (isAuthenticated && current === null) ||
+    (!authSession.isPending &&
+      authSession.data === null &&
+      (!authSession.error || authSession.error.status === 401));
   useEffect(() => {
     if (ended) discardDrafts();
   }, [ended]);

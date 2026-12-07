@@ -319,9 +319,20 @@ export function useFormDraft<F extends DraftForm, V extends DraftValues<F>>(
     },
     () => statusOf(lease),
   );
+  // A save that succeeded leaves nothing recovered on screen, even when it created no version
+  // (the server found nothing to change after normalizing).
+  const [settled, setSettled] = useState(status);
+  if (settled !== status) {
+    setSettled(status);
+    if (status === "saved") {
+      setSeen(server.version);
+      setState(fresh());
+      setRestored(false);
+    }
+  }
   // A newer version waits while a save of this draft is in flight. Once it succeeded, the
   // version is the person's own (the server may have normalized it): follow it, no conflict.
-  if (seen !== server.version && status !== "saving") {
+  else if (seen !== server.version && status !== "saving") {
     setSeen(server.version);
     if (status === "saved") {
       setState(fresh());

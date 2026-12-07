@@ -187,6 +187,41 @@ describe("recuperação e descarte", () => {
   });
 });
 
+describe("salvamento", () => {
+  it("um descarte durante o envio vence: a resposta tardia não traz o rascunho de volta", () => {
+    for (const late of ["saved", "failed"] as const) {
+      const { result, unmount } = remount();
+      act(() => result.current.edit(company("Enviada")));
+      act(() => result.current.submitting());
+      unmount();
+      // Logout (or another organization) while the save is still in flight.
+      discardDrafts();
+      act(() => result.current[late]());
+      expect([late, hasDraft("company-registration", scope)]).toEqual([late, false]);
+      const { result: back, unmount: leave } = remount();
+      expect(back.current.restored).toBe(false);
+      expect(back.current.values.name).toBe("Oficina");
+      leave();
+    }
+  });
+
+  it("um envio bem-sucedido sem versão nova (nada a mudar) tira o aviso de recuperado", () => {
+    const { result, unmount } = remount();
+    act(() => result.current.edit(company("Enviada")));
+    act(() => result.current.submitting());
+    const late = result.current;
+    unmount();
+    const { result: back } = remount();
+    expect(back.current.restored).toBe(true);
+    expect(back.current.saving).toBe(true);
+    act(() => late.saved());
+    expect(back.current.saving).toBe(false);
+    expect(back.current.restored).toBe(false);
+    expect(back.current.values.name).toBe("Oficina");
+    expect(hasDraft("company-registration", scope)).toBe(false);
+  });
+});
+
 describe("conflito com uma versão nova", () => {
   it("sem alteração local, o formulário segue a versão nova", () => {
     const { result, rerender } = remount();

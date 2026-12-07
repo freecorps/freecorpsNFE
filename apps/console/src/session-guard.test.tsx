@@ -14,8 +14,12 @@ const state = vi.hoisted(() => ({
   signOut: vi.fn(async (): Promise<{ error: unknown }> => ({ error: null })),
   clearAuth: vi.fn(),
   leave: vi.fn(),
+  /** Better Auth's session store, as `useSession` reads it. */
+  authSession: {} as { data: unknown; isPending: boolean; error: { status: number } | null },
 }));
-vi.mock("./auth", () => ({ authClient: { signOut: state.signOut } }));
+vi.mock("./auth", () => ({
+  authClient: { signOut: state.signOut, useSession: () => state.authSession },
+}));
 vi.mock("./session-handoff", async (original) => ({
   ...(await original<typeof import("./session-handoff")>()),
   leaveConsole: state.leave,
@@ -88,7 +92,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
     ),
 }));
 import { ProtectedLayout } from "./session-layout";
-import { hasDraft, useFormDraft } from "./form-drafts";
+import { discardDrafts, hasDraft, useFormDraft } from "./form-drafts";
 
 // Relógio fixo: as fixtures são relativas a este instante, longe de virada de dia e de mês
 // (freecorps/no-wall-clock-in-tests).
@@ -96,6 +100,9 @@ vi.setSystemTime(new Date("2026-06-15T15:00:00Z"));
 afterAll(() => vi.useRealTimers());
 
 beforeEach(() => {
+  // Drafts live in this tab's memory across tests; each one starts without them.
+  discardDrafts();
+  state.authSession = { data: { session: { id: "s" } }, isPending: false, error: null };
   state.authenticated = true;
   state.loading = false;
   state.session = null;
@@ -294,12 +301,32 @@ it("the logout discards the unsaved drafts of this tab before leaving", async ()
   expect(hasDraft("company-registration", scope)).toBe(false);
 });
 
-it("a session that ended elsewhere (expired, another tab) discards the drafts too", () => {
+it("keeps the drafts when only the Convex token failed to refresh, offline", () => {
   const scope = leaveDraft();
-  expect(hasDraft("company-registration", scope)).toBe(true);
+  // Convex reports signed out; Better Auth kept its session through the network error.
   state.authenticated = false;
+  state.authSession = { data: { session: { id: "s" } }, isPending: false, error: { status: 0 } };
   render(createElement(ProtectedLayout));
   expect(screen.getByText("Entre para continuar.")).toBeTruthy();
+  expect(hasDraft("company-registration", scope)).toBe(true);
+});
+
+it.each([
+  ["no session (expired, signed out in another tab)", null],
+  ["a 401", { status: 401 }],
+])("discards the drafts when Better Auth answers %s", (_, error) => {
+  const scope = leaveDraft();
+  state.authenticated = false;
+  state.authSession = { data: null, isPending: false, error };
+  render(createElement(ProtectedLayout));
+  expect(hasDraft("company-registration", scope)).toBe(false);
+});
+
+it("discards the drafts when the server refuses the session", () => {
+  const scope = leaveDraft();
+  state.session = null;
+  render(createElement(ProtectedLayout));
+  expect(screen.getByText("Sua sessão não é mais válida.")).toBeTruthy();
   expect(hasDraft("company-registration", scope)).toBe(false);
 });
 

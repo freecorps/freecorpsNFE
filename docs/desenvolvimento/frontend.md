@@ -534,8 +534,12 @@ as perde.
   "Recuperamos as alterações que você ainda não salvou." e a opção de
   descartá-las. Sair para outra aba da empresa e voltar recupera do mesmo
   jeito; salvar ou cancelar apaga o rascunho.
-- **Quando vai embora.** Sair da conta ou a sessão terminar de outro jeito
-  (expirada, encerrada em outra aba ou recusada pelo servidor), escolher outra
+- **Quando vai embora.** Sair da conta ou a sessão terminar de outro jeito,
+  com resposta que o diga: o servidor recusar a sessão, ou o Better Auth
+  responder sem sessão (expirada, encerrada em outra aba, 401). O Convex
+  sozinho dar a conexão como não autenticada não basta: isso também acontece
+  quando a renovação do token falha sem rede, a queda que o rascunho atravessa.
+  Também vai embora ao escolher outra
   organização (ou
   "Todas as organizações"), a organização deixar de abrir, outro membership ou
   versão confirmado pelo layout (`claimDrafts`) e a empresa deixar de abrir
@@ -553,7 +557,9 @@ as perde.
   salvamento marca o rascunho como em envio, e a resposta o encerra mesmo que
   a queda tenha desmontado o formulário: a versão criada por ele é da própria
   pessoa, sem conflito, ainda que o servidor tenha normalizado os campos.
-  Enquanto a resposta não chega, o formulário recuperado fica bloqueado. O servidor
+  Enquanto a resposta não chega, o formulário recuperado fica bloqueado; o
+  sucesso tira o aviso de recuperado mesmo sem versão nova. Um descarte durante
+  o envio vence a resposta tardia. O servidor
   continua recusando a versão vencida (`COMPANY_CHANGED`,
   `NFSE_PROFILE_CHANGED`).
 
