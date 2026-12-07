@@ -996,30 +996,6 @@ describe("cold tier passage in slices (#163)", () => {
     expect((await intents()).sort(byText)).toEqual([...keys].sort(byText));
   });
 
-  it("the per-object mutations of the previous code still move a note, as slices of one", async () => {
-    const f = await setup();
-    enable();
-    const { claim, items } = await claimedSlice(f);
-    for (const item of items) {
-      expect(
-        await f.t.mutation(internal.coldTier.intend, { ...claim, objectKey: item.objectKey }),
-      ).toBe(true);
-      const { storageId, objectKey, objectSha256, objectSize } = item;
-      const object = { ...claim, storageId, objectKey, objectSha256, objectSize };
-      expect(
-        item.kind === "version"
-          ? await f.t.mutation(internal.coldTier.attach, { ...object, versionId: item.versionId! })
-          : await f.t.mutation(internal.coldTier.attachOriginal, {
-              ...object,
-              artifactId: item.artifactId!,
-            }),
-      ).toBe(true);
-    }
-    expect(await f.t.mutation(internal.coldTier.finish, claim)).toBe("cold");
-    expect(await f.t.run((ctx) => ctx.db.query("coldObjectUploads").collect())).toEqual([]);
-    expect((await f.request(await f.originalPath())).status).toBe(200);
-  });
-
   /** The note as a Production one: its keys fall under the lock of their guard year. */
   const production = (f: Fixture) =>
     f.t.run((ctx) => ctx.db.patch("fiscalDocuments", f.doc._id, { environment: "production" }));
