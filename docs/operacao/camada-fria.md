@@ -125,11 +125,63 @@ grava o objeto, relê do bucket, compara os bytes e só então aponta a versão
 para o objeto (`documentVersions.contentObjectKey`). O arquivo quente sai uma
 hora depois, para os leitores que já tinham selecionado a versão.
 
+A action trata os objetos da nota (as versões, depois os originais) em fatias
+de até 32 (`COLD_SLICE`, #163). Para cada fatia, uma transação registra as
+intenções de todos os objetos (`coldTier.intendMany`), a action grava e relê
+cada objeto, um de cada vez, e outra transação aponta as linhas para os
+objetos gravados (`coldTier.attachMany`). Os arquivos quentes da fatia saem
+juntos, uma hora depois (`coldTier.dropHotMany`). Uma nota de 64 objetos usa
+4 transações de intenção e vínculo, em vez de 128, e 2 de exclusão do arquivo
+quente, em vez de 64. O vínculo decide os originais da nota uma vez por
+fatia, só para os artefatos dela.
+
+Antes de gravar, a action lê a chave. Se o objeto já está lá com o mesmo
+SHA-256 e o mesmo tamanho, ela não grava de novo e só confere a releitura.
+Isso importa em Produção: o lock do ano de guarda recusa sobrescrever a
+chave, e um objeto gravado e não vinculado por uma passagem anterior fica no
+bucket até o fim do lock.
+
 Uma falha devolve a nota ao estado anterior. Se uma versão da nota já tiver
 passado, a nota fica em `moving` e a próxima varredura retoma depois de 6
-horas. Uma organização com nota em `moving` não recebe aviso nem é congelada
-pela ADR 0009 (`ARCHIVE_COLD_TIER_MOVING`). Com notas só `cold`, ela é
-arquivada como qualquer outra: o pacote referencia os objetos frios pelo hash
+horas. Como todos os objetos da fatia são gravados antes do vínculo único,
+uma falha pode deixar mais objetos gravados e não vinculados do que a
+passagem de um objeto por vez deixava:
+
+- a reivindicação mudou antes do vínculo: nada da fatia é vinculado, e todos
+  os objetos gravados nela ficam só com a intenção;
+- uma chave da fatia está em coleta: nenhuma intenção da fatia é gravada, e a
+  nota volta para a varredura seguinte;
+- o vínculo recusa um objeto: os anteriores ficam vinculados; ele e os
+  seguintes, já gravados, ficam só com a intenção;
+- a gravação ou a releitura falha no objeto k: os objetos antes de k são
+  vinculados, e k e os seguintes ficam só com a intenção;
+- um erro depois do commit de uma fatia: o que ela vinculou fica, e a
+  varredura seguinte move o resto, sem gravar de novo os objetos vinculados.
+
+Um objeto que ficou só com a intenção é apagado pela coleta de órfãos fora do
+lock. Sob o lock, ele espera. Quando é o objeto que a action gravaria, com o
+mesmo SHA-256 e o mesmo tamanho, a próxima passagem da nota o encontra no
+lugar e o vincula sem gravar de novo.
+
+Fora desse caso, a passagem não converge antes do fim do lock, como já
+acontecia antes das fatias:
+
+- um objeto diferente na chave (a releitura que de fato não confere) recebe
+  409 do bucket em cada varredura de Produção, e a nota fica em `moving` até
+  o fim do lock, o que impede o arquivo econômico do ADR 0009
+  (`ARCHIVE_COLD_TIER_MOVING`);
+- um vínculo recusado porque a linha mudou (o conteúdo ganhou outra chave)
+  deixa o objeto antigo esperando o fim do lock para a coleta.
+
+Repetir uma fatia já vinculada não grava nada além de apagar a intenção
+repetida: a linha que já aponta para o mesmo objeto, com o mesmo SHA-256 e o
+mesmo tamanho, conta como vinculada. `coldTier.intend`, `attach` e
+`attachOriginal` ficam por uma versão como fatias de um objeto, para a action
+do código anterior que ainda estiver movendo uma nota na publicação.
+
+Uma organização com nota em `moving` não recebe aviso nem é congelada pela
+ADR 0009 (`ARCHIVE_COLD_TIER_MOVING`). Com notas só `cold`, ela é arquivada
+como qualquer outra: o pacote referencia os objetos frios pelo hash
 ([arquivo econômico](arquivo-economico.md#documentos-frios-no-pacote)).
 
 O estado da varredura fica em `coldTierSweeps`, com contagens por motivo
@@ -225,9 +277,11 @@ camadas. Só o console mostra "Na camada fria" na listagem; a nota em passagem
 ## Objetos órfãos
 
 Antes de gravar um objeto, a action registra a intenção em
-`coldObjectUploads`, e o vínculo da versão a apaga. Uma intenção que sobra por
-mais de um dia, porque a action caiu ou o vínculo foi recusado, entra na
-coleta junto com a fila de expurgo:
+`coldObjectUploads`, junto com as dos outros objetos da fatia, e o vínculo da
+versão a apaga. Uma intenção que sobra por mais de um dia, porque a action
+caiu, o vínculo foi recusado ou a fatia parou antes de gravar o objeto, entra
+na coleta junto com a fila de expurgo. Apagar a chave de um objeto que nunca
+foi gravado não apaga nada:
 
 - se uma versão ou um original aponta para a chave, só a intenção sai;
 - se a chave ainda está no lock do seu ano de guarda, a coleta espera o fim

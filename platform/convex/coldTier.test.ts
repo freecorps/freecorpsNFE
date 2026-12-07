@@ -1,11 +1,24 @@
 import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { getFunctionName, type FunctionReference } from "convex/server";
+import { v } from "convex/values";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { api, internal } from "./_generated/api";
-import { monthsBefore } from "./coldTier";
+import type { Id } from "./_generated/dataModel";
+import { internalAction, type ActionCtx } from "./_generated/server";
+import { HOT_GRACE, monthsBefore } from "./coldTier";
 import { signColdRequest } from "./lib/coldObjects";
+import { encodeOriginal } from "./lib/documentOriginalRead";
 import { signRequest } from "../../scripts/lib/offsite-backup.mjs";
-import { importAll, nfeWithItems } from "../../tests/helpers/document-footprint";
+import {
+  COLD_BUCKET,
+  COLD_ENDPOINT,
+  MONTH,
+  XML,
+  coldTierSetup,
+  enableColdTier,
+  useBucket,
+} from "../../tests/helpers/coldTier";
 import { actor } from "../../tests/helpers/export-fixture";
 import { capturePlan, usePlatformEnvironment } from "../../tests/helpers/platform";
 
@@ -15,147 +28,50 @@ usePlatformEnvironment({
   secret: "synthetic-cold-tier",
 });
 
-const ENDPOINT = "https://cold.r2.test";
-const BUCKET = "fnfe-cold-test";
-const MONTH = 31 * 86_400_000;
-const secret = `fnfe_${"b".repeat(43)}`;
-const XML = nfeWithItems(5).full;
+const ENDPOINT = COLD_ENDPOINT;
+const BUCKET = COLD_BUCKET;
 const gunzip = (bytes: Uint8Array) => new Uint8Array(gunzipSync(bytes));
 
-/**
- * An in-memory S3 bucket behind `fetch`: checks the signed payload hash, as R2 does. Installed
- * by `enable`, after the import, whose helper restores every mock.
- */
-function useBucket() {
-  const objects = new Map<string, Uint8Array>();
-  const calls: string[] = [];
-  const real = globalThis.fetch;
-  beforeEach(() => {
-    objects.clear();
-    calls.length = 0;
-  });
-  afterEach(() => vi.restoreAllMocks());
-  const install = () => {
-    if (vi.isMockFunction(globalThis.fetch)) return;
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-      const url = new URL(typeof input === "string" ? input : (input as Request).url);
-      if (url.origin !== ENDPOINT) return real(input, init);
-      const key = url.pathname.slice(`/${BUCKET}/`.length);
-      const headers = new Headers(init?.headers);
-      calls.push(`${init?.method} ${key}`);
-      if (!headers.get("authorization")?.startsWith("AWS4-HMAC-SHA256 Credential=test-key/"))
-        return new Response(null, { status: 403 });
-      if (init?.method === "PUT") {
-        const body = new Uint8Array(init.body as ArrayBuffer);
-        const hash = createHash("sha256").update(body).digest("hex");
-        if (hash !== headers.get("x-amz-content-sha256"))
-          return new Response(null, { status: 400 });
-        objects.set(key, body);
-        return new Response(null, { status: 200 });
-      }
-      if (init?.method === "DELETE") {
-        objects.delete(key);
-        return new Response(null, { status: 204 });
-      }
-      const object = objects.get(key);
-      return object
-        ? new Response(object as Uint8Array<ArrayBuffer>, { status: 200 })
-        : new Response(null, { status: 404 });
-    });
-  };
-  return { objects, calls, install };
-}
 const bucket = useBucket();
+const enable = () => enableColdTier(bucket);
+const setup = coldTierSetup;
 
-function enable() {
-  bucket.install();
-  vi.stubEnv("FNFE_COLD_TIER", "enabled");
-  vi.stubEnv("FNFE_COLD_R2_ENDPOINT", ENDPOINT);
-  vi.stubEnv("FNFE_COLD_R2_BUCKET", BUCKET);
-  vi.stubEnv("FNFE_COLD_R2_ACCESS_KEY_ID", "test-key");
-  vi.stubEnv("FNFE_COLD_R2_SECRET_ACCESS_KEY", "test-secret");
-  vi.stubEnv("FNFE_COLD_LOCKED_THROUGH", "2100");
-}
-
-async function setup() {
-  // `cleanup`: the writer verifies the blob and clears the inline copy, as after B7/B8.
-  const imported = await importAll([XML], { contentBlobs: true, cleanup: true });
-  const { t } = imported;
-  const { company, doc } = await t.run(async (ctx) => {
-    const scopes = ["documents:import", "documents:read"] as const;
-    for (const key of await ctx.db.query("apiKeys").collect())
-      await ctx.db.patch("apiKeys", key._id, { scopes: [...scopes] });
-    for (const grant of await ctx.db.query("projectCompanies").collect())
-      await ctx.db.patch("projectCompanies", grant._id, { scopes: [...scopes] });
+/**
+ * The real passage, whose `runMutation` of a slice's attach throws after the slice committed when
+ * `lose()` says so: an answer lost on the way back, which proves nothing about the rollback.
+ */
+const losingSlice = (lose: () => boolean) => ({
+  "../../platform/convex/coldTierWorker.ts": async () => {
+    const real = await import("./coldTierWorker");
+    const handler = (
+      real.move as unknown as { _handler: (ctx: ActionCtx, args: unknown) => Promise<string> }
+    )._handler;
     return {
-      company: (await ctx.db.query("companies").first())!,
-      doc: (await ctx.db.query("fiscalDocuments").first())!,
+      ...real,
+      move: internalAction({
+        args: {
+          documentId: v.id("fiscalDocuments"),
+          claimedAt: v.number(),
+          runId: v.optional(v.id("coldArchiveRuns")),
+        },
+        returns: v.string(),
+        handler: (ctx, args) =>
+          handler(
+            {
+              ...ctx,
+              runMutation: (async (reference: FunctionReference<"mutation", "internal">, a) => {
+                const result: unknown = await ctx.runMutation(reference, a);
+                if (getFunctionName(reference) === "coldTier:attachMany" && lose())
+                  throw new Error("synthetic lost answer");
+                return result;
+              }) as ActionCtx["runMutation"],
+            },
+            args,
+          ),
+      }),
     };
-  });
-  const get = async (path: string, query: Record<string, string> = {}) => {
-    const search = new URLSearchParams({ companyId: company._id, ...query });
-    const response = await t.fetch(`${path}?${search}`, {
-      headers: { Authorization: `Bearer ${secret}`, "X-Environment": "sandbox" },
-    });
-    return { status: response.status, body: await response.json() };
-  };
-  const versions = () =>
-    t.run((ctx) =>
-      ctx.db
-        .query("documentVersions")
-        .withIndex("by_documentId", (q) => q.eq("documentId", doc._id))
-        .collect(),
-    );
-  const note = () => t.run(async (ctx) => (await ctx.db.get("fiscalDocuments", doc._id))!);
-  /** One sweep, as the scheduler runs it: start, steps and moves, then the hot file's grace. */
-  const sweep = async (months: number) => {
-    vi.setSystemTime(doc.createdAt + months * MONTH);
-    const started = await t.mutation(internal.coldTier.start, {});
-    // Steps, moves and the hot file's grace, well short of the next day's sweep.
-    for (let n = 0; n < 30; n++) {
-      vi.advanceTimersByTime(5 * 60_000);
-      await t.finishInProgressScheduledFunctions();
-    }
-    return started;
-  };
-  const sweepRow = () => t.run((ctx) => ctx.db.query("coldTierSweeps").first());
-  /** The note's XML original (ADR 0010, decision 8): one imported file, one artifact. */
-  const artifact = () =>
-    t.run(
-      async (ctx) =>
-        (await ctx.db
-          .query("documentArtifacts")
-          .withIndex("by_documentId", (q) => q.eq("documentId", doc._id))
-          .unique())!,
-    );
-  const request = (
-    path: string,
-    init: { method?: string; headers?: Record<string, string>; body?: string } = {},
-  ) =>
-    t.fetch(path, {
-      ...init,
-      headers: {
-        Authorization: `Bearer ${secret}`,
-        "X-Environment": "sandbox",
-        ...init.headers,
-      },
-    });
-  const originalPath = async () =>
-    `/v1/document-artifacts/${(await artifact())._id}/original?companyId=${company._id}`;
-  return {
-    ...imported,
-    company,
-    doc,
-    get,
-    versions,
-    note,
-    sweep,
-    sweepRow,
-    artifact,
-    request,
-    originalPath,
-  };
-}
+  },
+});
 
 describe("cold tier passage (ADR 0010, phase C1)", () => {
   it("does nothing with the gate off, or without the bucket", async () => {
@@ -750,6 +666,646 @@ describe("cold XML originals (ADR 0010, decision 8)", () => {
     expect(bucket.objects.has(orphan)).toBe(false);
     expect(await f.t.run((ctx) => ctx.db.query("coldObjectUploads").collect())).toEqual([]);
   });
+});
+
+describe("cold tier passage in slices (#163)", () => {
+  type Fixture = Awaited<ReturnType<typeof setup>>;
+  /** The note with 63 published versions and its original: 64 objects, two slices of 32. */
+  async function bigNote(options: Parameters<typeof setup>[0] = {}) {
+    const f = await setup(options);
+    const published = (await f.versions()).filter((v) => v.publishedAt !== undefined);
+    await f.addVersions(63 - published.length);
+    // In the order of the passage: the versions as the plan lists them, then the original.
+    const hot = (await f.versions()).map((v) => ({ id: v._id, storageId: v.contentStorageId! }));
+    expect(hot).toHaveLength(63);
+    return { f, hot, original: await f.artifact() };
+  }
+  /** What the passage left: rows that point at the bucket, intents, files and capacity. */
+  const passage = (f: Fixture, hot: Array<{ storageId: Id<"_storage"> }>) =>
+    f.t.run(async (ctx) => {
+      const versions = await ctx.db
+        .query("documentVersions")
+        .withIndex("by_documentId", (q) => q.eq("documentId", f.doc._id))
+        .collect();
+      const artifact = (await ctx.db
+        .query("documentArtifacts")
+        .withIndex("by_documentId", (q) => q.eq("documentId", f.doc._id))
+        .unique())!;
+      const records = await ctx.db.query("capacityRecords").collect();
+      const files = await ctx.db.query("capacityFiles").collect();
+      const total = async (metric: "databaseBytes" | "filesBytes") =>
+        (await ctx.db.query("capacityTotals").collect()).find(
+          (row) => row.metric === metric && row.period === "stock",
+        )?.committed ?? 0;
+      const sum = (rows: Array<{ size: number }>) => rows.reduce((n, row) => n + row.size, 0);
+      const hotLeft = [];
+      for (const { storageId } of hot)
+        if (await ctx.db.system.get("_storage", storageId)) hotLeft.push(storageId);
+      return {
+        state: (await ctx.db.get("fiscalDocuments", f.doc._id))!.coldState,
+        versionsCold: versions.filter((v) => v.contentObjectKey !== undefined).length,
+        originalCold: artifact.objectKey !== undefined,
+        intents: (await ctx.db.query("coldObjectUploads").collect()).length,
+        hotLeft: hotLeft.length,
+        // Each row counted once, and the totals equal the rows they sum.
+        recordKeysUnique: new Set(records.map((r) => r.key)).size === records.length,
+        fileRowsUnique: new Set(files.map((r) => r.storageId)).size === files.length,
+        databaseBytesBalanced: (await total("databaseBytes")) === sum(records),
+        filesBytesBalanced:
+          (await total("filesBytes")) === sum(files.filter((r) => r.kind !== "temporary")),
+      };
+    });
+  /** Every row that points at the bucket finds its object there, with its hash and size. */
+  const objectsMatch = (f: Fixture) =>
+    f.t.run(async (ctx) => {
+      const rows = [
+        ...(
+          await ctx.db
+            .query("documentVersions")
+            .withIndex("by_documentId", (q) => q.eq("documentId", f.doc._id))
+            .collect()
+        ).map((v) => [v.contentObjectKey, v.contentObjectSha256, v.contentObjectSize] as const),
+        ...(
+          await ctx.db
+            .query("documentArtifacts")
+            .withIndex("by_documentId", (q) => q.eq("documentId", f.doc._id))
+            .collect()
+        ).map((a) => [a.objectKey, a.objectSha256, a.objectSize] as const),
+      ].filter(([key]) => key !== undefined);
+      return rows.every(([key, sha256, size]) => {
+        const object = bucket.objects.get(key!);
+        return (
+          object !== undefined &&
+          object.length === size &&
+          createHash("sha256").update(object).digest("hex") === sha256
+        );
+      });
+    });
+  const byText = (a: string, b: string) => a.localeCompare(b);
+  const puts = () => bucket.calls.filter((call) => call.startsWith("PUT")).length;
+  const converged = {
+    state: "cold",
+    versionsCold: 63,
+    originalCold: true,
+    intents: 0,
+    hotLeft: 0,
+    recordKeysUnique: true,
+    fileRowsUnique: true,
+    databaseBytesBalanced: true,
+    filesBytesBalanced: true,
+  };
+
+  it("moves a note of 64 objects in two slices, with its hot files and capacity released", async () => {
+    const { f, hot, original } = await bigNote();
+    expect(await passage(f, hot)).toMatchObject({
+      databaseBytesBalanced: true,
+      filesBytesBalanced: true,
+    });
+    enable();
+    await f.sweep(13);
+    expect(await passage(f, [...hot, { storageId: original.storageId! }])).toEqual(converged);
+    expect(await objectsMatch(f)).toBe(true);
+    expect(bucket.objects.size).toBe(64);
+    expect(puts()).toBe(64);
+    // Read back from the bucket, as any cold note.
+    expect((await f.get(`/v1/documents/${f.doc._id}`)).status).toBe(200);
+    expect((await f.request(await f.originalPath())).status).toBe(200);
+  });
+
+  it("a claim changed inside a slice attaches nothing of it; its objects are orphans", async () => {
+    const { f, hot } = await bigNote();
+    enable();
+    // The 8th object of the second slice: another claim takes the note before it is written.
+    bucket.stepInto(async ({ method, n }) => {
+      if (method !== "PUT" || n !== 40) return;
+      await f.t.run((ctx) =>
+        ctx.db.patch("fiscalDocuments", f.doc._id, { coldClaimedAt: Date.now() + 1 }),
+      );
+    });
+    await f.sweep(13);
+    bucket.stepInto(null);
+    // The first slice stays attached; the second was written but nothing points at it.
+    expect(await passage(f, hot)).toMatchObject({
+      state: "moving",
+      versionsCold: 32,
+      originalCold: false,
+      intents: 32,
+      hotLeft: 31,
+      recordKeysUnique: true,
+      databaseBytesBalanced: true,
+      filesBytesBalanced: true,
+    });
+    expect(bucket.objects.size).toBe(64);
+    // A day later the orphan collection deletes the second slice's objects, and only them.
+    // The clock moves without running the next sweep, already scheduled.
+    vi.setSystemTime(Date.now() + 25 * 60 * 60 * 1000);
+    await f.t.action(internal.coldTierWorker.collect, {});
+    expect(bucket.objects.size).toBe(32);
+    expect(await objectsMatch(f)).toBe(true);
+    // The other claim went stale: the next sweep moves the rest.
+    await f.sweep(14);
+    expect(await passage(f, hot)).toEqual(converged);
+    expect(await objectsMatch(f)).toBe(true);
+    expect(bucket.objects.size).toBe(64);
+  });
+
+  it("a write that fails inside a slice attaches the objects before it, and the retry converges", async () => {
+    const { f, hot, original } = await bigNote();
+    enable();
+    bucket.stepInto(({ method, n }) =>
+      method === "PUT" && n === 40 ? new Response(null, { status: 500 }) : undefined,
+    );
+    await f.sweep(13);
+    bucket.stepInto(null);
+    // 32 of the first slice and 7 of the second are attached; the 40th object on keep only
+    // their intents, and the note waits for the next sweep, partly cold.
+    expect(await passage(f, hot)).toMatchObject({
+      state: "moving",
+      versionsCold: 39,
+      originalCold: false,
+      intents: 25,
+      hotLeft: 24,
+      recordKeysUnique: true,
+      databaseBytesBalanced: true,
+      filesBytesBalanced: true,
+    });
+    expect((await f.note()).coldClaimedAt).toBe(0);
+    expect(bucket.objects.size).toBe(39);
+    expect(await objectsMatch(f)).toBe(true);
+    // The clock moves without running the next sweep, already scheduled.
+    vi.setSystemTime(Date.now() + 25 * 60 * 60 * 1000);
+    await f.t.action(internal.coldTierWorker.collect, {});
+    await f.sweep(14);
+    expect(await passage(f, [...hot, { storageId: original.storageId! }])).toEqual(converged);
+    expect(await objectsMatch(f)).toBe(true);
+    // Each object written once, besides the failed write retried.
+    expect(bucket.objects.size).toBe(64);
+    expect(puts()).toBe(65);
+  });
+
+  it("an error after a slice committed keeps what it attached, and the next sweep converges", async () => {
+    let lost = 0;
+    const { f, hot, original } = await bigNote({
+      modules: losingSlice(() => ++lost === 1),
+    });
+    enable();
+    await f.sweep(13);
+    // The first slice committed: its rows point at the bucket, its intents are settled and the
+    // objects stay. The second slice never started.
+    expect(await passage(f, hot)).toMatchObject({
+      state: "moving",
+      versionsCold: 32,
+      originalCold: false,
+      intents: 0,
+      hotLeft: 31,
+      recordKeysUnique: true,
+      databaseBytesBalanced: true,
+      filesBytesBalanced: true,
+    });
+    expect(await objectsMatch(f)).toBe(true);
+    expect(bucket.objects.size).toBe(32);
+    await f.sweep(14);
+    expect(await passage(f, [...hot, { storageId: original.storageId! }])).toEqual(converged);
+    expect(await objectsMatch(f)).toBe(true);
+    // The retry writes only the objects the first passage did not attach.
+    expect(puts()).toBe(64);
+  });
+
+  /** The note claimed at month 13, and the slice the passage would attach for it. */
+  async function claimedSlice(f: Fixture) {
+    vi.setSystemTime(f.doc.createdAt + 13 * MONTH);
+    const claim = { documentId: f.doc._id, claimedAt: Date.now() };
+    await f.t.run((ctx) =>
+      ctx.db.patch("fiscalDocuments", f.doc._id, {
+        coldState: "moving",
+        coldClaimedAt: claim.claimedAt,
+      }),
+    );
+    const plan = await f.t.query(internal.coldTier.movePlan, claim);
+    if (plan.state !== "ready") throw new Error(`plan: ${plan.reason}`);
+    const read = (storageId: Id<"_storage">) =>
+      f.t
+        .run(async (ctx) => (await ctx.storage.get(storageId))!.arrayBuffer())
+        .then((buffer) => new Uint8Array(buffer));
+    const items = [];
+    for (const version of plan.versions) {
+      const bytes = await read(version.storageId);
+      bucket.objects.set(version.objectKey, bytes);
+      items.push({
+        kind: "version" as const,
+        versionId: version.versionId,
+        storageId: version.storageId,
+        objectKey: version.objectKey,
+        objectSha256: createHash("sha256").update(bytes).digest("hex"),
+        objectSize: bytes.length,
+      });
+    }
+    for (const original of plan.originals) {
+      const object = await encodeOriginal(await read(original.storageId));
+      bucket.objects.set(original.objectKey, object.bytes);
+      items.push({
+        kind: "original" as const,
+        artifactId: original.artifactId,
+        storageId: original.storageId,
+        objectKey: original.objectKey,
+        objectSha256: object.objectSha256,
+        objectSize: object.objectSize,
+      });
+    }
+    return { claim, items };
+  }
+
+  it("a repeated slice writes nothing more: no second intent, attach, drop or capacity row", async () => {
+    const f = await setup();
+    enable();
+    const { claim, items } = await claimedSlice(f);
+    const keys = items.map((item) => item.objectKey);
+    const rows = () =>
+      f.t.run(async (ctx) => ({
+        intents: (await ctx.db.query("coldObjectUploads").collect())
+          .map((r) => r.objectKey)
+          .sort(byText),
+        records: (await ctx.db.query("capacityRecords").collect())
+          .map((r) => `${r.key}=${r.size}`)
+          .sort(byText),
+        totals: (await ctx.db.query("capacityTotals").collect())
+          .map((r) => `${r.metric}/${r.period}=${r.committed}+${r.reserved}`)
+          .sort(byText),
+        drops: (await ctx.db.system.query("_scheduled_functions").collect()).filter((job) =>
+          job.name.includes("dropHot"),
+        ).length,
+        versions: (await ctx.db.query("documentVersions").collect()).map(
+          (v) => v.contentObjectKey ?? null,
+        ),
+        artifacts: (await ctx.db.query("documentArtifacts").collect()).map(
+          (a) => a.objectKey ?? null,
+        ),
+      }));
+    const drops = (await rows()).drops;
+    // A key sent twice in one slice records one intent.
+    expect(
+      await f.t.mutation(internal.coldTier.intendMany, {
+        ...claim,
+        objectKeys: [...keys, keys[0]!],
+      }),
+    ).toBe(true);
+    expect((await rows()).intents).toEqual([...keys].sort(byText));
+    expect(await f.t.mutation(internal.coldTier.attachMany, { ...claim, items })).toBe(
+      items.length,
+    );
+    const once = await rows();
+    expect(once.intents).toEqual([]);
+    expect(once.drops).toBe(drops + 1);
+    // The same slice again, intents then attach: the rows already point at these objects.
+    expect(await f.t.mutation(internal.coldTier.intendMany, { ...claim, objectKeys: keys })).toBe(
+      true,
+    );
+    expect(await f.t.mutation(internal.coldTier.attachMany, { ...claim, items })).toBe(
+      items.length,
+    );
+    expect(await rows()).toEqual(once);
+    expect(await f.t.mutation(internal.coldTier.finish, claim)).toBe("cold");
+    expect((await f.get(`/v1/documents/${f.doc._id}`)).status).toBe(200);
+  });
+
+  it("a slice with a key being collected records no intent at all", async () => {
+    const f = await setup();
+    enable();
+    const { claim, items } = await claimedSlice(f);
+    const keys = items.map((item) => item.objectKey);
+    await f.t.run((ctx) =>
+      ctx.db.insert("coldObjectUploads", {
+        organizationId: f.doc.organizationId,
+        objectKey: keys.at(-1)!,
+        retryAt: Date.now(),
+        collecting: true,
+      }),
+    );
+    const intents = () =>
+      f.t.run(async (ctx) =>
+        (await ctx.db.query("coldObjectUploads").collect()).map((r) => r.objectKey),
+      );
+    expect(await f.t.mutation(internal.coldTier.intendMany, { ...claim, objectKeys: keys })).toBe(
+      false,
+    );
+    expect(await intents()).toEqual([keys.at(-1)]);
+    // Without that key, the slice is recorded.
+    expect(
+      await f.t.mutation(internal.coldTier.intendMany, { ...claim, objectKeys: keys.slice(0, -1) }),
+    ).toBe(true);
+    expect((await intents()).sort(byText)).toEqual([...keys].sort(byText));
+  });
+
+  it("the per-object mutations of the previous code still move a note, as slices of one", async () => {
+    const f = await setup();
+    enable();
+    const { claim, items } = await claimedSlice(f);
+    for (const item of items) {
+      expect(
+        await f.t.mutation(internal.coldTier.intend, { ...claim, objectKey: item.objectKey }),
+      ).toBe(true);
+      const { storageId, objectKey, objectSha256, objectSize } = item;
+      const object = { ...claim, storageId, objectKey, objectSha256, objectSize };
+      expect(
+        item.kind === "version"
+          ? await f.t.mutation(internal.coldTier.attach, { ...object, versionId: item.versionId! })
+          : await f.t.mutation(internal.coldTier.attachOriginal, {
+              ...object,
+              artifactId: item.artifactId!,
+            }),
+      ).toBe(true);
+    }
+    expect(await f.t.mutation(internal.coldTier.finish, claim)).toBe("cold");
+    expect(await f.t.run((ctx) => ctx.db.query("coldObjectUploads").collect())).toEqual([]);
+    expect((await f.request(await f.originalPath())).status).toBe(200);
+  });
+
+  /** The note as a Production one: its keys fall under the lock of their guard year. */
+  const production = (f: Fixture) =>
+    f.t.run((ctx) => ctx.db.patch("fiscalDocuments", f.doc._id, { environment: "production" }));
+
+  it("on Production, a refused object leaves the rest of the slice locked in place, and the next sweep attaches it without writing it again", async () => {
+    const { f, hot } = await bigNote();
+    await production(f);
+    enable();
+    // Before the 10th write, the 5th version gets another hot file of the same content: its
+    // attach is refused, and the 27 objects written after it stay unattached under the lock.
+    const refused = hot[4]!;
+    bucket.stepInto(async ({ method, n }) => {
+      if (method !== "PUT" || n !== 10) return;
+      await f.t.run(async (ctx) => {
+        const copy = await ctx.storage.store((await ctx.storage.get(refused.storageId))!);
+        await ctx.db.patch("documentVersions", refused.id, { contentStorageId: copy });
+      });
+    });
+    await f.sweep(13);
+    bucket.stepInto(null);
+    const others = hot.filter((row) => row !== refused);
+    expect(await passage(f, others)).toMatchObject({
+      state: "moving",
+      versionsCold: 4,
+      intents: 28,
+    });
+    expect(bucket.objects.size).toBe(32);
+    await f.sweep(14);
+    expect(await passage(f, others)).toEqual(converged);
+    expect(await objectsMatch(f)).toBe(true);
+    // Each object written once: the locked ones were found in place, never written again.
+    expect(bucket.objects.size).toBe(64);
+    expect(puts()).toBe(64);
+  });
+
+  it("on Production, a claim changed inside a slice leaves its objects locked in place, and the next sweep attaches them", async () => {
+    const { f, hot } = await bigNote();
+    await production(f);
+    enable();
+    bucket.stepInto(async ({ method, n }) => {
+      if (method !== "PUT" || n !== 40) return;
+      await f.t.run((ctx) =>
+        ctx.db.patch("fiscalDocuments", f.doc._id, { coldClaimedAt: Date.now() + 1 }),
+      );
+    });
+    await f.sweep(13);
+    bucket.stepInto(null);
+    expect(await passage(f, hot)).toMatchObject({ versionsCold: 32, intents: 32 });
+    expect(bucket.objects.size).toBe(64);
+    await f.sweep(14);
+    expect(await passage(f, hot)).toEqual(converged);
+    expect(await objectsMatch(f)).toBe(true);
+    expect(puts()).toBe(64);
+  });
+
+  /** Answers the read-back of the first object whose key matches with other bytes. */
+  const damagedReadBack = (pattern: RegExp) =>
+    bucket.stepInto(({ method, key }) =>
+      method === "GET" && pattern.test(key) && bucket.objects.has(key)
+        ? new Response(new Uint8Array([1, 2, 3]), { status: 200 })
+        : undefined,
+    );
+  const coldness = async (f: Fixture) => ({
+    state: (await f.note()).coldState,
+    version: (await f.versions()).every((v) => v.contentObjectKey !== undefined),
+    original: (await f.artifact()).objectKey !== undefined,
+  });
+
+  it("a version whose read-back differs is not attached", async () => {
+    const f = await setup();
+    enable();
+    damagedReadBack(/\/content-/);
+    await f.sweep(13);
+    expect(await coldness(f)).toEqual({ state: undefined, version: false, original: false });
+  });
+
+  it("an original whose read-back differs is not attached", async () => {
+    const f = await setup();
+    enable();
+    damagedReadBack(/\/original-/);
+    await f.sweep(13);
+    expect(await coldness(f)).toEqual({ state: "moving", version: true, original: false });
+  });
+
+  it.each([
+    ["size", (a: { size: number; sha256: string }) => ({ size: a.size + 1 })],
+    ["hash", () => ({ sha256: "0".repeat(64) })],
+  ])("an original whose hot file differs from its %s is not written", async (_, change) => {
+    const f = await setup();
+    const artifact = await f.artifact();
+    await f.t.run((ctx) => ctx.db.patch("documentArtifacts", artifact._id, change(artifact)));
+    enable();
+    await f.sweep(13);
+    expect(await coldness(f)).toEqual({ state: "moving", version: true, original: false });
+    expect(bucket.calls.some((call) => call.startsWith("PUT") && call.includes("/original-"))).toBe(
+      false,
+    );
+  });
+
+  it("a version whose hot blob does not decode is not written", async () => {
+    const f = await setup();
+    await f.t.run(async (ctx) => {
+      const damaged = await ctx.storage.store(new Blob([new Uint8Array([1, 2, 3])]));
+      await ctx.db.patch("documentVersions", f.doc.publishedVersionId!, {
+        contentStorageId: damaged,
+      });
+    });
+    enable();
+    await f.sweep(13);
+    expect(await coldness(f)).toEqual({ state: undefined, version: false, original: false });
+    expect(bucket.calls.some((call) => call.startsWith("PUT") && call.includes("/content-"))).toBe(
+      false,
+    );
+  });
+
+  it("an original whose lock year is withdrawn during the slice is not attached", async () => {
+    const f = await setup();
+    await production(f);
+    enable();
+    bucket.stepInto(({ method, key }) => {
+      if (method === "PUT" && key.includes("/original-"))
+        vi.stubEnv("FNFE_COLD_LOCKED_THROUGH", "");
+    });
+    await f.sweep(13);
+    expect(await coldness(f)).toEqual({ state: "moving", version: true, original: false });
+  });
+
+  it("the hot files of a slice leave only after the grace", async () => {
+    const f = await setup();
+    enable();
+    const { claim, items } = await claimedSlice(f);
+    expect(await f.t.mutation(internal.coldTier.attachMany, { ...claim, items })).toBe(
+      items.length,
+    );
+    const hotFiles = () =>
+      f.t.run(async (ctx) => {
+        let left = 0;
+        for (const item of items) if (await ctx.db.system.get("_storage", item.storageId)) left++;
+        return left;
+      });
+    vi.advanceTimersByTime(HOT_GRACE - 60_000);
+    await f.t.finishInProgressScheduledFunctions();
+    expect(await hotFiles()).toBe(items.length);
+    vi.advanceTimersByTime(120_000);
+    await f.t.finishInProgressScheduledFunctions();
+    expect(await hotFiles()).toBe(0);
+  });
+
+  it("a refused object stops the slice: nothing after it is attached", async () => {
+    const f = await setup();
+    enable();
+    const { claim, items } = await claimedSlice(f);
+    const [version, original] = items;
+    expect(version!.kind).toBe("version");
+    const wrongKey = version!.objectKey.replace(
+      /content-[a-f0-9]{64}/,
+      `content-${"0".repeat(64)}`,
+    );
+    expect(
+      await f.t.mutation(internal.coldTier.attachMany, {
+        ...claim,
+        items: [{ ...version!, objectKey: wrongKey }, original!],
+      }),
+    ).toBe(0);
+    expect(await coldness(f)).toMatchObject({ version: false, original: false });
+  });
+
+  it("an object counts as already attached only with the same key, hash and size", async () => {
+    const f = await setup();
+    enable();
+    const { claim, items } = await claimedSlice(f);
+    expect(await f.t.mutation(internal.coldTier.attachMany, { ...claim, items })).toBe(
+      items.length,
+    );
+    const [version] = items;
+    for (const other of [
+      { ...version!, objectSha256: "f".repeat(64) },
+      { ...version!, objectSize: version!.objectSize + 1 },
+    ])
+      expect(await f.t.mutation(internal.coldTier.attachMany, { ...claim, items: [other] })).toBe(
+        0,
+      );
+    const row = (await f.versions()).find((v) => v._id === version!.versionId)!;
+    expect(row).toMatchObject({
+      contentObjectSha256: version!.objectSha256,
+      contentObjectSize: version!.objectSize,
+    });
+  });
+
+  /** Puts other bytes under the first version key the passage reads, before it reads it. */
+  const foreignObject = new Uint8Array([9, 9, 9]);
+  const occupyVersionKey = () => {
+    let occupied: string | null = null;
+    bucket.stepInto(({ method, key }) => {
+      if (occupied === null && method === "GET" && key.includes("/content-")) {
+        occupied = key;
+        bucket.objects.set(key, foreignObject);
+      }
+    });
+    return () => occupied;
+  };
+
+  it("a different object already at the key is overwritten on Sandbox, and the passage completes", async () => {
+    const f = await setup();
+    enable();
+    const occupied = occupyVersionKey();
+    await f.sweep(13);
+    expect(await coldness(f)).toEqual({ state: "cold", version: true, original: true });
+    expect(bucket.objects.get(occupied()!)).not.toEqual(foreignObject);
+    expect(await objectsMatch(f)).toBe(true);
+  });
+
+  it("a different object already at a Production key is never overwritten, and the note does not attach it", async () => {
+    const f = await setup();
+    await production(f);
+    enable();
+    const occupied = occupyVersionKey();
+    await f.sweep(13);
+    expect(await coldness(f)).toEqual({ state: undefined, version: false, original: false });
+    expect(bucket.objects.get(occupied()!)).toEqual(foreignObject);
+    expect(bucket.calls).toContain(`PUT ${occupied()}`);
+  });
+
+  /** An ADR 0009 run of the note's organization, in `state`. */
+  const archiveRun = (f: Fixture, state: "hot" | "frozen") =>
+    f.t.run((ctx) =>
+      ctx.db.insert("coldArchiveRuns", {
+        organizationId: f.doc.organizationId,
+        key: `synthetic-${state}`,
+        version: 1,
+        state,
+        reason: "free_inactive",
+        noticeAt: 0,
+        eligibleAt: 0,
+        retainUntil: Date.now() + 86_400_000,
+        createdAt: 0,
+        updatedAt: 0,
+        phase: 0,
+        cursor: null,
+        rows: 0,
+        files: 0,
+        bytes: 0,
+        digest: "",
+      }),
+    );
+
+  it.each([
+    ["an archive run", (f: Fixture) => archiveRun(f, "frozen")],
+    [
+      "a legal hold",
+      (f: Fixture) =>
+        f.t.run((ctx) =>
+          ctx.db.insert("retentionHolds", {
+            organizationId: f.doc.organizationId,
+            reference: "processo-sintetico",
+            reviewAt: Date.UTC(2100, 0, 1),
+            createdAt: Date.now(),
+          }),
+        ),
+    ],
+  ])("a slice attaches nothing once %s blocks the organization", async (_, block) => {
+    const f = await setup();
+    enable();
+    const { claim, items } = await claimedSlice(f);
+    await block(f);
+    expect(await f.t.mutation(internal.coldTier.attachMany, { ...claim, items })).toBe(0);
+    expect(await coldness(f)).toMatchObject({ version: false, original: false });
+  });
+
+  it.each(["version", "original"] as const)(
+    "a rehydration slice attaches no %s without the run's upload intent",
+    async (kind) => {
+      const f = await setup();
+      enable();
+      const { claim, items } = await claimedSlice(f);
+      const runId = await archiveRun(f, "hot");
+      expect(
+        await f.t.mutation(internal.coldTier.attachMany, {
+          ...claim,
+          runId,
+          items: items.filter((item) => item.kind === kind),
+        }),
+      ).toBe(0);
+      expect(await coldness(f)).toMatchObject({ version: false, original: false });
+    },
+  );
 });
 
 describe("cold tier helpers", () => {

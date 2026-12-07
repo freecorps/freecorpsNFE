@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import {
   internalMutation,
   internalQuery,
@@ -311,7 +311,7 @@ function lockPending(guardYear: number | null) {
 
 /**
  * The XML originals that go cold with a note (ADR 0010, decision 8), each with the key it takes.
- * `movePlan`, `attachOriginal`, `finish` and `giveBack` all read this one rule, so they agree on
+ * `movePlan`, `attachSlice`, `finish` and `giveBack` all read this one rule, so they agree on
  * what "the note is cold" means. An original goes when it is the note's own:
  *
  * - an artifact named by a version of the note, whose `documentId` is the note;
@@ -330,9 +330,12 @@ export async function noteOriginals(
   ctx: QueryCtx,
   doc: Doc<"fiscalDocuments">,
   versions: Doc<"documentVersions">[],
+  only?: ReadonlySet<Id<"documentArtifacts">>,
 ) {
   const out = [];
   for (const artifactId of new Set(versions.map((version) => version.artifactId))) {
+    // Each original is decided on its own: `only` skips the others, never changes a verdict.
+    if (only && !only.has(artifactId)) continue;
     const artifact = await ctx.db.get("documentArtifacts", artifactId);
     if (
       !artifact ||
@@ -549,71 +552,101 @@ async function rehydratedUpload(
 }
 
 /**
+ * Objects of one passage per bookkeeping transaction (#163): the action records the intents of up
+ * to this many objects in one `intendMany`, writes and reads back each one in the bucket, and
+ * points their rows at them in one `attachMany`. A note of 64 objects takes 4 bookkeeping
+ * transactions instead of 128, and its hot files leave in 2 `dropHotMany` instead of 64 `dropHot`.
+ */
+export const COLD_SLICE = 32;
+
+const objectFields = {
+  storageId: v.id("_storage"),
+  objectKey: v.string(),
+  objectSha256: v.string(),
+  objectSize: v.number(),
+};
+/** One object the action wrote and read back: a version's content or an XML original. */
+const sliceItem = v.union(
+  v.object({ kind: v.literal("version"), versionId: v.id("documentVersions"), ...objectFields }),
+  v.object({
+    kind: v.literal("original"),
+    artifactId: v.id("documentArtifacts"),
+    ...objectFields,
+  }),
+);
+type SliceItem = Infer<typeof sliceItem>;
+type ObjectFields = Omit<SliceItem, "kind" | "versionId" | "artifactId">;
+const validObject = (item: ObjectFields) =>
+  /^[a-f0-9]{64}$/.test(item.objectSha256) &&
+  Number.isSafeInteger(item.objectSize) &&
+  item.objectSize > 0;
+/** The row already points at this very object: a repeated slice, which writes nothing more. */
+const sameObject = (row: { key?: string; sha256?: string; size?: number }, item: ObjectFields) =>
+  row.key === item.objectKey && row.sha256 === item.objectSha256 && row.size === item.objectSize;
+
+/**
  * Points one version at its object in the bucket, which the action wrote and read back with the
- * same bytes. The hot file stays for `HOT_GRACE`, for readers that selected it before; in a
+ * same bytes. `true` when the version points at it (now or already), `false` when refused. The
+ * hot file stays for `HOT_GRACE`, for readers that selected it before (`drops`); in a
  * rehydration it leaves at once, and the run's intent records where it went, so the canonical
  * check can map the version back to the package's form.
  */
-export const attach = internalMutation({
-  args: {
-    documentId: v.id("fiscalDocuments"),
-    claimedAt: v.number(),
-    runId: rehydrationRun,
-    versionId: v.id("documentVersions"),
-    storageId: v.id("_storage"),
-    objectKey: v.string(),
-    objectSha256: v.string(),
-    objectSize: v.number(),
-  },
-  returns: v.boolean(),
-  handler: async (ctx, args) => {
-    if (!coldTierEnabled()) return false;
-    const doc = await claimed(ctx, args.documentId, args.claimedAt);
-    if (!doc || (await organizationBlock(ctx, doc.organizationId, args.runId))) return false;
-    const version = await ctx.db.get("documentVersions", args.versionId);
-    if (
-      !version ||
-      version.documentId !== doc._id ||
-      version.contentStorageId !== args.storageId ||
-      version.contentObjectKey !== undefined ||
-      version.contentSha256 === undefined ||
-      !/^[a-f0-9]{64}$/.test(args.objectSha256) ||
-      !Number.isSafeInteger(args.objectSize) ||
-      args.objectSize <= 0 ||
-      args.objectKey !== objectPlace(doc, version)?.key
-    )
-      return false;
-    const upload = args.runId ? await rehydratedUpload(ctx, args.runId, args.storageId) : null;
-    if (args.runId && !upload) return false;
-    await patchFiscal(
-      ctx,
-      "documentVersions",
-      version._id,
+async function attachVersion(
+  ctx: MutationCtx,
+  doc: Doc<"fiscalDocuments">,
+  runId: Id<"coldArchiveRuns"> | undefined,
+  item: ObjectFields & { versionId: Id<"documentVersions"> },
+  drops: Id<"_storage">[],
+) {
+  const version = await ctx.db.get("documentVersions", item.versionId);
+  if (!version || version.documentId !== doc._id) return false;
+  if (
+    sameObject(
       {
-        contentStorageId: undefined,
-        contentObjectKey: args.objectKey,
-        contentObjectSha256: args.objectSha256,
-        contentObjectSize: args.objectSize,
+        key: version.contentObjectKey,
+        sha256: version.contentObjectSha256,
+        size: version.contentObjectSize,
       },
-      false,
-      !!args.runId,
-    );
-    await settleIntent(ctx, args.objectKey);
-    if (upload) {
-      await ctx.db.patch("coldArchiveUploads", upload._id, {
-        objectKey: args.objectKey,
-        objectSha256: args.objectSha256,
-        objectSize: args.objectSize,
-      });
-      await dropHotFile(ctx, doc.organizationId, args.storageId);
-    } else
-      await ctx.scheduler.runAfter(HOT_GRACE, internal.coldTier.dropHot, {
-        organizationId: doc.organizationId,
-        storageId: args.storageId,
-      });
+      item,
+    )
+  ) {
+    await settleIntent(ctx, item.objectKey);
     return true;
-  },
-});
+  }
+  if (
+    version.contentStorageId !== item.storageId ||
+    version.contentObjectKey !== undefined ||
+    version.contentSha256 === undefined ||
+    !validObject(item) ||
+    item.objectKey !== objectPlace(doc, version)?.key
+  )
+    return false;
+  const upload = runId ? await rehydratedUpload(ctx, runId, item.storageId) : null;
+  if (runId && !upload) return false;
+  await patchFiscal(
+    ctx,
+    "documentVersions",
+    version._id,
+    {
+      contentStorageId: undefined,
+      contentObjectKey: item.objectKey,
+      contentObjectSha256: item.objectSha256,
+      contentObjectSize: item.objectSize,
+    },
+    false,
+    !!runId,
+  );
+  await settleIntent(ctx, item.objectKey);
+  if (upload) {
+    await ctx.db.patch("coldArchiveUploads", upload._id, {
+      objectKey: item.objectKey,
+      objectSha256: item.objectSha256,
+      objectSize: item.objectSize,
+    });
+    await dropHotFile(ctx, doc.organizationId, item.storageId);
+  } else drops.push(item.storageId);
+  return true;
+}
 
 /** The passage's own intent of an object goes once a row points at its key. */
 async function settleIntent(ctx: MutationCtx, objectKey: string) {
@@ -627,67 +660,145 @@ async function settleIntent(ctx: MutationCtx, objectKey: string) {
 /**
  * Points one XML original at its object in the bucket (ADR 0010, decision 8): the gzip of the raw
  * XML, which the action wrote, read back and checked against `artifact.sha256`. Same checks as
- * `attach`, and the original must still be one the note takes (`noteOriginals`), under the same
- * key. The import file of an imported XML holds the same stored file; it lets go of it here, so
- * the file leaves storage after `HOT_GRACE` like a version's blob (at once in a rehydration, with
- * the import file recorded on the run's intent for the canonical check).
+ * `attachVersion`, and the original must still be one the note takes (`noteOriginals`), under the
+ * same key. The import file of an imported XML holds the same stored file; it lets go of it here,
+ * so the file leaves storage after `HOT_GRACE` like a version's blob (at once in a rehydration,
+ * with the import file recorded on the run's intent for the canonical check).
  */
-export const attachOriginal = internalMutation({
+async function attachOriginalObject(
+  ctx: MutationCtx,
+  doc: Doc<"fiscalDocuments">,
+  runId: Id<"coldArchiveRuns"> | undefined,
+  item: ObjectFields & { artifactId: Id<"documentArtifacts"> },
+  originals: Map<Id<"documentArtifacts">, { key: string; guardYear: number | null }>,
+  drops: Id<"_storage">[],
+) {
+  const original = originals.get(item.artifactId);
+  // Read again: an earlier item of the same slice may have moved it.
+  const artifact = original ? await ctx.db.get("documentArtifacts", item.artifactId) : null;
+  if (!original || !artifact) return false;
+  if (
+    sameObject(
+      { key: artifact.objectKey, sha256: artifact.objectSha256, size: artifact.objectSize },
+      item,
+    )
+  ) {
+    await settleIntent(ctx, item.objectKey);
+    return true;
+  }
+  if (
+    artifact.storageId !== item.storageId ||
+    artifact.objectKey !== undefined ||
+    !validObject(item) ||
+    item.objectKey !== original.key ||
+    lockPending(original.guardYear)
+  )
+    return false;
+  const upload = runId ? await rehydratedUpload(ctx, runId, item.storageId) : null;
+  if (runId && !upload) return false;
+  await moveOriginalCold(ctx, artifact._id, item, !!runId);
+  const file = artifact.fileId ? await ctx.db.get("importFiles", artifact.fileId) : null;
+  const released = file?.storageId === item.storageId;
+  if (released) await ctx.db.patch("importFiles", file._id, { storageId: undefined });
+  await settleIntent(ctx, item.objectKey);
+  if (upload) {
+    await ctx.db.patch("coldArchiveUploads", upload._id, {
+      objectKey: item.objectKey,
+      objectSha256: item.objectSha256,
+      objectSize: item.objectSize,
+      ...(released ? { importFileId: file._id } : {}),
+    });
+    await dropHotFile(ctx, doc.organizationId, item.storageId);
+  } else drops.push(item.storageId);
+  return true;
+}
+
+/**
+ * Points a slice's objects at the bucket, in order, under one check of the gate, the claim and the
+ * organization's block. Stops at the first object refused and returns how many it attached: those
+ * before it stay attached, and the rest keep their intents, for the orphan collection or for a
+ * later passage that finds the objects in place (`coldTierWorker`). The hot files of the attached
+ * objects leave together after `HOT_GRACE` (`dropHotMany`).
+ */
+async function attachSlice(
+  ctx: MutationCtx,
+  args: {
+    documentId: Id<"fiscalDocuments">;
+    claimedAt: number;
+    runId?: Id<"coldArchiveRuns">;
+  },
+  items: SliceItem[],
+) {
+  if (!coldTierEnabled() || items.length > COLD_SLICE) return 0;
+  const doc = await claimed(ctx, args.documentId, args.claimedAt);
+  if (!doc || (await organizationBlock(ctx, doc.organizationId, args.runId))) return 0;
+  // The originals the note takes, decided once per slice and only for the slice's own artifacts
+  // (`noteOriginals` reads each one's readers and holders): decided per item, a note of 64
+  // originals read past the 4,096 queries of a transaction.
+  const artifactIds = new Set(
+    items.flatMap((item) => (item.kind === "original" ? [item.artifactId] : [])),
+  );
+  const originals = new Map<Id<"documentArtifacts">, { key: string; guardYear: number | null }>();
+  if (artifactIds.size) {
+    const versions = await documentVersions(ctx, doc._id);
+    if (versions.length <= MAX_VERSIONS)
+      for (const entry of await noteOriginals(ctx, doc, versions, artifactIds))
+        originals.set(entry.artifact._id, entry);
+  }
+  const drops: Id<"_storage">[] = [];
+  let attached = 0;
+  for (const item of items) {
+    const done =
+      item.kind === "version"
+        ? await attachVersion(ctx, doc, args.runId, item, drops)
+        : await attachOriginalObject(ctx, doc, args.runId, item, originals, drops);
+    if (!done) break;
+    attached++;
+  }
+  if (drops.length)
+    await ctx.scheduler.runAfter(HOT_GRACE, internal.coldTier.dropHotMany, {
+      organizationId: doc.organizationId,
+      storageIds: drops,
+    });
+  return attached;
+}
+
+/** One slice of the passage's objects (`COLD_SLICE`): see `attachSlice`. */
+export const attachMany = internalMutation({
   args: {
     documentId: v.id("fiscalDocuments"),
     claimedAt: v.number(),
     runId: rehydrationRun,
-    artifactId: v.id("documentArtifacts"),
-    storageId: v.id("_storage"),
-    objectKey: v.string(),
-    objectSha256: v.string(),
-    objectSize: v.number(),
+    items: v.array(sliceItem),
   },
+  returns: v.number(),
+  handler: (ctx, { items, ...args }) => attachSlice(ctx, args, items),
+});
+
+const singleAttach = {
+  documentId: v.id("fiscalDocuments"),
+  claimedAt: v.number(),
+  runId: rehydrationRun,
+  ...objectFields,
+};
+/**
+ * One version, as a slice of one. Kept for one release, for an action of the previous code that
+ * is still moving a note when this one is deployed.
+ */
+export const attach = internalMutation({
+  args: { ...singleAttach, versionId: v.id("documentVersions") },
   returns: v.boolean(),
-  handler: async (ctx, args) => {
-    if (!coldTierEnabled()) return false;
-    const doc = await claimed(ctx, args.documentId, args.claimedAt);
-    if (!doc || (await organizationBlock(ctx, doc.organizationId, args.runId))) return false;
-    const versions = await documentVersions(ctx, doc._id);
-    if (versions.length > MAX_VERSIONS) return false;
-    const original = (await noteOriginals(ctx, doc, versions)).find(
-      (entry) => entry.artifact._id === args.artifactId,
-    );
-    const artifact = original?.artifact;
-    if (
-      !original ||
-      !artifact ||
-      artifact.storageId !== args.storageId ||
-      artifact.objectKey !== undefined ||
-      !/^[a-f0-9]{64}$/.test(args.objectSha256) ||
-      !Number.isSafeInteger(args.objectSize) ||
-      args.objectSize <= 0 ||
-      args.objectKey !== original.key ||
-      lockPending(original.guardYear)
-    )
-      return false;
-    const upload = args.runId ? await rehydratedUpload(ctx, args.runId, args.storageId) : null;
-    if (args.runId && !upload) return false;
-    await moveOriginalCold(ctx, artifact._id, args, !!args.runId);
-    const file = artifact.fileId ? await ctx.db.get("importFiles", artifact.fileId) : null;
-    const released = file?.storageId === args.storageId;
-    if (released) await ctx.db.patch("importFiles", file._id, { storageId: undefined });
-    await settleIntent(ctx, args.objectKey);
-    if (upload) {
-      await ctx.db.patch("coldArchiveUploads", upload._id, {
-        objectKey: args.objectKey,
-        objectSha256: args.objectSha256,
-        objectSize: args.objectSize,
-        ...(released ? { importFileId: file._id } : {}),
-      });
-      await dropHotFile(ctx, doc.organizationId, args.storageId);
-    } else
-      await ctx.scheduler.runAfter(HOT_GRACE, internal.coldTier.dropHot, {
-        organizationId: doc.organizationId,
-        storageId: args.storageId,
-      });
-    return true;
-  },
+  handler: async (ctx, { documentId, claimedAt, runId, ...item }) =>
+    (await attachSlice(ctx, { documentId, claimedAt, runId }, [{ kind: "version", ...item }])) ===
+    1,
+});
+/** One XML original, as a slice of one; kept for one release, as `attach`. */
+export const attachOriginal = internalMutation({
+  args: { ...singleAttach, artifactId: v.id("documentArtifacts") },
+  returns: v.boolean(),
+  handler: async (ctx, { documentId, claimedAt, runId, ...item }) =>
+    (await attachSlice(ctx, { documentId, claimedAt, runId }, [{ kind: "original", ...item }])) ===
+    1,
 });
 
 /**
@@ -807,12 +918,24 @@ async function dropHotFile(
   await releaseStoredFile(ctx, organizationId, storageId);
 }
 
-/** Deletes the hot file of a moved version once no row holds it any more. */
+/**
+ * Deletes a hot file once no row holds it any more: the DANFE cache of a note that turned cold,
+ * and the drops the previous code scheduled for each moved object.
+ */
 export const dropHot = internalMutation({
   args: { organizationId: v.id("organizations"), storageId: v.id("_storage") },
   returns: v.null(),
   handler: async (ctx, args) => {
     await dropHotFile(ctx, args.organizationId, args.storageId);
+    return null;
+  },
+});
+/** Deletes the hot files of one attached slice (`attachSlice`), each once no row holds it. */
+export const dropHotMany = internalMutation({
+  args: { organizationId: v.id("organizations"), storageIds: v.array(v.id("_storage")) },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    for (const storageId of args.storageIds) await dropHotFile(ctx, args.organizationId, storageId);
     return null;
   },
 });
@@ -829,30 +952,56 @@ export function keyLockedUntil(key: string) {
 }
 
 /**
- * Records the object a claimed passage is about to write, before the write. Refused while the
- * collection deletes the same key, so a deletion never races an upload.
+ * Records the objects a claimed passage is about to write, before the writes: all of the slice or
+ * none. Refused, with nothing written, while the collection deletes any of the same keys, so a
+ * deletion never races an upload. An intent recorded for an object the action then never writes
+ * is collected like any orphan: deleting a missing key deletes nothing.
  */
-export const intend = internalMutation({
-  args: { documentId: v.id("fiscalDocuments"), claimedAt: v.number(), objectKey: v.string() },
-  returns: v.boolean(),
-  handler: async (ctx, args) => {
-    const doc = await claimed(ctx, args.documentId, args.claimedAt);
-    if (!doc || !args.objectKey.startsWith("documents/")) return false;
+async function intendSlice(
+  ctx: MutationCtx,
+  args: { documentId: Id<"fiscalDocuments">; claimedAt: number },
+  objectKeys: string[],
+) {
+  const keys = [...new Set(objectKeys)];
+  if (keys.length === 0 || keys.length > COLD_SLICE) return false;
+  const doc = await claimed(ctx, args.documentId, args.claimedAt);
+  if (!doc || keys.some((key) => !key.startsWith("documents/"))) return false;
+  const intents = [];
+  for (const objectKey of keys) {
     const intent = await ctx.db
       .query("coldObjectUploads")
-      .withIndex("by_objectKey", (q) => q.eq("objectKey", args.objectKey))
+      .withIndex("by_objectKey", (q) => q.eq("objectKey", objectKey))
       .unique();
-    const retryAt = Date.now() + ORPHAN_AFTER;
     if (intent?.collecting) return false;
+    intents.push({ objectKey, intent });
+  }
+  const retryAt = Date.now() + ORPHAN_AFTER;
+  for (const { objectKey, intent } of intents)
     if (intent) await ctx.db.patch("coldObjectUploads", intent._id, { retryAt });
     else
       await ctx.db.insert("coldObjectUploads", {
         organizationId: doc.organizationId,
-        objectKey: args.objectKey,
+        objectKey,
         retryAt,
       });
-    return true;
+  return true;
+}
+
+/** The intents of one slice of the passage's objects (`COLD_SLICE`): see `intendSlice`. */
+export const intendMany = internalMutation({
+  args: {
+    documentId: v.id("fiscalDocuments"),
+    claimedAt: v.number(),
+    objectKeys: v.array(v.string()),
   },
+  returns: v.boolean(),
+  handler: (ctx, { objectKeys, ...args }) => intendSlice(ctx, args, objectKeys),
+});
+/** One object's intent, as a slice of one; kept for one release, as `attach`. */
+export const intend = internalMutation({
+  args: { documentId: v.id("fiscalDocuments"), claimedAt: v.number(), objectKey: v.string() },
+  returns: v.boolean(),
+  handler: (ctx, { objectKey, ...args }) => intendSlice(ctx, args, [objectKey]),
 });
 
 /**

@@ -571,6 +571,14 @@ mostra a camada na listagem, e a leitura não muda. A coleta de órfãos usa uma
 (`coldObjectUploads`) e respeita o lock do ano de guarda
 ([camada-fria.md](../operacao/camada-fria.md#objetos-órfãos)).
 
+Nota de 07/12/2026 (#163): a intenção e o vínculo passam a ser gravados em
+fatias de até 32 objetos da nota, numa transação para as intenções da fatia
+(`intendMany`) e outra para os vínculos (`attachMany`), com as mesmas
+conferências de cada objeto. A ordem não muda: toda intenção vem antes da
+gravação do seu objeto, e todo vínculo vem depois da releitura. As regras de
+falha dentro da fatia estão em
+[camada-fria.md](../operacao/camada-fria.md#como-a-passagem-roda).
+
 Lock do bucket frio, decidido pelo dono em 02/11/2026: o R2 só trava por
 prefixo, e a chave da nota de Produção leva o ano em que termina a sua guarda
 (`documents/production/guard-<ano>/...`). Uma regra por data trava cada ano

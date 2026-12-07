@@ -1,20 +1,123 @@
 import { v } from "convex/values";
-import { internalAction } from "./_generated/server";
+import { internalAction, type ActionCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import { decodeDocumentContent } from "./lib/documentContent";
 import { DOCUMENT_CONTENT_MIME } from "./lib/documentValues";
 import { coldObjects, sha256Hex } from "./lib/coldObjects";
 import { encodeOriginal, ORIGINAL_OBJECT_MIME } from "./lib/documentOriginalRead";
+import { COLD_SLICE } from "./coldTier";
+
+type Bucket = ReturnType<typeof coldObjects>;
+type Plan = {
+  versions: Array<{
+    versionId: Id<"documentVersions">;
+    objectKey: string;
+    storageId: Id<"_storage">;
+    contentSha256: string;
+    contentSize: number;
+    format: string;
+  }>;
+  originals: Array<{
+    artifactId: Id<"documentArtifacts">;
+    objectKey: string;
+    storageId: Id<"_storage">;
+    sha256: string;
+    size: number;
+  }>;
+};
+type PlannedObject =
+  | ({ kind: "version" } & Plan["versions"][number])
+  | ({ kind: "original" } & Plan["originals"][number]);
 
 /**
- * Moves the published versions of one claimed note to the cold tier (ADR 0010, phase C1). For
- * each hot blob: read it, check it with the codec, write it to the bucket, read it back and
- * compare the bytes, then point the version at the object (`coldTier.attach`). The key is fixed
- * by organization, version and content hash, so a repeated action writes the same bytes to the
- * same key. Then the note's XML originals, the same way (`coldTier.attachOriginal`). Any failure
- * gives the claim back; a version or an original already moved stays cold. With `runId`, the
- * passage is the cold stage of that rehydration (ADR 0010, C2), driven by
- * `coldArchiveRehydration.coldStep`, under the same checks.
+ * Puts `bytes` under `key` unless the object already there has the same hash and size, then reads
+ * it back and compares the hash. The key is fixed by organization, row and hash, so an object
+ * there is one an earlier passage wrote and never attached (a refused item, a claim that changed):
+ * under the lock of a Production guard year the bucket refuses to overwrite it, so writing it
+ * again would fail at every sweep. A different object there is written over: on Sandbox the put
+ * replaces it; under the lock the bucket refuses (409) and the object is not attached.
+ */
+async function place(
+  bucket: Bucket,
+  key: string,
+  bytes: Uint8Array,
+  objectSha256: string,
+  contentType: string,
+) {
+  const there = await bucket.get(key);
+  if (!there || there.length !== bytes.length || (await sha256Hex(there)) !== objectSha256)
+    await bucket.put(key, bytes, contentType);
+  const back = await bucket.get(key);
+  if (!back || (await sha256Hex(back)) !== objectSha256)
+    throw new Error("COLD_TIER_READBACK_MISMATCH");
+}
+
+/**
+ * Writes one object to the bucket and reads it back (`place`), returning what `attachMany`
+ * needs. A version: read the hot blob and check it with the codec. An XML original (ADR 0010,
+ * decision 8): the raw bytes, checked by their size and hash, go as a deterministic gzip.
+ */
+async function writeObject(ctx: ActionCtx, bucket: Bucket, object: PlannedObject) {
+  const { objectKey: key, storageId } = object;
+  const blob = await ctx.storage.get(storageId);
+  if (object.kind === "version") {
+    if (!blob) throw new Error("COLD_TIER_BLOB_MISSING");
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    // Throws on a damaged blob: only content that reads back as phase B wrote it moves.
+    await decodeDocumentContent(bytes, object);
+    const objectSha256 = await sha256Hex(bytes);
+    await place(bucket, key, bytes, objectSha256, DOCUMENT_CONTENT_MIME);
+    const { versionId } = object;
+    return {
+      kind: "version" as const,
+      versionId,
+      storageId,
+      objectKey: key,
+      objectSha256,
+      objectSize: bytes.length,
+    };
+  }
+  if (!blob) throw new Error("COLD_TIER_ORIGINAL_MISSING");
+  const raw = new Uint8Array(await blob.arrayBuffer());
+  if (raw.length !== object.size || (await sha256Hex(raw)) !== object.sha256)
+    throw new Error("COLD_TIER_ORIGINAL_MISMATCH");
+  const encoded = await encodeOriginal(raw);
+  await place(bucket, key, encoded.bytes, encoded.objectSha256, ORIGINAL_OBJECT_MIME);
+  return {
+    kind: "original" as const,
+    artifactId: object.artifactId,
+    storageId,
+    objectKey: key,
+    objectSha256: encoded.objectSha256,
+    objectSize: encoded.objectSize,
+  };
+}
+
+/**
+ * Moves the published versions of one claimed note to the cold tier (ADR 0010, phase C1), then
+ * the note's XML originals, in slices of `COLD_SLICE` objects (#163). For each slice: record the
+ * intents of all its objects (`coldTier.intendMany`), write and read back each object in turn,
+ * then point the rows at the objects written (`coldTier.attachMany`). The intents go first: a
+ * write whose attach never comes is collected as an orphan, unless the lock of its guard year
+ * keeps it; then the next passage finds it in place and attaches it without writing it again.
+ *
+ * Every object of a slice is written before its single attach, so a failure can leave more
+ * objects written and unattached than one object at a time did:
+ * - the claim changed (or an intent is being collected): `intendMany` writes nothing and the
+ *   claim is given back; or `attachMany` attaches nothing, and every object written in the slice
+ *   stays unattached;
+ * - an object refused by `attachMany`: those before it are attached; it and the rest of the
+ *   slice, already written, stay unattached;
+ * - a write or read-back that fails at object k: the objects before k are attached, then the
+ *   claim is given back; k and the rest keep only their intents;
+ * - an error after a slice committed: what it attached stays, and the next sweep moves the rest.
+ * Unattached objects keep their intents: the collection deletes them once out of any lock, and a
+ * later passage of the note reuses them (`place`).
+ *
+ * A version or an original already moved stays cold, so the claim given back keeps the note
+ * `moving` and the next sweep resumes it. With `runId`, the passage is the cold stage of that
+ * rehydration (ADR 0010, C2), driven by `coldArchiveRehydration.coldStep`, under the same checks.
  */
 export const move = internalAction({
   args: {
@@ -30,60 +133,48 @@ export const move = internalAction({
       await ctx.runMutation(internal.coldTier.giveBack, args);
       return plan.reason;
     }
+    const objects: PlannedObject[] = [
+      ...plan.versions.map((version) => ({ kind: "version" as const, ...version })),
+      ...plan.originals.map((original) => ({ kind: "original" as const, ...original })),
+    ];
     try {
       const bucket = coldObjects();
-      for (const version of plan.versions) {
-        const blob = await ctx.storage.get(version.storageId);
-        if (!blob) throw new Error("COLD_TIER_BLOB_MISSING");
-        const bytes = new Uint8Array(await blob.arrayBuffer());
-        // Throws on a damaged blob: only content that reads back as phase B wrote it moves.
-        await decodeDocumentContent(bytes, version);
-        const key = version.objectKey;
-        // The intent goes first: a write whose attach never comes is collected as an orphan.
-        if (!(await ctx.runMutation(internal.coldTier.intend, { ...claim, objectKey: key })))
+      for (let from = 0; from < objects.length; from += COLD_SLICE) {
+        const slice = objects.slice(from, from + COLD_SLICE);
+        if (
+          !(await ctx.runMutation(internal.coldTier.intendMany, {
+            ...claim,
+            objectKeys: slice.map((object) => object.objectKey),
+          }))
+        )
           throw new Error("COLD_TIER_INTENT_REFUSED");
-        await bucket.put(key, bytes, DOCUMENT_CONTENT_MIME);
-        const back = await bucket.get(key);
-        const objectSha256 = await sha256Hex(bytes);
-        if (!back || (await sha256Hex(back)) !== objectSha256)
-          throw new Error("COLD_TIER_READBACK_MISMATCH");
-        const attached = await ctx.runMutation(internal.coldTier.attach, {
-          ...args,
-          versionId: version.versionId,
-          storageId: version.storageId,
-          objectKey: key,
-          objectSha256,
-          objectSize: bytes.length,
-        });
-        // The claim or the version changed meanwhile; the object, unreferenced, is collected
-        // with its intent (`coldTier.orphans`).
-        if (!attached) throw new Error("COLD_TIER_ATTACH_REFUSED");
-      }
-      // The XML originals (ADR 0010, decision 8): the raw bytes, checked by their hash, go as
-      // a deterministic gzip, so a repeated action writes the same object to the same key.
-      for (const original of plan.originals) {
-        const blob = await ctx.storage.get(original.storageId);
-        if (!blob) throw new Error("COLD_TIER_ORIGINAL_MISSING");
-        const raw = new Uint8Array(await blob.arrayBuffer());
-        if (raw.length !== original.size || (await sha256Hex(raw)) !== original.sha256)
-          throw new Error("COLD_TIER_ORIGINAL_MISMATCH");
-        const object = await encodeOriginal(raw);
-        const key = original.objectKey;
-        if (!(await ctx.runMutation(internal.coldTier.intend, { ...claim, objectKey: key })))
-          throw new Error("COLD_TIER_INTENT_REFUSED");
-        await bucket.put(key, object.bytes, ORIGINAL_OBJECT_MIME);
-        const back = await bucket.get(key);
-        if (!back || (await sha256Hex(back)) !== object.objectSha256)
-          throw new Error("COLD_TIER_READBACK_MISMATCH");
-        const attached = await ctx.runMutation(internal.coldTier.attachOriginal, {
-          ...args,
-          artifactId: original.artifactId,
-          storageId: original.storageId,
-          objectKey: key,
-          objectSha256: object.objectSha256,
-          objectSize: object.objectSize,
-        });
-        if (!attached) throw new Error("COLD_TIER_ATTACH_REFUSED");
+        const written = [];
+        let failure: unknown = null;
+        for (const object of slice) {
+          try {
+            written.push(await writeObject(ctx, bucket, object));
+          } catch (error) {
+            failure = error;
+            break;
+          }
+        }
+        // The objects written before a failure are attached; the failed one and the rest are not.
+        if (written.length) {
+          const attached = await ctx.runMutation(internal.coldTier.attachMany, {
+            ...args,
+            items: written,
+          });
+          // The claim or a row changed meanwhile; the objects not attached, unreferenced, are
+          // collected with their intents (`coldTier.orphans`). A write failure in the same slice
+          // stays in the message, so the log names both.
+          if (attached < written.length)
+            throw new Error(
+              failure
+                ? `COLD_TIER_ATTACH_REFUSED after ${failure instanceof Error ? failure.message : "unknown"}`
+                : "COLD_TIER_ATTACH_REFUSED",
+            );
+        }
+        if (failure) throw failure;
       }
     } catch (error) {
       console.warn(
