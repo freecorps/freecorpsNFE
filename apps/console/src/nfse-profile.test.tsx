@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { ConvexError } from "convex/values";
 import { getFunctionName } from "convex/server";
 import { NfseProfile } from "./nfse-profile";
 import { ibsCbsNote, validateProfile } from "./nfse-profile-draft";
+import { discardDrafts } from "./form-drafts";
 import type { IbsCbsRule } from "../../../packages/fiscal-nfse/src/ibsCbs";
 
 const state = vi.hoisted(() => ({
@@ -24,11 +25,17 @@ vi.mock("convex/react", () => ({
     state.mutate(getFunctionName(fn), args),
 }));
 type Props = Parameters<typeof NfseProfile>[0];
-const org = { id: "org", slug: "org" } as unknown as Props["org"];
+const org = {
+  id: "org",
+  slug: "org",
+  membershipId: "m1",
+  membershipVersion: 1,
+} as unknown as Props["org"];
 const company = (manage: boolean) =>
   ({
     id: "company",
     kind: "declared",
+    accessVersion: "a1",
     address: { state: "SP" },
     capabilities: { read: true, manage, operateDocuments: manage },
   }) as unknown as Props["company"];
@@ -75,6 +82,8 @@ const entry = (code: string, description: string, state: string) => ({
 });
 afterEach(() => {
   cleanup();
+  // Unsaved edits stay in this tab's memory across remounts; each test starts without them.
+  discardDrafts();
   vi.useRealTimers();
   vi.resetAllMocks();
   state.profile = undefined;
@@ -520,4 +529,98 @@ it("o gestor vê formulário e numeração sem chaves repetidas no React", () =>
   const logged = error.mock.calls.flat().join(" ");
   error.mockRestore();
   expect(logged).not.toMatch(/same key/);
+});
+
+describe("rascunho do perfil (#31)", () => {
+  const series = () => screen.getByLabelText<HTMLInputElement>("Série da DPS");
+  const saveButton = () => screen.getByRole<HTMLButtonElement>("button", { name: /Salvar perfil/ });
+  async function editSeries(value: string) {
+    await openForm("Editar perfil");
+    fireEvent.change(series(), { target: { value } });
+  }
+
+  it("o que foi digitado volta depois de desmontar e salva sobre a versão de origem", async () => {
+    state.profile = saved;
+    state.mutate.mockResolvedValue({ version: 3, changed: true });
+    const first = render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
+    await editSeries("7");
+    first.unmount();
+    render(<NfseProfile org={org} company={company(true)} contextKey="k2" />);
+    expect(screen.getByText("Recuperamos as alterações que você ainda não salvou.")).toBeTruthy();
+    expect(series().value).toBe("7");
+    await submit(/Salvar perfil/);
+    expect(state.mutate).toHaveBeenCalledWith(
+      "nfseProfiles:save",
+      expect.objectContaining({ expectedVersion: 2, dpsSeries: "7" }),
+    );
+  });
+
+  it("uma versão nova com alterações locais vira conflito; manter as minhas salva sobre ela", async () => {
+    state.profile = saved;
+    state.mutate.mockResolvedValue({ version: 4, changed: true });
+    const view = render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
+    await editSeries("7");
+    state.profile = { ...saved, version: 3, dpsSeries: "5", opSimpNac: 1 };
+    view.rerender(<NfseProfile org={org} company={company(true)} contextKey="k-nova" />);
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toContain(
+      "Outra sessão salvou o perfil de emissão enquanto você editava.",
+    );
+    expect(series().value).toBe("7");
+    expect(saveButton().disabled).toBe(true);
+    const rows = within(alert)
+      .getAllByRole("row")
+      .map((row) => row.textContent);
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/Situação no Simples Nacional.*Não optante.*Optante ME\/EPP/),
+        expect.stringMatching(/Série da DPS.*5.*7/),
+      ]),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Manter minhas alterações" }));
+    await submit(/Salvar perfil/);
+    expect(state.mutate).toHaveBeenCalledWith(
+      "nfseProfiles:save",
+      expect.objectContaining({ expectedVersion: 3, dpsSeries: "7", opSimpNac: 3 }),
+    );
+  });
+
+  it("um salvamento que a queda interrompeu volta como a própria versão, mesmo normalizada", async () => {
+    state.profile = saved;
+    let resolve: (value: { version: number; changed: boolean }) => void = () => {};
+    state.mutate.mockImplementation(() => new Promise((done) => (resolve = done)));
+    const first = render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
+    await openForm("Editar perfil");
+    // Apuração 2, then not an ME/EPP: the server drops the apuração and reads it back as 1.
+    fireEvent.change(screen.getByLabelText("Regime de apuração no Simples Nacional"), {
+      target: { value: "2" },
+    });
+    fireEvent.change(screen.getByLabelText("Situação no Simples Nacional"), {
+      target: { value: "1" },
+    });
+    await submit(/Salvar perfil/);
+    first.unmount();
+    const { regApTribSN: _dropped, ...rest } = saved;
+    state.profile = { ...rest, opSimpNac: 1, version: 3 };
+    render(<NfseProfile org={org} company={company(true)} contextKey="k2" />);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(saveButton().disabled).toBe(true);
+    await act(async () => resolve({ version: 3, changed: true }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText("Recuperamos as alterações que você ainda não salvou.")).toBeNull();
+    expect(saveButton().disabled).toBe(false);
+  });
+
+  it("descartar as minhas mostra a versão salva por outra sessão", async () => {
+    state.profile = saved;
+    const view = render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
+    await editSeries("7");
+    state.profile = { ...saved, version: 3, dpsSeries: "5" };
+    view.rerender(<NfseProfile org={org} company={company(true)} contextKey="k-nova" />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Descartar as minhas e usar a versão salva" }),
+    );
+    expect(series().value).toBe("5");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
 });

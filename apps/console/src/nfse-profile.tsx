@@ -27,6 +27,8 @@ import {
 import { MunicipalityField, MunicipalityName, TableBoundary } from "./nfse-municipality-field";
 import { DpsNumbering } from "./dps-numbering";
 import { todayInBrasilia } from "./format";
+import { draftDifferences, hasDraft, useFormDraft, type DraftScope } from "./form-drafts";
+import { DraftConflictNotice, DraftRecovered } from "./draft-notices";
 import {
   Button,
   Callout,
@@ -57,6 +59,44 @@ const activitySpan: Record<(typeof activityFields)[number]["key"], number> = {
   ibsCst: 2,
   ibsCClassTrib: 2,
 };
+const draftScope = (org: Organization, company: Company): DraftScope => ({
+  membershipId: org.membershipId,
+  membershipVersion: org.membershipVersion,
+  organizationId: org.id,
+  companyId: company.id,
+  accessVersion: company.accessVersion,
+});
+const topLabels: Record<string, string> = {
+  municipalRegistration: "Inscrição municipal",
+  issuerEmail: "E-mail do prestador",
+  municipalityCode: "Código IBGE do município",
+  opSimpNac: "Situação no Simples Nacional",
+  regApTribSN: "Regime de apuração no Simples Nacional",
+  regEspTrib: "Regime especial de tributação",
+  dpsSeries: "Série da DPS",
+  campinasDpsSeries: "Série da DPS em Campinas",
+};
+const choiceLabels: Record<string, Record<number, string>> = {
+  opSimpNac: simplesLabels,
+  regApTribSN: apuracaoLabels,
+  regEspTrib: regimeLabels,
+};
+/** The conflict's comparison in the form's own words. */
+function profileDifferences(theirs: Draft, mine: Draft) {
+  return draftDifferences("nfse-profile", theirs, mine).map(({ path, theirs, mine }) => {
+    if (path.length === 3) {
+      const [, index, key] = path;
+      const label =
+        activityFields.find((item) => item.key === key)?.label.replace(" (opcional)", "") ??
+        "Descrição padrão do serviço";
+      return { field: `Atividade ${index + 1}: ${label}`, theirs, mine };
+    }
+    const [field] = path;
+    const show = (value: string) => choiceLabels[field]?.[Number(value)] ?? value;
+    return { field: topLabels[field] ?? field, theirs: show(theirs), mine: show(mine) };
+  });
+}
+
 /** Removing an activity drops what was typed in it, so it asks first. */
 function RemoveActivity({ index, onRemove }: { index: number; onRemove: () => void }) {
   const [open, setOpen] = useState(false);
@@ -89,6 +129,7 @@ function ProfileForm({
   company,
   contextKey,
   profile,
+  focus,
   onSaved,
   onCancel,
 }: {
@@ -96,26 +137,36 @@ function ProfileForm({
   company: Company;
   contextKey: string;
   profile: Profile | null;
+  /** Opened by the person (the focus goes to the first field), not recovered after a reconnect. */
+  focus: boolean;
   onSaved: (message: string) => void;
   onCancel: () => void;
 }) {
   const save = useMutation(api.nfseProfiles.save);
-  const [draft, setDraft] = useState(() => draftOf(profile));
+  // Edits survive a reconnect (in memory) and a newer version is a conflict, not an overwrite.
+  const recovery = useFormDraft("nfse-profile", draftScope(org, company), {
+    version: profile?.version ?? 0,
+    values: draftOf(profile),
+  });
+  const draft = recovery.values;
   const [busy, setBusy] = useState(false),
     [errors, setErrors] = useState<FieldErrors>({}),
     [general, setGeneral] = useState(""),
     [attempt, setAttempt] = useState(0);
+  // A save sent before a reconnect, still without an answer: nothing to edit until it comes.
+  const waiting = recovery.saving && !busy;
+  const locked = busy || waiting;
   useEffect(() => {
-    focusField("nfse-municipality");
-  }, []);
+    if (focus) focusField("nfse-municipality");
+  }, [focus]);
   const ibsCbs = ibsCbsNote(draft.opSimpNac, todayInBrasilia());
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
-    setDraft((current) => ({ ...current, [key]: value }));
+    recovery.edit({ ...draft, [key]: value });
   const setActivity = (index: number, key: keyof Activity, value: string) =>
-    setDraft((current) => ({
-      ...current,
-      activities: current.activities.map((a, i) => (i === index ? { ...a, [key]: value } : a)),
-    }));
+    recovery.edit({
+      ...draft,
+      activities: draft.activities.map((a, i) => (i === index ? { ...a, [key]: value } : a)),
+    });
   function refuse(found: FieldErrors, message = "") {
     setErrors(found);
     setGeneral(message);
@@ -123,25 +174,29 @@ function ProfileForm({
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || recovery.conflict || recovery.saving) return;
     const found = validateProfile(draft, company.address.state);
     if (Object.keys(found).length) return refuse(found);
     setErrors({});
     setGeneral("");
     setBusy(true);
+    // The answer settles the draft even if a drop unmounts this form meanwhile.
+    recovery.submitting();
     try {
       const result = await save({
         organizationId: org.id,
         companyId: company.id,
-        expectedVersion: profile?.version ?? 0,
+        expectedVersion: recovery.baseVersion,
         ...argsOf(draft),
       });
+      recovery.saved();
       onSaved(
         result.changed
           ? `Perfil salvo na versão ${result.version}. Próximo passo: confira a numeração da DPS.`
           : "Nenhuma alteração para salvar.",
       );
     } catch (error) {
+      recovery.failed();
       const field = profileErrorField(error, draft);
       const message = profileError(error);
       if (field) refuse({ [field]: message.replace(/^Atividade \d+: /, "") });
@@ -178,7 +233,7 @@ function ProfileForm({
           type={options.type ?? "text"}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          disabled={busy}
+          disabled={locked}
           maxLength={options.max}
           inputMode={options.numeric ? "numeric" : "text"}
           autoComplete="off"
@@ -198,7 +253,7 @@ function ProfileForm({
         <Select
           {...controlProps(id, errors[id])}
           value={draft[key]}
-          disabled={busy}
+          disabled={locked}
           onChange={(e) => set(key, Number(e.target.value) as Draft[K])}
         >
           {Object.entries(labels).map(([value, text]) => (
@@ -210,8 +265,20 @@ function ProfileForm({
       </FormField>
     </div>
   );
+  // While saving, a new version may be this very save arriving before its answer.
+  const blocked = !!recovery.conflict && !busy;
   return (
     <form onSubmit={submit} aria-busy={busy} className="ui-form" noValidate>
+      {blocked && recovery.conflict ? (
+        <DraftConflictNotice
+          subject="o perfil de emissão"
+          differences={profileDifferences(recovery.conflict.theirs, draft)}
+          onKeep={recovery.keepMine}
+          onDiscard={recovery.takeTheirs}
+        />
+      ) : recovery.restored ? (
+        <DraftRecovered onDiscard={recovery.discard} />
+      ) : null}
       <ErrorSummary
         id="nfse-profile-errors"
         title={profile ? "O perfil não foi salvo." : "O perfil não foi criado."}
@@ -227,7 +294,7 @@ function ProfileForm({
           contextKey={contextKey}
           value={draft.municipalityCode}
           error={errors["nfse-municipality"]}
-          disabled={busy}
+          disabled={locked}
           onChange={(code) => set("municipalityCode", code)}
         />
       </div>
@@ -304,7 +371,7 @@ function ProfileForm({
         <p className="ui-help">{ibsCbs.requirement}</p>
         {ibsCbs.export && <p className="ui-help">{ibsCbs.export}</p>}
         {draft.activities.map((activity, index) => (
-          <fieldset key={index} className="company-fieldset" disabled={busy}>
+          <fieldset key={index} className="company-fieldset" disabled={locked}>
             <legend id={`nfse-activity-${index}-legend`} tabIndex={-1}>
               Atividade {index + 1}
             </legend>
@@ -362,10 +429,10 @@ function ProfileForm({
               <RemoveActivity
                 index={index}
                 onRemove={() => {
-                  setDraft((current) => ({
-                    ...current,
-                    activities: current.activities.filter((_, i) => i !== index),
-                  }));
+                  recovery.edit({
+                    ...draft,
+                    activities: draft.activities.filter((_, i) => i !== index),
+                  });
                   setErrors({});
                 }}
               />
@@ -376,7 +443,7 @@ function ProfileForm({
           <div className="ui-actions">
             <Button
               icon="plus"
-              disabled={busy}
+              disabled={locked}
               onClick={() => {
                 const index = draft.activities.length;
                 set("activities", [...draft.activities, { ...emptyActivity }]);
@@ -397,15 +464,27 @@ function ProfileForm({
             variant="primary"
             loading={busy}
             loadingLabel="Salvando…"
-            aria-describedby={busy ? "nfse-busy" : undefined}
+            disabled={blocked || waiting}
+            aria-describedby={busy ? "nfse-busy" : blocked ? "nfse-conflict-reason" : undefined}
           >
             {profile ? "Salvar perfil" : "Criar perfil"}
           </Button>
-          <Button disabled={busy} onClick={onCancel}>
+          <Button
+            disabled={busy}
+            onClick={() => {
+              recovery.close();
+              onCancel();
+            }}
+          >
             Cancelar
           </Button>
         </div>
-        {busy && (
+        {blocked && (
+          <p id="nfse-conflict-reason" className="ui-help">
+            Escolha entre manter suas alterações ou usar a versão salva antes de salvar.
+          </p>
+        )}
+        {locked && (
           <p id="nfse-busy" className="ui-help" role="status">
             Aguardando o servidor conferir e salvar o perfil.
           </p>
@@ -524,8 +603,11 @@ function ProfileContent({
     companyId: company.id,
     contextKey,
   });
+  // A draft recovered after a reconnect reopens the form with it, without moving the focus.
   const [message, setMessage] = useState(""),
-    [editing, setEditing] = useState(false);
+    [editing, setEditing] = useState<false | "opened" | "recovered">(() =>
+      hasDraft("nfse-profile", draftScope(org, company)) ? "recovered" : false,
+    );
   const openerRef = useRef<HTMLButtonElement>(null);
   if (profile === undefined)
     return (
@@ -546,7 +628,7 @@ function ProfileContent({
       variant={profile ? "secondary" : "primary"}
       onClick={() => {
         setMessage("");
-        setEditing(true);
+        setEditing("opened");
       }}
     >
       {profile ? "Editar perfil" : "Criar perfil de emissão"}
@@ -573,14 +655,15 @@ function ProfileContent({
               {message}
             </Callout>
           )}
-          {editing ? (
-            // Keys are prefixed: siblings of this fragment must not share the version as key.
+          {editing && manage ? (
+            // A newer version reaches the open form as a conflict (form-drafts.ts), not a remount.
             <ProfileForm
-              key={`form:${profile?.version ?? 0}`}
+              key="form"
               org={org}
               company={company}
               contextKey={contextKey}
               profile={profile}
+              focus={editing === "opened"}
               onSaved={close}
               onCancel={() => close("")}
             />

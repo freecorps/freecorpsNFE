@@ -27,7 +27,7 @@ export function fields(form: FormData) {
   ) as unknown as CompanyAddress;
   return { name: formValue(form, "name"), address };
 }
-const addressLabels: Record<keyof CompanyAddress, string> = {
+export const addressLabels: Record<keyof CompanyAddress, string> = {
   street: "Logradouro",
   number: "Número",
   complement: "Complemento",

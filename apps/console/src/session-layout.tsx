@@ -26,6 +26,7 @@ import { AuthLayout } from "./auth-layout";
 import { deploymentLabel, local, version } from "./environment";
 import { Button, buttonClass } from "./ui/button";
 import { Page, SkeletonBlock } from "./ui/layout";
+import { discardDrafts } from "./form-drafts";
 
 /** The session is being checked: the authentication transport or the server's answer. */
 export function Pending() {
@@ -151,6 +152,21 @@ export function ProtectedLayout() {
   useEffect(() => {
     if (pending && asking && organizationSlug) prewarmOrganization(convex, organizationSlug);
   }, [pending, asking, organizationSlug]);
+  // A session that ended without the menu's "Sair" takes this tab's unsaved drafts with it, like
+  // the logout (form-drafts.ts), but only on an answer that says so: the server refused the
+  // session (`current === null`), or Better Auth finished asking and has none (expired, signed
+  // out in another tab, a 401). Convex's `isAuthenticated` alone also turns false when a token
+  // refresh fails offline, the very drop the drafts survive; Better Auth keeps its data on a
+  // network error. Drafts of another person never reach this one anyway (`claimDrafts`).
+  const authSession = authClient.useSession();
+  const ended =
+    (isAuthenticated && current === null) ||
+    (!authSession.isPending &&
+      authSession.data === null &&
+      (!authSession.error || authSession.error.status === 401));
+  useEffect(() => {
+    if (ended) discardDrafts();
+  }, [ended]);
   const [signOutError, setSignOutError] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   if (profileAnswer instanceof Error) throw profileAnswer;
@@ -167,6 +183,7 @@ export function ProtectedLayout() {
       const result = await authClient.signOut();
       if (result.error) throw new Error("Sign out failed");
       forgetOrganization();
+      discardDrafts();
       convex.clearAuth();
       // "Encerrando sua sessão…" stays until the next page replaces this one.
       leaveConsole(destination);
