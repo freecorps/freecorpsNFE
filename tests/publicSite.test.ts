@@ -239,7 +239,18 @@ describe("distribuição pública estática", () => {
       (row) => row.textContent ?? "",
     );
     expect(needs.find((row) => /Emitir NFS-e/.test(row))).toMatch(/Simulada.*sem validade fiscal/s);
-    expect(needs.find((row) => /Capturar/.test(row))).toMatch(/só como resumo/);
+    // Capture in production also needs the Freecorps offer and a plan (PUBLIC.md, access
+    // conditions), and every tag names its status in words, not only by its dot.
+    const capture = needs.find((row) => /Capturar/.test(row));
+    expect(capture).toMatch(/só como resumo/);
+    expect(capture).toMatch(/Freecorps ofereça a captura.*plano/s);
+    for (const tag of doc.querySelectorAll(".status"))
+      expect(tag.textContent).toMatch(/Disponível|Simulada|Previsto|Só consulta/);
+    // The group of what is not the first task nests its headings under its own h2.
+    const later = doc.getElementById("em-construcao");
+    expect(later?.querySelector("h2")?.textContent).toMatch(/Em construção/);
+    expect(later?.querySelectorAll("h2")).toHaveLength(1);
+    expect(doc.getElementById("reforma")?.getAttribute("aria-labelledby")).toBe("reform-title");
     const order = Array.from(doc.querySelectorAll("main section[id], main > div[id]"), (s) => s.id);
     expect(order.slice(0, 2)).toEqual(["demonstracao", "produto"]);
     expect(order.indexOf("cobertura")).toBeLessThan(order.indexOf("caminhos"));

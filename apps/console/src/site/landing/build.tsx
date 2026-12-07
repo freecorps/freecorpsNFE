@@ -257,7 +257,9 @@ export function Stripe() {
     <section className="stripe" id="stripe" aria-labelledby="stripe-title">
       <div className="stripe-inner" data-stripe="">
         <p className="eyebrow">Em construção</p>
-        <h2 id="stripe-title">Cobrou no Stripe? A nota vem junto, no sandbox.</h2>
+        <h3 id="stripe-title" className="later-title">
+          Cobrou no Stripe? A nota vem junto, no sandbox.
+        </h3>
         <p>
           A conexão Stripe pede uma NFS-e para cada invoice.paid e, se você quiser, o cancelamento
           no reembolso. Hoje só no sandbox, com transporte simulado e nota sem validade fiscal.
@@ -291,7 +293,9 @@ export function Infrastructure() {
     <section className="infra" id="infra" aria-labelledby="infra-title">
       <div className="infra-grid">
         <div className="infra-copy">
-          <h2 id="infra-title">Código disponível. Repositório público.</h2>
+          <h3 id="infra-title" className="later-title">
+            Código disponível. Repositório público.
+          </h3>
           <p>
             Hoje a plataforma roda na nuvem da Freecorps. A instalação própria com Docker foi
             ensaiada e parte de um clone do repositório, sob a Licença Freecorps 1.0.
@@ -310,7 +314,7 @@ export function Infrastructure() {
       </div>
       <div className="infra-compare">
         <article>
-          <h3>Na nuvem da Freecorps</h3>
+          <h4>Na nuvem da Freecorps</h4>
           <ul>
             <li>Sandbox sem certificado</li>
             <li>Importação, consulta e webhooks pela API e pelo SDK</li>
@@ -319,7 +323,7 @@ export function Infrastructure() {
           </ul>
         </article>
         <article>
-          <h3>Na sua infraestrutura</h3>
+          <h4>Na sua infraestrutura</h4>
           <ul>
             <li>Ensaio Docker com versões fixadas por digest</li>
             <li>Cofre A1 com AES-256-GCM e chave sua</li>
@@ -327,7 +331,7 @@ export function Infrastructure() {
           </ul>
         </article>
         <article className="license">
-          <h3>Licença de Código Disponível Freecorps 1.0</h3>
+          <h4>Licença de Código Disponível Freecorps 1.0</h4>
           <p className="license-ok">Pode</p>
           <ul>
             <li>Usar internamente, sem limite de documentos</li>
@@ -420,28 +424,30 @@ export function Closing() {
 // Secondary access to what is not the first task (#33): the Stripe connection and the issuance
 // stay simulated, the tax reform is not calculated and the own installation runs outside the
 // Freecorps cloud. The sections keep their illustrations, after the main path and at a quieter
-// scale; the coverage section and the footer link here.
+// scale; the coverage section and the footer link here. Their headings are h3 under the group's
+// h2, so the outline nests them under "Em construção".
 export function Later() {
   return (
-    <div className="later" id="em-construcao">
-      <section className="later-head" aria-labelledby="later-title">
+    <section className="later" id="em-construcao" aria-labelledby="later-title">
+      <div className="later-head">
         <p className="eyebrow">Fora da primeira tarefa</p>
         <h2 id="later-title">Em construção e outros caminhos.</h2>
         <p>
           A conexão Stripe emite só no sandbox, sem validade fiscal. A Reforma Tributária ainda não
-          é calculada. A instalação própria foi ensaiada, fora da nuvem da Freecorps.
+          é calculada. A instalação própria roda fora da nuvem da Freecorps e foi ensaiada com
+          Docker.
         </p>
         <nav className="later-nav" aria-label="Em construção e outros caminhos">
           <a href="#stripe">Stripe no sandbox</a>
           <a href="#reforma">Reforma Tributária</a>
           <a href="#infra">Instalação própria e licença</a>
         </nav>
-      </section>
+      </div>
       <Stripe />
-      <section className="later-reform" id="reforma" aria-label="Reforma Tributária">
+      <section className="later-reform" id="reforma" aria-labelledby="reform-title">
         <Reform />
       </section>
       <Infrastructure />
-    </div>
+    </section>
   );
 }

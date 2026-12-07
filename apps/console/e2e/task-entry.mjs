@@ -1,8 +1,7 @@
 // A tarefa escolhida na landing atravessa o cadastro (#510, #33): "Experimentar com dados
 // fictícios" abre `/signup?redirect=/console?tarefa=importar`, a verificação no mesmo cartão entra
-// sozinha,
-// `/console` leva a tarefa à lista de organizações e a primeira organização abre o Início com
-// "Importar XML" escolhida. Com a sessão aberta, a mesma chamada leva direto ao Início.
+// sozinha, `/console` leva a tarefa à lista de organizações e a primeira organização abre o Início
+// com "Importar XML" escolhida. Com a sessão aberta, a mesma chamada leva direto ao Início.
 import { withLocalBrowser } from "../../../scripts/lib/local-browser.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";

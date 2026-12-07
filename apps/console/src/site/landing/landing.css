@@ -1491,7 +1491,7 @@ a:hover > .arrow {
   border-radius: 16px;
   background: var(--night-2);
 }
-.infra-compare h3 {
+.infra-compare h4 {
   font-size: 19px;
   letter-spacing: -0.02em;
 }

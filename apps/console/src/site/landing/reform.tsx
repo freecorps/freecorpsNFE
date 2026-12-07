@@ -112,7 +112,7 @@ export function Reform({ date = new Date() }: { date?: Date }) {
       <header className="reform-head">
         <div>
           <p className="reform-law">EC 132/2023 · LC 214/2025</p>
-          <h3>A Reforma Tributária, ano a ano</h3>
+          <h3 id="reform-title">A Reforma Tributária, ano a ano</h3>
         </div>
         <p>
           Oito anos de transição, de 2026 a 2033. Acompanhar cada etapa na nota está em construção;

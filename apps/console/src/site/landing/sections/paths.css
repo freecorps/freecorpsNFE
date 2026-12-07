@@ -223,6 +223,13 @@
 .later h2 {
   font-size: clamp(28px, 3vw, 40px);
 }
+/* The group's sections (Stripe, own installation) title in h3, at a section
+   heading's shape but a smaller scale. */
+.later .later-title {
+  font-size: clamp(26px, 2.6vw, 34px);
+  line-height: 1.08;
+  letter-spacing: -0.04em;
+}
 .later-nav {
   display: flex;
   flex-wrap: wrap;

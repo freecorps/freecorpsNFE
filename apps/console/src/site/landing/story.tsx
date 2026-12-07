@@ -23,11 +23,12 @@ export function Hero() {
       <div className="hero-inner">
         <div className="hero-copy">
           <h1 id="hero-title">
-            As NF-e que sua empresa recebe, <em>organizadas.</em>
+            Suas NF-e, <em>conferidas e organizadas.</em>
           </h1>
           <p className="lead">
-            Envie o XML de cada nota. A plataforma confere o arquivo, guarda o original e mostra
-            itens e valores no painel, ou entrega tudo ao seu sistema.
+            Envie o XML de cada NF-e que a empresa emitiu ou recebeu. A plataforma confere o
+            arquivo, guarda o original e mostra itens e valores no painel, ou entrega tudo ao seu
+            sistema.
           </p>
           <div className="actions">
             <a className="btn btn-primary" href={sandboxEntry} aria-describedby="hero-demo-note">
@@ -39,8 +40,8 @@ export function Hero() {
             </a>
           </div>
           <p className="hero-note" id="hero-demo-note">
-            Sem certificado. A conta nova abre na importação, com uma empresa e uma nota de
-            demonstração.
+            Sem certificado. A conta nova abre na importação; a empresa e a nota de demonstração,
+            fictícias, são criadas com um clique cada.
           </p>
         </div>
         <Iso
@@ -58,7 +59,7 @@ export function Hero() {
 const demoSteps = [
   {
     title: "Crie a conta",
-    body: "Com e-mail e senha. Depois do código de confirmação e do nome da organização, o painel abre na tarefa Importar XML, no sandbox.",
+    body: "Com seu nome, e-mail e senha. Depois do código de confirmação e do nome da organização, o painel abre na tarefa Importar XML, no sandbox.",
   },
   {
     title: "Explore a demonstração",
@@ -152,8 +153,8 @@ export function Chaos() {
           <h2 id="chaos-title">O Brasil tem milhares de jeitos de emitir uma nota.</h2>
           <p>
             Cada prefeitura com seu leiaute, cada estado com sua SEFAZ, certificado vencendo e a
-            Reforma Tributária mudando tudo até 2033. A gente começa pelo que já chega até você: o
-            XML.
+            Reforma Tributária mudando tudo até 2033. Por isso a plataforma começa pelo que já chega
+            até você: o XML.
           </p>
           <code className="chaos-call">
             <span>POST</span> /v1/imports
@@ -411,8 +412,8 @@ const needs: { path: string; status: Status; statusText?: string; body: string }
   {
     path: "Capturar as NF-e da empresa",
     status: "available",
-    statusText: "Por empresa",
-    body: "O certificado A1 da empresa e a ativação no console por quem a administra. A plataforma não manifesta, e parte das notas chega só como resumo, sem itens nem XML completo.",
+    statusText: "Disponível por empresa",
+    body: "Que a Freecorps ofereça a captura no ambiente e atribua um plano à organização; depois, o certificado A1 da empresa e a ativação no console por quem a administra. A plataforma não manifesta, e parte das notas chega só como resumo, sem itens nem XML completo.",
   },
   {
     path: "Integrar o seu sistema",

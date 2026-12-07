@@ -259,7 +259,8 @@ linguagem comum, sem contrato de API; uma demonstração curta em três passos,
 com os rótulos do console, dados fictícios e sem certificado, e o XML de
 exemplo para baixar; como funciona; cobertura com o que cada caminho pede e o
 estado ao lado de cada capacidade (disponível, simulada, prevista, só
-consulta), incluindo que parte das NF-e capturadas chega só como resumo; e os
+consulta), incluindo que a captura depende da oferta da Freecorps no ambiente
+e de um plano atribuído e que parte das NF-e capturadas chega só como resumo; e os
 dois caminhos de começar, painel ou API. Stripe, Reforma Tributária e
 instalação própria ficam depois, num grupo "Em construção e outros caminhos"
 (`#em-construcao`) em escala menor, com as ilustrações preservadas e acesso
