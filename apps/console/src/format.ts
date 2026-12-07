@@ -14,8 +14,8 @@ const dateTimeSeconds = new Intl.DateTimeFormat("pt-BR", {
 const date = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short" });
 
 /**
- * "1234.5" → "R$ 1.234,50". Casas além dos centavos (preço unitário tem até dez) são
- * arredondadas meio para cima em inteiros, sem passar por ponto flutuante. Texto que não
+ * "1234.5" → "R$ 1.234,50", para totais. Casas além dos centavos são arredondadas meio para
+ * cima em inteiros, sem passar por ponto flutuante; preço unitário usa `formatBRLExact`. Texto que não
  * é decimal volta como veio, sem presumir moeda.
  */
 export function formatBRL(value: string | null | undefined): string {

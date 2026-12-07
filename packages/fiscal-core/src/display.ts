@@ -40,13 +40,14 @@ function groupThousands(digits: string): string {
 /**
  * Data e hora como estão no texto ISO, sem conversão de fuso: "2026-09-12T12:00:00-03:00"
  * vira data "12/09/2026" e hora "12:00:00"; o fuso declarado não é aplicado. Data fora do
- * calendário (30/02, mês 13) ou texto que não começa por data sai intacto em `date`.
+ * calendário (30/02, mês 13) ou texto que não começa por data sai em `date`. Os espaços das
+ * pontas saem antes de recortar, como em `formatDecimal`.
  */
 export function splitIsoDateTime(value: string | null | undefined): {
   date: string;
   time: string;
 } {
-  const text = value ?? "";
+  const text = value?.trim() ?? "";
   const match = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}:\d{2}:\d{2}))?/.exec(text);
   if (!match) return { date: text, time: "" };
   const [, year = "", month = "", day = ""] = match;

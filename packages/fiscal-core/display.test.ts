@@ -53,7 +53,7 @@ describe("formatDecimal: uma formatação para DANFE, DANFSe e console", () => {
     expect(formatDecimal("abc", { absent: "—" })).toBe("abc");
   });
 
-  it("formata um valor de 300 mil dígitos em tempo linear, sem limite de tamanho", () => {
+  it("formata um valor de 300 mil dígitos, sem limite de tamanho", () => {
     expect(formatDecimal("1".repeat(300_000))).toBe(`${Array(100_000).fill("111").join(".")},00`);
   });
 });
@@ -74,6 +74,15 @@ describe("data e hora fiscal do texto ISO", () => {
     expect(splitIsoDateTime("2026-02-30")).toEqual({ date: "2026-02-30", time: "" });
     expect(formatIsoDateTime("2026-13-01T10:00:00-03:00")).toBe("2026-13-01T10:00:00-03:00");
     expect(formatIsoDate("2026-02-30")).toBe("2026-02-30");
+  });
+
+  it("apara os espaços das pontas antes de recortar, como formatDecimal", () => {
+    expect(splitIsoDateTime(" 2026-10-08T12:00:00-03:00 ")).toEqual({
+      date: "08/10/2026",
+      time: "12:00:00",
+    });
+    expect(formatIsoDate(" 2026-10-08\n")).toBe("08/10/2026");
+    expect(splitIsoDateTime(" ontem ")).toEqual({ date: "ontem", time: "" });
   });
 
   it("data ausente vira o texto que cada documento escolhe; texto sem data volta como veio", () => {

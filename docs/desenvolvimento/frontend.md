@@ -820,9 +820,13 @@ operação ou o fisco não responderam.
 
 Datas e dinheiro seguem `format.ts`: datas fiscais não mudam com o fuso do
 navegador, e valores decimais exatos chegam como texto e não viram `number`
-antes de cálculos. `formatDecimal` e `formatIsoDate` delegam a
-`packages/fiscal-core/src/display.ts`, que também formata o DANFE e o DANFSe:
-o mesmo valor sai igual no console e nos PDFs. `formatDateTime` e as demais
+antes de cálculos. `formatDecimal`, `formatBRLExact` e `formatIsoDate`
+delegam a `packages/fiscal-core/src/display.ts`, que também formata o DANFE e
+o DANFSe: separadores, sinal, casas declaradas sem arredondar, texto inválido
+devolvido como veio e data ISO recortada sem fuso seguem as mesmas regras, e o
+preço unitário sai com todas as casas, como no DANFE. O console não completa
+casas em quantidade e alíquota, e `formatBRL` arredonda totais para centavos
+de propósito. `formatDateTime` e as demais
 funções de epoch são para instantes do sistema, no fuso do navegador. Mensagens
 de erro por código do servidor passam por `messageForError` (`errors.ts`), com
 a tabela de cada área. CNPJ alfanumérico aceita letras e não usa teclado
