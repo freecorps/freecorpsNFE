@@ -456,8 +456,11 @@ export function IssuanceWork({
     api.issuanceFiscal.status,
     siteProduction ? { organizationId: scope.organizationId, companyId: scope.companyId } : "skip",
   );
-  // Owners and admins see the gate; with it off, "Nova emissão" and "Pedir emissão" say so.
-  const productionClosed = selection?.productionGate?.open === false;
+  // With the release not holding (withdrawn, blocked or cut), "Nova emissão" and "Pedir emissão"
+  // say so; the release card above says why.
+  const productionClosed = siteProduction
+    ? release !== undefined && release.state !== "released"
+    : selection?.productionGate?.open === false;
   const list = useListPosition(!search.issuance);
   // The profile is asked together with the selection when the role can issue (same rule as the
   // server's `canIssue`), instead of after it; any member with access to the company may read
@@ -512,7 +515,7 @@ export function IssuanceWork({
           status={release}
         />
       ) : null}
-      {transport === "producao" && release && release.state !== "none" ? <ProductionNote /> : null}
+      {transport === "producao" && release?.state === "released" ? <ProductionNote /> : null}
       {selection.company?.demonstration ? (
         <div role="note">
           <Callout tone="warning">

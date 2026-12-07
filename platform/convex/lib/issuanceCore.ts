@@ -200,6 +200,22 @@ export async function issuanceCertificateAllowed(ctx: QueryCtx, op: Doc<"operati
 export type ProductionPurpose = "issue" | "cancel";
 
 /**
+ * Whether the company may ask for a new production invoice or the cancellation of one (ADR 0013):
+ * only on the hosted site, a new invoice while the release holds, a cancellation also after the
+ * company withdraws it, never after a Freecorps block or the general cut. The request gate
+ * (`requireProductionGate`) and the console's `canCancel` read it, so they cannot drift apart.
+ */
+export async function productionRequestAllowed(
+  ctx: QueryCtx,
+  company: Pick<Doc<"companies">, "_id" | "organizationId">,
+  purpose: ProductionPurpose,
+) {
+  if (baseEnvironment() !== "sandbox") return false;
+  const state = await issuanceReleaseState(ctx, company);
+  return state === "released" || (purpose === "cancel" && state === "withdrawn");
+}
+
+/**
  * The only target with real production in the platform. The Campinas channel (`campinas-adn`)
  * has no authorization seen in production and is refused there (ADR 0004 §6, #198).
  */

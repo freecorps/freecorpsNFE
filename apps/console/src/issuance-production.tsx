@@ -27,7 +27,7 @@ export function ProductionNote() {
 
 /** Said next to "Nova emissão" and "Pedir emissão" to owners and admins while the release is off. */
 export const productionClosedNote =
-  "A emissão real está desativada para esta empresa: novos pedidos serão recusados.";
+  "A emissão real não está ativa para esta empresa: novos pedidos serão recusados.";
 
 type TakerOf =
   | { kind: "national"; name: string; document: string }

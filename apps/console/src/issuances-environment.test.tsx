@@ -58,7 +58,7 @@ const scope = {
   companyId: "company",
   environment: "production",
 } as unknown as IssuanceScope;
-const status = (state: "none" | "released") => ({
+const status = (state: "none" | "released" | "withdrawn" | "cut") => ({
   available: true,
   state,
   blocked: false,
@@ -114,6 +114,28 @@ describe("Emissões em Produção no site", () => {
     expect(state.asked.find((each) => each.name === "issuanceConsole:list")?.args).toMatchObject({
       environment: "production",
     });
+  });
+
+  it("fora do ar, a lista fica, sem a nota de Produção nem Nova emissão", () => {
+    for (const release of ["withdrawn", "cut"] as const) {
+      state.asked = [];
+      state.queries = {
+        "deployment:current": { environment: "sandbox" },
+        "issuanceConsole:context": {
+          companyId: "company",
+          company: { name: "Empresa", cnpj: "11444777000161", demonstration: false },
+          canIssue: false,
+          transport: "producao",
+          productionGate: null,
+        },
+        "issuanceFiscal:status": status(release),
+      };
+      const view = work();
+      expect(view.textContent, release).not.toContain("As DPS desta empresa vão à Sefin Nacional");
+      expect(screen.queryByRole("button", { name: "Nova emissão" }), release).toBeNull();
+      expect(state.asked.map((each) => each.name)).toContain("issuanceConsole:list");
+      cleanup();
+    }
   });
 
   it("no Sandbox, nada da liberação nem da nota de Produção", () => {

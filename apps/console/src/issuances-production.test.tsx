@@ -215,7 +215,9 @@ describe("pedido em produção fiscal", () => {
     form("producao", vi.fn(), true);
     const button = screen.getByRole("button", { name: "Revisar pedido" });
     const note = document.getElementById(button.getAttribute("aria-describedby")!)!;
-    expect(note.textContent).toMatch(/desativada para esta empresa: novos pedidos serão recusados/);
+    expect(note.textContent).toMatch(
+      /não está ativa para esta empresa: novos pedidos serão recusados/,
+    );
   });
 
   it("no sandbox, o pedido sai direto, sem confirmação a mais", async () => {
