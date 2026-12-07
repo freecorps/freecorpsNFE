@@ -103,7 +103,15 @@ export function useCompanyChoice(org: Organization, contextKey: string, selected
   const companies = usePaginatedQuery(api.companies.list, companiesListArgs(scope), {
     initialNumItems: COMPANIES_PAGE_SIZE,
   });
-  const remembered = rememberedCompany(org.id);
+  // The remembered company is read from `localStorage` once per organization and kept in state:
+  // read during the render, the React Compiler would keep the first answer for the organization
+  // and miss the company forgotten below (#166). The effect below changes both together.
+  const [memory, setMemory] = useState(() => ({ org: org.id, company: rememberedCompany(org.id) }));
+  let remembered = memory.company;
+  if (memory.org !== org.id) {
+    remembered = rememberedCompany(org.id);
+    setMemory({ org: org.id, company: remembered });
+  }
   // Only when this screen opened with nothing remembered and the list still on its way (a list
   // already in the organization's cache answers at once). A company remembered later, by this
   // same hook, or forgotten (inaccessible) goes on through `context` and the list, as before.
@@ -129,9 +137,17 @@ export function useCompanyChoice(org: Organization, contextKey: string, selected
     confirmed === undefined && !selected && sole && sole.id === candidate ? sole : confirmed;
   const fromUrl = !!selected && candidate === selected;
   useEffect(() => {
-    if (company) remember(org.id, company.id);
     // A remembered company that is gone or no longer accessible is forgotten silently.
-    else if (company === null && !fromUrl && candidate === remembered) remember(org.id, null);
+    const next = company
+      ? company.id
+      : company === null && !fromUrl && candidate === remembered
+        ? ""
+        : null;
+    if (next === null) return;
+    remember(org.id, next || null);
+    setMemory((current) =>
+      current.org === org.id && current.company === next ? current : { org: org.id, company: next },
+    );
   }, [company, fromUrl, candidate, remembered, org.id]);
   // `sole` never holds the screen: once the list answered, it already says whether there is one.
   const loading = companies.status === "LoadingFirstPage" || (!!candidate && company === undefined);

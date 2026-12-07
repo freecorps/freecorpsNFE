@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import type { Id } from "../../../platform/convex/_generated/dataModel";
 import {
@@ -14,17 +14,45 @@ import {
   ISSUANCE_TERMS_VERSION,
 } from "../../../platform/convex/lib/issuanceTerms";
 import { termsBlocks } from "./capture-terms";
-import { TermsOfUseNotice, archivedTermsOfUse, effectiveDate } from "./terms-of-use";
+import {
+  TermsOfUseLink,
+  TermsOfUseNotice,
+  archivedTermsOfUse,
+  effectiveDate,
+} from "./terms-of-use";
 
 const accept = vi.hoisted(() => vi.fn());
+/** The router's location; the test moves it together with the address bar. */
+const route = vi.hoisted(() => ({ location: { pathname: "/", searchStr: "" } }));
 vi.mock("convex/react", () => ({ useMutation: () => accept }));
 vi.mock("@tanstack/react-router", async (original) => ({
   ...(await original<typeof import("@tanstack/react-router")>()),
-  Link: (props: { to: string; params?: { version: string }; children: React.ReactNode }) => (
-    <a href={props.to.replace("$version", props.params?.version ?? "")}>{props.children}</a>
+  useLocation: (options?: { select?: (location: typeof route.location) => unknown }) =>
+    options?.select ? options.select(route.location) : route.location,
+  Link: (props: {
+    to: string;
+    params?: { version: string };
+    search?: Record<string, string>;
+    children: React.ReactNode;
+  }) => (
+    <a
+      href={
+        props.to.replace("$version", props.params?.version ?? "") +
+        (props.search && Object.keys(props.search).length
+          ? `?${new URLSearchParams(props.search)}`
+          : "")
+      }
+    >
+      {props.children}
+    </a>
   ),
 }));
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  route.location = { pathname: "/", searchStr: "" };
+  window.history.replaceState(null, "", "/");
+});
 
 /** The repository root, from the root or from `apps/console` (its `test` script). */
 function repository(dir = process.cwd()): string {
@@ -127,6 +155,33 @@ describe("Aviso dos termos de uso pendentes (#586)", () => {
     expect(screen.queryByRole("button", { name: "Ler e aceitar" })).toBeNull();
     expect(screen.getByRole("link", { name: "Ler os termos" }).getAttribute("href")).toBe(
       `/termos/uso/${pending.version}`,
+    );
+  });
+  it("sem relógio dado, passa a pendentes quando a vigência chega, com a página aberta", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(pending.effectiveAt - 1_000);
+    render(<TermsOfUseNotice organizationId={organizationId} role="admin" pending={pending} />);
+    expect(screen.getByRole("status").textContent).toContain("passam a valer em 09/01/2027");
+    act(() => {
+      vi.advanceTimersByTime(2_000);
+    });
+    expect(screen.getByRole("alert").textContent).toContain("valem desde 09/01/2027");
+  });
+
+  it("o link dos termos volta à página em que está, também quando a tela segue montada", () => {
+    const go = (pathname: string, searchStr: string) => {
+      route.location = { pathname, searchStr };
+      window.history.pushState(null, "", pathname + searchStr);
+    };
+    const link = () => <TermsOfUseLink version={pending.version}>Ler os termos</TermsOfUseLink>;
+    const href = () => screen.getByRole("link", { name: "Ler os termos" }).getAttribute("href");
+    go("/app/equipe", "");
+    const view = render(link());
+    expect(href()).toBe(`/termos/uso/${pending.version}?voltar=%2Fapp%2Fequipe`);
+    go("/app/equipe/usage", "?aba=planos");
+    view.rerender(link());
+    expect(href()).toBe(
+      `/termos/uso/${pending.version}?${new URLSearchParams({ voltar: "/app/equipe/usage?aba=planos" })}`,
     );
   });
 });

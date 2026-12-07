@@ -292,7 +292,7 @@ calcular no render ou gravar no handler ([frontend.md](frontend.md#efeitos)).
 `else` com apenas isso e de `return;`, com pelo menos um setter. Setter é o
 segundo nome de `const [x, setX] = useState(...)` ou de `useReducer` no
 arquivo, ou qualquer identificador `setAlgo`, o que cobre o setter recebido
-por prop. Declarar variável, ler o DOM, assinar um evento ou chamar outra
+por prop; `setTimeout`, `setInterval` e `setImmediate` não contam. Declarar variável, ler o DOM, assinar um evento ou chamar outra
 função tira o efeito da regra: ela não tenta adivinhar a intenção desses.
 
 Ao ser ligada (#166), a regra achou três efeitos no console, todos cópias de

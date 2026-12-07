@@ -46,10 +46,30 @@ componentes e hooks: código novo não escreve `useMemo`, `useCallback` nem
 Arquivos `*.test.*` e o Worker ficam fora.
 
 Uma função que o compilador não entende fica como está, sem memorização, e o
-build segue. Os motivos de hoje: `try` com `finally` ou `throw` dentro de
-`try` num handler do componente, `??=`, `import()` e `eslint-disable` de
-`react-hooks/*`. Para listar o que ficou de fora, passe um `logger` a
-`consoleReact()` e registre os eventos `CompileError`.
+build segue. Os motivos de hoje:
+
+- sintaxe que o compilador 1.0 ainda não trata (`Todo`): `try` com `finally`
+  ou sem `catch`, `throw` dentro de `try`, condicional, `&&`/`||` ou `?.`
+  dentro de `try`/`catch`, `??=`, `import()`, função chamada antes da sua
+  declaração, `new` num valor padrão de parâmetro e `as` numa chave calculada
+  de objeto;
+- `eslint-disable` de `react-hooks/*` na função (`Suppression`);
+- leitura de `ref.current` durante o render (`Refs`).
+
+Para listar o que ficou de fora, passe um `logger` a `consoleReact()` e
+registre os eventos `CompileError`.
+
+O compilador guarda o que o render calcula e só calcula de novo quando muda
+uma prop, um estado ou o retorno de um hook. Um valor de fora do React lido
+durante o render fica guardado como estava: o relógio (`Date.now()`,
+`new Date()`), a URL (`window.location`), o armazenamento (`localStorage`,
+`sessionStorage`) e variáveis de módulo. Leia esses valores por um hook:
+`useNow(prazo)` ou `useMinute()` (`product-components.tsx`) para o relógio,
+`useLocation` ou `useRouterState` do TanStack Router para a URL, e estado ou
+`useSyncExternalStore` para o armazenamento. Uma função auxiliar fora do
+componente que recebe o dado e lê o relógio por dentro também serve: ela roda
+de novo quando o dado muda (`outOfForce` em `usage.tsx`). Ler esses valores num
+handler, num efeito ou no inicializador de `useState` continua certo.
 
 Com o compilador, um pai que renderiza de novo com as mesmas props devolve os
 filhos memorizados. Num teste, um mock que lê dados de uma variável durante o

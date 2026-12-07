@@ -41,6 +41,10 @@ new RuleTester().run("no-unreasoned-state-sync", rule, {
     // Efeito vazio ou só limpeza não grava estado.
     component(`useEffect(() => {}, []);`),
     component(`useEffect(() => () => setOpen(false), []);`),
+    // Um timer começa com `set`, mas agenda; não grava estado.
+    component(`useEffect(() => { setTimeout(tick, 1000); }, []);`),
+    component(`useEffect(() => void setInterval(tick, 1000), []);`),
+    component(`useEffect(() => setImmediate(tick), []);`),
     // Outra chamada no corpo (navegar, avisar o pai) é outra classe de efeito.
     component(`useEffect(() => { onChange(open); }, [open]);`),
   ],

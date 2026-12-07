@@ -20,6 +20,13 @@ vi.mock("convex/react", () => ({
 }));
 vi.mock("@tanstack/react-router", async (original) => ({
   ...(await original<typeof import("@tanstack/react-router")>()),
+  // The router's location is the address bar's here.
+  useLocation: (options?: {
+    select?: (location: { pathname: string; searchStr: string }) => unknown;
+  }) => {
+    const location = { pathname: window.location.pathname, searchStr: window.location.search };
+    return options?.select ? options.select(location) : location;
+  },
   Link: (props: {
     to: string;
     params?: { version: string };

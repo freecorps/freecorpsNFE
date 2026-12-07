@@ -9,12 +9,15 @@ import { isFunction, memberPath, unwrap } from "../lib/ast.mjs";
  *
  * "Só grava estado": o corpo tem apenas chamadas a setters, `if`/`else` com apenas isso e
  * `return;`. Setter é o segundo nome de `const [x, setX] = useState(...)` (ou `useReducer`) no
- * arquivo, ou qualquer identificador `setAlgo`, que cobre o setter recebido por prop. Ler o DOM,
+ * arquivo, ou qualquer identificador `setAlgo` (menos `setTimeout`, `setInterval` e
+ * `setImmediate`), que cobre o setter recebido por prop. Ler o DOM,
  * declarar uma variável ou chamar outra função já tira o efeito da regra.
  */
 const EFFECTS = new Set(["useEffect", "useLayoutEffect"]);
 const STATE_HOOKS = new Set(["useState", "useReducer"]);
 const SETTER = /^set[A-Z]/;
+/** Timers que começam com `set` e não gravam estado: agendar é sincronizar com o relógio. */
+const TIMERS = new Set(["setTimeout", "setInterval", "setImmediate"]);
 const REASON = /^\s*sync:\s*(?!TODO\b)\S.{9,}$/i;
 
 export default defineRule({
@@ -37,7 +40,9 @@ export default defineRule({
       if (call?.type !== "CallExpression") return false;
       const callee = unwrap(call.callee);
       return (
-        callee?.type === "Identifier" && (SETTER.test(callee.name) || setters.has(callee.name))
+        callee?.type === "Identifier" &&
+        !TIMERS.has(callee.name) &&
+        (SETTER.test(callee.name) || setters.has(callee.name))
       );
     };
     // Cada comando grava estado (ou só sai); um `if` vale se os dois ramos valem.

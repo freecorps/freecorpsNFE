@@ -93,7 +93,8 @@ const periodLabel = (period: Period) =>
  * and `now` that changes it, the current period's end or the plan's anchor or start (a plan
  * assigned after `asOf`). Null when none passed.
  */
-function followAsOf(data: Overview, asOf: number, now: number) {
+function followAsOf(data: Overview, asOf: number, clock: number) {
+  const now = Math.max(clock, Date.now());
   const marks = [data.current?.endsAt, data.plan?.periodAnchor, data.plan?.startsAt].filter(
     (mark): mark is number => typeof mark === "number" && mark > asOf && mark <= now,
   );
@@ -114,6 +115,15 @@ const reached = (plan: Overview["plan"], environment: ProductEnvironment, rows: 
     const limit = limitOf(plan, row.metric, environment);
     return limit !== null && row.committed + row.reserved >= limit;
   });
+/**
+ * Whether the plan is outside its term now. A subscription update can activate a plan between the
+ * periodic clock ticks, so the time is read here, again for each plan: read in the component, the
+ * React Compiler would keep the first render's (#166).
+ */
+function outOfForce(plan: Overview["plan"], clock: number) {
+  const now = Math.max(clock, Date.now());
+  return !!plan && (now < plan.startsAt || planEnded(plan, now));
+}
 const environments: ProductEnvironment[] = ["sandbox", "production"];
 export function Usage({ org, contextKey }: { org: Organization; contextKey: string }) {
   const [clock, setClock] = useState(Date.now);
@@ -132,7 +142,7 @@ export function Usage({ org, contextKey }: { org: Organization; contextKey: stri
   );
   // The current period ended, or a plan started or was anchored after `asOf`: ask at that instant.
   // Ajustado durante o render; `follow` só existe depois de `asOf`, então a troca termina.
-  const follow = data ? followAsOf(data, asOf, Math.max(clock, Date.now())) : null;
+  const follow = data ? followAsOf(data, asOf, clock) : null;
   if (follow !== null) setAsOf(follow);
   const header = (
     <PageHeader
@@ -171,9 +181,7 @@ export function Usage({ org, contextKey }: { org: Organization; contextKey: stri
       </Page>
     );
   const plan = data.plan;
-  // A subscription update can activate a plan between the periodic clock ticks.
-  const currentTime = Math.max(clock, Date.now());
-  const inactive = plan && (currentTime < plan.startsAt || planEnded(plan, currentTime));
+  const inactive = outOfForce(plan, clock);
   const updated = Math.max(
     0,
     ...[...data.environments.sandbox, ...data.environments.production].map(

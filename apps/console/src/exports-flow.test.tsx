@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import { ConvexError } from "convex/values";
-import { Exports } from "./exports";
+import { ExportDocument, Exports } from "./exports";
 import { UsageErrorNotice, usageErrorMessage } from "./usage-errors";
 
 const state = vi.hoisted(() => ({
@@ -229,4 +229,27 @@ it("sem a captura fiscal, o diálogo não fala de ambiente", () => {
   fireEvent.click(screen.getByRole("button", { name: "Exportar organização" }));
   expect(screen.queryByLabelText("Ambiente")).toBeNull();
   expect(screen.queryByText(/Ambiente: /)).toBeNull();
+});
+
+it("o aviso da exportação de um documento diz que ela expirou quando o prazo passa", async () => {
+  state.results = [
+    job({ id: "exp2", state: "succeeded", parts: 2, bytes: 10, expiresAt: NOW + 100 }),
+  ];
+  state.mutate.mockResolvedValue({ id: "exp2" });
+  render(
+    <ExportDocument
+      scope={{ organizationId: "org", companyId: "c1", environment: "sandbox" } as never}
+      documentId="d1"
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Exportar documento e histórico" }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar exportação" }));
+  });
+  expect(screen.getByText(/Exportação pronta para baixar/)).toBeTruthy();
+  // The page stays open past the package's 24 hours: nothing else renders it again.
+  vi.setSystemTime(NOW + 200);
+  await waitFor(() =>
+    expect(screen.getByRole("alert").textContent).toMatch(/A exportação expirada/),
+  );
 });

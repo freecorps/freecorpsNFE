@@ -38,6 +38,11 @@ export default defineConfig({
               name: "console-shared",
               test: /apps[\\/]console[\\/]src[\\/]/,
               minShareCount: 2,
+              // The React Compiler (#166) grows the compiled modules, and some shared ones pass
+              // 8000 bytes and leave this chunk: `/app` goes from 10 to 14 requests and +20.6 KB
+              // gzip, while `/login` loses 6.4 KB. 16000 would bring `/app` back to 10 requests
+              // but add 23 KB to `/login`, the first page of every visitor without a session; the
+              // limit stays at 8000.
               maxModuleSize: 8000,
             },
           ],

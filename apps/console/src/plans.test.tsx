@@ -423,7 +423,7 @@ it("upgrades a card term in the Stripe Checkout, and closes it in the last 72 ho
   });
   expect(assign).toHaveBeenCalledWith("https://checkout.stripe.com/c/pay/cs_up");
   vi.setSystemTime(NOW + 1);
-  view.rerender(<Plans org={{ ...org }} contextKey="entry-one" />);
+  view.rerender(<Plans org={org} contextKey="entry-one" />);
   expect(
     screen.getByRole<HTMLButtonElement>("button", { name: "Mudar para Grande anual" }).disabled,
   ).toBe(true);
