@@ -151,15 +151,18 @@ export function InvitationCompaniesSummary({
 /** The companies on the acceptance screen, before the person confirms. */
 export function previewCompanies(companyAccess: CompanyAccess, companies: InvitationCompany[]) {
   if (companyAccess === "all") return allCompanies;
-  const names = companies.flatMap((company) => (company.name === null ? [] : [company.name]));
+  // Names repeat across companies (only the CNPJ is unique), so the list is keyed by id.
+  const names = companies.flatMap(({ companyId, name }) =>
+    name === null ? [] : [{ companyId, name }],
+  );
   const removed = companies.length - names.length;
   if (names.length === 0 && removed === 0) return noCompanies;
   return (
     <>
       {names.length ? (
         <ul className="gestao-list">
-          {names.map((name) => (
-            <li key={name}>{name}</li>
+          {names.map(({ companyId, name }) => (
+            <li key={companyId}>{name}</li>
           ))}
         </ul>
       ) : null}

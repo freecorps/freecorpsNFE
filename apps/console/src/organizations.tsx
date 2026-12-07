@@ -830,7 +830,10 @@ function InvitationForm({
                 {...controlProps("invitation-role", undefined, org.role === "admin")}
                 name="role"
                 value={role}
-                onChange={(event) => setRole(event.target.value as MembershipRole)}
+                onChange={(event) => {
+                  setRole(event.target.value as MembershipRole);
+                  setMessage("");
+                }}
                 disabled={busy}
               >
                 <RoleOptions actor={org.role} />

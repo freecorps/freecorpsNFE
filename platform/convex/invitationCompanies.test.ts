@@ -238,7 +238,7 @@ it.each(["developer", "operator", "viewer"] as const)(
   },
 );
 
-it("refuses another organization's company and more companies than the limit", async () => {
+it("refuses another organization's or a removed company and more companies than the limit", async () => {
   const t = platformTest(),
     org = await organization(t),
     other = await organization(t),
@@ -246,6 +246,16 @@ it("refuses another organization's company and more companies than the limit", a
   await expect(
     send(org.owner, org, recipient, "operator", [org.companies.alfa, other.companies.alfa]),
   ).rejects.toThrow("COMPANY_UNAVAILABLE");
+  // A removed company gets the same answer as another organization's.
+  await org.owner.client.mutation(api.companies.remove, {
+    organizationId: org.organizationId,
+    companyId: org.companies.beta,
+    expectedVersion: 1,
+    confirmation: "11.222.333/0001-81",
+  });
+  await expect(send(org.owner, org, recipient, "operator", [org.companies.beta])).rejects.toThrow(
+    "COMPANY_UNAVAILABLE",
+  );
   const many = await t.run(async (ctx) => {
     const { _id, _creationTime, ...company } = (await ctx.db.get("companies", org.companies.alfa))!;
     return Promise.all(
