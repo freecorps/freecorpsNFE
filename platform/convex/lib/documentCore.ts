@@ -1,4 +1,5 @@
 import { insertFiscal, patchFiscal, deleteFiscal } from "./capacityCore";
+import { backfillListing } from "./listingCount";
 import {
   projectDocumentPayload,
   type PublicDocumentSummary,
@@ -209,16 +210,24 @@ export async function updateListings(ctx: MutationCtx, doc: Doc<"fiscalDocuments
   const artifact = version ? await ctx.db.get("documentArtifacts", version.artifactId) : null;
   const source = artifact?.source ?? "imported-xml";
   const wanted = new Set([`*:*`, `*:${source}`, `${status}:*`, `${status}:${source}`]);
+  const kept: Doc<"documentListings">[] = [];
+  let duplicateRemoved = false;
   for (const row of rows) {
-    if (
-      wanted.has(row.filterKey) &&
+    const current =
       row.companyId === doc.companyId &&
       row.environment === doc.environment &&
-      row.date === doc.createdAt
-    )
+      row.date === doc.createdAt;
+    if (current && wanted.has(row.filterKey)) {
       wanted.delete(row.filterKey);
-    else await deleteFiscal(ctx, "documentListings", row._id);
+      kept.push(row);
+    } else {
+      // A duplicate of a kept row shares its entry in the count, which this delete removes.
+      if (current && kept.some((other) => other.filterKey === row.filterKey))
+        duplicateRemoved = true;
+      await deleteFiscal(ctx, "documentListings", row._id);
+    }
   }
+  if (duplicateRemoved) for (const row of kept) await backfillListing(ctx, row);
   for (const filterKey of wanted)
     await insertFiscal(ctx, "documentListings", {
       documentId: doc._id,

@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { deleteFiscal, patchFiscal } from "./lib/capacityCore";
+import { deleteFiscal, insertFiscal, patchFiscal } from "./lib/capacityCore";
 import { updateListings } from "./lib/documentCore";
+import { documentSummary, fiscalStatus } from "./lib/documentValues";
+import { LISTING_FILTER_KEYS } from "./lib/listingCount";
 import { purger } from "./lib/purge";
 import { actor, documentsFixture } from "../../tests/helpers/documents";
 import {
@@ -362,4 +364,33 @@ it("rewrites only the listings a projection changed", async () => {
   const counts = await listingCounts(f.t, f.scope.companyId, "sandbox");
   expect(counts.counted).toEqual(counts.listed);
   expect((await list({ page: 1, status: "cancelled" })).position?.total).toBe(1);
+});
+
+it("keeps the count when a projection removes a duplicate of a listing it keeps", async () => {
+  const { f, documents } = await company(1);
+  await backfillListingCount(f.t);
+  const [doc] = await documents();
+  await f.t.run(async (ctx) => {
+    const row = await ctx.db
+      .query("documentListings")
+      .withIndex("by_documentId", (q) => q.eq("documentId", doc!._id))
+      .filter((q) => q.eq(q.field("filterKey"), "*:*"))
+      .first();
+    const { _id, _creationTime, ...copy } = row!;
+    await insertFiscal(ctx, "documentListings", copy);
+  });
+  await f.t.run(async (ctx) =>
+    updateListings(ctx, (await ctx.db.get("fiscalDocuments", doc!._id))!),
+  );
+  const counts = await listingCounts(f.t, f.scope.companyId, "sandbox");
+  expect(counts.counted).toEqual(counts.listed);
+});
+
+it("rebuilds every filter a listing can have", () => {
+  const statuses = fiscalStatus.members.map((member) => member.value);
+  const sources = documentSummary.fields.source.members.map((member) => member.value);
+  const expected = ["*", ...statuses].flatMap((status) =>
+    ["*", ...sources].map((source) => `${status}:${source}`),
+  );
+  expect([...LISTING_FILTER_KEYS].sort()).toEqual(expected.sort());
 });
