@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { randomUUID } from "node:crypto";
@@ -13,6 +13,7 @@ import { stopRecordedProcesses } from "../lib/worktree/process-identity.mjs";
 import { spawnConvexDev, waitForBackend } from "../lib/worktree/convex-local.mjs";
 import { syncWorktree } from "../lib/worktree/sync.mjs";
 import { processIsRunning } from "../lib/worktree/exec.mjs";
+import { stopSyntheticChildren } from "../../tests/helpers/worktree-children";
 
 vi.mock("node:child_process", async (original) => {
   const actual = await original<typeof import("node:child_process")>();
@@ -86,6 +87,12 @@ function fixture() {
   mkdirSync(paths.convexDir);
   return paths;
 }
+/** A parada que a sessão pede: só filhos sintéticos, até o `exit` de cada um. */
+const stopSynthetic = (record: Parameters<typeof stopRecordedProcesses>[0]) =>
+  stopSyntheticChildren(children, record);
+beforeEach(() => {
+  vi.mocked(stopRecordedProcesses).mockImplementation(stopSynthetic);
+});
 afterEach(async () => {
   for (const child of children.splice(0)) {
     if (child.exitCode === null && child.signalCode === null) {
@@ -118,9 +125,6 @@ it.each(["before", "during", "none"])(
       queueMicrotask(() => frontend.stdin!.write("ready"));
       return frontend;
     });
-    const actual = await vi.importActual<typeof import("../lib/worktree/process-identity.mjs")>(
-      "../lib/worktree/process-identity.mjs",
-    );
     let replacementRecord: ReturnType<typeof readProcessRecord>;
     let replacementLock: string | undefined;
     {
@@ -150,7 +154,7 @@ it.each(["before", "during", "none"])(
         if (replacementAt === "during") replace();
         stopping.release();
         await releaseStop.promise;
-        return actual.stopRecordedProcesses(record);
+        return stopSynthetic(record);
       });
       let finished = false;
       void done.then(() => {
@@ -258,13 +262,10 @@ it("mantém o frontend cuja parada no startup falhou até uma limpeza posterior"
     queueMicrotask(() => frontend.emit("error", new Error("SYNTHETIC_STARTUP_FAILURE")));
     return frontend;
   });
-  const actual = await vi.importActual<typeof import("../lib/worktree/process-identity.mjs")>(
-    "../lib/worktree/process-identity.mjs",
-  );
   vi.mocked(stopRecordedProcesses).mockImplementation(async (record) => {
     const pids = record.pids ?? [record.pid];
     if (pids.includes(backend.pid)) {
-      await actual.stopRecordedProcesses({ ...record, pids: [backend.pid] });
+      await stopSynthetic({ ...record, pids: [backend.pid] });
     }
     if (pids.includes(frontend.pid)) throw new Error("SYNTHETIC_IDENTITY_PROBE_FAILED");
     return [];
@@ -276,7 +277,7 @@ it("mantém o frontend cuja parada no startup falhou até uma limpeza posterior"
   await backendExited;
   expect(frontend.exitCode ?? frontend.signalCode).toBeNull();
   expect(readOperation(paths).state).toBe("idle");
-  vi.mocked(stopRecordedProcesses).mockImplementation(actual.stopRecordedProcesses);
+  vi.mocked(stopRecordedProcesses).mockImplementation(stopSynthetic);
   await cleanup({ root: paths.root, quiet: true });
   await frontendExited;
   expect(readProcessRecord(paths)).toBeNull();
@@ -286,7 +287,8 @@ it("parada que falha remove os handlers de sinal e preserva o registro", async (
   const paths = fixture();
   const backend = await synthetic();
   const frontend = await synthetic(
-    'process.stdin.once("data", () => { console.log("http://localhost:5205/"); setTimeout(() => process.exit(3), 200); }); setInterval(() => {}, 1000)',
+    // Sai sem ser pedido quando a sessão avisa que está pronta, sem prazo de parede.
+    'process.stdin.once("data", () => { console.log("http://localhost:5205/"); process.stdin.once("data", () => process.exit(3)); }); setInterval(() => {}, 1000)',
   );
   vi.mocked(spawnConvexDev).mockReturnValueOnce(backend);
   vi.mocked(waitForBackend).mockResolvedValueOnce({
@@ -300,7 +302,10 @@ it("parada que falha remove os handlers de sinal e preserva o registro", async (
   });
   const listeners = [process.listenerCount("SIGINT"), process.listenerCount("SIGTERM")];
   vi.mocked(stopRecordedProcesses).mockRejectedValue(new Error("SYNTHETIC_STOP_FAILURE"));
-  await expect(dev({ root: paths.root })).rejects.toThrow("SYNTHETIC_STOP_FAILURE");
+  await expect(
+    dev({ root: paths.root, onReady: () => frontend.stdin!.write("exit") }),
+  ).rejects.toThrow("SYNTHETIC_STOP_FAILURE");
+  expect(frontend.exitCode).toBe(3);
   expect([process.listenerCount("SIGINT"), process.listenerCount("SIGTERM")]).toEqual(listeners);
   expect(readProcessRecord(paths)?.pids).toEqual([backend.pid, frontend.pid]);
 }, 30000);
@@ -325,25 +330,24 @@ async function devLock(paths: ReturnType<typeof worktreePaths>, owner: ChildProc
 
 it("cleanup libera o lock de um dev que morreu sem soltá-lo, depois de parar os filhos", async () => {
   const paths = fixture();
-  const actual = await vi.importActual<typeof import("../lib/worktree/process-identity.mjs")>(
-    "../lib/worktree/process-identity.mjs",
-  );
-  vi.mocked(stopRecordedProcesses).mockImplementation(actual.stopRecordedProcesses);
   const owner = await synthetic();
   await devLock(paths, owner);
   // O filho continua vivo depois que o dono morre, como o Vite e o Convex de
   // um dev encerrado à força.
   const orphan = await synthetic();
-  const orphanExited = once(orphan, "exit");
   writeProcessRecord(paths, { cwd: paths.root, pid: orphan.pid, pids: [orphan.pid] });
   const ownerExited = once(owner, "exit");
   owner.kill("SIGKILL");
   await ownerExited;
   expect(readOperation(paths).state).toBe("interrupted");
+  vi.mocked(stopRecordedProcesses).mockImplementationOnce(async (record) => {
+    expect(readOperation(paths).state).toBe("interrupted");
+    return stopSynthetic(record);
+  });
 
   await cleanup({ root: paths.root, quiet: true });
 
-  await orphanExited;
+  expect(orphan.exitCode ?? orphan.signalCode).not.toBeNull();
   expect(processIsRunning(orphan.pid!)).toBe(false);
   expect(readProcessRecord(paths)).toBeNull();
   expect(readOperation(paths).state).toBe("idle");
@@ -351,10 +355,6 @@ it("cleanup libera o lock de um dev que morreu sem soltá-lo, depois de parar os
 
 it("cleanup mantém o lock de um dev vivo", async () => {
   const paths = fixture();
-  const actual = await vi.importActual<typeof import("../lib/worktree/process-identity.mjs")>(
-    "../lib/worktree/process-identity.mjs",
-  );
-  vi.mocked(stopRecordedProcesses).mockImplementation(actual.stopRecordedProcesses);
   const owner = await synthetic();
   const lock = await devLock(paths, owner);
 
