@@ -21,7 +21,8 @@ import "./app-shell.css";
 import "./organization-home.css";
 import "./auth-layout.css";
 // Arranjos que várias telas compõem (pilha, texto de apoio, lista em cartão, linha, rodapé,
-// grupo de campos, grade de opções, referência). Vieram de `gestao.css` e entram logo antes dele, na ordem em que estavam.
+// grupo de campos, grade de opções, referência, nota secundária, motivo de recusa). Vieram de
+// `gestao.css` e `fiscal.css` e entram logo antes de `gestao.css`.
 import "./ui/patterns.css";
 // Telas de gestão (organizações, membros, integrações, uso, operação), na camada `ui`.
 import "./gestao.css";
