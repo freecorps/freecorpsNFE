@@ -389,7 +389,10 @@ também sem emitir, recebeu de novo 400, agora com o código E2400 ("O ID da
 DPS deve conter 42 números"): a Sefin restrita passou a recusar o Id com o
 prefixo "DPS" na consulta. A série não era a causa. A consulta da Sefin
 passou a usar os 42 dígitos; sem isso, uma emissão em reconciliação também
-não acharia a própria DPS.
+não acharia a própria DPS. Com a #304 publicada, a exportação da série 2 nº 100003
+foi autorizada (NFS-e nº 3) e cancelada no leiaute de 24/11/2026
+([registro](../v1.0/evidence/6/2026-12-07/README.md)). Uma nova janela
+continua a série 2 a partir de 100004.
 
 ## Fase 4, produção fiscal
 
