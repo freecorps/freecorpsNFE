@@ -47,6 +47,28 @@ it("does not expose publication or runner credentials to the console build", () 
   expect(env.PATH).toBe("bin");
   expect(Object.values(env)).not.toContain("synthetic-secret");
 });
+it("forwards the public site origin to the build and still filters other variables (#288)", () => {
+  const env = consoleEnvironment(
+    {
+      PATH: "bin",
+      PUBLIC_SITE_ORIGIN: "https://fiscal.example",
+      PUBLIC_OTHER: "synthetic-value",
+      CLOUDFLARE_API_TOKEN: "synthetic-secret",
+    },
+    sha,
+  );
+  expect(env.PUBLIC_SITE_ORIGIN).toBe("https://fiscal.example");
+  expect(Object.keys(env).sort()).toEqual([
+    "PATH",
+    "PUBLIC_SITE_ORIGIN",
+    "VITE_API_URL",
+    "VITE_APP_SHA",
+    "VITE_CONVEX_SITE_URL",
+    "VITE_CONVEX_URL",
+    "WRANGLER_SEND_METRICS",
+  ]);
+  expect(consoleEnvironment({ PATH: "bin" }, sha)).not.toHaveProperty("PUBLIC_SITE_ORIGIN");
+});
 it("keeps console REST calls on VITE_API_URL, which hosted builds point at the Worker", () => {
   expect(consoleEnvironment({}, sha).VITE_API_URL).toBe("https://modest-seal-118.convex.site");
   // Direct REST calls to convex.site are refused in an installation; only auth

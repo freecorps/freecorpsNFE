@@ -405,8 +405,11 @@ bun run console:build
 Remove-Item Env:PUBLIC_SITE_ORIGIN
 ```
 
-Isso gera canonical, sitemap e exceções de `X-Robots-Tag` somente para
-páginas públicas. As exceções não crescem com os guias, porque a Cloudflare
+Antes de compilar, o build imprime a linha `public site origin:` seguida da
+origem usada, ou de `none` quando a variável falta. `consoleEnvironment`
+(`scripts/lib/console.mjs`) repassa essa variável ao build, que filtra as
+demais. A origem gera canonical, sitemap e exceções de `X-Robots-Tag`
+somente para páginas públicas. As exceções não crescem com os guias, porque a Cloudflare
 aceita no máximo 100 regras no `_headers` (#285): `/` e `/docs/*` perdem o
 `noindex`, e uma regra para `/docs/404` e uma por extensão que não é `.html`
 sob `/docs` (`/docs/*.js`, `/docs/*.md` e as demais) o devolvem. O build

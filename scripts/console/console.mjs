@@ -49,6 +49,12 @@ try {
   console.log(`target: validation console (freecorpsnfe-validation), commit ${sha}`);
   if (command !== "publish") {
     // Build and package without publication credentials, including direct deploy.
+    // Says what the artifact is: only a public origin makes the site indexable.
+    console.log(
+      env.PUBLIC_SITE_ORIGIN
+        ? `public site origin: ${env.PUBLIC_SITE_ORIGIN} (canonical, sitemap, index)`
+        : "public site origin: none (noindex, no sitemap)",
+    );
     run("scripts/build/typecheck.mjs", ["--project", "tsconfig.json"], env);
     run("scripts/build/typecheck.mjs", ["--project", "tsconfig.worker.json"], env);
     run("scripts/build/typecheck.mjs", ["--project", "../docs/tsconfig.json"], env);

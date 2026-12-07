@@ -20,7 +20,11 @@ export function consoleEnvironment(env, sha, target = validationTarget) {
     if (name.startsWith("VITE_") && (!Object.hasOwn(fixed, name) || fixed[name] !== value))
       throw new Error(`Unexpected ${name} for validation console`);
   }
-  return { ...subprocessEnvironment(env), WRANGLER_SEND_METRICS: "false", ...fixed };
+  // The public origin is the build's opt-in to indexing (#288): apps/console/site-plugin.ts
+  // reads it and validates its format in `publication`; without it the site stays noindex.
+  const origin =
+    env.PUBLIC_SITE_ORIGIN === undefined ? {} : { PUBLIC_SITE_ORIGIN: env.PUBLIC_SITE_ORIGIN };
+  return { ...subprocessEnvironment(env), WRANGLER_SEND_METRICS: "false", ...origin, ...fixed };
 }
 
 export function consolePublicationEnvironment(env) {
