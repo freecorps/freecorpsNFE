@@ -93,7 +93,10 @@ Conceder/revogar exige as versões atuais de membership e concessão. Remover
 um membro incrementa `companyAccessEpoch`, invalidando todas as concessões
 anteriores em uma escrita. O campo é opcional para compatibilidade com os
 memberships existentes, equivalendo a zero quando ausente. A reentrada por
-convite conserva essa geração; um gestor deve conceder novamente. Mudanças de
+convite conserva essa geração: as concessões anteriores não voltam, só as
+empresas do convite novo, revalidadas no aceite
+([Empresas no convite](ORGANIZATIONS.md#empresas-no-convite)), ou uma nova
+concessão de um gestor. Mudanças de
 papel recalculam capacidades em cada consulta, sem copiar permissões para a sessão.
 
 Listas de empresas, membros e histórico são paginadas por índice. A UI usa

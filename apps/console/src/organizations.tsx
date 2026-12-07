@@ -75,6 +75,14 @@ import {
 import { takeOrganizationKey } from "./organization-prewarm";
 import { useNow } from "./product-components";
 import { TermsOfUseAcceptance, TermsOfUseNotice } from "./terms-of-use";
+import {
+  AcceptedCompanies,
+  InvitationCompaniesSummary,
+  InvitationCompanyPicker,
+  previewCompanies,
+  sentMessage,
+  type Accepted,
+} from "./invitation-companies";
 import { ArchiveNotice, SandboxClosureNotice } from "./archive-notice";
 
 export type Organization = NonNullable<FunctionReturnType<typeof api.organizations.context>>;
@@ -97,6 +105,10 @@ function failure(error: unknown) {
     INVITATION_UNAVAILABLE:
       "Convite indisponível. Ele pode ter expirado, ter sido revogado ou pertencer a outro e-mail.",
     SELF_INVITATION: "Você já participa desta organização. Convide outra pessoa.",
+    INVALID_INVITATION_COMPANIES:
+      "Confira as empresas: proprietários e administradores já acessam todas, e um convite leva até 20 empresas.",
+    COMPANY_UNAVAILABLE:
+      "Uma das empresas marcadas não está mais disponível nesta organização. Confira a lista e tente novamente.",
     ALREADY_MEMBER:
       "Sua conta já participa desta organização. Um convite não altera seu papel atual.",
     RATE_LIMITED: "Muitas tentativas. Aguarde um minuto e tente novamente.",
@@ -719,22 +731,26 @@ function Members({ org, contextKey }: { org: Organization; contextKey: string })
         onConfirm={() => (removing ? remove(removing) : Promise.resolve(""))}
         returnFocusTo={() => list.current}
       />
-      <InvitationForm org={org} invitationEmail={invitationEmail} />
+      <InvitationForm org={org} contextKey={contextKey} invitationEmail={invitationEmail} />
       <Invitations org={org} contextKey={contextKey} invitationEmail={invitationEmail} />
     </Page>
   );
 }
 function InvitationForm({
   org,
+  contextKey,
   invitationEmail,
 }: {
   org: Organization;
+  contextKey: string;
   invitationEmail: boolean | undefined;
 }) {
   const send = useAction(api.invitations.send);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [message, setMessage] = useState("");
+  const [role, setRole] = useState<MembershipRole>("viewer"),
+    [companyIds, setCompanyIds] = useState<Id<"companies">[]>([]);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const element = event.currentTarget,
@@ -743,16 +759,19 @@ function InvitationForm({
     setError("");
     setMessage("");
     try {
+      // The picker only offers companies for roles that need grants; the server checks again.
+      const chosen = role === "owner" || role === "admin" ? [] : companyIds;
       const result = await send({
         organizationId: org.id,
         email: textField(form, "email"),
-        role: textField(form, "role") as MembershipRole,
+        role,
+        companyIds: chosen,
       });
       if (result.delivered) {
-        setMessage(
-          "Convite enviado. A pessoa deverá entrar com este e-mail verificado para aceitar.",
-        );
+        setMessage(sentMessage(role, chosen.length));
         element.reset();
+        setRole("viewer");
+        setCompanyIds([]);
       } else
         setError(
           "O envio não foi confirmado. O convite não concede acesso. Confira o e-mail e tente enviar novamente.",
@@ -810,7 +829,11 @@ function InvitationForm({
               <Select
                 {...controlProps("invitation-role", undefined, org.role === "admin")}
                 name="role"
-                defaultValue="viewer"
+                value={role}
+                onChange={(event) => {
+                  setRole(event.target.value as MembershipRole);
+                  setMessage("");
+                }}
                 disabled={busy}
               >
                 <RoleOptions actor={org.role} />
@@ -829,6 +852,14 @@ function InvitationForm({
             </Button>
           </div>
         </div>
+        <InvitationCompanyPicker
+          organizationId={org.id}
+          contextKey={contextKey}
+          role={role}
+          selected={companyIds}
+          onChange={setCompanyIds}
+          disabled={busy}
+        />
         <Feedback error={error} message={message} />
       </form>
     </Card>
@@ -870,6 +901,13 @@ function Invitations({
   const columns: Array<Column<Invitation>> = [
     { key: "email", header: "E-mail", primary: true, cell: (i) => i.email || "Conta excluída" },
     { key: "role", header: "Papel", cell: (i) => labels[i.role] },
+    {
+      key: "companies",
+      header: "Empresas",
+      cell: (i) => (
+        <InvitationCompaniesSummary companyAccess={i.companyAccess} companies={i.companies} />
+      ),
+    },
     {
       key: "status",
       header: "Situação",
@@ -1143,6 +1181,10 @@ function InvitationAcceptance() {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [fieldError, setFieldError] = useState("");
+  // The acceptance answer, with the companies granted and dropped, shown before leaving (#32).
+  const [accepted, setAccepted] = useState<{ organizationName: string; result: Accepted } | null>(
+    null,
+  );
   async function check(code: string) {
     const normalized = normalizeInvitationCode(code);
     setError("");
@@ -1176,14 +1218,14 @@ function InvitationAcceptance() {
     event.preventDefault();
     await check(token);
   }
-  async function confirm() {
+  async function confirm(organizationName: string) {
     setBusy(true);
     setError("");
     try {
       const result = await accept({ token });
       setToken("");
+      setAccepted({ organizationName, result });
       setDetails(null);
-      await navigate({ to: "/app/$organizationSlug", params: { organizationSlug: result.slug } });
     } catch (error) {
       setDetails(null);
       setError(failure(error));
@@ -1198,12 +1240,38 @@ function InvitationAcceptance() {
         description="Use o mesmo e-mail que recebeu o convite e confira a organização e o papel antes de aceitar."
       />
       <div className="gestao-narrow-page">
-        {details ? (
+        {accepted ? (
+          <Card
+            title={`Você entrou em ${accepted.organizationName}`}
+            description="O acesso abaixo vale a partir de agora."
+          >
+            <div className="ui-stack">
+              <AcceptedCompanies result={accepted.result} />
+              <div className="ui-actions">
+                <Button
+                  variant="primary"
+                  onClick={() =>
+                    void navigate({
+                      to: "/app/$organizationSlug",
+                      params: { organizationSlug: accepted.result.slug },
+                    })
+                  }
+                >
+                  Ir para a organização
+                </Button>
+              </div>
+            </div>
+          </Card>
+        ) : details ? (
           <Card title={details.organizationName} description="Confira antes de aceitar.">
             <div className="ui-stack">
               <DescriptionList
                 items={[
                   { term: "Papel", value: labels[details.role] },
+                  {
+                    term: "Empresas",
+                    value: previewCompanies(details.companyAccess, details.companies),
+                  },
                   { term: "Válido até", value: formatDateTime(details.expiresAt) },
                 ]}
               />
@@ -1213,7 +1281,7 @@ function InvitationAcceptance() {
                   variant="primary"
                   loading={busy}
                   loadingLabel="Aceitando…"
-                  onClick={() => void confirm()}
+                  onClick={() => void confirm(details.organizationName)}
                 >
                   Confirmar participação
                 </Button>

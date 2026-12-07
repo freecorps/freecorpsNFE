@@ -93,6 +93,8 @@
       "status": "delivered",
       "evidence": [
         "platform/convex/organizations.test.ts",
+        "platform/convex/invitationCompanies.test.ts",
+        "apps/console/src/invitation-companies.test.tsx",
         "platform/convex/lib/accountMail.test.ts",
         "packages/contracts/index.test.ts",
         "apps/console/e2e/organizations.mjs",

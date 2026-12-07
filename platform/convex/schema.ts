@@ -366,6 +366,12 @@ export default defineSchema({
     expiresAt: v.number(),
     issuerMembershipId: v.id("memberships"),
     issuerVersion: v.number(),
+    /**
+     * The companies the issuer chose for a role without implicit access (#32), at most
+     * `invitationCompanyLimit`. Only an intent: the acceptance revalidates each one before
+     * granting. Absent on invitations from before #32, which grant no company.
+     */
+    companyIds: v.optional(v.array(v.id("companies"))),
     createdAt: v.number(),
     updatedAt: v.number(),
   })

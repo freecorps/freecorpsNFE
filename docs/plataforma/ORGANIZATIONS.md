@@ -66,7 +66,9 @@ servidor. Nenhum código de convite aparece na auditoria ou nos DTOs de lista.
 
 ## Ciclo do convite
 
-1. O gestor informa e-mail e papel e aciona **Enviar convite**. O código só
+1. O gestor informa e-mail, papel e, para developer, operator ou viewer, as
+   empresas que a pessoa poderá acessar (veja
+   [Empresas no convite](#empresas-no-convite)), e aciona **Enviar convite**. O código só
    chega à pessoa por e-mail: sem e-mail de contas (`accountPolicy`, fora do
    perfil local), `account.capabilities.invitationEmail` é `false` e o console
    não oferece o envio nem "Aceitar convite" nos menus.
@@ -84,12 +86,14 @@ servidor. Nenhum código de convite aparece na auditoria ou nos DTOs de lista.
    sessão, o console pede o login e volta ao convite (`?redirect=`), com o
    código ainda só em memória; uma recarga o perde e basta abrir o link de
    novo. Quem preferir cola o código num campo de texto visível. A pessoa
-   confere organização/papel e confirma. A mutation de consumo revalida
+   confere organização, papel e empresas e confirma. A mutation de consumo revalida
    identidade, e-mail normalizado, prazo de 72 horas, estado pendente,
    concessão do emissor e ausência de encerramento da organização. O código continua de uso único e não é registrado
    em log, URL, `localStorage` ou `sessionStorage`.
-5. O aceite e a criação/reativação do membership ocorrem juntos. Uma segunda
-   tentativa não consome novamente. Convite nunca sobrescreve membro ativo.
+5. O aceite, a criação/reativação do membership e as concessões das empresas
+   ocorrem juntos. Uma segunda tentativa não consome novamente. Convite nunca
+   sobrescreve membro ativo. A tela mostra o que foi concedido antes de abrir
+   a organização.
 
 Remoção ou alteração do papel do emissor invalida seus convites ainda abertos
 pela versão do membership. Remover um destinatário revoga também os convites
@@ -112,6 +116,56 @@ teste, acessível apenas pela função interna e credencial do operador;
 `bun run worktree mail` mostra também o link do convite. A
 retenção do coletor é de dez minutos; o convite no domínio expira em 72 horas.
 O adapter não registra payload, código, credenciais ou resposta do provedor.
+
+## Empresas no convite
+
+Owner e admin acessam todas as empresas da organização pelo papel; o convite
+para eles não leva empresas, e o console não oferece a escolha. Developer,
+operator e viewer só acessam empresas com concessão (veja
+[COMPANIES.md](COMPANIES.md#permissões)); para eles o gestor marca até 20
+empresas no convite. O convite guarda só a intenção, em `companyIds`; nada é
+concedido antes do aceite.
+
+No envio, `invitations.send` recusa empresa removida ou de outra organização
+com `COMPANY_UNAVAILABLE`, sem distinguir os dois casos, e lista para owner ou
+admin, ou com mais de 20 empresas, com `INVALID_INVITATION_COMPANIES`. Ids
+repetidos contam uma vez.
+
+No aceite, a mesma transação que cria o membership revalida tudo antes de
+conceder:
+
+- **Autoridade do emissor.** Conta a autoridade de quem enviou o convite. O
+  aceite já exige o emissor ativo, na mesma versão do membership e ainda
+  capaz de conceder o papel; owner e admin gerem todas as empresas, então não
+  há autoridade parcial a conferir por empresa. Se o emissor perdeu o papel
+  ou saiu, o convite inteiro fica indisponível (`INVITATION_UNAVAILABLE`), sem
+  membership e sem concessão. A auditoria de cada concessão
+  (`company.granted`) registra o emissor como ator.
+- **Papel do convite.** O papel não muda depois do envio. Um papel com acesso
+  a todas as empresas responde `companyAccess: "all"` e não grava concessão.
+- **Empresa.** Cada empresa precisa ainda existir e pertencer à organização.
+  As removidas desde o envio saem em `dropped` com
+  `reason: "company-unavailable"`; as demais saem em `granted` com o nome.
+
+As concessões entram na geração atual do membership (`companyAccessEpoch`):
+quem foi removido e volta por convite recebe só as empresas do convite novo,
+nunca as concessões anteriores. Um segundo aceite do mesmo código responde
+`INVITATION_UNAVAILABLE`, e uma concessão já ativa não é reescrita, então
+repetir não duplica nem amplia acesso.
+
+Reenviar é enviar outro convite: enquanto o anterior está pendente, o envio
+recusa com `INVITATION_PENDING` e as empresas do pendente ficam como estão;
+depois de revogado, expirado ou com envio não confirmado, o convite novo leva
+só as empresas escolhidas nele, sem herdar nem somar as do anterior, cujo
+código deixa de valer.
+
+Convite sem empresas continua válido: a pessoa entra sem ver empresas, a tela
+do aceite avisa que o acesso depende de uma concessão, e um gestor a concede
+em cada empresa. Convites criados antes do campo `companyIds` se comportam
+assim.
+
+A lista de convites mostra papel e empresas, com as removidas indicadas como
+não concedidas; a tela de aceite mostra o mesmo antes da confirmação.
 
 ## Encerramento
 
