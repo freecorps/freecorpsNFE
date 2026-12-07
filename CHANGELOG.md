@@ -2,6 +2,14 @@
 
 ## Não publicado
 
+- A mesma alíquota sai igual no console, no DANFE e no DANFSe (#311):
+  `@freecorps/fiscal-core` ganha `formatRate(value, { absent })`, que tira
+  zeros à direita até sobrarem duas casas e mantém as significativas
+  (`"2.5000"` vira `2,50%`, `"2.0125"` vira `2,0125%`). O detalhe da emissão
+  no console deixa de mostrar `2,5%`, e o DANFE deixa de imprimir zeros além
+  de duas casas nas alíquotas (`pICMS`, `pIPI`, `pCBS`, `pIBSUF`, `pIBSMun`,
+  `pIS` e `pAliqEfet`): `0.3600` vira `0,36%`. Texto que não é decimal sai
+  como veio, sem `%`.
 - O convite para developer, operator ou viewer leva as empresas que a pessoa
   vai acessar (#32). O aceite revalida emissor e empresas na mesma transação
   que cria o membership, concede só as que ainda existem na organização e

@@ -242,8 +242,9 @@ readNfseForDanfse(nfseXml: string): DanfseData
 consultaPublicaUrl(chave: string): string
 ```
 
-Valores e datas do DANFSe saem de `formatDecimal` e `formatIsoDateTime` de
-`@freecorps/fiscal-core`, os mesmos do DANFE e do console; o `formatDecimal`
+Valores, alíquotas e datas do DANFSe saem de `formatDecimal`, `formatRate` e
+`formatIsoDateTime` de `@freecorps/fiscal-core`, os mesmos do DANFE e do
+console; o `formatDecimal`
 que este subcaminho exportava saiu.
 
 **Norma.** Nota Técnica SE/CGNFS-e nº 008, "Especificações Técnicas do

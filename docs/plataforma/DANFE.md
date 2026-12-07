@@ -132,7 +132,10 @@ coube no quadro da folha 1. Nenhum dado desses grupos é descartado.
 Valores saem do texto decimal do XML, conferidos por `decimal` do
 `fiscal-core`, com todas as casas declaradas: `50.0000000001` vira
 `50,0000000001`, sem arredondamento e sem ponto flutuante. O separador de
-milhar é ponto. Datas e horas são recortadas do texto do XML.
+milhar é ponto. Alíquotas saem por `formatRate`, a mesma regra do DANFSe e do
+console: zeros à direita saem até sobrarem duas casas, e casa significativa
+fica (`18.0000` vira `18,00%`, `0.3600` vira `0,36%`, `2.0125` vira
+`2,0125%`). Datas e horas são recortadas do texto do XML.
 
 CNPJ alfanumérico aparece no formato `12.ABC.345/01DE-35` e entra na chave e
 no código de barras. As fontes são Helvetica e Helvetica Bold do PDF; um

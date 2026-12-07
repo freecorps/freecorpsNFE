@@ -1,4 +1,9 @@
-import { formatDecimal, formatIsoDateTime, splitIsoDateTime } from "@freecorps/fiscal-core";
+import {
+  formatDecimal,
+  formatIsoDateTime,
+  formatRate,
+  splitIsoDateTime,
+} from "@freecorps/fiscal-core";
 import { PDFDocument, StandardFonts, degrees, rgb, type PDFPage } from "pdf-lib";
 import { fail } from "../xml.js";
 import {
@@ -24,7 +29,6 @@ import {
   formatDocument,
   formatKey,
   formatNumber,
-  formatPercent,
   formatPhone,
   formatSeries,
 } from "./format.js";
@@ -116,7 +120,7 @@ function taxSlots(item: DanfeItem): Array<[string, string, string]> {
   const slots: Array<[string, string, string]> = [
     [
       `ICMS ${formatDecimal(item.icms.base)}`,
-      `ICMS ${formatPercent(item.icms.rate)}`,
+      `ICMS ${formatRate(item.icms.rate)}`,
       `ICMS ${formatDecimal(item.icms.value)}`,
     ],
   ];
@@ -125,22 +129,22 @@ function taxSlots(item: DanfeItem): Array<[string, string, string]> {
     slots.push(
       [
         `IBS/CBS ${formatDecimal(rtc.base)}`,
-        `CBS ${formatPercent(rtc.rateCbs)}`,
+        `CBS ${formatRate(rtc.rateCbs)}`,
         `CBS ${formatDecimal(rtc.valueCbs)}`,
       ],
-      ["", `IBS UF ${formatPercent(rtc.rateUf)}`, `IBS UF ${formatDecimal(rtc.valueUf)}`],
-      ["", `IBS MUN ${formatPercent(rtc.rateMun)}`, `IBS MUN ${formatDecimal(rtc.valueMun)}`],
+      ["", `IBS UF ${formatRate(rtc.rateUf)}`, `IBS UF ${formatDecimal(rtc.valueUf)}`],
+      ["", `IBS MUN ${formatRate(rtc.rateMun)}`, `IBS MUN ${formatDecimal(rtc.valueMun)}`],
     );
   if (item.is)
     slots.push([
       `IS ${formatDecimal(item.is.base)}`,
-      `IS ${formatPercent(item.is.rate)}`,
+      `IS ${formatRate(item.is.rate)}`,
       `IS ${formatDecimal(item.is.value)}`,
     ]);
   if (item.ipi)
     slots.push([
       `IPI ${formatDecimal(item.ipi.base)}`,
-      `IPI ${formatPercent(item.ipi.rate)}`,
+      `IPI ${formatRate(item.ipi.rate)}`,
       `IPI ${formatDecimal(item.ipi.value)}`,
     ]);
   return slots;

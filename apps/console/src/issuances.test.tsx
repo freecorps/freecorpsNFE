@@ -545,6 +545,26 @@ describe("situação e detalhe", () => {
     expect(times.map((time) => time!.slice(-3))).toEqual([":03", ":04", ":41"]);
   });
 
+  it("mostra a alíquota do ISS como o DANFSe e o DANFE: 2.5000 sai 2,50%", () => {
+    // A regra única de `formatRate` (#311): zeros à direita saem até duas casas.
+    for (const [rate, printed] of [
+      ["2.5000", "2,50% · R$ 25,00 · retido pelo tomador"],
+      ["2.0125", "2,0125% · R$ 25,00 · retido pelo tomador"],
+    ] as const) {
+      state.queries["issuanceConsole:detail"] = {
+        issuance: { ...view, market: "domestic", exchange: null },
+        snapshot: { ...snapshot, iss: { rate, withheld: true, amount: "25.00" } },
+        events: [],
+        canCancel: false,
+      };
+      const { unmount } = render(
+        <IssuanceDetail scope={scope} issuanceId="i1" onBack={() => {}} />,
+      );
+      expect(screen.getByText(printed)).toBeTruthy();
+      unmount();
+    }
+  });
+
   it("nomeia o destino de Campinas", () => {
     state.queries["issuanceConsole:detail"] = {
       issuance: { ...view, target: "campinas-adn" },

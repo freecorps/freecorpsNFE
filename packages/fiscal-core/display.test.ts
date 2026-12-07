@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
-import { formatDecimal, formatIsoDate, formatIsoDateTime, splitIsoDateTime } from "./src/index";
+import {
+  formatDecimal,
+  formatIsoDate,
+  formatIsoDateTime,
+  formatRate,
+  splitIsoDateTime,
+} from "./src/index";
 
 // Um teste por divergência entre as antigas cópias do DANFE, do DANFSe e do console: o nome diz
 // qual comportamento ficou e por quê.
@@ -55,6 +61,60 @@ describe("formatDecimal: uma formatação para DANFE, DANFSe e console", () => {
 
   it("formata um valor de 300 mil dígitos, sem limite de tamanho", () => {
     expect(formatDecimal("1".repeat(300_000))).toBe(`${Array(100_000).fill("111").join(".")},00`);
+  });
+});
+
+// A #311 achou a mesma alíquota "2.5000" como "2,5%" no console, "2,50%" no DANFSe e "2,5000%"
+// no DANFE. Venceu a regra do DANFSe: zero à direita não muda o valor, e as casas declaradas
+// variam com a origem, não com a alíquota. O XSD da NF-e aceita de 2 a 4 casas em pICMS e pIPI
+// (TDec_0302a04) e em pCBS, pIBSUF, pIBSMun e pIS (TDec_0302_04RTC), então "18.00" e "18.0000"
+// precisam sair iguais, e a plataforma guarda a alíquota do ISS com 4 (`issuanceCore.ts`). Duas casas
+// mínimas seguem os demais valores dos PDFs, e casa significativa nunca sai, porque cortar
+// "2,0125" seria arredondar. Nenhuma regra do DANFE pede todas as casas declaradas da alíquota
+// (`docs/plataforma/DANFE.md` pede todas só para valores, e zero à direita não muda o valor),
+// por isso os três saem iguais, sem divergência.
+describe("formatRate: a alíquota de DANFE, DANFSe e console", () => {
+  it("corta zeros à direita até duas casas: as formas do mesmo valor saem iguais", () => {
+    expect(formatRate("2.5000")).toBe("2,50%");
+    expect(formatRate("2.50")).toBe("2,50%");
+    expect(formatRate("2.5")).toBe("2,50%");
+    expect(formatRate("18.0000")).toBe("18,00%");
+    expect(formatRate("2.000000")).toBe("2,00%");
+  });
+
+  it("mantém toda casa significativa, sem arredondar", () => {
+    expect(formatRate("2.0125")).toBe("2,0125%");
+    expect(formatRate("2.01250")).toBe("2,0125%");
+    expect(formatRate("0.3600")).toBe("0,36%");
+    expect(formatRate("50.0000000001")).toBe("50,0000000001%");
+  });
+
+  it("zero e inteiro ganham duas casas", () => {
+    expect(formatRate("0")).toBe("0,00%");
+    expect(formatRate("0.0000")).toBe("0,00%");
+    expect(formatRate("5")).toBe("5,00%");
+    expect(formatRate("100")).toBe("100,00%");
+    expect(formatRate("1234.5")).toBe("1.234,50%");
+  });
+
+  it("tira espaços nas pontas e zeros à esquerda, e mantém o sinal, como formatDecimal", () => {
+    expect(formatRate(" 002.5000 ")).toBe("2,50%");
+    expect(formatRate("-1.500")).toBe("-1,50%");
+  });
+
+  it("ausente vira o texto que cada documento escolhe; texto que não é decimal volta como veio", () => {
+    expect(formatRate(null)).toBe("");
+    expect(formatRate(undefined)).toBe("");
+    expect(formatRate("  ")).toBe("");
+    expect(formatRate(null, { absent: "-" })).toBe("-");
+    expect(formatRate("2,5")).toBe("2,5");
+    expect(formatRate("1e3")).toBe("1e3");
+    expect(formatRate("2.")).toBe("2.");
+  });
+
+  it("corta zeros de uma alíquota de 300 mil casas sem limite de tamanho", () => {
+    expect(formatRate(`2.5${"0".repeat(300_000)}`)).toBe("2,50%");
+    expect(formatRate(`2.${"0".repeat(300_000)}1`)).toBe(`2,${"0".repeat(300_000)}1%`);
   });
 });
 

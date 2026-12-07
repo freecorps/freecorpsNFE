@@ -15,11 +15,13 @@ resultado fora dos limites. `quantize` exige escolha explícita entre `reject`,
 `truncate`, `half-up` e `half-even`; o modo `reject` recusa perda de precisão.
 Escalas fiscais pertencem ao pacote do modelo, não a este núcleo.
 
-`formatDecimal`, `formatIsoDate`, `formatIsoDateTime` e `splitIsoDateTime`
-exibem texto fiscal em pt-BR para DANFE, DANFSe e console, sem `number` nem
+`formatDecimal`, `formatRate`, `formatIsoDate`, `formatIsoDateTime` e
+`splitIsoDateTime` exibem texto fiscal em pt-BR para DANFE, DANFSe e console, sem `number` nem
 `Date`: `"1234.5"` vira `"1.234,50"` (milhar com ponto, todas as casas
 declaradas, ao menos `minScale`, padrão 2) e `"2026-10-08T12:00:00-03:00"`
-vira `"08/10/2026 12:00:00"`, sem aplicar fuso. Nada é arredondado; texto que
+vira `"08/10/2026 12:00:00"`, sem aplicar fuso. `formatRate` exibe alíquota
+com `%`, sem zeros à direita além de duas casas: `"2.5000"` vira `"2,50%"` e
+`"2.0125"` vira `"2,0125%"`. Nada é arredondado; texto que
 não é decimal nem data de calendário volta como veio (a data, sem os espaços
 das pontas). Nas funções `format*`, o valor ausente vira `absent` (padrão vazio);
 `splitIsoDateTime` devolve data e hora vazias.

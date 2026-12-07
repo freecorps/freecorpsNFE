@@ -26,6 +26,7 @@ import {
   decimal,
   formatDecimal,
   formatIsoDateTime,
+  formatRate,
   quantize,
   type ExactDecimal,
 } from "@freecorps/fiscal-core";
@@ -264,19 +265,8 @@ const fmtNbs = (d: string) =>
 const ufOf = (cMun: string | null) => (cMun ? (accessKeyStates[cMun.slice(0, 2)] ?? null) : null);
 
 const brl = (value: string | null) => (value === null ? DASH : `R$ ${formatDecimal(value)}`);
-/**
- * Alíquota com as casas do XML, sem zeros à direita além de duas: "2.5000" → "2,50%". Só as
- * casas depois do último ponto, se forem todas dígitos, perdem zeros; o resto passa intacto.
- * Percorre o texto uma vez, em vez de uma regex preguiçosa que recua a cada casa.
- */
-function percent(value: string | null): string {
-  if (value === null) return DASH;
-  const dot = value.lastIndexOf(".");
-  const frac = value.slice(dot + 1);
-  let end = frac.length;
-  if (dot >= 0 && /^\d+$/.test(frac)) while (end > 2 && frac[end - 1] === "0") end--;
-  return `${formatDecimal(value.slice(0, dot + 1) + frac.slice(0, end))}%`;
-}
+/** Alíquota pela regra única de `formatRate`: "2.5000" → "2,50%", "2.0125" → "2,0125%". */
+const percent = (value: string | null) => formatRate(value, { absent: DASH });
 /** "2026-10-08T12:00:00-03:00" → "08/10/2026 12:00:00": a hora local do XML, sem o fuso. */
 const dateTime = (value: string | null) => formatIsoDateTime(value, { absent: DASH });
 
