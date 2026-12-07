@@ -1,5 +1,6 @@
-// A tarefa escolhida na landing atravessa o cadastro (#510): "Começar no sandbox" abre
-// `/signup?redirect=/console?tarefa=importar`, a verificação no mesmo cartão entra sozinha,
+// A tarefa escolhida na landing atravessa o cadastro (#510, #33): "Experimentar com dados
+// fictícios" abre `/signup?redirect=/console?tarefa=importar`, a verificação no mesmo cartão entra
+// sozinha,
 // `/console` leva a tarefa à lista de organizações e a primeira organização abre o Início com
 // "Importar XML" escolhida. Com a sessão aberta, a mesma chamada leva direto ao Início.
 import { withLocalBrowser } from "../../../scripts/lib/local-browser.mjs";
@@ -65,7 +66,7 @@ await withLocalBrowser(root, "task-entry", async () => {
 
     report.step = "landing";
     await page.goto(`${site}/`);
-    await page.getByRole("link", { name: "Começar no sandbox" }).first().click();
+    await page.getByRole("link", { name: "Experimentar com dados fictícios" }).first().click();
     await page.waitForURL((url) => url.pathname === "/signup");
     assert.equal(address(), "/signup?redirect=%2Fconsole%3Ftarefa%3Dimportar");
     report.addresses.push(address());

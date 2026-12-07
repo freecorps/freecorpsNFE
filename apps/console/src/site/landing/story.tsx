@@ -12,7 +12,6 @@ import {
   validator,
 } from "./figures/index.ts";
 import { brazilMap } from "./map.ts";
-import { Reform } from "./reform.tsx";
 import { Arrow, Iso, sandboxEntry } from "./shell.tsx";
 
 export function Hero() {
@@ -24,29 +23,87 @@ export function Hero() {
       <div className="hero-inner">
         <div className="hero-copy">
           <h1 id="hero-title">
-            NF-e e NFS-e.
-            <br />
-            <em>Um contrato.</em>
+            As NF-e que sua empresa recebe, <em>organizadas.</em>
           </h1>
           <p className="lead">
-            Importe XML de NF-e modelo 55 e consulte documentos normalizados pela API, pelo SDK ou
-            pelo console. A emissão de NFS-e existe só no sandbox, sem validade fiscal.
+            Envie o XML de cada nota. A plataforma confere o arquivo, guarda o original e mostra
+            itens e valores no painel, ou entrega tudo ao seu sistema.
           </p>
           <div className="actions">
-            <a className="btn btn-primary" href={sandboxEntry}>
-              Começar no sandbox
+            <a className="btn btn-primary" href={sandboxEntry} aria-describedby="hero-demo-note">
+              Experimentar com dados fictícios
               <Arrow />
             </a>
-            <a className="btn btn-ghost" href="/docs/">
-              Ler a documentação
+            <a className="btn btn-ghost" href="#demonstracao">
+              Ver os três passos
             </a>
           </div>
+          <p className="hero-note" id="hero-demo-note">
+            Sem certificado. A conta nova abre na importação, com uma empresa e uma nota de
+            demonstração.
+          </p>
         </div>
         <Iso
           figure={plant()}
           className="hero-figure"
           label="Linha de produção fiscal: uma pilha bagunçada de XML entra na esteira, passa pela conferência do XSD, recebe o carimbo do hash do original e sai como JSON. A antena que transmite notas ao fisco ainda está em construção."
         />
+      </div>
+    </section>
+  );
+}
+
+// The short demo (#33): what the "Experimentar" call leads to, in the console's own labels
+// (console-task.ts, onboarding.tsx, imports.tsx). The data is synthetic and needs no certificate.
+const demoSteps = [
+  {
+    title: "Crie a conta",
+    body: "Com e-mail e senha. Depois do código de confirmação e do nome da organização, o painel abre na tarefa Importar XML, no sandbox.",
+  },
+  {
+    title: "Explore a demonstração",
+    body: "Em Primeiros passos, Explorar demonstração cria uma empresa fictícia, com dados sintéticos e sem certificado.",
+  },
+  {
+    title: "Importe o XML de exemplo",
+    body: "Um clique em Importar o XML de exemplo. A nota fictícia aparece entre os documentos, com itens, valores exatos e o XML original.",
+  },
+];
+
+export function Demo() {
+  return (
+    <section className="demo" id="demonstracao" aria-labelledby="demo-title">
+      <div className="section-head">
+        <p className="eyebrow">Demonstração · dados fictícios</p>
+        <h2 id="demo-title">Veja funcionar em três passos.</h2>
+        <p>
+          Empresa, CNPJ e nota da demonstração são fictícios e existem só no sandbox. Nada vai ao
+          fisco e nenhum certificado é pedido.
+        </p>
+      </div>
+      <ol className="demo-steps">
+        {demoSteps.map((step, i) => (
+          <li key={step.title}>
+            <span className="demo-n" aria-hidden="true">
+              {i + 1}
+            </span>
+            <h3>{step.title}</h3>
+            <p>{step.body}</p>
+          </li>
+        ))}
+      </ol>
+      <div className="demo-actions">
+        <a className="btn btn-primary" href={sandboxEntry}>
+          Experimentar com dados fictícios
+          <Arrow />
+        </a>
+        <a className="link" href="/examples/nfe-demonstracao.xml" download>
+          Baixar o XML de exemplo
+        </a>
+        <a className="link" href="/docs/importar-pelo-painel">
+          Passo a passo no guia
+          <Arrow />
+        </a>
       </div>
     </section>
   );
@@ -185,10 +242,32 @@ export function Pipeline() {
 }
 
 // Every model keeps its cell so the bento holds its shape; the ones the
-// platform does not handle yet say so in the code line and the body.
-const documents = [
+// platform does not handle yet say so in the status, the code line and the body.
+// The status sits next to the capability it qualifies (#33): available,
+// simulated, planned or read only, by text and shape before color.
+type Status = "available" | "simulated" | "planned" | "readonly";
+export const statusLabels: Record<Status, string> = {
+  available: "Disponível",
+  simulated: "Simulada, sem validade fiscal",
+  planned: "Previsto",
+  readonly: "Só consulta",
+};
+export function StatusTag({ status, children }: { status: Status; children?: string }) {
+  return <span className={`status status-${status}`}>{children ?? statusLabels[status]}</span>;
+}
+
+const documents: {
+  cls: string;
+  status: Status;
+  name: string;
+  code: string;
+  body: string;
+  figure: ReturnType<typeof crate>;
+  label: string;
+}[] = [
   {
     cls: "doc-nfe",
+    status: "available",
     name: "NF-e",
     code: "modelo 55 · importação",
     body: "Venda e circulação de mercadoria. Importação do XML, com itens, valores exatos e o original guardado.",
@@ -197,6 +276,7 @@ const documents = [
   },
   {
     cls: "doc-nfce",
+    status: "planned",
     name: "NFC-e",
     code: "modelo 65 · previsto",
     body: "Previsto, sem data. Ainda não importa nem emite.",
@@ -205,6 +285,7 @@ const documents = [
   },
   {
     cls: "doc-nfse",
+    status: "simulated",
     name: "NFS-e Nacional",
     code: "DPS 1.01 · sandbox",
     body: "Emissão e cancelamento só no sandbox, com transporte simulado e nota sem validade fiscal.",
@@ -213,6 +294,7 @@ const documents = [
   },
   {
     cls: "doc-cte",
+    status: "planned",
     name: "CT-e",
     code: "modelo 57 · previsto",
     body: "Previsto, sem data. Ainda não importa nem emite.",
@@ -221,6 +303,7 @@ const documents = [
   },
   {
     cls: "doc-mdfe",
+    status: "planned",
     name: "MDF-e",
     code: "modelo 58 · previsto",
     body: "Previsto, sem data. Ainda não importa nem emite.",
@@ -229,6 +312,7 @@ const documents = [
   },
   {
     cls: "doc-municipal",
+    status: "readonly",
     name: "NFS-e municipal",
     code: "lote ABRASF · retirado",
     body: "A importação de lotes ABRASF foi retirada com a troca dos sistemas municipais pela NFS-e nacional. As notas já importadas continuam para consulta.",
@@ -241,16 +325,17 @@ export function Documents() {
   return (
     <section className="documents" id="documentos" aria-labelledby="documents-title">
       <div className="section-head">
-        <h2 id="documents-title">Dois modelos hoje, uma resposta.</h2>
+        <h2 id="documents-title">Um modelo disponível, um simulado.</h2>
         <p>
-          O mesmo envelope JSON, os mesmos eventos e a mesma idempotência para NF-e e NFS-e. Os
-          outros modelos aparecem marcados como previstos.
+          A NF-e modelo 55 importa de verdade. A NFS-e nacional só é emitida no sandbox, sem
+          validade fiscal. Os outros modelos aparecem marcados como previstos.
         </p>
       </div>
       <ul className="bento">
         {documents.map((doc) => (
           <li key={doc.name} className={`bento-cell ${doc.cls}`}>
             <div className="bento-copy">
+              <StatusTag status={doc.status} />
               <h3>{doc.name}</h3>
               <p className="bento-code">{doc.code}</p>
               <p>{doc.body}</p>
@@ -305,7 +390,64 @@ export function Coverage() {
           </figcaption>
         </figure>
       </div>
-      <Reform />
+      <Needs />
     </section>
+  );
+}
+
+// What each path asks for, with its status next to it (#33). Captured NF-e may arrive as a summary
+// only (CAPTURE.md): the page never promises the full XML, manifestation or unlimited history.
+const needs: { path: string; status: Status; statusText?: string; body: string }[] = [
+  {
+    path: "Experimentar",
+    status: "available",
+    body: "Só a conta. A empresa e a nota de demonstração são fictícias, sem certificado.",
+  },
+  {
+    path: "Importar as suas NF-e",
+    status: "available",
+    body: "O XML de cada nota modelo 55, enviado pelo painel ou pela API. Sem certificado.",
+  },
+  {
+    path: "Capturar as NF-e da empresa",
+    status: "available",
+    statusText: "Por empresa",
+    body: "O certificado A1 da empresa e a ativação no console por quem a administra. A plataforma não manifesta, e parte das notas chega só como resumo, sem itens nem XML completo.",
+  },
+  {
+    path: "Integrar o seu sistema",
+    status: "available",
+    body: "Uma chave de API de um projeto, criada no painel, e o ambiente sandbox para testar.",
+  },
+  {
+    path: "Emitir NFS-e",
+    status: "simulated",
+    statusText: "Simulada",
+    body: "Só no sandbox, com transporte simulado e nota sem validade fiscal.",
+  },
+];
+
+function Needs() {
+  return (
+    <div className="needs">
+      <header className="needs-head">
+        <h3 id="needs-title">O que cada caminho pede</h3>
+        <a className="link" href="#em-construcao">
+          O que ainda está em construção
+          <Arrow />
+        </a>
+      </header>
+      <dl className="needs-list" aria-labelledby="needs-title">
+        {needs.map((need) => (
+          <div key={need.path}>
+            <dt>
+              {need.path}
+              <StatusTag status={need.status}>{need.statusText}</StatusTag>
+            </dt>
+            <dd>{need.body}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   );
 }

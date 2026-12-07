@@ -5,7 +5,7 @@ import type { Figure } from "./figures/index.ts";
 // the page must read without JavaScript, and the CSP forbids inline styles.
 
 export const repository = "https://github.com/freecorps/freecorpsNFE";
-/** Where the sandbox calls lead: the signup, then the Início on "Importar XML" (#510). */
+/** Where the demo calls lead: the signup, then the Início on "Importar XML" (#510, #33). */
 export const sandboxEntry = taskEntryHref("importar");
 
 export function Iso({
@@ -98,8 +98,8 @@ export function Header() {
         <div className="top-inner">
           <Mark />
           <nav aria-label="Navegação pública">
-            <a href="#produto">Produto</a>
-            <a href="#documentos">Documentos</a>
+            <a href="#demonstracao">Demonstração</a>
+            <a href="#cobertura">Cobertura</a>
             <a href="#desenvolvedores">Desenvolvedores</a>
             <a href="/docs/">Docs</a>
           </nav>
@@ -130,11 +130,12 @@ export function Footer() {
         </div>
         <nav aria-label="Produto">
           <h2>Produto</h2>
+          <a href="#demonstracao">Demonstração</a>
           <a href="#produto">Como funciona</a>
           <a href="#documentos">Documentos</a>
           <a href="#cobertura">Cobertura</a>
-          <a href="#stripe">Stripe</a>
           <a href="#planos">Planos</a>
+          <a href="#em-construcao">Em construção</a>
         </nav>
         <nav aria-label="Desenvolvedores">
           <h2>Desenvolvedores</h2>

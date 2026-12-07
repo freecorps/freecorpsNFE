@@ -151,7 +151,7 @@ Recibos de testes e navegador. Não é prova fiscal real.
 ## Jornada da tarefa pelo cadastro
 
 `node --experimental-strip-types apps/console/e2e/task-entry.mjs` (#510) parte
-da landing: "Começar no sandbox" abre o cadastro com
+da landing: "Experimentar com dados fictícios" abre o cadastro com
 `?redirect=/console?tarefa=importar`, a verificação no mesmo cartão entra
 sozinha, `/console` leva a tarefa a `/app?tarefa=importar`, e a primeira
 organização abre o Início em `/app/<endereço>?tarefa=importar` com "Importar

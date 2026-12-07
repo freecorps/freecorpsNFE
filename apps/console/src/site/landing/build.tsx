@@ -1,4 +1,6 @@
 import { city, rack, terminal } from "./figures/index.ts";
+import { taskEntryHref } from "../../console-task.ts";
+import { Reform } from "./reform.tsx";
 import { Arrow, GitHubMark, Iso, repository, sandboxEntry } from "./shell.tsx";
 
 // A tiny build-time highlighter: comments, strings and a handful of keywords.
@@ -94,6 +96,55 @@ export async function POST(request: Request) {
 }`,
   },
 ];
+
+// The two ways in (#33): the panel for whoever operates the notes, the API for whoever integrates.
+// Each enters by the signup with its own task (taskEntryHref), so the console opens on that work.
+const paths = [
+  {
+    id: "painel",
+    title: "Pelo painel",
+    body: "Para quem cuida das notas. Importe XML, consulte itens e valores e baixe o original, sem escrever código.",
+    cta: "Começar pelo painel",
+    href: sandboxEntry,
+    guide: { href: "/docs/importar-pelo-painel", label: "Importar XML pelo painel" },
+  },
+  {
+    id: "api",
+    title: "Pela API",
+    body: "Para quem integra um sistema. Crie um projeto e a chave no painel e faça a primeira chamada com curl ou com o SDK TypeScript.",
+    cta: "Começar pela API",
+    href: taskEntryHref("integrar"),
+    guide: { href: "/docs/primeira-chamada", label: "Primeira chamada" },
+  },
+];
+
+export function Paths() {
+  return (
+    <section className="paths" id="caminhos" aria-labelledby="paths-title">
+      <div className="section-head">
+        <h2 id="paths-title">Comece pelo painel ou pela API.</h2>
+        <p>Os dois caminhos usam a mesma conta e o mesmo sandbox, sem certificado.</p>
+      </div>
+      <ul className="paths-list">
+        {paths.map((path) => (
+          <li key={path.id} className="path">
+            <h3>{path.title}</h3>
+            <p>{path.body}</p>
+            <div className="path-actions">
+              <a className="btn btn-ghost" href={path.href}>
+                {path.cta}
+                <Arrow />
+              </a>
+              <a className="link" href={path.guide.href}>
+                {path.guide.label}
+              </a>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 export function Developers() {
   return (
@@ -350,10 +401,10 @@ export function Closing() {
       <div className="closing-inner">
         <h2 id="closing-title">Importe o primeiro XML hoje.</h2>
         <p>
-          O sandbox não pede certificado. A emissão com validade fiscal ainda está em construção.
+          Com dados fictícios e sem certificado. A emissão com validade fiscal está em construção.
         </p>
         <a className="btn btn-primary btn-lg" href={sandboxEntry}>
-          Começar no sandbox
+          Experimentar com dados fictícios
           <Arrow />
         </a>
       </div>
@@ -363,5 +414,34 @@ export function Closing() {
         label="Um bairro de prédios isométricos com andares acesos."
       />
     </section>
+  );
+}
+
+// Secondary access to what is not the first task (#33): the Stripe connection and the issuance
+// stay simulated, the tax reform is not calculated and the own installation runs outside the
+// Freecorps cloud. The sections keep their illustrations, after the main path and at a quieter
+// scale; the coverage section and the footer link here.
+export function Later() {
+  return (
+    <div className="later" id="em-construcao">
+      <section className="later-head" aria-labelledby="later-title">
+        <p className="eyebrow">Fora da primeira tarefa</p>
+        <h2 id="later-title">Em construção e outros caminhos.</h2>
+        <p>
+          A conexão Stripe emite só no sandbox, sem validade fiscal. A Reforma Tributária ainda não
+          é calculada. A instalação própria foi ensaiada, fora da nuvem da Freecorps.
+        </p>
+        <nav className="later-nav" aria-label="Em construção e outros caminhos">
+          <a href="#stripe">Stripe no sandbox</a>
+          <a href="#reforma">Reforma Tributária</a>
+          <a href="#infra">Instalação própria e licença</a>
+        </nav>
+      </section>
+      <Stripe />
+      <section className="later-reform" id="reforma" aria-label="Reforma Tributária">
+        <Reform />
+      </section>
+      <Infrastructure />
+    </div>
   );
 }

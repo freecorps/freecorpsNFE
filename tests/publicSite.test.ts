@@ -182,20 +182,76 @@ describe("distribuição pública estática", () => {
     expect(login("menu")).toBe(true);
   });
 
-  // #510: every call to the sandbox enters by the signup and returns, through the login
-  // redirect, to the console home with the task "Importar XML"; no bare /signup is left.
-  it("leva cada chamada ao sandbox ao cadastro com a tarefa de importar", () => {
+  // #510, #33: every call to the sandbox enters by the signup and returns, through the login
+  // redirect, to the console home with its task: "Importar XML" for the demo and the panel,
+  // "Integrar meu sistema" for the API. No bare /signup is left.
+  it("leva cada chamada ao sandbox ao cadastro com a tarefa correspondente", () => {
     const entry = taskEntryHref("importar");
+    const api = taskEntryHref("integrar");
     expect(entry).toBe("/signup?redirect=%2Fconsole%3Ftarefa%3Dimportar");
-    const redirect = new URL(entry, "https://example.test").searchParams.get("redirect");
-    expect(safeRedirect(redirect)).toBe("/console?tarefa=importar");
+    for (const [href, target] of [
+      [entry, "/console?tarefa=importar"],
+      [api, "/console?tarefa=integrar"],
+    ] as const) {
+      const redirect = new URL(href, "https://example.test").searchParams.get("redirect");
+      expect(safeRedirect(redirect)).toBe(target);
+    }
     const doc = parse(landing());
     const signup = Array.from(doc.querySelectorAll("a[href^='/signup']"));
     expect(signup.map((a) => [a.textContent?.trim(), a.getAttribute("href")])).toEqual([
       ["Criar conta", entry],
-      ["Começar no sandbox", entry],
-      ["Começar no sandbox", entry],
+      ["Experimentar com dados fictícios", entry],
+      ["Experimentar com dados fictícios", entry],
+      ["Começar pelo painel", entry],
+      ["Começar pela API", api],
+      ["Experimentar com dados fictícios", entry],
     ]);
+  });
+
+  // #33: the opening says the result before the contract, and the demo call says what it leads
+  // to: fictitious data, no certificate, the example XML. Each capability carries its status
+  // (available, simulated, planned) next to it, and what is not the first task comes after the
+  // ways in, reachable from the coverage section and the footer.
+  it("abre pelo resultado e pela demonstração, com o estado ao lado de cada capacidade", () => {
+    const doc = parse(landing());
+    const hero = doc.querySelector(".hero-copy")?.textContent ?? "";
+    expect(hero).not.toMatch(/contrato|API|SDK|endpoint|JSON|idempot/i);
+    const note = doc.getElementById(
+      doc.querySelector(".hero .btn-primary")?.getAttribute("aria-describedby") ?? "",
+    );
+    expect(note?.textContent).toMatch(/Sem certificado/);
+    const demo = doc.getElementById("demonstracao")?.textContent ?? "";
+    expect(demo).toMatch(/fictíci/);
+    expect(demo).toMatch(/nenhum certificado/i);
+    expect(demo).toContain("Importar o XML de exemplo");
+    expect(
+      doc.querySelector("#demonstracao a[href='/examples/nfe-demonstracao.xml']"),
+    ).not.toBeNull();
+    for (const cell of doc.querySelectorAll(".bento-cell"))
+      expect(
+        cell.querySelector(".status"),
+        cell.querySelector("h3")?.textContent ?? "",
+      ).not.toBeNull();
+    expect(doc.querySelector(".doc-nfse .status")?.textContent).toMatch(/Simulada/);
+    expect(doc.querySelector(".doc-cte .status")?.textContent).toBe("Previsto");
+    const needs = Array.from(
+      doc.querySelectorAll(".needs-list div"),
+      (row) => row.textContent ?? "",
+    );
+    expect(needs.find((row) => /Emitir NFS-e/.test(row))).toMatch(/Simulada.*sem validade fiscal/s);
+    expect(needs.find((row) => /Capturar/.test(row))).toMatch(/só como resumo/);
+    const order = Array.from(doc.querySelectorAll("main section[id], main > div[id]"), (s) => s.id);
+    expect(order.slice(0, 2)).toEqual(["demonstracao", "produto"]);
+    expect(order.indexOf("cobertura")).toBeLessThan(order.indexOf("caminhos"));
+    for (const later of ["stripe", "reforma", "infra"])
+      expect(order.indexOf(later)).toBeGreaterThan(order.indexOf("caminhos"));
+    for (const area of [".needs", "footer"])
+      expect(doc.querySelector(`${area} a[href='#em-construcao']`), area).not.toBeNull();
+    // Captured NF-e may be a summary: no promise of the full XML, unlimited history or real issuance.
+    const text = doc.body.textContent ?? "";
+    expect(text).not.toMatch(
+      /XML completo de (toda|cada) nota|(?<!promessa de )histórico ilimitado/i,
+    );
   });
 
   // Since 03/11/2026 plans are sold by card only (docs/plataforma/BILLING.md).
