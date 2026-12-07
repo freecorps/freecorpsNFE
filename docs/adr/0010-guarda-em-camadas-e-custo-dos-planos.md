@@ -514,7 +514,9 @@ também reparava a versão com blob vinculado e não verificado, quando a
 releitura falhava ou a verificação não chegava a gravar. Esse reparo passou
 para o próprio escritor: a nova tentativa de `importProcessing.storeContent`
 relê o blob vinculado sem codificá-lo de novo, marca `contentVerifiedAt` e
-retira a cópia, que só sai se ainda codificar para o hash do blob. As
+retira a cópia, que só sai se ainda codificar para o hash do blob. Numa
+organização sob custódia da ADR 0009, nada é lido nem gravado até a
+restauração. As
 tentativas são as mesmas três do escritor. Depois da última, a versão guarda
 a cópia em linha, com aviso no log, fica quente, e uma nova execução de
 `storeContent` para ela faz o mesmo reparo. Sem a auditoria, nada mais tira

@@ -2,9 +2,13 @@ import { getDocumentSize, v } from "convex/values";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import { internalMutation } from "../_generated/server";
+import { internalMutation, type MutationCtx } from "../_generated/server";
 import { encodeDocumentContent } from "./documentContent";
-import { clearInlineContent, markVerified, stagedVersionChanged } from "./documentContentCleanup";
+import {
+  clearInlineContent,
+  stagedVersionChanged,
+  verifyVersionContent,
+} from "./documentContentCleanup";
 import { MAX_ATTEMPTS } from "./documentContentWriter";
 import { DOCUMENT_CONTENT_MIME } from "./documentValues";
 import { importAll, nfeWithItems } from "../../../tests/helpers/document-footprint";
@@ -233,8 +237,13 @@ it("spreads the writer's retries and stops after the last try", async () => {
 /**
  * Verifications that fail before they commit, as a write conflict on the capacity totals does:
  * the stand-in throws `failures` times, then does what `importProcessing.verifiedContent` does.
+ * `before` runs first in the same transaction, as a concurrent change committed just before.
  */
-const verification = { failures: 0, calls: 0 };
+const verification: {
+  failures: number;
+  calls: number;
+  before?: (ctx: MutationCtx, versionId: Id<"documentVersions">) => Promise<void>;
+} = { failures: 0, calls: 0 };
 const failingVerification = {
   "../../platform/convex/importProcessing.ts": async () => ({
     ...(await import("../importProcessing")),
@@ -247,8 +256,8 @@ const failingVerification = {
           verification.failures--;
           throw new Error("simulated write conflict");
         }
-        if (!(await markVerified(ctx, versionId, contentSha256))) return null;
-        await clearInlineContent(ctx, (await ctx.db.get("documentVersions", versionId))!);
+        await verification.before?.(ctx, versionId);
+        await verifyVersionContent(ctx, versionId, contentSha256);
         return null;
       },
     }),
@@ -260,6 +269,7 @@ describe("a blob attached and never verified", () => {
   async function imported(failures: number) {
     verification.failures = failures;
     verification.calls = 0;
+    verification.before = undefined;
     const f = await importAll([nfeWithItems(3).full], {
       contentBlobs: true,
       cleanup: true,
@@ -337,6 +347,110 @@ describe("a blob attached and never verified", () => {
     ).rejects.toThrow();
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     expect(verification.calls).toBe(0);
+    await expectInline(t, versionId);
+  }, 60_000);
+
+  /** Every content blob in storage, and the capacity rows that count the version's one. */
+  const blobs = (t: Test, storageId: Id<"_storage">) =>
+    t.run(async (ctx) => ({
+      stored: (await ctx.db.system.query("_storage").collect()).filter(
+        (file) => file.contentType === DOCUMENT_CONTENT_MIME,
+      ).length,
+      counted: (
+        await ctx.db
+          .query("capacityFiles")
+          .filter((q) => q.eq(q.field("storageId"), storageId))
+          .collect()
+      ).length,
+    }));
+  const store = (t: Test, versionId: Id<"documentVersions">) =>
+    t.action(internal.importProcessing.storeContent, { versionId, attempt: 1 });
+
+  it("two runs of the writer on the same version converge on one blob and one verification", async () => {
+    const { t, versionId } = await imported(99);
+    verification.failures = 0;
+    verification.calls = 0;
+    const storageId = (await state(t, versionId)).version.contentStorageId!;
+    const before = await blobs(t, storageId);
+    expect(before.counted).toBe(1);
+    await Promise.all([store(t, versionId), store(t, versionId)]);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    await expectCleared(t, versionId);
+    const verified = (await state(t, versionId)).version;
+    expect(verified.contentStorageId).toBe(storageId);
+    expect(await blobs(t, storageId)).toEqual(before);
+    // A later run finds the version verified: nothing to read, nothing written.
+    const calls = verification.calls;
+    await store(t, versionId);
+    expect(verification.calls).toBe(calls);
+    expect((await state(t, versionId)).version).toEqual(verified);
+  }, 60_000);
+
+  it("a version deleted before its verification commits is left alone, without a retry", async () => {
+    const { t, versionId } = await imported(99);
+    verification.failures = 0;
+    verification.calls = 0;
+    verification.before = async (ctx, id) => ctx.db.delete("documentVersions", id);
+    await store(t, versionId);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(verification.calls).toBe(1);
+    expect(await t.run((ctx) => ctx.db.get("documentVersions", versionId))).toBeNull();
+  }, 60_000);
+
+  it("an inline copy changed after the attach is kept, with a warning", async () => {
+    const { t, versionId } = await imported(99);
+    verification.failures = 0;
+    await t.run(async (ctx) => {
+      const version = (await ctx.db.get("documentVersions", versionId))!;
+      await ctx.db.patch("documentVersions", versionId, { result: `${version.result} ` });
+    });
+    const warn = vi.spyOn(console, "warn");
+    await store(t, versionId);
+    expect(warn).toHaveBeenCalledWith(
+      `document content of ${versionId} keeps its inline copy: changed`,
+    );
+    warn.mockRestore();
+    const { version, items } = await state(t, versionId);
+    expect(version.result).toBeDefined();
+    expect(items).toBe(3);
+  }, 60_000);
+
+  it("an organization in archive custody is left for after the restore", async () => {
+    const { t, versionId } = await imported(99);
+    verification.failures = 0;
+    verification.calls = 0;
+    const version = (await state(t, versionId)).version;
+    await t.run(async (ctx) => {
+      const operation = (await ctx.db.get("operations", version.operationId))!;
+      const now = Date.now();
+      await ctx.db.insert("coldArchiveRuns", {
+        organizationId: operation.organizationId,
+        key: "synthetic-archived",
+        version: 1,
+        state: "frozen",
+        reason: "paid_expired",
+        noticeAt: now,
+        eligibleAt: now,
+        retainUntil: now,
+        createdAt: now,
+        updatedAt: now,
+        phase: 0,
+        cursor: null,
+        rows: 0,
+        files: 0,
+        bytes: 0,
+        digest: "",
+      });
+    });
+    await store(t, versionId);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(verification.calls).toBe(0);
+    // A verification already under way when the custody began writes nothing either.
+    await t.mutation(internal.importProcessing.verifiedContent, {
+      versionId,
+      contentSha256: version.contentSha256!,
+    });
+    expect((await state(t, versionId)).version).toEqual(version);
     await expectInline(t, versionId);
   }, 60_000);
 });

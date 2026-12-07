@@ -1,11 +1,7 @@
 import { insertFiscal, patchFiscal } from "./lib/capacityCore";
 import { linkOriginal } from "./lib/originalStore";
 import { readStoredContent } from "./lib/documentContentRead";
-import {
-  clearInlineContent,
-  markVerified,
-  stagedVersionChanged,
-} from "./lib/documentContentCleanup";
+import { stagedVersionChanged, verifyVersionContent } from "./lib/documentContentCleanup";
 import { v } from "convex/values";
 import {
   internalAction,
@@ -567,14 +563,14 @@ async function verifyStored(
 }
 /**
  * A blob `storeContent` read back equal to what it encoded from the inline copy: the version is
- * verified and its inline copy goes (B8). Nothing if the version now holds another blob.
+ * verified and its inline copy goes (B8). Nothing if the version is gone, now holds another blob
+ * or belongs to an organization in archive custody (`verifyVersionContent`).
  */
 export const verifiedContent = internalMutation({
   args: { versionId: v.id("documentVersions"), contentSha256: v.string() },
   returns: v.null(),
   handler: async (ctx, { versionId, contentSha256 }) => {
-    if (!(await markVerified(ctx, versionId, contentSha256))) return null;
-    await clearInlineContent(ctx, (await ctx.db.get("documentVersions", versionId))!);
+    await verifyVersionContent(ctx, versionId, contentSha256);
     return null;
   },
 });

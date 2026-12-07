@@ -1,6 +1,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { deleteFiscal, patchFiscal } from "./capacityCore";
+import { inCustody } from "./coldArchiveCore";
 import { sha256 } from "./documentContent";
 import { storedRef } from "./documentContentPlan";
 import { inlineContentRef, writtenEvidence } from "./documentContentWriter";
@@ -102,6 +103,30 @@ export async function markVerified(
       false,
     );
   return true;
+}
+
+/**
+ * What `importProcessing.verifiedContent` does once the writer read the blob back: marks the
+ * version verified and clears its inline copy (B8). Writes nothing for a version gone, holding
+ * another blob, or of an organization in archive custody (ADR 0009), which waits for the restore.
+ * A cleanup that keeps the copy is logged with its outcome.
+ */
+export async function verifyVersionContent(
+  ctx: MutationCtx,
+  versionId: Id<"documentVersions">,
+  contentSha256: string,
+) {
+  const version = await ctx.db.get("documentVersions", versionId);
+  const operation = version && (await ctx.db.get("operations", version.operationId));
+  if (!operation) return;
+  if (await inCustody(ctx, operation.organizationId)) {
+    console.warn(`document content of ${versionId} not verified: organization in custody`);
+    return;
+  }
+  if (!(await markVerified(ctx, versionId, contentSha256))) return;
+  const outcome = await clearInlineContent(ctx, (await ctx.db.get("documentVersions", versionId))!);
+  if (outcome !== "cleared" && outcome !== "already")
+    console.warn(`document content of ${versionId} keeps its inline copy: ${outcome}`);
 }
 
 /** What a repeated `importProcessing.stage` brings, compared with the version already staged. */

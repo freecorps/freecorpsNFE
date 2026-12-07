@@ -99,6 +99,7 @@ function unverifiedBlob(version: Doc<"documentVersions"> | null) {
     version.result === undefined ||
     version.contentVerifiedAt !== undefined ||
     version.contentStorageId === undefined ||
+    version.contentObjectKey !== undefined ||
     version.contentSha256 === undefined ||
     version.contentSize === undefined ||
     version.contentFormat === undefined
@@ -184,12 +185,16 @@ export async function inlineContentRef(ctx: QueryCtx, version: Doc<"documentVers
 
 /**
  * What `storeContent` does next: the content to encode, the blob to read back and verify
- * (`verify`), or null when the version is gone, unpublished or already holds a verified blob.
+ * (`verify`), or null when the version is gone, unpublished or already holds a verified blob. An
+ * unverified blob of an organization in archive custody waits for the restore: nothing to read.
  */
 export async function versionContentSource(ctx: QueryCtx, versionId: Id<"documentVersions">) {
   const version = await ctx.db.get("documentVersions", versionId);
   const verify = unverifiedBlob(version);
-  if (verify) return { verify };
+  if (verify) {
+    const operation = await ctx.db.get("operations", version!.operationId);
+    return operation && !(await inCustody(ctx, operation.organizationId)) ? { verify } : null;
+  }
   if (!pending(version)) return null;
   const read = await readContent(ctx, version);
   return "skip" in read ? read : read.content;

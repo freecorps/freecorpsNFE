@@ -48,17 +48,37 @@ vinculado, sem `contentVerifiedAt` e com a cópia em linha. A auditoria
 reparava esse caso. Agora o próprio escritor repara: a nova tentativa relê o
 blob vinculado, sem gravar outro, marca `contentVerifiedAt` e retira a cópia,
 que só sai se ainda codificar para o hash do blob. Um blob que não lê ou que
-difere da referência nunca retira a cópia.
+difere da referência nunca retira a cópia. Numa organização sob custódia do
+arquivo econômico (ADR 0009), o escritor não lê nem grava nada: a versão
+espera a restauração.
+
+Quando a verificação grava, mas a limpeza guarda a cópia, o log registra
+`document content of <versão> keeps its inline copy: <motivo>`. Os motivos
+são `changed` (a cópia em linha mudou depois do vínculo e não confere mais
+com o blob), `cardPending` (versão com documento sem cartão, ou cartão de
+evento sem `cancellation`), `corrupt` (referência de blob parcial),
+`unverified` e `noBlob`. Nesses casos a versão continua lida do blob e a
+cópia fica.
 
 O escritor tenta três vezes. Depois da última, a versão guarda a cópia em
 linha, o log registra `document content of <versão> failed 3 tries; stays
 inline`, e a camada fria não a move. Para reparar, rode o escritor de novo
-para a versão, conferindo o alvo antes
-([deploy-producao.md](deploy-producao.md)):
+para a versão. Execute em `platform/`, com `<arquivo>` contendo a linha
+`CONVEX_DEPLOY_KEY=...` do alvo, fora de qualquer repositório. Em produção,
+use só a chave de deploy de produção, por `--env-file`, nunca por variável do
+terminal.
 
 ```sh
 bunx convex run --env-file <arquivo> importProcessing:storeContent '{"versionId":"<versão>","attempt":1}'
 ```
 
-Não é preciso migração: a execução só relê e verifica, e repeti-la não muda
-nada numa versão já verificada.
+Não é preciso migração. O que a execução faz depende da versão:
+
+- com `contentStorageId` preenchido, sem `contentVerifiedAt` e com `result`
+  presente, ela só relê o blob vinculado e verifica, sem gravar outro;
+- sem `contentStorageId` nem `contentObjectKey`, ela roda o escritor
+  completo: codifica, grava, vincula e verifica, com as mesmas três
+  tentativas;
+- com `contentVerifiedAt` preenchido, ou já na camada fria, ela não faz nada.
+
+Repetir a execução numa versão já verificada não muda nada.
