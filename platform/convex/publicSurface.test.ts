@@ -55,7 +55,8 @@ const answersWithoutSession: Record<string, { reason: string; value: unknown }> 
 // Argumentos que passam da validação de formato para chegar à checagem de
 // acesso. O resto usa a amostra mínima do validador.
 const argumentOverrides: Record<string, Record<string, unknown>> = {
-  "invitations:send": { email: "convite@validation.invalid" },
+  // A role that takes companies, so the sweep's company ids reach the check (#32).
+  "invitations:send": { email: "convite@validation.invalid", role: "viewer" },
 };
 
 async function callWithoutSession(fn: PublicFunction) {

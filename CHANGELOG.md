@@ -2,6 +2,14 @@
 
 ## Não publicado
 
+- O convite para developer, operator ou viewer leva as empresas que a pessoa
+  vai acessar (#32). O aceite revalida emissor e empresas na mesma transação
+  que cria o membership, concede só as que ainda existem na organização e
+  mostra o que foi concedido e o que ficou de fora. Owner e admin continuam
+  com acesso a todas as empresas pelo papel, sem lista no convite. Convites
+  sem empresas seguem válidos e avisam que o acesso depende de uma concessão.
+  A lista de convites ganha a coluna **Empresas**.
+
 - `@freecorps/freecorpsnfe-sdk` 0.2.0 (#149), preparada e ainda não aceita nem
   publicada: cada recurso da API vira uma propriedade do cliente, com um
   método por operação, gerado do contrato por `bun run contracts:generate`

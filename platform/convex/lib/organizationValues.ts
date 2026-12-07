@@ -14,6 +14,16 @@ export const invitationStatus = v.union(
   v.literal("revoked"),
   v.literal("delivery-failed"),
 );
+/**
+ * How the invited role reaches companies (#32): `all` for owner and admin, which see every
+ * company of the organization, `granted` for the others, only through company grants.
+ */
+export const invitationCompanyAccess = v.union(v.literal("all"), v.literal("granted"));
+/** A company chosen in an invitation; `name` is null once it no longer exists in the organization. */
+export const invitationCompany = v.object({
+  companyId: v.id("companies"),
+  name: v.union(v.string(), v.null()),
+});
 export const capabilities = v.object({
   manageOrganization: v.boolean(),
   manageMembers: v.boolean(),

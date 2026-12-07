@@ -1,13 +1,14 @@
 import { paginationOptsValidator, paginationResultValidator } from "convex/server";
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import { requireEntitySlot } from "./lib/planCore";
-import { canManageRole } from "@freecorps/contracts";
+import { canManageRole, invitationCompanyLimit, needsCompanyGrants } from "@freecorps/contracts";
 import {
   action,
   internalMutation,
   internalQuery,
   mutation,
   query,
+  type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
 import { internal } from "./_generated/api";
@@ -27,15 +28,36 @@ import {
   requireUser,
 } from "./lib/organizationAccess";
 import { closureOf } from "./lib/organizationClosure";
-import { invitationStatus, membershipRole } from "./lib/organizationValues";
+import { companyAudit } from "./lib/companyAccess";
+import {
+  invitationCompany,
+  invitationCompanyAccess,
+  invitationStatus,
+  membershipRole,
+} from "./lib/organizationValues";
 
 const lifetime = 72 * 60 * 60_000;
 const previewValue = v.object({
   organizationName: v.string(),
   role: membershipRole,
   expiresAt: v.number(),
+  companyAccess: invitationCompanyAccess,
+  /** The chosen companies as they stand now; a null name will not be granted. */
+  companies: v.array(invitationCompany),
 });
-const acceptedValue = v.object({ organizationId: v.id("organizations"), slug: v.string() });
+/**
+ * The acceptance (#32): `granted` lists the companies the new member reaches now, `dropped` those
+ * of the invitation that no longer exist in the organization and were not granted.
+ */
+const acceptedValue = v.object({
+  organizationId: v.id("organizations"),
+  slug: v.string(),
+  companyAccess: invitationCompanyAccess,
+  granted: v.array(v.object({ companyId: v.id("companies"), name: v.string() })),
+  dropped: v.array(
+    v.object({ companyId: v.id("companies"), reason: v.literal("company-unavailable") }),
+  ),
+});
 async function digest(value: string) {
   return Array.from(
     new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))),
@@ -51,6 +73,90 @@ async function issuerActive(ctx: QueryCtx, invitation: Doc<"invitations">) {
     issuer.version === invitation.issuerVersion &&
     canManageRole(issuer.role, invitation.role)
   );
+}
+function companyAccessOf(role: Doc<"invitations">["role"]) {
+  return needsCompanyGrants(role) ? ("granted" as const) : ("all" as const);
+}
+/**
+ * The companies of an invitation as they stand now. A company removed since, or from another
+ * organization, comes back without a document and is never granted.
+ */
+async function intendedCompanies(ctx: QueryCtx, invitation: Doc<"invitations">) {
+  return Promise.all(
+    (invitation.companyIds ?? []).map(async (companyId) => {
+      const company = await ctx.db.get("companies", companyId);
+      return {
+        companyId,
+        company: company?.organizationId === invitation.organizationId ? company : null,
+      };
+    }),
+  );
+}
+/**
+ * The company intent of a new invitation: distinct ids, all of the organization, only for a role
+ * without implicit access. The issuer is already an owner or admin (`requireRoleGrant`), who
+ * manages every company of the organization, so the choice needs no further per-company check.
+ */
+async function companyIntent(
+  ctx: QueryCtx,
+  organizationId: Id<"organizations">,
+  role: Doc<"invitations">["role"],
+  input: Id<"companies">[],
+) {
+  const companyIds = [...new Set(input)];
+  if (companyIds.length === 0) return companyIds;
+  // Owner and admin reach every company: a list would read as a limit the role does not have.
+  if (!needsCompanyGrants(role) || companyIds.length > invitationCompanyLimit)
+    deny("INVALID_INVITATION_COMPANIES");
+  for (const companyId of companyIds) {
+    const company = await ctx.db.get("companies", companyId);
+    // A foreign id answers like a removed one, without revealing that it exists elsewhere.
+    if (company?.organizationId !== organizationId) deny("COMPANY_UNAVAILABLE");
+  }
+  return companyIds;
+}
+/**
+ * Grants the still valid companies of an accepted invitation to the new membership, on the
+ * issuer's authority: the caller has just checked, in this transaction, that the issuer is still
+ * the same owner or admin (`issuerActive`). An active grant at the current epoch stays as it is.
+ */
+async function applyCompanyIntent(
+  ctx: MutationCtx,
+  invitation: Doc<"invitations">,
+  membership: Doc<"memberships">,
+  issuerUserId: string,
+): Promise<Pick<Infer<typeof acceptedValue>, "granted" | "dropped">> {
+  if (!needsCompanyGrants(invitation.role)) return { granted: [], dropped: [] };
+  const granted: Infer<typeof acceptedValue>["granted"] = [];
+  const dropped: Infer<typeof acceptedValue>["dropped"] = [];
+  const epoch = membership.companyAccessEpoch ?? 0;
+  for (const { companyId, company } of await intendedCompanies(ctx, invitation)) {
+    if (!company) {
+      dropped.push({ companyId, reason: "company-unavailable" });
+      continue;
+    }
+    granted.push({ companyId, name: company.name });
+    const grant = await ctx.db
+      .query("companyGrants")
+      .withIndex("by_companyId_and_membershipId", (q) =>
+        q.eq("companyId", companyId).eq("membershipId", membership._id),
+      )
+      .unique();
+    if (grant?.active && grant.membershipEpoch === epoch) continue;
+    const data = {
+      organizationId: invitation.organizationId,
+      companyId,
+      membershipId: membership._id,
+      membershipEpoch: epoch,
+      active: true,
+      version: (grant?.version ?? 0) + 1,
+      updatedAt: Date.now(),
+    };
+    if (grant) await ctx.db.patch("companyGrants", grant._id, data);
+    else await ctx.db.insert("companyGrants", data);
+    await companyAudit(ctx, company, issuerUserId, "company.granted", membership._id);
+  }
+  return { granted, dropped };
 }
 async function eligible(ctx: QueryCtx, tokenHash: string, asOf: number) {
   const user = await requireUser(ctx);
@@ -78,12 +184,17 @@ export const reserve = internalMutation({
     organizationId: v.id("organizations"),
     email: v.string(),
     role: membershipRole,
+    companyIds: v.array(v.id("companies")),
     tokenHash: v.string(),
   },
   returns: v.id("invitations"),
-  handler: async (ctx, { organizationId, email: inputEmail, role, tokenHash }) => {
+  handler: async (
+    ctx,
+    { organizationId, email: inputEmail, role, companyIds: input, tokenHash },
+  ) => {
     const { membership, user } = await requireMembership(ctx, organizationId);
     requireRoleGrant(membership, role);
+    const companyIds = await companyIntent(ctx, organizationId, role, input);
     const email = normalizeEmail(inputEmail);
     if (email === normalizeEmail(user.email)) deny("SELF_INVITATION");
     await limitOrganizationAction(ctx, "invite", user._id);
@@ -125,6 +236,7 @@ export const reserve = internalMutation({
       expiresAt: now + lifetime,
       issuerMembershipId: membership._id,
       issuerVersion: membership.version,
+      ...(companyIds.length ? { companyIds } : {}),
       createdAt: now,
       updatedAt: now,
     });
@@ -164,9 +276,18 @@ export const finishDelivery = internalMutation({
   },
 });
 
-/** Only an explicit UI action reserves and sends. No cron or automatic retry sends mail. */
+/**
+ * Only an explicit UI action reserves and sends. No cron or automatic retry sends mail. Sending
+ * again creates a new invitation with the companies of this call; nothing carries over (#32).
+ */
 export const send = action({
-  args: { organizationId: v.id("organizations"), email: v.string(), role: membershipRole },
+  args: {
+    organizationId: v.id("organizations"),
+    email: v.string(),
+    role: membershipRole,
+    /** Companies to grant on acceptance, only for roles without implicit access (#32). */
+    companyIds: v.optional(v.array(v.id("companies"))),
+  },
   returns: v.object({ invitationId: v.id("invitations"), delivered: v.boolean() }),
   handler: async (ctx, args): Promise<{ invitationId: Id<"invitations">; delivered: boolean }> => {
     const { local, installation, accounts, siteUrl } = requirePlatformEnvironment();
@@ -175,7 +296,9 @@ export const send = action({
       byte.toString(16).padStart(2, "0"),
     ).join("");
     const invitationId = await ctx.runMutation(internal.invitations.reserve, {
-      ...args,
+      organizationId: args.organizationId,
+      role: args.role,
+      companyIds: args.companyIds ?? [],
       email,
       tokenHash: await digest(token),
     });
@@ -224,6 +347,8 @@ export const list = query({
       role: membershipRole,
       status: invitationStatus,
       expiresAt: v.number(),
+      companyAccess: invitationCompanyAccess,
+      companies: v.array(invitationCompany),
     }),
   ),
   handler: async (ctx, { organizationId, paginationOpts }) => {
@@ -244,6 +369,11 @@ export const list = query({
             ? ("revoked" as const)
             : i.status,
         expiresAt: i.expiresAt,
+        companyAccess: companyAccessOf(i.role),
+        companies: (await intendedCompanies(ctx, i)).map(({ companyId, company }) => ({
+          companyId,
+          name: company?.name ?? null,
+        })),
       })),
     );
     return { ...result, page };
@@ -280,6 +410,13 @@ export const inspect = internalQuery({
       organizationName: organization.name,
       role: invitation.role,
       expiresAt: invitation.expiresAt,
+      companyAccess: companyAccessOf(invitation.role),
+      companies: needsCompanyGrants(invitation.role)
+        ? (await intendedCompanies(ctx, invitation)).map(({ companyId, company }) => ({
+            companyId,
+            name: company?.name ?? null,
+          }))
+        : [],
     };
   },
 });
@@ -306,6 +443,9 @@ export const consume = internalMutation({
     };
     const membershipId = previous ? previous._id : await ctx.db.insert("memberships", data);
     if (previous) await ctx.db.patch("memberships", previous._id, data);
+    const membership = (await ctx.db.get("memberships", membershipId))!;
+    // `eligible` proved the issuer unchanged in this transaction; the grants carry its authority.
+    const issuer = (await ctx.db.get("memberships", invitation.issuerMembershipId))!;
     await ctx.db.patch("organizations", organization._id, {
       ownerCount: organization.ownerCount + Number(invitation.role === "owner"),
       memberCount: organization.memberCount + 1,
@@ -319,7 +459,12 @@ export const consume = internalMutation({
       target: membershipId,
       afterRole: invitation.role,
     });
-    return { organizationId: organization._id, slug: organization.slug };
+    return {
+      organizationId: organization._id,
+      slug: organization.slug,
+      companyAccess: companyAccessOf(invitation.role),
+      ...(await applyCompanyIntent(ctx, invitation, membership, issuer.authUserId)),
+    };
   },
 });
 async function tokenHash(token: string) {
@@ -329,10 +474,7 @@ async function tokenHash(token: string) {
 export const preview = action({
   args: { token: v.string() },
   returns: previewValue,
-  handler: async (
-    ctx,
-    { token },
-  ): Promise<{ organizationName: string; role: Doc<"memberships">["role"]; expiresAt: number }> => {
+  handler: async (ctx, { token }): Promise<Infer<typeof previewValue>> => {
     const user = await requireUser(ctx);
     await limitOrganizationAction(ctx, "accept", user._id, 20);
     // Only the action supplies this snapshot time; consumption always checks its own server clock.
@@ -345,10 +487,7 @@ export const preview = action({
 export const accept = action({
   args: { token: v.string() },
   returns: acceptedValue,
-  handler: async (
-    ctx,
-    { token },
-  ): Promise<{ organizationId: Id<"organizations">; slug: string }> => {
+  handler: async (ctx, { token }): Promise<Infer<typeof acceptedValue>> => {
     const user = await requireUser(ctx);
     await limitOrganizationAction(ctx, "accept", user._id, 20);
     return ctx.runMutation(internal.invitations.consume, { tokenHash: await tokenHash(token) });

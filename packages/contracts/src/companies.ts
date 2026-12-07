@@ -33,6 +33,15 @@ export function companyCapabilities(role: MembershipRole) {
     operateDocuments: role === "owner" || role === "admin" || role === "operator",
   };
 }
+/**
+ * Whether a member of `role` reaches companies only through explicit grants (#32). Owner and
+ * admin manage every company of the organization; the other roles need a grant per company.
+ */
+export function needsCompanyGrants(role: MembershipRole) {
+  return !companyCapabilities(role).manage;
+}
+/** The most companies one invitation can carry (#32), above the largest plan. */
+export const invitationCompanyLimit = 20;
 /** Synthetic demo identity, based on the RFB's published DV example, never a fiscal authorization. */
 export const demonstrationCompany = {
   cnpj: "12ABC34501DE35",

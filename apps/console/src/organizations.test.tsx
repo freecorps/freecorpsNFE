@@ -167,6 +167,8 @@ describe("convidar uma pessoa segue o e-mail de convites (#538)", () => {
             role: "viewer",
             status: "pending",
             expiresAt: Date.UTC(2026, 10, 1),
+            companyAccess: "granted",
+            companies: [],
           },
         ]
       : [];

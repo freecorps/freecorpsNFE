@@ -461,6 +461,7 @@ it("cannot finalize a delivery after its invitation was revoked", async () => {
     organizationId: org.organizationId,
     email: recipient.email,
     role: "viewer",
+    companyIds: [],
     tokenHash: "a".repeat(64),
   });
   await org.owner.client.mutation(api.invitations.revoke, {

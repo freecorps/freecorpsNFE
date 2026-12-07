@@ -1392,6 +1392,8 @@ describe("convites", () => {
       organizationName: "Equipe Ipê",
       role: "viewer",
       expiresAt: Date.UTC(2026, 9, 12),
+      companyAccess: "granted",
+      companies: [],
     });
     state.actions["invitations:preview"] = preview;
     render(<AcceptInvitation />);
@@ -1418,6 +1420,8 @@ describe("convites", () => {
         role: "viewer",
         status: "pending",
         expiresAt: Date.UTC(2026, 9, 12),
+        companyAccess: "granted",
+        companies: [],
       },
     ];
     render(
