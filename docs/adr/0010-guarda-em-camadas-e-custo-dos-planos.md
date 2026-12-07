@@ -514,13 +514,20 @@ também reparava a versão com blob vinculado e não verificado, quando a
 releitura falhava ou a verificação não chegava a gravar. Esse reparo passou
 para o próprio escritor: a nova tentativa de `importProcessing.storeContent`
 relê o blob vinculado sem codificá-lo de novo, marca `contentVerifiedAt` e
-retira a cópia, que só sai se ainda codificar para o hash do blob. Numa
-organização sob custódia da ADR 0009, nada é lido nem gravado até a
-restauração. As
+retira a cópia, que só sai se ainda codificar para o hash do blob. As
 tentativas são as mesmas três do escritor. Depois da última, a versão guarda
-a cópia em linha, com aviso no log, fica quente, e uma nova execução de
-`storeContent` para ela faz o mesmo reparo. Sem a auditoria, nada mais tira
-`contentVerifiedAt` de um blob que deixe de ler.
+a cópia em linha, com aviso no log, e fica quente.
+
+Não há nova tentativa automática para um escritor que morre entre o vínculo
+e a verificação (limite de tempo, reinício ou publicação) nem para uma versão
+de organização sob custódia da ADR 0009, em que nada é lido nem gravado e o
+log registra o aviso. Os mantenedores escolheram uma consulta de detecção, só
+de leitura, em vez de um reconciliador: o operador acha essas versões com
+`importProcessing.unverifiedContent` e repara cada uma rodando
+`storeContent` para ela, depois da restauração no caso da custódia
+([procedimento](../operacao/compactacao-documentos.md#encontrar-e-reparar)).
+Sem a auditoria, nada mais tira `contentVerifiedAt` de um blob que deixe de
+ler.
 
 A fase C entra em PRs pela
 [#689](https://github.com/freecorps/freecorpsNFE-arquivo/issues/689). A C1 move o

@@ -35,9 +35,12 @@ import {
   attachVersionContent,
   requestContentWindow,
   scheduleVersionContent,
+  unverifiedBlob,
   writerRetryDelay,
   versionContentSource,
 } from "./lib/documentContentWriter";
+import { inCustody } from "./lib/coldArchiveCore";
+import { paginationOptsValidator } from "convex/server";
 import {
   declaredTpAmb,
   DOCUMENT_CONTENT_FORMAT,
@@ -572,6 +575,65 @@ export const verifiedContent = internalMutation({
   handler: async (ctx, { versionId, contentSha256 }) => {
     await verifyVersionContent(ctx, versionId, contentSha256);
     return null;
+  },
+});
+/** Versions read per page of `unverifiedContent`, whatever the caller asks. */
+const UNVERIFIED_PAGE = 100;
+/**
+ * For the operator: the published versions holding a hot blob the writer never verified, with
+ * their inline copy still there (`unverifiedBlob`). Nothing retries them on its own: a writer that
+ * died between the attach and the verification, or a version skipped under archive custody. Each
+ * is repaired by running `storeContent` for it (after the restore, when `inCustody`). Read-only.
+ * The scan follows `by_contentStorageId` from the first version with a hot blob, so versions
+ * without one or already in the cold tier are never read; a page may come back with fewer
+ * entries than it scanned, or none, until `isDone`.
+ */
+export const unverifiedContent = internalQuery({
+  args: { paginationOpts: paginationOptsValidator },
+  returns: v.object({
+    page: v.array(
+      v.object({
+        versionId: v.id("documentVersions"),
+        organizationId: v.id("organizations"),
+        inCustody: v.boolean(),
+        publishedAt: v.number(),
+      }),
+    ),
+    scanned: v.number(),
+    continueCursor: v.string(),
+    isDone: v.boolean(),
+  }),
+  handler: async (ctx, { paginationOpts }) => {
+    const result = await ctx.db
+      .query("documentVersions")
+      .withIndex("by_contentStorageId", (q) => q.gt("contentStorageId", undefined))
+      .paginate({
+        cursor: paginationOpts.cursor,
+        numItems: Math.min(Math.max(1, Math.floor(paginationOpts.numItems)), UNVERIFIED_PAGE),
+        maximumBytesRead: 4 * 1024 * 1024,
+      });
+    const custody = new Map<Id<"organizations">, boolean>();
+    const page = [];
+    for (const version of result.page) {
+      if (!unverifiedBlob(version)) continue;
+      const operation = await ctx.db.get("operations", version.operationId);
+      if (!operation) continue;
+      const organizationId = operation.organizationId;
+      if (!custody.has(organizationId))
+        custody.set(organizationId, await inCustody(ctx, organizationId));
+      page.push({
+        versionId: version._id,
+        organizationId,
+        inCustody: custody.get(organizationId)!,
+        publishedAt: version.publishedAt!,
+      });
+    }
+    return {
+      page,
+      scanned: result.page.length,
+      continueCursor: result.continueCursor,
+      isDone: result.isDone,
+    };
   },
 });
 /** The sweep window of the blob `storeContent` is about to store. */

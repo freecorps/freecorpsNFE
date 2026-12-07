@@ -164,8 +164,8 @@ try {
   const bucket = r2Client({ accountId: COLD_ACCOUNT, bucket: COLD_BUCKET, credentials });
 
   // Synthetic organization and four Sandbox notes, published by the real writer, which reads each
-  // blob back and marks the version verified. No plan: 12 hot months. 500 and 400 days go cold; 200 days is read by the
-  // sweep and stays in the window; 30 days is not even read.
+  // blob back and marks the version verified. No plan: 12 hot months. 500 and 400 days go cold;
+  // 200 days is read by the sweep and stays in the window; 30 days is not even read.
   const xml = await readFile(join(root, PROOF_XML), "utf8");
   const fixture = parsedFixture(root);
   const scope = await call("mutation", "testing/operationProof:prepare", {

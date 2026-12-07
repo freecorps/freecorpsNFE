@@ -415,6 +415,89 @@ describe("a blob attached and never verified", () => {
     expect(items).toBe(3);
   }, 60_000);
 
+  it("the operator's query lists only attached, unverified blobs with their copy, and the custody", async () => {
+    verification.failures = 99;
+    verification.calls = 0;
+    verification.before = undefined;
+    const { t } = await importAll(
+      [1, 2, 3, 4, 5, 6].map((n) => nfeWithItems(n).full),
+      {
+        contentBlobs: true,
+        cleanup: true,
+        modules: failingVerification,
+      },
+    );
+    const ids = await t.run(async (ctx) => {
+      const versions = (await ctx.db.query("documentVersions").collect()).filter(
+        (version) => version.contentStorageId,
+      );
+      expect(versions).toHaveLength(6);
+      const [verified, noBlob, cold, partial, cleared, target] = versions;
+      await ctx.db.patch("documentVersions", verified!._id, { contentVerifiedAt: Date.now() });
+      await ctx.db.patch("documentVersions", noBlob!._id, {
+        contentStorageId: undefined,
+        contentSha256: undefined,
+        contentSize: undefined,
+        contentFormat: undefined,
+      });
+      await ctx.db.patch("documentVersions", cold!._id, {
+        contentStorageId: undefined,
+        contentObjectKey: "documents/sandbox/synthetic/content.gz",
+      });
+      await ctx.db.patch("documentVersions", partial!._id, { contentSha256: undefined });
+      await ctx.db.patch("documentVersions", cleared!._id, { result: undefined });
+      const operation = (await ctx.db.get("operations", target!.operationId))!;
+      return { target: target!, organizationId: operation.organizationId };
+    });
+    const listed = async () => {
+      const found = [];
+      let cursor: string | null = null;
+      for (let n = 0; n < 20; n++) {
+        const page: {
+          page: { versionId: Id<"documentVersions">; inCustody: boolean }[];
+          continueCursor: string;
+          isDone: boolean;
+        } = await t.query(internal.importProcessing.unverifiedContent, {
+          paginationOpts: { cursor, numItems: 2 },
+        });
+        found.push(...page.page);
+        if (page.isDone) return found;
+        cursor = page.continueCursor;
+      }
+      throw new Error("query did not finish");
+    };
+    expect(await listed()).toEqual([
+      {
+        versionId: ids.target._id,
+        organizationId: ids.organizationId,
+        inCustody: false,
+        publishedAt: ids.target.publishedAt,
+      },
+    ]);
+    await t.run(async (ctx) => {
+      const now = Date.now();
+      await ctx.db.insert("coldArchiveRuns", {
+        organizationId: ids.organizationId,
+        key: "synthetic-archived",
+        version: 1,
+        state: "frozen",
+        reason: "paid_expired",
+        noticeAt: now,
+        eligibleAt: now,
+        retainUntil: now,
+        createdAt: now,
+        updatedAt: now,
+        phase: 0,
+        cursor: null,
+        rows: 0,
+        files: 0,
+        bytes: 0,
+        digest: "",
+      });
+    });
+    expect((await listed()).map((row) => row.inCustody)).toEqual([true]);
+  }, 120_000);
+
   it("an organization in archive custody is left for after the restore", async () => {
     const { t, versionId } = await imported(99);
     verification.failures = 0;

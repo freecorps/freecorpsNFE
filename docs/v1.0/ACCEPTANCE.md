@@ -10,15 +10,14 @@ ativado depois da recuperação independente pelo segundo custodiante (#178). O 
 custos nesta entrega, pois os preços dos planos já estão decididos; isso
 não transforma projeções em custos observados.
 
-A compactação dos documentos da #642 (fase B da ADR 0010) tem a
-margem de memória do leitor medida num preview
-hospedado: o Node leu 3× o limite. Os leitores REST, de exportação, de
-projeção e do console leem o blob. A redução por nota foi medida em
-convex-test, sem dado real. A migração e a limpeza rodaram no hospedado e na
-validação em 07/12/2026 e saíram do código; o resultado está em
-[compactacao-documentos.md](../operacao/compactacao-documentos.md). As avaliações locais anteriores
-(V8 e Node)
-continuam como histórico.
+A compactação dos documentos da #642 (fase B da ADR 0010) tem a margem de
+memória do leitor medida num preview hospedado: o Node leu 3× o limite. Os
+leitores REST, de exportação, de projeção e do console leem o blob. A redução
+por nota foi medida em convex-test, sem dado real. A migração e a limpeza
+rodaram no hospedado e na validação em 07/12/2026 e saíram do código; o
+resultado está em
+[compactacao-documentos.md](../operacao/compactacao-documentos.md). As
+avaliações locais anteriores (V8 e Node) continuam como histórico.
 
 Desde 31/10/2026, o aceite ocorre na issue de cada entrega, conforme a
 [ADR 0011](../adr/0011-entregas-graduais.md) e a decisão da

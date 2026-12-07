@@ -42,9 +42,10 @@ export function writerRetryDelay(attempt: number) {
 /**
  * The queue of the content writers. Each attach and verification rewrites the organization's
  * stock totals (`capacityTotals`), one row per metric, so a batch import that started one writer
- * per version at once collided on those rows until the writes failed for good (OCC). Two at a time keeps the writers of one organization from piling on the same rows, in a
- * pool of their own so imports never wait behind content blobs. The writer retries itself
- * (`writerRetryDelay`), so the pool does not.
+ * per version at once collided on those rows until the writes failed for good (OCC). Two at a
+ * time keeps the writers of one organization from piling on the same rows, in a pool of their own
+ * so imports never wait behind content blobs. The writer retries itself (`writerRetryDelay`), so
+ * the pool does not.
  */
 const contentPool = new Workpool(components.contentPool, {
   maxParallelism: 2,
@@ -91,8 +92,10 @@ const pending = (version: Doc<"documentVersions"> | null): version is Doc<"docum
  * or the verification did not commit. Its inline copy is still there, so the writer's next try
  * only reads the blob back and verifies it (`importProcessing.storeContent`); the cleanup then
  * clears the copy only if it still encodes to the blob's hash. A partial reference is left alone.
+ * Nothing retries a writer that died between the attach and the verification, or a version skipped
+ * under custody: `importProcessing.unverifiedContent` lists them for the operator.
  */
-function unverifiedBlob(version: Doc<"documentVersions"> | null) {
+export function unverifiedBlob(version: Doc<"documentVersions"> | null) {
   if (
     version?.state !== "complete" ||
     version.publishedAt === undefined ||
@@ -186,14 +189,20 @@ export async function inlineContentRef(ctx: QueryCtx, version: Doc<"documentVers
 /**
  * What `storeContent` does next: the content to encode, the blob to read back and verify
  * (`verify`), or null when the version is gone, unpublished or already holds a verified blob. An
- * unverified blob of an organization in archive custody waits for the restore: nothing to read.
+ * unverified blob of an organization in archive custody is skipped with a warning: the operator
+ * repairs it after the restore.
  */
 export async function versionContentSource(ctx: QueryCtx, versionId: Id<"documentVersions">) {
   const version = await ctx.db.get("documentVersions", versionId);
   const verify = unverifiedBlob(version);
   if (verify) {
     const operation = await ctx.db.get("operations", version!.operationId);
-    return operation && !(await inCustody(ctx, operation.organizationId)) ? { verify } : null;
+    if (!operation) return null;
+    if (await inCustody(ctx, operation.organizationId)) {
+      console.warn(`document content of ${versionId} not verified: organization in custody`);
+      return null;
+    }
+    return { verify };
   }
   if (!pending(version)) return null;
   const read = await readContent(ctx, version);

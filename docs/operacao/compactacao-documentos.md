@@ -45,28 +45,51 @@ versão sem a cópia, reprocesse o documento a partir do XML original.
 Se a releitura do blob falhar ou a verificação não gravar (um conflito de
 escrita nos totais de capacidade, por exemplo), a versão fica com o blob
 vinculado, sem `contentVerifiedAt` e com a cópia em linha. A auditoria
-reparava esse caso. Agora o próprio escritor repara: a nova tentativa relê o
-blob vinculado, sem gravar outro, marca `contentVerifiedAt` e retira a cópia,
-que só sai se ainda codificar para o hash do blob. Um blob que não lê ou que
-difere da referência nunca retira a cópia. Numa organização sob custódia do
-arquivo econômico (ADR 0009), o escritor não lê nem grava nada: a versão
-espera a restauração.
+reparava esse caso. Agora a nova tentativa do escritor repara: relê o blob
+vinculado, sem gravar outro, marca `contentVerifiedAt` e retira a cópia, que
+só sai se ainda codificar para o hash do blob. Um blob que não lê ou que
+difere da referência nunca retira a cópia. O escritor tenta três vezes; depois
+da última, o log registra `document content of <versão> failed 3 tries; stays
+inline`.
+
+Dois casos não têm nova tentativa automática:
+
+- um escritor que morre entre o vínculo e a verificação (limite de tempo,
+  reinício ou publicação), porque nada o reagenda;
+- uma versão de organização sob custódia do arquivo econômico (ADR 0009): o
+  escritor não lê nem grava nada, e o log registra `document content of
+  <versão> not verified: organization in custody`.
+
+Essas versões guardam a cópia em linha e ficam quentes: a camada fria não
+move blob sem verificação.
 
 Quando a verificação grava, mas a limpeza guarda a cópia, o log registra
 `document content of <versão> keeps its inline copy: <motivo>`. Os motivos
 são `changed` (a cópia em linha mudou depois do vínculo e não confere mais
 com o blob), `cardPending` (versão com documento sem cartão, ou cartão de
-evento sem `cancellation`), `corrupt` (referência de blob parcial),
-`unverified` e `noBlob`. Nesses casos a versão continua lida do blob e a
-cópia fica.
+evento sem `cancellation`) e `corrupt` (referência de blob parcial).
 
-O escritor tenta três vezes. Depois da última, a versão guarda a cópia em
-linha, o log registra `document content of <versão> failed 3 tries; stays
-inline`, e a camada fria não a move. Para reparar, rode o escritor de novo
-para a versão. Execute em `platform/`, com `<arquivo>` contendo a linha
-`CONVEX_DEPLOY_KEY=...` do alvo, fora de qualquer repositório. Em produção,
-use só a chave de deploy de produção, por `--env-file`, nunca por variável do
-terminal.
+## Encontrar e reparar
+
+Confira o alvo antes de cada comando. Execute em `platform/`, com `<arquivo>`
+contendo a linha `CONVEX_DEPLOY_KEY=...` do alvo, fora de qualquer
+repositório. Em produção, use só a chave de deploy de produção, por
+`--env-file`, nunca por variável do terminal.
+
+A consulta `importProcessing:unverifiedContent` só lê. Ela lista as versões
+publicadas com blob vinculado, sem `contentVerifiedAt` e com a cópia em linha,
+com `versionId`, `organizationId`, `inCustody` e `publishedAt`:
+
+```sh
+bunx convex run --env-file <arquivo> importProcessing:unverifiedContent '{"paginationOpts":{"cursor":null,"numItems":100}}'
+```
+
+Cada página lê até 100 versões com blob quente e pode voltar com menos
+entradas, ou nenhuma. Repita com o `continueCursor` devolvido no lugar de
+`null` até `isDone` ser `true`.
+
+Para cada versão listada, rode o escritor de novo. Numa versão com
+`inCustody: true`, espere a restauração da organização e só então rode:
 
 ```sh
 bunx convex run --env-file <arquivo> importProcessing:storeContent '{"versionId":"<versão>","attempt":1}'
@@ -75,10 +98,19 @@ bunx convex run --env-file <arquivo> importProcessing:storeContent '{"versionId"
 Não é preciso migração. O que a execução faz depende da versão:
 
 - com `contentStorageId` preenchido, sem `contentVerifiedAt` e com `result`
-  presente, ela só relê o blob vinculado e verifica, sem gravar outro;
-- sem `contentStorageId` nem `contentObjectKey`, ela roda o escritor
-  completo: codifica, grava, vincula e verifica, com as mesmas três
-  tentativas;
-- com `contentVerifiedAt` preenchido, ou já na camada fria, ela não faz nada.
+  presente, relê o blob vinculado e verifica, sem gravar outro;
+- sem `contentStorageId` nem `contentObjectKey`, roda o escritor completo:
+  codifica, grava, vincula e verifica, com as mesmas três tentativas. Sob
+  custódia, o vínculo recusa o blob (`archived`) e a varredura de arquivos o
+  recolhe;
+- de organização sob custódia, com blob vinculado: não faz nada e registra o
+  aviso de custódia;
+- com `contentVerifiedAt` preenchido, já na camada fria, não publicada ou
+  apagada: não faz nada;
+- com blob vinculado e `result` já retirado: não faz nada.
 
-Repetir a execução numa versão já verificada não muda nada.
+Repetir a execução numa versão já verificada não muda nada. Se o blob não
+ler ou diferir da referência em toda execução, a versão guarda a cópia em
+linha e fica quente. Para ter um blob íntegro, reprocesse o documento a
+partir do XML original: o reprocessamento publica uma versão nova, com o seu
+próprio blob.
