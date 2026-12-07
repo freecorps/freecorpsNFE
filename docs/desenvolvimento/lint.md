@@ -15,6 +15,7 @@ código, não pelo tipo TypeScript.
 | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------- | -------------------------------------------- |
 | [`no-float-fiscal-values`](#no-float-fiscal-values)                                       | AGENTS.md §3, decimal exato                                | Todo arquivo, exceto `packages/fiscal-core/` |
 | [`require-access-helper-in-convex-functions`](#require-access-helper-in-convex-functions) | AGENTS.md §1 e §4, servidor confere o acesso               | `platform/convex/`                           |
+| [`require-convex-error-in-public-functions`](#require-convex-error-in-public-functions)   | Recusa pública com código (#148)                           | `platform/convex/`, exceto `lib/`            |
 | [`no-process-env`](#no-process-env)                                                       | AGENTS.md §5, o ambiente passa pelo perfil                 | `platform/convex/`, exceto `environment.ts`  |
 | [`no-wall-clock-in-tests`](#no-wall-clock-in-tests)                                       | [ci.md](ci.md#isolamento), relógio nos testes              | `*.test.*`, exceto benchmarks                |
 | [`require-suppression-reason`](#require-suppression-reason)                               | Toda supressão diz por quê                                 | Todo arquivo                                 |
@@ -140,6 +141,47 @@ devolve de um `ctx.db.get` anterior. O teste de cada domínio,
 `platform/convex/httpSurface.test.ts` continuam provando o comportamento; o
 último também confere que a classe de credencial de cada rota HTTP bate com o
 marcador do handler.
+
+## require-convex-error-in-public-functions
+
+Função pública recusa com `ConvexError({ code })`, em geral por `deny(code)`
+de `lib/organizationAccess.ts`. Um `Error` puro chega ao console sem código,
+e a tela mostra o texto genérico da área; na REST, `jsonRoute` o transforma em
+`503 UNAVAILABLE` retentável (#148).
+
+A regra reprova `throw new X(...)`, e `throw X(...)` quando o nome termina em
+`Error`, com `X` diferente de `ConvexError`, dentro:
+
+- do handler de `query`, `mutation`, `action`, `httpAction`, `observedAction`
+  ou `jsonRoute`, inclusive em callbacks aninhados (`rows.map(...)`);
+- de uma função local do mesmo arquivo que o handler chama ou passa como
+  callback, seguida transitivamente.
+
+Ficam de fora:
+
+- funções internas (`internalQuery`, `internalMutation`, `internalAction`) e
+  helpers locais que nenhum handler público alcança;
+- `platform/convex/lib/**`;
+- o relançamento de um valor (`throw error`);
+- o `throw` dentro de um `try` cujo `catch` não relança o erro capturado, como
+  o cursor inválido convertido em `deny("INVALID_CURSOR")`;
+- as classes de `allowedErrors`, opção da regra em `vite.config.ts`. Hoje só
+  `StripeApiError`, convertida em `BILLING_UNAVAILABLE` pelo `stripe()` de
+  `billing.ts`, um callback cujo `try` a regra não enxerga.
+
+Um erro que nenhuma ação do usuário provoca leva, na linha (ou linhas) logo
+acima da linha do `throw`:
+
+```ts
+// invariant: <motivo com 10+ caracteres>
+```
+
+Um `// invariant:` sem motivo também reprova.
+
+Limites: a regra lê um arquivo por vez e não segue imports. Um `Error` lançado
+em `lib/` ainda pode subir por um handler público; a revisão e o vocabulário de
+`deny` cobrem esse caso. Ela também não confere se o `catch` converte o erro
+antes de devolver, nem se uma função chamada dentro do `try` roda depois dele.
 
 ## no-wall-clock-in-tests
 

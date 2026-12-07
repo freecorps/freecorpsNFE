@@ -526,6 +526,11 @@ export default defineConfig({
         files: ["platform/convex/**/*.ts"],
         rules: {
           "freecorps/require-access-helper-in-convex-functions": "error",
+          // StripeApiError vira BILLING_UNAVAILABLE no `stripe()` de billing.ts, que a regra não vê.
+          "freecorps/require-convex-error-in-public-functions": [
+            "error",
+            { allowedErrors: ["StripeApiError"] },
+          ],
           "freecorps/no-process-env": "error",
           "import/no-cycle": ["error", { ignoreTypes: true }],
           "typescript/no-import-type-side-effects": "error",
