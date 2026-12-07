@@ -382,8 +382,8 @@ com o 6.0.
 
 `budget.json`, na raiz, guarda dois tipos de teto: o gzip (nível 9, arquivo a
 arquivo) dos chunks principais do console e os limites que os benchmarks da
-plataforma com teto (`companiesList`, `consoleHome` e `exports`, em
-`platform/convex/*.benchmark.test.ts`) afirmam. Cada número é um teto: maior
+plataforma com teto (`companiesList`, `consoleHome`, `exports` e
+`capacityContention`, em `platform/convex/*.benchmark.test.ts`) afirmam. Cada número é um teto: maior
 afrouxa.
 
 Os chunks principais são o que a primeira visita ao console carrega: os dois
@@ -480,6 +480,35 @@ Vite Task não repassa `FNFE_FOOTPRINT_WRITE` às tarefas `test:*`:
 FNFE_FOOTPRINT_WRITE=1 vp test run --project benchmark platform/convex/documentFootprint.benchmark.test.ts
 FNFE_FOOTPRINT_WRITE=1 vp test run --project benchmark platform/convex/documentFootprintAfter.benchmark.test.ts
 ```
+
+O `convex-test` executa uma transação por vez e nunca mostra um conflito de
+escrita (OCC). O que ele mostra é o que cada transação lê e grava, e
+`tests/helpers/transactionLedger.ts` registra isso: envolve as chamadas de
+sistema do banco, separa as transações e dá, por tabela, quais transações
+gravam cada linha e quais a leem por um intervalo do índice fixado em todos os
+campos da chave (`rowSurface`), além de quantas transações cada função abre
+(`transactionsByFunction`). Duas transações concorrentes conflitam no
+deployment quando uma grava o que a outra leu, então essa contagem aproxima a
+superfície de conflito por baixo: leituras por id, intervalos por prefixo da
+chave, varreduras e paginações não entram como leitura da linha. Não é o número
+de conflitos, que só os insights do deployment mostram. `capacityContention.benchmark.test.ts` usa o registro em
+importações, captura e exportações concorrentes da mesma organização (#67) e
+afirma em `budget.json` os tetos de transações, de transações que tocam
+`capacityTotals`, de gravações nessa tabela e de gravações sem movimento (zero).
+O teto de transações conta só as funções do app (`appTransactions`), sem o
+laço do workpool e o limitador de taxa, que são dos componentes, nem o `t.run`
+do próprio teste. Cada transação leva o nome da função mais externa, mesmo que
+o primeiro acesso ao banco aconteça numa chamada aninhada. O registro repassa
+cada chamada no mesmo instante, sem mudar ordem nem resultado, e marca as
+gravações desfeitas por rollback; `finish(t)` decide a última transação. Uma
+transação sem acesso ao banco não aparece, e os outros limites estão no
+comentário do módulo. Os fluxos medidos afirmam que o registro não viu rollback e que nenhuma função
+agendada, do app ou dos componentes, terminou como `failed` durante a medida:
+o `convex-test` marca essa falha fora de qualquer chamada ao banco, e só o
+registro não a veria. O relógio
+fica fixo, para que períodos e prazos não dependam do dia da execução.
+Com `FNFE_CONTENTION_OUT=<arquivo>`, cada execução acrescenta o relatório
+completo ao arquivo, uma linha JSON por fluxo.
 
 Cada teste fica ao lado do código que exercita: os da plataforma em
 `platform/convex/` (com `lib/` e `testing/`), os dos Workers do console em

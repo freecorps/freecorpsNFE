@@ -61,6 +61,7 @@ Antes de criar arquivo, helper ou fixture, procure o que já existe:
 | XML de NF-e                                   | O corpus de `tests/fixtures/nfe/4.00/manifest.json`, por `tests/helpers/nfe-corpus.ts`                                                                                                     |
 | XML de NFS-e ABRASF                           | `nfseXml` e `legacyNfseImport` de `tests/helpers/nfse.ts`                                                                                                                                  |
 | Certificado A1                                | `syntheticCertificate` e afins de `tests/helpers/certificates.ts`, gerados em memória                                                                                                      |
+| Contar transações, leituras e gravações       | `transactionLedger` de `tests/helpers/transactionLedger.ts`, num benchmark ([ci.md](ci.md#testes))                                                                                         |
 | Acesso de função pública ou rota nova         | `platform/convex/publicSurface.test.ts`, `httpSurface.test.ts` e `restIsolation.test.ts` já alcançam o que é novo; o que exigem está em [ci.md](ci.md#rodar-e-escrever-testes)             |
 
 Crie arquivo de teste só para um módulo novo, ao lado dele. Um caminho que
