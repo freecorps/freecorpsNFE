@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import { usePaginatedQuery, useQuery } from "./convex-query";
 import { environmentNames, type ProductEnvironment } from "./deployment";
+import { useNow } from "./product-components";
 import { useProductEnvironment } from "./product-environment";
 import { Link, useParams } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
@@ -126,7 +127,9 @@ function DocumentExportFeedback({
     { initialNumItems: 10 },
   );
   const job = results.find((row) => row.id === exportId);
-  const state = job ? stateOf(job, Date.now()) : "queued";
+  // The package expires while the page is open: the clock turns at `expiresAt`.
+  const now = useNow(job?.expiresAt);
+  const state = job ? stateOf(job, now) : "queued";
   const link = (
     <Link className="ui-link" to="/app/$organizationSlug/exports" params={{ organizationSlug }}>
       {state === "succeeded" ? "Baixar em Exportações" : "Acompanhar em Exportações"}

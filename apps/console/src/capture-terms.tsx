@@ -1,5 +1,5 @@
 import type { MouseEvent, ReactNode } from "react";
-import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { Link, useLocation, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import {
   CAPTURE_TERMS_ARCHIVE,
   CAPTURE_TERMS_REACCEPT_DAYS,
@@ -121,11 +121,22 @@ export function TermsText({ text }: { text: string }) {
 }
 
 /**
+ * Where a terms page returns to: the page that opened it, query included, from the router. Read
+ * from `window.location` during the render, the React Compiler would keep the first page while the
+ * layout stays mounted (#166).
+ */
+export function useReturnAddress() {
+  return safeRedirect(
+    useLocation({ select: (location) => location.pathname + location.searchStr }),
+  );
+}
+
+/**
  * Link to the archived text of a version, on its own page. The page is outside the organization,
  * so the link carries where it was opened (`voltar`), and "Voltar" brings the person back there.
  */
 export function TermsLink({ version, children }: { version: string; children: ReactNode }) {
-  const here = safeRedirect(window.location.pathname + window.location.search);
+  const here = useReturnAddress();
   return (
     <Link
       className="ui-link"

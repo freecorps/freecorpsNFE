@@ -73,6 +73,7 @@ import {
   type OrganizationView,
 } from "./organization-scope";
 import { takeOrganizationKey } from "./organization-prewarm";
+import { useNow } from "./product-components";
 import { TermsOfUseAcceptance, TermsOfUseNotice } from "./terms-of-use";
 import { ArchiveNotice, SandboxClosureNotice } from "./archive-notice";
 
@@ -504,7 +505,9 @@ function ClosureNotice({
   closure: NonNullable<Organization["closure"]>;
   view: string;
 }) {
-  const open = closure.state === "closing" && Date.now() < closure.exportUntil;
+  // The window ends while the page is open: the clock turns at `exportUntil`.
+  const now = useNow(closure.exportUntil);
+  const open = closure.state === "closing" && now < closure.exportUntil;
   return (
     <div className="gestao-closure">
       <Callout

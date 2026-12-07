@@ -20,6 +20,7 @@ código, não pelo tipo TypeScript.
 | [`no-wall-clock-in-tests`](#no-wall-clock-in-tests)                                       | [ci.md](ci.md#isolamento), relógio nos testes              | `*.test.*`, exceto benchmarks                |
 | [`require-suppression-reason`](#require-suppression-reason)                               | Toda supressão diz por quê                                 | Todo arquivo                                 |
 | [`require-disposable-render`](#require-disposable-render)                                 | [testes.md](testes.md#jsdom-ou-navegador), tela desmontada | `*.browser.test.*`                           |
+| [`no-unreasoned-state-sync`](#no-unreasoned-state-sync)                                   | [frontend.md](frontend.md#efeitos), efeito com motivo      | `apps/console/src/`                          |
 
 Desligar uma dessas regras numa linha exige motivo, como qualquer supressão:
 `// oxlint-disable-next-line freecorps/<regra> -- <motivo>`.
@@ -277,6 +278,26 @@ objeto, e funções como `renderShell` ficam de fora. Para montar a tela duas
 vezes no mesmo teste, feche a primeira num bloco `{ }`. A regra não vê onde o
 bloco termina: `await using` dentro de um `beforeEach` ou de um helper desmonta
 a tela quando ele retorna, antes do teste; monte no próprio teste.
+
+## no-unreasoned-state-sync
+
+Em `apps/console/src/`, um `useEffect` ou `useLayoutEffect` que só grava
+estado tem, logo acima, `// sync: <motivo>`, com pelo menos 10 caracteres,
+dizendo com o que de fora do React ele sincroniza. Um motivo que começa com
+`TODO` não vale. Efeito assim costuma copiar uma prop ou uma consulta para o
+estado, ou reagir a uma mudança que um handler já conhece; o caminho é
+calcular no render ou gravar no handler ([frontend.md](frontend.md#efeitos)).
+
+"Só grava estado" é um corpo feito apenas de chamadas a setters, de `if` e
+`else` com apenas isso e de `return;`, com pelo menos um setter. Setter é o
+segundo nome de `const [x, setX] = useState(...)` ou de `useReducer` no
+arquivo, ou qualquer identificador `setAlgo`, o que cobre o setter recebido
+por prop; `setTimeout`, `setInterval` e `setImmediate` não contam. Declarar variável, ler o DOM, assinar um evento ou chamar outra
+função tira o efeito da regra: ela não tenta adivinhar a intenção desses.
+
+Ao ser ligada (#166), a regra achou três efeitos no console, todos cópias de
+valor para o estado; os três viraram cálculo no render na mesma PR, sem lista
+de exceções.
 
 ## Ciclo de imports no backend
 

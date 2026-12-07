@@ -1,15 +1,15 @@
-import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite-plus";
 import { thirdPartyNotices } from "../../scripts/lib/bundle-notices.mjs";
 import { developerPlugin } from "./developer-plugin.ts";
 import { shadersPlugin } from "./shaders-plugin.ts";
+import { consoleReact } from "./react-compiler.ts";
 import { publicSitePlugin } from "./site-plugin.ts";
 import { worktreePlugin } from "./worktree-plugin.ts";
 import { zxingPlugin } from "./zxing-plugin.ts";
 
 export default defineConfig({
   plugins: [
-    react(),
+    consoleReact(),
     publicSitePlugin(),
     developerPlugin(),
     shadersPlugin(),
@@ -38,6 +38,11 @@ export default defineConfig({
               name: "console-shared",
               test: /apps[\\/]console[\\/]src[\\/]/,
               minShareCount: 2,
+              // The React Compiler (#166) grows the compiled modules, and some shared ones pass
+              // 8000 bytes and leave this chunk: `/app` goes from 10 to 14 requests and +20.6 KB
+              // gzip, while `/login` loses 6.4 KB. 16000 would bring `/app` back to 10 requests
+              // but add 23 KB to `/login`, the first page of every visitor without a session; the
+              // limit stays at 8000.
               maxModuleSize: 8000,
             },
           ],

@@ -3,7 +3,7 @@ import { useQuery } from "./convex-query";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../platform/convex/_generated/api";
 import type { Organization } from "./organizations";
-import { todayInBrasilia } from "./format";
+import { useTodayInBrasilia } from "./product-components";
 import { controlProps } from "./field";
 import { ErrorBoundary } from "./route-errors";
 import { Button, FormField, Input } from "./ui";
@@ -24,12 +24,13 @@ export function MunicipalityName({
   contextKey: string;
   code: string;
 }) {
+  const today = useTodayInBrasilia();
   const result = useQuery(api.references.search, {
     organizationId: org.id,
     companyId: company.id,
     contextKey,
     dataset: "municipalities",
-    date: todayInBrasilia(),
+    date: today,
     code,
   });
   if (result === undefined) return <>Conferindo o código na tabela de municípios…</>;
@@ -56,12 +57,13 @@ function MunicipalityOptions({
   text: string;
   onPick: (code: string, name: string) => void;
 }) {
+  const today = useTodayInBrasilia();
   const result = useQuery(api.references.search, {
     organizationId: org.id,
     companyId: company.id,
     contextKey,
     dataset: "municipalities",
-    date: todayInBrasilia(),
+    date: today,
     q: text,
     limit: 20,
   });

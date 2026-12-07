@@ -4,6 +4,7 @@
 import { definePlugin } from "vite-plus/lint/plugins";
 import noFloatFiscalValues from "./rules/no-float-fiscal-values.mjs";
 import noProcessEnv from "./rules/no-process-env.mjs";
+import noUnreasonedStateSync from "./rules/no-unreasoned-state-sync.mjs";
 import noWallClockInTests from "./rules/no-wall-clock-in-tests.mjs";
 import requireAccessHelperInConvexFunctions from "./rules/require-access-helper-in-convex-functions.mjs";
 import requireConvexErrorInPublicFunctions from "./rules/require-convex-error-in-public-functions.mjs";
@@ -15,6 +16,7 @@ export default definePlugin({
   rules: {
     "no-float-fiscal-values": noFloatFiscalValues,
     "no-process-env": noProcessEnv,
+    "no-unreasoned-state-sync": noUnreasonedStateSync,
     "require-access-helper-in-convex-functions": requireAccessHelperInConvexFunctions,
     "require-convex-error-in-public-functions": requireConvexErrorInPublicFunctions,
     "no-wall-clock-in-tests": noWallClockInTests,

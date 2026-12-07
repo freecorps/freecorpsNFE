@@ -209,6 +209,30 @@ it("esquece a empresa lembrada que deixou de ser acessível", () => {
   expect(screen.queryByRole("heading", { name: "Empresa indisponível" })).toBeNull();
 });
 
+it("sem a empresa lembrada, que deixou de ser acessível, abre na única que resta", () => {
+  localStorage.setItem("fnfe:console-company:org", "b");
+  state.companies = [a];
+  state.access = { a: full };
+  const org = role("operator");
+  const screenFor = (current: typeof org) => (
+    <CompanyContext
+      org={current}
+      contextKey="k"
+      selected=""
+      onSelect={vi.fn()}
+      id="empresa"
+      label="Empresa"
+    >
+      {(company) => <p>Trabalhando em {company.name}</p>}
+    </CompanyContext>
+  );
+  const { rerender } = render(screenFor(org));
+  // The next answer of a subscription renders the screen again, with the same organization.
+  rerender(screenFor({ ...org }));
+  expect(screen.getByText(`Trabalhando em ${a.name}`)).toBeTruthy();
+  expect(rememberedCompany("org")).toBe("a");
+});
+
 it("sem empresas: gestor vê os primeiros passos; os demais, a quem pedir acesso", () => {
   state.companies = [];
   view();

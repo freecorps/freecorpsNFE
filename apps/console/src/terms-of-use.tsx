@@ -5,9 +5,9 @@ import { ConvexError } from "convex/values";
 import { api } from "../../../platform/convex/_generated/api";
 import type { Id } from "../../../platform/convex/_generated/dataModel";
 import { TERMS_OF_USE_ARCHIVE } from "../../../platform/convex/lib/termsOfUseArchive";
-import { TermsText } from "./capture-terms";
+import { TermsText, useReturnAddress } from "./capture-terms";
 import { formatIsoDate } from "./format";
-import { safeRedirect } from "./session-handoff";
+import { useNow } from "./product-components";
 import { Button } from "./ui/button";
 import { ConfirmDialog } from "./ui/dialog";
 import { Checkbox } from "./ui/form";
@@ -66,7 +66,7 @@ export function TermsOfUseText({ version }: { version: string }) {
 
 /** Link to the archived text of a version, on its own page, returning to where it was opened. */
 export function TermsOfUseLink({ version, children }: { version: string; children: ReactNode }) {
-  const here = safeRedirect(window.location.pathname + window.location.search);
+  const here = useReturnAddress();
   return (
     <Link
       className="ui-link"
@@ -132,13 +132,16 @@ export function TermsOfUseNotice({
   organizationId,
   role,
   pending,
-  now = Date.now(),
+  now: given,
 }: {
   organizationId: Id<"organizations">;
   role: string;
   pending: { version: string; effectiveAt: number };
+  /** The clock, for a test; by default the browser's, renewed when the version takes effect. */
   now?: number;
 }) {
+  const clock = useNow(given === undefined ? pending.effectiveAt : null);
+  const now = given ?? clock;
   const accept = useMutation(api.termsOfUse.accept);
   const [open, setOpen] = useState(false),
     // The version whose box was checked, so a newer pending version starts unchecked.

@@ -49,6 +49,9 @@ const lookup = (fn: Fn, args: unknown) => {
   state.asked.push(name);
   return state.queries[name];
 };
+// O useQuery real redesenha a tela pela assinatura; este lê os dados no render. Com o React
+// Compiler (#166), um rerender com as mesmas props devolve a árvore memorizada e a tela não
+// relê o mock: o rerender que troca os dados passa uma organização nova.
 vi.mock("./convex-query", () => ({
   useQuery: (fn: Fn, args: unknown) => lookup(fn, args),
   usePaginatedQuery: (fn: Fn) => {
@@ -708,7 +711,7 @@ describe("Conectar meu sistema no console", () => {
     stored.mockRestore();
     // Once saved, the person's own action leads to the next step's heading.
     state.pages["keys:list"] = [key()];
-    view.rerender(<Projects org={admin} contextKey="k" section="connect" projectId="p1" />);
+    view.rerender(<Projects org={{ ...admin }} contextKey="k" section="connect" projectId="p1" />);
     fireEvent.click(button("Já guardei o segredo"));
     await waitFor(() => expect(document.activeElement?.textContent).toBe("4. Primeira chamada"));
   });
@@ -718,7 +721,7 @@ describe("Conectar meu sistema no console", () => {
     const field = screen.getByLabelText("Nome da chave");
     field.focus();
     state.pages["keys:list"] = [key()];
-    view.rerender(<Projects org={admin} contextKey="k" section="connect" projectId="p1" />);
+    view.rerender(<Projects org={{ ...admin }} contextKey="k" section="connect" projectId="p1" />);
     await waitFor(() =>
       expect(screen.getByText("Etapa 4 de 4 agora: Primeira chamada.")).toBeTruthy(),
     );
@@ -792,7 +795,7 @@ describe("Conectar meu sistema no console", () => {
     const view = resume({ grants: [grant("c1", importScopes)] });
     state.pages["projects:companies"] = [];
     state.pages["projects:grantCandidates"] = [];
-    view.rerender(<Projects org={admin} contextKey="k" section="connect" projectId="p1" />);
+    view.rerender(<Projects org={{ ...admin }} contextKey="k" section="connect" projectId="p1" />);
     expect(screen.getByText(/Sem acesso a esta empresa, ou a concessão foi removida/)).toBeTruthy();
     expect(button("Conceder acesso").disabled).toBe(true);
     expect(screen.getByText(/Você não tem mais acesso a Empresa Demonstração/)).toBeTruthy();
@@ -805,7 +808,7 @@ describe("Conectar meu sistema no console", () => {
     state.status["projects:grantCandidates"] = "CanLoadMore";
     const view = resume({ candidates: [demo], grants: [grant("c9", importScopes)] });
     state.pages["projects:companies"] = [];
-    view.rerender(<Projects org={admin} contextKey="k" section="connect" projectId="p1" />);
+    view.rerender(<Projects org={{ ...admin }} contextKey="k" section="connect" projectId="p1" />);
     expect(screen.getByText(/Fora das empresas carregadas/)).toBeTruthy();
     expect(screen.getByText(/Carregue mais empresas abaixo para conferir Empresa c9/)).toBeTruthy();
     fireEvent.click(screen.getByRole("checkbox", { name: "Empresa c9" }));
@@ -821,7 +824,7 @@ describe("Conectar meu sistema no console", () => {
     state.status["projects:companies"] = "LoadingFirstPage";
     state.pages["keys:list"] = [];
     state.pages["projects:companies"] = [];
-    view.rerender(<Projects org={admin} contextKey="k" section="connect" projectId="p1" />);
+    view.rerender(<Projects org={{ ...admin }} contextKey="k" section="connect" projectId="p1" />);
     expect((screen.getByLabelText("Segredo da chave") as HTMLInputElement).value).toBe(
       "fnfe_sbx_segredo-sintetico",
     );

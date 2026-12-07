@@ -60,6 +60,7 @@
 /scripts/selfhost.mjs @wolf-stievano
 /scripts/lib/selfhost-server.mjs @wolf-stievano
 /apps/console/page-request.mjs @wolf-stievano
+/apps/console/react-compiler.ts @wolf-stievano
 
 # The installed dependencies run in the build, and the Convex and wrangler CLIs receive the
 # production keys: the lockfile and the manifests of the root and of every workspace.

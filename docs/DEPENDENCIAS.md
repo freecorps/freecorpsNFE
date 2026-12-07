@@ -61,6 +61,14 @@ raiz e um pacote que o código de execução da `platform` importa sem
 declarar; os pacotes de `packages/*` passam por `ci:boundaries`. O mesmo
 pacote pode aparecer em mais de um manifest, sempre na mesma versão exata.
 
+`babel-plugin-react-compiler` fica no `devDependencies` da raiz: só a
+configuração do Vite+ o carrega (`apps/console/react-compiler.ts`), no build e
+nos testes do console, e nada dele vai para o bundle. Com React 19 o código
+compilado usa `react/compiler-runtime`, que já vem no `react`, sem pacote de
+runtime. Ele entrou na #166 para memorizar o console sem `useMemo` e
+`useCallback` à mão; a 1.0.0 é a primeira estável. Subir a versão pede repetir
+a lista do que o compilador pula e a suíte do console.
+
 ## Patches e componentes modificados
 
 Dois pacotes rodam com patch, aplicado pelo `patchedDependencies` da raiz:

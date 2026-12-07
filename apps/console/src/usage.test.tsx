@@ -97,7 +97,7 @@ function overview(
     environments: { sandbox: rows(sandbox), production: rows(production) },
     rows: rows(sandbox),
   };
-  render(<Usage org={org} contextKey="test" />);
+  return render(<Usage org={org} contextKey="test" />);
 }
 const card = (name: string) => screen.getByRole("article", { name });
 
@@ -318,6 +318,22 @@ describe("período de consumo", () => {
     overview({}, {}, { period: anchored });
     expect(state.args[0]).toMatchObject({ asOf: Date.UTC(2026, 11, 15, 14) });
     expect(state.args.at(-1)).toMatchObject({ asOf: anchored.endsAt });
+  });
+
+  it("a plan that starts after the page opened is in force as soon as the subscription brings it", () => {
+    const opened = Date.now();
+    const view = overview({}, {}, { plan: null, period: november });
+    expect(screen.getByText("Em medição")).toBeTruthy();
+    // Two minutes later, before the next tick of the page's clock, the subscription brings the
+    // plan, started a minute ago, to the same screen.
+    vi.setSystemTime(opened + 120_000);
+    state.queries["usage:overview"] = {
+      ...(state.queries["usage:overview"] as object),
+      plan: { ...plan, startsAt: opened + 60_000, endsAt: null },
+    };
+    view.rerender(<Usage org={{ ...org }} contextKey="test" />);
+    expect(screen.getByText("Plano vigente")).toBeTruthy();
+    expect(screen.queryByText("Plano fora da vigência.")).toBeNull();
   });
 
   it("follows a plan anchored after the hour it asked, instead of the civil month", () => {

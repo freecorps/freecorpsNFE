@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useQuery } from "./convex-query";
 import { api } from "../../../platform/convex/_generated/api";
 import type { Id } from "../../../platform/convex/_generated/dataModel";
-import { todayInBrasilia } from "./format";
+import { useTodayInBrasilia } from "./product-components";
 import { ErrorBoundary } from "./route-errors";
 import { Button } from "./ui/button";
 import { Input as TextInput, Select } from "./ui/form";
@@ -13,12 +13,13 @@ export type IssuanceScope = {
   companyId: Id<"companies">;
   environment: "sandbox" | "production";
 };
-const referenceScope = (scope: IssuanceScope) => ({
+/** The table is asked on `date`, the day of Brasília (`useTodayInBrasilia`). */
+const referenceScope = (scope: IssuanceScope, date: string) => ({
   organizationId: scope.organizationId,
   companyId: scope.companyId,
   contextKey: `issuance-references:${scope.companyId}`,
   dataset: "municipalities" as const,
-  date: todayInBrasilia(),
+  date,
 });
 
 /** Name and UF of the typed IBGE code, so a wrong code shows before the request. */
@@ -32,7 +33,8 @@ export function MunicipalityName({ scope, code }: { scope: IssuanceScope; code: 
   );
 }
 function MunicipalityLookup({ scope, code }: { scope: IssuanceScope; code: string }) {
-  const result = useQuery(api.references.search, { ...referenceScope(scope), code });
+  const today = useTodayInBrasilia();
+  const result = useQuery(api.references.search, { ...referenceScope(scope, today), code });
   if (result === undefined) return <>Conferindo o código na tabela do IBGE…</>;
   const entry = "entry" in result ? result.entry : null;
   return (
@@ -159,7 +161,12 @@ function MunicipalityResults({
   code: string;
   onPick: (code: string) => void;
 }) {
-  const result = useQuery(api.references.search, { ...referenceScope(scope), q: query, limit: 50 });
+  const today = useTodayInBrasilia();
+  const result = useQuery(api.references.search, {
+    ...referenceScope(scope, today),
+    q: query,
+    limit: 50,
+  });
   if (result === undefined)
     return (
       <p className="ui-help" role="status">

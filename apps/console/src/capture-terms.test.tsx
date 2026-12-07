@@ -15,6 +15,7 @@ import {
   termsBlocks,
   termsPath,
   termsStanding,
+  TermsLink,
 } from "./capture-terms";
 import { FiscalCaptureTerms } from "./fiscal-capture";
 
@@ -22,12 +23,16 @@ const route = vi.hoisted(() => ({
   version: "",
   search: {} as { voltar?: string },
   navigate: vi.fn(),
+  /** The router's location; the test moves it together with the address bar. */
+  location: { pathname: "/", searchStr: "" },
 }));
 vi.mock("@tanstack/react-router", async (original) => ({
   ...(await original<typeof import("@tanstack/react-router")>()),
   useParams: () => ({ version: route.version }),
   useSearch: () => route.search,
   useNavigate: () => route.navigate,
+  useLocation: (options?: { select?: (location: typeof route.location) => unknown }) =>
+    options?.select ? options.select(route.location) : route.location,
   Link: (props: {
     to: string;
     params?: { version: string };
@@ -46,7 +51,11 @@ vi.mock("@tanstack/react-router", async (original) => ({
     </a>
   ),
 }));
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  route.location = { pathname: "/", searchStr: "" };
+  window.history.replaceState(null, "", "/");
+});
 
 /** The repository root, from the root or from `apps/console` (its `test` script). */
 function repository(dir = process.cwd()): string {
@@ -164,4 +173,24 @@ describe("Termos da captura fiscal arquivados (#428)", () => {
       "Em vigor para novas ativações",
     );
   });
+});
+
+it("o link dos termos volta à página em que está, também quando a tela segue montada", () => {
+  // The layout stays mounted between pages: the same link renders again on another address.
+  const go = (pathname: string, searchStr: string) => {
+    route.location = { pathname, searchStr };
+    window.history.pushState(null, "", pathname + searchStr);
+  };
+  const link = () => <TermsLink version="captura-fiscal-v1">Ler os termos</TermsLink>;
+  go("/app/equipe/companies/c1", "?aba=captura");
+  const view = render(link());
+  const href = () => screen.getByRole("link", { name: "Ler os termos" }).getAttribute("href");
+  expect(href()).toBe(
+    `/termos/captura-fiscal/captura-fiscal-v1?${new URLSearchParams({ voltar: "/app/equipe/companies/c1?aba=captura" })}`,
+  );
+  go("/app/equipe/companies/c2", "?aba=captura");
+  view.rerender(link());
+  expect(href()).toBe(
+    `/termos/captura-fiscal/captura-fiscal-v1?${new URLSearchParams({ voltar: "/app/equipe/companies/c2?aba=captura" })}`,
+  );
 });

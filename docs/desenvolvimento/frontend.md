@@ -36,6 +36,77 @@ documento cobre a implementação do console.
   segue em um sentido só: `main.tsx` → `routes.tsx` → layouts e páginas; nenhum
   deles importa `main.tsx` ou `routes.tsx`.
 
+### React Compiler
+
+O build e os testes compilam `apps/console/src` com o React Compiler
+(`babel-plugin-react-compiler`, configurado em `apps/console/react-compiler.ts`
+e usado pelo `vite.config.ts` do console e pelo da raiz). Ele memoriza
+componentes e hooks: código novo não escreve `useMemo`, `useCallback` nem
+`memo` à mão para desempenho. Os existentes ficam até serem revistos (#166).
+Arquivos `*.test.*` e o Worker ficam fora.
+
+Uma função que o compilador não entende fica como está, sem memorização, e o
+build segue. Os motivos de hoje:
+
+- sintaxe que o compilador 1.0 ainda não trata (`Todo`): `try` com `finally`
+  ou sem `catch`, `throw` dentro de `try`, condicional, `&&`/`||` ou `?.`
+  dentro de `try`/`catch`, `??=`, `import()`, função chamada antes da sua
+  declaração, `new` num valor padrão de parâmetro e `as` numa chave calculada
+  de objeto;
+- `eslint-disable` de `react-hooks/*` na função (`Suppression`);
+- leitura de `ref.current` durante o render (`Refs`).
+
+Para listar o que ficou de fora, passe um `logger` a `consoleReact()` e
+registre os eventos `CompileError`.
+
+O compilador guarda o que o render calcula e só calcula de novo quando muda
+uma prop, um estado ou o retorno de um hook. Um valor de fora do React lido
+durante o render fica guardado como estava: o relógio (`Date.now()`,
+`new Date()`), a URL (`window.location`), o armazenamento (`localStorage`,
+`sessionStorage`) e variáveis de módulo. Leia esses valores por um hook:
+`useNow(prazo)`, `useMinute()` ou `useTodayInBrasilia()`
+(`product-components.tsx`) para o relógio, `useLocation` ou `useRouterState` do
+TanStack Router para a URL, e estado ou `useSyncExternalStore` para o
+armazenamento (`subscribeRememberedOrganization` em `session-handoff.ts`).
+
+Uma função auxiliar fora do componente que lê o relógio por dentro não resolve
+sozinha: o compilador guarda a chamada pelos argumentos e só chama de novo
+quando um deles muda. Ela serve quando um argumento muda com o tempo (o valor de
+`useNow`, de `useMinute` ou de um estado que um timer atualiza): `outOfForce` em
+`usage.tsx` recebe o `clock` que avança a cada 30 s. Sem isso, leia o relógio
+por um hook, como `referenceScope` em `municipality.tsx` passou a receber o dia
+de `useTodayInBrasilia()`. Ler esses valores num handler, num efeito ou no
+inicializador de `useState` continua certo.
+
+Quando uma PR tira de uma função o motivo que fazia o compilador pulá-la,
+confira as leituras de relógio, URL e armazenamento no render dela: hoje
+`todayInBrasilia()` em `DraftForm` (`issuance-form.tsx`) e em `ProfileForm`
+(`nfse-profile.tsx`), `Date.now()` em `PlanCatalog` (`plans.tsx`) e
+`window.location`, `browserSessionHint()` e `hasPendingInvitation()` em
+`ProtectedLayout` (`session-layout.tsx`) só estão certos porque essas funções
+são puladas.
+
+Com o compilador, um pai que renderiza de novo com as mesmas props devolve os
+filhos memorizados. Num teste, um mock que lê dados de uma variável durante o
+render não faz a tela renderizar: troque uma prop (uma organização nova, por
+exemplo) no `rerender`, como o `useQuery` real faz pela assinatura.
+
+### Efeitos
+
+Um `useEffect` sincroniza com algo de fora do React: DOM e foco, timer,
+assinatura, armazenamento, URL ou servidor. Os outros dois usos têm caminho
+próprio:
+
+- copiar prop ou consulta para o estado vira cálculo no render; quando o valor
+  anterior importa, guarde-o no estado e ajuste durante o render
+  (`if (anterior !== atual) { setAnterior(atual); ... }`, como `useSettled` em
+  `product-components.tsx`);
+- reagir a uma mudança de estado que o próprio console causou vai para o
+  handler do evento que a causou.
+
+`freecorps/no-unreasoned-state-sync` reprova o efeito que só grava estado sem
+`// sync: <motivo>` acima ([lint.md](lint.md#no-unreasoned-state-sync)).
+
 ## Rotas e navegação
 
 ### Árvore de rotas
