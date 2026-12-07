@@ -291,7 +291,13 @@ sem upload, o upload passa pela checagem completa de estoque e plano e pode ser
 recusado; nenhum byte é guardado sem reserva, e a reserva de uso do lote é
 liberada na expiração. A revisão de `capacityAccounts` só sobe enquanto a conta
 não está pronta, que é quando uma recontagem precisa saber de gravações
-concorrentes. Uma resposta fiscal admitida
+concorrentes. Uma reserva, confirmação ou liberação que não move nada, como a
+confirmação de zero byte depois que o upload consumiu a reserva ou um registro
+fiscal regravado do mesmo tamanho, não lê nem regrava o total nem a conta
+(#67): o estoque não mudou, e um total ausente vale zero. Assim essas
+transações não somam leituras à linha disputada da organização; as que movem
+estoque continuam lendo e regravando a linha uma vez por chamada, e a medida
+está em `platform/convex/capacityContention.benchmark.test.ts`. Uma resposta fiscal admitida
 permanece preservada mesmo após vencimento ou mudança do plano. Materialização
 fiscal interrompida por limite mantém o original para reparação. Exportar
 continua possível com o estoque original cheio, sujeito à reserva temporária

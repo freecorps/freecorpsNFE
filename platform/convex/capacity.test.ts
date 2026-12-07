@@ -167,6 +167,82 @@ it("reserva uma vez, mede bytes físicos do blob uma vez e libera só após excl
   });
   expect(await f.total("filesBytes")).toMatchObject({ reserved: 0, committed: 0 });
 });
+it("movimento nulo não lê nem regrava o total, e a recontagem só vê estoque que mudou (#67)", async () => {
+  const f = await fixture({ filesBytes: 100 });
+  const row = (metric: "filesBytes" | "databaseBytes") =>
+    f.t.run((ctx) =>
+      ctx.db
+        .query("capacityTotals")
+        .withIndex("by_organizationId_and_period_and_metric", (q) =>
+          q.eq("organizationId", f.organizationId).eq("period", "stock").eq("metric", metric),
+        )
+        .unique(),
+    );
+  // Reservas de zero byte confirmadas e liberadas não criam total.
+  await f.t.run(async (ctx) => {
+    await reserveCapacity(ctx, f.organizationId, "filesBytes", "import:vazio", 0);
+    await commitCapacity(ctx, f.organizationId, "filesBytes", "import:vazio");
+    await reserveCapacity(ctx, f.organizationId, "filesBytes", "import:desistido", 0);
+    await releaseCapacity(ctx, f.organizationId, "filesBytes", "import:desistido");
+  });
+  expect(await row("filesBytes")).toBeNull();
+  expect(
+    await f.t.run((ctx) =>
+      ctx.db
+        .query("capacityEvents")
+        .withIndex("by_organizationId_and_metric_and_key", (q) =>
+          q.eq("organizationId", f.organizationId).eq("metric", "filesBytes"),
+        )
+        .collect(),
+    ),
+  ).toMatchObject([
+    { key: "import:desistido", state: "released", remaining: 0 },
+    { key: "import:vazio", state: "committed", remaining: 0 },
+  ]);
+  // O upload consome a reserva inteira; a confirmação de zero byte que o segue não toca no total.
+  await f.t.run((ctx) => reserveCapacity(ctx, f.organizationId, "filesBytes", "import:a", 10));
+  const blob = await f.t.run((ctx) => ctx.storage.store(new Blob(["0123456789"])));
+  await f.t.run((ctx) => trackStoredFile(ctx, f.organizationId, blob, "import:a"));
+  const consumed = (await row("filesBytes"))!;
+  expect(consumed).toMatchObject({ committed: 10, reserved: 0 });
+  vi.setSystemTime(Date.now() + 60_000);
+  await f.t.run((ctx) => commitCapacity(ctx, f.organizationId, "filesBytes", "import:a", 0));
+  expect(await row("filesBytes")).toEqual(consumed);
+  expect(await f.total("filesBytes")).toMatchObject({ committed: 10, reserved: 0 });
+  // Conta em recontagem: só um registro que mudou de tamanho sobe a revisão.
+  const accountId = await f.t.run(async (ctx) => {
+    const account = (await ctx.db
+      .query("capacityAccounts")
+      .withIndex("by_organizationId", (q) => q.eq("organizationId", f.organizationId))
+      .unique())!;
+    await ctx.db.patch("capacityAccounts", account._id, { ready: false, revision: 7 });
+    return account._id;
+  });
+  const document = {
+    organizationId: f.organizationId,
+    companyId: f.companyId,
+    environment: "sandbox" as const,
+    model: "55" as const,
+    fiscalKey: "synthetic",
+    completeness: 0,
+    createdAt: 0,
+  };
+  const id = await f.t.run((ctx) => insertFiscal(ctx, "fiscalDocuments", document, false));
+  const grown = (await row("databaseBytes"))!;
+  expect(await f.t.run((ctx) => ctx.db.get("capacityAccounts", accountId))).toMatchObject({
+    revision: 8,
+  });
+  vi.setSystemTime(Date.now() + 60_000);
+  await f.t.run((ctx) =>
+    patchFiscal(ctx, "fiscalDocuments", id, { fiscalKey: "synthetia" }, false),
+  );
+  expect(await row("databaseBytes")).toEqual(grown);
+  expect(await f.t.run((ctx) => ctx.db.get("capacityAccounts", accountId))).toMatchObject({
+    revision: 8,
+  });
+  const record = (await f.t.run((ctx) => ctx.db.get("fiscalDocuments", id)))!;
+  expect(grown.committed).toBe(getDocumentSize(record));
+});
 it("reservas concorrentes compartilham saldo e outra organização permanece isolada", async () => {
   const f = await fixture({ filesBytes: 10 });
   const results = await Promise.allSettled(

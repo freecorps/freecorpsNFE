@@ -28,6 +28,17 @@
     "exports": {
       "maxReadRows": 91,
       "batchedCallsPercentOfBaseline": 50
+    },
+    "capacityContention": {
+      "importAppTransactions": 131,
+      "importTransactionsTouchingTotals": 50,
+      "importTotalsWrites": 175,
+      "captureAppTransactions": 89,
+      "captureTransactionsTouchingTotals": 43,
+      "captureTotalsWrites": 178,
+      "exportTransactionsTouchingTotals": 6,
+      "exportTotalsWrites": 14,
+      "zeroDeltaWrites": 0
     }
   }
 }

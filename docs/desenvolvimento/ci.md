@@ -382,8 +382,8 @@ com o 6.0.
 
 `budget.json`, na raiz, guarda dois tipos de teto: o gzip (nível 9, arquivo a
 arquivo) dos chunks principais do console e os limites que os benchmarks da
-plataforma com teto (`companiesList`, `consoleHome` e `exports`, em
-`platform/convex/*.benchmark.test.ts`) afirmam. Cada número é um teto: maior
+plataforma com teto (`companiesList`, `consoleHome`, `exports` e
+`capacityContention`, em `platform/convex/*.benchmark.test.ts`) afirmam. Cada número é um teto: maior
 afrouxa.
 
 Os chunks principais são o que a primeira visita ao console carrega: os dois
@@ -480,6 +480,24 @@ Vite Task não repassa `FNFE_FOOTPRINT_WRITE` às tarefas `test:*`:
 FNFE_FOOTPRINT_WRITE=1 vp test run --project benchmark platform/convex/documentFootprint.benchmark.test.ts
 FNFE_FOOTPRINT_WRITE=1 vp test run --project benchmark platform/convex/documentFootprintAfter.benchmark.test.ts
 ```
+
+O `convex-test` executa uma transação por vez e nunca mostra um conflito de
+escrita (OCC). O que ele mostra é o que cada transação lê e grava, e
+`tests/helpers/transactionLedger.ts` registra isso: envolve as chamadas de
+sistema do banco, separa as transações e dá, por tabela, quais transações leem
+e gravam cada linha (`rowSurface`) e quantas transações cada função abre
+(`transactionsByFunction`). Duas transações concorrentes conflitam no
+deployment quando uma grava o que a outra leu, então essa contagem é a
+superfície de conflito, não o número de conflitos, que só os insights do
+deployment mostram. `capacityContention.benchmark.test.ts` usa o registro em
+importações, captura e exportações concorrentes da mesma organização (#67) e
+afirma em `budget.json` os tetos de transações, de transações que tocam
+`capacityTotals`, de gravações nessa tabela e de gravações sem movimento (zero).
+O teto de transações conta só as funções do app (`appTransactions`), sem o
+laço do workpool e o limitador de taxa, que são dos componentes. O relógio
+fica fixo, para que períodos e prazos não dependam do dia da execução.
+Com `FNFE_CONTENTION_OUT=<arquivo>`, cada execução acrescenta o relatório
+completo ao arquivo, uma linha JSON por fluxo.
 
 Cada teste fica ao lado do código que exercita: os da plataforma em
 `platform/convex/` (com `lib/` e `testing/`), os dos Workers do console em
