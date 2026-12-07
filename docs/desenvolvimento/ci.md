@@ -383,7 +383,7 @@ com o 6.0.
 `budget.json`, na raiz, guarda dois tipos de teto: o gzip (nível 9, arquivo a
 arquivo) dos chunks principais do console e os limites que os benchmarks da
 plataforma com teto (`companiesList`, `consoleHome`, `exports`,
-`capacityContention` e `captureEnvelopes`, em
+`capacityContention`, `captureEnvelopes` e `coldTierPassage`, em
 `platform/convex/*.benchmark.test.ts`) afirmam. Cada número é um teto: maior
 afrouxa.
 
@@ -516,6 +516,14 @@ captura, com uma resposta de 50 envelopes já guardada (#163), e afirma os
 tetos de transações do app, de transações de envelope, de transações que tocam
 `capacityTotals` e de gravações nessa tabela;
 `FNFE_CAPTURE_ENVELOPES_OUT=<arquivo>` grava o relatório da mesma forma.
+`coldTierPassage.benchmark.test.ts` usa o registro numa varredura da camada
+fria, do `coldTier.start` ao fim da hora de espera dos arquivos quentes, com o
+worker real e o bucket simulado (#163). Mede uma nota de 64 objetos (63
+versões e o original) e uma nota comum (uma versão e o original), e afirma os
+tetos de transações do app, de transações de intenção e vínculo, de
+transações que apagam o arquivo quente, de transações que tocam
+`capacityTotals` e de gravações nessa tabela;
+`FNFE_COLD_TIER_PASSAGE_OUT=<arquivo>` grava o relatório da mesma forma.
 
 Cada teste fica ao lado do código que exercita: os da plataforma em
 `platform/convex/` (com `lib/` e `testing/`), os dos Workers do console em

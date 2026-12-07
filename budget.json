@@ -46,6 +46,14 @@
       "envelopeTransactions": 4,
       "transactionsTouchingTotals": 4,
       "totalsWrites": 101
+    },
+    "coldTierPassage": {
+      "appTransactions": 11,
+      "bookkeepingTransactions": 4,
+      "dropHotTransactions": 2,
+      "transactionsTouchingTotals": 6,
+      "totalsWrites": 130,
+      "noteBookkeepingTransactions": 2
     }
   }
 }
