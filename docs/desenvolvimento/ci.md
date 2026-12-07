@@ -484,12 +484,14 @@ FNFE_FOOTPRINT_WRITE=1 vp test run --project benchmark platform/convex/documentF
 O `convex-test` executa uma transação por vez e nunca mostra um conflito de
 escrita (OCC). O que ele mostra é o que cada transação lê e grava, e
 `tests/helpers/transactionLedger.ts` registra isso: envolve as chamadas de
-sistema do banco, separa as transações e dá, por tabela, quais transações leem
-e gravam cada linha (`rowSurface`) e quantas transações cada função abre
+sistema do banco, separa as transações e dá, por tabela, quais transações
+gravam cada linha e quais a leem por um intervalo do índice fixado em todos os
+campos da chave (`rowSurface`), além de quantas transações cada função abre
 (`transactionsByFunction`). Duas transações concorrentes conflitam no
-deployment quando uma grava o que a outra leu, então essa contagem é a
-superfície de conflito, não o número de conflitos, que só os insights do
-deployment mostram. `capacityContention.benchmark.test.ts` usa o registro em
+deployment quando uma grava o que a outra leu, então essa contagem aproxima a
+superfície de conflito por baixo: leituras por id, intervalos por prefixo da
+chave, varreduras e paginações não entram como leitura da linha. Não é o número
+de conflitos, que só os insights do deployment mostram. `capacityContention.benchmark.test.ts` usa o registro em
 importações, captura e exportações concorrentes da mesma organização (#67) e
 afirma em `budget.json` os tetos de transações, de transações que tocam
 `capacityTotals`, de gravações nessa tabela e de gravações sem movimento (zero).
@@ -500,7 +502,10 @@ o primeiro acesso ao banco aconteça numa chamada aninhada. O registro repassa
 cada chamada no mesmo instante, sem mudar ordem nem resultado, e marca as
 gravações desfeitas por rollback; `finish(t)` decide a última transação. Uma
 transação sem acesso ao banco não aparece, e os outros limites estão no
-comentário do módulo. Os fluxos medidos afirmam que nada foi desfeito. O relógio
+comentário do módulo. Os fluxos medidos afirmam que o registro não viu rollback e que nenhuma função
+agendada, do app ou dos componentes, terminou como `failed` durante a medida:
+o `convex-test` marca essa falha fora de qualquer chamada ao banco, e só o
+registro não a veria. O relógio
 fica fixo, para que períodos e prazos não dependam do dia da execução.
 Com `FNFE_CONTENTION_OUT=<arquivo>`, cada execução acrescenta o relatório
 completo ao arquivo, uma linha JSON por fluxo.

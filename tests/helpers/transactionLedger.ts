@@ -129,6 +129,7 @@ export function transactionLedger() {
   let chain: Promise<void> = Promise.resolve();
   const failures: unknown[] = [];
   /** The last version of each document recorded in any transaction, for unseen writes' keys. */
+  // Keyed by id alone: ids of two component databases can collide, but only for unseen writes there.
   const known = new Map<string, Json>();
 
   /**
@@ -382,6 +383,7 @@ export function transactionLedger() {
       return wrapper.jsSyscall;
     },
   };
+  // Ledgers nest; stopped out of order, the outer one's wrapper stays installed, passing through.
   host.Convex = installed;
 
   /** Stops recording; safe to repeat, and leaves alone a global someone else installed since. */
@@ -415,12 +417,6 @@ export function transactionLedger() {
       }
       return transactions;
     },
-    /** Drops what was recorded so far, for a phase that should not count (setup). */
-    async reset() {
-      await chain;
-      transactions.length = 0;
-      current = null;
-    },
     [Symbol.dispose]: stop,
   };
 }
@@ -439,8 +435,10 @@ export function zeroDelta(w: DocWrite, fields?: readonly string[]) {
 
 /**
  * The conflict surface of one table whose rows are identified by `fields` (an index's equality
- * prefix): for each row key, which transactions read it (by range or by id) and which wrote it.
- * `values` are the fields a zero-delta write leaves unchanged (`zeroDelta`).
+ * prefix): for each row key, which transactions wrote it and which read it through a range of
+ * `index` fixed on every field. Reads by id, ranges on a prefix of the key, scans and paginated
+ * queries are not counted as readers. `values` are the fields a zero-delta write leaves unchanged
+ * (`zeroDelta`).
  */
 export function rowSurface(
   transactions: LedgerTransaction[],

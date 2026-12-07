@@ -157,11 +157,57 @@ const TOTALS = [
 /** What a zero-delta write of `capacityTotals` leaves unchanged. */
 const VALUES = ["committed", "reserved"] as const;
 
-/** The measured flows throw nothing: every transaction committed. */
-function expectCommitted(transactions: LedgerTransaction[]) {
+/** The databases convex-test holds: the app's and those of the components `register` mounts. */
+const DATABASES = [
+  "",
+  "betterAuth",
+  "rateLimiter",
+  "importPool",
+  "capturePool",
+  "webhookPool",
+  "exportPool",
+  "issuancePool",
+  "contentPool",
+];
+type ScheduledJob = { _id: string; name: string; state: { kind: string } };
+type InComponent = {
+  runInComponent: <T>(
+    path: string,
+    fn: (ctx: {
+      db: { system: { query: (table: "_scheduled_functions") => { collect(): Promise<T> } } };
+    }) => Promise<T>,
+  ) => Promise<T>;
+};
+
+/** Scheduled functions that ended failed, in every database convex-test holds. */
+async function failedJobs(t: PlatformTest) {
+  // What `t.run` runs on; convex-test leaves it out of its types.
+  const { runInComponent } = t as unknown as InComponent;
+  const failed: string[] = [];
+  for (const path of DATABASES) {
+    const jobs = await runInComponent<ScheduledJob[]>(path, (ctx) =>
+      ctx.db.system.query("_scheduled_functions").collect(),
+    );
+    for (const job of jobs)
+      if (job.state.kind === "failed") failed.push(`${path || "app"} ${job.name} ${job._id}`);
+  }
+  return failed;
+}
+
+/**
+ * The measured flows throw nothing: every transaction committed, and no scheduled function failed
+ * after `before` (`failedJobs`). A scheduled function that throws is marked failed apart, without
+ * a database call, so the ledger alone does not see its rollback.
+ */
+async function expectCommitted(
+  t: PlatformTest,
+  transactions: LedgerTransaction[],
+  before: string[],
+) {
   expect(transactions.filter((tx) => tx.rolledBack !== false).map((tx) => tx.functions)).toEqual(
     [],
   );
+  expect((await failedJobs(t)).filter((job) => !before.includes(job))).toEqual([]);
 }
 
 /** What one run did to `capacityTotals`, per logical operation and per row. */
@@ -235,6 +281,7 @@ async function concurrentImports(policy: boolean) {
   const f = await importFixture(files[0]!);
   if (policy) await policyOn(f.t, f.scope.organizationId);
   const before = await totals(f.t);
+  const failed = await failedJobs(f.t);
   const ledger = transactionLedger();
   try {
     const batches = await Promise.all(files.map((bytes, i) => f.reserve(bytes, `import-${i}`)));
@@ -248,7 +295,7 @@ async function concurrentImports(policy: boolean) {
     );
     await settle(f.t);
     await ledger.finish(f.t);
-    expectCommitted(ledger.transactions);
+    await expectCommitted(f.t, ledger.transactions, failed);
     // The ledger saw every change: its deltas add up to what the table holds now.
     const after = await totals(f.t);
     const seen: Record<string, number> = {};
@@ -277,6 +324,7 @@ async function concurrentExports(policy: boolean) {
   const f = await exportFixture();
   if (policy) await policyOn(f.t, f.scope.organizationId);
   await settle(f.t);
+  const failed = await failedJobs(f.t);
   const ledger = transactionLedger();
   try {
     const jobs = await Promise.all(
@@ -286,7 +334,7 @@ async function concurrentExports(policy: boolean) {
     const done = await Promise.all(jobs.map((job) => f.finish(job.id)));
     await settle(f.t);
     await ledger.finish(f.t);
-    expectCommitted(ledger.transactions);
+    await expectCommitted(f.t, ledger.transactions, failed);
     expect(done.map((job) => job.state)).toEqual(jobs.map(() => "succeeded"));
     return report(ledger.transactions, jobs.length);
   } finally {
@@ -322,6 +370,7 @@ async function concurrentCapture(policy: boolean, ready: boolean) {
       schema: "procNFe_v4.00.xsd",
     })),
   });
+  const failed = await failedJobs(f.t);
   const ledger = transactionLedger();
   try {
     await persist(f, token, bytes);
@@ -335,7 +384,7 @@ async function concurrentCapture(policy: boolean, ready: boolean) {
     );
     await settle(f.t);
     await ledger.finish(f.t);
-    expectCommitted(ledger.transactions);
+    await expectCommitted(f.t, ledger.transactions, failed);
     expect(
       await f.t.run(async (ctx) => (await ctx.db.query("fiscalDocuments").collect()).length),
     ).toBe(N);
@@ -622,6 +671,30 @@ it("a nested mutation that throws as the first database work keeps one committed
       ["temporaryBytes", true],
       ["filesBytes", false],
     ]);
+  } finally {
+    ledger.stop();
+  }
+});
+
+it("a scheduled mutation that throws fails the commit check, though the ledger sees no rollback", async () => {
+  const t = platformTest(withLedgerProof);
+  const { organizationId } = await t.mutation(internal.testing.operationProof.prepare, {
+    keyHash: await hashApiKey(`fnfe_${"8".repeat(43)}`),
+    suffix: crypto.randomUUID(),
+  });
+  const failed = await failedJobs(t);
+  const ledger = transactionLedger();
+  try {
+    await t.run(async (ctx) => {
+      await ctx.scheduler.runAfter(0, inner, { organizationId, fail: true });
+    });
+    await settle(t);
+    const transactions = await ledger.finish(t);
+    expect(transactions.filter((tx) => tx.rolledBack !== false)).toEqual([]);
+    expect(await failedJobs(t)).toEqual([
+      expect.stringMatching(/^app testing\/operationProof:ledgerInner /),
+    ]);
+    await expect(expectCommitted(t, transactions, failed)).rejects.toThrow();
   } finally {
     ledger.stop();
   }
