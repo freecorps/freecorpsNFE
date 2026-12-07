@@ -638,10 +638,12 @@ mostra `document_listing_backfill` até `isDone: true`, e só a última página
 marca a contagem como pronta. Até lá, a lista mostra anterior/próxima sem
 total, como antes. Repetir é seguro: a migração só insere o que falta, e
 desde a publicação cada escritor mantém a contagem. Um deployment novo, sem
-listagens, também precisa da execução, que termina na primeira página. Uma
-restauração por importação de snapshot que não traga as tabelas do componente
-junto deixa a contagem incoerente com a tabela; nesse caso a contagem precisa
-ser refeita (não há rotina pronta para isso).
+listagens, também precisa da execução, que termina na primeira página. O
+backup incremental leva as tabelas do componente (`documentListingCount` em
+`COMPONENT_PATHS`), então a restauração dele traz tabela e contagem juntas.
+Uma importação que traga só as tabelas do app deixa a contagem incoerente com
+a tabela; nesse caso a contagem precisa ser refeita (não há rotina pronta
+para isso).
 Num ambiente que a página de importação não lê (Produção da captura liberada), a seção fica
 na aba Captura da empresa, e o aviso de Documentos aponta para lá; quem tem papel
 de desenvolvedor, sem essa aba, a vê no fim da própria lista. Abas consultam itens,
