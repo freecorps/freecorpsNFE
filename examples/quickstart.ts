@@ -27,6 +27,9 @@ import { createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { FreecorpsClient } from "@freecorps/freecorpsnfe-sdk";
 
+// Usa os métodos por recurso do SDK 0.2.0, ainda não publicado no npm. Com a 0.1.0 do npm,
+// troque cada método por client.call (https://nfe.freecorps.com.br/docs/sdk#chamar).
+
 // Run from a clean consumer after installing the SDK tarball. Never log credentials or tickets.
 const required = (name: string) => {
   const value = process.env[name];

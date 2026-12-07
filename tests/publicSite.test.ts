@@ -333,6 +333,30 @@ describe("distribuição pública estática", () => {
     expect(sources["README.md"]).toContain("npm install @freecorps/freecorpsnfe-sdk");
   });
 
+  // #4: the per-resource methods (#149) came with an SDK version npm does not have yet. The
+  // landing panel is copied as is, so it shows `call`; a guide that shows the methods names the
+  // version they need. The check lapses once published.json records that version.
+  it("não ensina pelo npm métodos de uma versão do SDK ainda não publicada", () => {
+    const local = JSON.parse(readFileSync("packages/sdk/package.json", "utf8")).version as string;
+    const published = JSON.parse(readFileSync("packages/sdk/published.json", "utf8")).published
+      .version as string;
+    if (local === published) return;
+    const resourceMethod = /\b(?:client|fiscal)\.[a-z]+\.[a-zA-Z]+\(/;
+    expect(landing()).not.toMatch(resourceMethod);
+    const sources = {
+      ...guides,
+      "README.md": readFileSync("README.md", "utf8"),
+      "docs/v1.0/SDK.md": readFileSync("docs/v1.0/SDK.md", "utf8"),
+      "examples/quickstart.ts": readFileSync("examples/quickstart.ts", "utf8"),
+      "examples/nfse-issuance.ts": readFileSync("examples/nfse-issuance.ts", "utf8"),
+    };
+    for (const [name, source] of Object.entries(sources))
+      if (resourceMethod.test(source))
+        expect(source, `${name} usa métodos da ${local} sem dizer a versão`).toContain(
+          `${local}, ainda`,
+        );
+  });
+
   // #519: the general help channel and the access conditions have one owner page, reached from
   // the docs entry, the landing footer and the error guidance. It repeats only recorded decisions
   // (PUBLIC.md, "Ajuda e condições de acesso"): no price, response time or permanent free use, and

@@ -112,7 +112,7 @@ const stations = [
     figure: intake(),
     name: "Entrada",
     title: "XML de NF-e modelo 55",
-    body: "Envie o XML dos seus fornecedores pela API, pelo SDK ou pelo console, sem certificado. Com o A1, a empresa pode ativar no console a captura das NF-e emitidas contra o CNPJ dela, sem manifestação.",
+    body: "Envie o XML dos seus fornecedores pela API, pelo SDK ou pelo console, sem certificado. Com o A1, a empresa pode ativar no console a captura das NF-e emitidas contra o CNPJ dela, sem manifestação. Parte delas chega só como resumo, sem itens.",
     op: "reserveImport, controlCapture",
     label: "Bandeja de entrada com folhas de XML e uma antena recebendo documentos.",
   },

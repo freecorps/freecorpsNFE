@@ -28,6 +28,13 @@ O cliente não lê variáveis de ambiente por conta própria: credenciais, ambie
 
 ## Chamar uma operação [#chamar]
 
+<Callout type="warn" title="Métodos por recurso só na 0.2.0">
+  O npm tem a versão 0.1.0, que chama cada operação por `call`, a forma de baixo nível mostrada no
+  fim desta seção. Os métodos por recurso descritos abaixo chegam na 0.2.0, ainda não publicada. Com
+  a 0.1.0, os downloads ficam no próprio cliente: `client.downloadOriginal`, `client.downloadDanfe`
+  e `client.downloadIssuanceArtifact`.
+</Callout>
+
 Cada recurso da API é uma propriedade do cliente, com um método por operação. Os parâmetros de path vêm primeiro, na ordem da rota, e os campos de query e de body vêm juntos num objeto só:
 
 ```ts title="Consultar um documento"
@@ -103,6 +110,6 @@ A versão atual é a <ContractVersion />. Ela acrescentou à NF-e completa `decl
   </li>
 </ul>
 
-`quickstart.ts` faz a [primeira chamada](/docs/primeira-chamada) com o SDK, usando as mesmas variáveis. Execute com `node --experimental-strip-types quickstart.ts`. O receptor está explicado em [Receber webhooks](/docs/webhooks) e a emissão, em [Emitir NFS-e](/docs/emitir-nfse).
+`quickstart.ts` faz a [primeira chamada](/docs/primeira-chamada) com o SDK, usando as mesmas variáveis. Execute com `node --experimental-strip-types quickstart.ts`. `quickstart.ts` e `nfse-issuance.ts` usam os métodos por recurso da 0.2.0, ainda fora do npm: com a 0.1.0, troque cada método por `call`. O receptor está explicado em [Receber webhooks](/docs/webhooks) e a emissão, em [Emitir NFS-e](/docs/emitir-nfse).
 
 O <a href="/developer/SDK.md">guia completo do SDK</a> cobre rotação de segredos, diagnóstico e os limites do pacote.

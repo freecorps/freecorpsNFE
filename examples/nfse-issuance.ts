@@ -26,6 +26,9 @@ import { writeFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { FreecorpsClient, FreecorpsError } from "@freecorps/freecorpsnfe-sdk";
 
+// Usa os métodos por recurso do SDK 0.2.0, ainda não publicado no npm. Com a 0.1.0 do npm,
+// troque cada método por client.call (https://nfe.freecorps.com.br/docs/sdk#chamar).
+
 // NFS-e issuance in the sandbox: the simulated transport answers without validity before the
 // tax authority. The key needs `documents:issue` (and `documents:cancel` to cancel), granted to
 // a declared company with an NFS-e profile. Never log credentials.
