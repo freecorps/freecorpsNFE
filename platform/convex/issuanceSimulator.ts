@@ -221,9 +221,12 @@ export const exchange = internalMutation({
         { field: "nfseXmlGZipB64", xml: issued.nfseXml },
       );
     }
-    const dps = /^\/dps\/(DPS\d{7}\d[0-9A-Z]{14}\d{20})$/.exec(path);
+    // The Sefin takes the 42 digits (E2400 with the "DPS" prefix since 2026-11); Campinas, mapped
+    // here, the whole Id. Both name the same DPS.
+    const dps = /^\/dps\/(?:DPS)?(\d{7}\d[0-9A-Z]{14}\d{20})$/.exec(path);
     if (method === "GET" && dps) {
-      const state = dps[1] === issuance.dpsId ? await stateOf(ctx, op, dps[1]!) : null;
+      const dpsId = `DPS${dps[1]!}`;
+      const state = dpsId === issuance.dpsId ? await stateOf(ctx, op, dpsId) : null;
       if (state && state.lag > 0) {
         await ctx.db.patch("issuanceSimulations", state._id, { lag: state.lag - 1 });
         return absent();

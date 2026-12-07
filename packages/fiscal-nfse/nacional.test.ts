@@ -61,6 +61,7 @@ describe("alvos", () => {
       basePath: "/SefinNacional",
       submitPath: "/nfse",
       dpsPath: "/dps",
+      dpsIdForm: "digits",
       nfsePath: "/nfse",
       signature: "rsa-sha256",
       tpAmb: 1,
@@ -76,6 +77,7 @@ describe("alvos", () => {
       basePath: "/notafiscal-ws/nfse",
       submitPath: "",
       dpsPath: "/dps",
+      dpsIdForm: "prefixed",
       nfsePath: "",
       signature: "rsa-sha1",
       tpAmb: 1,
@@ -95,32 +97,39 @@ describe("alvos", () => {
       "producao-restrita",
       "https://sefin.producaorestrita.nfse.gov.br/SefinNacional",
       ["/nfse", "/dps/", "/nfse/", "/nfse/"],
+      "digits",
     ],
     [
       "sefin-nacional",
       "producao",
       "https://sefin.nfse.gov.br/SefinNacional",
       ["/nfse", "/dps/", "/nfse/", "/nfse/"],
+      "digits",
     ],
     [
       "campinas-adn",
       "producao-restrita",
       "https://preprod-nfseapi.ima.sp.gov.br/notafiscal-ws/nfse",
       ["", "/dps/", "/", "/"],
+      "prefixed",
     ],
     [
       "campinas-adn",
       "producao",
       "https://nfseapi.campinas.sp.gov.br/notafiscal-ws/nfse",
       ["", "/dps/", "/", "/"],
+      "prefixed",
     ],
   ] as const)(
     "URLs de %s em %s: envio, consulta por DPS, NFS-e e eventos",
-    (id, environment, base, paths) => {
+    (id, environment, base, paths, form) => {
       const endpoint = resolveEndpoint({ id, environment });
       const dpsId = buildDpsId(nationalInput);
       expect(submitUrl(endpoint)).toBe(`${base}${paths[0]}`);
-      expect(dpsUrl(endpoint, dpsId)).toBe(`${base}${paths[1]}${dpsId}`);
+      // A Sefin consulta pelos 42 dígitos (E2400 com o prefixo); a IMA, pelo Id inteiro.
+      expect(dpsUrl(endpoint, dpsId)).toBe(
+        `${base}${paths[1]}${form === "digits" ? dpsId.slice(3) : dpsId}`,
+      );
       expect(nfseUrl(endpoint, CHAVE)).toBe(`${base}${paths[2]}${CHAVE}`);
       expect(eventsUrl(endpoint, CHAVE)).toBe(`${base}${paths[3]}${CHAVE}/eventos`);
     },
@@ -457,8 +466,10 @@ describe("consultByDps", () => {
     });
     expect(requests[0]).toMatchObject({
       method: "GET",
-      url: `https://sefin.producaorestrita.nfse.gov.br/SefinNacional/dps/${dpsId}`,
+      // Os 42 dígitos, sem o prefixo: com ele, a Sefin restrita responde E2400.
+      url: `https://sefin.producaorestrita.nfse.gov.br/SefinNacional/dps/${dpsId.slice(3)}`,
     });
+    expect(dpsId).toMatch(/^DPS\d{42}$/);
   });
 
   it("Campinas consulta em {base}/dps/{id} (prova de 09/10/2026, #197)", async () => {

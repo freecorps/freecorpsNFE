@@ -156,7 +156,7 @@ describe("verificação de mTLS e adesão (issuanceProbe.verify)", () => {
     });
     const urls = authority.mock.calls.map(([target]) => target.url);
     expect(urls).toEqual([
-      `https://sefin.producaorestrita.nfse.gov.br/SefinNacional/dps/${dpsId}`,
+      `https://sefin.producaorestrita.nfse.gov.br/SefinNacional/dps/${dpsId.slice(3)}`,
       `https://preprod-nfseapi.ima.sp.gov.br/notafiscal-ws/nfse/dps/${dpsId}`,
       "https://sefin.producaorestrita.nfse.gov.br/SefinNacional/parametros_municipais/3509502/convenio",
       "https://adn.producaorestrita.nfse.gov.br/parametrizacao/3509502/convenio",

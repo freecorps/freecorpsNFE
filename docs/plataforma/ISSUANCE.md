@@ -613,7 +613,10 @@ Nacional não recebe `cTribMun`, mesmo com o perfil preenchido, e recebe
 0004 §6): envio em `POST {base}`, consulta por DPS em `GET {base}/dps/{id}`,
 NFS-e em `GET {base}/{chave}` e cancelamento em `POST {base}/{chave}/eventos`.
 Na Sefin, a base é `/SefinNacional`, com `POST /nfse`, `GET /dps/{id}`,
-`GET /nfse/{chave}` e `POST /nfse/{chave}/eventos`. Os caminhos são
+`GET /nfse/{chave}` e `POST /nfse/{chave}/eventos`. Na Sefin, o `{id}` da
+consulta por DPS são os 42 dígitos, sem o prefixo "DPS" (`dpsIdForm`): com
+o prefixo, a Sefin restrita responde 400 com E2400 ("O ID da DPS deve conter
+42 números"), visto em 07/12/2026; em 16/11/2026 o prefixo ainda respondia 404. Na IMA, o `{id}` continua o Id inteiro, como provado em 09/10/2026. Os caminhos são
 explícitos por alvo no pacote (`submitUrl`, `dpsUrl`, `nfseUrl`,
 `eventsUrl`). Até 09/10/2026 a IMA usava a base `/notafiscal-ws` com os
 caminhos da Sefin, e a consulta por DPS ia a `/notafiscal-ws/dps/{id}`, rota

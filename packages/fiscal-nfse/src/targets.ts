@@ -36,6 +36,11 @@ export interface NfseEndpoint extends NfseTarget {
   submitPath: string;
   /** Consulta por DPS: GET {basePath}{dpsPath}/{id}. */
   dpsPath: string;
+  /**
+   * Forma do {id} na consulta por DPS: `digits`, os 42 dígitos sem o prefixo
+   * "DPS"; `prefixed`, o Id inteiro de 45 caracteres.
+   */
+  dpsIdForm: "digits" | "prefixed";
   /** NFS-e: GET {basePath}{nfsePath}/{chave}; eventos: POST {basePath}{nfsePath}/{chave}/eventos. */
   nfsePath: string;
   signature: SignaturePolicy;
@@ -63,7 +68,7 @@ const CAMPINAS_BASE_PATH = "/notafiscal-ws/nfse";
 
 type EndpointSpec = Pick<
   NfseEndpoint,
-  "basePath" | "submitPath" | "dpsPath" | "nfsePath" | "signature"
+  "basePath" | "submitPath" | "dpsPath" | "dpsIdForm" | "nfsePath" | "signature"
 > & { hosts: Readonly<Record<NfseEnvironment, string>> };
 
 /**
@@ -76,6 +81,11 @@ const ENDPOINTS: Readonly<Record<NfseTargetId, EndpointSpec>> = {
     basePath: "/SefinNacional",
     submitPath: "/nfse",
     dpsPath: "/dps",
+    // A Sefin restrita passou a recusar o Id com o prefixo com E2400 ("O ID da
+    // DPS deve conter 42 números"): visto pela plataforma em 07/12/2026, e o
+    // 404 de DPS ausente com o prefixo ainda valia em 16/11/2026. Na produção,
+    // os 42 dígitos também respondem (E2404 para DPS ausente).
+    dpsIdForm: "digits",
     nfsePath: "/nfse",
     signature: "rsa-sha256",
   },
@@ -84,6 +94,8 @@ const ENDPOINTS: Readonly<Record<NfseTargetId, EndpointSpec>> = {
     basePath: CAMPINAS_BASE_PATH,
     submitPath: "",
     dpsPath: "/dps",
+    // Provado com o Id inteiro na homologação da IMA em 09/10/2026 (#197).
+    dpsIdForm: "prefixed",
     nfsePath: "",
     // O validador da IMA rejeitou SHA-256 com E0714 no homolog antigo
     // (29/08/2026). Na homologação nova (preprod-nfseapi), em 09/10/2026, a
@@ -124,7 +136,10 @@ export const endpointUrl = (endpoint: NfseEndpoint, path: string) =>
 export const submitUrl = (endpoint: NfseEndpoint) => endpointUrl(endpoint, endpoint.submitPath);
 /** URL da consulta por Id da DPS. */
 export const dpsUrl = (endpoint: NfseEndpoint, dpsId: string) =>
-  endpointUrl(endpoint, `${endpoint.dpsPath}/${dpsId}`);
+  endpointUrl(
+    endpoint,
+    `${endpoint.dpsPath}/${endpoint.dpsIdForm === "digits" ? dpsId.replace(/^DPS/, "") : dpsId}`,
+  );
 /** URL da NFS-e pela chave de acesso. */
 export const nfseUrl = (endpoint: NfseEndpoint, chaveAcesso: string) =>
   endpointUrl(endpoint, `${endpoint.nfsePath}/${chaveAcesso}`);
