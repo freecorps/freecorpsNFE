@@ -48,7 +48,10 @@ export async function clearInlineContent(
     inline.contentSize !== ref.contentSize
   )
     return "changed";
-  // The listing and the DANFE read the card, never the content (B5).
+  // The listing and the DANFE read the card, never the content (B5). A version with a document
+  // but no card, or an event card without `cancellation` (written before B5), keeps its inline
+  // copy: once cleared, nothing could rebuild the card, since `cardOf` reads `result`. The
+  // 07/12/2026 reading found no such card in either deployment; that is data, so the guard stays.
   if (
     version.documentId &&
     (!version.card || (version.kind === "event" && version.card.cancellation === undefined))

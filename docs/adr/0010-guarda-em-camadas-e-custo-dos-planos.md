@@ -509,10 +509,16 @@ cópia em linha
 ([registro](../operacao/compactacao-documentos.md#resultado-em-07122026)).
 `contentMigration.ts`, `contentMigrationNode.ts` e a tabela
 `contentMigrations` saíram do código (#62). O escritor da B4 continua
-verificando o blob e retirando a cópia de cada versão nova. Sem a auditoria,
-nada mais tira `contentVerifiedAt` de um blob que deixe de ler. Um blob que o
-escritor não conseguiu reler fica sem verificação, guarda a cópia em linha e
-não passa para a camada fria.
+verificando o blob e retirando a cópia de cada versão nova. A auditoria
+também reparava a versão com blob vinculado e não verificado, quando a
+releitura falhava ou a verificação não chegava a gravar. Esse reparo passou
+para o próprio escritor: a nova tentativa de `importProcessing.storeContent`
+relê o blob vinculado sem codificá-lo de novo, marca `contentVerifiedAt` e
+retira a cópia, que só sai se ainda codificar para o hash do blob. As
+tentativas são as mesmas três do escritor. Depois da última, a versão guarda
+a cópia em linha, com aviso no log, fica quente, e uma nova execução de
+`storeContent` para ela faz o mesmo reparo. Sem a auditoria, nada mais tira
+`contentVerifiedAt` de um blob que deixe de ler.
 
 A fase C entra em PRs pela
 [#689](https://github.com/freecorps/freecorpsNFE-arquivo/issues/689). A C1 move o

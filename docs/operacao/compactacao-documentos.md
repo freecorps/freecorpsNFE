@@ -39,3 +39,26 @@ marca `contentVerifiedAt` e retira a cópia em linha
 depois de três falhas do escritor) guarda a cópia em linha e é lida dela. Esse
 estado é normal, não uma pendência da migração. Para refazer o conteúdo de uma
 versão sem a cópia, reprocesse o documento a partir do XML original.
+
+## Versão com blob não verificado
+
+Se a releitura do blob falhar ou a verificação não gravar (um conflito de
+escrita nos totais de capacidade, por exemplo), a versão fica com o blob
+vinculado, sem `contentVerifiedAt` e com a cópia em linha. A auditoria
+reparava esse caso. Agora o próprio escritor repara: a nova tentativa relê o
+blob vinculado, sem gravar outro, marca `contentVerifiedAt` e retira a cópia,
+que só sai se ainda codificar para o hash do blob. Um blob que não lê ou que
+difere da referência nunca retira a cópia.
+
+O escritor tenta três vezes. Depois da última, a versão guarda a cópia em
+linha, o log registra `document content of <versão> failed 3 tries; stays
+inline`, e a camada fria não a move. Para reparar, rode o escritor de novo
+para a versão, conferindo o alvo antes
+([deploy-producao.md](deploy-producao.md)):
+
+```sh
+bunx convex run --env-file <arquivo> importProcessing:storeContent '{"versionId":"<versão>","attempt":1}'
+```
+
+Não é preciso migração: a execução só relê e verifica, e repeti-la não muda
+nada numa versão já verificada.

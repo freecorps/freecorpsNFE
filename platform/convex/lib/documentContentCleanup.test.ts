@@ -1,8 +1,12 @@
-import { getDocumentSize } from "convex/values";
-import { describe, expect, it } from "vite-plus/test";
+import { getDocumentSize, v } from "convex/values";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { internal } from "../_generated/api";
-import type { Doc } from "../_generated/dataModel";
-import { clearInlineContent, stagedVersionChanged } from "./documentContentCleanup";
+import type { Doc, Id } from "../_generated/dataModel";
+import { internalMutation } from "../_generated/server";
+import { encodeDocumentContent } from "./documentContent";
+import { clearInlineContent, markVerified, stagedVersionChanged } from "./documentContentCleanup";
+import { MAX_ATTEMPTS } from "./documentContentWriter";
+import { DOCUMENT_CONTENT_MIME } from "./documentValues";
 import { importAll, nfeWithItems } from "../../../tests/helpers/document-footprint";
 import { usePlatformEnvironment } from "../../../tests/helpers/platform";
 
@@ -224,4 +228,115 @@ it("spreads the writer's retries and stops after the last try", async () => {
   expect(first).toBeLessThan(5_000);
   expect(second).toBeGreaterThanOrEqual(8_000);
   expect(writerRetryDelay(3)).toBeNull();
+});
+
+/**
+ * Verifications that fail before they commit, as a write conflict on the capacity totals does:
+ * the stand-in throws `failures` times, then does what `importProcessing.verifiedContent` does.
+ */
+const verification = { failures: 0, calls: 0 };
+const failingVerification = {
+  "../../platform/convex/importProcessing.ts": async () => ({
+    ...(await import("../importProcessing")),
+    verifiedContent: internalMutation({
+      args: { versionId: v.id("documentVersions"), contentSha256: v.string() },
+      returns: v.null(),
+      handler: async (ctx, { versionId, contentSha256 }) => {
+        verification.calls++;
+        if (verification.failures > 0) {
+          verification.failures--;
+          throw new Error("simulated write conflict");
+        }
+        if (!(await markVerified(ctx, versionId, contentSha256))) return null;
+        await clearInlineContent(ctx, (await ctx.db.get("documentVersions", versionId))!);
+        return null;
+      },
+    }),
+  }),
+};
+
+describe("a blob attached and never verified", () => {
+  /** Imports one NF-e whose verification fails `failures` times. */
+  async function imported(failures: number) {
+    verification.failures = failures;
+    verification.calls = 0;
+    const f = await importAll([nfeWithItems(3).full], {
+      contentBlobs: true,
+      cleanup: true,
+      modules: failingVerification,
+    });
+    const doc = (await f.t.run((ctx) => ctx.db.query("fiscalDocuments").first()))!;
+    return { t: f.t, versionId: doc.publishedVersionId! };
+  }
+  const state = (t: Test, versionId: Id<"documentVersions">) =>
+    t.run(async (ctx) => ({
+      version: (await ctx.db.get("documentVersions", versionId))!,
+      items: (
+        await ctx.db
+          .query("documentItems")
+          .withIndex("by_versionId_and_position", (q) => q.eq("versionId", versionId))
+          .collect()
+      ).length,
+    }));
+  const expectCleared = async (t: Test, versionId: Id<"documentVersions">) => {
+    const { version, items } = await state(t, versionId);
+    expect(version.contentStorageId).toBeDefined();
+    expect(version.contentVerifiedAt).toBeDefined();
+    expect(version.result).toBeUndefined();
+    expect(items).toBe(0);
+  };
+  const expectInline = async (t: Test, versionId: Id<"documentVersions">) => {
+    const { version, items } = await state(t, versionId);
+    expect(version.contentStorageId).toBeDefined();
+    expect(version.contentVerifiedAt).toBeUndefined();
+    expect(version.result).toBeDefined();
+    expect(items).toBe(3);
+  };
+
+  it("a verification that did not commit is read back on the retry, and the copy goes", async () => {
+    const { t, versionId } = await imported(1);
+    expect(verification.calls).toBe(2);
+    await expectCleared(t, versionId);
+  }, 60_000);
+
+  it("stops after the last try and keeps the inline copy", async () => {
+    const { t, versionId } = await imported(99);
+    expect(verification.calls).toBe(MAX_ATTEMPTS);
+    await expectInline(t, versionId);
+  }, 60_000);
+
+  it("a read-back that fails is tried again, and then the copy goes", async () => {
+    const { t, versionId } = await imported(99);
+    verification.failures = 0;
+    // The first read of the blob fails, as a transient storage error would.
+    const read = vi
+      .spyOn(Blob.prototype, "arrayBuffer")
+      .mockRejectedValueOnce(new Error("simulated storage error"));
+    await expect(
+      t.action(internal.importProcessing.storeContent, { versionId, attempt: 1 }),
+    ).rejects.toThrow("simulated storage error");
+    read.mockRestore();
+    await expectInline(t, versionId);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    await expectCleared(t, versionId);
+  }, 60_000);
+
+  it("a blob that reads back different from its reference never clears the copy", async () => {
+    const { t, versionId } = await imported(99);
+    verification.failures = 0;
+    verification.calls = 0;
+    const other = await encodeDocumentContent({ result: '{"other":true}', items: [] });
+    await t.run(async (ctx) => {
+      const storageId = await ctx.storage.store(
+        new Blob([other.bytes as Uint8Array<ArrayBuffer>], { type: DOCUMENT_CONTENT_MIME }),
+      );
+      await ctx.db.patch("documentVersions", versionId, { contentStorageId: storageId });
+    });
+    await expect(
+      t.action(internal.importProcessing.storeContent, { versionId, attempt: 1 }),
+    ).rejects.toThrow();
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(verification.calls).toBe(0);
+    await expectInline(t, versionId);
+  }, 60_000);
 });

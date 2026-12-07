@@ -152,11 +152,20 @@ export async function writeContent(t: PlatformTest) {
 
 /**
  * Imports `files` one after another through REST, upload, worker and scheduled work. Without
- * `contentBlobs`, the B4 content blob is not written (`beforePhaseB`).
+ * `contentBlobs`, the B4 content blob is not written (`beforePhaseB`). `modules` overrides
+ * modules of the platform last, as `platformTest` takes them.
  */
 export async function importAll(
   files: Buffer[],
-  { contentBlobs = false, cleanup = false }: { contentBlobs?: boolean; cleanup?: boolean } = {},
+  {
+    contentBlobs = false,
+    cleanup = false,
+    modules = {},
+  }: {
+    contentBlobs?: boolean;
+    cleanup?: boolean;
+    modules?: Parameters<typeof platformTest>[0];
+  } = {},
 ) {
   vi.setSystemTime(START);
   // `cleanup`: the writer clears the inline copy after reading its blob back, as B8 does.
@@ -164,6 +173,7 @@ export async function importAll(
   const t = platformTest({
     ...(contentBlobs ? (cleanup ? {} : keepInline()) : beforePhaseB),
     ...legacyNfseImport(),
+    ...modules,
   });
   const secret = `fnfe_${"b".repeat(43)}`;
   const scope = await t.mutation(internal.testing.operationProof.prepare, {

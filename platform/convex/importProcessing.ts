@@ -30,7 +30,11 @@ import { recordUsage } from "./lib/usageCore";
 import { releaseBatchNotes, releasePendingNote } from "./lib/importCore";
 import { firstId } from "./lib/coldArchiveOrigin";
 import { syncNfseBatch } from "./lib/unclassifiedArtifacts";
-import { encodeDocumentContent, type DocumentContentError } from "./lib/documentContent";
+import {
+  encodeDocumentContent,
+  type DocumentContentError,
+  type DocumentContentRef,
+} from "./lib/documentContent";
 import {
   attachVersionContent,
   requestContentWindow,
@@ -38,7 +42,11 @@ import {
   writerRetryDelay,
   versionContentSource,
 } from "./lib/documentContentWriter";
-import { declaredTpAmb, DOCUMENT_CONTENT_MIME } from "./lib/documentValues";
+import {
+  declaredTpAmb,
+  DOCUMENT_CONTENT_FORMAT,
+  DOCUMENT_CONTENT_MIME,
+} from "./lib/documentValues";
 
 export const load = internalMutation({
   args: claimFields,
@@ -455,6 +463,14 @@ export const contentSource = internalQuery({
     v.object({
       skip: v.union(v.literal("TOO_LARGE"), v.literal("ITEM_POSITIONS"), v.literal("INLINE_GONE")),
     }),
+    v.object({
+      verify: v.object({
+        storageId: v.id("_storage"),
+        contentSha256: v.string(),
+        contentSize: v.number(),
+        format: v.literal(DOCUMENT_CONTENT_FORMAT),
+      }),
+    }),
     documentContent,
   ),
   handler: (ctx, { versionId }) => versionContentSource(ctx, versionId),
@@ -472,11 +488,13 @@ export const storeContent = internalAction({
       return await storeVersionContent(ctx, versionId, attempt);
     } catch (error) {
       // A transient failure (a write conflict on the organization's capacity, storage): the pool
-      // does not retry the writer, so it queues itself again, spread out. Every step
-      // repeats safely: a version that already holds a blob is skipped, and an unattached blob
-      // goes to the sweep. Past the last try the version stays inline, a normal state.
+      // does not retry the writer, so it queues itself again, spread out. Every step repeats
+      // safely: a version that already holds a verified blob is skipped, an unattached blob goes
+      // to the sweep, and a blob attached but not verified is read back again. Past the last try
+      // the version stays inline, a normal state.
       const delay = writerRetryDelay(attempt);
       if (delay !== null) await scheduleVersionContent(ctx, versionId, attempt + 1, delay);
+      else console.warn(`document content of ${versionId} failed ${attempt} tries; stays inline`);
       throw error;
     }
   },
@@ -488,6 +506,12 @@ async function storeVersionContent(
 ): Promise<null> {
   const source = await ctx.runQuery(internal.importProcessing.contentSource, { versionId });
   if (!source) return null;
+  if ("verify" in source) {
+    // A blob an earlier try attached but did not verify: read back, the copy may go.
+    const { storageId, ...ref } = source.verify;
+    await verifyStored(ctx, versionId, storageId, ref);
+    return null;
+  }
   if ("skip" in source) {
     // Over the cap or with item gaps: the version stays inline-only, and the import stands.
     console.warn(`document content of ${versionId} stays inline: ${source.skip}`);
@@ -517,24 +541,29 @@ async function storeVersionContent(
     attempt,
   });
   if (outcome !== "attached") return null;
-  // B8: the blob read back through the codec is the verification; only then the inline copy
-  // goes. A read that fails leaves the version inline, with a warning in the log.
-  const ref = {
+  await verifyStored(ctx, versionId, storageId, {
     contentSha256: encoded.contentSha256,
     contentSize: encoded.contentSize,
     format: encoded.format,
-  };
-  try {
-    await readStoredContent(ctx.storage, storageId, ref);
-  } catch {
-    console.warn(`document content of ${versionId} did not read back; stays inline`);
-    return null;
-  }
-  await ctx.runMutation(internal.importProcessing.verifiedContent, {
-    versionId,
-    contentSha256: encoded.contentSha256,
   });
   return null;
+}
+/**
+ * B8: the blob read back through the codec is the verification; only then the inline copy goes.
+ * A read or a verification that fails throws, and the writer tries again (`storeContent`), which
+ * reads the attached blob back without encoding it again.
+ */
+async function verifyStored(
+  ctx: ActionCtx,
+  versionId: Id<"documentVersions">,
+  storageId: Id<"_storage">,
+  ref: DocumentContentRef,
+) {
+  await readStoredContent(ctx.storage, storageId, ref);
+  await ctx.runMutation(internal.importProcessing.verifiedContent, {
+    versionId,
+    contentSha256: ref.contentSha256,
+  });
 }
 /**
  * A blob `storeContent` read back equal to what it encoded from the inline copy: the version is

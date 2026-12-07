@@ -1245,7 +1245,7 @@ async function packageRows(entries, table) {
  * server applies to the rehydrated ones (`coldTier.notePlan` under `coldVerdict`): a hot note in
  * the package, received (no `direction`), entered before `cutoff`, with at most 64 versions, none
  * in processing, at least one published, every published one with its blob (hot ones verified by
- * B7) and its guard year under `lockedThrough`; its originals the ones `coldTier.noteOriginals`
+ * the writer's read-back) and its guard year under `lockedThrough`; its originals the ones `coldTier.noteOriginals`
  * takes. The server stays the authority: a file it keeps hot after all is admitted one upload at a
  * time, and a note this plan keeps hot is moved by the server's own pass once its files are in.
  */

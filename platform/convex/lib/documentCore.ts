@@ -159,7 +159,9 @@ export function cardOf(
           metadata?: { source?: "imported-xml" | "distribution-xml" };
         }
       ).metadata?.source ?? "imported-xml",
-    // Always present on an event: a card without it predates B5 and is read inline instead.
+    // Always present on an event card written since B5. One without it, written before, is read
+    // inline instead, and the cleanup keeps its inline copy (`clearInlineContent`). The 07/12/2026
+    // reading found none left; the data shows it, not the code.
     ...(data.kind === "event" ? { cancellation: Boolean(data.cancellation && data.receipt) } : {}),
   };
 }
