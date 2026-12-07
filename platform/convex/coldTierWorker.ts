@@ -165,8 +165,14 @@ export const move = internalAction({
             items: written,
           });
           // The claim or a row changed meanwhile; the objects not attached, unreferenced, are
-          // collected with their intents (`coldTier.orphans`).
-          if (attached < written.length) throw new Error("COLD_TIER_ATTACH_REFUSED");
+          // collected with their intents (`coldTier.orphans`). A write failure in the same slice
+          // stays in the message, so the log names both.
+          if (attached < written.length)
+            throw new Error(
+              failure
+                ? `COLD_TIER_ATTACH_REFUSED after ${failure instanceof Error ? failure.message : "unknown"}`
+                : "COLD_TIER_ATTACH_REFUSED",
+            );
         }
         if (failure) throw failure;
       }
