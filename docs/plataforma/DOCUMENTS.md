@@ -460,7 +460,11 @@ ambiente e `filterKey`, o mesmo prefixo do índice
 `by_companyId_environment_filterKey_date`; dentro dela a chave é a data da
 listagem e o item é o documento, do mais recente para o mais antigo, como a
 lista. `documents.list` recebe `page` (de 1, sem cursor) e devolve
-`position: { total, page }`; uma página além da última serve a última. Total e
+`position: { total, page }`; uma página além da última serve a última. A
+página por posição conta a partir do documento mais recente, então um
+documento que chega enquanto alguém navega empurra os demais uma posição: a
+página 3 pedida depois mostra o último documento que estava na página 2. O
+cursor não tem esse deslocamento, porque continua da última chave lida. Total e
 página passam pelo mesmo acesso da lista (organização, empresa, ambiente e
 concessão) antes de qualquer leitura. A REST continua só por cursor e não
 recebe `position`.
@@ -472,8 +476,25 @@ captura, reprocessamento, reconstrução da projeção), a purga de
 das linhas quentes do arquivo econômico e as linhas recriadas ou reescritas
 pela reidratação. `platform/convex/lib/listingCount.test.ts` lista esses
 escritores e reprova um novo que não passe por `countListing` ou
-`countRowWrite`. Uma empresa com listagens não pode ser removida
-(`companyHistory`), então a remoção de empresa não toca a contagem.
+`countRowWrite`; um `db.insert`, `db.patch`, `db.replace` ou `db.delete` cujo
+primeiro argumento não seja o nome literal da tabela (como
+`ctx.db.delete(row._id)`) também precisa constar da lista. Uma empresa com
+listagens não pode ser removida (`companyHistory`), então a remoção de empresa
+não toca a contagem. A reprojeção de um documento só reescreve as listagens
+que mudaram (`updateListings` em `lib/documentCore.ts`): reprojetar sem mudar
+situação, origem nem data não escreve na tabela nem na árvore, e uma mudança
+de situação troca só as duas chaves da situação.
+
+Se a contagem divergir da tabela, a lista não quebra: um documento da árvore
+que não existe mais no escopo fica fora da página, que sai com menos linhas, e
+o log registra `document_listing_drift` com empresa, ambiente, `filterKey` e
+documento. O reparo é `documentListingBackfill:rebuild` com
+`{"companyId":…,"environment":…,"cursor":null}`: ele esvazia as árvores da
+empresa nesse ambiente e insere de novo cada linha de `documentListings`, 100
+por página, cada página agendando a próxima (log `document_listing_rebuild` até
+`isDone: true`). Até a última página, total e páginas dessa empresa contam só
+o que já voltou. Repetir é seguro, e escritas concorrentes mantêm a contagem
+por conta própria.
 
 Dois caminhos ficam sem contagem e paginam por cursor, com `position` nulo; o
 console mostra só "Página anterior"/"Próxima página" com as páginas já
@@ -498,7 +519,12 @@ tetos estão em `budget.json` (`benchmarks.documentsList`).
 As escritas são síncronas, na transação de quem escreve. Como a chave é a data,
 os documentos novos de uma empresa entram no mesmo canto da árvore e se
 serializam nela, como já fazem no índice; o modo assíncrono do componente
-evitaria isso ao custo de uma contagem atrasada, e não é usado.
+evitaria isso ao custo de uma contagem atrasada, e não é usado. Hoje isso não
+cria um gargalo novo, porque essas escritas já se serializam por organização
+em `capacityTotals`. Quando a #67 tirar as escritas de listagem de
+`capacityTotals`, a borda direita da árvore passa a ser o ponto de
+serialização de cada empresa; se a contenção aparecer, o modo assíncrono do
+componente é a alternativa.
 
 `documentFiscalEvidence` materializa cada variante de `nfe-status/1` por
 SHA-256 original e fingerprint da interpretação canônica do próprio pacote
@@ -642,8 +668,9 @@ listagens, também precisa da execução, que termina na primeira página. O
 backup incremental leva as tabelas do componente (`documentListingCount` em
 `COMPONENT_PATHS`), então a restauração dele traz tabela e contagem juntas.
 Uma importação que traga só as tabelas do app deixa a contagem incoerente com
-a tabela; nesse caso a contagem precisa ser refeita (não há rotina pronta
-para isso).
+a tabela; nesse caso refaça a contagem de cada empresa com
+`documentListingBackfill:rebuild`
+([Total e página por posição](#total-e-página-por-posição-39)).
 Num ambiente que a página de importação não lê (Produção da captura liberada), a seção fica
 na aba Captura da empresa, e o aviso de Documentos aponta para lá; quem tem papel
 de desenvolvedor, sem essa aba, a vê no fim da própria lista. Abas consultam itens,

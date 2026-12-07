@@ -355,6 +355,8 @@ describe("NumberedPager", () => {
     expect(
       within(pager).getByText("5").closest("[aria-current]")?.getAttribute("aria-current"),
     ).toBe("page");
+    // Screen readers hear where the list is and how far it goes.
+    expect(pager.querySelector("[aria-current]")?.textContent).toBe("Página 5 de 10");
     const pages = within(pager).getAllByRole("button", { name: /^Ir para a página/ });
     expect(pages.map((page) => page.textContent)).toEqual(["1", "4", "6", "10"]);
     // Native buttons: Enter and Space open the page like the click, in tab order.

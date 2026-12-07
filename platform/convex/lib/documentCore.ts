@@ -189,12 +189,16 @@ export async function versionInfo(
     originalAvailable: await originalAvailable(ctx, artifact),
   };
 }
+/**
+ * The four listings of a document (situation or `*`, source or `*`), written only where they
+ * changed: a listing whose filter, company, environment and date stay is kept as it is, so a
+ * projection that changes nothing touches neither the table nor the count of the list.
+ */
 export async function updateListings(ctx: MutationCtx, doc: Doc<"fiscalDocuments">) {
   const rows = await ctx.db
     .query("documentListings")
     .withIndex("by_documentId", (q) => q.eq("documentId", doc._id))
     .take(5);
-  for (const row of rows) await deleteFiscal(ctx, "documentListings", row._id);
   const status =
     doc.projectionState === "ready"
       ? (doc.fiscalSituation?.reportedStatus ?? "unknown")
@@ -204,7 +208,18 @@ export async function updateListings(ctx: MutationCtx, doc: Doc<"fiscalDocuments
     : null;
   const artifact = version ? await ctx.db.get("documentArtifacts", version.artifactId) : null;
   const source = artifact?.source ?? "imported-xml";
-  for (const filterKey of [`*:*`, `*:${source}`, `${status}:*`, `${status}:${source}`])
+  const wanted = new Set([`*:*`, `*:${source}`, `${status}:*`, `${status}:${source}`]);
+  for (const row of rows) {
+    if (
+      wanted.has(row.filterKey) &&
+      row.companyId === doc.companyId &&
+      row.environment === doc.environment &&
+      row.date === doc.createdAt
+    )
+      wanted.delete(row.filterKey);
+    else await deleteFiscal(ctx, "documentListings", row._id);
+  }
+  for (const filterKey of wanted)
     await insertFiscal(ctx, "documentListings", {
       documentId: doc._id,
       companyId: doc.companyId,

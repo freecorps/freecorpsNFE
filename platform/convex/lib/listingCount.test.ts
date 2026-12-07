@@ -9,7 +9,9 @@ import { describe, expect, it } from "vite-plus/test";
  * how it keeps the count; a new one, or one that stopped writing, fails until the list changes.
  *
  * Read from the code, like `moduleLayers.test.ts`: calls on `db` whose table is the literal
- * `"documentListings"`, and calls whose table is a variable, which may be any table.
+ * `"documentListings"`, and every call whose first argument is not a string literal: a table in
+ * a variable, which may be any table, or the legacy form without a table
+ * (`db.delete(row._id)`), whose id may be a listing's.
  */
 const root = fileURLToPath(new URL("..", import.meta.url));
 const sources = readdirSync(root, { recursive: true, encoding: "utf8" })
@@ -28,8 +30,9 @@ const literalWriters: Record<string, string> = {
   "testing/coldTierProof": "the local proof deletes a whole note; `countListing` runs before",
 };
 /**
- * Modules that write a table given as a variable. `counts`: the module passes every such write
- * through `countRowWrite`; `other`: its tables never include `documentListings`, as the reason says.
+ * Modules that write without a literal table (a variable, or the legacy form without one).
+ * `counts`: the module passes every such write through `countRowWrite`; `other`: its writes never
+ * reach `documentListings`, as the reason says.
  */
 const genericWriters: Record<string, { kind: "counts" | "other"; reason: string }> = {
   "lib/capacityCore": { kind: "counts", reason: "insertFiscal, patchFiscal and deleteFiscal" },
@@ -43,8 +46,8 @@ const genericWriters: Record<string, { kind: "counts" | "other"; reason: string 
   "testing/coldTierProof": { kind: "other", reason: "backdates `updatedAt` of the cold tier rows" },
 };
 
-const LITERAL = /\.db\s*\.\s*(?:insert|patch|replace|delete)\(\s*"documentListings"/g;
-const GENERIC = /\.db\s*\.\s*(?:insert|patch|replace|delete)\(\s*[A-Za-z_$][\w$]*\s*[,)]/g;
+const LITERAL = /\bdb\s*\.\s*(?:insert|patch|replace|delete)\(\s*["'`]documentListings["'`]/g;
+const GENERIC = /\bdb\s*\.\s*(?:insert|patch|replace|delete)\(\s*(?!["'`])/g;
 
 describe("writers of documentListings", () => {
   it("writes the table by name only where the count follows", () => {

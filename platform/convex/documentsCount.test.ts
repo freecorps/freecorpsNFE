@@ -5,7 +5,12 @@ import { deleteFiscal, patchFiscal } from "./lib/capacityCore";
 import { updateListings } from "./lib/documentCore";
 import { purger } from "./lib/purge";
 import { actor, documentsFixture } from "../../tests/helpers/documents";
-import { backfillListingCount, listingCounts } from "../../tests/helpers/listingCount";
+import {
+  backfillListingCount,
+  listingCounts,
+  rebuildListingCount,
+} from "../../tests/helpers/listingCount";
+import { transactionLedger } from "../../tests/helpers/transactionLedger";
 import { fixture as xmlFixture } from "../../tests/helpers/nfe-corpus";
 
 /**
@@ -249,4 +254,112 @@ it("keeps the cursor for the summaries, counts the key search and refuses a malf
   for (const page of [0, 1.5, -1]) await expect(list({ page })).rejects.toThrow("INVALID_REQUEST");
   const cursor = (await list({ limit: 1 })).nextCursor;
   await expect(list({ page: 1, limit: 1, cursor })).rejects.toThrow("INVALID_REQUEST");
+});
+
+it("skips a document of the count the table lost, and the rebuild brings the count back", async () => {
+  const { f, list, documents } = await company(30);
+  await backfillListingCount(f.t);
+  const [, lost] = await documents();
+  // A deletion outside the writers (a dashboard edit): the document and its listings go, the
+  // count keeps them.
+  await f.t.run(async (ctx) => {
+    for (const row of await ctx.db
+      .query("documentListings")
+      .withIndex("by_documentId", (q) => q.eq("documentId", lost!._id))
+      .collect())
+      await ctx.db.delete(row._id);
+    await ctx.db.delete(lost!._id);
+  });
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const drifted = await list({ page: 1 });
+  expect(drifted.position).toEqual({ total: 31, page: 1 });
+  expect(drifted.page).toHaveLength(19);
+  expect(drifted.page.map((row) => row.id)).not.toContain(lost!._id);
+  const logs = warn.mock.calls.map(([line]) => JSON.parse(String(line)));
+  expect(logs).toContainEqual(
+    expect.objectContaining({ type: "document_listing_drift", documentId: lost!._id }),
+  );
+  warn.mockRestore();
+  // A listing the count misses too, written straight into the table.
+  const [, , missed] = await documents();
+  await f.t.run(async (ctx) => {
+    const row = (await ctx.db
+      .query("documentListings")
+      .withIndex("by_documentId", (q) => q.eq("documentId", missed!._id))
+      .first())!;
+    await deleteFiscal(ctx, "documentListings", row._id);
+    const { _id, _creationTime, ...fields } = row;
+    void _id;
+    void _creationTime;
+    await ctx.db.insert("documentListings", fields);
+  });
+  const drift = await listingCounts(f.t, f.scope.companyId, "sandbox");
+  expect(drift.counted).not.toEqual(drift.listed);
+  // 30 documents, 4 listings each: the rebuild runs over two pages of 100.
+  expect(await rebuildListingCount(f.t, f.scope.companyId, "sandbox")).toBe(2);
+  const repaired = await listingCounts(f.t, f.scope.companyId, "sandbox");
+  expect(repaired.counted).toEqual(repaired.listed);
+  const pages = await Promise.all([1, 2].map((page) => list({ page })));
+  expect(pages[0]!.position).toEqual({ total: 30, page: 1 });
+  expect(pages.flatMap((page) => page.page.map((row) => row.id))).toEqual(
+    (await documents()).map((doc) => doc._id),
+  );
+  // Again, the same count.
+  await rebuildListingCount(f.t, f.scope.companyId, "sandbox");
+  const again = await listingCounts(f.t, f.scope.companyId, "sandbox");
+  expect(again.counted).toEqual(repaired.counted);
+});
+
+it("rewrites only the listings a projection changed", async () => {
+  const { f, list, documents } = await company(2);
+  await backfillListingCount(f.t);
+  const [doc] = await documents();
+  const rows = () =>
+    f.t.run(async (ctx) =>
+      (
+        await ctx.db
+          .query("documentListings")
+          .withIndex("by_documentId", (q) => q.eq("documentId", doc!._id))
+          .collect()
+      )
+        .map((row) => ({ id: row._id, filterKey: row.filterKey }))
+        .sort((a, b) => a.filterKey.localeCompare(b.filterKey)),
+    );
+  const written = async (run: () => Promise<unknown>) => {
+    const ledger = transactionLedger();
+    try {
+      await run();
+      const transactions = await ledger.finish(f.t);
+      const byTable: Record<string, number> = {};
+      for (const tx of transactions)
+        for (const w of tx.writes)
+          if (!w.rolledBack) byTable[w.table] = (byTable[w.table] ?? 0) + 1;
+      return byTable;
+    } finally {
+      ledger.stop();
+    }
+  };
+  const before = await rows();
+  // The same projection again: the four listings stay as they were.
+  const same = await written(() =>
+    f.t.run(async (ctx) => updateListings(ctx, (await ctx.db.get("fiscalDocuments", doc!._id))!)),
+  );
+  expect(same.documentListings ?? 0).toBe(0);
+  expect(await rows()).toEqual(before);
+  // A new status rewrites its two keys and keeps the two of every status.
+  const changed = await written(() => cancel(f, [doc!._id]));
+  expect(changed.documentListings).toBe(4);
+  const after = await rows();
+  expect(after.filter((row) => row.filterKey.startsWith("*:"))).toEqual(
+    before.filter((row) => row.filterKey.startsWith("*:")),
+  );
+  expect(after.map((row) => row.filterKey)).toEqual([
+    "*:*",
+    "*:imported-xml",
+    "cancelled:*",
+    "cancelled:imported-xml",
+  ]);
+  const counts = await listingCounts(f.t, f.scope.companyId, "sandbox");
+  expect(counts.counted).toEqual(counts.listed);
+  expect((await list({ page: 1, status: "cancelled" })).position?.total).toBe(1);
 });

@@ -18,11 +18,14 @@ function PageNumbers({
   current,
   onGo,
   more,
+  of,
 }: {
   pages: PageItem[];
   current: number;
   onGo: (page: number) => void;
   more?: boolean;
+  /** The page count, when known: the current one reads "Página 5 de 12". */
+  of?: number;
 }) {
   return (
     <ol className="ui-pagination__pages">
@@ -37,6 +40,7 @@ function PageNumbers({
               <span className="ui-pagination__page" aria-current="page">
                 <span className="ui-visually-hidden">Página </span>
                 {page}
+                {of ? <span className="ui-visually-hidden"> de {of}</span> : null}
               </span>
             ) : (
               <button
@@ -216,7 +220,12 @@ export function NumberedPager({
         disabled={current === 1}
         onClick={() => onChange(current - 1)}
       />
-      <PageNumbers pages={pageWindow(current, pageCount)} current={current} onGo={onChange} />
+      <PageNumbers
+        pages={pageWindow(current, pageCount)}
+        current={current}
+        onGo={onChange}
+        of={pageCount}
+      />
       <StepButton
         direction="next"
         disabled={current === pageCount}

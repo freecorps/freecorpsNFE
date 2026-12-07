@@ -35,6 +35,21 @@ const backfill = new DirectAggregate<{ Key: number; Id: string }>(components.doc
 });
 const BACKFILLED = { key: 1, id: "documentListings/1" };
 
+/**
+ * Every `filterKey` `updateListings` writes: situation or `*`, source or `*`. A rebuild clears
+ * each of them, including one a write emptied.
+ */
+export const LISTING_FILTER_KEYS = [
+  "*",
+  "unknown",
+  "authorized",
+  "cancelled",
+  "denied",
+  "conflict",
+].flatMap((status) =>
+  ["*", "imported-xml", "distribution-xml"].map((source) => `${status}:${source}`),
+);
+
 export function listingNamespace(
   row: Pick<Listing, "companyId" | "environment" | "filterKey">,
 ): ListingNamespace {
@@ -80,6 +95,20 @@ export async function listingBefore(ctx: MutationCtx, table: TableNames, id: str
   return normalized ? await ctx.db.get("documentListings", normalized) : null;
 }
 
+/**
+ * Empties the trees of a company and environment, the first step of a rebuild
+ * (`documentListingBackfill.rebuild`); the component deletes the old nodes in the background.
+ */
+export async function clearListingCount(
+  ctx: MutationCtx,
+  companyId: Id<"companies">,
+  environment: ProductEnvironment,
+) {
+  for (const filterKey of LISTING_FILTER_KEYS)
+    await listings.clear(ctx, {
+      namespace: listingNamespace({ companyId, environment, filterKey }),
+    });
+}
 /** Brings one listing written before the tree into it; repeating it changes nothing. */
 export async function backfillListing(ctx: MutationCtx, row: Listing) {
   await listings.insertIfDoesNotExist(ctx, item(row));

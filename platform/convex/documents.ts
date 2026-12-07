@@ -14,7 +14,7 @@ import { documentSummary, filters, originalIdField } from "./lib/documentValues"
 import { contentNeed, ITEMS_PAGE_BYTES, type ContentPlan } from "./lib/documentContentPlan";
 import type { DetailData, ItemsData, VersionsData } from "./lib/documentRender";
 import { originalId } from "./lib/coldArchiveOrigin";
-import { deny } from "./lib/organizationAccess";
+import { denialCode, deny } from "./lib/organizationAccess";
 import { ensureConsoleProject } from "./lib/projectAccess";
 import { requestProjection } from "./documentProjection";
 import { mutation } from "./_generated/server";
@@ -205,12 +205,31 @@ async function listDocumentRows(
         args.page,
         args.limit,
       );
-      const rows = await Promise.all(
+      // A document of the tree that no longer resolves in scope means the count drifted from the
+      // table: the page leaves it out and logs it, so one stray id never breaks the list. The
+      // repair is `documentListingBackfill.rebuild` (DOCUMENTS.md).
+      const rows: ListedRow[] = [];
+      for (const listed of await Promise.all(
         counted.documentIds.map(async (documentId) => {
-          const { doc, version } = await loadScopedDocument(ctx, args, documentId);
-          return { doc, summary: summary(doc, version) };
+          try {
+            const { doc, version } = await loadScopedDocument(ctx, args, documentId);
+            return { doc, summary: summary(doc, version) };
+          } catch (error) {
+            if (denialCode(error) !== "NOT_FOUND") throw error;
+            console.warn(
+              JSON.stringify({
+                type: "document_listing_drift",
+                companyId: args.companyId,
+                environment: args.environment,
+                filterKey,
+                documentId,
+              }),
+            );
+            return null;
+          }
         }),
-      );
+      ))
+        if (listed) rows.push(listed);
       return {
         page: rows,
         nextCursor: null,
