@@ -1447,7 +1447,9 @@ antes e depois do bruto, crash entre o `describe` e os envelopes (sem outra
 consulta à fonte), lease antiga, lote parcial, envelope repetido na mesma
 posição (o arquivo da repetição é apagado), as fatias de envelopes (resposta
 de 50, claim trocada no meio de uma fatia, NSU repetido na fatia ou guardado
-antes, conflito de conteúdo no meio da fatia e recusa desfeita com retomada
+antes, conflito de conteúdo no meio da fatia depois de NSU novos, teto de bytes
+cruzado pela soma da fatia, fatia fora da próxima posição, falha ao guardar um
+arquivo da fatia, recusa desfeita e erro depois do commit, ambos com retomada
 pelo watchdog), bruto tardio da mesma claim (não
 substitui o lote guardado), lacuna, NSU repetido, 589, 656, ativação
 concorrente, transferência durante IO incerto e revogação do certificado com

@@ -7,7 +7,8 @@ export const CAPTURE_HOUR = 3_600_000;
 export const ZERO_NSU = "000000000000000";
 /**
  * Envelopes the capture worker writes per transaction (#163): an answer of up to 50 becomes at
- * most 4 transactions instead of 50, each one reading and writing the capacity rows once.
+ * most 4 transactions instead of 50, so at most 4 transactions touch the capacity rows
+ * (`capacityTotals`, `capacityAccounts`) where there were 50. Each envelope still patches them.
  */
 export const CAPTURE_ENVELOPE_SLICE = 16;
 /** Blobs of a slice the worker stores at once. */
