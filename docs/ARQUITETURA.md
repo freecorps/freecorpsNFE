@@ -81,7 +81,11 @@ transporte injetado). A plataforma o usa no workload `issuance`
 snapshot fiscal e reserva o número da DPS; a action Node monta, assina quando o
 transporte é real, persiste e transmite, e o reconciliador consulta a DPS antes
 de qualquer reenvio. As mutations importam só o subcaminho
-`@freecorps/fiscal-nfse/pure`, sem dependências de Node.
+`@freecorps/fiscal-nfse/pure`, sem dependências de Node. Do `fiscal-nfe`, a
+action de captura importa só `@freecorps/fiscal-nfe/distribution` (XML
+protegido e XSD, sem a verificação de assinatura) e a do DANFE só
+`@freecorps/fiscal-nfe/danfe`; importação, reprocessamento e projeção usam a
+entrada principal, porque `processNfe` reúne parsing, XSD e assinatura.
 
 `packages/contracts` define as estruturas REST usadas na geração de OpenAPI e
 no SDK. Os [contratos e limites do SDK](v1.0/SDK.md) descrevem o versionamento

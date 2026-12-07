@@ -1,7 +1,7 @@
 "use node";
 import { createHash } from "node:crypto";
 import { v, type Infer } from "convex/values";
-import { distributionRequest, parseDistribution } from "@freecorps/fiscal-nfe";
+import { distributionRequest, parseDistribution } from "@freecorps/fiscal-nfe/distribution";
 import { internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";

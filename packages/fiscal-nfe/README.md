@@ -6,6 +6,11 @@ O conector de distribuição DF-e (`distributionRequest`, `parseDistribution` e
 `distribute`) recebe transporte e credencial do chamador; a fronteira está
 descrita em `docs/plataforma/CAPTURE.md`, na documentação da plataforma.
 
+A entrada principal reexporta tudo. Dois subcaminhos carregam menos:
+`@freecorps/fiscal-nfe/distribution` traz só o conector de distribuição, com o
+XML protegido e o XSD, sem `xml-crypto`, `pdf-lib` nem a normalização; e
+`@freecorps/fiscal-nfe/danfe` traz o gerador de DANFE ([DANFE](#danfe)).
+
 > [!WARNING]
 > Este componente exige atenção reforçada nas próximas integrações. A revisão
 > técnica e os testes cobrem as falhas conhecidas, mas combinações de

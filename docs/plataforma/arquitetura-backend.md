@@ -110,16 +110,17 @@ comando. Cada workspace precisa de classificação explícita; um workspace novo
 sem classificação é recusado (prova: `scripts/build/package-boundaries.test.ts`
 › "discovers new workspaces and rejects absent or stale classifications").
 
-| Pacote                | Tipo       | Depende de                                             |
-| --------------------- | ---------- | ------------------------------------------------------ |
-| `fiscal-core`         | puro       | nada                                                   |
-| `contracts`           | puro       | `fiscal-core`, `zod`                                   |
-| `sdk`                 | puro       | `contracts`, `zod`                                     |
-| `fiscal-nfe`          | Node       | `fiscal-core` e bibliotecas de XML/assinatura          |
-| `fiscal-nfse`         | Node       | `fiscal-core`, XML/assinatura, PDF e QR Code           |
-| `fiscal-nfse/pure`    | puro       | `fiscal-core`; único subcaminho que mutations importam |
-| `platform`, `apps/*`  | plataforma | pacotes acima                                          |
-| `convex-rate-limiter` | plataforma | `convex`; componente instalado por `platform`          |
+| Pacote                    | Tipo       | Depende de                                             |
+| ------------------------- | ---------- | ------------------------------------------------------ |
+| `fiscal-core`             | puro       | nada                                                   |
+| `contracts`               | puro       | `fiscal-core`, `zod`                                   |
+| `sdk`                     | puro       | `contracts`, `zod`                                     |
+| `fiscal-nfe`              | Node       | `fiscal-core` e bibliotecas de XML/assinatura          |
+| `fiscal-nfe/distribution` | Node       | `fiscal-core`, XML e XSD, sem assinatura nem PDF       |
+| `fiscal-nfse`             | Node       | `fiscal-core`, XML/assinatura, PDF e QR Code           |
+| `fiscal-nfse/pure`        | puro       | `fiscal-core`; único subcaminho que mutations importam |
+| `platform`, `apps/*`      | plataforma | pacotes acima                                          |
+| `convex-rate-limiter`     | plataforma | `convex`; componente instalado por `platform`          |
 
 Nenhum pacote independente importa Convex, Better Auth, Clerk, React ou
 Cloudflare (prova: `scripts/build/package-boundaries.test.ts` › "rejects a

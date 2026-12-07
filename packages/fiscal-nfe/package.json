@@ -21,6 +21,10 @@
     "./danfe": {
       "types": "./dist/danfe.d.ts",
       "default": "./dist/danfe.js"
+    },
+    "./distribution": {
+      "types": "./dist/distribution.d.ts",
+      "default": "./dist/distribution.js"
     }
   },
   "publishConfig": {

@@ -1,3 +1,9 @@
+/**
+ * Conector de distribuição DF-e: montagem do pedido, interpretação da resposta e `distribute` com
+ * transporte e credencial injetados. Subpath próprio (`@freecorps/fiscal-nfe/distribution`) para
+ * que a captura carregue só o XML protegido e o XSD, sem a verificação de assinatura (xml-crypto)
+ * nem a normalização de `processNfe`. A entrada principal continua reexportando tudo.
+ */
 import { gunzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { normalizeCnpj } from "@freecorps/fiscal-core";

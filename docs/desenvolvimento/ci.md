@@ -839,7 +839,10 @@ Um subpath de `exports` pode ter classificação própria em `entryPoints`, mais
 estreita que a do workspace, nunca mais larga: tipo `pure` ou `node` e listas
 de workspaces e dependências externas contidas nas do pacote. O export
 `./pure` de `fiscal-nfse`, importado pelas funções Convex de emissão, é
-`pure`, só com `fiscal-core`. O verificador parte do arquivo compilado, se
+`pure`, só com `fiscal-core`. O export `./distribution` de `fiscal-nfe`,
+importado pela action de captura, é `node` só com `fiscal-core`,
+`@xmldom/xmldom` e `libxml2-wasm`: alcançar `xml-crypto` ou `pdf-lib` a partir
+dele reprova. O verificador parte do arquivo compilado, se
 existir, e da fonte que `outDir`/`rootDir` do tsconfig do pacote associam a
 ele, e segue os imports relativos, inclusive de tipo, com as regras do ponto
 de entrada. Um `node:` ou uma dependência fora da lista alcançável a partir de
@@ -899,8 +902,11 @@ importa `.`, `./pure` e `./danfse` do pacote instalado: monta uma DPS
 sintética e a confere no XSD embutido, recusa um `cTribNac` inválido, assina
 com uma chave RSA gerada em memória e verifica a assinatura, resolve a rota e
 gera um DANFSe com a marca de simulado. O recibo fica em
-`.ci-results/nfse/independent.json`. Localmente, a prova exige npm junto do
-Node. Nada disso prova autorização fiscal.
+`.ci-results/nfse/independent.json`. Para fiscal-nfe,
+`scripts/lib/nfe-consumer.mjs` confere que `./distribution` do pacote
+instalado é o mesmo módulo que a entrada principal reexporta e gera, por
+`./danfe`, o DANFE da NF-e autorizada sintética do corpus. Localmente, a prova
+exige npm junto do Node. Nada disso prova autorização fiscal.
 
 ### Distribuição
 

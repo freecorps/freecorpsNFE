@@ -26,7 +26,14 @@
     "packages/fiscal-nfe": {
       "kind": "node",
       "workspaces": ["@freecorps/fiscal-core"],
-      "external": ["@xmldom/xmldom", "libxml2-wasm", "pdf-lib", "xml-crypto"]
+      "external": ["@xmldom/xmldom", "libxml2-wasm", "pdf-lib", "xml-crypto"],
+      "entryPoints": {
+        "./distribution": {
+          "kind": "node",
+          "workspaces": ["@freecorps/fiscal-core"],
+          "external": ["@xmldom/xmldom", "libxml2-wasm"]
+        }
+      }
     },
     "packages/fiscal-nfse": {
       "kind": "node",
