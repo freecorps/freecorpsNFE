@@ -236,7 +236,8 @@ distribuição recusa um tarball público numa versão que o registro de aceite 
 ## Chamar a API pelo SDK
 
 Cada recurso da API é uma propriedade do cliente, com um método por operação
-do contrato:
+do contrato. Esses métodos chegam na 0.2.0, ainda não publicada; a 0.1.0 do
+npm chama cada operação por `call`:
 
 ```ts
 const companies = await client.companies.list({ limit: 20 });
