@@ -648,8 +648,10 @@ entram por `main.tsx` só sob `import.meta.env.DEV` e ficam fora do `main.css` p
 Arranjos próprios ficam na camada `ui`, só com tokens: a moldura da organização
 (lateral, busca, seletor de ambiente, gaveta) em `app-shell.css`, o início da
 organização em `organization-home.css`, conta e textos públicos em
-`auth-layout.css`, telas de gestão em
-`gestao.css` (prefixo `gestao-`), telas fiscais em `fiscal.css` (prefixo
+`auth-layout.css`, os arranjos que várias telas compõem (pilha, lista em cartão,
+linha com título e metadados, rodapé de cartão, grupo de campos, grade de opções e
+referência copiável, ainda com o prefixo `gestao-`) em `ui/patterns.css`, logo antes
+das telas de gestão em `gestao.css` (prefixo `gestao-`), telas fiscais em `fiscal.css` (prefixo
 `fiscal-`) e empresas em `companies.css`. Listas com colunas usam `DataTable`
 dentro de `Card flush`. Evidências em
 console-design-telas-gestao,

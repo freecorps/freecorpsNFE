@@ -53,11 +53,6 @@
   .ui-actions > .ui-select-wrap {
     flex: 0 1 auto;
   }
-  .gestao-stack {
-    display: grid;
-    gap: var(--space-6);
-    min-width: 0;
-  }
   .gestao-inline-form {
     display: flex;
     flex-direction: row;
@@ -79,13 +74,6 @@
   .gestao-inline-form > .ui-callout {
     flex: 1 0 100%;
   }
-  .gestao-help {
-    margin: 0;
-    font-size: var(--text-sm);
-    line-height: var(--leading-normal);
-    color: var(--color-text-muted);
-    overflow-wrap: anywhere;
-  }
   .gestao-heading {
     margin: 0;
     font-size: var(--text-md);
@@ -98,58 +86,6 @@
   }
 
   /* ---------------------------------------------------------------- Listas em cartões */
-  .gestao-list {
-    display: grid;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .gestao-list > li {
-    display: grid;
-    gap: var(--space-2);
-    min-width: 0;
-    padding: var(--space-4) var(--space-6);
-    border-top: 1px solid var(--color-border-subtle);
-  }
-  .gestao-list > li:first-child {
-    border-top: 0;
-  }
-  .ui-card:not(.ui-card--flush) .gestao-list > li {
-    padding-inline: 0;
-  }
-  .ui-card:not(.ui-card--flush) .gestao-list > li:first-child {
-    padding-top: 0;
-  }
-  .ui-card:not(.ui-card--flush) .gestao-list > li:last-child {
-    padding-bottom: 0;
-  }
-  .gestao-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2) var(--space-4);
-    min-width: 0;
-  }
-  .gestao-row__title {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
-    margin: 0;
-    min-width: 0;
-    font-size: var(--text-md);
-    font-weight: var(--weight-semibold);
-    line-height: var(--leading-tight);
-    overflow-wrap: anywhere;
-  }
-  .gestao-meta {
-    margin: 0;
-    font-size: var(--text-sm);
-    line-height: var(--leading-normal);
-    color: var(--color-text-muted);
-    overflow-wrap: anywhere;
-  }
   .gestao-cell {
     display: grid;
     gap: 2px;
@@ -165,17 +101,6 @@
   .gestao-time {
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
-  }
-  .gestao-footer {
-    padding: var(--space-3) var(--space-6);
-    border-top: 1px solid var(--color-border-subtle);
-  }
-  .gestao-footer:empty {
-    display: none;
-  }
-  .gestao-footer > .ui-pagination,
-  .gestao-footer > .ui-button {
-    margin: 0;
   }
   .ui-card--flush > .gestao-body {
     display: grid;
@@ -233,31 +158,6 @@
   }
 
   /* ---------------------------------------------------------------- Formulários compostos */
-  .gestao-fieldset {
-    display: grid;
-    gap: var(--space-3);
-    min-width: 0;
-    margin: 0;
-    padding: 0;
-    border: 0;
-  }
-  .gestao-fieldset > legend {
-    float: left;
-    width: 100%;
-    margin: 0 0 var(--space-1);
-    padding: 0;
-    font-size: var(--text-sm);
-    font-weight: var(--weight-medium);
-    color: var(--color-text);
-  }
-  .gestao-fieldset > legend + * {
-    clear: both;
-  }
-  .gestao-choices {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-    gap: var(--space-2) var(--space-4);
-  }
   .gestao-choice {
     display: grid;
     align-content: start;
@@ -427,7 +327,7 @@
     min-width: 0;
   }
   .gestao-steps h3 {
-    margin: 4px 0 0;
+    margin: var(--space-1) 0 0;
     font-size: var(--text-lg);
     font-weight: var(--weight-semibold);
     line-height: var(--leading-tight);
@@ -466,34 +366,6 @@
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
     color: var(--color-text-muted);
-  }
-  /* Na aba do ambiente, o aviso de limite é texto: a aba não acende por cor. */
-  .gestao-tab-note {
-    margin-inline-start: var(--space-2);
-    font-weight: var(--weight-regular);
-    color: var(--color-text-muted);
-  }
-  /* O ponto é só visual; o leitor de tela ouve "Sandbox, limite atingido". */
-  .gestao-tab-note::before {
-    content: "· ";
-    content: "· " / "";
-  }
-  /* No telefone, as duas abas com a marca não cabem lado a lado: a marca desce para uma
-     segunda linha, em vez de a aba atual ficar cortada na borda. */
-  @media (max-width: 480px) {
-    .ui-tabs__tab:has(> .gestao-tab-note) {
-      padding-block: var(--space-1);
-      line-height: 1.25;
-      white-space: normal;
-    }
-    .gestao-tab-note {
-      display: block;
-      margin-inline-start: 0;
-      font-size: var(--text-xs);
-    }
-    .gestao-tab-note::before {
-      content: none;
-    }
   }
   .gestao-metrics {
     display: grid;
@@ -618,23 +490,6 @@
     line-height: var(--leading-tight);
     overflow-wrap: anywhere;
   }
-  .gestao-reference {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2) var(--space-3);
-    min-width: 0;
-  }
-  .gestao-reference > code {
-    padding: 4px var(--space-2);
-    border-radius: var(--radius-sm);
-    font-family: var(--font-mono);
-    font-size: var(--text-sm);
-    background: var(--color-surface-2);
-    box-shadow: inset 0 0 0 1px var(--ring);
-    overflow-wrap: anywhere;
-  }
-
   /* ---------------------------------------------------------------- Zona de perigo */
   .gestao-danger {
     box-shadow:
@@ -652,9 +507,7 @@
     }
   }
   @media (max-width: 640px) {
-    .gestao-list > li,
     .gestao-links a,
-    .gestao-footer,
     .ui-card--flush > .gestao-body {
       padding-inline: var(--space-4);
     }
