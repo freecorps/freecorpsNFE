@@ -211,6 +211,14 @@ it("names the url field when the destination is refused, through REST and the co
     message: expect.any(String),
     retryable: false,
   });
+  // A url that is not text is refused by the contract before the domain, without a field.
+  const untyped = await f.rest("/v1/webhook-endpoints", "POST", {
+    ...input,
+    companyId: f.scope.companyId,
+    url: 123,
+  });
+  expect(untyped.status).toBe(400);
+  expect((await untyped.json()).error).not.toHaveProperty("field");
   // Nothing was created or changed by the refusals.
   const stored = await f.t.run((ctx) => ctx.db.query("webhookEndpoints").collect());
   expect(stored.map((s) => [s.url, s.version])).toEqual([

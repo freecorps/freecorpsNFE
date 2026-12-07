@@ -218,14 +218,15 @@ O painel descarta o segredo ao fechar ou trocar de contexto.
 Cadastro aceita URL HTTPS de até 2048 caracteres, com nome DNS público de
 pelo menos dois rótulos e porta 443. Recusa IP literal, `localhost` e os
 sufixos `.localhost`, `.local` e `.internal`, credenciais, query string e
-fragmento. Uma URL fora dessas regras, no cadastro ou na edição, responde
-`400 INVALID_REQUEST` com `error.field` igual a `url` (#314); nome e eventos
-inválidos respondem o mesmo código sem `field`. O SDK expõe o campo em
-`FreecorpsError.field`, e o console mostra a recusa no próprio campo
+fragmento. Uma URL em texto fora dessas regras, no cadastro ou na edição,
+responde `400 INVALID_REQUEST` com `error.field` igual a `url` (#314). Um
+`url` que não é texto, recusado pelo contrato antes do domínio, e nome ou
+eventos inválidos respondem o mesmo código sem `field`. O SDK expõe o campo
+em `FreecorpsError.field`, e o console mostra a recusa no próprio campo
 "URL HTTPS" e leva o foco a ele. Cadastro valida sintaxe; o resultado da
-conexão aparece no teste/histórico. Cada conexão resolve o nome novamente e recusa qualquer
-resposta DNS privada, reservada, loopback, link-local ou metadata, em IPv4 e
-IPv6. O endereço aprovado é fixado no `lookup` do socket. SNI e validação TLS
+conexão aparece no teste/histórico. Cada conexão resolve o nome novamente e
+recusa qualquer resposta DNS privada, reservada, loopback, link-local ou
+metadata, em IPv4 e IPv6. O endereço aprovado é fixado no `lookup` do socket. SNI e validação TLS
 permanecem ativos. Não há pool de sockets reutilizados ou redirects seguidos.
 O teste sintético percorre exatamente esse transporte.
 

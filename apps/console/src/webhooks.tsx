@@ -68,13 +68,18 @@ function date(value: number | null) {
 }
 /** The refusal of the destination URL, shown on the URL field instead of above the buttons. */
 export const urlRefused =
-  "Use https:// com um nome de domínio público, na porta 443. A URL não pode ter IP, localhost, domínio interno, credenciais, parâmetros nem fragmento.";
+  "Use https:// com um nome de domínio público, na porta 443, e até 2048 caracteres. A URL não pode ter IP, localhost, domínio interno, credenciais, parâmetros nem fragmento.";
+/** The request field the server named in its refusal (`field: "url"`, #314), or "". */
+function refusedField(error: unknown) {
+  const data: unknown = error instanceof ConvexError ? error.data : null;
+  return data && typeof data === "object" && "field" in data && typeof data.field === "string"
+    ? data.field
+    : "";
+}
 function message(error: unknown) {
   const data: unknown = error instanceof ConvexError ? error.data : null;
   const code = data && typeof data === "object" && "code" in data ? data.code : "";
-  // The server names the URL (`field: "url"`, #314) when it is the URL that was refused.
-  const field = data && typeof data === "object" && "field" in data ? data.field : "";
-  if (code === "INVALID_REQUEST" && field === "url") return urlRefused;
+  if (code === "INVALID_REQUEST" && refusedField(error) === "url") return urlRefused;
   // Quota and plan never come from these mutations: they pause the delivery, whose row explains
   // them by role.
   const messages: Record<string, string> = {
@@ -376,9 +381,17 @@ export function EndpointForm({
     endpoint ? endpoint.events.filter((event) => available.includes(event)) : [...available],
   );
   const { secret, discard, receive } = useSecretOnce();
-  const { busy, error, run } = useAsyncAction(message);
+  // The field the last refusal named: state for the placement, a ref for the focus right after
+  // the refusal, before the state is rendered.
+  const [refused, setRefused] = useState(""),
+    refusedNow = useRef("");
+  const { busy, error, run } = useAsyncAction((failure) => {
+    refusedNow.current = refusedField(failure);
+    setRefused(refusedNow.current);
+    return message(failure);
+  });
   const formId = endpoint ? "webhook-edit" : "webhook-create";
-  const urlError = error === urlRefused ? error : "";
+  const urlError = error && refused === "url" ? error : "";
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget),
@@ -396,7 +409,8 @@ export function EndpointForm({
         )
       : await run(() => receive(async () => (await create({ ...scope, ...input })).secret));
     // The field is disabled while saving: focus it once it is enabled again.
-    if (failure === urlRefused) requestAnimationFrame(() => focusField(`${formId}-url`));
+    if (failure && refusedNow.current === "url")
+      requestAnimationFrame(() => focusField(`${formId}-url`));
   }
   return (
     <Card

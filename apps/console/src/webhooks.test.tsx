@@ -62,11 +62,15 @@ for (const [label, existing, id] of [
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-it("recusa sem campo continua no aviso geral, e a URL não fica marcada", async () => {
-  server.refusal = { code: "INVALID_REQUEST" };
-  const field = await submit("https://receiver.example.com/webhook");
-  expect(field.getAttribute("aria-invalid")).toBeNull();
-  expect(document.getElementById("webhook-create-url-error")).toBeNull();
-  expect(screen.getByRole("alert").textContent).toMatch(/Confira o nome/);
-  expect(document.activeElement).not.toBe(field);
-});
+for (const refusal of [
+  { code: "INVALID_REQUEST" },
+  { code: "INVALID_REQUEST", field: "name" },
+] as Record<string, string>[])
+  it(`recusa sem o campo url (${JSON.stringify(refusal)}) continua no aviso geral`, async () => {
+    server.refusal = refusal;
+    const field = await submit("https://receiver.example.com/webhook");
+    expect(field.getAttribute("aria-invalid")).toBeNull();
+    expect(document.getElementById("webhook-create-url-error")).toBeNull();
+    expect(screen.getByRole("alert").textContent).toMatch(/Confira o nome/);
+    expect(document.activeElement).not.toBe(field);
+  });
