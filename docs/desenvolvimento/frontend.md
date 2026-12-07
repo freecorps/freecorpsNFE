@@ -81,8 +81,10 @@ inicializador de `useState` continua certo.
 Quando uma PR tira de uma função o motivo que fazia o compilador pulá-la,
 confira as leituras de relógio, URL e armazenamento no render dela: hoje
 `todayInBrasilia()` em `DraftForm` (`issuance-form.tsx`) e em `ProfileForm`
-(`nfse-profile.tsx`) e `Date.now()` em `PlanCatalog` (`plans.tsx`) só estão
-certos porque essas funções são puladas.
+(`nfse-profile.tsx`), `Date.now()` em `PlanCatalog` (`plans.tsx`) e
+`window.location`, `browserSessionHint()` e `hasPendingInvitation()` em
+`ProtectedLayout` (`session-layout.tsx`) só estão certos porque essas funções
+são puladas.
 
 Com o compilador, um pai que renderiza de novo com as mesmas props devolve os
 filhos memorizados. Num teste, um mock que lê dados de uma variável durante o
