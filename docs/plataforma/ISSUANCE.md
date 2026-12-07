@@ -1155,7 +1155,8 @@ Freecorps.
 | `GET adn.nfse.gov.br/parametrizacao/{IBGE}/convenio`, só com `productionAdhesion: true`      | Adesão no ADN de produção, a fonte citada na ADR 0004 |
 
 O `{Id}` é uma DPS que não pode existir: CNPJ do certificado, município
-consultado, série 99999 e número 999999999999999. A leitura no ADN de produção
+consultado, série 49999 (dentro da faixa de 1 a 49999 do aplicativo próprio, E0010) e
+número 999999999999999. A leitura no ADN de produção
 é de parâmetros públicos do município, nunca de documento, e só acontece se o
 operador pedir; nenhuma chamada vai à Sefin de produção nem à produção da IMA.
 

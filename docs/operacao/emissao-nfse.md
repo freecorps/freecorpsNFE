@@ -376,6 +376,15 @@ hospedada com uma chave de API sandbox criada para a janela
 ([registro](../v1.0/evidence/244/2026-11-16/README.md)). Uma nova janela
 continua a série 2 a partir de 100003.
 
+Em 07/12/2026, a janela da #6 para o leiaute de 24/11/2026 abriu às
+11:51:49Z e fechou às 11:52:13Z sem emitir: o probe recebeu da Sefin
+restrita **400**, com o envelope do fisco (`tipoAmbiente`,
+`dataHoraProcessamento`, `erro`), em vez do 404 de DPS ausente. A série 99999
+da DPS impossível estava fora da faixa de 1 a 49999 do aplicativo próprio; o
+probe passou a usar a série 49999, e o diagnóstico passou a guardar os códigos
+de erro do fisco (`codes`). Adesão no mesmo probe: ADN de produção restrita
+1/1 e ADN de produção 1/0, como em 16/11. A série 2 continua em 100002.
+
 ## Fase 4, produção fiscal
 
 Issue [#6](https://github.com/freecorps/freecorpsNFE/issues/6); decisão na

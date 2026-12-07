@@ -843,3 +843,29 @@ describe("extractRejections", () => {
     expect(extractRejections(null)).toEqual([]);
   });
 });
+
+describe("diagnóstico de resposta ilegível", () => {
+  it("guarda os códigos de erro do fisco, nunca a mensagem", async () => {
+    const { diagnose } = await import("./src/nacional");
+    const answer = (body: unknown) =>
+      diagnose({ status: 400, body: JSON.stringify(body), contentType: "application/json" });
+    expect(
+      answer({
+        tipoAmbiente: 2,
+        dataHoraProcessamento: "2026-12-07T08:51:50-03:00",
+        erro: { codigo: "E0010", descricao: "Série fora da faixa: 11444777000161" },
+      }),
+    ).toEqual({
+      httpStatus: 400,
+      contentType: "application/json",
+      body: "json-object",
+      keys: ["tipoAmbiente", "dataHoraProcessamento", "erro"],
+      codes: ["E0010"],
+    });
+    expect(
+      answer({ erros: [{ Codigo: "L0006" }, { codigo: "L0006" }, { codigo: "texto livre" }] })
+        .codes,
+    ).toEqual(["L0006"]);
+    expect(answer({ erro: "sem código" })).not.toHaveProperty("codes");
+  });
+});
