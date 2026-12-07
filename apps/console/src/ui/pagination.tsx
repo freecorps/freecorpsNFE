@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Button } from "./button";
+import { Icon } from "./icons";
 
 export type PageCursor = { current: string | null; previous: Array<string | null> };
 export const firstPage: PageCursor = { current: null, previous: [] };
@@ -84,6 +85,8 @@ function StepButton({
     <Button size="sm" aria-label="Próxima página" disabled={disabled} onClick={onClick}>
       <span className="ui-pagination__long">Próxima página</span>
       <span className="ui-pagination__short">Próxima</span>
+      {/* Only where the words give way to the page numbers (`ui-pagination--numbered`). */}
+      <Icon name="arrowRight" className="ui-pagination__next-icon" />
     </Button>
   );
 }
@@ -206,7 +209,7 @@ export function NumberedPager({
   return (
     <nav
       aria-label={label}
-      className={sticky ? "ui-pagination ui-pagination--sticky" : "ui-pagination"}
+      className={`ui-pagination ui-pagination--numbered${sticky ? " ui-pagination--sticky" : ""}`}
     >
       <StepButton
         direction="previous"
