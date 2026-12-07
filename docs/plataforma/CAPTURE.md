@@ -80,7 +80,9 @@ recebidos é o que define o próximo evento a aceitar.
 
 ## Fronteira do pacote
 
-`@freecorps/fiscal-nfe` exporta o submódulo Node `distribution`: montagem,
+`@freecorps/fiscal-nfe` exporta o submódulo Node `distribution`, também pelo
+subcaminho `@freecorps/fiscal-nfe/distribution` que a action de captura
+importa, sem carregar a verificação de assinatura nem a normalização: montagem,
 interpretação e `distribute` com transporte e credencial opaca injetados.
 Reutiliza XML protegido, XSD e corpus da validação XML. Não lê Convex, cofre, relógio,
 ambiente global ou cursor persistido; não agenda nem autoriza. Repetir as
