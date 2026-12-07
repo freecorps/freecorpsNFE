@@ -94,7 +94,7 @@ beforeEach(() => {
   // No fiscal capture released: only the default environment.
   state.queries = {
     "captureRelease:status": { state: "none" },
-    "deployment:current": { environment: "sandbox", fiscalProduction: false },
+    "deployment:current": { environment: "sandbox" },
   };
   state.environment = "sandbox";
   state.choose.mockClear();

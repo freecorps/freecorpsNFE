@@ -1039,9 +1039,9 @@ function DraftForm({
       )}
       {production ? (
         <p className="ui-help">
-          Em produção fiscal, nada é enviado antes da confirmação: "Revisar pedido" mostra o resumo,
-          e só "Pedir emissão" no resumo envia. Aceito pelo servidor, o pedido é transmitido em
-          seguida, e a nota só aparece como autorizada quando a resposta do fisco for registrada.
+          Em Produção, nada é enviado antes da confirmação: "Revisar pedido" mostra o resumo, e só
+          "Pedir emissão" no resumo envia. Aceito pelo servidor, o pedido é transmitido em seguida,
+          e a nota só aparece como autorizada quando a resposta do fisco for registrada.
         </p>
       ) : (
         <p className="ui-help">

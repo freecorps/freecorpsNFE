@@ -11,7 +11,6 @@ import {
 } from "./_generated/server";
 import { certificateHead, certificateUsable } from "./lib/certificateAccess";
 import { baseEnvironment } from "./lib/environmentAccess";
-import { issuanceReleaseState } from "./lib/issuanceRelease";
 import { checkCapacity, reserveCapacity } from "./lib/capacityCore";
 import {
   buildSnapshot,
@@ -22,6 +21,7 @@ import {
   issuanceView,
   normalizeIssuanceInput,
   PRODUCTION_TARGET,
+  productionRequestAllowed,
   reserveDpsNumber,
   scopeOf,
   scopedIssuance,
@@ -83,11 +83,8 @@ async function requireProductionGate(
 ) {
   if (scope.environment !== "production") return;
   if (baseEnvironment() !== "sandbox") deny("NOT_FOUND");
-  const state = await issuanceReleaseState(ctx, {
-    _id: scope.companyId,
-    organizationId: scope.organizationId,
-  });
-  if (state === "released" || (purpose === "cancel" && state === "withdrawn")) return;
+  const company = { _id: scope.companyId, organizationId: scope.organizationId };
+  if (await productionRequestAllowed(ctx, company, purpose)) return;
   deny("ISSUANCE_PRODUCTION_DISABLED");
 }
 

@@ -397,8 +397,10 @@ publicado à parte nem cadastrado de novo. O contrato está em
   [termos da emissão fiscal](../termos/README.md#termos-da-emissão-fiscal), o
   A1 próprio, o perfil NFS-e e sem bloqueio
   ([ISSUANCE.md](../plataforma/ISSUANCE.md#liberação-da-emissão-real)). A tela
-  do console chega na fase 3 da ADR 0013; até lá, nenhuma empresa libera
-  pelo console.
+  fica em Emissão NFS-e, com Produção escolhida na lateral: o que falta, os
+  termos, o aceite e "Ativar emissão real"; depois, "Desativar". Com
+  `FNFE_ISSUANCE_FISCAL` desligada, a tela diz que a emissão real está
+  indisponível e nenhuma empresa ativa.
 - **Workflow `NFS-e fiscal`** (`.github/workflows/nfse-fiscal.yml`). Uma
   operação por run, escolhida em `operation`, disparada por alguém de
   `authorizedActors` em `deploy/issuance-gate.json`, sem aprovação, no
@@ -425,8 +427,9 @@ publicado à parte nem cadastrado de novo. O contrato está em
    `aderenteEmissorNacional` 1 no ADN de produção;
 3. a confirmação escrita do contador sobre alíquota, `regApTribSN` e campos de
    exportação;
-4. a tela de liberação do console (fase 3 da ADR 0013), com os termos e o
-   aviso de validade fiscal, e a emissão guiada pelo seletor de ambiente;
+4. a tela de liberação do console, com os termos e o aviso de validade
+   fiscal, e a emissão guiada pelo seletor de ambiente (feita na fase 3 da
+   ADR 0013);
 5. o texto dos termos da emissão fiscal revisado pelo dono do projeto;
 6. o leiaute da DPS de produção conferido. A DPS com `tpAmb` 1 segue o XSD
    v1.01-20260209, o único publicado na Documentação Atual do Portal NFS-e.
@@ -454,8 +457,8 @@ Conferido em 03/11/2026, com o código no repositório público
 - **Environments.** Todos aceitam deploy só da `main`. Os do deployment de
   produção fiscal que saiu (`nfse-production-gate`, `nfse-production-release`,
   `nfse-production-emergency`, `nfse-production-read` e
-  `offsite-backup-issuance`) nunca tiveram segredos e nenhum workflow os usa
-  desde a fase 3 da ADR 0013; podem ser apagados.
+  `offsite-backup-issuance`) foram apagados em 06/12/2026, na fase 3 da
+  ADR 0013.
 - **Segurança.** Secret scanning, push protection e private vulnerability
   reporting estão ligados.
 

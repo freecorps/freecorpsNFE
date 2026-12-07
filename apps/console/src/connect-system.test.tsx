@@ -203,15 +203,21 @@ describe("regras do percurso", () => {
       "read",
       "read-webhooks",
     ]);
-    // Produção on the hosted Sandbox serves capture reading and webhooks, never import.
+    // Produção on the hosted Sandbox serves capture reading, webhooks and, for a company whose
+    // real issuance is released, issuing (ADR 0013); never import.
     const production = servedScopes("sandbox", "production", allScopes as never[]);
-    expect(production).toEqual(["companies:read", "documents:read", "webhooks:manage"]);
+    expect(production).toEqual([
+      "companies:read",
+      "documents:read",
+      "documents:issue",
+      "webhooks:manage",
+    ]);
     expect(presetsFor(production).map((p) => p.id)).toEqual(["read", "read-webhooks"]);
     expect(servedScopes("production", "production", allScopes as never[])).toEqual(allScopes);
-    // The same list the server serves (`releasedProductionScopes`, shared in contracts).
-    expect(servedScopes("sandbox", "production", integrationScopes)).toEqual([
-      ...releasedProductionScopes,
-    ]);
+    // The capture's list (`releasedProductionScopes`, shared in contracts) plus the issuance's.
+    expect(new Set(servedScopes("sandbox", "production", integrationScopes))).toEqual(
+      new Set([...releasedProductionScopes, "documents:issue", "documents:cancel"]),
+    );
   });
 
   it("não toca a concessão que já cobre e só acrescenta o que falta às outras", () => {

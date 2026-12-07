@@ -16,10 +16,7 @@ import { Webhooks } from "./webhooks";
 
 const state = vi.hoisted(() => ({
   // The sandbox deployment, confirmed: the fiscal screens wait for it before any query.
-  queries: { "deployment:current": { environment: "sandbox", fiscalProduction: false } } as Record<
-    string,
-    unknown
-  >,
+  queries: { "deployment:current": { environment: "sandbox" } } as Record<string, unknown>,
   pages: {} as Record<string, unknown[]>,
   search: {} as Record<string, unknown>,
   mutate: vi.fn(),
@@ -59,7 +56,7 @@ afterEach(() => {
   cleanup();
   vi.resetAllMocks();
   vi.unstubAllGlobals();
-  state.queries = { "deployment:current": { environment: "sandbox", fiscalProduction: false } };
+  state.queries = { "deployment:current": { environment: "sandbox" } };
   state.pages = {};
   state.search = {};
 });

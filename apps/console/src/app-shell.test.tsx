@@ -292,7 +292,7 @@ describe("shell do console", () => {
     expect(screen.getByText("Emissão sem validade fiscal")).toBeTruthy();
     fireEvent.click(production);
     expect(production.getAttribute("aria-checked")).toBe("true");
-    expect(screen.getByText("Notas reais da captura fiscal")).toBeTruthy();
+    expect(screen.getByText("Notas reais, com validade fiscal")).toBeTruthy();
     expect(document.querySelector(".app-shell")?.getAttribute("data-environment")).toBe(
       "production",
     );

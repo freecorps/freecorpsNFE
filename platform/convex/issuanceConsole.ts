@@ -17,6 +17,7 @@ import { environment } from "./lib/projectValues";
 import {
   issuanceAccess,
   issuanceView,
+  productionRequestAllowed,
   scopedIssuance,
   transportModeFor,
   type IssuanceScope,
@@ -378,6 +379,14 @@ export const detail = query({
     const row = await scopedIssuance(ctx, scope, issuanceId);
     const snapshot = frozenSnapshot(row);
     const { membership } = await requireMembership(ctx, scope.organizationId);
+    // The same rule as the cancellation's own gate (`requireProductionGate`).
+    const cancelOpen =
+      row.environment !== "production" ||
+      (await productionRequestAllowed(
+        ctx,
+        { _id: row.companyId, organizationId: row.organizationId },
+        "cancel",
+      ));
     const events = await ctx.db
       .query("issuanceEvents")
       .withIndex("by_issuanceId", (q) => q.eq("issuanceId", row._id))
@@ -439,6 +448,7 @@ export const detail = query({
       })),
       canCancel:
         companyCapabilities(membership.role).operateDocuments &&
+        cancelOpen &&
         view.state === "authorized" &&
         view.cancellation?.state !== "processing",
       origin: await originOf(ctx, row),

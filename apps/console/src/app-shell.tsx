@@ -167,7 +167,7 @@ export function EnvironmentBadge({
       </div>
       <p className="app-env-card__detail" key={environment} aria-live="polite">
         {environment === "production"
-          ? "Notas reais da captura fiscal"
+          ? "Notas reais, com validade fiscal"
           : "Emissão sem validade fiscal"}
         {label ? <span className="app-env-card__profile">{label}</span> : null}
       </p>
@@ -574,7 +574,6 @@ function useCommands(organization: ShellOrganization | null, invitations: boolea
 
 const sandboxDeployment: Deployment = {
   environment: "sandbox",
-  fiscalProduction: false,
   confirmed: true,
 };
 

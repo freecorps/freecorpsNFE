@@ -14,6 +14,8 @@ const state = vi.hoisted(() => ({
   members: [] as Array<Record<string, unknown>>,
   list: [] as Array<Record<string, unknown>>,
   onboarding: null as Record<string, unknown> | null,
+  release: undefined as Record<string, unknown> | undefined,
+  asked: [] as string[],
   mutate: vi.fn(),
 }));
 vi.mock("@tanstack/react-router", () => ({
@@ -44,6 +46,8 @@ vi.mock("convex/react", () => ({
   useQuery: (fn: Parameters<typeof getFunctionName>[0], args: unknown) => {
     if (args === "skip") return undefined;
     const name = getFunctionName(fn);
+    state.asked.push(name);
+    if (name === "issuanceFiscal:status") return state.release;
     if (name === "companies:get") return state.company;
     if (name === "onboarding:get") return state.onboarding;
     if (name === "nfseProfiles:get") return null;
@@ -111,6 +115,8 @@ beforeEach(() => {
   state.company = declared();
   state.members = [];
   state.list = [];
+  state.release = undefined;
+  state.asked = [];
 });
 afterEach(() => {
   cleanup();
@@ -231,6 +237,34 @@ describe("abas da empresa", () => {
     expect(screen.getByText("Consulta, certificado e perfil")).toBeTruthy();
     expect(screen.queryByText(/itens prontos/)).toBeNull();
     expect(screen.getByText("Demonstração sandbox", { selector: ".ui-badge" })).toBeTruthy();
+  });
+
+  it("a emissão real vem da liberação da empresa (ADR 0013)", () => {
+    const line = () =>
+      screen.getByText("Emissão real").nextElementSibling?.textContent?.replace(/\s+/g, " ");
+    state.release = { available: true, state: "none" };
+    const view = renderCompany();
+    expect(line()).toBe("Não ativadaAtive em Emissão NFS-e, no ambiente Produção.");
+    for (const [release, text] of [
+      [
+        { available: false, state: "none" },
+        "Não ativadaEmissão e consultas usam somente o sandbox.",
+      ],
+      [{ available: true, state: "released" }, "Ativa"],
+      [{ available: true, state: "withdrawn" }, "Desativada"],
+      [{ available: false, state: "cut" }, "SuspensaNovos pedidos de produção são recusados."],
+    ] as const) {
+      state.release = release;
+      view.rerender(<Companies org={org("owner")} contextKey="k" companyId="c1" />);
+      expect(line()).toBe(text);
+    }
+  });
+
+  it("a demonstração não consulta a emissão real", () => {
+    state.company = { ...declared(false), kind: "demonstration" };
+    renderCompany();
+    expect(screen.getByText("A demonstração não emite notas reais.")).toBeTruthy();
+    expect(state.asked).not.toContain("issuanceFiscal:status");
   });
 
   it("um atalho de fora da lista de abas leva o foco ao painel", () => {

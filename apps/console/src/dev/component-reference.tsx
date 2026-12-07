@@ -414,29 +414,21 @@ function Gallery({ theme, dataset }: { theme: "light" | "dark"; dataset: Dataset
             </div>
           </Card>
           <Card
-            title="Produção fiscal"
-            description="Selos do ambiente (sandbox, produção fiscal, produção sem emissão e produção ainda não confirmada) e a nota da tela de emissão com o gate liberado e desligado. As telas usam estes mesmos componentes."
+            title="Produção"
+            description="Selos do ambiente (sandbox, Produção escolhida no site, produção sem emissão e produção ainda não confirmada) e a nota da tela de emissão em Produção. As telas usam estes mesmos componentes."
           >
             <div className="ui-stack">
               <p className="app-env">
                 <EnvironmentStamp label="Local" />
               </p>
               <p className="app-env">
-                <EnvironmentStamp
-                  label="Instalação"
-                  deployment={{
-                    environment: "production",
-                    fiscalProduction: true,
-                    confirmed: true,
-                  }}
-                />
+                <EnvironmentStamp label="Instalação" chosen="production" />
               </p>
               <p className="app-env">
                 <EnvironmentStamp
                   label="Validação"
                   deployment={{
                     environment: "production",
-                    fiscalProduction: false,
                     confirmed: true,
                   }}
                 />
@@ -446,13 +438,11 @@ function Gallery({ theme, dataset }: { theme: "light" | "dark"; dataset: Dataset
                   label="Instalação"
                   deployment={{
                     environment: "production",
-                    fiscalProduction: false,
                     confirmed: false,
                   }}
                 />
               </p>
-              <ProductionNote gate={{ open: true, since: Date.UTC(2026, 9, 8, 15) }} />
-              <ProductionNote gate={{ open: false, since: null }} />
+              <ProductionNote />
             </div>
           </Card>
           <Card title="Carregando">

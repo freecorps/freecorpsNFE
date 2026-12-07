@@ -1,63 +1,33 @@
 import type { RouteResult } from "../../../packages/fiscal-nfse/src/route";
-import { countryName, formatCnpj, formatCpf, formatDateTime, formatMoney } from "./format";
+import { countryName, formatCnpj, formatCpf, formatMoney } from "./format";
 import { clean, decimalText, takerDocumentOf, targetLabels, type Draft } from "./issuance-draft";
-import { Callout, DescriptionList, StatusBadge } from "./ui/layout";
+import { Callout, DescriptionList } from "./ui/layout";
 
-// What the console says only in the fiscal production deployment (#198): the note of the
-// issuance screen, the state of the company's gate and the summary confirmed before a request or
-// a cancellation. Elsewhere none of it renders, so the sandbox stays as it was.
-
-export type ProductionGate = { open: boolean; since: number | null };
+// What the console says only in Produção, where the company's real issuance is released (ADR
+// 0013): the note of the issuance screen and the summary confirmed before a request or a
+// cancellation. In the Sandbox none of it renders.
 
 /**
- * Whether the Freecorps operation released this company to issue in production, for owners and
- * admins. Read only: the release goes through the operation's approved workflow, never the
- * console, and who released it is not shown. "Liberada em" is the time of the last switch-on.
- * Released reads neutral; switched off takes the attention tone, with what still works.
+ * Note of the issuance screen in Produção, in the attention tone: notes from here have legal
+ * effect. The release itself, with its state, sits above it (`IssuanceRelease`).
  */
-export function ProductionGateState({ gate }: { gate: ProductionGate }) {
-  return (
-    <p className="fiscal-gate">
-      <span>Emissão em produção:</span>
-      {gate.open ? (
-        <>
-          <StatusBadge>Liberada</StatusBadge>
-          {gate.since !== null ? <span>desde {formatDateTime(gate.since)}</span> : null}
-        </>
-      ) : (
-        <>
-          <StatusBadge tone="warning">Desligada</StatusBadge>
-          <span>
-            Novos pedidos são recusados; cancelamentos e consultas de notas já pedidas continuam.
-          </span>
-        </>
-      )}
-    </p>
-  );
-}
-
-/**
- * Note of the issuance screen in fiscal production, in the attention tone: notes from here have
- * legal effect. `gate` is given to owners and admins only; other roles read the note without it.
- */
-export function ProductionNote({ gate }: { gate: ProductionGate | null }) {
+export function ProductionNote() {
   return (
     <div className="fiscal-stack" role="note">
       <Callout tone="warning">
         <p>
-          <strong>Produção fiscal.</strong> As DPS desta empresa vão à Sefin Nacional, assinadas com
-          o certificado A1 da empresa, e as notas autorizadas têm validade fiscal. Pedir emissão e
+          <strong>Produção.</strong> As DPS desta empresa vão à Sefin Nacional, assinadas com o
+          certificado A1 da empresa, e as notas autorizadas têm validade fiscal. Pedir emissão e
           cancelar uma NFS-e pedem confirmação antes do envio.
         </p>
       </Callout>
-      {gate && <ProductionGateState gate={gate} />}
     </div>
   );
 }
 
-/** Said next to "Nova emissão" and "Pedir emissão" to owners and admins while the gate is off. */
+/** Said next to "Nova emissão" and "Pedir emissão" to owners and admins while the release is off. */
 export const productionClosedNote =
-  "A emissão em produção está desligada para esta empresa: novos pedidos serão recusados.";
+  "A emissão real não está ativa para esta empresa: novos pedidos serão recusados.";
 
 type TakerOf =
   | { kind: "national"; name: string; document: string }
@@ -135,7 +105,7 @@ export function productionSummary(draft: Draft, route: RouteResult | null): Prod
 
 /**
  * Summary of a production request or cancellation in its confirmation, terms above values. Shown
- * only in fiscal production, where the note has legal effect.
+ * only in Produção, where the note has legal effect.
  */
 export function ProductionSummary({
   taker,

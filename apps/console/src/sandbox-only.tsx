@@ -5,10 +5,9 @@ import { Button } from "./ui/button";
 import { Callout, Page, PageHeader } from "./ui/layout";
 
 /**
- * Uma seção que só existe no Sandbox deste deployment (ADR 0007, §1): a importação de XML e a
- * emissão NFS-e. Com Produção escolhida na lateral, a seção diz por quê e oferece a volta ao
- * Sandbox, em vez de mostrar dados de outro ambiente. O deployment da produção fiscal (#50) tem
- * as suas próprias, sem seletor.
+ * Uma seção que só existe no Sandbox deste deployment (ADR 0007, §1): a importação de XML. A
+ * emissão NFS-e tem Produção desde a ADR 0013. Com Produção escolhida na lateral, a seção diz por
+ * quê e oferece a volta ao Sandbox, em vez de mostrar dados de outro ambiente.
  */
 export function SandboxOnly({
   title,

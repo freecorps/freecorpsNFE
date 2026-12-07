@@ -151,16 +151,14 @@ ambiente; a cor do selo só acompanha:
 - "Sandbox · Emissão sem validade fiscal", em atenção (`warning`). O texto
   fala da emissão simulada, não das notas: uma NF-e real importada no Sandbox
   continua valendo (#108).
-- "Produção fiscal · Notas com validade fiscal", em destaque (`info`), só no
-  deployment de produção fiscal da emissão (ADR 0004 §8).
-- "Produção · Sem emissão de NFS-e", neutro, num deployment de produção sem
-  emissão, como o alvo da #50.
+- "Produção · Sem emissão de NFS-e", neutro, num deployment de produção, como
+  o alvo da #50.
 - "Produção", neutro e sem complemento, num build de produção enquanto o
   servidor não respondeu.
-- No deployment sandbox que guarda também a captura fiscal (ADR 0007, §1), o
-  selo fica abaixo do seletor de ambiente, dois botões "Sandbox" e
-  "Produção". O selo diz o ambiente escolhido: "Produção · Notas reais da
-  captura fiscal", em destaque (`info`, a marcação permanente do modo
+- No deployment do site, que guarda também a captura fiscal e a emissão real
+  (ADR 0007, §1; ADR 0013), o selo fica abaixo do seletor de ambiente, dois
+  botões "Sandbox" e "Produção". O selo diz o ambiente escolhido: "Produção ·
+  Notas reais, com validade fiscal", em destaque (`info`, a marcação permanente do modo
   fiscal), ou o Sandbox de sempre. Com Produção escolhida, a casca inteira
   leva uma faixa `info` no topo (`data-environment` em `.app-shell`). O selo
   só muda depois de `deployment.current` responder. Nunca "Sem validade
@@ -169,25 +167,27 @@ ambiente; a cor do selo só acompanha:
 O seletor (`product-environment.tsx`) vale para o console inteiro: cada tela
 mostra e opera só o ambiente escolhido, e o servidor confere o ambiente contra
 a empresa em toda função. Produção aparece para uma organização com alguma
-empresa que já teve a captura fiscal liberada (`deployment.environments`) e,
-antes disso, só para Proprietário e Administrador enquanto o deployment
-oferece a captura fiscal, porque a liberação se faz dentro de Produção; sem
+empresa que já teve a captura fiscal liberada ou a emissão real ativada
+(`deployment.environments`) e, antes disso, só para Proprietário e
+Administrador enquanto o deployment oferece a captura fiscal ou a emissão
+real, porque as duas se liberam dentro de Produção; sem
 nada disso, o seletor não aparece e tudo é Sandbox. Nenhum formulário escolhe
 o ambiente por conta própria: a chave nova, o passo a passo de "Conectar meu
 sistema", os webhooks e o pacote de exportação usam o da lateral, e o outro
-ambiente exige trocar na lateral, o que leva ao início da seção. O deployment da produção
-fiscal (#50) só serve Produção, sem seletor. A escolha vale por organização,
+ambiente exige trocar na lateral, o que leva ao início da seção. Um deployment de produção
+(#50) só serve Produção, sem seletor. A escolha vale por organização,
 na aba do navegador (`sessionStorage`): outra aba ou o console reaberto
 começa no Sandbox. Trocar de ambiente leva ao início da seção aberta
 (`sectionRoot`), porque o registro, o filtro e o formulário abertos pertencem
-ao ambiente anterior. Importar XML e Emissão NFS-e existem só no Sandbox
-deste deployment; em Produção, dizem isso e oferecem a volta
-(`sandbox-only.tsx`). Exportações e a auditoria de Operação listam pedidos e
+ao ambiente anterior. Importar XML existe só no Sandbox deste
+deployment; em Produção, diz isso e oferece a volta (`sandbox-only.tsx`).
+Emissão NFS-e serve os dois: em Produção, mostra antes a liberação da
+empresa ([ISSUANCE.md](../plataforma/ISSUANCE.md#liberação-da-emissão-real)). Exportações e a auditoria de Operação listam pedidos e
 linhas dos dois ambientes, cada um com o seu; o pacote novo é do ambiente
 escolhido. O Início conta os dois ambientes.
 
 Enquanto a query não responde, o selo usa o ambiente que o build espera
-(`VITE_PRODUCT_ENV=production` só no build do console de produção fiscal; sem
+(`VITE_PRODUCT_ENV=production` só no build de um console de produção; sem
 ela, sandbox), para a primeira pintura do sandbox não mudar. A validade fiscal
 nunca vem do build. Nenhuma query com escopo fiscal parte da dica: até
 `deployment.current` responder (`confirmed` de `useDeployment`), o seletor de
@@ -653,7 +653,7 @@ console-design-telas-cadastro.
 na URL (`?aba=fiscal`): Resumo, Fiscal, Certificado, Consulta CNPJ, Captura,
 Acesso e Histórico, só as que o papel enxerga; aba desconhecida ou oculta abre
 o Resumo. Só o painel ativo é montado. O Resumo traz a "Situação" (consulta
-cadastral do cache, certificado, perfil NFS-e e produção fiscal desligada) e o
+cadastral do cache, certificado, perfil NFS-e e emissão real, de `issuanceFiscal.status`) e o
 cadastro em modo leitura; "Editar cadastro" abre o formulário e "Cancelar"
 devolve o foco. Na aba Fiscal, o perfil NFS-e abre em resumo, seguido de
 "Numeração da DPS". O código IBGE mostra o nome do município e pode ser
