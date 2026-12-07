@@ -16,7 +16,13 @@ const state = vi.hoisted(() => ({
   role: "viewer" as "viewer" | "developer" | "owner",
   writes: 0,
 }));
-vi.mock("./auth", () => ({ authClient: { signOut: vi.fn() } }));
+// Better Auth holds the session the transport was opened with.
+vi.mock("./auth", () => ({
+  authClient: {
+    signOut: vi.fn(),
+    useSession: () => ({ data: { session: { id: "s" } }, isPending: false, error: null }),
+  },
+}));
 // The barcode decoder at its boundary: what it would read from the chosen image. The real
 // reader runs on synthetic images in danfe-photo.test.ts.
 const photo = vi.hoisted(() => ({

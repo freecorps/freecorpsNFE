@@ -297,6 +297,21 @@ it("resumes an uploaded original after refresh without reserving or uploading ag
   expect(state.navigate).not.toHaveBeenCalled();
 });
 
+it("an interrupted batch mounted again (a reconnect) waits for the person to resume, sending nothing alone (#31)", async () => {
+  state.result.files = [
+    { id: "sent", name: "enviada.xml", state: "uploaded" },
+    { id: "reserved", name: "reservada.xml", state: "reserved" },
+  ];
+  const send = vi.spyOn(XMLHttpRequest.prototype, "send").mockImplementation(() => {});
+  // A disconnect unmounts the page in the middle of the batch; the reconnect mounts it again.
+  render(<ImportFlow scope={scope} writable organizationSlug="organization" />).unmount();
+  render(<ImportFlow scope={scope} writable organizationSlug="organization" />);
+  await act(async () => {});
+  expect(screen.getByRole("button", { name: "Retomar esta importação" })).toBeTruthy();
+  expect(state.mutate).not.toHaveBeenCalled();
+  expect(send).not.toHaveBeenCalled();
+});
+
 /** The file name in a disclosure summary is visually hidden text, in its own element. */
 function summaryText(text: string) {
   return (_: string, element: Element | null) =>

@@ -84,6 +84,7 @@ import {
   type Accepted,
 } from "./invitation-companies";
 import { ArchiveNotice, SandboxClosureNotice } from "./archive-notice";
+import { claimDrafts, discardDrafts, useHasDrafts } from "./form-drafts";
 
 export type Organization = NonNullable<FunctionReturnType<typeof api.organizations.context>>;
 const labels = membershipRoleLabels;
@@ -372,6 +373,7 @@ export function OrganizationLayout() {
  * One entry of the organization context per address and per connection. Moving between pages of
  * the same organization re-renders, without remounting. A disconnect unmounts every form and
  * private query, and the reconnect enters again with a fresh query key (docs/desenvolvimento/frontend.md, "Entrada de contexto").
+ * Eligible unsaved edits wait in memory (form-drafts.ts) and come back only inside the new entry.
  */
 export function OrganizationFrame({
   view,
@@ -382,7 +384,19 @@ export function OrganizationFrame({
 }) {
   const { organizationSlug = "", section } = useParams({ strict: false });
   const connection = useConvexConnectionState();
-  if (!connection.isWebSocketConnected) return <Pending label="Reconectando ao servidor…" />;
+  const drafts = useHasDrafts();
+  if (!connection.isWebSocketConnected)
+    return (
+      <Page>
+        <SkeletonBlock label="Reconectando ao servidor…" lines={4} />
+        {drafts && (
+          <p className="ui-help" role="status">
+            Suas alterações não salvas ficam guardadas nesta aba e voltam quando o acesso for
+            confirmado.
+          </p>
+        )}
+      </Page>
+    );
   return (
     <OrganizationContext
       key={`${organizationSlug}:${connection.connectionCount}`}
@@ -414,14 +428,27 @@ function OrganizationContext({
   useEffect(() => {
     if (openedSlug) rememberOrganization(openedSlug);
   }, [openedSlug]);
-  // An address that no longer opens is not where the brand should take the person next time.
+  // An address that no longer opens is not where the brand should take the person next time, and
+  // its unsaved drafts go (form-drafts.ts).
   useEffect(() => {
+    if (org === null) discardDrafts();
     if (org === null && rememberedOrganization() === slug) forgetOrganization();
   }, [org, slug]);
+  // Drafts belong to the membership the server just confirmed: another organization, membership
+  // or role version leaves those of the previous one unreachable and drops them.
+  const membershipId = org?.membershipId,
+    membershipVersion = org?.membershipVersion;
+  useEffect(() => {
+    if (membershipId && membershipVersion !== undefined)
+      claimDrafts({ membershipId, membershipVersion });
+  }, [membershipId, membershipVersion]);
   // The shell draws the switcher and the menu by role only for an organization authorized here;
   // leaving or switching clears them together with the content.
   const current = view === "settings" ? `settings:${section ?? ""}` : view;
-  const onSwitch = useCallback(() => setLeaving(true), []);
+  const onSwitch = useCallback(() => {
+    discardDrafts();
+    setLeaving(true);
+  }, []);
   const shell = useMemo(
     () => (org && !leaving ? { org, contextKey, current, onSwitch } : null),
     [org, leaving, contextKey, current, onSwitch],

@@ -12,6 +12,15 @@
   é decimal sai como veio, sem o `%` que antes era acrescentado, e um
   `pAliq*` vazio sai como `-` em vez de um `%` sozinho. Nos três, texto que
   não é decimal sai como veio, sem `%`.
+- O console guarda em memória as alterações não salvas do cadastro da empresa
+  e do perfil de emissão NFS-e (#31). Uma queda de conexão ainda desmonta os
+  formulários para revalidar o acesso, mas o que foi digitado volta depois
+  que o servidor confirma organização e empresa, com aviso e opção de
+  descartar. Sair, trocar de organização ou perder o acesso descarta os
+  rascunhos; senhas, certificados, chaves e segredos nunca entram neles. Uma
+  versão salva por outra sessão durante a edição vira um conflito explícito,
+  com comparação, "Manter minhas alterações" ou "Descartar as minhas", em vez
+  de sobrescrever os campos.
 - O convite para developer, operator ou viewer leva as empresas que a pessoa
   vai acessar (#32). O aceite revalida emissor e empresas na mesma transação
   que cria o membership, concede só as que ainda existem na organização e
