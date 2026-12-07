@@ -8,6 +8,7 @@ import {
   ConfirmDialog,
   CopyButton,
   CursorPager,
+  NumberedPager,
   DataTable,
   DescriptionList,
   DisabledReason,
@@ -148,6 +149,7 @@ function Gallery({ theme, dataset }: { theme: "light" | "dark"; dataset: Dataset
   const sample = data[dataset];
   const [tab, setTab] = useState("resumo");
   const [cursor, setCursor] = useState<PageCursor>(firstPage);
+  const [page, setPage] = useState(3);
   const [dialog, setDialog] = useState(false);
   const [error, setError] = useState(dataset === "pior");
   const prefix = `${theme}-${dataset}`;
@@ -291,6 +293,12 @@ function Gallery({ theme, dataset }: { theme: "light" | "dark"; dataset: Dataset
           cursor={cursor}
           nextCursor={cursor.previous.length < 2 ? `p${cursor.previous.length + 1}` : null}
           onChange={setCursor}
+        />
+        <NumberedPager
+          label="Páginas de documentos"
+          page={page}
+          pageCount={dataset === "pior" ? 9999 : 12}
+          onChange={setPage}
         />
       </section>
 

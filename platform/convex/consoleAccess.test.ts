@@ -397,6 +397,26 @@ describe("console sem projeto: matriz de acesso por domínio", () => {
     const doc = { ...scope, documentId };
     const page = { cursor: null, limit: 10 };
     await matrix(all, READ, (client) => client.query(api.documents.list, { ...scope, ...page }));
+    // The total and the page by position (#39) answer to the same roles as the cursor, in the
+    // same company and environment; another environment of the same company is refused too.
+    await f.t.mutation(internal.documentListingBackfill.run, { cursor: null });
+    const position = { cursor: null, limit: 10, page: 2 };
+    await matrix(all, READ, (client) =>
+      client.query(api.documents.list, { ...scope, ...position }),
+    );
+    await matrix(
+      all,
+      {
+        ...READ,
+        owner: "NOT_FOUND",
+        admin: "NOT_FOUND",
+        operator: "NOT_FOUND",
+        viewer: "NOT_FOUND",
+        developer: "NOT_FOUND",
+      },
+      (client) =>
+        client.query(api.documents.list, { ...scope, environment: "production", ...position }),
+    );
     await matrix(all, READ, (client) =>
       client.action(api.documentContentNode.documentDetailRead, doc),
     );

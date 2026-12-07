@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { platformTest } from "../../tests/helpers/platform";
+import { backfillListingCount, listingCounts } from "../../tests/helpers/listingCount";
 import { ARCHIVE_DAY, assertOrganizationHot } from "./lib/coldArchiveCore";
 import { DOCUMENT_CONTENT_FORMAT, encodeDocumentContent } from "./lib/documentContent";
 import { contentObjectKey, originalObjectKey } from "./lib/coldObjects";
@@ -380,8 +381,13 @@ describe("only the plan's hot window comes back (ADR 0010, decision 5, phase C2)
     const old = await addNote(t, org, { createdAt: now - 100 * ARCHIVE_DAY });
     const frozen = await addNote(t, org, { createdAt: now - 400 * ARCHIVE_DAY });
     const frozenKeys = await makeCold(t, org, frozen, bucket);
+    // The count of the console's list (#39) follows the listings out and back in.
+    await backfillListingCount(t);
+    const listed = () => listingCounts(t, org.companyId, "sandbox", ["all"]);
+    expect((await listed()).counted.all).toHaveLength(3);
     const before = await snapshot(t, org);
     const archived = await archive(t, org, memoryStore(), bucket.reader);
+    expect(await listed()).toEqual({ counted: {}, listed: {} });
     expect(archived.manifest.coldDocuments).toMatchObject({ bucket: COLD_BUCKET, count: 2 });
     const objectsBefore = new Map(bucket.objects);
     bucket.calls.length = 0;
@@ -407,6 +413,9 @@ describe("only the plan's hot window comes back (ADR 0010, decision 5, phase C2)
       old: await rehydratedNote(t, org, old),
       frozen: await rehydratedNote(t, org, frozen),
     };
+    const counts = await listed();
+    expect(counts.counted).toEqual(counts.listed);
+    expect(counts.counted.all).toHaveLength(3);
     for (const back of Object.values(notes)) {
       expect(back.listings).toHaveLength(1);
       expect(back.dedup.map((doc) => doc._id)).toEqual([back.ids.documentId]);

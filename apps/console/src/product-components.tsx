@@ -23,7 +23,7 @@ export function ScopeSteps({ company, finalLabel }: { company: boolean; finalLab
 
 /** O controle de cópia e a paginação por cursor vivem em `ui/`; reexportados para as telas antigas. */
 export { CopyButton } from "./ui/copy-button";
-export { CursorPager, firstPage, type PageCursor } from "./ui/pagination";
+export { CursorPager, NumberedPager, firstPage, type PageCursor } from "./ui/pagination";
 
 /**
  * A list that gives the page to one of its records and comes back: the list stays mounted (and

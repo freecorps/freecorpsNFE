@@ -1360,6 +1360,9 @@
   .ui-pagination__short {
     display: none;
   }
+  .ui-pagination__next-icon {
+    display: none;
+  }
   .ui-pagination__extra .ui-select {
     height: var(--control-h-sm);
     padding-block: 0;
@@ -1388,6 +1391,14 @@
     }
     .ui-pagination--sticky .ui-pagination__short {
       display: inline;
+    }
+    /* Com o total, até sete números disputam a linha: anterior e próxima ficam só na seta, com
+       o nome inteiro no aria-label. */
+    .ui-pagination--numbered .ui-pagination__short {
+      display: none;
+    }
+    .ui-pagination--numbered .ui-pagination__next-icon {
+      display: inline-block;
     }
   }
   .ui-copy {

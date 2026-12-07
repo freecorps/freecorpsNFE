@@ -27,6 +27,7 @@ import {
   CopyButton,
   CursorPager,
   DownloadFeedback,
+  NumberedPager,
   firstPage,
   type PageCursor,
   saveBlob,
@@ -141,6 +142,7 @@ export function Documents({ org, contextKey }: { org: Organization; contextKey: 
           ),
           search,
           firstPage.current,
+          1,
         )
       : "skip",
   );
@@ -367,15 +369,18 @@ function listFilters(search: Search) {
 }
 /**
  * `documents.list` for the company, filters and page. Shared by the list and by the page, which
- * asks for the first page ahead while the server confirms the company (`usePrewarm`).
+ * asks for the first page ahead while the server confirms the company (`usePrewarm`). Without a
+ * cursor the page goes by position (#39): the server answers it with the total, or by cursor
+ * where it has no count (`position` null), and the list follows whichever came.
  */
-function documentListArgs(scope: Scope, search: Search, cursor: string | null) {
+function documentListArgs(scope: Scope, search: Search, cursor: string | null, page: number) {
   const { status, from, to, invalid } = listFilters(search);
   if (invalid) return "skip" as const;
   const source = listSources.find((value) => value === search.source);
   return {
     ...scope,
     cursor,
+    ...(cursor === null ? { page } : {}),
     limit: search.perPage === "50" ? 50 : 20,
     ...(status ? { status } : {}),
     ...(from !== undefined ? { from } : {}),
@@ -408,9 +413,12 @@ function DocumentList({
     search.completeness,
     search.perPage,
   ]);
-  const [paging, setPaging] = useState({ filters, cursor: firstPage });
-  const cursor = paging.filters === filters ? paging.cursor : firstPage;
-  const setCursor = (next: PageCursor) => setPaging({ filters, cursor: next });
+  // By position when the server counts the list (#39), by cursor where it does not.
+  const [paging, setPaging] = useState({ filters, cursor: firstPage, page: 1 });
+  const current = paging.filters === filters ? paging : { cursor: firstPage, page: 1 };
+  const cursor = current.cursor;
+  const setCursor = (next: PageCursor) => setPaging({ filters, cursor: next, page: 1 });
+  const setPage = (page: number) => setPaging({ filters, cursor: firstPage, page });
   const { status, invalid } = listFilters(search);
   const hasFilters = !!(
     search.status ||
@@ -440,8 +448,34 @@ function DocumentList({
       ? "capture"
       : null;
   const tableTop = useRef<HTMLDivElement>(null);
-  const result = useQuery(api.documents.list, documentListArgs(scope, search, cursor.current));
+  const result = useQuery(
+    api.documents.list,
+    documentListArgs(scope, search, cursor.current, current.page),
+  );
   useFiscalRead(scope.organizationId, result !== undefined);
+  // The new page starts at its first row, not where the last one was scrolled.
+  const toTop = () => tableTop.current?.scrollIntoView?.({ block: "start" });
+  const perPageChoice = (
+    <>
+      <label htmlFor="documents-per-page">Por página</label>
+      <Select
+        id="documents-per-page"
+        value={String(perPage)}
+        onChange={(event) =>
+          change({
+            ...search,
+            perPage: event.currentTarget.value === "50" ? "50" : undefined,
+          })
+        }
+      >
+        {pageSizes.map((size) => (
+          <option key={size} value={size}>
+            {size}
+          </option>
+        ))}
+      </Select>
+    </>
+  );
   function filter(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -693,35 +727,33 @@ function DocumentList({
               />
             </div>
           ) : null}
-          <CursorPager
-            label="Páginas de documentos"
-            cursor={cursor}
-            nextCursor={result.nextCursor}
-            onChange={(next) => {
-              setCursor(next);
-              // The new page starts at its first row, not where the last one was scrolled.
-              tableTop.current?.scrollIntoView?.({ block: "start" });
-            }}
-            sticky
-          >
-            <label htmlFor="documents-per-page">Por página</label>
-            <Select
-              id="documents-per-page"
-              value={String(perPage)}
-              onChange={(event) =>
-                change({
-                  ...search,
-                  perPage: event.currentTarget.value === "50" ? "50" : undefined,
-                })
-              }
+          {result.position ? (
+            <NumberedPager
+              label="Páginas de documentos"
+              page={result.position.page}
+              pageCount={Math.ceil(result.position.total / perPage)}
+              onChange={(page) => {
+                setPage(page);
+                toTop();
+              }}
+              sticky
             >
-              {pageSizes.map((size) => (
-                <option key={size} value={size}>
-                  {size}
-                </option>
-              ))}
-            </Select>
-          </CursorPager>
+              {perPageChoice}
+            </NumberedPager>
+          ) : (
+            <CursorPager
+              label="Páginas de documentos"
+              cursor={cursor}
+              nextCursor={result.nextCursor}
+              onChange={(next) => {
+                setCursor(next);
+                toTop();
+              }}
+              sticky
+            >
+              {perPageChoice}
+            </CursorPager>
+          )}
         </div>
       )}
       {refusedPlace ? null : <RefusedFiles org={org} scope={scope} />}

@@ -4,6 +4,7 @@ import type { QueryCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
 import { requireLocalProof, requireReadProof } from "./operationProof";
+import { countListing } from "../lib/listingCount";
 import { readStoredContent } from "../lib/documentContentRead";
 import { originalSourceOf, readOriginal } from "../lib/documentOriginalRead";
 import { coldObjects, sha256Hex } from "../lib/coldObjects";
@@ -366,8 +367,10 @@ export const purge = internalMutation({
     for (const listing of await ctx.db
       .query("documentListings")
       .withIndex("by_documentId", (q) => q.eq("documentId", doc._id))
-      .take(8))
+      .take(8)) {
+      await countListing(ctx, listing, null);
       await ctx.db.delete("documentListings", listing._id);
+    }
     await ctx.db.delete("fiscalDocuments", doc._id);
     return queued;
   },
