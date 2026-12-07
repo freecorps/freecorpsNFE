@@ -131,7 +131,13 @@ export type DraftScope = {
   /** Opaque: changes whenever the company access of this person changes. */
   accessVersion: string;
 };
-type Entry = { baseVersion: number; base: unknown; mine: unknown };
+/**
+ * `saving`: a save of this draft is in flight, possibly from a form that already unmounted (a
+ * drop during the save). `saved`: it succeeded; the version it created is the person's own, not
+ * a conflict, and there is nothing to recover.
+ */
+type Status = "editing" | "saving" | "saved";
+type Entry = { baseVersion: number; base: unknown; mine: unknown; status: Status };
 type Lease = { key: string; owner: string; companyId: string; epoch: number };
 
 const entries = new Map<string, { owner: string; companyId: string; entry: Entry }>();
@@ -176,7 +182,11 @@ export function discardDrafts() {
   owner = null;
   remove(() => true);
 }
-/** The company is no longer open to this person: its drafts go and open forms stop writing. */
+/**
+ * The company is no longer open to this person: its drafts go and open forms stop writing. The
+ * generation is global, so a form of another company open at that moment stops writing too; the
+ * console shows one company at a time, and such a form only loses recovery until it remounts.
+ */
 export function discardCompanyDrafts(companyId: string) {
   epoch++;
   remove((item) => item.companyId === companyId);
@@ -193,8 +203,10 @@ export function claimDrafts(scope: Pick<DraftScope, "membershipId" | "membership
 /** Whether a draft of `form` waits in this scope: the form opens in edit mode to show it. */
 export function hasDraft(form: DraftForm, scope: DraftScope) {
   const lease = leaseOf(form, scope);
-  return writable(lease) && entries.has(lease.key);
+  return writable(lease) && pending(entries.get(lease.key)?.entry);
 }
+/** An entry that still holds something to recover (not a save that already succeeded). */
+const pending = (entry: Entry | undefined) => !!entry && entry.status !== "saved";
 /** Whether this tab holds any unsaved draft, for the reconnecting notice. */
 export function useHasDrafts() {
   return useSyncExternalStore(
@@ -202,7 +214,7 @@ export function useHasDrafts() {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    () => entries.size > 0,
+    () => [...entries.values()].some((item) => pending(item.entry)),
   );
 }
 
@@ -213,6 +225,18 @@ function store(lease: Lease, entry: Entry | null) {
   else entries.delete(lease.key);
   if (had !== !!entry) emit();
 }
+/**
+ * Moves a save's status by key, even after the form that started it unmounted: the save's answer
+ * must reach the draft wherever it is. Never after a discard (another generation), and only from
+ * the status `from`, so it never revives a draft or touches one that moved on.
+ */
+function settle(lease: Lease, from: Status[], to: Status) {
+  const item = entries.get(lease.key);
+  if (lease.epoch !== epoch || !item || !from.includes(item.entry.status)) return;
+  item.entry = { ...item.entry, status: to };
+  emit();
+}
+const statusOf = (lease: Lease) => entries.get(lease.key)?.entry.status;
 
 export type DraftConflict<V> = { version: number; theirs: V };
 export type DraftState<V> = {
@@ -247,7 +271,8 @@ export function reconcile<V>(
 /**
  * Draft of one form: what the person typed, recovered after a remount within the same scope, and
  * the conflict with a newer server version. The form submits `values` with `expectedVersion`
- * `baseVersion` and calls `close` when it saves or cancels.
+ * `baseVersion`, wrapped in `submitting` and `saved` or `failed`, and calls `close` when the
+ * person cancels.
  */
 export function useFormDraft<F extends DraftForm, V extends DraftValues<F>>(
   form: F,
@@ -258,34 +283,50 @@ export function useFormDraft<F extends DraftForm, V extends DraftValues<F>>(
   const same: Same<Values> = (a, b) =>
     JSON.stringify(sanitize(form, a)) === JSON.stringify(sanitize(form, b));
   const [lease] = useState(() => leaseOf(form, scope));
+  const fresh = (): DraftState<Values> => ({
+    baseVersion: server.version,
+    base: server.values,
+    mine: server.values,
+    conflict: null,
+  });
   const [initial] = useState(() => {
     const kept = writable(lease) ? entries.get(lease.key)?.entry : undefined;
-    const fresh: DraftState<Values> = {
-      baseVersion: server.version,
-      base: server.values,
-      mine: server.values,
+    if (!kept || kept.status === "saved")
+      return { state: fresh(), restored: false, seen: server.version };
+    // What was stored came from this same form, typed as `Values`, and passed `sanitize`.
+    const stored: DraftState<Values> = {
+      baseVersion: kept.baseVersion,
+      base: kept.base as Values,
+      mine: kept.mine as Values,
       conflict: null,
     };
-    if (!kept) return { state: fresh, restored: false };
-    // What was stored came from this same form, typed as `Values`, and passed `sanitize`.
-    const state = reconcile(
-      {
-        baseVersion: kept.baseVersion,
-        base: kept.base as Values,
-        mine: kept.mine as Values,
-        conflict: null,
-      },
-      server,
-      same,
-    );
-    return { state, restored: !same(state.base, state.mine) || !!state.conflict };
+    // A save still in flight: a newer version may be its own echo, so it waits for the answer.
+    if (kept.status === "saving") return { state: stored, restored: true, seen: kept.baseVersion };
+    const state = reconcile(stored, server, same);
+    return {
+      state,
+      restored: !same(state.base, state.mine) || !!state.conflict,
+      seen: server.version,
+    };
   });
   const [state, setState] = useState(initial.state);
   const [restored, setRestored] = useState(initial.restored);
-  const [seen, setSeen] = useState(server.version);
-  if (seen !== server.version) {
+  const [seen, setSeen] = useState(initial.seen);
+  const status = useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    () => statusOf(lease),
+  );
+  // A newer version waits while a save of this draft is in flight. Once it succeeded, the
+  // version is the person's own (the server may have normalized it): follow it, no conflict.
+  if (seen !== server.version && status !== "saving") {
     setSeen(server.version);
-    setState(reconcile(state, server, same));
+    if (status === "saved") {
+      setState(fresh());
+      setRestored(false);
+    } else setState(reconcile(state, server, same));
   }
   // Closed when the form unmounts (disconnect, cancel, another page): late events write nothing.
   useEffect(() => {
@@ -294,6 +335,10 @@ export function useFormDraft<F extends DraftForm, V extends DraftValues<F>>(
       closed.add(lease);
     };
   }, [lease]);
+  // A saved draft has nothing left to recover.
+  useEffect(() => {
+    if (status === "saved") store(lease, null);
+  }, [status, lease]);
   function keep(next: DraftState<Values>) {
     setState(next);
     const base = sanitize(form, next.base),
@@ -301,7 +346,12 @@ export function useFormDraft<F extends DraftForm, V extends DraftValues<F>>(
     store(
       lease,
       base && mine && !same(next.base, next.mine)
-        ? { baseVersion: next.baseVersion, base, mine }
+        ? {
+            baseVersion: next.baseVersion,
+            base,
+            mine,
+            status: statusOf(lease) === "saving" ? "saving" : "editing",
+          }
         : null,
     );
   }
@@ -311,6 +361,8 @@ export function useFormDraft<F extends DraftForm, V extends DraftValues<F>>(
     conflict: state.conflict,
     /** The form opened with edits recovered from before a reconnect. */
     restored,
+    /** A save of these edits is in flight (maybe from before a reconnect): wait for its answer. */
+    saving: status === "saving",
     edit: (mine: Values) => {
       keep({ ...state, mine });
     },
@@ -336,7 +388,19 @@ export function useFormDraft<F extends DraftForm, V extends DraftValues<F>>(
       setRestored(false);
       keep({ baseVersion: state.baseVersion, base: state.base, mine: state.base, conflict: null });
     },
-    /** The form closed (saved or cancelled): nothing to recover. */
+    /** Right before the mutation: the save's answer reaches the draft even after an unmount. */
+    submitting: () => {
+      settle(lease, ["editing"], "saving");
+    },
+    /** The mutation succeeded: the draft is done, wherever the form is now. */
+    saved: () => {
+      settle(lease, ["saving"], "saved");
+    },
+    /** The mutation failed: the draft is the person's again, and a newer version is a conflict. */
+    failed: () => {
+      settle(lease, ["saving"], "editing");
+    },
+    /** The person cancelled: nothing to recover. */
     close: () => {
       store(lease, null);
     },

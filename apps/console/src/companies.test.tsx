@@ -490,6 +490,72 @@ describe("rascunho do cadastro (#31)", () => {
     expect(saveButton().disabled).toBe(false);
   });
 
+  describe("salvamento em andamento quando a conexão cai", () => {
+    /** The save the person sent, answered by the test; the server keeps CEP without hyphen. */
+    function sendThenDrop() {
+      let answer: { resolve: () => void; reject: (error: unknown) => void } | undefined;
+      state.mutate.mockImplementation(
+        () =>
+          new Promise<null>((resolve, reject) => {
+            answer = { resolve: () => resolve(null), reject };
+          }),
+      );
+      const first = renderCompany();
+      editName("Oficina Renovada");
+      fireEvent.change(screen.getByLabelText("CEP"), { target: { value: "13010-999" } });
+      fireEvent.submit(saveButton().closest("form")!);
+      first.unmount();
+      return answer!;
+    }
+    const committed = () => {
+      state.company = {
+        ...declared(),
+        version: 4,
+        name: "Oficina Renovada",
+        address: { ...declared().address, postalCode: "13010999" },
+      };
+    };
+
+    it("respondido antes de voltar, não reabre nem recupera nada", async () => {
+      const answer = sendThenDrop();
+      committed();
+      await act(async () => answer.resolve());
+      renderCompany();
+      expect(screen.getByRole("button", { name: "Editar cadastro" })).toBeTruthy();
+      expect(screen.queryByLabelText("Nome da empresa")).toBeNull();
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("de volta antes da resposta, espera por ela e segue a própria versão, sem conflito", async () => {
+      const answer = sendThenDrop();
+      committed();
+      renderCompany();
+      // Recovered, but nothing to edit or save until the answer arrives.
+      expect(nameField().disabled).toBe(true);
+      expect(saveButton().disabled).toBe(true);
+      expect(screen.queryByRole("alert")).toBeNull();
+      await act(async () => answer.resolve());
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(screen.queryByText("Recuperamos as alterações que você ainda não salvou.")).toBeNull();
+      expect(screen.getByLabelText<HTMLInputElement>("CEP").value).toBe("13010999");
+      expect(saveButton().disabled).toBe(false);
+      cleanup();
+      renderCompany();
+      expect(screen.queryByLabelText("Nome da empresa")).toBeNull();
+    });
+
+    it("recusado, o rascunho volta a ser da pessoa e a versão de outra sessão é conflito", async () => {
+      const answer = sendThenDrop();
+      state.company = { ...declared(), version: 4, name: "Oficina Deles" };
+      await act(async () => answer.reject(new Error("COMPANY_CHANGED")));
+      renderCompany();
+      expect(screen.getByRole("alert").textContent).toContain(
+        "Outra sessão salvou o cadastro desta empresa enquanto você editava.",
+      );
+      expect(nameField().value).toBe("Oficina Renovada");
+    });
+  });
+
   it("a empresa que deixa de abrir leva o rascunho junto", () => {
     const view = renderCompany();
     editName("Oficina Renovada");

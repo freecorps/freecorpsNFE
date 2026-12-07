@@ -341,18 +341,19 @@ function CompanyEditForm({
     if (focus) focusField("company-name");
   }, [focus]);
   function close(text: string) {
-    draft.close();
     form.clear();
     onClose(text);
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (form.busy || draft.conflict) return;
+    if (form.busy || draft.conflict || draft.saving) return;
     const input = draft.values;
     const found = companyErrors(input);
     if (Object.keys(found).length) return form.refuse(found);
     form.clear();
     form.setBusy(true);
+    // The answer settles the draft even if a drop unmounts this form meanwhile.
+    draft.submitting();
     try {
       await update({
         organizationId: org.id,
@@ -360,8 +361,10 @@ function CompanyEditForm({
         expectedVersion: draft.baseVersion,
         ...input,
       });
+      draft.saved();
       close("Cadastro salvo.");
     } catch (error) {
+      draft.failed();
       form.reject(error);
     } finally {
       form.setBusy(false);
@@ -369,6 +372,8 @@ function CompanyEditForm({
   }
   // While saving, a new version may be this very save arriving before its answer.
   const blocked = !!draft.conflict && !form.busy;
+  // A save sent before a reconnect, still without an answer: nothing to edit until it comes.
+  const waiting = draft.saving && !form.busy;
   return (
     <Card
       title="Editar cadastro"
@@ -403,7 +408,7 @@ function CompanyEditForm({
                   : { ...draft.values, address: { ...draft.values.address, [key]: value } },
               )
             }
-            disabled={form.busy}
+            disabled={form.busy || waiting}
             errors={form.errors}
           />
         </div>
@@ -413,12 +418,18 @@ function CompanyEditForm({
             variant="primary"
             loading={form.busy}
             loadingLabel="Salvando…"
-            disabled={blocked}
+            disabled={blocked || waiting}
             aria-describedby={blocked ? "company-conflict-reason" : undefined}
           >
             Salvar alterações
           </Button>
-          <Button disabled={form.busy} onClick={() => close("")}>
+          <Button
+            disabled={form.busy}
+            onClick={() => {
+              draft.close();
+              close("");
+            }}
+          >
             Cancelar
           </Button>
         </div>
@@ -427,7 +438,7 @@ function CompanyEditForm({
             Escolha entre manter suas alterações ou usar a versão salva antes de salvar.
           </p>
         )}
-        {form.busy && (
+        {(form.busy || waiting) && (
           <p className="ui-help" role="status">
             Aguardando o servidor salvar o cadastro.
           </p>

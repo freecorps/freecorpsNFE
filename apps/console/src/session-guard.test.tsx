@@ -254,7 +254,8 @@ it("sends the menu's logout to the landing, ending the session first", async () 
   expect(screen.queryByText("Sua sessão não é mais válida.")).toBeNull();
 });
 
-it("the logout discards the unsaved drafts of this tab before leaving", async () => {
+/** A company draft left in this tab's memory, as a disconnect leaves it. */
+function leaveDraft() {
   const scope = {
     membershipId: "m1",
     membershipVersion: 1,
@@ -279,12 +280,26 @@ it("the logout discards the unsaved drafts of this tab before leaving", async ()
   );
   act(() => draft.result.current.edit({ ...values, name: "Oficina Renovada" }));
   draft.unmount();
+  return scope;
+}
+
+it("the logout discards the unsaved drafts of this tab before leaving", async () => {
+  const scope = leaveDraft();
   expect(hasDraft("company-registration", scope)).toBe(true);
   state.session = { name: "Ana Sintética", role: "operator" };
   state.profile = { name: "Ana Sintética" };
   render(createElement(ProtectedLayout));
   fireEvent.click(screen.getByRole("button", { name: "Sair" }));
   await vi.waitFor(() => expect(state.leave).toHaveBeenCalledWith("/"));
+  expect(hasDraft("company-registration", scope)).toBe(false);
+});
+
+it("a session that ended elsewhere (expired, another tab) discards the drafts too", () => {
+  const scope = leaveDraft();
+  expect(hasDraft("company-registration", scope)).toBe(true);
+  state.authenticated = false;
+  render(createElement(ProtectedLayout));
+  expect(screen.getByText("Entre para continuar.")).toBeTruthy();
   expect(hasDraft("company-registration", scope)).toBe(false);
 });
 

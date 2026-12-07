@@ -153,6 +153,9 @@ function ProfileForm({
     [errors, setErrors] = useState<FieldErrors>({}),
     [general, setGeneral] = useState(""),
     [attempt, setAttempt] = useState(0);
+  // A save sent before a reconnect, still without an answer: nothing to edit until it comes.
+  const waiting = recovery.saving && !busy;
+  const locked = busy || waiting;
   useEffect(() => {
     if (focus) focusField("nfse-municipality");
   }, [focus]);
@@ -171,12 +174,14 @@ function ProfileForm({
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || recovery.conflict) return;
+    if (busy || recovery.conflict || recovery.saving) return;
     const found = validateProfile(draft, company.address.state);
     if (Object.keys(found).length) return refuse(found);
     setErrors({});
     setGeneral("");
     setBusy(true);
+    // The answer settles the draft even if a drop unmounts this form meanwhile.
+    recovery.submitting();
     try {
       const result = await save({
         organizationId: org.id,
@@ -184,13 +189,14 @@ function ProfileForm({
         expectedVersion: recovery.baseVersion,
         ...argsOf(draft),
       });
-      recovery.close();
+      recovery.saved();
       onSaved(
         result.changed
           ? `Perfil salvo na versão ${result.version}. Próximo passo: confira a numeração da DPS.`
           : "Nenhuma alteração para salvar.",
       );
     } catch (error) {
+      recovery.failed();
       const field = profileErrorField(error, draft);
       const message = profileError(error);
       if (field) refuse({ [field]: message.replace(/^Atividade \d+: /, "") });
@@ -227,7 +233,7 @@ function ProfileForm({
           type={options.type ?? "text"}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          disabled={busy}
+          disabled={locked}
           maxLength={options.max}
           inputMode={options.numeric ? "numeric" : "text"}
           autoComplete="off"
@@ -247,7 +253,7 @@ function ProfileForm({
         <Select
           {...controlProps(id, errors[id])}
           value={draft[key]}
-          disabled={busy}
+          disabled={locked}
           onChange={(e) => set(key, Number(e.target.value) as Draft[K])}
         >
           {Object.entries(labels).map(([value, text]) => (
@@ -288,7 +294,7 @@ function ProfileForm({
           contextKey={contextKey}
           value={draft.municipalityCode}
           error={errors["nfse-municipality"]}
-          disabled={busy}
+          disabled={locked}
           onChange={(code) => set("municipalityCode", code)}
         />
       </div>
@@ -365,7 +371,7 @@ function ProfileForm({
         <p className="ui-help">{ibsCbs.requirement}</p>
         {ibsCbs.export && <p className="ui-help">{ibsCbs.export}</p>}
         {draft.activities.map((activity, index) => (
-          <fieldset key={index} className="company-fieldset" disabled={busy}>
+          <fieldset key={index} className="company-fieldset" disabled={locked}>
             <legend id={`nfse-activity-${index}-legend`} tabIndex={-1}>
               Atividade {index + 1}
             </legend>
@@ -437,7 +443,7 @@ function ProfileForm({
           <div className="ui-actions">
             <Button
               icon="plus"
-              disabled={busy}
+              disabled={locked}
               onClick={() => {
                 const index = draft.activities.length;
                 set("activities", [...draft.activities, { ...emptyActivity }]);
@@ -458,7 +464,7 @@ function ProfileForm({
             variant="primary"
             loading={busy}
             loadingLabel="Salvando…"
-            disabled={blocked}
+            disabled={blocked || waiting}
             aria-describedby={busy ? "nfse-busy" : blocked ? "nfse-conflict-reason" : undefined}
           >
             {profile ? "Salvar perfil" : "Criar perfil"}
@@ -478,7 +484,7 @@ function ProfileForm({
             Escolha entre manter suas alterações ou usar a versão salva antes de salvar.
           </p>
         )}
-        {busy && (
+        {locked && (
           <p id="nfse-busy" className="ui-help" role="status">
             Aguardando o servidor conferir e salvar o perfil.
           </p>

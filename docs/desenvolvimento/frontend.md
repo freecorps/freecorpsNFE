@@ -534,7 +534,9 @@ as perde.
   "Recuperamos as alterações que você ainda não salvou." e a opção de
   descartá-las. Sair para outra aba da empresa e voltar recupera do mesmo
   jeito; salvar ou cancelar apaga o rascunho.
-- **Quando vai embora.** Sair da conta, escolher outra organização (ou
+- **Quando vai embora.** Sair da conta ou a sessão terminar de outro jeito
+  (expirada, encerrada em outra aba ou recusada pelo servidor), escolher outra
+  organização (ou
   "Todas as organizações"), a organização deixar de abrir, outro membership ou
   versão confirmado pelo layout (`claimDrafts`) e a empresa deixar de abrir
   (`discardCompanyDrafts`). Cada descarte avança uma geração: um formulário
@@ -547,7 +549,11 @@ as perde.
   você editava.", salvar fica bloqueado até a pessoa escolher, e nada é
   sobrescrito de nenhum lado: "Comparar as versões" lista campo, versão salva
   e alteração; "Manter minhas alterações" passa a esperar a versão nova;
-  "Descartar as minhas e usar a versão salva" adota a do servidor. O servidor
+  "Descartar as minhas e usar a versão salva" adota a do servidor. Um
+  salvamento marca o rascunho como em envio, e a resposta o encerra mesmo que
+  a queda tenha desmontado o formulário: a versão criada por ele é da própria
+  pessoa, sem conflito, ainda que o servidor tenha normalizado os campos.
+  Enquanto a resposta não chega, o formulário recuperado fica bloqueado. O servidor
   continua recusando a versão vencida (`COMPANY_CHANGED`,
   `NFSE_PROFILE_CHANGED`).
 

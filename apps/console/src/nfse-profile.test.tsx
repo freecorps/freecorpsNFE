@@ -585,6 +585,32 @@ describe("rascunho do perfil (#31)", () => {
     );
   });
 
+  it("um salvamento que a queda interrompeu volta como a própria versão, mesmo normalizada", async () => {
+    state.profile = saved;
+    let resolve: (value: { version: number; changed: boolean }) => void = () => {};
+    state.mutate.mockImplementation(() => new Promise((done) => (resolve = done)));
+    const first = render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
+    await openForm("Editar perfil");
+    // Apuração 2, then not an ME/EPP: the server drops the apuração and reads it back as 1.
+    fireEvent.change(screen.getByLabelText("Regime de apuração no Simples Nacional"), {
+      target: { value: "2" },
+    });
+    fireEvent.change(screen.getByLabelText("Situação no Simples Nacional"), {
+      target: { value: "1" },
+    });
+    await submit(/Salvar perfil/);
+    first.unmount();
+    const { regApTribSN: _dropped, ...rest } = saved;
+    state.profile = { ...rest, opSimpNac: 1, version: 3 };
+    render(<NfseProfile org={org} company={company(true)} contextKey="k2" />);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(saveButton().disabled).toBe(true);
+    await act(async () => resolve({ version: 3, changed: true }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText("Recuperamos as alterações que você ainda não salvou.")).toBeNull();
+    expect(saveButton().disabled).toBe(false);
+  });
+
   it("descartar as minhas mostra a versão salva por outra sessão", async () => {
     state.profile = saved;
     const view = render(<NfseProfile org={org} company={company(true)} contextKey="k" />);

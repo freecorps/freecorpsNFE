@@ -152,6 +152,12 @@ export function ProtectedLayout() {
   useEffect(() => {
     if (pending && asking && organizationSlug) prewarmOrganization(convex, organizationSlug);
   }, [pending, asking, organizationSlug]);
+  // A session that ended without the menu's "Sair" (expired, signed out in another tab, refused
+  // by the server) takes this tab's unsaved drafts with it, like the logout (form-drafts.ts).
+  const ended = !pending && (!isAuthenticated || !current);
+  useEffect(() => {
+    if (ended) discardDrafts();
+  }, [ended]);
   const [signOutError, setSignOutError] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   if (profileAnswer instanceof Error) throw profileAnswer;
