@@ -740,8 +740,11 @@ it(`a capture batch of ${N} notes in one organization, capacity policy off and o
   record({ flow: "capture", policy: false, account: "notReady", ...notReady });
   record({ flow: "capture", policy: false, account: "none", ...first });
   record({ flow: "capture", policy: true, account: "none", ...firstOn });
-  for (const result of [off, on, first, firstOn])
-    expect(result.capacityAccounts.reduce((n, row) => n + row.writes, 0)).toBe(0);
+  const accountWrites = (result: typeof off) =>
+    result.capacityAccounts.reduce((n, row) => n + row.writes, 0);
+  // The measure responds: a not-ready account is written by the same flow.
+  expect(accountWrites(notReady)).toBeGreaterThan(0);
+  for (const result of [off, on, first, firstOn]) expect(accountWrites(result)).toBe(0);
   withinLimits(
     off,
     LIMITS.captureTransactionsTouchingTotals,

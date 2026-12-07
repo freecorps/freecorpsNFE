@@ -102,6 +102,10 @@ export async function startCapture(
       (await hashApiKey(transferToken)) !== existing.transferHash
     )
       return deny("STREAM_CONFLICT");
+    // Opened before the stream changes hands, for the same reason as a new stream (#309). The
+    // received stream carries no stock: its batches' files and records stay counted in the
+    // origin organization (`capacityFiles`, `capacityRecords`), so the check is exact here.
+    await ensureCapacityReady(ctx, scope.organizationId);
     await ctx.db.patch("captureStreams", existing._id, {
       ...scope,
       version: existing.version + 1,

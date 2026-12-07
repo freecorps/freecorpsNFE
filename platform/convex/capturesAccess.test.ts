@@ -332,3 +332,58 @@ it("refuses a transfer code with nothing to receive, writing nothing (#461)", as
     version: started.version,
   });
 });
+
+it("a received stream opens the destination's capacity account ready, and the origin keeps its stock (#309)", async () => {
+  const f = await fixture(),
+    other = await fixture(f.t);
+  await f.command("activate");
+  const token = await claim(f);
+  await persist(
+    f,
+    token,
+    distributionXml({ envelopes: [{ nsu: 1, xml: corpus("summary-authorized") }] }),
+  );
+  await f.t.mutation(internal.operations.checkpoint, token);
+  await f.t.mutation(internal.operations.publish, token);
+  const before = await f.command();
+  await moveStream(f, await consoleProjectFor(f.t, f.scope.organizationId));
+  const owner = await human(f.t, f.scope.organizationId, "owner");
+  const recipient = await human(f.t, other.scope.organizationId, "owner");
+  const scope = {
+    organizationId: f.scope.organizationId,
+    companyId: f.scope.companyId,
+    environment: "sandbox" as const,
+  };
+  /** Every capacity row of `organizationId`, without the volatile timestamps. */
+  const ledger = (organizationId: Id<"organizations">) =>
+    f.t.run(async (ctx) => {
+      const mine = <T extends { organizationId: Id<"organizations"> }>(rows: T[]) =>
+        rows.filter((row) => row.organizationId === organizationId);
+      return {
+        accounts: mine(await ctx.db.query("capacityAccounts").collect()).map((row) => row.ready),
+        files: mine(await ctx.db.query("capacityFiles").collect()).map((row) => row.size),
+        records: mine(await ctx.db.query("capacityRecords").collect()).map((row) => row.size),
+        totals: mine(await ctx.db.query("capacityTotals").collect()).map(
+          (row) => `${row.period}/${row.metric} ${row.committed}+${row.reserved}`,
+        ),
+      };
+    });
+  const empty = { accounts: [], files: [], records: [], totals: [] };
+  const origin = await ledger(f.scope.organizationId);
+  expect(origin.accounts).toEqual([true]);
+  expect(origin.files.length).toBeGreaterThan(0);
+  expect(await ledger(other.scope.organizationId)).toEqual(empty);
+  const released = await owner.client.mutation(api.captures.release, {
+    ...scope,
+    expectedVersion: before.version,
+  });
+  await recipient.client.mutation(api.captures.activate, {
+    ...scope,
+    organizationId: other.scope.organizationId,
+    companyId: other.scope.companyId,
+    transferToken: released.token,
+  });
+  // The stream changed hands; the stock it captured stays counted in the origin.
+  expect(await ledger(f.scope.organizationId)).toEqual(origin);
+  expect(await ledger(other.scope.organizationId)).toEqual({ ...empty, accounts: [true] });
+});

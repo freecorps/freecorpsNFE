@@ -867,8 +867,9 @@ it("capture activated before any reservation opens a ready capacity account, and
   const f = await fixture();
   await capacityPolicyOn(f);
   expect(await capacityAccounts(f)).toEqual([]);
-  // Concurrent activations converge on one stream and one account.
-  await Promise.all([f.command("activate"), f.command("activate")]);
+  // A repeated activation (convex-test runs them one at a time) reuses the stream and the account.
+  await f.command("activate");
+  await f.command("activate");
   const [opened, ...others] = await capacityAccounts(f);
   expect(others).toEqual([]);
   expect(opened).toMatchObject({ ready: true });
