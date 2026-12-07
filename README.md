@@ -43,11 +43,7 @@ const client = new FreecorpsClient({
   environment: "sandbox",
 });
 
-const companies = await client.call("listCompanies", {
-  path: {},
-  query: { limit: 20 },
-  body: {},
-});
+const companies = await client.companies.list({ limit: 20 });
 ```
 
 O SDK requer Node 22 ou 24. O [guia do SDK](docs/v1.0/SDK.md) cobre retentativas,

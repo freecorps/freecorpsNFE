@@ -175,6 +175,10 @@ e, se não forem, se um cabe no outro:
   quebra; novo é aditivo. Funções comparam parâmetros como entrada e retorno
   como saída; constantes, como saída. Classes comparam o construtor e cada
   membro público, de instância e estático.
+- **Métodos por recurso.** Cada recurso do cliente (`client.companies`,
+  `client.webhooks`...) é comparado método a método, como uma classe: método
+  removido é quebra, novo é aditivo, e os parâmetros entram como entrada e o
+  retorno como saída (`. FreecorpsClient.companies.list (parâmetros)`).
 - **Tipos exportados.** `typeDirections`, em `scripts/lib/sdk-compat.mjs`, diz
   se o integrador monta o tipo (entrada, como `ClientOptions`) ou o recebe
   (saída, como `WebhookEnvelope`). Um tipo fora dessa lista, um tipo genérico
@@ -222,6 +226,69 @@ O comando confere o SHA-256 do tarball no `accepted.json`, copia `types/` para
 `packages/sdk/published/<versão>/`, lê a versão do contrato das declarações e
 regrava `published.json`. A cópia da versão anterior pode sair na mesma PR.
 
+Uma versão acima da aceita sai privada até o aceite dela: `sdk:build` grava
+`private: true`, sem `publishConfig`, no manifesto do tarball, e a prova de
+distribuição recusa um tarball público numa versão que o registro de aceite em
+`scripts/lib/distribution.mjs` não tem. É o caso da 0.2.0, com os
+[métodos por recurso](#chamar-a-api-pelo-sdk) (#149), preparada depois da
+0.1.0 publicada; o aceite dela atualiza esse registro.
+
+## Chamar a API pelo SDK
+
+Cada recurso da API é uma propriedade do cliente, com um método por operação
+do contrato:
+
+```ts
+const companies = await client.companies.list({ limit: 20 });
+const document = await client.documents.get(documentId, { companyId });
+const xml = await client.documents.downloadOriginal(artifactId, { companyId });
+await client.webhooks.rotateSecret(
+  endpointId,
+  { expectedVersion: 3, overlapMs: 3_600_000 },
+  { idempotencyKey: "rotacao-42" },
+);
+```
+
+A coluna "Método do SDK" da [referência gerada](API-REFERENCE.md) liga cada
+`operationId` ao seu método. Os métodos saem de
+`packages/sdk/src/resources.ts`, que `bun run contracts:generate` gera do mesmo
+OpenAPI (`scripts/lib/sdk-resources.mjs`) e `bun run contracts:check` confere:
+
+- **Recurso.** É o primeiro segmento do path depois de `/v1`. Um segmento
+  composto agrupa pelo substantivo inicial, no plural: `/v1/webhook-endpoints`
+  e `/v1/webhook-deliveries` ficam em `client.webhooks`, e
+  `/v1/document-artifacts`, em `client.documents`.
+- **Método.** É o `operationId` sem o nome do recurso: `listCompanies` vira
+  `companies.list`, `rotateWebhookSecret` vira `webhooks.rotateSecret` e
+  `documentItems` vira `documents.items`. Sem o nome do recurso, o
+  `operationId` fica como está (`connections.controlCapture`).
+- **Argumentos.** Os parâmetros de path vêm primeiro, um por argumento, na
+  ordem da rota. Depois vem um objeto com os campos de query e de body juntos;
+  ele não existe quando a operação não tem nenhum dos dois
+  (`client.imports.confirm(importId, fileId)`) e é opcional quando nenhum campo
+  é obrigatório. Por último vêm as opções de `call`: `idempotencyKey` e
+  `signal`. A chave de idempotência nunca entra no objeto de campos.
+- **Query e body.** O SDK manda para a query os nomes que a rota declara na
+  query e todo o resto para o body. Nenhuma rota tem o mesmo nome nos dois, e
+  a geração recusa uma rota que tenha: a saída é renomear o campo no contrato.
+- **Downloads binários.** `documents.downloadOriginal`,
+  `documents.downloadDanfe` e `issuances.downloadArtifact` chamam
+  `downloadOriginal`, `downloadDanfe` e `downloadIssuanceArtifact` do cliente,
+  com uma tentativa só, e aceitam apenas `signal` nas opções. O upload de bytes
+  continua em `client.upload(ticket, bytes)`, e o download de uma parte de
+  exportação, por ticket, não tem método.
+
+Os métodos chamam `client.call`, que continua disponível como a forma de baixo
+nível, com `path`, `query` e `body` separados:
+
+```ts
+await client.call("listCompanies", { path: {}, query: { limit: 20 }, body: {} });
+```
+
+As duas formas têm a mesma validação, as mesmas retentativas, o mesmo prazo e
+a mesma exigência de `idempotencyKey`. O receptor de exemplo recebe um
+cliente com `call`, para que testes e provas possam envolvê-lo.
+
 ## Instalação independente
 
 Num projeto consumidor, instale pelo npm:
@@ -239,12 +306,12 @@ com downloads, PowerShell, Bash e diagnósticos. A geração abaixo é para
 quem tem acesso ao código-fonte e quer testar um tarball local.
 
 Com Bun 1.4.0 e dependências instaladas, `bun run sdk:build` produz
-`.ci-results/74/freecorps-freecorpsnfe-sdk-0.1.0.tgz`. Copie esse arquivo para um consumidor
+`.ci-results/74/freecorps-freecorpsnfe-sdk-0.2.0.tgz`. Copie esse arquivo para um consumidor
 limpo, junto dos três exemplos em `examples/`. Não copie `node_modules`.
 
 ```sh
 npm init -y
-npm install ./freecorps-freecorpsnfe-sdk-0.1.0.tgz
+npm install ./freecorps-freecorpsnfe-sdk-0.2.0.tgz
 ```
 
 O artefato contém JS ESM e declarações TypeScript, com Zod como dependência.
@@ -386,7 +453,8 @@ já vêm com os IDs novos.
 ## Emissão NFS-e em sandbox
 
 O contrato 4.0.0 acrescentou `createIssuance`, `getIssuance`, `listIssuances`,
-`cancelIssuance` e `client.downloadIssuanceArtifact(...)`, descritos em
+`cancelIssuance` e o download dos artefatos, no SDK `client.issuances.create`,
+`get`, `list`, `cancel` e `downloadArtifact`, descritos em
 [ISSUANCE.md](../plataforma/ISSUANCE.md#api-rest). A chave precisa de `documents:issue` para
 emitir e de `documents:cancel` para cancelar, com a empresa declarada, perfil
 NFS-e e concessão do projeto em sandbox. `createIssuance` e `cancelIssuance`

@@ -154,6 +154,55 @@ describe("SDK compatibility gate against the published version (#135)", () => {
     expect(subjects(result.changes, ["breaking"])).not.toContain("rota getExport (entrada)");
   });
 
+  it("compares each generated resource method, its parameters and its return (#149)", () => {
+    const resource =
+      (list: string, get: string, more = "") =>
+      (files: Map<string, string>) =>
+        edit(
+          files,
+          index,
+          "    private binary;\n",
+          `    private binary;\n    readonly companies: {\n        readonly list: (${list}, options?: CallOptions) => Promise<ResponseOf<"listCompanies">>;\n        readonly get: (${get}) => Promise<ResponseOf<"getCompany">>;\n${more}    };\n`,
+        );
+    const published = resource("params?: { cursor?: string; limit?: number }", "companyId: string");
+    expect(fixture(published, published).changes).toEqual([]);
+    const result = fixture(
+      resource(
+        "params?: { limit?: number }",
+        "companyId: string, params: { limit: number }",
+        "        readonly count: () => Promise<number>;\n",
+      ),
+      published,
+    );
+    expect(result.classification).toBe("breaking");
+    expect(breaks(result.changes)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          subject: ". FreecorpsClient.companies.list (parâmetros)",
+          detail: expect.stringContaining("cursor"),
+        }),
+        expect.objectContaining({ subject: ". FreecorpsClient.companies.get (parâmetros)" }),
+      ]),
+    );
+    expect(subjects(result.changes, ["added"])).toContain(". FreecorpsClient.companies.count");
+    expect(subjects(result.changes, ["removed"])).toEqual([]);
+    const removed = fixture(
+      resource("params?: { cursor?: string; limit?: number }", ""),
+      published,
+    );
+    expect(subjects(removed.changes, ["breaking"])).toContain(
+      ". FreecorpsClient.companies.get (parâmetros)",
+    );
+    const withCount = resource(
+      "params?: { cursor?: string; limit?: number }",
+      "companyId: string",
+      "        readonly count: () => Promise<number>;\n",
+    );
+    const dropped = fixture(published, withCount);
+    expect(dropped.classification).toBe("breaking");
+    expect(subjects(dropped.changes, ["removed"])).toContain(". FreecorpsClient.companies.count");
+  });
+
   it("treats a removed optional field as a break and a new optional field as additive", () => {
     const removed = fixture((files) => edit(files, index, "    timeoutMs?: number;\n", ""));
     expect(breaks(removed.changes)).toContainEqual({

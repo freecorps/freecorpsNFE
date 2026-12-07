@@ -199,6 +199,15 @@ export function compareSdk({ previous, next, compatPath, overlay = new Map() }) 
         .filter((member) => !isPrivate(member) && member.name !== "prototype")
         .map((member) => [member.name, member]),
     );
+  // The generated resources of the client (#149): a property whose members are all methods.
+  const resourceMethods = (symbol) => {
+    if (!(symbol.flags & ts.SymbolFlags.Property)) return null;
+    const members = publicMembers(checker.getTypeOfSymbol(symbol));
+    return members.size &&
+      [...members.values()].every((m) => checker.getTypeOfSymbol(m).getCallSignatures().length)
+      ? members
+      : null;
+  };
   const instanceMembers = (symbol) =>
     publicMembers(checker.getDeclaredTypeOfSymbol(resolved(symbol)));
   const staticMembers = (symbol) => publicMembers(checker.getTypeOfSymbol(resolved(symbol)));
@@ -243,7 +252,11 @@ export function compareSdk({ previous, next, compatPath, overlay = new Map() }) 
       if (className === "FreecorpsClient" && member === "call") continue;
       const o = `${oldType}[${JSON.stringify(member)}]`;
       const n = `${newType}[${JSON.stringify(member)}]`;
-      if (value.flags & ts.SymbolFlags.Method)
+      // A resource object (`client.companies`) is compared method by method, like a class.
+      const methods = [resourceMethods(value), resourceMethods(after.get(member))];
+      if (methods[0] && methods[1])
+        compareMembers(`${subject}.${member}`, o, n, methods[0], methods[1], null);
+      else if (value.flags & ts.SymbolFlags.Method || signatures(value).length)
         callable("method", `${subject}.${member}`, o, n, value, after.get(member));
       else checks.push({ subject: `${subject}.${member}`, previous: o, next: n, rule: "output" });
     }

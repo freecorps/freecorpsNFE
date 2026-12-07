@@ -26,18 +26,25 @@ export const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex"
 // decisions of 2026-10-20; the schemas still have to match their manifest.
 const acceptance = {
   conditions: ["rights", "release-acceptance"],
-  version: "0.1.0",
   record: "docs/v1.0/evidence/83/2026-11-01/README.md",
 };
 const acceptanceRecords = {
   "@freecorps/freecorpsnfe-sdk": "docs/v1.0/evidence/73/2026-11-03/README.md",
 };
-const acceptedPackages = new Set([
-  "@freecorps/freecorpsnfe-sdk",
-  "@freecorps/fiscal-core",
-  "@freecorps/fiscal-nfe",
-  "@freecorps/fiscal-nfse",
+// Accepted version per package: accepting a new version of one package does not touch the others.
+const acceptedVersions = new Map([
+  ["@freecorps/freecorpsnfe-sdk", "0.1.0"],
+  ["@freecorps/fiscal-core", "0.1.0"],
+  ["@freecorps/fiscal-nfe", "0.1.0"],
+  ["@freecorps/fiscal-nfse", "0.1.0"],
 ]);
+/**
+ * The version of a package the maintainer accepted for publication, or null. A later version
+ * (the SDK minor of #149) is prepared private, without publishConfig, until its own acceptance
+ * updates this record (docs/operacao/release.md).
+ * @param {string} name
+ */
+export const acceptedVersion = (name) => acceptedVersions.get(name) ?? null;
 // Packages that ship LICENSE-MIT for the files named in docs/licenses/first-party.json.
 const mixedLicensePackages = new Set(["@freecorps/contracts"]);
 // Packages whose dist embeds an XSD catalog, checked against its manifest.
@@ -173,13 +180,12 @@ export function checkPackageFiles(entries, expectedName, corpus) {
   )
     throw new Error("Identidade ou licença divergente");
   // Only an accepted version leaves the private preparation, and always public.
-  const accepted = acceptedPackages.has(expectedName);
+  const accepted = acceptedVersion(expectedName) === manifest.version;
   if (!accepted && (manifest.private !== true || manifest.publishConfig !== undefined))
     throw new Error("Pacote não aceito precisa continuar privado, sem publicação");
   if (
     accepted &&
-    (manifest.version !== acceptance.version ||
-      manifest.private !== undefined ||
+    (manifest.private !== undefined ||
       manifest.publishConfig?.access !== "public" ||
       Object.keys(manifest.publishConfig).length !== 1)
   )

@@ -128,8 +128,8 @@ do dev: preserve processos, servidores, setup do editor e alterações locais.
    Confira o alvo antes de qualquer comando Convex que publique, altere
    variáveis ou escreva.
 2. **Editar o que é gerado.** `platform/convex/_generated/` sai da ferramenta;
-   `docs/v1.0/openapi.json` e `API-REFERENCE.md` saem de
-   `bun run contracts:generate` (prova:
+   `docs/v1.0/openapi.json`, `API-REFERENCE.md` e
+   `packages/sdk/src/resources.ts` saem de `bun run contracts:generate` (prova:
    `scripts/contracts/contract-drift.test.ts` › "rejects a hand-edited or
    missing derived file while the contract is unchanged"). Corrija na fonte. As
    rotas do console são escritas à mão em `apps/console/src/routes.tsx`.

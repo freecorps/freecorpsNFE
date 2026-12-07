@@ -8,6 +8,7 @@ import {
   type RequestOf,
   type ResponseOf,
 } from "../../contracts/src/external.js";
+import { resourceOperations, type Resources } from "./resources.js";
 export * from "./webhooks.js";
 export type { RouteName, RequestOf, ResponseOf } from "../../contracts/src/external.js";
 
@@ -75,7 +76,58 @@ const sleep = (ms: number, signal: AbortSignal) =>
     if (signal.aborted) abort();
     else signal.addEventListener("abort", abort, { once: true });
   });
+type Operation = {
+  operation: string;
+  path: readonly string[];
+  query: readonly string[];
+  params: boolean;
+  transfer: boolean;
+};
+type Transfer = (input: Record<string, unknown>, signal?: AbortSignal) => Promise<Uint8Array>;
+/**
+ * Calls one generated resource method: path arguments by position, then the params object,
+ * whose query names go to the query and every other field to the body, then the options of
+ * `call`. Validation, retries, timeout and idempotency are those of `call`; a binary download
+ * goes to the client method of the same name, with only the signal.
+ */
+function invoke(client: FreecorpsClient, operation: Operation, args: unknown[]) {
+  const path = Object.fromEntries(operation.path.map((name, i) => [name, args[i]]));
+  const params = (operation.params ? args[operation.path.length] : undefined) ?? {};
+  const options = args[operation.path.length + Number(operation.params)] as CallOptions | undefined;
+  if (typeof params !== "object" || Array.isArray(params))
+    return Promise.reject(new FreecorpsError(0, "INVALID_REQUEST", null));
+  if (operation.transfer)
+    return (client[operation.operation as keyof FreecorpsClient] as Transfer).call(
+      client,
+      { ...params, ...path },
+      options?.signal,
+    );
+  const query: Record<string, unknown> = {};
+  const body: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(params))
+    (operation.query.includes(key) ? query : body)[key] = value;
+  return client.call(operation.operation as RouteName, { path, query, body } as never, options);
+}
+function resources(client: FreecorpsClient): Resources {
+  const operations: Record<string, Record<string, Operation>> = resourceOperations;
+  return Object.fromEntries(
+    Object.entries(operations).map(([resource, methods]) => [
+      resource,
+      Object.fromEntries(
+        Object.entries(methods).map(([method, operation]) => [
+          method,
+          (...args: unknown[]) => invoke(client, operation, args),
+        ]),
+      ),
+    ]),
+  ) as unknown as Resources;
+}
+// The resource objects (`client.companies`, `client.documents`...) come from the generated
+// packages/sdk/src/resources.ts; the interface adds their types to the class.
+// oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- The constructor assigns every member of Resources.
+export interface FreecorpsClient extends Resources {}
 /** No ambient configuration: the caller owns credentials, environment and network. */
+// oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- The constructor assigns every member of Resources.
 export class FreecorpsClient {
   private readonly origin: string;
   private readonly settings: ClientOptions;
@@ -104,6 +156,7 @@ export class FreecorpsClient {
     this.origin = url.origin;
     this.settings = { ...options };
     this.send = options.fetch ?? globalThis.fetch;
+    Object.assign(this, resources(this));
   }
   async call<K extends RouteName>(
     name: K,

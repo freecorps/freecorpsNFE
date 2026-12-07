@@ -51,50 +51,36 @@ const body = {
     },
   ],
 };
-const input = { path: {}, query: {}, body };
-const reserved = (await client.call("reserveImport", input, { idempotencyKey })).data;
-const repeated = (await client.call("reserveImport", input, { idempotencyKey })).data;
+const reserved = (await client.imports.reserve(body, { idempotencyKey })).data;
+const repeated = (await client.imports.reserve(body, { idempotencyKey })).data;
 if (reserved.importId !== repeated.importId || !repeated.reused)
   throw new Error("Identidade da reserva mudou");
-const path = { importId: reserved.importId, fileId: reserved.fileIds[0]! };
-let batch = (
-  await client.call("getImport", { path: { importId: path.importId }, query: {}, body: {} })
-).data;
+const { importId } = reserved;
+const fileId = reserved.fileIds[0]!;
+let batch = (await client.imports.get(importId)).data;
 if (batch.files[0]!.state === "reserved") {
-  const ticket = (await client.call("createUpload", { path, query: {}, body: {} })).data;
+  const ticket = (await client.imports.createUpload(importId, fileId)).data;
   try {
     await client.upload(ticket, bytes);
   } catch (error) {
-    const current = (
-      await client.call("getImport", { path: { importId: path.importId }, query: {}, body: {} })
-    ).data;
+    const current = (await client.imports.get(importId)).data;
     if (current.files[0]!.state !== "uploaded") throw error;
   }
 }
-const accepted = (await client.call("confirmImport", { path, query: {}, body: {} })).data;
+const accepted = (await client.imports.confirm(importId, fileId)).data;
 const deadline = Date.now() + 120_000;
 while (true) {
-  const operation = (
-    await client.call("getOperation", {
-      path: { operationId: accepted.operationId },
-      query: {},
-      body: {},
-    })
-  ).data;
+  const operation = (await client.operations.get(accepted.operationId)).data;
   if (operation.state === "succeeded") break;
   if (["failed", "paused"].includes(operation.state) || Date.now() >= deadline)
     throw new Error(`Operação ${operation.state}: ${operation.code}`);
   await delay(500);
 }
-batch = (await client.call("getImport", { path: { importId: path.importId }, query: {}, body: {} }))
-  .data;
+batch = (await client.imports.get(importId)).data;
 const documentId = batch.files[0]!.documentId;
 if (!documentId) throw new Error("O XML não produziu um documento consultável");
-const document = (
-  await client.call("documentJson", { path: { documentId }, query: { companyId }, body: {} })
-).data;
-const original = await client.downloadOriginal({
-  artifactId: document.version.artifactId,
+const document = (await client.documents.json(documentId, { companyId })).data;
+const original = await client.documents.downloadOriginal(document.version.artifactId, {
   companyId,
 });
 if (createHash("sha256").update(original).digest("hex") !== body.files[0]!.sha256)
@@ -103,15 +89,11 @@ const items = [];
 let cursor: string | undefined;
 do {
   const page = (
-    await client.call("documentItems", {
-      path: { documentId },
-      query: {
-        companyId,
-        versionId: document.version.id,
-        limit: 25,
-        ...(cursor ? { cursor } : {}),
-      },
-      body: {},
+    await client.documents.items(documentId, {
+      companyId,
+      versionId: document.version.id,
+      limit: 25,
+      ...(cursor ? { cursor } : {}),
     })
   ).data;
   items.push(...page.page);
@@ -119,7 +101,7 @@ do {
 } while (cursor);
 console.log(
   JSON.stringify({
-    importId: path.importId,
+    importId,
     operationId: accepted.operationId,
     documentId,
     reused: repeated.reused,
