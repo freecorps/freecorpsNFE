@@ -1,6 +1,7 @@
 import { randomBytes, createHash } from "node:crypto";
 import { beforeEach, afterEach, expect, it, vi } from "vite-plus/test";
 import { convexTest } from "convex-test";
+import { ConvexError } from "convex/values";
 import schema from "./schema";
 import { internal, api } from "./_generated/api";
 import { hashApiKey } from "./lib/apiKeyCrypto";
@@ -142,6 +143,79 @@ it("reports an invalid delivery cursor as a client error", async () => {
   expect(await response.json()).toMatchObject({
     error: { code: "INVALID_CURSOR", retryable: false },
   });
+});
+it("names the url field when the destination is refused, through REST and the console", async () => {
+  const f = await fixture(),
+    e = await f.create(),
+    owner = await person(f.t, f.scope.organizationId, "owner");
+  const input = { name: "Destino sintético", events: ["document.received" as const] };
+  const refused = [
+    "http://receiver.example.com/webhook",
+    "https://203.0.113.10/webhook",
+    "https://[2001:db8::1]/webhook",
+    "https://localhost/webhook",
+    "https://receiver.internal/webhook",
+    "https://user:pass@receiver.example.com/webhook",
+    "https://receiver.example.com:8443/webhook",
+    "https://receiver.example.com/webhook?token=1",
+    "https://receiver.example.com/webhook#fragment",
+    `https://receiver.example.com/${"a".repeat(2048)}`,
+    "não é URL",
+  ];
+  for (const url of refused) {
+    for (const response of [
+      await f.rest("/v1/webhook-endpoints", "POST", {
+        ...input,
+        companyId: f.scope.companyId,
+        url,
+      }),
+      await f.rest(`/v1/webhook-endpoints/${e.endpoint.id}`, "PATCH", {
+        ...input,
+        url,
+        expectedVersion: e.endpoint.version,
+        active: true,
+      }),
+    ]) {
+      expect(response.status, url).toBe(400);
+      expect((await response.json()).error, url).toMatchObject({
+        code: "INVALID_REQUEST",
+        retryable: false,
+        field: "url",
+      });
+    }
+    const consoleRefusal = await owner
+      .mutation(api.webhooks.create, {
+        organizationId: f.scope.organizationId,
+        projectId: f.scope.projectId,
+        companyId: f.scope.companyId,
+        environment: "sandbox",
+        ...input,
+        url,
+      })
+      .then(
+        () => null,
+        (error: unknown) => (error instanceof ConvexError ? error.data : error),
+      );
+    expect(consoleRefusal, url).toEqual({ code: "INVALID_REQUEST", field: "url" });
+  }
+  // Name and events are not the URL: the refusal names no field.
+  const unnamed = await f.rest("/v1/webhook-endpoints", "POST", {
+    ...input,
+    name: " ",
+    companyId: f.scope.companyId,
+    url: "https://receiver.example.com/webhook",
+  });
+  expect(unnamed.status).toBe(400);
+  expect((await unnamed.json()).error).toEqual({
+    code: "INVALID_REQUEST",
+    message: expect.any(String),
+    retryable: false,
+  });
+  // Nothing was created or changed by the refusals.
+  const stored = await f.t.run((ctx) => ctx.db.query("webhookEndpoints").collect());
+  expect(stored.map((s) => [s.url, s.version])).toEqual([
+    ["https://receiver.example.com/webhook", e.endpoint.version],
+  ]);
 });
 it("pauses unadmitted deliveries at quota without discarding the outbox or sending HTTP", async () => {
   const f = await fixture();

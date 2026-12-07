@@ -1,0 +1,72 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { ConvexError } from "convex/values";
+import { afterEach, expect, it, vi } from "vite-plus/test";
+import { EndpointForm, urlRefused } from "./webhooks";
+
+const server = vi.hoisted(() => ({ refusal: {} as Record<string, string> }));
+vi.mock("convex/react", () => ({
+  useMutation: () => () => Promise.reject(new ConvexError(server.refusal)),
+}));
+afterEach(cleanup);
+
+type Props = Parameters<typeof EndpointForm>[0];
+const scope = {
+  organizationId: "org",
+  projectId: "p1",
+  companyId: "c1",
+  environment: "sandbox",
+} as unknown as Props["scope"];
+const endpoint = {
+  id: "e1",
+  name: "ERP",
+  url: "https://receiver.example.com/webhook",
+  events: ["document.received"],
+  active: true,
+  version: 1,
+} as unknown as Props["endpoint"];
+const flushFrames = () => act(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+
+async function submit(url: string, existing?: Props["endpoint"]) {
+  render(
+    <EndpointForm
+      scope={scope}
+      endpoint={existing}
+      available={["document.received"]}
+      close={() => {}}
+    />,
+  );
+  fireEvent.change(screen.getByLabelText("Nome do destino"), { target: { value: "ERP" } });
+  fireEvent.change(screen.getByLabelText("URL HTTPS"), { target: { value: url } });
+  const button = screen.getByRole("button", {
+    name: existing ? "Salvar destino" : "Criar destino",
+  });
+  await act(async () => {
+    fireEvent.submit(button.closest("form")!);
+  });
+  await flushFrames();
+  return screen.getByLabelText("URL HTTPS");
+}
+
+for (const [label, existing, id] of [
+  ["cadastro", undefined, "webhook-create-url"],
+  ["edição", endpoint, "webhook-edit-url"],
+] as const)
+  it(`mostra a recusa da URL no próprio campo e leva o foco a ele, no ${label} (#314)`, async () => {
+    server.refusal = { code: "INVALID_REQUEST", field: "url" };
+    const field = await submit("https://203.0.113.10/webhook", existing);
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    expect(document.getElementById(`${id}-error`)!.textContent).toBe(urlRefused);
+    expect(field.getAttribute("aria-describedby")).toContain(`${id}-error`);
+    expect(document.activeElement).toBe(field);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+it("recusa sem campo continua no aviso geral, e a URL não fica marcada", async () => {
+  server.refusal = { code: "INVALID_REQUEST" };
+  const field = await submit("https://receiver.example.com/webhook");
+  expect(field.getAttribute("aria-invalid")).toBeNull();
+  expect(document.getElementById("webhook-create-url-error")).toBeNull();
+  expect(screen.getByRole("alert").textContent).toMatch(/Confira o nome/);
+  expect(document.activeElement).not.toBe(field);
+});

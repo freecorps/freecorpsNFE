@@ -129,15 +129,21 @@ export async function reserveImport(
     )
       deny("INVALID_FILE");
   }
-  const requestHash = await hashApiKey(
-    canonicalRequest(
+  let identity: string;
+  try {
+    identity = canonicalRequest(
       JSON.stringify({
         companyId: args.companyId,
         environment: args.environment,
         files: args.files,
       }),
-    ),
-  );
+    );
+  } catch {
+    // Above the 32 KiB of a canonical request: the caller's request, not an unavailable
+    // service (#314).
+    return deny("INVALID_REQUEST");
+  }
+  const requestHash = await hashApiKey(identity);
   const existing = await ctx.db
     .query("imports")
     .withIndex("by_organizationId_and_projectId_and_key", (q) =>

@@ -153,17 +153,26 @@ export function validateEndpoint(input: { name: string; url: string; events: Web
     input.name.length > 100 ||
     !input.events.length ||
     input.events.length > webhookEvents.length ||
-    new Set(input.events).size !== input.events.length ||
-    input.url.length > 2048
+    new Set(input.events).size !== input.events.length
   )
     return deny("INVALID_REQUEST");
+  const url = endpointUrl(input.url);
+  // The console and the REST answer (`error.field`) point at the URL, not at the whole request.
+  if (url === null) return deny("INVALID_REQUEST", { field: "url" });
+  return { name: input.name.trim(), url, events: input.events };
+}
+/**
+ * The normalized destination: https:// with a public DNS name, port 443, no IP literal,
+ * credentials, query or fragment. Null when any of these fails.
+ */
+function endpointUrl(value: string) {
+  if (value.length > 2048) return null;
   try {
-    if (new URL(input.url).hash) return deny("INVALID_REQUEST");
-    const url = new URL(normalizeWebhookUrl(input.url));
-    if (url.port && url.port !== "443") return deny("INVALID_REQUEST");
-    if (url.search || url.hash) return deny("INVALID_REQUEST");
-    return { name: input.name.trim(), url: url.href, events: input.events };
+    if (new URL(value).hash) return null;
+    const url = new URL(normalizeWebhookUrl(value));
+    if ((url.port && url.port !== "443") || url.search || url.hash) return null;
+    return url.href;
   } catch {
-    return deny("INVALID_REQUEST");
+    return null;
   }
 }

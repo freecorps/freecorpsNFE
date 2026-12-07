@@ -22,7 +22,7 @@ import { useAsyncAction, useSecretOnce } from "./async-action";
 import { Button } from "./ui/button";
 import { DataTable, type Column } from "./ui/data-table";
 import { ConfirmDialog } from "./ui/dialog";
-import { Checkbox, FormField, Input, Select, controlProps } from "./ui/form";
+import { Checkbox, FormField, Input, Select, controlProps, focusField } from "./ui/form";
 import {
   Callout,
   Card,
@@ -66,9 +66,15 @@ function date(value: number | null) {
     ? "—"
     : new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "medium" }).format(value);
 }
+/** The refusal of the destination URL, shown on the URL field instead of above the buttons. */
+export const urlRefused =
+  "Use https:// com um nome de domínio público, na porta 443. A URL não pode ter IP, localhost, domínio interno, credenciais, parâmetros nem fragmento.";
 function message(error: unknown) {
   const data: unknown = error instanceof ConvexError ? error.data : null;
   const code = data && typeof data === "object" && "code" in data ? data.code : "";
+  // The server names the URL (`field: "url"`, #314) when it is the URL that was refused.
+  const field = data && typeof data === "object" && "field" in data ? data.field : "";
+  if (code === "INVALID_REQUEST" && field === "url") return urlRefused;
   // Quota and plan never come from these mutations: they pause the delivery, whose row explains
   // them by role.
   const messages: Record<string, string> = {
@@ -76,8 +82,7 @@ function message(error: unknown) {
     ENDPOINT_LIMIT: "Esta empresa atingiu o limite de 20 destinos por ambiente.",
     ROTATION_IN_PROGRESS: "Aguarde o fim da coexistência antes de uma nova rotação.",
     RATE_LIMITED: "Muitas solicitações. Aguarde um minuto.",
-    INVALID_REQUEST:
-      "Confira o nome, os eventos e a URL HTTPS, sem porta alternativa, parâmetros ou credenciais.",
+    INVALID_REQUEST: "Confira o nome, de até 100 caracteres, e escolha ao menos um evento.",
     OPERATION_CONFLICT: "A entrega mudou ou atingiu o limite de reenvios. Confira o histórico.",
   };
   return typeof code === "string" && messages[code]
@@ -350,7 +355,7 @@ type Scope = {
   companyId: Id<"companies">;
   environment: ProductEnvironment;
 };
-function EndpointForm({
+export function EndpointForm({
   scope,
   endpoint: currentEndpoint,
   available,
@@ -373,22 +378,25 @@ function EndpointForm({
   const { secret, discard, receive } = useSecretOnce();
   const { busy, error, run } = useAsyncAction(message);
   const formId = endpoint ? "webhook-edit" : "webhook-create";
+  const urlError = error === urlRefused ? error : "";
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget),
       input = { name: formText(form, "name"), url: formText(form, "url"), events };
-    if (endpoint)
-      await run(
-        () =>
-          update({
-            ...input,
-            endpointId: endpoint.id,
-            expectedVersion: endpoint.version,
-            active: endpoint.active,
-          }),
-        { done: close },
-      );
-    else await run(() => receive(async () => (await create({ ...scope, ...input })).secret));
+    const failure = endpoint
+      ? await run(
+          () =>
+            update({
+              ...input,
+              endpointId: endpoint.id,
+              expectedVersion: endpoint.version,
+              active: endpoint.active,
+            }),
+          { done: close },
+        )
+      : await run(() => receive(async () => (await create({ ...scope, ...input })).secret));
+    // The field is disabled while saving: focus it once it is enabled again.
+    if (failure === urlRefused) requestAnimationFrame(() => focusField(`${formId}-url`));
   }
   return (
     <Card
@@ -436,9 +444,10 @@ function EndpointForm({
               id={`${formId}-url`}
               label="URL HTTPS"
               help="Porta 443, sem credenciais ou parâmetros. A conexão valida o endereço público a cada tentativa."
+              error={urlError}
             >
               <Input
-                {...controlProps(`${formId}-url`, undefined, true)}
+                {...controlProps(`${formId}-url`, urlError, true)}
                 name="url"
                 type="url"
                 required
@@ -466,7 +475,7 @@ function EndpointForm({
               ))}
             </div>
           </fieldset>
-          <Feedback error={error} />
+          <Feedback error={urlError ? "" : error} />
           <div className="gestao-submit">
             <Button
               type="submit"
