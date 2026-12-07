@@ -80,6 +80,11 @@ export function verifyNfeSignature(
       throw new Error();
     result.certificateSha256 = createHash("sha256").update(cert.raw).digest("hex");
     const verifier = new SignedXml({ publicCert: cert.toString(), getCertFromKeyInfo: () => null });
+    // NF-e and event references target only `Id` (infNFe/@Id, infEvento/@Id), and each listed name
+    // costs a full-document search. The constructor's `idAttribute` prepends to the default list
+    // instead of restricting it. `assertUniqueIds` (xml.ts), run by parseNfeModel on these same
+    // bytes before this check, already rejects a repeated value in any id/Id/ID/iD attribute.
+    verifier.idAttributes = ["Id"];
     verifier.loadSignature(signature);
     if (!verifier.checkSignature(xml)) throw new Error();
     const authenticated = verifier.getSignedReferences();

@@ -152,6 +152,13 @@ O perfil dos XSDs usa RSA-SHA1, digest SHA1 e C14N com transformação enveloped
 outros perfis não são aceitos silenciosamente. O certificado deve ser RSA com
 pelo menos 2048 bits. `referenceSha256` identifica o conteúdo autenticado.
 
+O `xml-crypto` procura o elemento referenciado só pelo atributo `Id`, sem as
+variantes `ID` e `id`: cada nome custa uma busca no documento inteiro, e a
+unicidade de todas as grafias já é exigida no parsing (`XML_DUPLICATE_ID`).
+A verificação da assinatura ocupa cerca de 3/4 de `processNfe`; numa NF-e de
+990 itens (699 KB), a mediana caiu de 1,29 s para 1,08 s na verificação e de
+1,79 s para 1,58 s em `processNfe` (Node 22, Ryzen 9 7950X3D, 20 rodadas, #69).
+
 Integridade não comprova cadeia ICP-Brasil, revogação, titularidade ou origem
 do protocolo. `certificateTrust` e `originTrust` ficam `not_checked`.
 `certificateTime` só é avaliado no instante explícito `evaluatedAt`; não usa
