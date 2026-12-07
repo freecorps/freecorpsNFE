@@ -47,3 +47,42 @@ export function isTestFile(filename) {
   const file = slashPath(filename);
   return /\.test\.[cm]?[jt]sx?$/.test(file) && !/\.benchmark\.test\.[cm]?[jt]sx?$/.test(file);
 }
+
+export const isFunction = (node) =>
+  node?.type === "ArrowFunctionExpression" ||
+  node?.type === "FunctionExpression" ||
+  node?.type === "FunctionDeclaration";
+
+/**
+ * Funções do topo do módulo, por nome: `function f`, `const f = () => ...` e os métodos de
+ * `const o = { m() {}, n: () => ... }`, guardados como `o.m` e `o.n`.
+ */
+export function moduleFunctions(program) {
+  const found = new Map();
+  for (const statement of program.body) {
+    const declaration =
+      statement.type === "ExportNamedDeclaration" || statement.type === "ExportDefaultDeclaration"
+        ? statement.declaration
+        : statement;
+    if (declaration?.type === "FunctionDeclaration" && declaration.id)
+      found.set(declaration.id.name, declaration);
+    if (declaration?.type !== "VariableDeclaration") continue;
+    for (const d of declaration.declarations) {
+      if (d.id.type !== "Identifier") continue;
+      const init = unwrap(d.init);
+      if (isFunction(init)) found.set(d.id.name, init);
+      if (init?.type === "ObjectExpression")
+        for (const property of init.properties)
+          if (
+            property.type === "Property" &&
+            !property.computed &&
+            isFunction(unwrap(property.value))
+          )
+            found.set(
+              `${d.id.name}.${property.key.name ?? property.key.value}`,
+              unwrap(property.value),
+            );
+    }
+  }
+  return found;
+}

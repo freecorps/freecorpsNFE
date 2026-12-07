@@ -44,6 +44,7 @@ export const listMine = query({
     const page = await Promise.all(
       result.page.map(async (member) => {
         const org = await ctx.db.get("organizations", member.organizationId);
+        // invariant: a purga (organizationClosure.ts) apaga as memberships antes da organização.
         if (!org) throw new Error("Membership organization missing");
         return {
           id: org._id,
