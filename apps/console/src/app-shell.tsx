@@ -648,8 +648,13 @@ export function AppShell({
     menuButton.current?.focus();
   }, [drawer]);
 
-  // A gaveta fecha ao navegar e quando a tela volta a ser larga.
-  useEffect(() => setDrawer(false), [pathname]);
+  // A gaveta fecha ao navegar, no mesmo render que troca a página, e quando a tela volta a ser
+  // larga.
+  const [drawerPath, setDrawerPath] = useState(pathname);
+  if (drawerPath !== pathname) {
+    setDrawerPath(pathname);
+    setDrawer(false);
+  }
   useEffect(() => {
     if (typeof window.matchMedia !== "function") return;
     const wide = window.matchMedia("(min-width: 961px)");

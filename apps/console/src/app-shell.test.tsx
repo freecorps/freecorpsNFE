@@ -107,7 +107,15 @@ function renderShell(
   signOut = vi.fn(),
   environment: string | null = "Desenvolvimento local",
 ) {
-  render(
+  render(shell(children, signOut, environment));
+  return signOut;
+}
+function shell(
+  children: React.ReactNode = <h1>Organizações</h1>,
+  signOut = vi.fn(),
+  environment: string | null = "Desenvolvimento local",
+) {
+  return (
     <AppShell
       account={{ name: "Ana Sintética", role: "Conta verificada" }}
       tools={{ diagnostics: false, prototype: false, components: false }}
@@ -117,9 +125,8 @@ function renderShell(
       signingOut={false}
     >
       {children}
-    </AppShell>,
+    </AppShell>
   );
-  return signOut;
 }
 
 beforeEach(() => {
@@ -270,6 +277,18 @@ describe("shell do console", () => {
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     expect(document.querySelector(".app-shell")?.getAttribute("data-drawer")).toBe("closed");
     expect(document.activeElement).toBe(open);
+  });
+
+  it("a gaveta fecha ao navegar", () => {
+    const view = render(shell());
+    fireEvent.click(screen.getByRole("button", { name: "Abrir menu" }));
+    expect(document.querySelector(".app-shell")?.getAttribute("data-drawer")).toBe("open");
+    view.rerender(shell());
+    expect(document.querySelector(".app-shell")?.getAttribute("data-drawer")).toBe("open");
+    state.pathname = "/app/equipe/documents";
+    view.rerender(shell());
+    expect(document.querySelector(".app-shell")?.getAttribute("data-drawer")).toBe("closed");
+    expect(document.getElementById("main")?.hasAttribute("inert")).toBe(false);
   });
 
   it("sem Produção oferecida, não há seletor: só o selo do Sandbox", () => {

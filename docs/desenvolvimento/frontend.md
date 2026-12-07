@@ -36,6 +36,42 @@ documento cobre a implementação do console.
   segue em um sentido só: `main.tsx` → `routes.tsx` → layouts e páginas; nenhum
   deles importa `main.tsx` ou `routes.tsx`.
 
+### React Compiler
+
+O build e os testes compilam `apps/console/src` com o React Compiler
+(`babel-plugin-react-compiler`, configurado em `apps/console/react-compiler.ts`
+e usado pelo `vite.config.ts` do console e pelo da raiz). Ele memoriza
+componentes e hooks: código novo não escreve `useMemo`, `useCallback` nem
+`memo` à mão para desempenho. Os existentes ficam até serem revistos (#166).
+Arquivos `*.test.*` e o Worker ficam fora.
+
+Uma função que o compilador não entende fica como está, sem memorização, e o
+build segue. Os motivos de hoje: `try` com `finally` ou `throw` dentro de
+`try` num handler do componente, `??=`, `import()` e `eslint-disable` de
+`react-hooks/*`. Para listar o que ficou de fora, passe um `logger` a
+`consoleReact()` e registre os eventos `CompileError`.
+
+Com o compilador, um pai que renderiza de novo com as mesmas props devolve os
+filhos memorizados. Num teste, um mock que lê dados de uma variável durante o
+render não faz a tela renderizar: troque uma prop (uma organização nova, por
+exemplo) no `rerender`, como o `useQuery` real faz pela assinatura.
+
+### Efeitos
+
+Um `useEffect` sincroniza com algo de fora do React: DOM e foco, timer,
+assinatura, armazenamento, URL ou servidor. Os outros dois usos têm caminho
+próprio:
+
+- copiar prop ou consulta para o estado vira cálculo no render; quando o valor
+  anterior importa, guarde-o no estado e ajuste durante o render
+  (`if (anterior !== atual) { setAnterior(atual); ... }`, como `useSettled` em
+  `product-components.tsx`);
+- reagir a uma mudança de estado que o próprio console causou vai para o
+  handler do evento que a causou.
+
+`freecorps/no-unreasoned-state-sync` reprova o efeito que só grava estado sem
+`// sync: <motivo>` acima ([lint.md](lint.md#no-unreasoned-state-sync)).
+
 ## Rotas e navegação
 
 ### Árvore de rotas

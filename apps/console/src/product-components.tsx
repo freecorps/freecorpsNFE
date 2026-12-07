@@ -95,9 +95,8 @@ export function useMinute() {
  */
 export function useSettled<T>(value: T | undefined, key: string): T | undefined {
   const [last, setLast] = useState<{ key: string; value: T } | null>(null);
-  useEffect(() => {
-    if (value !== undefined) setLast({ key, value });
-  }, [key, value]);
+  // Guardado durante o render: a resposta nova já é a última no mesmo render que a mostra.
+  if (value !== undefined && (last?.key !== key || last.value !== value)) setLast({ key, value });
   return value ?? (last?.key === key ? last.value : undefined);
 }
 

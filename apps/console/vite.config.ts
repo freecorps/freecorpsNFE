@@ -1,15 +1,15 @@
-import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite-plus";
 import { thirdPartyNotices } from "../../scripts/lib/bundle-notices.mjs";
 import { developerPlugin } from "./developer-plugin.ts";
 import { shadersPlugin } from "./shaders-plugin.ts";
+import { consoleReact } from "./react-compiler.ts";
 import { publicSitePlugin } from "./site-plugin.ts";
 import { worktreePlugin } from "./worktree-plugin.ts";
 import { zxingPlugin } from "./zxing-plugin.ts";
 
 export default defineConfig({
   plugins: [
-    react(),
+    consoleReact(),
     publicSitePlugin(),
     developerPlugin(),
     shadersPlugin(),

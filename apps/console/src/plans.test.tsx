@@ -13,6 +13,9 @@ const state = vi.hoisted(() => ({
   claim: vi.fn(),
   checkout: vi.fn(),
 }));
+// O useQuery real redesenha a tela pela assinatura; este lê os dados no render. Com o React
+// Compiler (#166), um rerender com as mesmas props devolve a árvore memorizada e a tela não
+// relê o mock: o rerender que troca os dados passa uma organização nova.
 vi.mock("./convex-query", () => ({
   useQuery: (fn: Parameters<typeof getFunctionName>[0], args: unknown) => {
     state.queries.push({ name: getFunctionName(fn), args });
@@ -95,7 +98,7 @@ it("loads without publishing an offer and hides contracting while disabled", () 
   expect(screen.getByText("Carregando planos…")).toBeTruthy();
   expect(screen.queryByText("Escolha seu plano")).toBeNull();
   state.data = { ...overview(), enabled: false };
-  view.rerender(<Plans org={org} contextKey="entry-one" />);
+  view.rerender(<Plans org={{ ...org }} contextKey="entry-one" />);
   expect(screen.getByText("A contratação de planos está indisponível no momento.")).toBeTruthy();
   expect(screen.queryByRole("table")).toBeNull();
   expect(screen.queryByRole("button", { name: "Ativar gratuito" })).toBeNull();
@@ -175,7 +178,7 @@ it("owner activates free only after confirmation and reflects the subscription",
     subscription: { tier: "free", endsAt: null, version: 1 },
     availability: { canClaimFree: false, reason: "ALREADY_ACTIVE" },
   };
-  view.rerender(<Plans org={org} contextKey="entry-one" />);
+  view.rerender(<Plans org={{ ...org }} contextKey="entry-one" />);
   expect(screen.getByText("Plano atual")).toBeTruthy();
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Ativar gratuito" }).disabled).toBe(
     true,
@@ -212,7 +215,7 @@ it("replaces a revoked offer with availability", async () => {
   const view = show();
   await click("Ativar gratuito");
   state.data = { ...overview(), enabled: false };
-  view.rerender(<Plans org={org} contextKey="entry-one" />);
+  view.rerender(<Plans org={{ ...org }} contextKey="entry-one" />);
   expect(screen.queryByRole("alertdialog")).toBeNull();
   expect(screen.queryByRole("table")).toBeNull();
   expect(state.claim).not.toHaveBeenCalled();
@@ -371,14 +374,14 @@ it("shows upgrades, scheduled, blocked and rescinded terms", () => {
   expect(within(scheduled).getByText("Agendado")).toBeTruthy();
   expect(scheduled.textContent).toContain("O plano atual continua até o início do plano anual");
   state.data = { ...annualOn(), terms: [term({ state: "scheduled", blocked: true })] };
-  view.rerender(<Plans org={org} contextKey="entry-one" />);
+  view.rerender(<Plans org={{ ...org }} contextKey="entry-one" />);
   expect(screen.getByText("Início pendente")).toBeTruthy();
   expect(screen.getByText(/o início do plano aguarda a equipe da Freecorps/)).toBeTruthy();
   state.data = {
     ...overview(),
     terms: [term({ state: "rescinded", accessEndsAt: Date.UTC(2027, 1, 1) })],
   };
-  view.rerender(<Plans org={org} contextKey="entry-one" />);
+  view.rerender(<Plans org={{ ...org }} contextKey="entry-one" />);
   const rescinded = screen.getByRole("region", { name: "Plano anual rescindido" });
   expect(within(rescinded).getByText("Rescindido")).toBeTruthy();
   expect(within(rescinded).getByText("Acesso até")).toBeTruthy();
@@ -420,7 +423,7 @@ it("upgrades a card term in the Stripe Checkout, and closes it in the last 72 ho
   });
   expect(assign).toHaveBeenCalledWith("https://checkout.stripe.com/c/pay/cs_up");
   vi.setSystemTime(NOW + 1);
-  view.rerender(<Plans org={org} contextKey="entry-one" />);
+  view.rerender(<Plans org={{ ...org }} contextKey="entry-one" />);
   expect(
     screen.getByRole<HTMLButtonElement>("button", { name: "Mudar para Grande anual" }).disabled,
   ).toBe(true);
@@ -510,9 +513,9 @@ it("after the card Checkout goes away, the upgrade is a new intention", async ()
   expect(keys()[0]).toBe(keys()[1]);
   // The Checkout opened and was abandoned in Cobrança.
   state.data = { ...(state.data as PlansOverview), checkout: true };
-  view.rerender(<Plans org={org} contextKey="entry-one" />);
+  view.rerender(<Plans org={{ ...org }} contextKey="entry-one" />);
   state.data = { ...(state.data as PlansOverview), checkout: false };
-  view.rerender(<Plans org={org} contextKey="entry-one" />);
+  view.rerender(<Plans org={{ ...org }} contextKey="entry-one" />);
   await click("Ir para o Stripe");
   expect(keys()[2]).not.toBe(keys()[0]);
 });

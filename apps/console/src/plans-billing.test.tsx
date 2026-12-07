@@ -12,6 +12,9 @@ const state = vi.hoisted(() => ({
   calls: [] as Array<{ name: string; args: unknown }>,
   results: {} as Record<string, () => Promise<unknown>>,
 }));
+// O useQuery real redesenha a tela pela assinatura; este lê os dados no render. Com o React
+// Compiler (#166), um rerender com as mesmas props devolve a árvore memorizada e a tela não
+// relê o mock: o rerender que troca os dados passa uma organização nova.
 vi.mock("./convex-query", () => ({
   useQuery: () => {
     if (state.queryError) throw state.queryError;
@@ -418,7 +421,7 @@ it("an annual subscription whose charge bought no term says so instead of a rene
       { source: "grant", code: "SUBSCRIPTION_STOP_FAILED", amountCents: null, createdAt: 1 },
     ],
   });
-  view.rerender(<PlanBilling org={owner} contextKey="test" />);
+  view.rerender(<PlanBilling org={{ ...owner }} contextKey="test" />);
   expect(
     screen.getByText(
       "Cancelamento pendente no Stripe da assinatura anual cuja cobrança não virou plano",
@@ -439,7 +442,7 @@ it("an annual subscription keeps the paid months when its renewal is cancelled a
   });
   expect(screen.getByText("Renovação cancelada. O período pago continua até o fim.")).toBeTruthy();
   state.data = { ...annualSubscription(true), subscriptionTerm: true };
-  view.rerender(<PlanBilling org={owner} contextKey="test" />);
+  view.rerender(<PlanBilling org={{ ...owner }} contextKey="test" />);
   expect(screen.getByText("Nenhuma. O plano termina em 10/10/2027 às 12:00 UTC")).toBeTruthy();
   // A rescinded term's subscription is not resumed.
   state.results["billing:changeRenewal"] = () =>
@@ -554,9 +557,9 @@ it("after the Checkout is abandoned, the next one is a new intention", async () 
       expiresAt: Date.UTC(2026, 9, 11, 12),
     },
   });
-  view.rerender(<PlanBilling org={owner} contextKey="test" />);
+  view.rerender(<PlanBilling org={{ ...owner }} contextKey="test" />);
   state.data = overview();
-  view.rerender(<PlanBilling org={owner} contextKey="test" />);
+  view.rerender(<PlanBilling org={{ ...owner }} contextKey="test" />);
   await attempt();
   expect(keys()[2]).not.toBe(keys()[0]);
 });

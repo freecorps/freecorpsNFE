@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "lockSha256": "aad1d2bb1e08688ca06c0105013cd475e1e9236ba2ee7f2e5d526fcd9b6d836b",
+  "lockSha256": "788e4458b868b5221fdd873b8efa0b1f6e944e4895d95d053cb67d93a5793884",
   "method": "Exact registry manifests matched to every locked tarball integrity, including optional platforms and development tools. License declarations require the review in LICENSING.md; this is not a compatibility verdict.",
   "packages": [
     {
@@ -3665,6 +3665,20 @@
       "integrity": "sha512-GERT7L2TiYcYDtYk1IpD+ASAYXjKbLTDPhBtYj7X1NuRMDTMtAx9kyBenub1Ev41lo91OHCKdmP+egTDmfQ7Ig==",
       "repository": "git+https://github.com/pcattori/babel-dead-code-elimination.git",
       "direct": []
+    },
+    {
+      "id": "babel-plugin-react-compiler@1.0.0",
+      "declaredLicense": "MIT",
+      "source": "https://registry.npmjs.org/babel-plugin-react-compiler/1.0.0",
+      "integrity": "sha512-Ixm8tFfoKKIPYdCCKYTsqv+Fd4IJ0DQqMyEimo+pxUOMUR9cVPlwTrFt9Avu+3cb6Zp3mAzl+t1MrG2fxxKsxw==",
+      "repository": "git+https://github.com/facebook/react.git",
+      "direct": [
+        {
+          "workspace": ".",
+          "kind": "devDependencies",
+          "dependency": "babel-plugin-react-compiler"
+        }
+      ]
     },
     {
       "id": "bail@2.0.2",

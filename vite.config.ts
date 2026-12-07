@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
-import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite-plus";
 import { playwright } from "vite-plus/test/browser-playwright";
+import { consoleReact } from "./apps/console/react-compiler";
 import { validateSkip } from "./scripts/lib/ci-changes.mjs";
 import { areaCommand, testProjects, vitestProjects } from "./scripts/lib/test-projects.mjs";
 import { DurationSequencer } from "./tests/setup/sequencer";
@@ -389,7 +389,7 @@ const nodeProject = (project: VitestProject) => ({
  */
 const browserProject = (project: VitestProject) => ({
   extends: false,
-  plugins: [react()],
+  plugins: [consoleReact()],
   test: {
     name: project.name,
     include: project.include,
@@ -412,7 +412,7 @@ const browserProject = (project: VitestProject) => ({
 });
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [consoleReact()],
   test: {
     // console-query-cache.ts: o cache de consultas do console responde pelos
     // mocks de `convex/react` de cada teste, inclusive os da plataforma que
@@ -546,6 +546,11 @@ export default defineConfig({
       {
         files: ["**/*.test.{ts,tsx,mts,mjs,js}"],
         rules: { "freecorps/no-wall-clock-in-tests": "error" },
+      },
+      // Efeito que só grava estado diz com o que sincroniza (#166, docs/desenvolvimento/frontend.md).
+      {
+        files: ["apps/console/src/**/*.{ts,tsx}"],
+        rules: { "freecorps/no-unreasoned-state-sync": "error" },
       },
       // O render dos testes de navegador desmonta por `await using` (apps/console/test/render.tsx).
       {

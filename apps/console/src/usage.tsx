@@ -131,10 +131,9 @@ export function Usage({ org, contextKey }: { org: Organization; contextKey: stri
     usageArgs({ org, contextKey }, asOf, chosen ?? undefined),
   );
   // The current period ended, or a plan started or was anchored after `asOf`: ask at that instant.
+  // Ajustado durante o render; `follow` só existe depois de `asOf`, então a troca termina.
   const follow = data ? followAsOf(data, asOf, Math.max(clock, Date.now())) : null;
-  useEffect(() => {
-    if (follow !== null) setAsOf(follow);
-  }, [follow]);
+  if (follow !== null) setAsOf(follow);
   const header = (
     <PageHeader
       eyebrow="Consumo da organização"
