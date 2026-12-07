@@ -76,22 +76,27 @@ const foreign = {
 let issuance;
 try {
   issuance = (
-    await client.issuances.create(
+    await client.call(
+      "createIssuance",
       {
-        companyId,
-        activityCode: required("FREECORPS_ACTIVITY_CODE"),
-        competence: new Date().toISOString().slice(0, 7),
-        issuerEmail: "fiscal@prestador.example",
-        market: exporting ? "export" : "domestic",
-        taker: exporting ? foreign : national,
-        description: "Serviço sintético de demonstração",
-        // Money is decimal text, never a number. An export is in the foreign currency, without
-        // ISS rate: the platform converts it by PTAX.
-        amount: exporting
-          ? { currency: "USD", value: "100.00" }
-          : { currency: "BRL", value: "150.00" },
-        ...(exporting ? {} : { issRate: "2" }),
-        issWithheld: false,
+        path: {},
+        query: {},
+        body: {
+          companyId,
+          activityCode: required("FREECORPS_ACTIVITY_CODE"),
+          competence: new Date().toISOString().slice(0, 7),
+          issuerEmail: "fiscal@prestador.example",
+          market: exporting ? "export" : "domestic",
+          taker: exporting ? foreign : national,
+          description: "Serviço sintético de demonstração",
+          // Money is decimal text, never a number. An export is in the foreign currency, without
+          // ISS rate: the platform converts it by PTAX.
+          amount: exporting
+            ? { currency: "USD", value: "100.00" }
+            : { currency: "BRL", value: "150.00" },
+          ...(exporting ? {} : { issRate: "2" }),
+          issWithheld: false,
+        },
       },
       { idempotencyKey },
     )
@@ -103,9 +108,10 @@ try {
 }
 
 // Accepted is not authorized. Follow the persisted state (or the issuance.* webhooks).
+const read = { path: { issuanceId: issuance.id }, query: { companyId }, body: {} };
 for (let i = 0; issuance.state === "processing" && i < 30; i++) {
   await delay(2000);
-  issuance = (await client.issuances.get(issuance.id, { companyId })).data;
+  issuance = (await client.call("getIssuance", read)).data;
 }
 console.log(
   `Emissão ${issuance.id}: ${issuance.state}${issuance.code ? ` (${issuance.code})` : ""}`,
@@ -113,7 +119,11 @@ console.log(
 if (issuance.state === "authorized") {
   const nfse = issuance.artifacts.find((artifact) => artifact.kind === "nfse");
   if (nfse) {
-    const xml = await client.issuances.downloadArtifact(issuance.id, nfse.id, { companyId });
+    const xml = await client.downloadIssuanceArtifact({
+      issuanceId: issuance.id,
+      artifactId: nfse.id,
+      companyId,
+    });
     writeFileSync(`nfse-${issuance.id}.xml`, xml);
   }
 }

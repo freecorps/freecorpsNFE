@@ -451,6 +451,81 @@ aceita até 50 resultados; itens 25; eventos, versões e arquivos 20. Há limite
 adicionais de linhas e bytes por chamada, podendo produzir página parcial com
 cursor. Listagem não percorre histórico nem busca a base inteira no navegador.
 
+### Total e página por posição (#39)
+
+O console conhece o total da lista e abre qualquer página, a última inclusive,
+sem percorrer as anteriores. A contagem é do componente
+`@convex-dev/aggregate` (`lib/listingCount.ts`), com uma árvore por empresa,
+ambiente e `filterKey`, o mesmo prefixo do índice
+`by_companyId_environment_filterKey_date`; dentro dela a chave é a data da
+listagem e o item é o documento, do mais recente para o mais antigo, como a
+lista. `documents.list` recebe `page` (de 1, sem cursor) e devolve
+`position: { total, page }`; uma página além da última serve a última. A
+página por posição conta a partir do documento mais recente, então um
+documento que chega enquanto alguém navega empurra os demais uma posição: a
+página 3 pedida depois mostra o último documento que estava na página 2. O
+cursor não tem esse deslocamento, porque continua da última chave lida. Total e
+página passam pelo mesmo acesso da lista (organização, empresa, ambiente e
+concessão) antes de qualquer leitura. A REST continua só por cursor e não
+recebe `position`.
+
+Cada escrita em `documentListings` atualiza a contagem na mesma mutation: a
+inserção, a reescrita e a remoção de `lib/capacityCore.ts` (importação,
+captura, reprocessamento, reconstrução da projeção), a purga de
+`lib/purge.ts` (encerramento da organização, guarda fiscal, planos), a remoção
+das linhas quentes do arquivo econômico e as linhas recriadas ou reescritas
+pela reidratação. `platform/convex/lib/listingCount.test.ts` lista esses
+escritores e reprova um novo que não passe por `countListing` ou
+`countRowWrite`; um `db.insert`, `db.patch`, `db.replace` ou `db.delete` cujo
+primeiro argumento não seja o nome literal da tabela (como
+`ctx.db.delete(row._id)`) também precisa constar da lista. Uma empresa com
+listagens não pode ser removida (`companyHistory`), então a remoção de empresa
+não toca a contagem. A reprojeção de um documento só reescreve as listagens
+que mudaram (`updateListings` em `lib/documentCore.ts`): reprojetar sem mudar
+situação, origem nem data não escreve na tabela nem na árvore, e uma mudança
+de situação troca só as duas chaves da situação.
+
+Se a contagem divergir da tabela, a lista não quebra: um documento da árvore
+que não existe mais no escopo fica fora da página, que sai com menos linhas, e
+o log registra `document_listing_drift` com empresa, ambiente, `filterKey` e
+documento. O reparo é `documentListingBackfill:rebuild` com
+`{"companyId":…,"environment":…,"cursor":null}`: ele esvazia as árvores da
+empresa nesse ambiente e insere de novo cada linha de `documentListings`, 100
+por página, cada página agendando a próxima (log `document_listing_rebuild` até
+`isDone: true`). Até a última página, total e páginas dessa empresa contam só
+o que já voltou. Repetir é seguro, e escritas concorrentes mantêm a contagem
+por conta própria.
+
+Dois caminhos ficam sem contagem e paginam por cursor, com `position` nulo; o
+console mostra só "Página anterior"/"Próxima página" com as páginas já
+percorridas:
+
+- o filtro "Conteúdo" (`completeness: "summary"`), que lê o índice de
+  completude do documento e filtra as linhas lidas: contá-lo exigiria outra
+  árvore mantida por todo escritor de `fiscalDocuments`, para um filtro de
+  poucas notas;
+- toda a lista enquanto o backfill não termina no deployment (abaixo).
+
+A busca por chave lê no máximo um documento, então o total é a própria página.
+
+A medição `platform/convex/documentsList.benchmark.test.ts` (600 documentos,
+20 por página) compara a primeira página por cursor com as páginas por
+posição: a primeira lê 80 documentos contra 85 pelo cursor (bytes +5%), a do
+meio 90 e a última 87, contra 1.275 documentos lidos ao percorrer o cursor até
+o meio. Com período (`from`/`to`), a contagem compara chaves nas bordas: a
+primeira página lê 97 documentos (+14%) e 12% mais bytes que pelo cursor. Os
+tetos estão em `budget.json` (`benchmarks.documentsList`).
+
+As escritas são síncronas, na transação de quem escreve. Como a chave é a data,
+os documentos novos de uma empresa entram no mesmo canto da árvore e se
+serializam nela, como já fazem no índice; o modo assíncrono do componente
+evitaria isso ao custo de uma contagem atrasada, e não é usado. Hoje isso não
+cria um gargalo novo, porque essas escritas já se serializam por organização
+em `capacityTotals`. Quando a #67 tirar as escritas de listagem de
+`capacityTotals`, a borda direita da árvore passa a ser o ponto de
+serialização de cada empresa; se a contenção aparecer, o modo assíncrono do
+componente é a alternativa.
+
 `documentFiscalEvidence` materializa cada variante de `nfe-status/1` por
 SHA-256 original e fingerprint da interpretação canônica do próprio pacote
 fiscal. Reimportar ou reprocessar a mesma interpretação não amplia esse
@@ -556,11 +631,15 @@ lista está na mesma página e na mesma rolagem. Mudar um filtro volta à
 primeira página; outra empresa, outro documento ou outra versão começam do
 zero. A
 aba JSON mostra o DTO público, o mesmo corpo de `GET /v1/documents/{id}/json`
-(`documents.detail` devolve o `PublicDocument`), com copiar e baixar. Lista,
-itens, eventos, histórico e arquivos sem documento paginam com o mesmo controle
-"Página anterior"/"Próxima página", com as páginas já percorridas numeradas; na
-lista, a barra fica presa ao pé da janela e oferece 20 ou 50 por página
-(`perPage` na URL). Os arquivos sem documento reconhecido ficam em "Arquivos
+(`documents.detail` devolve o `PublicDocument`), com copiar e baixar. Itens,
+eventos, histórico e arquivos sem documento paginam com "Página
+anterior"/"Próxima página", com as páginas já percorridas numeradas. A lista
+de documentos, que conhece o total, mostra a primeira, a última, a atual em
+destaque e as vizinhas dela, e abre qualquer uma num clique; sem contagem
+(filtro "Conteúdo" ou backfill em curso) ela volta ao anterior/próxima
+([Total e página por posição](#total-e-página-por-posição-39)). Na lista, a
+barra fica presa ao pé da janela e oferece 20 ou 50 por página (`perPage` na
+URL). Os arquivos sem documento reconhecido ficam em "Arquivos
 recusados", na página de importação, com o motivo em palavras, o código e o
 original; a lista de documentos só mostra um aviso com o link quando
 `documents.unclassifiedCount` conta algum (até 20, depois "20+"). A contagem
@@ -578,6 +657,20 @@ deployment com dados, conferindo o alvo por
 custódia do arquivo econômico (`skipped`), e uma organização restaurada de um
 pacote anterior à marca volta sem ela: rode a migração de novo depois de cada
 restauração. Até lá, um lote sem marca entra na contagem, mas não na lista.
+A contagem da lista de documentos (#39) também precisa de backfill: depois da
+publicação, rode `documentListingBackfill:run` com `{"cursor":null}` uma vez
+em cada deployment com dados, conferindo o alvo pelo mesmo documento; o log
+mostra `document_listing_backfill` até `isDone: true`, e só a última página
+marca a contagem como pronta. Até lá, a lista mostra anterior/próxima sem
+total, como antes. Repetir é seguro: a migração só insere o que falta, e
+desde a publicação cada escritor mantém a contagem. Um deployment novo, sem
+listagens, também precisa da execução, que termina na primeira página. O
+backup incremental leva as tabelas do componente (`documentListingCount` em
+`COMPONENT_PATHS`), então a restauração dele traz tabela e contagem juntas.
+Uma importação que traga só as tabelas do app deixa a contagem incoerente com
+a tabela; nesse caso refaça a contagem de cada empresa com
+`documentListingBackfill:rebuild`
+([Total e página por posição](#total-e-página-por-posição-39)).
 Num ambiente que a página de importação não lê (Produção da captura liberada), a seção fica
 na aba Captura da empresa, e o aviso de Documentos aponta para lá; quem tem papel
 de desenvolvedor, sem essa aba, a vê no fim da própria lista. Abas consultam itens,

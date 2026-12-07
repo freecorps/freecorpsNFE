@@ -97,6 +97,28 @@ it("distingue arrays, tipos e limites do JSON, incluindo chaves especiais", () =
   expect(() => canonicalRequest("1e999")).toThrow();
   expect(() => canonicalRequest('"' + "a".repeat(33_000) + '"')).toThrow();
 });
+it("pedido acima do limite canônico é recusado como INVALID_REQUEST, não como serviço indisponível", async () => {
+  const f = await fixture();
+  // The request alone fits in the 32 KiB; with environment and company in its identity, it does not.
+  const request = JSON.stringify({ pad: "x".repeat(32_700) });
+  expect(new TextEncoder().encode(canonicalRequest(request)).length).toBeLessThan(32_768);
+  for (const args of [
+    { ...f.args, key: "over-limit", request },
+    { ...f.args, key: "over-limit-identity", idempotencyRequest: request },
+    { ...f.args, key: "over-limit-alone", request: JSON.stringify({ pad: "x".repeat(33_000) }) },
+  ]) {
+    const refusal: unknown = await f.t.mutation(internal.operations.reserve, args).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(refusal).toBeInstanceOf(ConvexError);
+    expect(publicError(refusal)).toMatchObject({
+      status: 400,
+      error: { code: "INVALID_REQUEST", retryable: false },
+    });
+  }
+  expect(await f.t.run((ctx) => ctx.db.query("idempotencyRecords").take(10))).toHaveLength(1);
+});
 it("dois claims e agendamento duplicado têm um único vencedor", async () => {
   const f = await fixture();
   const results = await Promise.all([

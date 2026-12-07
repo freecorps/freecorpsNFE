@@ -4,13 +4,13 @@
       "theme.js": 615,
       "assets/index.js": 218,
       "assets/console.js": 457,
-      "assets/main.js": 68285,
-      "assets/main.css": 14379,
-      "assets/app-shell.js": 11124,
-      "assets/console-shared.js": 93601,
+      "assets/main.js": 68239,
+      "assets/main.css": 14411,
+      "assets/app-shell.js": 11080,
+      "assets/console-shared.js": 94183,
       "assets/rolldown-runtime.js": 429,
       "landing.css": 25710,
-      "total": 851821
+      "total": 849908
     }
   },
   "benchmarks": {
@@ -20,6 +20,11 @@
       "databaseQueries": 4096,
       "captureDocumentsReadPerCompany": 3,
       "captureDatabaseQueriesPerCompany": 3
+    },
+    "documentsList": {
+      "positionDocumentsRead": 95,
+      "positionBytesRead": 240000,
+      "positionDatabaseQueries": 105
     },
     "consoleHome": {
       "bytesRead": 16777216,

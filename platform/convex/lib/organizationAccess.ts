@@ -13,12 +13,19 @@ import { assertOrganizationHot } from "./coldArchiveCore";
 
 /**
  * Refuses with `code`. `availableAt`, when known, is the instant the refused sale becomes
- * available (ADR 0012, one paid plan at a time): the console shows it beside the code.
+ * available (ADR 0012, one paid plan at a time): the console shows it beside the code. `field`
+ * names the request field that was refused, as a dotted path the REST answer repeats
+ * (`error.field`).
  */
-export function deny(code = "ACCESS_DENIED", detail: { availableAt?: number | null } = {}): never {
-  throw new ConvexError(
-    typeof detail.availableAt === "number" ? { code, availableAt: detail.availableAt } : { code },
-  );
+export function deny(
+  code = "ACCESS_DENIED",
+  detail: { availableAt?: number | null; field?: string } = {},
+): never {
+  throw new ConvexError({
+    code,
+    ...(typeof detail.availableAt === "number" ? { availableAt: detail.availableAt } : {}),
+    ...(detail.field ? { field: detail.field } : {}),
+  });
 }
 /** The code of a `deny` refusal, or null for any other error. */
 export function denialCode(error: unknown) {

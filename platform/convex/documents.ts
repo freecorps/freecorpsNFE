@@ -14,7 +14,7 @@ import { documentSummary, filters, originalIdField } from "./lib/documentValues"
 import { contentNeed, ITEMS_PAGE_BYTES, type ContentPlan } from "./lib/documentContentPlan";
 import type { DetailData, ItemsData, VersionsData } from "./lib/documentRender";
 import { originalId } from "./lib/coldArchiveOrigin";
-import { deny } from "./lib/organizationAccess";
+import { denialCode, deny } from "./lib/organizationAccess";
 import { ensureConsoleProject } from "./lib/projectAccess";
 import { requestProjection } from "./documentProjection";
 import { mutation } from "./_generated/server";
@@ -26,6 +26,7 @@ import type { MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { originalAvailable } from "./lib/documentOriginalRead";
 import { syncNfseBatch, unclassifiedOrigin } from "./lib/unclassifiedArtifacts";
+import { listingCountReady, listingNamespace, listingPage } from "./lib/listingCount";
 
 export type ListFilters = {
   status?: "unknown" | "authorized" | "cancelled" | "denied" | "conflict";
@@ -38,17 +39,47 @@ export type ListFilters = {
 };
 /** `fiscalDocuments.completeness` of a document whose best version is the summary (`resNFe`). */
 const SUMMARY_COMPLETENESS = 1;
-type ListArgs = DocumentScope & ListFilters & { cursor: string | null; limit: number };
+type ListArgs = DocumentScope &
+  ListFilters & {
+    cursor: string | null;
+    limit: number;
+    /** Console only (#39): the page by position, 1-based; see `listDocumentRows`. */
+    page?: number;
+  };
 type ListedRow = { doc: Doc<"fiscalDocuments">; summary: ReturnType<typeof summary> };
-/** The REST page (v1, frozen): the summaries only. */
+/** Where a page by position landed: the documents the list counts and the page served. */
+type Position = { total: number; page: number } | null;
+/** The REST page (v1, frozen): the summaries only, always by cursor. */
 export async function listDocuments(ctx: QueryCtx, args: ListArgs, keyHash?: string) {
-  const result = await listDocumentRows(ctx, args, keyHash);
-  return { ...result, page: result.page.map((row) => row.summary) };
+  const { page, nextCursor, indexing } = await listDocumentRows(ctx, args, keyHash);
+  return { page: page.map((row) => row.summary), nextCursor, indexing };
 }
-/** A page of documents, each with the row it was read from, so the console reads it only once. */
-async function listDocumentRows(ctx: QueryCtx, args: ListArgs, keyHash?: string) {
+/**
+ * A page of documents, each with the row it was read from, so the console reads it only once.
+ *
+ * Without `page`, the cursor walks the list as the REST does (`position` null). With `page` (and
+ * no cursor), the console asks for the page by position (#39): the count of `lib/listingCount.ts`
+ * gives the total and opens page N, the last one included, without walking the ones before; a page
+ * past the end serves the last. Two paths have no count and answer page 1 by cursor, with
+ * `position` null, so the console falls back to previous/next: the summaries filter
+ * (`completeness`), read from the document's own index, and every filter while the count's
+ * backfill has not ended on the deployment. The key search reads at most one document, so its
+ * total is the page itself.
+ */
+async function listDocumentRows(
+  ctx: QueryCtx,
+  args: ListArgs,
+  keyHash?: string,
+): Promise<{
+  page: ListedRow[];
+  nextCursor: string | null;
+  indexing: boolean;
+  position: Position;
+}> {
   await documentAccess(ctx, args, keyHash);
   if (
+    (args.page !== undefined &&
+      (!Number.isSafeInteger(args.page) || args.page < 1 || args.cursor !== null)) ||
     !Number.isSafeInteger(args.limit) ||
     args.limit < 1 ||
     args.limit > 50 ||
@@ -116,9 +147,15 @@ async function listDocumentRows(ctx: QueryCtx, args: ListArgs, keyHash?: string)
       )
         rows = [{ doc, summary: value }];
     }
-    return { page: rows, nextCursor: null, indexing: unindexed.length > 0 };
+    return {
+      page: rows,
+      nextCursor: null,
+      indexing: unindexed.length > 0,
+      position: args.page === undefined ? null : { total: rows.length, page: 1 },
+    };
   }
   if (args.completeness === "summary") {
+    if (args.page !== undefined && args.page > 1) return deny("INVALID_REQUEST");
     // The summaries come from the document's own index, newest first; the other filters apply
     // to each row read, so a page may come shorter than the limit and still have a next one.
     const batch = await ctx.db
@@ -155,9 +192,54 @@ async function listDocumentRows(ctx: QueryCtx, args: ListArgs, keyHash?: string)
         ? null
         : btoa(JSON.stringify({ binding, cursor: batch.continueCursor })),
       indexing: unindexed.length > 0,
+      position: null,
     };
   }
   const filterKey = `${args.status ?? "*"}:${args.source ?? "*"}`;
+  if (args.page !== undefined) {
+    if (await listingCountReady(ctx)) {
+      const counted = await listingPage(
+        ctx,
+        listingNamespace({ companyId: args.companyId, environment: args.environment, filterKey }),
+        { from: args.from ?? 0, to: args.to ?? Number.MAX_SAFE_INTEGER },
+        args.page,
+        args.limit,
+      );
+      // A document of the tree that no longer resolves in scope means the count drifted from the
+      // table: the page leaves it out and logs it, so one stray id never breaks the list. The
+      // repair is `documentListingBackfill.rebuild` (DOCUMENTS.md).
+      const rows: ListedRow[] = [];
+      for (const listed of await Promise.all(
+        counted.documentIds.map(async (documentId) => {
+          try {
+            const { doc, version } = await loadScopedDocument(ctx, args, documentId);
+            return { doc, summary: summary(doc, version) };
+          } catch (error) {
+            if (denialCode(error) !== "NOT_FOUND") throw error;
+            console.warn(
+              JSON.stringify({
+                type: "document_listing_drift",
+                companyId: args.companyId,
+                environment: args.environment,
+                filterKey,
+                documentId,
+              }),
+            );
+            return null;
+          }
+        }),
+      ))
+        if (listed) rows.push(listed);
+      return {
+        page: rows,
+        nextCursor: null,
+        indexing: unindexed.length > 0,
+        position: { total: counted.total, page: counted.page },
+      };
+    }
+    // Before the backfill ends a count would miss the older listings: page 1 by cursor.
+    if (args.page > 1) return deny("INVALID_REQUEST");
+  }
   const batch = await ctx.db
     .query("documentListings")
     .withIndex("by_companyId_environment_filterKey_date", (q) =>
@@ -182,6 +264,7 @@ async function listDocumentRows(ctx: QueryCtx, args: ListArgs, keyHash?: string)
       ? null
       : btoa(JSON.stringify({ binding, cursor: batch.continueCursor })),
     indexing: unindexed.length > 0,
+    position: null,
   };
 }
 /**
@@ -198,11 +281,14 @@ export const list = query({
     completeness: v.optional(v.literal("summary")),
     cursor: v.union(v.string(), v.null()),
     limit: v.number(),
+    page: v.optional(v.number()),
   },
   returns: v.object({
     page: v.array(consoleDocumentSummary),
     nextCursor: v.union(v.string(), v.null()),
     indexing: v.boolean(),
+    /** With `page`: the total the list counts and the page served; null where it keeps the cursor. */
+    position: v.union(v.null(), v.object({ total: v.number(), page: v.number() })),
   }),
   handler: async (ctx, args) => {
     const result = await listDocumentRows(ctx, args);

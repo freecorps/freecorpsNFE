@@ -27,7 +27,9 @@ function highlight(code: string) {
 
 // Three views of one flow, each kept under 64 columns so it fits the panel
 // at desktop widths; phones scroll inside the panel. The flow is the sandbox
-// import of examples/quickstart.ts, the path the platform has proven.
+// import of examples/quickstart.ts, the path the platform has proven. The SDK view uses
+// `call`, which the 0.1.0 on npm has; the per-resource methods (#149) arrive with the
+// unpublished 0.2.0, and a reader copying this panel installs what npm serves (#4).
 const examples = [
   {
     id: "sdk",
@@ -42,8 +44,9 @@ const fiscal = new FreecorpsClient({
 });
 
 // files: nome, tamanho e SHA-256 de cada XML do lote.
-const { data } = await fiscal.imports.reserve(
-  { companyId, files },
+const { data } = await fiscal.call(
+  "reserveImport",
+  { path: {}, query: {}, body: { companyId, files } },
   // Uma chave por lote: repetir nunca reserva outro.
   { idempotencyKey: \`lote-\${lote.id}\` },
 );

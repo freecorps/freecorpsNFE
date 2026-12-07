@@ -512,7 +512,10 @@ export const errorResponse = object({
     ),
     message: text,
     retryable: z.boolean(),
-    /** Request field that failed validation, as a dotted path (`taker.document`). */
+    /**
+     * Request field that failed validation, as a dotted path (`taker.document`; `url` of a
+     * refused webhook destination, with `INVALID_REQUEST`).
+     */
     field: z
       .string()
       .regex(/^[A-Za-z][A-Za-z.]{0,79}$/)

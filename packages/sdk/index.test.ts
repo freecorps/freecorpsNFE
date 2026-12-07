@@ -572,6 +572,31 @@ it("exposes the rejected field of an issuance error and does not retry it", asyn
   });
   expect(send).toHaveBeenCalledTimes(1);
 });
+it("exposes the url field of a refused webhook destination (#314)", async () => {
+  const send = vi.fn<typeof fetch>().mockResolvedValue(
+    Response.json(
+      {
+        error: {
+          code: "INVALID_REQUEST",
+          message: "Não foi possível concluir a solicitação.",
+          retryable: false,
+          field: "url",
+        },
+        requestId,
+      },
+      { status: 400 },
+    ),
+  );
+  await expect(
+    client(send).webhooks.createEndpoint({
+      companyId: "company",
+      name: "Destino",
+      url: "https://203.0.113.10/webhook",
+      events: ["document.received"],
+    }),
+  ).rejects.toMatchObject({ status: 400, code: "INVALID_REQUEST", field: "url", requestId });
+  expect(send).toHaveBeenCalledTimes(1);
+});
 const connection = {
   id: "stream",
   organizationId: "organization",

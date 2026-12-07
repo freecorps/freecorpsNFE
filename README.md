@@ -43,10 +43,16 @@ const client = new FreecorpsClient({
   environment: "sandbox",
 });
 
-const companies = await client.companies.list({ limit: 20 });
+const companies = await client.call("listCompanies", {
+  path: {},
+  query: { limit: 20 },
+  body: {},
+});
 ```
 
-O SDK requer Node 22 ou 24. O [guia do SDK](docs/v1.0/SDK.md) cobre retentativas,
+O npm tem a versão 0.1.0, que chama cada operação por `call`. Os métodos por
+recurso, como `client.companies.list({ limit: 20 })`, chegam na 0.2.0, ainda
+não publicada. O SDK requer Node 22 ou 24. O [guia do SDK](docs/v1.0/SDK.md) cobre retentativas,
 idempotência e verificação de webhooks; o contrato completo está no
 [OpenAPI](docs/v1.0/openapi.json). Não coloque API keys em código, URLs ou
 bundles de navegador.
