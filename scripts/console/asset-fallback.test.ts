@@ -9,6 +9,7 @@ import { repoUrl } from "../lib/repo-root.mjs";
 // no body. Each answer carries the header of the address asked, as `_headers`.
 const files: Record<string, string> = {
   "/": "<title>landing</title>",
+  "/console": "<title>painel</title>",
   "/docs/404": "<h1>Página não encontrada</h1>",
   "/assets/app-12345678.js": "export {};",
 };
@@ -59,13 +60,13 @@ describe("fallback dos arquivos estáticos", () => {
   );
 
   it.each(["/login", "/app/acme/companies/x", "/console/privacidade", "/qualquer.html"])(
-    "mantém o acesso direto e a recarga de %s no index.html, com noindex",
+    "mantém o acesso direto e a recarga de %s no console.html, sem a landing, com noindex",
     async (path) => {
       const response = await get(path);
       expect(response.status).toBe(200);
-      expect(response.headers.get("X-Asked")).toBe("/");
+      expect(response.headers.get("X-Asked")).toBe("/console");
       expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow, noarchive");
-      expect(await response.text()).toContain("landing");
+      expect(await response.text()).toContain("painel");
     },
   );
 
@@ -90,7 +91,7 @@ describe("fallback dos arquivos estáticos", () => {
     expect(await head.text()).toBe("");
     expect(asked).toContain("HEAD /docs/404");
     // A 304 could not become a page: the fallback asks without the condition.
-    expect(asked).not.toContain("GET / (cond)");
+    expect(asked).not.toContain("GET /console (cond)");
     expect(asked).not.toContain("GET /docs/404 (cond)");
   });
 

@@ -267,7 +267,7 @@ rotineiras devem usar o único escritor do pipeline.
 publicada no Worker de assets `freecorpsnfe-validation`, conta Cloudflare
 `ceccd1846b474bb179054a3c2c4a6185`. Não há rota customizada, binding ou reuso do
 Worker legado. Os assets usam `not_found_handling: "none"`: um endereço sem
-arquivo chega ao Worker, que entrega o `index.html` às rotas internas, a
+arquivo chega ao Worker, que entrega o `console.html` às rotas internas, a
 página de não encontrado da documentação sob `/docs` e 404 sem cache aos
 arquivos ausentes ([PUBLIC.md](../plataforma/PUBLIC.md#endereços-ausentes-favicon-e-cache)).
 Os headers incluem CSP restrita aos hosts de validação, HTTPS, `no-store`,

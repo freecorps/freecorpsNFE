@@ -92,15 +92,37 @@ function docsFixture() {
   return dir;
 }
 
+// The page Vite is transforming: the landing's index.html or the panel's console.html.
+const home = { path: "/index.html" };
+
 describe("distribuição pública estática", () => {
+  it("serve o painel num HTML próprio, sem a landing, sua folha ou metadados públicos", () => {
+    const shell = readFileSync("apps/console/console.html", "utf8");
+    for (const origin of ["", "https://fiscal.example"]) {
+      const html = publicSitePlugin(origin).transformIndexHtml(shell, { path: "/console.html" });
+      const doc = parse(html);
+      expect(doc.querySelector('link[rel="stylesheet"]')).toBeNull();
+      expect(doc.querySelector("[data-landing], #public-site")).toBeNull();
+      expect(doc.querySelector('link[rel="canonical"]')).toBeNull();
+      expect(doc.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe(
+        "noindex, nofollow, noarchive",
+      );
+      expect(doc.querySelector('script[type="module"]')?.getAttribute("src")).toBe(
+        "/src/console-entry.ts",
+      );
+    }
+  });
+
   it("mantém a raiz candidata noindex e gera meta e canonical somente no opt-in", () => {
     const shell = readFileSync("apps/console/index.html", "utf8");
-    const candidate = parse(publicSitePlugin("").transformIndexHtml(shell));
+    const candidate = parse(publicSitePlugin("").transformIndexHtml(shell, home));
     expect(candidate.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe(
       "noindex, nofollow, noarchive",
     );
     expect(candidate.querySelector('link[rel="canonical"]')).toBeNull();
-    const published = parse(publicSitePlugin("https://fiscal.example").transformIndexHtml(shell));
+    const published = parse(
+      publicSitePlugin("https://fiscal.example").transformIndexHtml(shell, home),
+    );
     expect(published.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe(
       "index, follow",
     );
@@ -407,9 +429,9 @@ describe("distribuição pública estática", () => {
 
   it("serve a home com a própria folha de estilo, montada das seções e figuras", () => {
     const shell = readFileSync("apps/console/index.html", "utf8");
-    const home = publicSitePlugin("").transformIndexHtml(shell);
-    expect(home).toContain('href="/landing.css"');
-    expect(home).toContain("data-landing");
+    const page = publicSitePlugin("").transformIndexHtml(shell, home);
+    expect(page).toContain('href="/landing.css"');
+    expect(page).toContain("data-landing");
     const styles = landingStyles();
     expect(styles).toContain(".landing {");
     expect(styles).toContain("/* figures/plant.css */");

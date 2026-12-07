@@ -7,16 +7,16 @@
 // - A page navigation (GET or HEAD, accepts HTML, last segment without a file
 //   extension other than .html) under /docs gets the docs' not-found page
 //   (/docs/404, a static page of apps/docs) with status 404.
-// - Any other page navigation gets /index.html, where the console's router
-//   takes over: deep links and reloads of the panel keep working.
+// - Any other page navigation gets /console (console.html, the panel's HTML
+//   without the landing), where the console's router takes over: deep links
+//   and reloads of the panel keep working.
 // - Everything else, missing scripts, images and data files, gets a short
 //   404 that no cache keeps.
 //
 // The asset layer applies `_headers` only to the address it was asked for, so
-// the fallback HTML carries the rules of `/` or `/docs/404`. The published
-// site's `_headers` keeps `noindex` on `/docs/404` but lifts it from `/`
-// (indexableHeaders in site-plugin.ts), so the panel's fallback sets
-// `X-Robots-Tag` itself, as the `/*` rule did before.
+// the fallback HTML carries the rules of `/console` or `/docs/404`. Both keep
+// the `noindex` of `/*`; the panel's fallback still sets `X-Robots-Tag`
+// itself, so an indexable rule never reaches a deep link of the panel.
 
 import { acceptsHtml, isDocsPath, isPagePath } from "./page-request.mjs";
 
@@ -64,6 +64,8 @@ async function page(
 // The docs' not-found page is a file, so its own address would answer 200.
 // `run_worker_first` lists it, and the Worker answers it with 404 like any miss.
 export const docsNotFound = "/docs/404";
+// console.html, by the asset layer's html_handling.
+export const consolePage = "/console";
 
 export async function serveAsset(request: Request, assets: Assets) {
   const url = new URL(request.url);
@@ -73,5 +75,5 @@ export async function serveAsset(request: Request, assets: Assets) {
   }
   if (!isPageRequest(request, url)) return notFound(request);
   if (isDocsPath(url.pathname)) return page(request, assets, docsNotFound, 404);
-  return page(request, assets, "/", 200, noindex);
+  return page(request, assets, consolePage, 200, noindex);
 }

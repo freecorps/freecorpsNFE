@@ -121,8 +121,8 @@ export async function startConsoleServer({ dist, convexSite, authOrigin, port = 
       fail(response, 400);
       return;
     }
-    // Fallback de SPA: o que não é arquivo recebe o index.html.
-    const path = resolveAsset(pathname) ?? join(root, "index.html");
+    // Fallback de SPA: o que não é arquivo recebe o console.html, como no Worker.
+    const path = resolveAsset(pathname) ?? join(root, "console.html");
     const entry = file(path);
     const gzip = entry.gzip && /\bgzip\b/.test(request.headers["accept-encoding"] ?? "");
     response.writeHead(200, {

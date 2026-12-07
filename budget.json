@@ -1,15 +1,16 @@
 {
   "console": {
     "gzipBytes": {
-      "theme.js": 702,
-      "assets/index.js": 1627,
-      "assets/main.js": 66784,
+      "theme.js": 615,
+      "assets/index.js": 218,
+      "assets/console.js": 415,
+      "assets/main.js": 66791,
       "assets/main.css": 14739,
       "assets/app-shell.js": 7421,
       "assets/console-shared.js": 106392,
       "assets/rolldown-runtime.js": 429,
-      "landing.css": 25831,
-      "total": 758320
+      "landing.css": 25710,
+      "total": 758227
     }
   },
   "benchmarks": {

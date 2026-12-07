@@ -13,14 +13,15 @@ export const BUDGET_FILE = "budget.json";
 export const BUDGET_LABEL = "budget-increase";
 
 /**
- * O que a primeira visita ao console carrega: os dois scripts do `index.html`
- * (`theme.js`, clássico e bloqueante, e o módulo `index.js`, que importa
- * `main.js`, e este os demais) e o estilo da landing. As rotas são chunks
- * preguiçosos e entram só no total.
+ * O que a primeira visita carrega: `theme.js` (clássico e bloqueante nos dois
+ * HTML), o módulo da landing (`index.js`, do `index.html`) e o estilo dela, e
+ * o módulo do painel (`console.js`, do `console.html`), que importa `main.js`,
+ * e este os demais. As rotas são chunks preguiçosos e entram só no total.
  */
 export const PRINCIPAL_CHUNKS = [
   "theme.js",
   "assets/index.js",
+  "assets/console.js",
   "assets/main.js",
   "assets/main.css",
   "assets/app-shell.js",

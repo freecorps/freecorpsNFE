@@ -48,11 +48,6 @@ html {
 body.public-site {
   margin: 0;
 }
-/* Console paths share this HTML: public/theme.js marks them before the body is parsed, so the
-   landing is never painted there (entry.ts removes it once it runs) nor asks for its fonts. */
-html[data-console] #public-site {
-  display: none;
-}
 
 .landing {
   --night: #09100d;

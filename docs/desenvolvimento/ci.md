@@ -387,11 +387,12 @@ plataforma com teto (`companiesList`, `consoleHome`, `exports`,
 `platform/convex/*.benchmark.test.ts`) afirmam. Cada número é um teto: maior
 afrouxa.
 
-Os chunks principais são o que a primeira visita ao console carrega: os dois
-scripts do `index.html` (`theme.js`, clássico e bloqueante, e o módulo
-`assets/index.js`), o `main.js` e o `main.css` que este importa,
-`app-shell.js`, `console-shared.js`, `rolldown-runtime.js` e `landing.css`
-(`PRINCIPAL_CHUNKS` em `scripts/lib/budget.mjs`). Os nomes saem sem o hash de
+Os chunks principais são o que a primeira visita carrega: `theme.js`
+(clássico e bloqueante nos dois HTML), os módulos de entrada da landing
+(`assets/index.js`, do `index.html`) e do painel (`assets/console.js`, do
+`console.html`), o `main.js` e o `main.css` que o painel importa,
+`app-shell.js`, `console-shared.js`, `rolldown-runtime.js` e `landing.css`,
+que só a landing pede (`PRINCIPAL_CHUNKS` em `scripts/lib/budget.mjs`). Os nomes saem sem o hash de
 conteúdo. `total` soma todo JS e CSS de `assets/`, inclusive os chunks
 preguiçosos das rotas, mais `theme.js` e `landing.css`, de modo que crescer
 qualquer um deles aparece ao menos ali.
@@ -975,7 +976,7 @@ plugin Convex, desligado ali. O plugin Vite fica desligado em todos os
 workspaces: ele faz de cada arquivo de um `import.meta.glob` uma entrada sem
 conferência de exports, e o glob do convex-test
 (`tests/helpers/convex-modules.ts`) alcança `platform/convex/**` inteiro. As
-entradas que ele achava, o script do `index.html` do console, as figuras que a
+entradas que ele achava, os scripts do `index.html` e do `console.html` do console, as figuras que a
 landing carrega por glob e o plugin do Oxlint de `vite.config.ts`, ficam
 declaradas em `knip.jsonc`. O `_generated/api.d.ts` importa cada módulo como
 namespace, por isso a checagem inclui `nsExports` e `nsTypes`: um helper órfão

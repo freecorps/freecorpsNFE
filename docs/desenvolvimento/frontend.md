@@ -393,12 +393,18 @@ O developer recebe só `integrate`; as outras tarefas vêm `null`.
 
 ### Carga a frio
 
-Abrir o console direto num endereço passa pelo HTML compartilhado com a página
-pública. Nas páginas do painel, `public/theme.js` marca o documento antes do
-corpo e `landing.css` esconde a página pública. Quando o navegador guarda uma
+Abrir o console direto num endereço recebe o `console.html`, o HTML do painel
+(cerca de 0,5 KB gzip), e não o `index.html` da landing (62 KB gzip, sem cache)
+com `landing.css` (26 KB gzip), que o painel baixava antes só para esconder
+(#165). Os dois HTML são entradas do `vite.config.ts` com módulos próprios:
+`src/entry.ts` só importa o cliente da landing (e o shader, preguiçoso), e
+`src/console-entry.ts` só o painel. As fontes do console vêm do `main.css`
+(`@fontsource`, `font-display: swap`) e as da landing de `landing.css`; o
+navegador só pede os pesos que a página usa. `public/theme.js` aplica o tema
+antes da pintura. Quando o navegador guarda uma
 sessão Better Auth (o cookie que o plugin cross-domain mantém em
 `localStorage["better-auth_cookie"]`, com `session_token` não vencido;
-`session-hint.ts`), o `entry.ts` carrega `session-boot.ts` junto do `main`, e o
+`session-hint.ts`), o `console-entry.ts` carrega `session-boot.ts` junto do `main`, e o
 token Convex e o `get-session` são pedidos em paralelo enquanto o código baixa.
 O `main` espera essas respostas por até 4 s (`earlyAuthWaitMs`) antes do
 primeiro render e entrega o token ao provider como `initialToken`. Em `/app`,

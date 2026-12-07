@@ -131,7 +131,8 @@ export function serve(instance) {
           response.writeHead(404).end();
           return;
         }
-        content = await readFile(join(instance.dist, "index.html"));
+        // The panel's HTML, as the Worker answers (asset-fallback.ts); index.html is the landing.
+        content = await readFile(join(instance.dist, "console.html"));
         extension = ".html";
       }
       response.setHeader("Content-Type", mime[extension] ?? "application/octet-stream");
