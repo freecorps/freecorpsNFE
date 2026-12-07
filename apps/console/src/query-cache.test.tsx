@@ -51,7 +51,13 @@ const access = vi.hoisted(() => {
     },
   };
 });
-vi.mock("./auth", () => ({ authClient: { signOut: vi.fn() } }));
+// Better Auth holds the session the transport was opened with.
+vi.mock("./auth", () => ({
+  authClient: {
+    signOut: vi.fn(),
+    useSession: () => ({ data: { session: { id: "s" } }, isPending: false, error: null }),
+  },
+}));
 // `useQueries` answers each entry as the `useQuery` mock does, watching the server state once
 // whatever the number of entries (the hooks' order cannot change between renders).
 const withQueries = vi.hoisted(
