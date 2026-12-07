@@ -79,6 +79,8 @@ describe("data e hora fiscal do texto ISO", () => {
   it("data ausente vira o texto que cada documento escolhe; texto sem data volta como veio", () => {
     expect(formatIsoDateTime(null)).toBe("");
     expect(formatIsoDateTime(null, { absent: "-" })).toBe("-");
+    expect(formatIsoDateTime("", { absent: "-" })).toBe("-");
+    expect(formatIsoDateTime("  ")).toBe("");
     expect(formatIsoDate(undefined, { absent: "—" })).toBe("—");
     expect(formatIsoDate("ontem")).toBe("ontem");
   });

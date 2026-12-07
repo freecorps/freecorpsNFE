@@ -37,6 +37,7 @@ import {
 import { CompanyContext, useCompanyChoice, type CompanyScope } from "./company-context";
 import {
   formatBRL,
+  formatBRLExact,
   formatCnpj,
   formatDateTime,
   formatDecimal,
@@ -996,15 +997,17 @@ function codeValue(
  * the XML declares them: the older layout has none, and a row
  * saying so on every NF-e would be noise. The JSON keeps the exact value and the absence.
  */
-function declaredValues(entries: Array<[string, string, string | null | undefined]>) {
-  return entries.flatMap(([term, tag, value]) =>
+function declaredValues(
+  entries: Array<[string, string, string | null | undefined, ((value: string) => string)?]>,
+) {
+  return entries.flatMap(([term, tag, value, format = formatBRL]) =>
     value === null || value === undefined
       ? []
       : [
           {
             key: tag,
             term: <FieldTerm label={term} tag={tag} />,
-            value: <span className="fiscal-num">{formatBRL(value)}</span>,
+            value: <span className="fiscal-num">{format(value)}</span>,
           },
         ],
   );
@@ -1359,7 +1362,7 @@ function Items({ scope, detail }: { scope: Scope; detail: Detail }) {
                     {
                       key: "unit",
                       term: "Unitário",
-                      value: <span className="fiscal-num">{formatBRL(item.unitPrice)}</span>,
+                      value: <span className="fiscal-num">{formatBRLExact(item.unitPrice)}</span>,
                     },
                     {
                       key: "total",
@@ -1371,6 +1374,7 @@ function Items({ scope, detail }: { scope: Scope; detail: Detail }) {
                         "Valor líquido unitário (sem tributos)",
                         "vUnComLiq",
                         item.nt2026008?.vUnComLiq,
+                        formatBRLExact,
                       ],
                       ["Valor líquido (sem tributos)", "vProdLiq", item.nt2026008?.vProdLiq],
                       ["Valor do ICMS previsto", "vICMSPrevisto", item.nt2026008?.vICMSPrevisto],

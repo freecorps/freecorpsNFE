@@ -240,8 +240,11 @@ partir do XML da NFS-e autorizada, sem importar nada de `convex/`:
 renderDanfse(nfseXml: string, options?: { mark?: "simulated" | "restricted" }): Promise<Uint8Array>
 readNfseForDanfse(nfseXml: string): DanfseData
 consultaPublicaUrl(chave: string): string
-formatDecimal(value: string, places?: number): string
 ```
+
+Valores e datas do DANFSe saem de `formatDecimal` e `formatIsoDateTime` de
+`@freecorps/fiscal-core`, os mesmos do DANFE e do console; o `formatDecimal`
+que este subcaminho exportava saiu.
 
 **Norma.** Nota Técnica SE/CGNFS-e nº 008, "Especificações Técnicas do
 DANFSe", versão 1.02, de 14/07/2026
@@ -341,8 +344,8 @@ desta entrega:
   código 1 (PIS/COFINS Retidos); os códigos 3 a 9, de retenção parcial, saem
   como os demais, com "Contribuições Sociais - Retidas" igual a `vRetCSLL`.
 
-- **Valores** saem do texto decimal do XML (`formatDecimal`), sem ponto
-  flutuante. O XML não tem limite de tamanho prévio, então valores,
+- **Valores** saem do texto decimal do XML (`formatDecimal` de
+  `@freecorps/fiscal-core`), sem ponto flutuante. O XML não tem limite de tamanho prévio, então valores,
   alíquota e quebra de linha custam tempo linear no tamanho do texto: o
   agrupamento de milhares e a limpeza dos zeros da alíquota percorrem o
   texto uma vez. A quebra (`src/lineBreak.ts`, fora das entradas do

@@ -32,6 +32,18 @@ export function formatBRL(value: string | null | undefined): string {
 }
 
 /**
+ * Preço unitário com todas as casas declaradas, como no DANFE: "0.0049" → "R$ 0,0049", onde
+ * `formatBRL` mostraria "R$ 0,00". Ao menos duas casas; ausente, "—"; texto que não é decimal
+ * volta como veio. Totais seguem em `formatBRL`.
+ */
+export function formatBRLExact(value: string | null | undefined): string {
+  if (!value?.trim()) return "—";
+  if (!/^-?\d+(\.\d+)?$/.test(value.trim())) return value;
+  const text = formatDecimalText(value);
+  return text.startsWith("-") ? `-R$ ${text.slice(1)}` : `R$ ${text}`;
+}
+
+/**
  * Valor exato em qualquer moeda: BRL como `formatBRL`; as demais com o código ISO na frente,
  * "1000.5" + "USD" → "USD 1.000,50". O código evita confundir símbolos como "$".
  */

@@ -2,6 +2,18 @@
 
 ## Não publicado
 
+- `formatDecimal` sai de `@freecorps/fiscal-nfe/danfe` e de
+  `@freecorps/fiscal-nfse/danfse` (#160): DANFE, DANFSe e console passam a
+  usar uma só formatação, em `@freecorps/fiscal-core`, que ganha
+  `formatDecimal(value, { minScale, absent })`, `splitIsoDateTime`,
+  `formatIsoDateTime` e `formatIsoDate`. Quem chamava
+  `formatDecimal(value, 3)` passa a chamar `formatDecimal(value, { minScale: 3 })`
+  do fiscal-core; texto que não é decimal volta como veio, em vez de lançar
+  `DECIMAL_INVALID`. As versões continuam 0.1.0 até a próxima publicação
+  aceita; nela, fiscal-nfe e fiscal-nfse serão minor e dependem do
+  fiscal-core novo, que sai antes deles. O DANFSe imprime como está no XML
+  uma data fora do calendário (30/02), como o DANFE, e a data vazia sai com
+  o traço "-" dos demais campos vazios.
 - O DANFSe de `@freecorps/fiscal-nfse/danfse` segue o modelo da NT
   SE/CGNFS-e nº 008 v1.02 (#243): página A4 única com os blocos do Anexo I,
   rótulos e formatos da norma, traço no campo vazio e QR para
