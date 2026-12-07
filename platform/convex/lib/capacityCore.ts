@@ -187,9 +187,10 @@ async function changeTotal(
   committed: number,
   reserved: number,
 ) {
-  // A call that moves nothing leaves the row and the account alone, so it neither rewrites the
-  // organization's total nor joins its read set (#67). No stock moved, so a running recount has
-  // nothing to restart for, and a missing row already reads as zero.
+  // A call that moves nothing leaves the row and the account alone (#67): no stock moved, so a
+  // running recount has nothing to restart for, and a missing row already reads as zero. This cuts
+  // writes; in the measured flows the same transaction still reads and writes the row through a
+  // call that moves stock, so it does not take the transaction off the contended row.
   if (committed === 0 && reserved === 0) return;
   const total = await ctx.db
     .query("capacityTotals")

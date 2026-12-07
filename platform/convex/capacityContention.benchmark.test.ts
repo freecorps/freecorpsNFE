@@ -1,7 +1,10 @@
 import { appendFileSync, readFileSync } from "node:fs";
 import { expect, it, vi } from "vite-plus/test";
 import { SignedXml } from "xml-crypto";
+import { makeFunctionReference } from "convex/server";
+import { v } from "convex/values";
 import { internal } from "./_generated/api";
+import { internalMutation } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { PLATFORM_PLANS } from "./lib/planCatalog";
 import { accessKeyDigit } from "../../packages/fiscal-core/src/accessKey";
@@ -22,6 +25,7 @@ import {
   rowSurface,
   transactionLedger,
   transactionsByFunction,
+  zeroDelta,
   type LedgerTransaction,
 } from "../../tests/helpers/transactionLedger";
 
@@ -149,10 +153,19 @@ const TOTALS = [
   ["organizationId", "period", "metric"],
   "by_organizationId_and_period_and_metric",
 ] as const;
+/** What a zero-delta write of `capacityTotals` leaves unchanged. */
+const VALUES = ["committed", "reserved"] as const;
+
+/** The measured flows throw nothing: every transaction committed. */
+function expectCommitted(transactions: LedgerTransaction[]) {
+  expect(transactions.filter((tx) => tx.rolledBack !== false).map((tx) => tx.functions)).toEqual(
+    [],
+  );
+}
 
 /** What one run did to `capacityTotals`, per logical operation and per row. */
 function report(transactions: LedgerTransaction[], operations: number) {
-  const surface = rowSurface(transactions, TOTALS[0], [...TOTALS[1]], TOTALS[2]);
+  const surface = rowSurface(transactions, TOTALS[0], [...TOTALS[1]], TOTALS[2], VALUES);
   const writes = surface.rows.reduce((n, r) => n + r.writes, 0);
   const zero = surface.rows.reduce((n, r) => n + r.zeroDeltaWrites, 0);
   const touching = transactions.filter(
@@ -194,14 +207,11 @@ function writesByFunctionAndMetric(transactions: LedgerTransaction[]) {
   for (const tx of transactions) {
     const inTx = new Map<string, number>();
     for (const w of tx.writes) {
-      if (w.table !== TOTALS[0] || !w.doc) continue;
+      if (w.table !== TOTALS[0] || !w.doc || w.rolledBack) continue;
       const key = `${tx.functions[0]} ${String(w.doc.metric)}`;
       const entry = (out[key] ??= { writes: 0, zeroDelta: 0, maxInOneTransaction: 0 });
       entry.writes++;
-      const delta = (field: string) =>
-        Number(w.doc![field] ?? 0) - Number((w.before ?? {})[field] ?? 0);
-      if (w.op === "insert" ? false : delta("committed") === 0 && delta("reserved") === 0)
-        entry.zeroDelta++;
+      if (zeroDelta(w, VALUES)) entry.zeroDelta++;
       inTx.set(key, (inTx.get(key) ?? 0) + 1);
     }
     for (const [key, n] of inTx)
@@ -238,7 +248,8 @@ async function concurrentImports(policy: boolean) {
       ),
     );
     await settle(f.t);
-    ledger.stop();
+    await ledger.finish(f.t);
+    expectCommitted(ledger.transactions);
     // The ledger saw every change: its deltas add up to what the table holds now.
     const after = await totals(f.t);
     const seen: Record<string, number> = {};
@@ -275,7 +286,8 @@ async function concurrentExports(policy: boolean) {
     );
     const done = await Promise.all(jobs.map((job) => f.finish(job.id)));
     await settle(f.t);
-    ledger.stop();
+    await ledger.finish(f.t);
+    expectCommitted(ledger.transactions);
     expect(done.map((job) => job.state)).toEqual(jobs.map(() => "succeeded"));
     return report(ledger.transactions, jobs.length);
   } finally {
@@ -323,7 +335,8 @@ async function concurrentCapture(policy: boolean, ready: boolean) {
       ),
     );
     await settle(f.t);
-    ledger.stop();
+    await ledger.finish(f.t);
+    expectCommitted(ledger.transactions);
     expect(
       await f.t.run(async (ctx) => (await ctx.db.query("fiscalDocuments").collect()).length),
     ).toBe(N);
@@ -389,7 +402,7 @@ it("the ledger splits concurrent transactions and records each one's reads and w
     await t.mutation(internal.capacity.inventory, { organizationId });
     // Two queries in a row commit nothing, so they share a snapshot: still two transactions.
     for (const keyHash of ["a", "b"]) await t.query(internal.usage.restAdmissionScope, { keyHash });
-    ledger.stop();
+    await ledger.finish(t);
     await t.run((ctx) => ctx.db.insert("capacityTotals", row("filesBytes")));
     const [a, b, c, patched, inventory, first, second, ...rest] = ledger.transactions;
     expect(rest).toEqual([]);
@@ -419,9 +432,148 @@ it("the ledger splits concurrent transactions and records each one's reads and w
         r.key.endsWith('"filesBytes"]'),
       ),
     ).toMatchObject({ readers: 1, writers: 2, writes: 3, zeroDeltaWrites: 1 });
+    expect(ledger.transactions.map((tx) => tx.rolledBack)).toEqual(
+      ledger.transactions.map(() => false),
+    );
   } finally {
     ledger.stop();
   }
+});
+
+/** A synthetic `capacityTotals` row of `organizationId`. */
+const totalsRow = (
+  organizationId: Id<"organizations">,
+  metric: "filesBytes" | "databaseBytes" | "temporaryBytes",
+  committed = 1,
+) => ({ organizationId, period: "stock", metric, committed, reserved: 0, updatedAt: 0 });
+
+it("the ledger leaves the order and the results of concurrent calls unchanged", async () => {
+  const count = async (recording: boolean) => {
+    const t = platformTest();
+    const { organizationId } = await t.mutation(internal.testing.operationProof.prepare, {
+      keyHash: await hashApiKey(`fnfe_${"d".repeat(43)}`),
+      suffix: crypto.randomUUID(),
+    });
+    const ledger = recording ? transactionLedger() : null;
+    try {
+      return await t.run(async (ctx) => {
+        const [, rows] = await Promise.all([
+          ctx.db.insert("capacityTotals", totalsRow(organizationId, "filesBytes")),
+          ctx.db.query("capacityTotals").collect(),
+        ]);
+        return rows.length;
+      });
+    } finally {
+      await ledger?.finish(t);
+    }
+  };
+  const without = await count(false);
+  expect(without).toBe(1);
+  expect(await count(true)).toBe(without);
+});
+
+/** Proof functions of the ledger, mounted beside `testing/operationProof`. */
+const inner = makeFunctionReference<"mutation">("testing/operationProof:ledgerInner");
+const withLedgerProof = {
+  "../../platform/convex/testing/operationProof.ts": async () => ({
+    ...(await import("./testing/operationProof")),
+    ledgerInner: internalMutation({
+      args: { organizationId: v.id("organizations"), fail: v.boolean() },
+      returns: v.null(),
+      handler: async (ctx, args) => {
+        await ctx.db.insert("capacityTotals", totalsRow(args.organizationId, "temporaryBytes"));
+        if (args.fail) throw new Error("synthetic rollback");
+        return null;
+      },
+    }),
+    ledgerOuter: internalMutation({
+      args: { organizationId: v.id("organizations") },
+      returns: v.null(),
+      handler: async (ctx, args) => {
+        // The first database call happens inside the nested mutation.
+        await ctx.runMutation(inner, { organizationId: args.organizationId, fail: false });
+        try {
+          await ctx.runMutation(inner, { organizationId: args.organizationId, fail: true });
+        } catch {
+          // Its insert is rolled back; the outer mutation carries on.
+        }
+        await ctx.db.insert("capacityTotals", totalsRow(args.organizationId, "filesBytes"));
+        return null;
+      },
+    }),
+  }),
+};
+
+it("the ledger names a transaction after its outermost function and marks rolled-back writes", async () => {
+  const t = platformTest(withLedgerProof);
+  const { organizationId } = await t.mutation(internal.testing.operationProof.prepare, {
+    keyHash: await hashApiKey(`fnfe_${"e".repeat(43)}`),
+    suffix: crypto.randomUUID(),
+  });
+  const ledger = transactionLedger();
+  try {
+    await t.mutation(makeFunctionReference<"mutation">("testing/operationProof:ledgerOuter"), {
+      organizationId,
+    });
+    // A top-level transaction that throws commits nothing; the next one shares its snapshot.
+    await expect(
+      t.run(async (ctx) => {
+        await ctx.db.insert("capacityTotals", totalsRow(organizationId, "databaseBytes"));
+        throw new Error("synthetic rollback");
+      }),
+    ).rejects.toThrow("synthetic rollback");
+    await t.run((ctx) =>
+      ctx.db.insert("capacityTotals", totalsRow(organizationId, "databaseBytes", 2)),
+    );
+    const [outer, thrown, last, ...rest] = await ledger.finish(t);
+    expect(rest).toEqual([]);
+    expect(outer).toMatchObject({
+      functions: ["testing/operationProof:ledgerOuter", "testing/operationProof:ledgerInner"],
+      component: "",
+      rolledBack: false,
+    });
+    expect(outer!.writes.map((w) => [w.doc!.metric, w.rolledBack])).toEqual([
+      ["temporaryBytes", false],
+      ["temporaryBytes", true],
+      ["filesBytes", false],
+    ]);
+    expect(thrown).toMatchObject({ rolledBack: true });
+    expect(thrown!.writes.map((w) => w.rolledBack)).toEqual([true]);
+    expect(last).toMatchObject({ rolledBack: false });
+    // Summaries count only what committed.
+    expect(transactionsByFunction(ledger.transactions, TOTALS[0])).toMatchObject({
+      "testing/operationProof:ledgerOuter": { transactions: 1, writes: 2 },
+      "(test)": { transactions: 2, writes: 1 },
+    });
+    expect(appTransactions(ledger.transactions)).toEqual([outer]);
+  } finally {
+    ledger.stop();
+  }
+});
+
+it("counts a zero insert as a zero-delta write, and stop is safe to repeat", async () => {
+  const t = platformTest();
+  const { organizationId } = await t.mutation(internal.testing.operationProof.prepare, {
+    keyHash: await hashApiKey(`fnfe_${"f".repeat(43)}`),
+    suffix: crypto.randomUUID(),
+  });
+  const ledger = transactionLedger();
+  await t.run((ctx) => ctx.db.insert("capacityTotals", totalsRow(organizationId, "filesBytes", 0)));
+  await t.run((ctx) => ctx.db.insert("capacityTotals", totalsRow(organizationId, "databaseBytes")));
+  const transactions = await ledger.finish(t);
+  ledger.stop();
+  const zeros = rowSurface(transactions, TOTALS[0], [...TOTALS[1]], TOTALS[2], VALUES).rows.map(
+    (r) => [JSON.parse(r.key)[2], r.zeroDeltaWrites],
+  );
+  expect(zeros).toEqual([
+    ["filesBytes", 1],
+    ["databaseBytes", 0],
+  ]);
+  // Stopped: nothing more is recorded.
+  await t.run((ctx) =>
+    ctx.db.insert("capacityTotals", totalsRow(organizationId, "temporaryBytes")),
+  );
+  expect(transactions).toHaveLength(2);
 });
 
 it(`${N} concurrent imports in one organization, capacity policy off and on`, async () => {

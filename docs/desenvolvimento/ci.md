@@ -494,7 +494,13 @@ importações, captura e exportações concorrentes da mesma organização (#67)
 afirma em `budget.json` os tetos de transações, de transações que tocam
 `capacityTotals`, de gravações nessa tabela e de gravações sem movimento (zero).
 O teto de transações conta só as funções do app (`appTransactions`), sem o
-laço do workpool e o limitador de taxa, que são dos componentes. O relógio
+laço do workpool e o limitador de taxa, que são dos componentes, nem o `t.run`
+do próprio teste. Cada transação leva o nome da função mais externa, mesmo que
+o primeiro acesso ao banco aconteça numa chamada aninhada. O registro repassa
+cada chamada no mesmo instante, sem mudar ordem nem resultado, e marca as
+gravações desfeitas por rollback; `finish(t)` decide a última transação. Uma
+transação sem acesso ao banco não aparece, e os outros limites estão no
+comentário do módulo. Os fluxos medidos afirmam que nada foi desfeito. O relógio
 fica fixo, para que períodos e prazos não dependam do dia da execução.
 Com `FNFE_CONTENTION_OUT=<arquivo>`, cada execução acrescenta o relatório
 completo ao arquivo, uma linha JSON por fluxo.
