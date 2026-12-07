@@ -193,6 +193,14 @@ describe("SDK compatibility gate against the published version (#135)", () => {
     expect(subjects(removed.changes, ["breaking"])).toContain(
       ". FreecorpsClient.companies.get (parâmetros)",
     );
+    const withCount = resource(
+      "params?: { cursor?: string; limit?: number }",
+      "companyId: string",
+      "        readonly count: () => Promise<number>;\n",
+    );
+    const dropped = fixture(published, withCount);
+    expect(dropped.classification).toBe("breaking");
+    expect(subjects(dropped.changes, ["removed"])).toContain(". FreecorpsClient.companies.count");
   });
 
   it("treats a removed optional field as a break and a new optional field as additive", () => {

@@ -67,6 +67,11 @@ const env = Object.fromEntries(
 const npm = npmRunner();
 const registry = {};
 if (fromRegistry) {
+  for (const artifact of reports.filter((r) => r.private)) {
+    console.log(
+      `registry: ${artifact.name}@${artifact.version} é privado nesta revisão; não conferido`,
+    );
+  }
   for (const artifact of reports.filter((r) => !r.private)) {
     const bytes = readFileSync(tarballs[artifact.name].slice(5));
     const integrity = "sha512-" + createHash("sha512").update(bytes).digest("base64");
