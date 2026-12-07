@@ -775,32 +775,6 @@ export const attachMany = internalMutation({
   handler: (ctx, { items, ...args }) => attachSlice(ctx, args, items),
 });
 
-const singleAttach = {
-  documentId: v.id("fiscalDocuments"),
-  claimedAt: v.number(),
-  runId: rehydrationRun,
-  ...objectFields,
-};
-/**
- * One version, as a slice of one. Kept for one release, for an action of the previous code that
- * is still moving a note when this one is deployed.
- */
-export const attach = internalMutation({
-  args: { ...singleAttach, versionId: v.id("documentVersions") },
-  returns: v.boolean(),
-  handler: async (ctx, { documentId, claimedAt, runId, ...item }) =>
-    (await attachSlice(ctx, { documentId, claimedAt, runId }, [{ kind: "version", ...item }])) ===
-    1,
-});
-/** One XML original, as a slice of one; kept for one release, as `attach`. */
-export const attachOriginal = internalMutation({
-  args: { ...singleAttach, artifactId: v.id("documentArtifacts") },
-  returns: v.boolean(),
-  handler: async (ctx, { documentId, claimedAt, runId, ...item }) =>
-    (await attachSlice(ctx, { documentId, claimedAt, runId }, [{ kind: "original", ...item }])) ===
-    1,
-});
-
 /**
  * Ends a claim: the note is cold when every published version and every original it takes
  * (`noteOriginals`) are; otherwise it waits. A note that turns cold drops its DANFE cache: the
@@ -997,13 +971,6 @@ export const intendMany = internalMutation({
   returns: v.boolean(),
   handler: (ctx, { objectKeys, ...args }) => intendSlice(ctx, args, objectKeys),
 });
-/** One object's intent, as a slice of one; kept for one release, as `attach`. */
-export const intend = internalMutation({
-  args: { documentId: v.id("fiscalDocuments"), claimedAt: v.number(), objectKey: v.string() },
-  returns: v.boolean(),
-  handler: (ctx, { objectKey, ...args }) => intendSlice(ctx, args, [objectKey]),
-});
-
 /**
  * Takes the next orphan candidates for deletion: intents past `retryAt`. One whose key a version
  * or an original (`documentArtifacts.objectKey`) holds is simply dropped; one still under the

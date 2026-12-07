@@ -662,31 +662,6 @@ export const envelopes = internalMutation({
   returns: sliceResult,
   handler: (ctx, args) => saveSlice(ctx, claimOf(args), args.batchId, args.from, args.items),
 });
-/**
- * One envelope, as the worker called it before #163: a slice of one, `false` when it stopped.
- * It stays for one release, so an action of the previous code still running finishes its batch;
- * a later PR removes it.
- */
-export const envelope = internalMutation({
-  args: {
-    ...claimFields,
-    batchId: v.id("captureBatches"),
-    position: v.number(),
-    nsu: v.string(),
-    schema: v.string(),
-    sha256: v.string(),
-    storageId: v.id("_storage"),
-    size: v.number(),
-  },
-  returns: v.boolean(),
-  handler: async (ctx, args) => {
-    const { nsu, schema, sha256, storageId, size } = args;
-    const result = await saveSlice(ctx, claimOf(args), args.batchId, args.position, [
-      { nsu, schema, sha256, storageId, size },
-    ]);
-    return result.stop === null;
-  },
-});
 export const failed = internalMutation({
   // `cut`: the worker's reading of the Freecorps cut, made with the reading that gave the code.
   args: { ...claimFields, code: v.string(), cut: v.optional(v.boolean()) },
