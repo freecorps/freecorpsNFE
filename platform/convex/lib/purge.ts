@@ -1,6 +1,7 @@
 import type { Doc, Id, TableNames } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { releaseDatabaseRecord, releaseStoredFile } from "./capacityCore";
+import { countRowWrite } from "./listingCount";
 
 export type Budget = { left: number };
 type Step = () => Promise<boolean>;
@@ -18,6 +19,7 @@ export function purger(ctx: MutationCtx, b: Budget) {
         .withIndex("by_key", (q) => q.eq("key", `${table}:${row._id}`))
         .unique();
       if (tracked) await releaseDatabaseRecord(ctx, tracked.organizationId, table, row._id);
+      await countRowWrite(ctx, table, row, null);
       await ctx.db.delete(table, row._id);
       b.left--;
       return b.left > 0;

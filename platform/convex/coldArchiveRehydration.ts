@@ -17,6 +17,7 @@ import {
   isArchiveFence,
 } from "./lib/coldArchiveCore";
 import { recordArchiveId } from "./lib/coldArchiveIdMap";
+import { countRowWrite } from "./lib/listingCount";
 import { originFor } from "./lib/coldArchiveOrigin";
 import {
   COLD_BATCH_NOTES,
@@ -584,6 +585,7 @@ export const rows = internalMutation({
             typeof value.originCreationTime === "number" ? value.originCreationTime : undefined,
         }),
       } as never);
+      await countRowWrite(ctx, table, null, await ctx.db.get(table, newId as Id<typeof table>));
       await recordArchiveId(ctx, {
         organizationId: run.organizationId,
         runId: run._id,
@@ -637,6 +639,7 @@ async function rewriteRow(
   const changed = rewriteReferences(table, row, ids);
   if (!Object.keys(changed).length) return;
   await ctx.db.patch(table, row._id as Id<typeof table>, changed as never);
+  await countRowWrite(ctx, table, row, await ctx.db.get(table, row._id as Id<typeof table>));
   if (trackedTable(table)) {
     const next = (await ctx.db.get(table, row._id as Id<typeof table>))!;
     await trackDatabaseRecord(ctx, run.organizationId, table, row._id, next, false, true);

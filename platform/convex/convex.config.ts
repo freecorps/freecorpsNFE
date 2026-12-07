@@ -2,6 +2,7 @@ import { defineApp } from "convex/server";
 import betterAuth from "@convex-dev/better-auth/convex.config";
 import rateLimiter from "@freecorps/convex-rate-limiter/convex.config";
 import workpool from "@convex-dev/workpool/convex.config";
+import aggregate from "@convex-dev/aggregate/convex.config";
 import { v } from "convex/values";
 
 const app = defineApp({
@@ -25,4 +26,6 @@ app.use(workpool, { name: "webhookPool" });
 app.use(workpool, { name: "exportPool" });
 app.use(workpool, { name: "issuancePool" });
 app.use(workpool, { name: "contentPool" });
+// Count and position of the document list (#39): `lib/listingCount.ts`.
+app.use(aggregate, { name: "documentListingCount" });
 export default app;

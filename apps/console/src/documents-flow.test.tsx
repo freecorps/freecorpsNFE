@@ -463,6 +463,42 @@ it("pages the list with one previous/next pattern", () => {
   ).toBe(false);
 });
 
+it("opens any page of a counted list in one click, the last one included (#39)", () => {
+  state.queries["documents:list"] = {
+    page: [captured],
+    indexing: false,
+    nextCursor: null,
+    position: { total: 95, page: 1 },
+  };
+  render(<Documents org={org} contextKey="test" />);
+  expect(state.args["documents:list"]).toEqual(expect.objectContaining({ cursor: null, page: 1 }));
+  const pager = screen.getByRole("navigation", { name: "Páginas de documentos" });
+  expect(
+    within(pager)
+      .getAllByRole("button", { name: /^Ir para a página/ })
+      .map((page) => page.textContent),
+  ).toEqual(["2", "5"]);
+  fireEvent.click(within(pager).getByRole("button", { name: "Ir para a página 5" }));
+  expect(state.args["documents:list"]).toEqual(expect.objectContaining({ cursor: null, page: 5 }));
+});
+
+it("keeps previous/next by cursor where the server has no count", () => {
+  state.search = { company: "company", completeness: "summary" };
+  state.queries["documents:list"] = {
+    page: [captured],
+    indexing: false,
+    nextCursor: "next",
+    position: null,
+  };
+  render(<Documents org={org} contextKey="test" />);
+  expect(state.args["documents:list"]).toEqual(expect.objectContaining({ cursor: null, page: 1 }));
+  const pager = screen.getByRole("navigation", { name: "Páginas de documentos" });
+  fireEvent.click(within(pager).getByRole("button", { name: "Próxima página" }));
+  const args = state.args["documents:list"] as Record<string, unknown>;
+  expect(args.cursor).toBe("next");
+  expect(args).not.toHaveProperty("page");
+});
+
 it("labels the date filter and shows the date it measures beside the emission", () => {
   state.queries["documents:list"] = { page: [captured], indexing: false, nextCursor: null };
   render(<Documents org={org} contextKey="test" />);

@@ -9,6 +9,7 @@
     "test": "vp test run --root .. --project platform --project platform-isolated"
   },
   "dependencies": {
+    "@convex-dev/aggregate": "0.4.0",
     "@convex-dev/better-auth": "0.12.5",
     "@convex-dev/workpool": "0.4.13",
     "@freecorps/contracts": "workspace:*",

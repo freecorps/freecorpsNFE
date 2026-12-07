@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "lockSha256": "788e4458b868b5221fdd873b8efa0b1f6e944e4895d95d053cb67d93a5793884",
+  "lockSha256": "e121f598c58878c975f3c64742d87f28a6b743e55fc55c6d5c54224f2b65f24d",
   "method": "Exact registry manifests matched to every locked tarball integrity, including optional platforms and development tools. License declarations require the review in LICENSING.md; this is not a compatibility verdict.",
   "packages": [
     {
@@ -384,10 +384,32 @@
       ]
     },
     {
+      "id": "@convex-dev/aggregate@0.4.0",
+      "declaredLicense": "Apache-2.0",
+      "source": "https://registry.npmjs.org/%40convex-dev%2Faggregate/0.4.0",
+      "integrity": "sha512-CYdq4YCLUyKKkJZUaECV+c9GbwfOg/2yGgd4Xhaqi4tovaWMjYmroIAPGNPozB1Ipk2UMR/8eQy3CcahU/I7VQ==",
+      "repository": "git+https://github.com/convex/aggregate.git",
+      "direct": [
+        {
+          "workspace": "platform",
+          "kind": "dependencies",
+          "dependency": "@convex-dev/aggregate"
+        }
+      ]
+    },
+    {
       "id": "@convex-dev/batch-worker@0.2.2",
       "declaredLicense": "Apache-2.0",
       "source": "https://registry.npmjs.org/%40convex-dev%2Fbatch-worker/0.2.2",
       "integrity": "sha512-3knigElzTVhWw1sN28EYkGBTdrJZ03vMj2PJPuFq3V0Tg41i7tcv/EWDBFQWcUaKzBWWVw693hcJtxCF3CRtEw==",
+      "repository": "git+https://github.com/get-convex/batch-worker.git",
+      "direct": []
+    },
+    {
+      "id": "@convex-dev/batch-worker@0.3.3",
+      "declaredLicense": "Apache-2.0",
+      "source": "https://registry.npmjs.org/%40convex-dev%2Fbatch-worker/0.3.3",
+      "integrity": "sha512-A9mOhSqITtdF6TR9bVZjTy+eES6/r/8ZvMWnNdKsATg8EOn5JMzDplibjaHCjQ57FjVeizbuKJ8GlnMs1RWF0g==",
       "repository": "git+https://github.com/get-convex/batch-worker.git",
       "direct": []
     },
@@ -3921,6 +3943,14 @@
       "source": "https://registry.npmjs.org/convert-source-map/2.0.0",
       "integrity": "sha512-Kvp459HrV2FEJ1CAsi1Ku+MY3kasH19TFykTz2xWmMeq6bk2NU3XXvfJ+Q61m0xktWwt+1HSYf3JZsTms3aRJg==",
       "repository": "git://github.com/thlorenz/convert-source-map.git",
+      "direct": []
+    },
+    {
+      "id": "convex-helpers@0.1.128",
+      "declaredLicense": "Apache-2.0",
+      "source": "https://registry.npmjs.org/convex-helpers/0.1.128",
+      "integrity": "sha512-5n7uKsJrYnnybvuSAWgDQ9d5Avqk4CzFsJ22SXow4tHmVxSUH6qiJCeomWWxcLSfN9t9jpKIXNJiGJrjddS4ng==",
+      "repository": "git+https://github.com/get-convex/convex-helpers.git",
       "direct": []
     },
     {

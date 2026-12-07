@@ -7,6 +7,7 @@ import { planEnded } from "./usageValues";
 import { quotaPeriod } from "./quotaPeriod";
 import { capacityMetric } from "./capacitySchema";
 import { archiveStatus, assertOrganizationHot } from "./coldArchiveCore";
+import { countRowWrite, listingBefore } from "./listingCount";
 
 type Metric = typeof capacityMetric.type;
 type Capacity = {
@@ -569,6 +570,7 @@ export async function insertFiscal<T extends FiscalWriteTable>(
   refuseOriginals(table);
   const id = await ctx.db.insert(table, value);
   const record = (await ctx.db.get<FiscalTable>(table, id))!;
+  await countRowWrite(ctx, table, null, record);
   await trackDatabaseRecord(ctx, await fiscalOwner(ctx, record), table, id, record, enforce);
   return id;
 }
@@ -585,8 +587,10 @@ export async function patchFiscal<T extends FiscalWriteTable>(
   restoringInventory = false,
 ) {
   refuseOriginals(table);
+  const before = await listingBefore(ctx, table, id);
   await ctx.db.patch(table, id, value);
   const record = (await ctx.db.get<FiscalTable>(table, id))!;
+  await countRowWrite(ctx, table, before, record);
   await trackDatabaseRecord(
     ctx,
     await fiscalOwner(ctx, record),
@@ -601,5 +605,6 @@ export async function deleteFiscal<T extends FiscalTable>(ctx: MutationCtx, tabl
   const record = await ctx.db.get<FiscalTable>(table, id);
   if (!record) return;
   await releaseDatabaseRecord(ctx, await fiscalOwner(ctx, record), table, id);
+  await countRowWrite(ctx, table, record, null);
   await ctx.db.delete(table, id);
 }

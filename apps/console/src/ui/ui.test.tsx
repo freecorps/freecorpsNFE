@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { Button } from "./button";
@@ -7,7 +7,7 @@ import { ConfirmDialog } from "./dialog";
 import { Menu, MenuItem, MenuRadioItem } from "./menu";
 import { TabNav, Tabs, tabLinkClass } from "./tabs";
 import { CopyButton } from "./copy-button";
-import { CursorPager, firstPage, type PageCursor } from "./pagination";
+import { CursorPager, NumberedPager, firstPage, pageWindow, type PageCursor } from "./pagination";
 import { CommandPalette, filterCommands, type Command } from "./command-palette";
 import { DataTable } from "./data-table";
 import { Disclosure } from "./disclosure";
@@ -330,6 +330,58 @@ describe("CursorPager", () => {
     );
     const pages = screen.getAllByRole("button", { name: /^Ir para a página/ });
     expect(pages.map((page) => page.textContent)).toEqual(["1", "8", "9", "10", "11"]);
+  });
+});
+
+describe("NumberedPager", () => {
+  it("mostra a primeira, a última, a atual e as vizinhas, com reticências no lugar de duas ou mais", () => {
+    expect(pageWindow(1, 1)).toEqual([1]);
+    expect(pageWindow(3, 5)).toEqual([1, 2, 3, 4, 5]);
+    expect(pageWindow(1, 10)).toEqual([1, 2, "gap", 10]);
+    expect(pageWindow(10, 10)).toEqual([1, "gap", 9, 10]);
+    expect(pageWindow(5, 10)).toEqual([1, "gap", 4, 5, 6, "gap", 10]);
+    // A single hidden page takes the room of the ellipsis, so it shows.
+    expect(pageWindow(4, 10)).toEqual([1, 2, 3, 4, 5, "gap", 10]);
+    expect(pageWindow(7, 10)).toEqual([1, "gap", 6, 7, 8, 9, 10]);
+  });
+  it("some com uma página só e abre qualquer página mostrada num clique", () => {
+    const onChange = vi.fn();
+    const { container, rerender } = render(
+      <NumberedPager label="Páginas" page={1} pageCount={1} onChange={onChange} />,
+    );
+    expect(container.textContent).toBe("");
+    rerender(<NumberedPager label="Páginas" page={5} pageCount={10} onChange={onChange} />);
+    const pager = screen.getByRole("navigation", { name: "Páginas" });
+    expect(
+      within(pager).getByText("5").closest("[aria-current]")?.getAttribute("aria-current"),
+    ).toBe("page");
+    // Screen readers hear where the list is and how far it goes.
+    expect(pager.querySelector("[aria-current]")?.textContent).toBe("Página 5 de 10");
+    const pages = within(pager).getAllByRole("button", { name: /^Ir para a página/ });
+    expect(pages.map((page) => page.textContent)).toEqual(["1", "4", "6", "10"]);
+    // Native buttons: Enter and Space open the page like the click, in tab order.
+    for (const page of pages) expect(page.tagName).toBe("BUTTON");
+    fireEvent.click(within(pager).getByRole("button", { name: "Ir para a página 10" }));
+    expect(onChange).toHaveBeenLastCalledWith(10);
+    fireEvent.click(within(pager).getByRole("button", { name: "Página anterior" }));
+    expect(onChange).toHaveBeenLastCalledWith(4);
+    fireEvent.click(within(pager).getByRole("button", { name: "Próxima página" }));
+    expect(onChange).toHaveBeenLastCalledWith(6);
+  });
+  it("desliga anterior na primeira e próxima na última", () => {
+    const { rerender } = render(
+      <NumberedPager label="Páginas" page={1} pageCount={3} onChange={vi.fn()} />,
+    );
+    const button = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
+    expect([button("Página anterior").disabled, button("Próxima página").disabled]).toEqual([
+      true,
+      false,
+    ]);
+    rerender(<NumberedPager label="Páginas" page={3} pageCount={3} onChange={vi.fn()} />);
+    expect([button("Página anterior").disabled, button("Próxima página").disabled]).toEqual([
+      false,
+      true,
+    ]);
   });
 });
 
