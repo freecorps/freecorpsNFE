@@ -1,6 +1,6 @@
 import { posix } from "node:path";
 import { defineRule } from "vite-plus/lint/plugins";
-import { memberPath, slashPath, unwrap } from "../lib/ast.mjs";
+import { isFunction, memberPath, moduleFunctions, slashPath, unwrap } from "../lib/ast.mjs";
 import { checks, delegates, exemptions, wrappers } from "../access-helpers.mjs";
 
 /**
@@ -48,11 +48,6 @@ const SKIP_KEYS = new Set([
   "returnType",
 ]);
 
-const isFunction = (node) =>
-  node?.type === "ArrowFunctionExpression" ||
-  node?.type === "FunctionExpression" ||
-  node?.type === "FunctionDeclaration";
-
 class Touched extends Error {
   constructor(event) {
     super(event.kind);
@@ -95,7 +90,7 @@ export default defineRule({
     const sourceCode = context.sourceCode;
 
     const imports = new Map();
-    const locals = new Map();
+    let locals = new Map();
     const internals = new Map();
     const ownChecks = new Set([...(checks[self] ?? []), ...(wrappers[self] ?? [])]);
     const isCheckImport = ({ module, imported }) =>
@@ -110,26 +105,10 @@ export default defineRule({
         statement.type === "ExportNamedDeclaration" || statement.type === "ExportDefaultDeclaration"
           ? statement.declaration
           : statement;
-      if (!declaration) return;
-      if (declaration.type === "FunctionDeclaration" && declaration.id)
-        locals.set(declaration.id.name, declaration);
-      if (declaration.type !== "VariableDeclaration") return;
+      if (declaration?.type !== "VariableDeclaration") return;
       for (const d of declaration.declarations) {
         if (d.id.type !== "Identifier") continue;
         const init = unwrap(d.init);
-        if (isFunction(init)) locals.set(d.id.name, init);
-        // `const selectors = { a: (ctx, args) => ... }`: chamadas `selectors.a(ctx)`.
-        if (init?.type === "ObjectExpression")
-          for (const property of init.properties)
-            if (
-              property.type === "Property" &&
-              !property.computed &&
-              isFunction(unwrap(property.value))
-            )
-              locals.set(
-                `${d.id.name}.${property.key.name ?? property.key.value}`,
-                unwrap(property.value),
-              );
         // `export const fn = internalQuery({ handler })`: alvo de `ctx.runQuery(internal.<módulo>.fn)`.
         if (
           init?.type === "CallExpression" &&
@@ -440,6 +419,8 @@ export default defineRule({
 
     return {
       Program(program) {
+        // `const selectors = { a: (ctx, args) => ... }` entra como `selectors.a`.
+        locals = moduleFunctions(program);
         for (const statement of program.body) {
           collect(statement);
           if (statement.type === "ImportDeclaration") {

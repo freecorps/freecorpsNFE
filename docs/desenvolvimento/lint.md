@@ -152,10 +152,13 @@ e a tela mostra o texto genérico da área; na REST, `jsonRoute` o transforma em
 A regra reprova `throw new X(...)`, e `throw X(...)` quando o nome termina em
 `Error`, com `X` diferente de `ConvexError`, dentro:
 
-- do handler de `query`, `mutation`, `action`, `httpAction`, `observedAction`
-  ou `jsonRoute`, inclusive em callbacks aninhados (`rows.map(...)`);
+- do handler de `query`, `mutation`, `action` ou `httpAction` importados de
+  `_generated/server`, e de `observedAction` ou `jsonRoute` importados de
+  `lib/externalHttp`, inclusive em callbacks aninhados (`rows.map(...)`). Uma
+  função local com um desses nomes não conta;
 - de uma função local do mesmo arquivo que o handler chama ou passa como
-  callback, seguida transitivamente.
+  callback, seguida transitivamente, também a guardada num objeto do módulo
+  (`helpers.check()`).
 
 Ficam de fora:
 
@@ -163,11 +166,16 @@ Ficam de fora:
   helpers locais que nenhum handler público alcança;
 - `platform/convex/lib/**`;
 - o relançamento de um valor (`throw error`);
-- o `throw` dentro de um `try` cujo `catch` não relança o erro capturado, como
-  o cursor inválido convertido em `deny("INVALID_CURSOR")`;
+- o `throw` dentro de um `try` cujo `catch` só converte, como o cursor
+  inválido convertido em `deny("INVALID_CURSOR")`. Qualquer `throw` ou
+  `Promise.reject(...)` no `catch` que não seja `ConvexError`, `deny(...)` ou
+  classe de `allowedErrors` (`throw error`, `throw wrap(error)`) devolve o
+  `try` à regra. O `throw` do próprio `catch` e do `finally` sempre conta;
 - as classes de `allowedErrors`, opção da regra em `vite.config.ts`. Hoje só
   `StripeApiError`, convertida em `BILLING_UNAVAILABLE` pelo `stripe()` de
-  `billing.ts`, um callback cujo `try` a regra não enxerga.
+  `billing.ts` e pelo `catch` do próprio `checkout`. A folga vale para todo
+  arquivo de `platform/convex/`: um `throw new StripeApiError` público novo,
+  fora desses dois, passa sem aviso.
 
 Um erro que nenhuma ação do usuário provoca leva, na linha (ou linhas) logo
 acima da linha do `throw`:
@@ -175,6 +183,9 @@ acima da linha do `throw`:
 ```ts
 // invariant: <motivo com 10+ caracteres>
 ```
+
+Quando o `throw` é o ramo de um `if` em outra linha, o comentário pode ficar
+logo acima do `if`.
 
 Um `// invariant:` sem motivo também reprova.
 

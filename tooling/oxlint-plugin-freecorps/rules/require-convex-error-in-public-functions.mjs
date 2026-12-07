@@ -1,28 +1,29 @@
 import { defineRule } from "vite-plus/lint/plugins";
-import { memberPath, slashPath, unwrap } from "../lib/ast.mjs";
+import { isFunction, memberPath, moduleFunctions, slashPath, unwrap } from "../lib/ast.mjs";
 
 /**
  * Função pública do Convex recusa com `ConvexError({ code })`, em geral por `deny(code)`
  * (lib/organizationAccess.ts). Um `Error` puro chega ao console sem código e à REST como
  * `503 UNAVAILABLE` retentável (#148).
  *
- * - Reprova `throw new X(...)` e `throw X(...)` com `X` diferente de `ConvexError` e fora de
- *   `allowedErrors`, dentro do handler de `query`, `mutation`, `action`, `httpAction`,
- *   `observedAction` ou `jsonRoute`, inclusive em callbacks aninhados.
- * - Segue as funções locais do mesmo arquivo que o handler chama ou passa adiante, transitivamente.
- *   Não segue imports: `lib/**` fica de fora, como as funções internas.
+ * - Reprova `throw new X(...)` com `X` diferente de `ConvexError` e fora de `allowedErrors`.
+ *   Sem `new`, `throw X(...)` só conta quando o nome termina em `Error`.
+ * - Vale dentro do handler de `query`, `mutation`, `action` e `httpAction` importados de
+ *   `_generated/server`, e de `observedAction` e `jsonRoute` importados de `lib/externalHttp`,
+ *   inclusive em callbacks aninhados.
+ * - Segue as funções locais do mesmo arquivo que o handler chama ou passa adiante,
+ *   transitivamente, também as guardadas num objeto (`helpers.check()`). Não segue imports:
+ *   `lib/**` fica de fora, como as funções internas.
  * - Não reprova o relançamento de um valor (`throw error`) nem o `throw` dentro de um `try` cujo
- *   `catch` não relança o erro capturado.
- * - Exceção: `// invariant: <motivo com 10+ caracteres>` na linha (ou linhas) logo acima.
+ *   `catch` só converte: nenhum `throw` ou `Promise.reject` além de `ConvexError`, `deny(...)` ou
+ *   classe de `allowedErrors`.
+ * - Exceção: `// invariant: <motivo com 10+ caracteres>` na linha (ou linhas) logo acima do
+ *   `throw` ou do `if` de que ele é o ramo.
  */
-const PUBLIC_BUILDERS = new Set([
-  "query",
-  "mutation",
-  "action",
-  "httpAction",
-  "observedAction",
-  "jsonRoute",
-]);
+const BUILDER_MODULES = [
+  [/^(?:\.\.?\/)+_generated\/server$/, new Set(["query", "mutation", "action", "httpAction"])],
+  [/^(?:\.\.?\/)+lib\/externalHttp$/, new Set(["observedAction", "jsonRoute"])],
+];
 const INVARIANT = /^\s*invariant\b/;
 const INVARIANT_REASON = /^\s*invariant:\s*(\S.{9,})$/;
 const SKIP_KEYS = new Set([
@@ -38,10 +39,17 @@ const SKIP_KEYS = new Set([
   "returnType",
 ]);
 
-const isFunction = (node) =>
-  node?.type === "ArrowFunctionExpression" ||
-  node?.type === "FunctionExpression" ||
-  node?.type === "FunctionDeclaration";
+/** Visita cada nó de `node` para baixo. */
+function each(node, visit) {
+  if (!node || typeof node.type !== "string") return;
+  visit(node);
+  for (const key of Object.keys(node)) {
+    if (SKIP_KEYS.has(key)) continue;
+    const value = node[key];
+    if (Array.isArray(value)) for (const child of value) each(child, visit);
+    else if (value && typeof value === "object") each(value, visit);
+  }
+}
 
 /** Nome da classe lançada: `new X()`, `new a.X()` ou `X()` terminado em `Error`; senão null. */
 function thrownClass(argument) {
@@ -54,25 +62,6 @@ function thrownClass(argument) {
   return null;
 }
 
-/** O `catch` relança o erro capturado (`throw error`) em algum ponto. */
-function rethrows(clause) {
-  const param = clause.param?.type === "Identifier" ? clause.param.name : null;
-  if (!param) return false;
-  let found = false;
-  (function visit(node) {
-    if (found || !node || typeof node.type !== "string") return;
-    if (node.type === "ThrowStatement" && unwrap(node.argument)?.type === "Identifier")
-      found = unwrap(node.argument).name === param;
-    for (const key of Object.keys(node)) {
-      if (SKIP_KEYS.has(key)) continue;
-      const value = node[key];
-      if (Array.isArray(value)) value.forEach(visit);
-      else if (value && typeof value === "object") visit(value);
-    }
-  })(clause.body);
-  return found;
-}
-
 export default defineRule({
   meta: {
     type: "problem",
@@ -83,7 +72,7 @@ export default defineRule({
     },
     messages: {
       plainError:
-        "`throw new {{name}}` em função pública chega ao console sem código e à REST como 503. Recuse com `ConvexError({ code })` via `deny(code)`, ou justifique logo acima com `// invariant: <motivo>`.",
+        "`{{name}}` em função pública chega ao console sem código e à REST como 503. Recuse com `ConvexError({ code })` via `deny(code)`, ou justifique logo acima com `// invariant: <motivo>`.",
       shortInvariant:
         "`// invariant:` sem motivo. Diga em 10+ caracteres por que este erro nunca vem de uma ação do usuário.",
     },
@@ -126,9 +115,16 @@ export default defineRule({
       return block;
     }
 
-    /** `true` quando há `// invariant:` válido; reporta o marcador sem motivo. */
+    /** `true` quando há `// invariant:` válido acima do throw ou do seu `if`; reporta o sem motivo. */
     function invariant(node) {
-      const block = commentsAbove(node);
+      let block = commentsAbove(node);
+      const parent = node.parent;
+      if (
+        !block.some((comment) => INVARIANT.test(comment.value)) &&
+        parent?.type === "IfStatement" &&
+        parent.test !== node
+      )
+        block = commentsAbove(parent);
       const at = block.findIndex((comment) => INVARIANT.test(comment.value));
       if (at < 0) return false;
       const reason = block
@@ -140,17 +136,44 @@ export default defineRule({
       return true;
     }
 
-    const locals = new Map();
+    /** `deny(...)`, `ConvexError` ou classe de `allowedErrors`: uma recusa já com código. */
+    function refusal(argument) {
+      const value = unwrap(argument);
+      if (value?.type === "CallExpression" && memberPath(value.callee)?.at(-1) === "deny")
+        return true;
+      return allowed.has(thrownClass(value));
+    }
+    /** O `catch` só converte: todo `throw` e `Promise.reject` nele leva uma recusa com código. */
+    function converts(clause) {
+      let ok = true;
+      each(clause.body, (node) => {
+        if (node.type === "ThrowStatement" && !refusal(node.argument)) ok = false;
+        if (
+          node.type === "CallExpression" &&
+          memberPath(node.callee)?.join(".") === "Promise.reject" &&
+          !refusal(node.arguments[0])
+        )
+          ok = false;
+      });
+      return ok;
+    }
+
+    let locals = new Map();
+    const objects = new Map();
+    const builders = new Set();
     const reported = new Set();
     const visited = new Set();
 
     function walk(node, guarded) {
       if (!node || typeof node.type !== "string") return;
       if (node.type === "Identifier" && locals.has(node.name)) return follow(node.name, guarded);
-      if (node.type === "MemberExpression" && !node.computed) return walk(node.object, guarded);
+      if (node.type === "MemberExpression" && !node.computed) {
+        const path = memberPath(node)?.join(".");
+        return locals.has(path) ? follow(path, guarded) : walk(node.object, guarded);
+      }
       if (node.type === "Property" && !node.computed) return walk(node.value, guarded);
       if (node.type === "TryStatement") {
-        walk(node.block, guarded || (node.handler != null && !rethrows(node.handler)));
+        walk(node.block, guarded || (node.handler != null && converts(node.handler)));
         walk(node.handler, guarded);
         walk(node.finalizer, guarded);
         return;
@@ -180,7 +203,10 @@ export default defineRule({
     function handlers(call) {
       const found = [];
       for (const argument of call.arguments) {
-        const value = unwrap(argument);
+        let value = unwrap(argument);
+        // `query(spec)` com `const spec = { handler }` no próprio módulo.
+        if (value?.type === "Identifier" && objects.has(value.name))
+          value = objects.get(value.name);
         if (isFunction(value) || value?.type === "Identifier") found.push(value);
         if (value?.type === "ObjectExpression")
           for (const property of value.properties)
@@ -192,33 +218,33 @@ export default defineRule({
 
     return {
       Program(program) {
+        locals = moduleFunctions(program);
         for (const statement of program.body) {
+          if (statement.type === "ImportDeclaration") {
+            const names = BUILDER_MODULES.find(([source]) =>
+              source.test(statement.source.value),
+            )?.[1];
+            for (const specifier of statement.specifiers)
+              if (
+                names &&
+                specifier.type === "ImportSpecifier" &&
+                names.has(specifier.imported.name ?? specifier.imported.value)
+              )
+                builders.add(specifier.local.name);
+          }
           const declaration =
-            statement.type === "ExportNamedDeclaration" ||
-            statement.type === "ExportDefaultDeclaration"
-              ? statement.declaration
-              : statement;
-          if (declaration?.type === "FunctionDeclaration" && declaration.id)
-            locals.set(declaration.id.name, declaration);
+            statement.type === "ExportNamedDeclaration" ? statement.declaration : statement;
           if (declaration?.type === "VariableDeclaration")
             for (const d of declaration.declarations)
-              if (d.id.type === "Identifier" && isFunction(unwrap(d.init)))
-                locals.set(d.id.name, unwrap(d.init));
+              if (d.id.type === "Identifier" && unwrap(d.init)?.type === "ObjectExpression")
+                objects.set(d.id.name, unwrap(d.init));
         }
-        (function find(node) {
-          if (!node || typeof node.type !== "string") return;
-          if (node.type === "CallExpression") {
-            const callee = unwrap(node.callee);
-            if (callee.type === "Identifier" && PUBLIC_BUILDERS.has(callee.name))
-              for (const handler of handlers(node)) walk(handler, false);
-          }
-          for (const key of Object.keys(node)) {
-            if (SKIP_KEYS.has(key)) continue;
-            const value = node[key];
-            if (Array.isArray(value)) value.forEach(find);
-            else if (value && typeof value === "object") find(value);
-          }
-        })(program);
+        each(program, (node) => {
+          if (node.type !== "CallExpression") return;
+          const callee = unwrap(node.callee);
+          if (callee.type === "Identifier" && builders.has(callee.name))
+            for (const handler of handlers(node)) walk(handler, false);
+        });
       },
     };
   },
