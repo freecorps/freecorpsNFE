@@ -2,7 +2,8 @@ import { useState } from "react";
 import { normalizeCnpj, type CompanyAddress } from "@freecorps/contracts/companies";
 import { controlProps, type FieldErrors } from "./field";
 import { FormField, Input } from "./ui";
-import { companyMessages, errorCode, errorText } from "./company-feedback";
+import { companyMessages, errorText } from "./company-feedback";
+import { errorCode } from "./errors";
 
 // Company fields shared by registration and editing: reading the form, the orientation with the
 // server rules and the submit state. The mutations stay with each form.

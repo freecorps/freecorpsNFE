@@ -697,7 +697,8 @@ describe("NF-e purpose and declared totals in the document data", () => {
     );
     fireEvent.click(screen.getByRole("tab", { name: "Itens" }));
     expect(value("Valor líquido (sem tributos)")).toBe("R$ 22,45");
-    expect(value("Valor líquido unitário (sem tributos)")).toBe("R$ 11,22");
+    // Unit value keeps every declared place, as the DANFE prints it; totals stay in cents.
+    expect(value("Valor líquido unitário (sem tributos)")).toBe("R$ 11,2233445566");
     // Zero is declared, so it shows; absence hides the row.
     expect(value("Valor do ICMS previsto")).toBe("R$ 0,00");
     expect(

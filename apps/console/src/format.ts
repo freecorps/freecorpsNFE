@@ -1,4 +1,8 @@
 /** Formatação pt-BR compartilhada pelo console. Valores chegam como texto decimal exato. */
+import {
+  formatDecimal as formatDecimalText,
+  formatIsoDate as formatIsoDateText,
+} from "../../../packages/fiscal-core/src/display";
 export { formatCnpj } from "@freecorps/contracts/companies";
 
 const integerFormat = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 });
@@ -10,8 +14,8 @@ const dateTimeSeconds = new Intl.DateTimeFormat("pt-BR", {
 const date = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short" });
 
 /**
- * "1234.5" → "R$ 1.234,50". Casas além dos centavos (preço unitário tem até dez) são
- * arredondadas meio para cima em inteiros, sem passar por ponto flutuante. Texto que não
+ * "1234.5" → "R$ 1.234,50", para totais. Casas além dos centavos são arredondadas meio para
+ * cima em inteiros, sem passar por ponto flutuante; preço unitário usa `formatBRLExact`. Texto que não
  * é decimal volta como veio, sem presumir moeda.
  */
 export function formatBRL(value: string | null | undefined): string {
@@ -28,6 +32,18 @@ export function formatBRL(value: string | null | undefined): string {
 }
 
 /**
+ * Preço unitário com todas as casas declaradas, como no DANFE: "0.0049" → "R$ 0,0049", onde
+ * `formatBRL` mostraria "R$ 0,00". Ao menos duas casas; ausente, "—"; texto que não é decimal
+ * volta como veio. Totais seguem em `formatBRL`.
+ */
+export function formatBRLExact(value: string | null | undefined): string {
+  if (!value?.trim()) return "—";
+  if (!/^-?\d+(\.\d+)?$/.test(value.trim())) return value;
+  const text = formatDecimalText(value);
+  return text.startsWith("-") ? `-R$ ${text.slice(1)}` : `R$ ${text}`;
+}
+
+/**
  * Valor exato em qualquer moeda: BRL como `formatBRL`; as demais com o código ISO na frente,
  * "1000.5" + "USD" → "USD 1.000,50". O código evita confundir símbolos como "$".
  */
@@ -37,11 +53,13 @@ export function formatMoney(value: string | null | undefined, currency: string):
   return brl.startsWith("R$") || brl.startsWith("-R$") ? brl.replace("R$ ", `${currency} `) : brl;
 }
 
-/** Decimal exato com vírgula, sem arredondar: "5.123400" → "5,123400". */
-export function formatDecimal(value: string | null | undefined): string {
-  if (value === null || value === undefined || value === "") return "—";
-  return /^-?\d+(\.\d+)?$/.test(value) ? value.replace(".", ",") : value;
-}
+/**
+ * Decimal exato com as casas declaradas, sem arredondar: "1234.123400" → "1.234,123400". A
+ * formatação é a do DANFE e do DANFSe (`display.ts` do fiscal-core); o console não completa
+ * casas e mostra "—" no lugar do valor ausente.
+ */
+export const formatDecimal = (value: string | null | undefined) =>
+  formatDecimalText(value, { minScale: 0, absent: "—" });
 
 /** Competência fiscal "2026-10" → "10/2026". */
 export function formatCompetence(value: string): string {
@@ -98,7 +116,10 @@ export function countryName(code: string): string {
 /** CEP de oito dígitos "13010000" → "13010-000"; outro texto volta como veio. */
 export const formatCep = (cep: string) => cep.replace(/^(\d{5})(\d{3})$/, "$1-$2");
 
-/** Epoch em milissegundos → "02/10/2026 14:03". */
+/**
+ * Epoch em milissegundos → "02/10/2026 14:03", no fuso do navegador. Para instantes do
+ * sistema (criação, eventos, tentativas); data e hora fiscal do XML usam `formatIsoDate`.
+ */
 export function formatDateTime(ms: number): string {
   return dateTime.format(ms);
 }
@@ -170,12 +191,12 @@ export function formatUtcInstant(ms: number): string {
   return `${part("day")}/${part("month")}/${part("year")} às ${part("hour")}:${part("minute")}${seconds} UTC`;
 }
 
-/** "2026-10-02T14:03:00-03:00" ou "2026-10-02" → "02/10/2026", sem converter fuso. */
-export function formatIsoDate(value: string | null | undefined): string {
-  if (!value) return "—";
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
-  return match ? `${match[3]}/${match[2]}/${match[1]}` : value;
-}
+/**
+ * "2026-10-02T14:03:00-03:00" ou "2026-10-02" → "02/10/2026", sem converter fuso, como no
+ * DANFE (`display.ts` do fiscal-core). Data fora do calendário volta como veio; ausente, "—".
+ */
+export const formatIsoDate = (value: string | null | undefined) =>
+  formatIsoDateText(value, { absent: "—" });
 
 /** Chave de 44 posições (NF-e) ou 50 dígitos (NFS-e) em grupos de quatro; outras voltam como vieram. */
 export function groupKey(key: string): string {
