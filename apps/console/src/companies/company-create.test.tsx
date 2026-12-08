@@ -19,14 +19,23 @@ vi.mock("@tanstack/react-router", () => ({
     <a href={`/empresa/${props.params.companyId ?? ""}`}>{props.children}</a>
   ),
 }));
+/** The answer of a query, or the `Error` it failed with. */
+function answer(fn: Parameters<typeof getFunctionName>[0], args: unknown) {
+  const entry = state.queries[getFunctionName(fn)];
+  return typeof entry === "function" ? (entry as (a: unknown) => unknown)(args) : entry;
+}
 vi.mock("convex/react", () => ({
   useQuery: (fn: Parameters<typeof getFunctionName>[0], args?: unknown) => {
     if (args === "skip") return undefined;
-    const entry = state.queries[getFunctionName(fn)];
-    const value = typeof entry === "function" ? (entry as (a: unknown) => unknown)(args) : entry;
+    const value = answer(fn, args);
     if (value instanceof Error) throw value;
     return value;
   },
+  // `useQueries` hands a failure back instead of throwing it.
+  useQueries: (queries: Record<string, { query: never; args: unknown }>) =>
+    Object.fromEntries(
+      Object.entries(queries).map(([key, { query, args }]) => [key, answer(query, args)]),
+    ),
   usePaginatedQuery: () => ({ results: [], status: "Exhausted", loadMore: vi.fn() }),
   useMutation: (fn: Parameters<typeof getFunctionName>[0]) => (args: unknown) =>
     state.mutate(getFunctionName(fn), args),
