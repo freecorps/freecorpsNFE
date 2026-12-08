@@ -1,5 +1,6 @@
 "use node";
 import {
+  EVENTOS_QUE_CANCELAM,
   NFSE_TARGET_IDS,
   SEFIN_HOSTS,
   buildDpsId,
@@ -40,7 +41,8 @@ import { responseDiagnostic } from "./lib/operationValues";
  * `verifyIssued`, after an authorization by the Sefin Nacional: the DPS by its Id and the NFS-e by
  * the recorded key, in the world that authorized it (production, or the restricted production of
  * a sandbox issuance under the same policy as `verify`), to record whether a single NFS-e answers
- * for the Id. In the restricted production it is the consultation the reconciliation makes.
+ * for the Id, and the events of the NFS-e, to compare the cancellation there with the site's. In
+ * the restricted production the DPS read is the consultation the reconciliation makes.
  *
  * Every run, allowed or refused, goes to the Freecorps probe history (`issuanceProbeEvents`,
  * with the GitHub login); the customer's certificate audit gets `nfse-probe` or, in production,
@@ -109,7 +111,7 @@ type Granted = {
   certificate: Doc<"certificates">;
   eventId: Id<"issuanceProbeEvents">;
   environment: "producao-restrita" | "producao";
-  issuance: { id: Id<"issuances">; dpsId: string; accessKey: string } | null;
+  issuance: { id: Id<"issuances">; dpsId: string; accessKey: string; cancelled: boolean } | null;
 };
 type Material = { pfx: Buffer; password: Buffer };
 
@@ -521,6 +523,30 @@ const verifyIssuedResult = v.object({
     transportError: v.union(v.string(), v.null()),
   }),
   /**
+   * Events of the NFS-e in the same Sefin (`GET .../nfse/{key}/eventos`), read after the DPS and
+   * the NFS-e and apart from them: a failure here never changes `single` nor fails the run.
+   */
+  events: v.object({
+    /** `found`, `none` (the authority answered that the note has no event), `transient`, `uncertain`. */
+    outcome: v.string(),
+    code: v.union(v.string(), v.null()),
+    httpStatus: v.union(v.number(), v.null()),
+    transportError: v.union(v.string(), v.null()),
+    /** Diagnostic of an unreadable answer (`uncertain`); never body values. */
+    diagnostic: v.union(responseDiagnostic, v.null()),
+    /** Type (`101101`), `nSeqEvento` and `dhProc` of each event; never the XML. */
+    items: v.array(v.object({ type: v.string(), sequence: v.number(), processedAt: v.string() })),
+    /**
+     * The Sefin has an event that cancels the note (`EVENTOS_QUE_CANCELAM`: 101101, 105102,
+     * 105104, 305101); null when it answered neither way, or `none` without the NFS-e found.
+     */
+    cancelled: v.union(v.boolean(), v.null()),
+    /** The site recorded the cancellation (issuance `cancelled`). */
+    siteCancelled: v.boolean(),
+    /** `cancelled` equals `siteCancelled`; null when the Sefin answered neither way. */
+    matches: v.union(v.boolean(), v.null()),
+  }),
+  /**
    * `true`: a single NFS-e answers for the DPS Id, and it is the recorded one (the DPS
    * consultation found the recorded key and the NFS-e of that key carries this DPS). `false`: the
    * authority answered another key for the Id, or an NFS-e without this DPS. `null`: no such
@@ -535,7 +561,9 @@ const verifyIssuedResult = v.object({
  * authorized it, and records whether a single NFS-e answers for the Id. A `production` issuance is
  * read in the Sefin of production, under the production rule; a `sandbox` issuance of the
  * restricted production, in the Sefin of the restricted production, only while the company is in
- * the sandbox window. It never signs, submits or changes the issuance. A consultation of the ADN
+ * the sandbox window. It also reads the events of the NFS-e in the same Sefin and compares the
+ * cancellation there with the one the site recorded (#387). It never signs, submits or changes
+ * the issuance. A consultation of the ADN
  * of production by access key is not made: its path could not be confirmed in the official
  * documentation, which opens only with a client certificate.
  */
@@ -598,7 +626,30 @@ export const verifyIssued = internalAction({
       )
         single = false;
       else if (found.kind === "found" && nfse.kind === "found") single = true;
-      // A read without any answer (transport failure) fails the run.
+      // The events, apart: whatever they answer, the DPS and NFS-e verification above stands.
+      const eventsRead = probeTransport(`https://${host}`, material);
+      const events = await nacional.consultEvents(accessKey, {
+        transport: eventsRead.transport,
+        target,
+      });
+      reads.push({
+        target: "sefin-eventos",
+        host,
+        outcome: events.kind,
+        httpStatus: events.httpStatus,
+      });
+      const items = events.kind === "found" ? events.events : [];
+      // Any type that cancels the note counts, not only the platform's own (101101). "No event"
+      // proves no cancellation only for a note the Sefin just served: the 404 of a missing note
+      // looks the same.
+      const sefinCancelled =
+        events.kind === "found"
+          ? items.some((item) => EVENTOS_QUE_CANCELAM.includes(item.type))
+          : events.kind === "none" && nfse.kind === "found"
+            ? false
+            : null;
+      const siteCancelled = granted.issuance.cancelled;
+      // A read without any answer (transport failure) of the DPS or the NFS-e fails the run.
       result = dpsRead.state.error || nfseRead.state.error ? "failed" : "success";
       return {
         issuanceId: granted.issuance.id,
@@ -615,6 +666,17 @@ export const verifyIssued = internalAction({
           httpStatus: nfse.httpStatus,
           dpsMatches,
           transportError: nfseRead.state.error,
+        },
+        events: {
+          outcome: events.kind,
+          code: "code" in events ? events.code : null,
+          httpStatus: events.httpStatus,
+          transportError: eventsRead.state.error,
+          diagnostic: events.kind === "uncertain" ? events.diagnostic : null,
+          items: items.map(({ type, sequence, processedAt }) => ({ type, sequence, processedAt })),
+          cancelled: sefinCancelled,
+          siteCancelled,
+          matches: sefinCancelled === null ? null : sefinCancelled === siteCancelled,
         },
         single,
       };

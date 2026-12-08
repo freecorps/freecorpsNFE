@@ -17,6 +17,7 @@ import {
   NFSE_WORKFLOWS,
   healthGate,
   nfseCall,
+  nfseDivergence,
   nfseInputs,
   nfseSummary,
 } from "../lib/nfse-fiscal.mjs";
@@ -111,6 +112,8 @@ try {
   const value = await convex(target, key, nfseCall(action, inputs, verified));
   const summary = nfseSummary(action, value);
   console.log(JSON.stringify({ action, deployment: target.deployment, ...summary }));
+  const divergence = nfseDivergence(action, summary);
+  if (divergence) console.log(`::warning title=Cancelamento diverge::${divergence}`);
   // Convex already acted: a failure to write the receipt must not read as a refusal, or the
   // operator might repeat a withdraw that happened.
   try {

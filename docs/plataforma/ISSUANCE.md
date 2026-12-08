@@ -1270,6 +1270,37 @@ nunca é lida. Argumentos: `organizationId`,
 Uma leitura sem nenhuma resposta (falha de transporte) termina a execução como
 `failed`, e o histórico não grava `single` nela.
 
+Depois da DPS e da NFS-e, `verifyIssued` lê os eventos da nota na mesma Sefin
+(`GET .../nfse/{chave}/eventos`, item b da API Eventos no manual dos
+contribuintes v1.2, de out/2025) e devolve `events` (#387):
+
+- `outcome`: `found`, com os eventos; `none`, quando a Sefin responde que a
+  nota não tem evento (404 com o JSON do fisco ou `eventos` vazio);
+  `transient` ou `uncertain`, com `code`, `transportError` e `diagnostic`,
+  como nas outras consultas;
+- `items`: tipo (`101101` é o cancelamento), `nSeqEvento` e `dhProc` de cada
+  evento, lidos do XML `evento`. Nunca o XML; um `dhProc` fora do formato de
+  data e hora torna o evento ilegível;
+- `cancelled`: a Sefin tem um evento que cancela a nota: `101101` (pelo
+  emitente, o único que a plataforma registra), `105102` (substituição),
+  `105104` (deferido por análise fiscal) ou `305101` (por ofício). `false`
+  com `none` e a NFS-e encontrada na mesma execução; `null` nos outros casos,
+  porque o 404 de uma nota ausente tem a mesma forma do de uma nota sem
+  evento;
+- `siteCancelled`: a emissão está `cancelled` no site;
+- `matches`: `cancelled` igual a `siteCancelled`; `null` com `cancelled`
+  `null`.
+
+O manual dá o caminho, mas não o corpo da lista: o adaptador
+(`consultEvents`) procura o campo `eventoXmlGZipB64`, o mesmo da resposta do
+registro do evento. Uma resposta 2xx sem esse campo e sem `eventos` vazio é
+`uncertain` com `diagnostic`, que traz os nomes das chaves para ajustar a
+leitura. Um evento ilegível ou de outra chave torna a resposta `uncertain`.
+
+A leitura dos eventos não muda `single` nem o resultado da execução: uma falha
+nela aparece só em `events` e na leitura `sefin-eventos` do histórico. O
+detalhe da emissão no console continua mostrando o estado gravado no site.
+
 A consulta da NFS-e pela chave no ADN de produção não é feita: a página
 oficial de APIs (gov.br, "APIs de produção restrita e produção") só lista os
 índices da documentação (`adn.nfse.gov.br/contribuintes/docs/index.html`), que

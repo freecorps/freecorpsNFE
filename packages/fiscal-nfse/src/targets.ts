@@ -143,6 +143,6 @@ export const dpsUrl = (endpoint: NfseEndpoint, dpsId: string) =>
 /** URL da NFS-e pela chave de acesso. */
 export const nfseUrl = (endpoint: NfseEndpoint, chaveAcesso: string) =>
   endpointUrl(endpoint, `${endpoint.nfsePath}/${chaveAcesso}`);
-/** URL do registro de eventos da NFS-e. */
+/** URL dos eventos da NFS-e: POST registra um evento, GET lista os registrados. */
 export const eventsUrl = (endpoint: NfseEndpoint, chaveAcesso: string) =>
   `${nfseUrl(endpoint, chaveAcesso)}/eventos`;

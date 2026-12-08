@@ -16,6 +16,17 @@ import { assertSchema } from "./schema.js";
 import { el } from "./xml.js";
 
 export const EVENTO_CANCELAMENTO = "101101";
+/**
+ * Tipos de evento que cancelam a NFS-e (`tiposEventos_v1.01.xsd`): pelo
+ * emitente (101101), por substituição (105102), deferido por análise fiscal
+ * (105104) e por ofício (305101). Só o primeiro sai da plataforma.
+ */
+export const EVENTOS_QUE_CANCELAM: readonly string[] = Object.freeze([
+  EVENTO_CANCELAMENTO,
+  "105102",
+  "105104",
+  "305101",
+]);
 export const PED_REG_EVENTO_VERSAO = "1.00";
 
 export interface CancelEventInput {

@@ -126,6 +126,7 @@ interface NfseProvider {
   ): Promise<IssueOutcome>;
   consultByDps(dpsId: string, ctx: NfseQueryContext): Promise<ConsultOutcome>;
   consultByAccessKey(chaveAcesso: string, ctx: NfseQueryContext): Promise<NfseConsultOutcome>;
+  consultEvents(chaveAcesso: string, ctx: NfseQueryContext): Promise<NfseEventsOutcome>;
   cancel(input: { event: CancelEventInput }, ctx: NfseContext): Promise<CancelOutcome>;
   submitCancelEvent(
     input: { eventId: string; chNFSe: string; signedEventXml: string },
@@ -418,6 +419,16 @@ pode vir de uma rota inexistente ou de um proxy e vira `uncertain`
 `CONSULT_INCONCLUSIVE`, sem liberar reenvio. O mesmo vale em
 `consultByAccessKey`. 200 sem chave, 4xx e corpo ilegível também são
 `uncertain`.
+
+`consultEvents` lê os eventos registrados na NFS-e
+(`GET {base}{nfsePath}/{chave}/eventos`, só leitura). Com eventos, devolve
+`found` e, de cada XML `evento`, o tipo (`101101`, cancelamento), o
+`nSeqEvento` e o `dhProc`. A nota sem evento é `none`: 404 com o JSON do fisco
+ou uma resposta com `eventos` vazio. O manual dos contribuintes dá o caminho,
+mas não o corpo da lista: a leitura procura o campo `eventoXmlGZipB64`, o mesmo
+do registro, no objeto ou em listas dentro dele. Resposta sem esse campo,
+evento ilegível ou evento de outra chave é `uncertain` com `diagnostic`; falha
+de transporte, 5xx, 429, 401 e 403 são `transient`, como nas outras consultas.
 
 Todo desfecho `uncertain` que teve resposta traz `diagnostic`
 (`ResponseDiagnostic`): `httpStatus`, `contentType` (tipo de mídia sem

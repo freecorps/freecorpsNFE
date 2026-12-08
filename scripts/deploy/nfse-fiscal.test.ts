@@ -8,6 +8,7 @@ import {
   healthGate,
   nfseCall,
   nfseInputs,
+  nfseDivergence,
   nfseSummary,
 } from "../lib/nfse-fiscal.mjs";
 import { CAPTURE_WORKFLOWS } from "../lib/capture-release.mjs";
@@ -118,7 +119,57 @@ describe("chamada ao Convex", () => {
       nfse: { outcome: "found", dpsMatches: true },
       single: true,
     });
-    expect(shown).toEqual({ single: true, dps: "found", nfse: "found" });
+    expect(shown).toEqual({
+      single: true,
+      dps: "found",
+      nfse: "found",
+      events: {
+        outcome: null,
+        code: null,
+        items: [],
+        cancelled: null,
+        siteCancelled: null,
+        matches: null,
+      },
+    });
+    expect(nfseDivergence("verify_issued", shown)).toBeNull();
+    const cancelled = nfseSummary("verify_issued", {
+      accessKey: "35503082211222333000181000000000000726100000000007",
+      single: true,
+      dps: { outcome: "found" },
+      nfse: { outcome: "found" },
+      events: {
+        outcome: "found",
+        code: null,
+        diagnostic: null,
+        items: [
+          { type: "101101", sequence: 1, processedAt: "2026-12-08T14:05:00-03:00", xml: "<x/>" },
+        ],
+        cancelled: true,
+        siteCancelled: true,
+        matches: true,
+      },
+    });
+    expect(cancelled.events).toEqual({
+      outcome: "found",
+      code: null,
+      items: [{ type: "101101", sequence: 1, processedAt: "2026-12-08T14:05:00-03:00" }],
+      cancelled: true,
+      siteCancelled: true,
+      matches: true,
+    });
+    expect(JSON.stringify(cancelled)).not.toContain("3550308");
+    expect(nfseDivergence("verify_issued", cancelled)).toBeNull();
+    expect(
+      nfseDivergence("verify_issued", {
+        events: { cancelled: false, siteCancelled: true, matches: false },
+      }),
+    ).toContain("a Sefin não tem o evento");
+    expect(
+      nfseDivergence("verify_issued", {
+        events: { cancelled: true, siteCancelled: false, matches: false },
+      }),
+    ).toContain("o site não o registrou");
     expect(
       JSON.stringify(
         nfseSummary("probe", {

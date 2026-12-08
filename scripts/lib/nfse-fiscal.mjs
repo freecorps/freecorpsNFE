@@ -164,6 +164,19 @@ export function nfseSummary(action, value) {
       single: value?.single ?? null,
       dps: value?.dps?.outcome ?? null,
       nfse: value?.nfse?.outcome ?? null,
+      events: {
+        outcome: value?.events?.outcome ?? null,
+        code: value?.events?.code ?? null,
+        // Type, sequence and processing date of each event; never its XML.
+        items: (value?.events?.items ?? []).map((e) => ({
+          type: e.type,
+          sequence: e.sequence,
+          processedAt: e.processedAt,
+        })),
+        cancelled: value?.events?.cancelled ?? null,
+        siteCancelled: value?.events?.siteCancelled ?? null,
+        matches: value?.events?.matches ?? null,
+      },
     };
   return {
     organizationId: value?.organizationId,
@@ -172,4 +185,15 @@ export function nfseSummary(action, value) {
     blocked: value?.blocked,
     version: value?.version,
   };
+}
+
+/**
+ * The warning of a `verify_issued` whose Sefin events disagree with the site about the
+ * cancellation, for a workflow annotation; null when they agree or the Sefin answered neither way.
+ */
+export function nfseDivergence(action, summary) {
+  if (action !== "verify_issued" || summary?.events?.matches !== false) return null;
+  return summary.events.cancelled
+    ? "A Sefin tem o cancelamento da nota, e o site não o registrou."
+    : "O site registrou o cancelamento da nota, e a Sefin não tem o evento.";
 }

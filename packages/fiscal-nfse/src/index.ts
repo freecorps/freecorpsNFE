@@ -30,6 +30,7 @@ export {
 } from "./dps.js";
 export {
   EVENTO_CANCELAMENTO,
+  EVENTOS_QUE_CANCELAM,
   PED_REG_EVENTO_VERSAO,
   buildCancelEvent,
   type CancelEventInput,
@@ -107,6 +108,8 @@ export {
   type IssueInput,
   type IssueOutcome,
   type NfseConsultOutcome,
+  type NfseEventSummary,
+  type NfseEventsOutcome,
   type NfseContext,
   type NfseProvider,
   type NfseQueryContext,

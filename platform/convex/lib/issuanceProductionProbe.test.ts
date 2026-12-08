@@ -65,7 +65,9 @@ describe("emissão em production", () => {
         .map((row) => `${row.action}:${row.result}:${row.actor}`),
     );
   /** The authorities of production, replaced; every call is recorded. */
-  function productionAuthority(answers: { dpsKey?: string | null; nfse?: string | null } = {}) {
+  function productionAuthority(
+    answers: { dpsKey?: string | null; nfse?: string | null; events?: string[] } = {},
+  ) {
     return vi
       .spyOn(certificateTransport, "certificateRequest")
       .mockImplementation(async (target) => {
@@ -76,6 +78,12 @@ describe("emissão em production", () => {
                 tipoAmbiente: 1,
                 erros: [{ Codigo: "E2220", Descricao: "Não encontrada" }],
               });
+        if (target.url.startsWith(`${SEFIN}/nfse/`) && target.url.endsWith("/eventos"))
+          return answers.events
+            ? json(200, {
+                eventos: answers.events.map((xml) => ({ eventoXmlGZipB64: gzipB64(xml) })),
+              })
+            : json(404, { tipoAmbiente: 1, erros: [{ Codigo: "E2404", Descricao: "Nenhum" }] });
         if (target.url.startsWith(`${SEFIN}/nfse/`) && answers.nfse)
           return json(200, { nfseXmlGZipB64: gzipB64(answers.nfse) });
         if (target.url.endsWith("/convenio"))
@@ -229,7 +237,9 @@ describe("emissão em production", () => {
     expect(fake.mock.calls.map(([target]) => [target.body, target.url])).toEqual([
       [undefined, `${SEFIN}/dps/${issuance.dpsId.slice(3)}`],
       [undefined, `${SEFIN}/nfse/${KEY}`],
+      [undefined, `${SEFIN}/nfse/${KEY}/eventos`],
     ]);
+    expect(result.events).toMatchObject({ outcome: "none", cancelled: false, matches: true });
     expect(await f.issuanceRow(issuance.id)).toEqual(before);
     const rows = await history(f);
     expect(rows[1]).toMatchObject({
@@ -424,8 +434,32 @@ describe("emissão em production", () => {
     await f.t.run((ctx) =>
       ctx.db.patch("issuances", issuance.id as Id<"issuances">, { state: "cancelled" }),
     );
-    productionAuthority({ dpsKey: KEY, nfse: nfseOf(await f.dpsOf(issuance.id)) });
-    expect(await verifyIssued(f, issuance.id)).toMatchObject({ single: true });
+    const fake = productionAuthority({
+      dpsKey: KEY,
+      nfse: nfseOf(await f.dpsOf(issuance.id)),
+      events: [
+        `<evento xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01"><infEvento Id="EVT${KEY}101101001">` +
+          `<verAplic>SefinNac</verAplic><ambGer>2</ambGer><nSeqEvento>1</nSeqEvento>` +
+          `<dhProc>2026-12-08T14:05:00-03:00</dhProc><nDFSe>1</nDFSe><pedRegEvento versao="1.01">` +
+          `<infPedReg Id="PRE${KEY}101101"><tpAmb>1</tpAmb><chNFSe>${KEY}</chNFSe>` +
+          `<e101101><cMotivo>1</cMotivo></e101101></infPedReg></pedRegEvento></infEvento></evento>`,
+      ],
+    });
+    expect(await verifyIssued(f, issuance.id)).toMatchObject({
+      single: true,
+      events: {
+        outcome: "found",
+        items: [{ type: "101101", sequence: 1, processedAt: "2026-12-08T14:05:00-03:00" }],
+        cancelled: true,
+        siteCancelled: true,
+        matches: true,
+      },
+    });
+    // Only the Sefin of production, by GET.
+    expect(fake.mock.calls.map(([t]) => [t.body, t.allowedOrigins?.join()]).at(-1)).toEqual([
+      undefined,
+      "https://sefin.nfse.gov.br",
+    ]);
   });
 
   it.each([
