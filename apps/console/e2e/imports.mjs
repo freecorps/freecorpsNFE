@@ -612,6 +612,7 @@ await withLocalBrowser(root, "imports", async () => {
         scope,
         slug: org.slug,
         apiKey,
+        adminKey: config.adminKey,
         bytes,
         file: fromUi.files[0],
         rpc,
