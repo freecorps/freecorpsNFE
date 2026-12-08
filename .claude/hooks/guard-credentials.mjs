@@ -39,7 +39,9 @@ export const secretTables = [
 /** Tabelas do componente Better Auth com token de sessão, OTP, hash de senha ou chave privada. */
 export const secretAuthTables = ["session", "account", "verification", "jwks"];
 
-const words = (list) => new RegExp(`(^|[\\s=])(${list.join("|").toLowerCase()})(?=$|\\s)`);
+// O nome entre delimitadores do shell: `certificates>x.jsonl`, `$(… certificates)`, crase.
+const words = (list) =>
+  new RegExp(`(^|[\\s=(\`])(${list.join("|").toLowerCase()})(?=$|[\\s)>|&;<\`])`);
 const secretTable = words(secretTables);
 const secretAuthTable = words(secretAuthTables);
 
