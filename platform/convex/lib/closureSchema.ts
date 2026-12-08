@@ -31,9 +31,13 @@ export const closureTables = {
     sandboxOnly: v.optional(v.boolean()),
     // First instant after the `decision` class: then this row and the holds go as well.
     decisionUntil: v.optional(v.number()),
+    // The card subscription `billing:stopForClosure` could not cancel at Stripe once its retries
+    // ran out (#400); cleared when a later run leaves Stripe with no live subscription.
+    billingStopFailed: v.optional(v.object({ at: v.number(), code: v.string() })),
   })
     .index("by_organizationId", ["organizationId"])
-    .index("by_state", ["state"]),
+    .index("by_state", ["state"])
+    .index("by_billingStopFailed_at", ["billingStopFailed.at"]),
   // A fiscal inspection, lawsuit or formal request of an authority keeps the conserved classes
   // of the organization past the guard. The reference points to the restricted register of D02;
   // no names of data subjects, e-mails or documents here. Reference and responsible go when the
