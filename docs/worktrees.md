@@ -377,7 +377,7 @@ depois de confirmar que nenhum executor da operação continua vivo. Preserve
 Um worktree criado dentro de outro checkout, como os de
 `.claude/worktrees/` que os subagentes do Claude Code criam no checkout
 principal, recebia de `vp fmt --check` um resultado diferente do CI para o
-mesmo commit. Em 27/10/2026, `apps/console/src/issuances.test.tsx` falhou ali
+mesmo commit. Em 27/10/2026, `apps/console/src/issuance/issuances.test.tsx` falhou ali
 e passou num worktree fora do checkout, com o mesmo lockfile (#570).
 
 A causa era a resolução da ferramenta. O vite-plus procura `oxfmt`, `oxlint`

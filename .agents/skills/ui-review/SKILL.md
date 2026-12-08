@@ -65,7 +65,7 @@ Reprove se qualquer item falhar:
   respondeu. Rejeição, timeout e reconciliação se leem diferentes de sucesso.
 - **Ambiente à vista:** sandbox, homologação e produção são inconfundíveis, e
   cor nunca é o único sinal; vem com texto ou ícone.
-- **Formatos:** datas e dinheiro passam por `apps/console/src/format.ts`;
+- **Formatos:** datas e dinheiro passam por `apps/console/src/lib/format.ts`;
   data fiscal não muda com o fuso do navegador.
 - **375 px:** sem rolagem horizontal; alvos de toque com pelo menos 44 px.
 - **Acessibilidade:** texto e cores de status atingem WCAG AA nos dois temas.

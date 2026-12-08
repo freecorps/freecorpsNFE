@@ -53,7 +53,7 @@ await withLocalBrowser(root, "verify-console-seed", async () => {
       const authorization = admin
         ? `Convex ${config.adminKey}`
         : `Bearer ${await page.evaluate(async () => {
-            const { authClient } = await import("/src/auth.ts");
+            const { authClient } = await import("/src/session/auth.ts");
             return (await authClient.convex.token()).data?.token;
           })}`;
       const response = await fetch(`${urls.cloud}/api/${kind}`, {

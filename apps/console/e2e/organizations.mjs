@@ -107,7 +107,7 @@ await withLocalBrowser(root, "organizations", async () => {
     await page.getByRole("button", { name: "Entrar no painel" }).click();
     await page.getByRole("heading", { name: "Organizações", exact: true }).waitFor();
     const jwt = await page.evaluate(async () => {
-      const { authClient } = await import("/src/auth.ts");
+      const { authClient } = await import("/src/session/auth.ts");
       return (await authClient.convex.token()).data?.token;
     });
     assert.ok(jwt);

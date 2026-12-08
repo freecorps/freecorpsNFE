@@ -80,7 +80,7 @@ await withLocalBrowser(root, "certificates", async () => {
     await page.getByRole("button", { name: "Entrar no painel" }).click();
     await page.getByRole("heading", { name: "Organizações", exact: true }).waitFor();
     const jwt = await page.evaluate(async () => {
-      const { authClient } = await import("/src/auth.ts");
+      const { authClient } = await import("/src/session/auth.ts");
       return (await authClient.convex.token()).data.token;
     });
     const human = (kind, path, args) => rpc(kind, path, args, `Bearer ${jwt}`);

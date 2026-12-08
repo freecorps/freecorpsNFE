@@ -195,7 +195,7 @@ evento, não pelo tempo:
 | Agendamentos e filas do Convex até esvaziarem  | `await t.finishAllScheduledFunctions(vi.runAllTimers)`, que executa todos, até os de prazo longo                                                             |
 | Só os agendamentos que vencem agora            | `vi.advanceTimersByTime(0)` e `await t.finishInProgressScheduledFunctions()`, repetidos para as continuações, como `settleNow` em `tests/helpers/closure.ts` |
 | Um prazo                                       | `vi.advanceTimersByTime(<ms>)` até o prazo vencer, e depois `finishInProgressScheduledFunctions()`                                                           |
-| Uma promise que o teste controla               | Uma promise adiada resolvida dentro de `act` (`apps/console/src/async-action.test.tsx`)                                                                      |
+| Uma promise que o teste controla               | Uma promise adiada resolvida dentro de `act` (`apps/console/src/lib/async-action.test.tsx`)                                                                  |
 | Um efeito de outra tarefa, arquivo ou processo | `await vi.waitFor(() => expect(...), { timeout, interval })`                                                                                                 |
 | A tela, num teste de navegador                 | `await expect.element(<locator>)...` e `await expect.poll(() => <valor>)...`, que tentam de novo até o limite ([jsdom ou navegador](#jsdom-ou-navegador))    |
 | A fila de macrotasks                           | `setImmediate` de `node:timers/promises`                                                                                                                     |

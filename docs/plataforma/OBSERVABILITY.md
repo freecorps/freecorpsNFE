@@ -64,7 +64,7 @@ gestor e a organização. Buscar pelo formulário grava o `ref` na URL, e
 tem "Investigar esta referência".
 
 Ações e códigos aparecem em pt-BR pelo mapa central de
-`apps/console/src/operation-labels.ts`; uma ação sem tradução aparece pelo
+`apps/console/src/operations/operation-labels.ts`; uma ação sem tradução aparece pelo
 código, sem sumir. O código bruto, o ator e a referência continuam em
 "Detalhes técnicos" de cada registro. Registros iguais seguidos da mesma
 operação ou alvo (mesma ação, ator, código e status) aparecem agrupados, com a

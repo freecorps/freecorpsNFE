@@ -490,7 +490,7 @@ para a orientação. `PLAN_REQUIRED` indica falta de plano com cotas de captura
 e bytes para Produção; pedir o plano à Freecorps é a ação disponível.
 
 A tela Uso e limites é só de proprietários e administradores, então a
-orientação depende do papel (`apps/console/src/usage-errors.tsx`):
+orientação depende do papel (`apps/console/src/billing/usage-errors.tsx`):
 `usageErrorMessage(error, "manager")` e `UsageErrorNotice` levam o gestor à
 tela, com link; para os demais papéis, a mensagem pede para falar com um
 gestor da organização. Sem o papel, `usageMessages` usa um texto neutro que
@@ -520,7 +520,7 @@ cota: confirmados mais reservados. A linha abaixo separa as duas partes
 arredondado para baixo, então "100% usado" só aparece com o limite atingido,
 e a barra fica vazia em 0%. O volume aparece em unidades binárias com uma
 casa decimal ("9,6 KiB de 1 MiB"), calculado com inteiros
-(`apps/console/src/usage-format.ts`); o número exato de bytes fica em
+(`apps/console/src/billing/usage-format.ts`); o número exato de bytes fica em
 "Critério técnico". `usage:overview` devolve `environments.sandbox`
 e `environments.production`, um saldo por ambiente. `rows`, a soma dos dois,
 fica só para o console publicado antes desta entrega, que uma aba aberta ainda

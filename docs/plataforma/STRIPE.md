@@ -13,15 +13,15 @@ conta, chave e endpoint próprios: [BILLING.md](BILLING.md).
 
 ## Peças
 
-| Peça                                                      | Onde                                                                            |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| Tabelas `stripeConnections` e `stripeEvents`              | `platform/convex/lib/stripeSchema.ts`                                           |
-| Assinatura, leitura do evento e montagem do pedido (puro) | `platform/convex/lib/stripeEvent.ts`                                            |
-| Rua e número da linha única do endereço (puro)            | `platform/convex/lib/stripeAddress.ts`                                          |
-| Acesso da conexão como origem de operação                 | `platform/convex/lib/stripeAccess.ts`                                           |
-| Console e processamento                                   | `platform/convex/stripe.ts`                                                     |
-| Endpoint `POST /v1/stripe/connections/{id}/events`        | `platform/convex/stripeRest.ts`                                                 |
-| Tela                                                      | Projeto → Stripe, em `apps/console/src/stripe.tsx` e nos módulos `stripe-*.tsx` |
+| Peça                                                      | Onde                                                                                   |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Tabelas `stripeConnections` e `stripeEvents`              | `platform/convex/lib/stripeSchema.ts`                                                  |
+| Assinatura, leitura do evento e montagem do pedido (puro) | `platform/convex/lib/stripeEvent.ts`                                                   |
+| Rua e número da linha única do endereço (puro)            | `platform/convex/lib/stripeAddress.ts`                                                 |
+| Acesso da conexão como origem de operação                 | `platform/convex/lib/stripeAccess.ts`                                                  |
+| Console e processamento                                   | `platform/convex/stripe.ts`                                                            |
+| Endpoint `POST /v1/stripe/connections/{id}/events`        | `platform/convex/stripeRest.ts`                                                        |
+| Tela                                                      | Projeto → Stripe, em `apps/console/src/stripe/stripe.tsx` e nos módulos `stripe-*.tsx` |
 
 ## Configurar
 

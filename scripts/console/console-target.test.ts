@@ -89,11 +89,11 @@ it("keeps console REST calls on VITE_API_URL, which hosted builds point at the W
   // in development may use VITE_CONVEX_SITE_URL.
   // Ticket downloads of documents and issuances go through `useTicketDownload`.
   const read = (file: string) => readFileSync(new URL(`apps/console/src/${file}`, repoUrl), "utf8");
-  for (const file of ["product-components.tsx", "exports.tsx", "api-origin.ts"]) {
+  for (const file of ["lib/product-components.tsx", "exports/exports.tsx", "lib/api-origin.ts"]) {
     expect(read(file)).toContain("VITE_API_URL");
     expect(read(file)).not.toContain("VITE_CONVEX_SITE_URL");
   }
-  for (const file of ["documents.tsx", "issuances.tsx"]) {
+  for (const file of ["documents/documents.tsx", "issuance/issuances.tsx"]) {
     expect(read(file)).toContain("useTicketDownload");
     expect(read(file)).not.toContain("VITE_CONVEX_SITE_URL");
   }

@@ -2,10 +2,10 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { ConvexBetterAuthProvider } from "@convex-dev/better-auth/react";
 import { RouterProvider } from "@tanstack/react-router";
-import { authClient } from "./auth";
-import { convex } from "./convex-client";
-import { settledEarlyToken } from "./session-boot";
-import { captureInvitationLink } from "./session-handoff";
+import { authClient } from "./session/auth";
+import { convex } from "./lib/convex-client";
+import { settledEarlyToken } from "./session/session-boot";
+import { captureInvitationLink } from "./session/session-handoff";
 import { router } from "./routes";
 import "@fontsource/geist/latin-400.css";
 import "@fontsource/geist/latin-500.css";
@@ -17,9 +17,9 @@ import "./ui/tokens.css";
 import "./ui/ui.css";
 // Moldura da organização, início da organização e conta (login, cadastro, textos públicos), na
 // camada `ui`, na mesma ordem em que estavam no fim de `ui/ui.css`.
-import "./app-shell.css";
-import "./organization-home.css";
-import "./auth-layout.css";
+import "./organizations/app-shell.css";
+import "./organizations/organization-home.css";
+import "./session/auth-layout.css";
 // Arranjos que várias telas compõem (pilha, texto de apoio, lista em cartão, linha, rodapé,
 // grupo de campos, grade de opções, referência, nota secundária, motivo de recusa, lista num aviso,
 // liberação e termos da captura). Vieram de `gestao.css`, `fiscal.css` e `companies.css` e entram
@@ -32,7 +32,7 @@ import "./fiscal.css";
 // Telas de cadastro (empresas, abas da empresa, primeiros passos), na camada `ui`. Fica aqui, e
 // não nas páginas, porque o chunk compartilhado carregaria o CSS antes deste arquivo, antes da
 // base e dos componentes, que passariam a vencer os arranjos da tela.
-import "./companies.css";
+import "./companies/companies.css";
 import { applyTheme } from "./ui/theme";
 
 // Estilos da referência de componentes (`/console/componentes`), que só existe no

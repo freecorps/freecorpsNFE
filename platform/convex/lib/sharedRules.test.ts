@@ -28,7 +28,7 @@ import {
 
 /**
  * Pure rules shared by the console and the server (issue #281). The console runs the same tables
- * in `apps/console/src/sharedRules.test.tsx`.
+ * in `apps/console/src/issuance/sharedRules.test.tsx`.
  */
 describe("regras puras compartilhadas", () => {
   it.each([

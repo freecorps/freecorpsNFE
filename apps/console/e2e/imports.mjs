@@ -123,7 +123,7 @@ await withLocalBrowser(root, "imports", async () => {
   async function rpc(kind, path, args, admin = false, reuseToken = false) {
     if (!admin && (!reuseToken || !jwt))
       jwt = await page.evaluate(async () => {
-        const { authClient } = await import("/src/auth.ts");
+        const { authClient } = await import("/src/session/auth.ts");
         return (await authClient.convex.token()).data?.token;
       });
     const response = await fetch(`${urls.cloud}/api/${kind}`, {

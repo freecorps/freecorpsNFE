@@ -94,7 +94,9 @@ externo.
 ## Mapa do repositório
 
 - `apps/console/src/`: console, rotas em `routes.tsx`, inicialização em
-  `main.tsx` e landing em `site/`; `apps/console/worker.ts`, `auth-proxy.ts` e
+  `main.tsx`, uma pasta por domínio (`session/`, `companies/`, `documents/`
+  etc., lista em [frontend.md](desenvolvimento/frontend.md#stack-e-propriedade-de-estado))
+  e landing em `site/`; `apps/console/worker.ts`, `auth-proxy.ts` e
   `api-proxy.ts` são o Worker e os proxies.
 - `apps/docs/`: documentação pública em `/docs` (Fumadocs, MDX em
   `content/docs/`), copiada para o build do console; regras em

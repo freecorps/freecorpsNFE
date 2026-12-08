@@ -35,8 +35,8 @@ import {
   firstPage,
   type PageCursor,
 } from "../ui";
-import { EnvironmentStamp } from "../environment-stamp";
-import { ProductionNote } from "../issuance-production";
+import { EnvironmentStamp } from "../lib/environment-stamp";
+import { ProductionNote } from "../issuance/issuance-production";
 
 /**
  * Referência interna dos componentes (só no desenvolvimento, `/console/componentes`): todos os

@@ -39,11 +39,11 @@ parágrafo por linha.
 ## Uma fonte só
 
 O arquivo é a única cópia do texto. O console o importa sem transformar
-(`apps/console/src/capture-terms.tsx`) e o mostra no formulário de ativação e
+(`apps/console/src/terms/capture-terms.tsx`) e o mostra no formulário de ativação e
 na página `/termos/captura-fiscal/<versão>`, que só abre para quem entrou no
 console. O servidor guarda a versão e o SHA-256 de cada arquivo em
 `CAPTURE_TERMS_ARCHIVE` (`platform/convex/lib/fiscalCaptureRelease.ts`).
-`apps/console/src/capture-terms.test.tsx` falha quando:
+`apps/console/src/terms/capture-terms.test.tsx` falha quando:
 
 - um arquivo de `arquivo/` não está em `CAPTURE_TERMS_ARCHIVE`, ou o inverso;
 - o SHA-256 do arquivo difere do registrado;
@@ -133,7 +133,7 @@ O servidor guarda a versão e o SHA-256 de cada arquivo em
 `issuanceFiscal.enable` grava no evento `console_release` de
 `issuanceGateEvents` a pessoa, a versão e o hash, como na captura. Só a versão
 atual (`ISSUANCE_TERMS_VERSION`) libera; outra responde
-`ISSUANCE_RELEASE_TERMS_REQUIRED`. `apps/console/src/terms-of-use.test.tsx`
+`ISSUANCE_RELEASE_TERMS_REQUIRED`. `apps/console/src/terms/terms-of-use.test.tsx`
 confere arquivo, versão, hash, LF e ausência de BOM.
 
 ## Termos de uso
@@ -198,7 +198,7 @@ data em que entrou no console em `TERMS_OF_USE_ARCHIVE`
 (`platform/convex/lib/termsOfUseArchive.ts`). O console importa o arquivo sem
 transformar e o mostra no aceite e nas páginas públicas, sem login, `/termos`
 (a versão em vigor) e `/termos/uso/<versão>`, com a versão, a data, o hash e
-as outras versões. `apps/console/src/terms-of-use.test.tsx` falha nas mesmas
+as outras versões. `apps/console/src/terms/terms-of-use.test.tsx` falha nas mesmas
 condições do teste da captura e quando um arquivo do diretório não é de uma
 das três famílias. O que o fluxo faz com a versão em vigor está em
 [ORGANIZATIONS.md](../plataforma/ORGANIZATIONS.md#termos-de-uso).
@@ -241,7 +241,7 @@ A política não é aceita: ela vale para todos e fica pública em
 arquivo `arquivo/politica-de-privacidade-AAAA-MM-DD.md`, no mesmo subconjunto,
 registrado com o SHA-256 e a data em `PRIVACY_POLICY_ARCHIVE`
 (`platform/convex/lib/privacyPolicyArchive.ts`); `PRIVACY_POLICY_VERSION` é a
-versão em vigor. `apps/console/src/privacy-policy.test.tsx` falha nas mesmas
+versão em vigor. `apps/console/src/terms/privacy-policy.test.tsx` falha nas mesmas
 condições dos termos. A primeira versão, `politica-de-privacidade-2026-11-01`,
 vale desde 01/11/2026 (#428). A 1.1, `politica-de-privacidade-2026-11-09`,
 vale desde 09/11/2026: o GitHub passa a executar os jobs, inclusive o backup,

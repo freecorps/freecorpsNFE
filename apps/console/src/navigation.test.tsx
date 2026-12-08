@@ -17,7 +17,7 @@ const state = vi.hoisted(() => ({
   prewarmed: [] as Array<{ name: string; args: Record<string, unknown> }>,
 }));
 // Better Auth holds the session the transport was opened with.
-vi.mock("./auth", () => ({
+vi.mock("./session/auth", () => ({
   authClient: {
     signOut: vi.fn(),
     useSession: () => ({ data: { session: { id: "s" } }, isPending: false, error: null }),

@@ -11,8 +11,8 @@ import {
 } from "@tanstack/react-router";
 import { api } from "../../../platform/convex/_generated/api";
 import { membershipRoles, type MembershipRole } from "@freecorps/contracts/organizations";
-import { convex } from "./convex-client";
-import { safeRedirect } from "./session-handoff";
+import { convex } from "./lib/convex-client";
+import { safeRedirect } from "./session/session-handoff";
 import { parseTask, taskOnTheWay, type ConsoleTask } from "./console-task";
 import {
   Unavailable,
@@ -20,7 +20,7 @@ import {
   useOrganizationScope,
   type OrganizationScope,
   type OrganizationView,
-} from "./organization-scope";
+} from "./organizations/organization-scope";
 import {
   AUDIT_PAGE_SIZE,
   COMPANIES_PAGE_SIZE,
@@ -35,14 +35,20 @@ import {
   rememberedCompany,
   soleCompanyArgs,
   usageArgs,
-} from "./page-queries";
-import { Notice } from "./route-errors";
-import { HomeLink } from "./app-shell";
-import { Frame, PagePending, ProtectedLayout, RouteError, SessionMessage } from "./session-layout";
-import { Login } from "./login";
-import { Diagnostics, Overview } from "./console-home";
+} from "./lib/page-queries";
+import { Notice } from "./lib/route-errors";
+import { HomeLink } from "./organizations/app-shell";
+import {
+  Frame,
+  PagePending,
+  ProtectedLayout,
+  RouteError,
+  SessionMessage,
+} from "./session/session-layout";
+import { Login } from "./session/login";
+import { Diagnostics, Overview } from "./session/console-home";
 import { buttonClass } from "./ui/button";
-import { SandboxOnly } from "./sandbox-only";
+import { SandboxOnly } from "./lib/sandbox-only";
 
 const Prototype = import.meta.env.DEV
   ? lazy(() => import("./dev/prototype").then((m) => ({ default: m.Prototype })))
@@ -167,7 +173,7 @@ const accountRoutes = (
     validateSearch: accountSearch,
     component: lazyRouteComponent(
       () =>
-        import("./account-forms").then((m) => ({
+        import("./session/account-forms").then((m) => ({
           default: () => <m.AccountForm mode={mode} />,
         })),
       "default",
@@ -254,12 +260,12 @@ function PrototypeRoute() {
 const invitationRoute = createRoute({
   getParentRoute: () => authenticatedRoute,
   path: "/accept-invitation",
-  component: lazyRouteComponent(() => import("./organizations"), "AcceptInvitation"),
+  component: lazyRouteComponent(() => import("./organizations/organizations"), "AcceptInvitation"),
 });
 const accountRoute = createRoute({
   getParentRoute: () => authenticatedRoute,
   path: "/account",
-  component: lazyRouteComponent(() => import("./account-settings"), "AccountSettings"),
+  component: lazyRouteComponent(() => import("./session/account-settings"), "AccountSettings"),
 });
 /**
  * The archived text of a version of the fiscal capture terms (#428), behind the login. `voltar` is
@@ -272,7 +278,7 @@ const captureTermsRoute = createRoute({
     const voltar = safeRedirect(search.voltar);
     return voltar ? { voltar } : {};
   },
-  component: lazyRouteComponent(() => import("./capture-terms"), "CaptureTermsPage"),
+  component: lazyRouteComponent(() => import("./terms/capture-terms"), "CaptureTermsPage"),
 });
 /**
  * The legal texts the organization accepts or that apply to everyone (#428): public, outside the
@@ -286,22 +292,22 @@ const termsOfUseRoute = createRoute({
     const voltar = safeRedirect(search.voltar);
     return voltar ? { voltar } : {};
   },
-  component: lazyRouteComponent(() => import("./public-texts"), "TermsOfUsePage"),
+  component: lazyRouteComponent(() => import("./terms/public-texts"), "TermsOfUsePage"),
 });
 const currentTermsOfUseRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/termos",
-  component: lazyRouteComponent(() => import("./public-texts"), "CurrentTermsOfUsePage"),
+  component: lazyRouteComponent(() => import("./terms/public-texts"), "CurrentTermsOfUsePage"),
 });
 const currentPrivacyPolicyRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/privacidade",
-  component: lazyRouteComponent(() => import("./public-texts"), "CurrentPrivacyPolicyPage"),
+  component: lazyRouteComponent(() => import("./terms/public-texts"), "CurrentPrivacyPolicyPage"),
 });
 const privacyPolicyRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/privacidade/$version",
-  component: lazyRouteComponent(() => import("./public-texts"), "PrivacyPolicyPage"),
+  component: lazyRouteComponent(() => import("./terms/public-texts"), "PrivacyPolicyPage"),
 });
 const appRoute = createRoute({
   getParentRoute: () => authenticatedRoute,
@@ -311,19 +317,25 @@ const organizationsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/",
   validateSearch: taskOnTheWay,
-  component: lazyRouteComponent(() => import("./organizations"), "OrganizationHome"),
+  component: lazyRouteComponent(() => import("./organizations/organizations"), "OrganizationHome"),
 });
 /** The organization: authorized once by its layout, kept across its pages. */
 const organizationRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "$organizationSlug",
-  component: lazyRouteComponent(() => import("./organizations"), "OrganizationLayout"),
+  component: lazyRouteComponent(
+    () => import("./organizations/organizations"),
+    "OrganizationLayout",
+  ),
 });
 const organizationHomeRoute = createRoute({
   getParentRoute: () => organizationRoute,
   path: "/",
   ...view("overview"),
-  component: lazyRouteComponent(() => import("./organizations"), "OrganizationOverviewRoute"),
+  component: lazyRouteComponent(
+    () => import("./organizations/organizations"),
+    "OrganizationOverviewRoute",
+  ),
   // The task the Início guides (#510); an unknown value is ignored.
   validateSearch: (search: Record<string, unknown>): { tarefa?: ConsoleTask } => ({
     tarefa: parseTask(search.tarefa),
@@ -333,10 +345,13 @@ const organizationSettingsRoute = createRoute({
   getParentRoute: () => organizationRoute,
   path: "settings/$section",
   ...view("settings"),
-  component: lazyRouteComponent(() => import("./organizations"), "OrganizationSettingsRoute"),
+  component: lazyRouteComponent(
+    () => import("./organizations/organizations"),
+    "OrganizationSettingsRoute",
+  ),
 });
 const companiesPage = organizationPage(
-  () => import("./companies"),
+  () => import("./companies/companies"),
   (m, { org, contextKey }, { companyId }) => (
     <m.Companies org={org} companyId={companyId} contextKey={contextKey} />
   ),
@@ -364,7 +379,7 @@ const onboardingRoute = createRoute({
   path: "onboarding",
   ...view("onboarding"),
   component: organizationPage(
-    () => import("./onboarding"),
+    () => import("./companies/onboarding"),
     (m, { org, contextKey }) => <m.Onboarding org={org} contextKey={contextKey} />,
   ),
 });
@@ -373,7 +388,7 @@ const operationsRoute = createRoute({
   path: "operations",
   ...view("operations"),
   component: organizationPage(
-    () => import("./operations"),
+    () => import("./operations/operations"),
     (m, scope) =>
       managersOnly(
         scope,
@@ -396,7 +411,7 @@ const usageRoute = createRoute({
   path: "usage",
   ...view("usage"),
   component: organizationPage(
-    () => import("./usage"),
+    () => import("./billing/usage"),
     (m, scope) =>
       managersOnly(
         scope,
@@ -415,7 +430,7 @@ const exportsRoute = createRoute({
   path: "exports",
   ...view("exports"),
   component: organizationPage(
-    () => import("./exports"),
+    () => import("./exports/exports"),
     // A new context entry (or membership version) drops the downloads of the previous one.
     (m, { org, contextKey }) => <m.Exports key={contextKey} org={org} />,
   ),
@@ -425,13 +440,13 @@ const referencesRoute = createRoute({
   path: "references",
   ...view("references"),
   component: organizationPage(
-    () => import("./references"),
+    () => import("./documents/references"),
     (m, { org, contextKey }) => <m.References org={org} contextKey={contextKey} />,
   ),
   loader: companyChoiceLoader,
 });
 const developerPage = organizationPage(
-  () => import("./projects"),
+  () => import("./projects/projects"),
   (m, { org, contextKey }, { projectId, developerSection }) => (
     <m.Projects
       org={org}
@@ -465,7 +480,7 @@ const importsRoute = createRoute({
   path: "imports",
   ...view("imports"),
   component: organizationPage(
-    () => import("./imports"),
+    () => import("./imports/imports"),
     (m, { org, contextKey }) => (
       <SandboxOnly
         title="Importar XML"
@@ -493,7 +508,7 @@ const danfeLookupRoute = createRoute({
   path: "imports/danfe",
   ...view("danfe"),
   component: organizationPage(
-    () => import("./danfe-lookup"),
+    () => import("./imports/danfe-lookup"),
     (m, { org }) => <m.DanfeLookup org={org} />,
   ),
 });
@@ -502,7 +517,7 @@ const documentsRoute = createRoute({
   path: "documents",
   ...view("documents"),
   component: organizationPage(
-    () => import("./documents"),
+    () => import("./documents/documents"),
     (m, { org, contextKey }) => <m.Documents org={org} contextKey={contextKey} />,
   ),
   loader: companyChoiceLoader,
@@ -539,7 +554,7 @@ const issuancesRoute = createRoute({
   path: "issuances",
   ...view("issuances"),
   component: organizationPage(
-    () => import("./issuances"),
+    () => import("./issuance/issuances"),
     // Produção is the company's real issuance, released inside the page (ADR 0013).
     (m, { org, contextKey }) => <m.Issuances org={org} contextKey={contextKey} />,
   ),

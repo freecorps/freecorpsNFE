@@ -1,6 +1,6 @@
 // Run through the collaborative browser's evaluate tool against a local Vite console.
 // No admin credential, mocked backend, or external fiscal transport is used here.
-import { authClient } from "../src/auth.ts";
+import { authClient } from "../src/session/auth.ts";
 import { nfseXml } from "../../../tests/helpers/nfse.ts";
 import { routes } from "../../../packages/contracts/src/external.ts";
 import { termsAcceptance } from "../../../scripts/lib/organization-terms.mjs";

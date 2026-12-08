@@ -36,7 +36,7 @@ pedia a sessão de novo, o Better Auth respondia `null`, e o provider seguia
 devolvendo o token antigo (#250). O patch troca `useUseAuthFromBetterAuth`
 pelo da 0.13.0, que guarda o token em ref, associado ao `sessionId` do JWT, e
 deixa de considerar a aba autenticada quando a sessão some. O resto do arquivo
-é igual nas duas versões. `apps/console/src/auth.test.tsx` abre o provider
+é igual nas duas versões. `apps/console/src/session/auth.test.tsx` abre o provider
 com o token antecipado, simula a saída em outra aba e falha sem o patch.
 
 O mesmo patch acrescenta o índice `lastRequest` à tabela `rateLimit` do
@@ -94,10 +94,10 @@ data, o rate-limiter deixou de ser patch: o código, com as mudanças, foi para
 [packages/convex-rate-limiter](../packages/convex-rate-limiter/README.md),
 que também guarda as regras de mudança e rollback dos contadores.
 
-| Pacote                    | Por que permanece                                                                                            | Próxima revisão                                            | Prova antes de retirar ou portar                                                                                                           |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `@convex-dev/better-auth` | Tipos do cliente React sem `never`, token do provider por sessão e índice `rateLimit.lastRequest` da limpeza | Migração para Better Auth 1.7 com o componente 0.13.0      | `bun run build`, testes de autenticação (incluindo `apps/console/src/auth.test.tsx`) e a consulta de limpeza de OBSERVABILITY.md sem aviso |
-| `convex-test`             | O arquivo guardado por uma action entra na transação de outra função concorrente                             | Versão publicada com convex/convex-test#189 ou equivalente | `platform/convex/convexTestStorage.test.ts` sem o patch e `vp run test:platform`                                                           |
+| Pacote                    | Por que permanece                                                                                            | Próxima revisão                                            | Prova antes de retirar ou portar                                                                                                                   |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@convex-dev/better-auth` | Tipos do cliente React sem `never`, token do provider por sessão e índice `rateLimit.lastRequest` da limpeza | Migração para Better Auth 1.7 com o componente 0.13.0      | `bun run build`, testes de autenticação (incluindo `apps/console/src/session/auth.test.tsx`) e a consulta de limpeza de OBSERVABILITY.md sem aviso |
+| `convex-test`             | O arquivo guardado por uma action entra na transação de outra função concorrente                             | Versão publicada com convex/convex-test#189 ou equivalente | `platform/convex/convexTestStorage.test.ts` sem o patch e `vp run test:platform`                                                                   |
 
 Ao retirar o patch do Better Auth, confira que o índice `lastRequest` continua
 no schema publicado: a rotina de limpeza o consulta, e ele nunca pode sumir
@@ -107,7 +107,7 @@ enquanto ela depender dele.
 
 O cache de consultas do console não tem patch, mas lê o registro interno de
 `convex-helpers/react/cache`, fora da API documentada. `DropOnUnmount`, em
-`apps/console/src/convex-query.tsx`, fecha as assinaturas ociosas na hora em
+`apps/console/src/lib/convex-query.tsx`, fecha as assinaturas ociosas na hora em
 que o cache da organização desmonta; sem ele, elas esperariam a expiração de
 60 s depois de sair, trocar de organização ou perder o membership. Ele depende
 de:
@@ -122,7 +122,7 @@ de:
 
 `convex-helpers` fica fixado em versão exata (`0.1.129`) em `apps/console` e
 `platform`. Ao atualizar, `bun run platform:check` confere os nomes e tipos, e
-`apps/console/src/query-cache.test.tsx` confere o comportamento: desmontar o
+`apps/console/src/lib/query-cache.test.tsx` confere o comportamento: desmontar o
 cache fecha as assinaturas ociosas e as mostradas sem timer pendente, e a
 mudança de membership, a revogação, a saída, a reconexão e a troca de
 organização fecham as da organização na hora. Se a biblioteca passar a

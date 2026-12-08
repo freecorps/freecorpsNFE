@@ -8,7 +8,7 @@
  * `docs/termos/arquivo/<version>.md`, which is also the text the console shows, and the day it
  * started being asked for new releases (Brasília). A version stays here after a newer one replaces
  * it: the releases accepted under it still name it, and the newer one's `since` is the day it was
- * replaced. `apps/console/src/capture-terms.test.tsx` fails if a file and its hash part ways.
+ * replaced. `apps/console/src/terms/capture-terms.test.tsx` fails if a file and its hash part ways.
  */
 export const CAPTURE_TERMS_ARCHIVE: Readonly<Record<string, { sha256: string; since: string }>> = {
   "captura-fiscal-2026-10-22": {

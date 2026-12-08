@@ -3,7 +3,7 @@
  * `docs/termos/arquivo/<version>.md`, which is also the text the public page `/privacidade` shows,
  * and the day it took effect. Nobody accepts the policy; the terms of use point to it. A version
  * stays here after a newer one replaces it, and the page keeps listing it (policy, section 9).
- * `apps/console/src/privacy-policy.test.tsx` fails if a file and its hash part ways.
+ * `apps/console/src/terms/privacy-policy.test.tsx` fails if a file and its hash part ways.
  */
 export const PRIVACY_POLICY_ARCHIVE: Readonly<Record<string, { sha256: string; since: string }>> = {
   "politica-de-privacidade-2026-11-01": {

@@ -1,7 +1,13 @@
 import type { ComponentPropsWithRef, ReactNode } from "react";
 import { Icon } from "./icons";
 
-export { controlProps, describedBy, ErrorSummary, focusField, type FieldErrors } from "../field";
+export {
+  controlProps,
+  describedBy,
+  ErrorSummary,
+  focusField,
+  type FieldErrors,
+} from "../lib/field";
 
 /**
  * Campo com rótulo, ajuda e erro próprios. O controle de dentro recebe `controlProps(id, error,

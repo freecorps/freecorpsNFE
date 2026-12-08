@@ -36,8 +36,8 @@ await withLocalBrowser(root, "plans", async () => {
     Object.fromEntries(
       [
         "apps/console/e2e/plans.mjs",
-        "apps/console/src/plans.tsx",
-        "apps/console/src/usage.tsx",
+        "apps/console/src/billing/plans.tsx",
+        "apps/console/src/billing/usage.tsx",
         "platform/convex/plans.ts",
         "platform/convex/lib/planCatalog.ts",
         "platform/convex/lib/planCore.ts",
@@ -208,7 +208,7 @@ await withLocalBrowser(root, "plans", async () => {
     await page.getByRole("button", { name: "Criar organização", exact: true }).click();
     await page.waitForURL(`${site}/app/${slug}`);
     jwt = await page.evaluate(async () => {
-      const { authClient } = await import("/src/auth.ts");
+      const { authClient } = await import("/src/session/auth.ts");
       return (await authClient.convex.token()).data?.token;
     });
     assert.ok(jwt, "Authenticated local session required");
