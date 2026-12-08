@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { listDocuments } from "./documents";
+import { countListing } from "./lib/listingCount";
 import { actor, documentsFixture } from "../../tests/helpers/documents";
 import { backfillListingCount } from "../../tests/helpers/listingCount";
 import { benchmarkLimits } from "../../scripts/lib/budget.mjs";
@@ -47,16 +48,74 @@ type Metrics = { documentsRead: number; bytesRead: number; databaseQueries: numb
 it("opens any page by position at about the reads of one page by cursor", async () => {
   const f = await documentsFixture();
   const imported = await f.importXml();
-  for (let offset = 0; offset < DOCUMENTS - 1; offset += 200)
-    await f.t.mutation(internal.testing.usageProof.seed, {
-      organizationId: f.scope.organizationId,
-      projectId: f.scope.projectId,
-      companyId: f.scope.companyId,
-      environment: "sandbox",
-      sourceId: imported.file.documentId as Id<"fiscalDocuments">,
-      offset: 1000 + offset,
-      count: Math.min(200, DOCUMENTS - 1 - offset),
+  // One document goes through the seed and its writers (listings, count, capacity); the other
+  // DOCUMENTS - 2 copy its rows with the seed's keys and dates, each listing counted in the same
+  // write, as the writers do. Seeding them all took up to two minutes on CI (#340): convex-test
+  // answers every index lookup by scanning the whole database, and each seeded document makes
+  // about thirty (capacity, archive, listings), so the seed grew with the square of DOCUMENTS.
+  // The list reads the same rows and tree nodes either way: every metric below is the same as
+  // with 599 seeded documents. Copies skip only the capacity accounting, which the list never reads.
+  const OFFSET = 1000;
+  const fiscalKey = (prefix: string, offset: number) => prefix + String(offset).padStart(22, "0");
+  await f.t.mutation(internal.testing.usageProof.seed, {
+    organizationId: f.scope.organizationId,
+    projectId: f.scope.projectId,
+    companyId: f.scope.companyId,
+    environment: "sandbox",
+    sourceId: imported.file.documentId as Id<"fiscalDocuments">,
+    offset: OFFSET,
+    count: 1,
+  });
+  const template = await f.t.run(async (ctx) => {
+    const source = (await ctx.db.get(
+      "fiscalDocuments",
+      imported.file.documentId as Id<"fiscalDocuments">,
+    ))!;
+    // The key the seed gives the document at `offset`, which each copy takes as well.
+    const prefix = source.fiscalKey.slice(0, 22);
+    const doc = (await ctx.db
+      .query("fiscalDocuments")
+      .withIndex("by_organizationId_companyId_environment_model_fiscalKey", (q) =>
+        q
+          .eq("organizationId", f.scope.organizationId)
+          .eq("companyId", f.scope.companyId)
+          .eq("environment", "sandbox")
+          .eq("model", "55")
+          .eq("fiscalKey", fiscalKey(prefix, OFFSET)),
+      )
+      .unique())!;
+    const version = (await ctx.db.get("documentVersions", doc.publishedVersionId!))!;
+    const listings = await ctx.db
+      .query("documentListings")
+      .withIndex("by_documentId", (q) => q.eq("documentId", doc._id))
+      .collect();
+    return { doc, version, listings, prefix };
+  });
+  expect(template.listings.length).toBeGreaterThan(0);
+  for (let first = 1; first < DOCUMENTS - 1; first += 200)
+    await f.t.run(async (ctx) => {
+      const { _id, _creationTime, publishedVersionId, ...docFields } = template.doc;
+      const { _id: versionId, _creationTime: versionTime, ...versionFields } = template.version;
+      void [_id, _creationTime, publishedVersionId, versionId, versionTime];
+      for (let i = first; i < Math.min(first + 200, DOCUMENTS - 1); i++) {
+        const createdAt = template.doc.createdAt + i;
+        const documentId = await ctx.db.insert("fiscalDocuments", {
+          ...docFields,
+          fiscalKey: fiscalKey(template.prefix, OFFSET + i),
+          createdAt,
+        });
+        const copy = await ctx.db.insert("documentVersions", { ...versionFields, documentId });
+        await ctx.db.patch("fiscalDocuments", documentId, { publishedVersionId: copy });
+        for (const { _id: rowId, _creationTime: rowTime, ...row } of template.listings) {
+          void [rowId, rowTime];
+          const listing = { ...row, documentId, date: createdAt };
+          await ctx.db.insert("documentListings", listing);
+          await countListing(ctx, null, listing);
+        }
+      }
     });
+  // Besides marking the count ready, the backfill replaces every item already in the trees, which
+  // reshapes their nodes: skipping it changes the reads measured below.
   await backfillListingCount(f.t);
   const owner = await actor(f.t, f.scope.organizationId, "owner");
   const read = (args: { cursor: string | null; page?: number; from?: number; to?: number }) =>
