@@ -10,7 +10,7 @@ import { ConvexQueryCacheContext } from "convex-helpers/react/cache/provider";
  * Only under `OrganizationQueryCache`, which the organization layout mounts once per
  * authorized organization, address and connection (docs/desenvolvimento/frontend.md, "Cache de consultas").
  */
-export { useQuery, usePaginatedQuery } from "convex-helpers/react/cache";
+export { useQuery, useQueries, usePaginatedQuery } from "convex-helpers/react/cache";
 
 /**
  * How long a subscription nobody renders stays open. A minute covers going to a record and back,

@@ -19,14 +19,23 @@ vi.mock("@tanstack/react-router", () => ({
     <a href={`/empresa/${props.params.companyId ?? ""}`}>{props.children}</a>
   ),
 }));
+/** The answer of a query, or the `Error` it failed with. */
+function answer(fn: Parameters<typeof getFunctionName>[0], args: unknown) {
+  const entry = state.queries[getFunctionName(fn)];
+  return typeof entry === "function" ? (entry as (a: unknown) => unknown)(args) : entry;
+}
 vi.mock("convex/react", () => ({
   useQuery: (fn: Parameters<typeof getFunctionName>[0], args?: unknown) => {
     if (args === "skip") return undefined;
-    const entry = state.queries[getFunctionName(fn)];
-    const value = typeof entry === "function" ? (entry as (a: unknown) => unknown)(args) : entry;
+    const value = answer(fn, args);
     if (value instanceof Error) throw value;
     return value;
   },
+  // `useQueries` hands a failure back instead of throwing it.
+  useQueries: (queries: Record<string, { query: never; args: unknown }>) =>
+    Object.fromEntries(
+      Object.entries(queries).map(([key, { query, args }]) => [key, answer(query, args)]),
+    ),
   usePaginatedQuery: () => ({ results: [], status: "Exhausted", loadMore: vi.fn() }),
   useMutation: (fn: Parameters<typeof getFunctionName>[0]) => (args: unknown) =>
     state.mutate(getFunctionName(fn), args),
@@ -367,6 +376,169 @@ describe("cadastro com consulta do CNPJ", () => {
     expect(screen.queryByRole("checkbox", { name: /Usar nome/ })).toBeNull();
   });
 
+  it("a consulta que vence durante a revisão volta os campos ao digitado e não volta à revisão", async () => {
+    state.queries["registry:lookupStatus"] = preview("found");
+    const view = renderCreate();
+    const again = () =>
+      view.rerender(<CreateCompany org={org()} headingRef={createRef()} onCancel={vi.fn()} />);
+    fireEvent.change(field("CNPJ"), { target: { value: "00000000000191" } });
+    fireEvent.click(screen.getByRole("button", { name: "Preencher manualmente" }));
+    fireEvent.change(field("Nome da empresa"), { target: { value: "Nome digitado" } });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Consultar CNPJ" })));
+    fireEvent.click(box("Usar nome"));
+    expect(field("Nome da empresa").value).toBe(consulted.name);
+    expect(field("Logradouro").value).toBe("Rua das Amostras");
+
+    state.queries["registry:lookupStatus"] = preview("expired");
+    again();
+    expect(screen.getByRole("alert").textContent).toMatch(
+      /deixaram de valer.*Os campos voltaram ao que você digitou/,
+    );
+    expect(screen.getByText("Os dados desta consulta venceram.")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe(
+      "Os dados consultados deixaram de valer. Os campos voltaram ao que você digitou.",
+    );
+    expect(field("Nome da empresa").value).toBe("Nome digitado");
+    expect(field("Logradouro").value).toBe("");
+    expect(screen.queryByRole("checkbox", { name: /Usar nome/ })).toBeNull();
+
+    // The same lookup reading found again is not offered for review nor announced.
+    state.queries["registry:lookupStatus"] = preview("found", { cacheVersion: 5 });
+    again();
+    expect(screen.queryByRole("checkbox", { name: /Usar nome/ })).toBeNull();
+    expect(screen.getByRole("status").textContent).not.toMatch(/Cadastro encontrado/);
+    expect(field("Nome da empresa").value).toBe("Nome digitado");
+    await save();
+    expect(calls("companies:create")).toHaveLength(0);
+  });
+
+  it("um subcampo copiado editado de novo fica como digitado quando a consulta vence", async () => {
+    state.queries["registry:lookupStatus"] = preview("found");
+    const view = renderCreate();
+    await consult();
+    fireEvent.change(field("Complemento (opcional)"), { target: { value: "Sala 2" } });
+    fireEvent.change(field("Logradouro"), { target: { value: "Rua editada" } });
+    state.queries["registry:lookupStatus"] = preview("expired");
+    view.rerender(<CreateCompany org={org()} headingRef={createRef()} onCancel={vi.fn()} />);
+    expect(screen.getByRole("alert").textContent).toMatch(/deixaram de valer/);
+    expect(field("Logradouro").value).toBe("Rua editada");
+    expect(field("Complemento (opcional)").value).toBe("Sala 2");
+    for (const label of ["Número", "Bairro", "Município", "UF", "CEP"])
+      expect(field(label).value).toBe("");
+  });
+
+  it("o endereço editado enquanto uma nova consulta falha perde o que foi copiado da revisão", async () => {
+    state.queries["registry:lookupStatus"] = preview("found");
+    renderCreate();
+    await consult();
+    expect(box("Usar endereço").checked).toBe(true);
+    let refuse: (error: unknown) => void = () => {};
+    state.mutate.mockImplementation((name: string) =>
+      name === "registry:lookup"
+        ? new Promise((_, reject) => (refuse = reject))
+        : Promise.resolve(undefined),
+    );
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Consultar CNPJ" })));
+    fireEvent.change(field("Complemento (opcional)"), { target: { value: "Sala 2" } });
+    expect(field("Logradouro").value).toBe("Rua das Amostras");
+    await act(async () => refuse(new ConvexError({ code: "RATE_LIMITED" })));
+    expect(
+      screen
+        .getAllByRole("alert")
+        .map((el) => el.textContent)
+        .join(" "),
+    ).toMatch(/Aguarde um minuto/);
+    expect(field("Complemento (opcional)").value).toBe("Sala 2");
+    for (const label of ["Logradouro", "Número", "Bairro", "Município", "UF", "CEP"])
+      expect(field(label).value).toBe("");
+  });
+
+  it("o endereço marcado e editado durante uma nova consulta que falha volta ao digitado, à vista", async () => {
+    state.queries["registry:lookupStatus"] = preview("found");
+    renderCreate();
+    fireEvent.change(field("CNPJ"), { target: { value: "00000000000191" } });
+    fireEvent.click(screen.getByRole("button", { name: "Preencher manualmente" }));
+    fireEvent.change(field("Nome da empresa"), { target: { value: "Nome digitado" } });
+    fireEvent.change(field("Logradouro"), { target: { value: "Rua digitada" } });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Consultar CNPJ" })));
+    // Nothing ticked when the new lookup starts.
+    expect(box("Usar nome").checked).toBe(false);
+    expect(box("Usar endereço").checked).toBe(false);
+    let refuse: (error: unknown) => void = () => {};
+    state.mutate.mockImplementation((name: string) =>
+      name === "registry:lookup"
+        ? new Promise((_, reject) => (refuse = reject))
+        : Promise.resolve(undefined),
+    );
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Consultar CNPJ" })));
+    fireEvent.click(box("Usar endereço"));
+    fireEvent.change(field("Complemento (opcional)"), { target: { value: "Sala 2" } });
+    expect(field("Bairro").value).toBe("Centro");
+    await act(async () => refuse(new ConvexError({ code: "RATE_LIMITED" })));
+    const alerts = screen
+      .getAllByRole("alert")
+      .map((el) => el.textContent)
+      .join(" ");
+    expect(alerts).toMatch(/A nova consulta não foi concluída/);
+    expect(alerts).toMatch(/Os campos voltaram ao que você digitou/);
+    expect(screen.getByRole("status").textContent).toBe(
+      "A nova consulta não foi concluída. Os campos voltaram ao que você digitou.",
+    );
+    expect(field("Logradouro").value).toBe("Rua digitada");
+    expect(field("Complemento (opcional)").value).toBe("Sala 2");
+    expect(field("Bairro").value).toBe("");
+  });
+
+  it("o que foi editado depois de encontrada fica quando a consulta vence; o copiado sai", async () => {
+    state.queries["registry:lookupStatus"] = preview("found");
+    const view = renderCreate();
+    await consult();
+    fireEvent.change(field("Complemento (opcional)"), { target: { value: "Sala 2" } });
+    fireEvent.change(field("Nome da empresa"), { target: { value: "Oficina editada" } });
+    expect(box("Usar endereço").checked).toBe(false);
+    expect(box("Usar nome").checked).toBe(false);
+    expect(field("Logradouro").value).toBe("Rua das Amostras");
+
+    state.queries["registry:lookupStatus"] = preview("expired");
+    view.rerender(<CreateCompany org={org()} headingRef={createRef()} onCancel={vi.fn()} />);
+    expect(screen.getByRole("alert").textContent).toMatch(/deixaram de valer/);
+    expect(field("Nome da empresa").value).toBe("Oficina editada");
+    expect(field("Complemento (opcional)").value).toBe("Sala 2");
+    for (const label of ["Logradouro", "Número", "Bairro", "Município", "UF", "CEP"])
+      expect(field(label).value).toBe("");
+  });
+
+  it("uma nova consulta não encontrada tira os dados da revisão anterior, à vista", async () => {
+    state.queries["registry:lookupStatus"] = ({ lookupId }: { lookupId: string }) =>
+      lookupId === "l2" ? preview("not_found", { lookupId }) : preview("found");
+    renderCreate();
+    await consult();
+    expect(box("Usar nome").checked).toBe(true);
+    mutations({ "registry:lookup": () => ({ kind: "lookup", lookupId: "l2", reused: false }) });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Consultar CNPJ" })));
+    expect(screen.getByText("CNPJ não encontrado na base da fonte.")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toMatch(/deixaram de valer/);
+    expect(screen.getByRole("status").textContent).toBe(
+      "Os dados consultados deixaram de valer. Os campos voltaram ao que você digitou.",
+    );
+    expect(field("Nome da empresa").value).toBe("");
+    expect(screen.queryByRole("checkbox", { name: /Usar nome/ })).toBeNull();
+    // One "Consultar novamente" or "Preencher manualmente" at a time: the not-found notice has none.
+    expect(screen.queryByRole("button", { name: "Preencher manualmente" })).toBeNull();
+  });
+
+  it("não encontrada anuncia a situação e não abre revisão nem preenche nada", async () => {
+    state.queries["registry:lookupStatus"] = preview("not_found");
+    renderCreate();
+    await consult();
+    expect(screen.getByRole("status").textContent).toBe("CNPJ não encontrado na base da fonte.");
+    expect(screen.queryByText("Dados consultados")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Preencher manualmente" }));
+    expect(field("Nome da empresa").value).toBe("");
+    expect(screen.queryByRole("checkbox", { name: /Usar nome/ })).toBeNull();
+  });
+
   it("desmarcar sem nada digitado deixa o campo vazio; trocar o CNPJ não leva o consultado", async () => {
     state.queries["registry:lookupStatus"] = preview("found");
     renderCreate();
@@ -428,6 +600,7 @@ describe("cadastro com consulta do CNPJ", () => {
     expect(document.activeElement).toBe(
       screen.getByRole("link", { name: "Ver empresa cadastrada" }),
     );
+    expect(document.querySelector("form")!.getAttribute("aria-busy")).toBe("false");
     expect(screen.queryByRole("button", { name: "Salvar empresa" })).toBeNull();
   });
 

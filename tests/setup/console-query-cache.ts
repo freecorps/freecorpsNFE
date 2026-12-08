@@ -18,6 +18,8 @@ vi.mock("../../apps/console/src/lib/convex-query", async (original) => {
     OrganizationQueryCache: ({ children }: { children: unknown }) => children,
     // Read on each call: a test that mocks `convex/react` without one of them never calls it.
     useQuery: ((...args: never[]) => forward(react.useQuery)(...args)) as typeof actual.useQuery,
+    useQueries: ((...args: never[]) =>
+      forward(react.useQueries)(...args)) as typeof actual.useQueries,
     usePaginatedQuery: ((...args: never[]) =>
       forward(react.usePaginatedQuery)(...args)) as typeof actual.usePaginatedQuery,
   };
