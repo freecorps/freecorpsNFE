@@ -1147,11 +1147,17 @@ mesmo grafo do job Validate.
 ### Termos de contribuição
 
 O workflow `Contribution terms` (`.github/workflows/contribution-terms.yml`)
-roda em toda PR aberta, editada ou atualizada. Uma PR de dono, membro ou
+roda em toda PR aberta, atualizada ou, quando o autor é externo, editada. Uma PR de dono, membro ou
 colaborador do repositório, ou de um bot, passa. As demais só passam com a
 frase de aceite de `CONTRIBUICOES.md` no texto visível da descrição; a
 frase dentro de um comentário HTML, como no modelo de PR, não conta. A
 frase vem do próprio `CONTRIBUICOES.md` (`scripts/contribution-terms.mjs`).
+
+A edição só é julgada numa PR de autor externo: numa PR de dono, membro,
+colaborador ou bot, que passa com qualquer descrição, o job de um `edited` é
+pulado, e numa PR fechada todo job é pulado. As execuções que contam entram
+numa fila por PR (`queue: max`), na ordem de chegada, sem cancelar a anterior
+nem a pendente, e cada uma julga a descrição do próprio evento.
 
 Usa `pull_request_target`, como o [tamanho da PR](#tamanho-da-pr-e-issues-sem-resposta):
 assim o workflow e o script são os da `main`, e a PR não muda o check que a
@@ -1170,9 +1176,16 @@ não inicia não aparece como check vermelho, e o
 O workflow `PR size` (`.github/workflows/pr-size.yml`) deixa em cada PR uma
 só label `size/*`, pela soma das linhas adicionadas e removidas, e a troca
 quando um push ou a troca da base muda a faixa
-(`scripts/triage/pr-size.mjs`). Roda também a cada edição do título ou da
-descrição: o grupo de concorrência por PR cancela a execução anterior antes de
-qualquer `if:` do job, e uma edição ignorada cancelaria a do push.
+(`scripts/triage/pr-size.mjs`). Uma edição do título ou da descrição não muda
+o tamanho, e o job dela é pulado, como o de qualquer evento numa PR fechada.
+
+Nos dois workflows, a execução entra no grupo de concorrência antes de o `if:`
+do job ser lido. Por isso a execução que o `if:` pula ganha um grupo só dela
+(`<workflow>-skip-<run_id>`) e não cancela nada: o rodapé que um bot de revisão
+acrescenta à descrição segundos depois da abertura deixava um run cancelado em
+quase toda PR (#384). A condição se repete no grupo e no `if:`, e os testes dos
+scripts conferem que são a mesma. O run pulado ainda aparece na lista do
+Actions, como `skipped`, sem ocupar runner.
 
 | Label     | Linhas alteradas |
 | --------- | ---------------- |

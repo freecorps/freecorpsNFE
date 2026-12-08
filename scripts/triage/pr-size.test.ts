@@ -122,14 +122,22 @@ describe("label de tamanho da PR", () => {
     const workflow = parse(text) as {
       on: Record<string, unknown>;
       permissions: Record<string, string>;
-      jobs: Record<string, { permissions: Record<string, string>; steps: Step[] }>;
+      concurrency: { group: string; "cancel-in-progress": boolean };
+      jobs: Record<string, { if: string; permissions: Record<string, string>; steps: Step[] }>;
     };
     expect(Object.keys(workflow.on)).toEqual(["pull_request_target"]);
     expect(workflow.permissions).toEqual({ contents: "read" });
     const { steps, permissions, ...job } = workflow.jobs.size!;
     expect(permissions).toEqual({ contents: "read", "pull-requests": "write" });
-    // Um `if:` no job não impede a execução pulada de cancelar a do push no grupo de concorrência.
-    expect(job).not.toHaveProperty("if");
+    // A execução entra no grupo de concorrência antes de o `if:` do job ser lido: a que ele pula
+    // (edição sem troca de base, PR fechada) fica num grupo só dela e não cancela a do push (#384).
+    expect(job.if).toBe(
+      "github.event.pull_request.state == 'open' && (github.event.action != 'edited' || github.event.changes.base != null)",
+    );
+    expect(workflow.concurrency).toEqual({
+      group: `\${{ (${job.if}) && format('pr-size-{0}', github.event.pull_request.number) || format('pr-size-skip-{0}', github.run_id) }}`,
+      "cancel-in-progress": true,
+    });
     expect(text).not.toMatch(/secrets\./);
     const checkout = steps.find((step) => step.uses?.startsWith("actions/checkout@"))!;
     expect(checkout.uses).toMatch(/^actions\/checkout@[0-9a-f]{40}$/);
