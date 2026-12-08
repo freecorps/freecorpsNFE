@@ -3,9 +3,22 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import { OrganizationFrame } from "../organizations/organizations";
+import {
+  OrganizationEntryProvider,
+  useOpenOrganizationEntry,
+} from "../organizations/organization-entry";
 import { useOrganizationScope } from "../organizations/organization-scope";
 import { Companies } from "../companies/companies";
 import { discardDrafts } from "./form-drafts";
+
+/** The shell opens the organization's entry (`organization-entry.tsx`); without it, the test does. */
+function OpenedEntry({ children }: { children: React.ReactNode }) {
+  return (
+    <OrganizationEntryProvider value={useOpenOrganizationEntry(true)}>
+      {children}
+    </OrganizationEntryProvider>
+  );
+}
 
 /**
  * The company form inside the organization layout (#31): a disconnect unmounts it, the reconnect
@@ -124,9 +137,11 @@ beforeEach(() => {
     company,
   });
   render(
-    <OrganizationFrame view="companies">
-      <CompanyPage />
-    </OrganizationFrame>,
+    <OpenedEntry>
+      <OrganizationFrame view="companies">
+        <CompanyPage />
+      </OrganizationFrame>
+    </OpenedEntry>,
   );
   fireEvent.click(screen.getByRole("button", { name: "Editar cadastro" }));
   fireEvent.change(nameField()!, { target: { value: "Oficina Renovada" } });

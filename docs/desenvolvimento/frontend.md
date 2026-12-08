@@ -156,8 +156,8 @@ backend resolve e valida a identidade. A URL nunca prova autorização. Não
 adicione menus vazios para capacidades sem backend.
 
 `/app/$organizationSlug` é o layout da organização (`OrganizationLayout`):
-autoriza a organização uma vez por endereço e por conexão e entrega `org` e
-`contextKey` à página abaixo. Cada página tem seu chunk, carregado pelo router
+mostra a organização autorizada uma vez por endereço e por conexão e entrega
+`org` e `contextKey` à página abaixo. Cada página tem seu chunk, carregado pelo router
 (`lazyRouteComponent`) junto com o layout, sem esperar
 `organizations.context`. Passar o mouse ou o foco num link baixa o chunk
 (`defaultPreload: "intent"`); os dados continuam nas assinaturas Convex. Os
@@ -336,10 +336,13 @@ página mostra apenas a versão do painel.
 
 A paleta de comandos tem os destinos da lateral, as ações "Nova emissão NFS-e"
 e "Importar XML" (só para quem opera documentos), as telas gerais e o tema. A
-organização chega ao shell por `useShellOrganization`, chamado pelo
-`OrganizationContext` depois que o servidor autorizou a organização; navegar
-na mesma organização só atualiza o item marcado, e ao trocar ou sair o seletor
-e o menu somem junto com o conteúdo.
+organização vem da rota: o shell abre a entrada do endereço
+(`organization-entry.tsx`, pelo `$organizationSlug` e pela conexão), assina
+`organizations.context` e a entrega ao layout da organização, e os dois
+desenham a mesma resposta no mesmo render, sem efeito que a empurre de volta.
+O item marcado vem do `staticData` da página. Navegar na mesma organização só
+atualiza o item marcado; enquanto o servidor não autorizou, e ao trocar, sair
+ou perder a conexão, o seletor e o menu somem junto com o conteúdo.
 
 O menu da organização segue o papel (`organizationDestinations` em
 `organization-navigation.tsx`, a mesma lista da paleta): Início; Trabalho
@@ -511,7 +514,8 @@ console-navegacao.
 ### Entrada de contexto
 
 Cada entrada de contexto usa uma chave de consulta nova (`contextKey`) e exige
-a resposta autorizada do servidor. A entrada é o layout da organização: uma por
+a resposta autorizada do servidor. A entrada é aberta pelo shell
+(`organization-entry.tsx`) e mostrada pelo layout da organização: uma por
 endereço e por conexão. Trocar de página, seção, empresa, projeto ou filtro na
 mesma organização não gera chave nova nem desmonta o layout; cada tela zera por
 estado o que depende do parâmetro. Trocar de organização, perder o membership

@@ -1,9 +1,6 @@
 import {
-  createContext,
   useCallback,
-  useContext,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -11,11 +8,16 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { Link, useNavigate, useParams, useRouterState } from "@tanstack/react-router";
 import { usePaginatedQuery, useQuery } from "convex/react";
 import { membershipRoleLabels } from "@freecorps/contracts/organizations";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Organization } from "./organizations";
+import {
+  OrganizationEntryProvider,
+  useOpenOrganizationEntry,
+  useRoutedOrganizationView,
+} from "./organization-entry";
 import {
   OrganizationNavigation,
   organizationDestinations,
@@ -37,30 +39,19 @@ import {
 } from "../session/session-handoff";
 
 /**
- * A organização aberta, informada pelo layout que já a autorizou (`OrganizationContext`). O
- * shell só desenha o seletor, o menu por papel e os atalhos. Navegar entre páginas da mesma
- * organização só atualiza o valor; ao sair da organização (o layout desmonta), volta a `null`
- * e o menu da organização some junto com o conteúdo.
+ * A organização aberta no shell: a entrada que o próprio shell abre para o endereço do router
+ * (`organization-entry.tsx`) quando o servidor a autorizou. O shell só desenha o seletor, o menu
+ * por papel e os atalhos. Navegar entre páginas da mesma organização só troca o item marcado; ao
+ * trocar de organização, sair dela ou perder a conexão, volta a `null` no mesmo render em que a
+ * página muda, e o menu da organização some junto com o conteúdo.
  */
-export type ShellOrganization = {
+type ShellOrganization = {
   org: Organization;
   contextKey: string;
   current: CurrentView;
   /** Chamado antes de trocar de organização: a página desmonta formulários e consultas. */
   onSwitch: () => void;
 };
-const ShellContext = createContext<((value: ShellOrganization | null) => void) | null>(null);
-export function useShellOrganization(value: ShellOrganization | null) {
-  const set = useContext(ShellContext);
-  // A new value replaces the previous one in place; only leaving clears it, so moving between
-  // pages never flashes the general menu. Before the paint: an organization whose answer is
-  // already here (the cold load asks for it together with the session) never shows the general
-  // menu for a frame.
-  useLayoutEffect(() => {
-    set?.(value);
-  }, [set, value]);
-  useEffect(() => () => set?.(null), [set]);
-}
 
 export type ShellAccount = { name: string; role: string };
 export type ShellTools = {
@@ -631,7 +622,18 @@ export function AppShell({
   signingOut: boolean;
   children: ReactNode;
 }) {
-  const [organization, setOrganization] = useState<ShellOrganization | null>(null);
+  const entry = useOpenOrganizationEntry(!!account);
+  const view = useRoutedOrganizationView();
+  const { section } = useParams({ strict: false });
+  const organization: ShellOrganization | null =
+    entry?.org && !entry.leaving
+      ? {
+          org: entry.org,
+          contextKey: entry.contextKey,
+          current: view === "settings" ? `settings:${section ?? ""}` : view,
+          onSwitch: entry.leave,
+        }
+      : null;
   const [drawer, setDrawer] = useState(false);
   const [palette, setPalette] = useState(false);
   const sidebar = useRef<HTMLElement>(null);
@@ -691,7 +693,7 @@ export function AppShell({
   const shortcut = isMac() ? "⌘K" : "Ctrl K";
   const title = organization?.org.name ?? "Freecorps Fiscal";
   return (
-    <ShellContext.Provider value={setOrganization}>
+    <OrganizationEntryProvider value={entry}>
       <ProductEnvironmentProvider
         organizationId={organization?.org.id}
         deployment={deployment ?? sandboxDeployment}
@@ -782,6 +784,6 @@ export function AppShell({
         </ShellFrame>
       </ProductEnvironmentProvider>
       <CommandPalette open={palette} onClose={() => setPalette(false)} commands={commands} />
-    </ShellContext.Provider>
+    </OrganizationEntryProvider>
   );
 }

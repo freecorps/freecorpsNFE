@@ -1,20 +1,5 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type FormEvent,
-  type ReactNode,
-} from "react";
-import {
-  Link,
-  Outlet,
-  useMatches,
-  useNavigate,
-  useParams,
-  useSearch,
-} from "@tanstack/react-router";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Link, Outlet, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import {
   useAction,
   useConvexConnectionState,
@@ -32,7 +17,6 @@ import {
 } from "@freecorps/contracts/organizations";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
-import { useShellOrganization } from "./app-shell";
 import {
   OrganizationQueryCache,
   usePaginatedQuery as useCachedPaginatedQuery,
@@ -72,7 +56,11 @@ import {
   useShownOrganizationScope,
   type OrganizationView,
 } from "./organization-scope";
-import { takeOrganizationKey } from "./organization-prewarm";
+import {
+  useOrganizationEntry,
+  useRoutedOrganizationView,
+  type OrganizationEntry,
+} from "./organization-entry";
 import { useNow } from "../lib/product-components";
 import { TermsOfUseAcceptance, TermsOfUseNotice } from "../terms/terms-of-use";
 import {
@@ -355,25 +343,23 @@ function OrganizationList() {
 }
 
 /**
- * Layout of `/app/$organizationSlug`: authorizes the organization once and keeps it while the
- * person moves between its pages, so the shell, the authorized context and its query key stay
- * mounted. The page below comes from the router (`<Outlet />`), with its own chunk.
+ * Layout of `/app/$organizationSlug`: shows the organization the shell's entry authorized once and
+ * keeps it while the person moves between its pages, so the shell, the authorized context and its
+ * query key stay mounted. The page below comes from the router (`<Outlet />`), with its own chunk.
  */
 export function OrganizationLayout() {
-  const view = useMatches({
-    select: (matches) => matches[matches.length - 1]?.staticData.organizationView,
-  });
   return (
-    <OrganizationFrame view={view ?? "overview"}>
+    <OrganizationFrame view={useRoutedOrganizationView()}>
       <Outlet />
     </OrganizationFrame>
   );
 }
 /**
- * One entry of the organization context per address and per connection. Moving between pages of
- * the same organization re-renders, without remounting. A disconnect unmounts every form and
- * private query, and the reconnect enters again with a fresh query key (docs/desenvolvimento/frontend.md, "Entrada de contexto").
- * Eligible unsaved edits wait in memory (form-drafts.ts) and come back only inside the new entry.
+ * One entry of the organization context per address and per connection, opened by the shell
+ * (`organization-entry.tsx`). Moving between pages of the same organization re-renders, without
+ * remounting. A disconnect unmounts every form and private query, and the reconnect enters again
+ * with a fresh query key (docs/desenvolvimento/frontend.md, "Entrada de contexto"). Eligible
+ * unsaved edits wait in memory (form-drafts.ts) and come back only inside the new entry.
  */
 export function OrganizationFrame({
   view,
@@ -382,8 +368,8 @@ export function OrganizationFrame({
   view: OrganizationView;
   children: ReactNode;
 }) {
-  const { organizationSlug = "", section } = useParams({ strict: false });
   const connection = useConvexConnectionState();
+  const entry = useOrganizationEntry();
   const drafts = useHasDrafts();
   if (!connection.isWebSocketConnected)
     return (
@@ -397,32 +383,23 @@ export function OrganizationFrame({
         )}
       </Page>
     );
+  if (!entry) return <Pending />;
   return (
-    <OrganizationContext
-      key={`${organizationSlug}:${connection.connectionCount}`}
-      slug={organizationSlug}
-      section={section}
-      view={view}
-    >
+    <OrganizationContext key={entry.key} entry={entry} view={view}>
       {children}
     </OrganizationContext>
   );
 }
 function OrganizationContext({
-  slug,
-  section,
+  entry,
   view,
   children,
 }: {
-  slug: string;
-  section?: string;
+  entry: OrganizationEntry;
   view: OrganizationView;
   children: ReactNode;
 }) {
-  // The cold load may have asked for this entry already, with the session (organization-prewarm).
-  const [contextKey] = useState(() => takeOrganizationKey(slug) ?? crypto.randomUUID());
-  const [leaving, setLeaving] = useState(false);
-  const org = useQuery(api.organizations.context, { slug, contextKey });
+  const { slug, contextKey, org, leaving } = entry;
   const openedSlug = org?.slug;
   // Login and the brand return here: only the public address, checked again by the server.
   useEffect(() => {
@@ -442,18 +419,6 @@ function OrganizationContext({
     if (membershipId && membershipVersion !== undefined)
       claimDrafts({ membershipId, membershipVersion });
   }, [membershipId, membershipVersion]);
-  // The shell draws the switcher and the menu by role only for an organization authorized here;
-  // leaving or switching clears them together with the content.
-  const current = view === "settings" ? `settings:${section ?? ""}` : view;
-  const onSwitch = useCallback(() => {
-    discardDrafts();
-    setLeaving(true);
-  }, []);
-  const shell = useMemo(
-    () => (org && !leaving ? { org, contextKey, current, onSwitch } : null),
-    [org, leaving, contextKey, current, onSwitch],
-  );
-  useShellOrganization(shell);
   const key = org ? `${contextKey}:${org.membershipVersion}` : contextKey;
   const scope = useMemo(() => (org ? { org, contextKey: key } : null), [org, key]);
   // The route loaders ask for a page's first queries with this scope while its code arrives.

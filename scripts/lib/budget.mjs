@@ -24,7 +24,6 @@ export const PRINCIPAL_CHUNKS = [
   "assets/console.js",
   "assets/main.js",
   "assets/main.css",
-  "assets/app-shell.js",
   "assets/console-shared.js",
   "assets/rolldown-runtime.js",
   "landing.css",

@@ -9,6 +9,16 @@ import {
   organizationSlugPattern,
   suggestSlug,
 } from "./organizations";
+import { OrganizationEntryProvider, useOpenOrganizationEntry } from "./organization-entry";
+
+/** The shell opens the organization's entry (`organization-entry.tsx`); without it, the test does. */
+function OpenedEntry({ children }: { children: React.ReactNode }) {
+  return (
+    <OrganizationEntryProvider value={useOpenOrganizationEntry(true)}>
+      {children}
+    </OrganizationEntryProvider>
+  );
+}
 
 const state = vi.hoisted(() => ({
   params: {} as Record<string, string>,
@@ -107,9 +117,11 @@ describe("seções de configurações", () => {
     state.params = { organizationSlug: "equipe", section: "inexistente" };
     state.context = context(true);
     render(
-      <OrganizationFrame view="settings">
-        <OrganizationSettingsRoute />
-      </OrganizationFrame>,
+      <OpenedEntry>
+        <OrganizationFrame view="settings">
+          <OrganizationSettingsRoute />
+        </OrganizationFrame>
+      </OpenedEntry>,
     );
     expect(screen.getByRole("heading", { name: "Página não encontrada." })).toBeTruthy();
     expect(screen.queryByText(/indisponível para seu papel/)).toBeNull();
@@ -119,9 +131,11 @@ describe("seções de configurações", () => {
     state.params = { organizationSlug: "equipe", section: "members" };
     state.context = context(false);
     render(
-      <OrganizationFrame view="settings">
-        <OrganizationSettingsRoute />
-      </OrganizationFrame>,
+      <OpenedEntry>
+        <OrganizationFrame view="settings">
+          <OrganizationSettingsRoute />
+        </OrganizationFrame>
+      </OpenedEntry>,
     );
     expect(
       screen.getByRole("heading", { name: "Página indisponível para seu papel." }),
@@ -182,9 +196,11 @@ describe("convidar uma pessoa segue o e-mail de convites (#538)", () => {
             emailChange: invitationEmail,
           };
     render(
-      <OrganizationFrame view="settings">
-        <OrganizationSettingsRoute />
-      </OrganizationFrame>,
+      <OpenedEntry>
+        <OrganizationFrame view="settings">
+          <OrganizationSettingsRoute />
+        </OrganizationFrame>
+      </OpenedEntry>,
     );
   }
 
@@ -301,9 +317,11 @@ describe("organização encerrada", () => {
       },
     };
     render(
-      <OrganizationFrame view="overview">
-        <p>Início</p>
-      </OrganizationFrame>,
+      <OpenedEntry>
+        <OrganizationFrame view="overview">
+          <p>Início</p>
+        </OrganizationFrame>
+      </OpenedEntry>,
     );
     expect(screen.getByRole("link", { name: "Exportar dados" })).toBeTruthy();
     act(() => {
