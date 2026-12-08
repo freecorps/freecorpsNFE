@@ -128,6 +128,15 @@ export function SetupGuide({ connection, manager }: { connection: Connection; ma
         >
           {status.detail}
         </Callout>
+        {connection.paymentLinkMissing ? (
+          <Callout tone="warning" title="Falta o evento invoice_payment.paid no endpoint">
+            Faturas chegaram sem o pagamento ligado e o Stripe não mandou nenhum
+            invoice_payment.paid. Sem ele, um reembolso total ou uma disputa perdida não acha a nota
+            da fatura. No Stripe, edite o endpoint desta conexão e selecione também
+            invoice_payment.paid: os reembolsos que chegarem depois da ligação passam a achar a
+            nota.
+          </Callout>
+        ) : null}
         {connection.lastEventAt ? (
           <Disclosure summary="Rever o passo a passo">{steps}</Disclosure>
         ) : (

@@ -79,6 +79,7 @@ const connection = {
   lastEventAt: null,
   lastFailureAt: null,
   lastFailureCode: null,
+  paymentLinkMissing: false,
   version: 3,
   createdAt: 1,
 } as unknown as Connection;
@@ -156,6 +157,14 @@ describe("passo a passo do Stripe", () => {
     expect(screen.getByText(/^Último em/)).toBeTruthy();
     expect(screen.queryByText(/não é o deste endpoint/)).toBeNull();
     expect(screen.getByText("Rever o passo a passo").closest("details")?.open).toBe(false);
+  });
+
+  it("pede o invoice_payment.paid quando faturas chegam sem a ligação do pagamento", () => {
+    const linked = { ...connection, secretSet: true, lastEventAt: 30 };
+    const { rerender } = render(<SetupGuide connection={linked} manager />);
+    expect(screen.queryByText("Falta o evento invoice_payment.paid no endpoint")).toBeNull();
+    rerender(<SetupGuide connection={{ ...linked, paymentLinkMissing: true }} manager />);
+    expect(screen.getByText("Falta o evento invoice_payment.paid no endpoint")).toBeTruthy();
   });
 });
 

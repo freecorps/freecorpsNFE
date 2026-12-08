@@ -29,6 +29,10 @@ export const stripeTables = {
     lastEventAt: v.optional(v.number()),
     lastFailureAt: v.optional(v.number()),
     lastFailureCode: v.optional(v.string()),
+    /** First `invoice_payment.paid` received: the endpoint links invoices to their payments. */
+    paymentLinkAt: v.optional(v.number()),
+    /** First invoice recorded with no PaymentIntent before any link: the endpoint may lack it. */
+    unlinkedInvoiceAt: v.optional(v.number()),
     version: v.number(),
     createdBy: v.string(),
     createdAt: v.number(),
