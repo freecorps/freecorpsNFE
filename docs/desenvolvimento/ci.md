@@ -1213,11 +1213,16 @@ ninguém percebeu por quatro dias (#347).
 O workflow `Startup failure alert` (`.github/workflows/startup-failure-alert.yml`)
 roda todo dia às 08:41 UTC e por `workflow_dispatch`, na `main`, com
 `actions: read` e `issues: write`. Ele lista os runs de qualquer workflow com
-conclusão `startup_failure` nas últimas 24 horas
+conclusão `startup_failure` desde a última verificação bem-sucedida, com
+janela mínima de 24 horas e máxima de 7 dias, para que um cron atrasado ou
+pulado não deixe intervalo sem olhar
 (`scripts/triage/startup-failure-alert.mjs`). Se houver algum, abre uma issue
 com a label `startup-failure-alert`, atribuída ao dono, com a contagem por
-workflow e o link do último run, ou comenta na que já está aberta. Um dia
-sem nenhum fecha a issue. O script aceita `--dry-run`, que só lê e imprime o
+workflow e branch e o link do último run, ou comenta na que já está aberta.
+Uma verificação sem nenhum fecha a issue. Os runs de PR também contam: um
+workflow novo de uma PR que não inicia gera alerta, e a coluna de branch
+mostra que a `main` não foi afetada. Nome e branch entram como código, sem
+menção nem link. O script aceita `--dry-run`, que só lê e imprime o
 texto do alerta, com `GITHUB_TOKEN` e `GITHUB_REPOSITORY` no ambiente.
 
 Ao receber o alerta, abra o último run no navegador: a página mostra o erro

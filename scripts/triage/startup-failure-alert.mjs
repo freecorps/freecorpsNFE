@@ -1,7 +1,7 @@
 // Avisa quando um workflow não iniciou (.github/workflows/startup-failure-alert.yml). Um run com
 // `startup_failure` não cria job nem check vermelho na PR, e um workflow de triagem ou um check
 // não obrigatório pode passar dias assim sem ninguém ver (#347). Lista os runs com essa conclusão
-// nas últimas 24 h; com algum, abre uma issue com a label `startup-failure-alert` ou comenta na
+// desde a última verificação bem-sucedida (ao menos 24 h, no máximo 7 dias); com algum, abre uma issue com a label `startup-failure-alert` ou comenta na
 // que já está aberta; sem nenhum, fecha a issue aberta.
 //   GITHUB_TOKEN=… GITHUB_REPOSITORY=dono/repo node scripts/triage/startup-failure-alert.mjs [--dry-run]
 import { resolve } from "node:path";
@@ -10,23 +10,40 @@ import { githubClient } from "../lib/github-api.mjs";
 
 export const ALERT_LABEL = "startup-failure-alert";
 export const WINDOW_HOURS = 24;
+export const MAX_WINDOW_DAYS = 7;
+export const WORKFLOW_FILE = "startup-failure-alert.yml";
+export const CLOSING_PREFIX = "Nenhum workflow terminou em `startup_failure`";
 export const ALERT_TITLE = "Alerta: workflow que não iniciou";
 const HOUR_MS = 60 * 60 * 1000;
 const GUIDE = "docs/desenvolvimento/ci.md#workflow-que-não-inicia";
 
 /**
- * Agrupa os runs por workflow, do mais recente ao mais antigo.
- * @param {{ name: string; path?: string; event: string; created_at: string; html_url: string }[]} runs
+ * Texto vindo de um run (nome do workflow, branch), que pode ser de uma PR: vira code span,
+ * sem menção, link nem `|` que quebre a tabela.
+ * @param {string | null | undefined} value
+ */
+export function cell(value) {
+  const text = String(value ?? "")
+    .replace(/[`\r\n]/g, " ")
+    .replace(/\|/g, "\\|")
+    .slice(0, 100);
+  return text ? `\`${text}\`` : "-";
+}
+
+/**
+ * Agrupa os runs por workflow e branch, do mais recente ao mais antigo.
+ * @param {{ name: string; path?: string; head_branch?: string | null; event: string; created_at: string; html_url: string }[]} runs
  */
 export function summarizeRuns(runs) {
-  /** @type {Map<string, { name: string; count: number; events: Set<string>; first: string; last: string; url: string }>} */
+  /** @type {Map<string, { name: string; branch: string; count: number; events: Set<string>; first: string; last: string; url: string }>} */
   const groups = new Map();
   for (const run of runs) {
-    const key = run.path || run.name;
+    const key = `${run.path || run.name}\u0000${run.head_branch ?? ""}`;
     const group = groups.get(key);
     if (!group) {
       groups.set(key, {
         name: run.name,
+        branch: run.head_branch ?? "",
         count: 1,
         events: new Set([run.event]),
         first: run.created_at,
@@ -56,11 +73,11 @@ export function alertBody({ total, since, groups, runUrl }) {
   return [
     `${total} run(s) terminaram em \`startup_failure\` desde ${since}, sem job e sem check na PR.`,
     "",
-    "| Workflow | Runs | Eventos | Primeiro | Último |",
-    "| --- | --- | --- | --- | --- |",
+    "| Workflow | Branch | Runs | Eventos | Primeiro | Último |",
+    "| --- | --- | --- | --- | --- | --- |",
     ...groups.map(
       (group) =>
-        `| ${group.name} | ${group.count} | ${group.events.join(", ")} | ${group.first} | [${group.last}](${group.url}) |`,
+        `| ${cell(group.name)} | ${cell(group.branch)} | ${group.count} | ${group.events.map(cell).join(", ")} | ${group.first} | [${group.last}](${group.url}) |`,
     ),
     ...(listed < total ? ["", `A tabela mostra os ${listed} mais recentes.`] : []),
     "",
@@ -81,7 +98,23 @@ export async function checkStartupFailures({
   assignee,
   log = console.log,
 }) {
-  const since = new Date(now.getTime() - WINDOW_HOURS * HOUR_MS).toISOString().slice(0, 19) + "Z";
+  // A janela começa na última verificação bem-sucedida, para que um cron atrasado ou pulado
+  // não deixe um intervalo sem olhar; nunca menos de 24 h nem mais de 7 dias.
+  /** @type {{ workflow_runs: { created_at: string }[] }} */
+  const previous = await client
+    .get(`/actions/workflows/${WORKFLOW_FILE}/runs?status=success&per_page=1`)
+    // Antes de o workflow chegar à main, a API não o conhece: a janela fica em 24 h.
+    .catch((/** @type {Error} */ error) => {
+      if (/respondeu 404 /.test(error.message)) return { workflow_runs: [] };
+      throw error;
+    });
+  const floor = now.getTime() - MAX_WINDOW_DAYS * 24 * HOUR_MS;
+  const last = Date.parse(previous.workflow_runs[0]?.created_at ?? "");
+  const start = Math.min(
+    now.getTime() - WINDOW_HOURS * HOUR_MS,
+    Number.isFinite(last) ? Math.max(last, floor) : Infinity,
+  );
+  const since = new Date(start).toISOString().slice(0, 19) + "Z";
   /** @type {{ total_count: number; workflow_runs: { name: string; path?: string; event: string; created_at: string; html_url: string }[] }} */
   const page = await client.get(
     `/actions/runs?status=startup_failure&created=${encodeURIComponent(`>=${since}`)}&per_page=100`,
@@ -98,9 +131,13 @@ export async function checkStartupFailures({
     for (const { number } of open) {
       log(`#${number}: fecha${suffix}`);
       if (dryRun) continue;
-      await client.post(`/issues/${number}/comments`, {
-        body: `Nenhum workflow terminou em \`startup_failure\` desde ${since}.${runUrl ? ` Verificação: ${runUrl}` : ""}`,
-      });
+      // Uma nova tentativa depois de falhar ao fechar não repete o comentário.
+      /** @type {{ body?: string }[]} */
+      const comments = await client.list(`/issues/${number}/comments?per_page=100`);
+      if (!comments.at(-1)?.body?.startsWith(CLOSING_PREFIX))
+        await client.post(`/issues/${number}/comments`, {
+          body: `${CLOSING_PREFIX} desde ${since}.${runUrl ? ` Verificação: ${runUrl}` : ""}`,
+        });
       await client.patch(`/issues/${number}`, { state: "closed", state_reason: "completed" });
     }
     return { total, issue: null };

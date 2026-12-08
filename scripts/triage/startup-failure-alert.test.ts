@@ -13,7 +13,14 @@ import {
 const now = new Date("2026-12-08T08:41:00Z");
 const since = "2026-12-07T08:41:00Z";
 
-type Run = { name: string; path: string; event: string; created_at: string; html_url: string };
+type Run = {
+  name: string;
+  path: string;
+  head_branch: string;
+  event: string;
+  created_at: string;
+  html_url: string;
+};
 type Issue = {
   number: number;
   state: "open" | "closed";
@@ -25,16 +32,28 @@ type Issue = {
   pullRequest?: boolean;
 };
 
-const run = (name: string, at: string, id: number, event = "pull_request_target"): Run => ({
+const run = (
+  name: string,
+  at: string,
+  id: number,
+  event = "pull_request_target",
+  branch = "main",
+): Run => ({
   name,
   path: `.github/workflows/${name.toLowerCase().replace(/ /g, "-")}.yml`,
+  head_branch: branch,
   event,
   created_at: at,
   html_url: `https://github.com/dono/repo/actions/runs/${id}`,
 });
 
 /** Runs e issues na API do GitHub, com o filtro de conclusão e de data da listagem de runs. */
-function fakeRepository(runs: Run[], issues: Issue[] = [], fail: Record<string, number> = {}) {
+function fakeRepository(
+  runs: Run[],
+  issues: Issue[] = [],
+  fail: Record<string, number> = {},
+  lastSuccess?: string,
+) {
   const calls: string[] = [];
   const queries: URLSearchParams[] = [];
   let labelExists = false;
@@ -45,6 +64,10 @@ function fakeRepository(runs: Run[], issues: Issue[] = [], fail: Record<string, 
     calls.push(`${method} ${path}`);
     if (fail[`${method} ${path}`]) return new Response(null, { status: fail[`${method} ${path}`] });
     const body = init?.body ? (JSON.parse(init.body) as Record<string, unknown>) : {};
+    if (method === "GET" && path === "/actions/workflows/startup-failure-alert.yml/runs") {
+      expect(url.searchParams.get("status")).toBe("success");
+      return Response.json({ workflow_runs: lastSuccess ? [{ created_at: lastSuccess }] : [] });
+    }
     if (method === "GET" && path === "/actions/runs") {
       queries.push(url.searchParams);
       const from = (url.searchParams.get("created") ?? "").replace(/^>=/, "");
@@ -88,6 +111,8 @@ function fakeRepository(runs: Run[], issues: Issue[] = [], fail: Record<string, 
     const [, number, rest] = /^\/issues\/(\d+)(.*)$/.exec(path) ?? [];
     const issue = issues.find((candidate) => candidate.number === Number(number));
     if (!issue) return new Response(null, { status: 404 });
+    if (method === "GET" && rest === "/comments")
+      return Response.json(issue.comments.map((comment) => ({ body: comment })));
     if (method === "POST" && rest === "/comments") {
       issue.comments.push(body.body as string);
       return Response.json({});
@@ -103,7 +128,7 @@ function fakeRepository(runs: Run[], issues: Issue[] = [], fail: Record<string, 
     calls,
     queries,
     issues,
-    run: (dryRun = false) =>
+    run: (dryRun = false): ReturnType<typeof checkStartupFailures> =>
       checkStartupFailures({
         client,
         now,
@@ -150,9 +175,9 @@ describe("alerta de workflow que não iniciou", () => {
     });
     expect(created?.body).toContain("3 run(s) terminaram em `startup_failure`");
     expect(created?.body).toContain(
-      "| Contribution terms | 2 | pull_request_target | 2026-12-07T12:11:00Z | [2026-12-07T23:14:42Z](https://github.com/dono/repo/actions/runs/4) |",
+      "| `Contribution terms` | `main` | 2 | `pull_request_target` | 2026-12-07T12:11:00Z | [2026-12-07T23:14:42Z](https://github.com/dono/repo/actions/runs/4) |",
     );
-    expect(created?.body).toContain("| PR size | 1 |");
+    expect(created?.body).toContain("| `PR size` | `main` | 1 |");
     expect(created?.body).toContain("docs/desenvolvimento/ci.md#workflow-que-não-inicia");
     expect(created?.body).not.toContain("2026-12-06");
   });
@@ -165,6 +190,50 @@ describe("alerta de workflow que não iniciou", () => {
     expect(open.comments).toHaveLength(1);
     expect(pull.comments).toEqual([]);
     expect(repo.calls).not.toContain("POST /issues");
+  });
+
+  it("começa na última verificação bem-sucedida quando ela é mais antiga que 24 h", async () => {
+    const late = fakeRepository([], [], {}, "2026-12-06T08:41:00Z");
+    await late.run();
+    expect(late.queries[0]?.get("created")).toBe(">=2026-12-06T08:41:00Z");
+    const recent = fakeRepository([], [], {}, "2026-12-08T02:00:00Z");
+    await recent.run();
+    expect(recent.queries[0]?.get("created")).toBe(`>=${since}`);
+    const unknown = fakeRepository([], [], {
+      "GET /actions/workflows/startup-failure-alert.yml/runs": 404,
+    });
+    await unknown.run();
+    expect(unknown.queries[0]?.get("created")).toBe(`>=${since}`);
+    const ancient = fakeRepository([], [], {}, "2026-10-01T00:00:00Z");
+    await ancient.run();
+    expect(ancient.queries[0]?.get("created")).toBe(">=2026-12-01T08:41:00Z");
+  });
+
+  it("nome e branch vindos de uma PR não mencionam ninguém nem quebram a tabela", async () => {
+    const repo = fakeRepository([
+      run(
+        "x @dono | [link](https://e.invalid) `y`",
+        "2026-12-08T01:00:00Z",
+        9,
+        "pull_request",
+        "fork|ramo",
+      ),
+    ]);
+    await repo.run();
+    const row = repo.issues[0]?.body.split("\n").find((line) => line.includes("@dono"));
+    expect(row).toBe(
+      "| `x @dono \\| [link](https://e.invalid)  y ` | `fork\\|ramo` | 1 | `pull_request` | 2026-12-08T01:00:00Z | [2026-12-08T01:00:00Z](https://github.com/dono/repo/actions/runs/9) |",
+    );
+  });
+
+  it("repetir depois de uma falha ao fechar não repete o comentário", async () => {
+    const open = alert(8);
+    const failing = fakeRepository([], [open], { "PATCH /issues/8": 502 });
+    await expect(failing.run()).rejects.toThrow("respondeu 502 a PATCH /issues/8");
+    expect(open.state).toBe("open");
+    await fakeRepository([], [open]).run();
+    expect(open.state).toBe("closed");
+    expect(open.comments).toHaveLength(1);
   });
 
   it("fecha a issue aberta depois de um dia sem startup_failure", async () => {
