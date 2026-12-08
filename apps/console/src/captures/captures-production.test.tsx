@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterAll, afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { StrictMode } from "react";
 import { getFunctionName } from "convex/server";
 import { Captures } from "./captures";
 import { formatShortDateTime } from "../lib/format";
@@ -895,6 +896,97 @@ describe("organização da tela (#432)", () => {
     expect(region.textContent).toMatch(/^Captura fiscal \(Produção\): Captura precisa de atenção/);
     expect(statuses()).toHaveLength(1);
     expect(document.querySelectorAll("[role='alert']")).toHaveLength(0);
+  });
+
+  /** Each text the region took, one per step (`rerender` or mount) that changed it, from a MutationObserver; two commits inside one step count once. */
+  const spoken = (region: Element) => {
+    const said: string[] = [];
+    const observer = new MutationObserver(() => {});
+    observer.observe(region, { childList: true, characterData: true, subtree: true });
+    return {
+      said,
+      /** Takes the mutations of the last commit, synchronously, and records the text once. */
+      take: () => {
+        if (observer.takeRecords().length) said.push(region.textContent ?? "");
+        return said;
+      },
+    };
+  };
+  const attention = (version: number) =>
+    live({
+      environment: "production",
+      version,
+      state: "attention",
+      code: "ATTEMPTS_EXHAUSTED",
+      operationState: "failed",
+    });
+  const paused = (version: number) =>
+    live({
+      environment: "production",
+      version,
+      state: "paused",
+      code: "PAUSED_BY_USER",
+      operationState: "paused",
+    });
+
+  it("duas mudanças seguidas: cada uma é dita uma vez, e a mesma situação não repete", () => {
+    state.queries["captures:get:production"] = live({ environment: "production" });
+    state.queries["captureRelease:status"] = release("released");
+    const view = render(<Captures org={org} companyId={"company" as never} />);
+    const region = statuses()[0]!;
+    const log = spoken(region);
+    state.queries["captures:get:production"] = attention(4);
+    view.rerender(<Captures org={org} companyId={"company" as never} />);
+    log.take();
+    state.queries["captures:get:production"] = paused(5);
+    view.rerender(<Captures org={org} companyId={"company" as never} />);
+    log.take();
+    // Re-rendered with the same situation, twice: nothing new is said.
+    state.queries["captures:get:production"] = paused(6);
+    view.rerender(<Captures org={org} companyId={"company" as never} />);
+    log.take();
+    view.rerender(<Captures org={org} companyId={"company" as never} />);
+    expect(log.take()).toEqual([
+      expect.stringMatching(/^Captura fiscal \(Produção\): Captura precisa de atenção\. /),
+      "Captura fiscal (Produção): Captura pausada.",
+    ]);
+  });
+
+  it("carregando e depois com a captura: a primeira situação não é dita", () => {
+    state.queries["captureRelease:status"] = release("released");
+    const view = render(<Captures org={org} companyId={"company" as never} />);
+    state.queries["captures:get:production"] = attention(4);
+    view.rerender(<Captures org={org} companyId={"company" as never} />);
+    expect(statuses()).toHaveLength(1);
+    expect(statuses()[0]!.textContent).toBe("");
+  });
+
+  it("no StrictMode, nada é dito ao montar e cada mudança é dita uma vez", () => {
+    state.queries["captures:get:production"] = live({ environment: "production" });
+    state.queries["captureRelease:status"] = release("released");
+    const page = () => (
+      <StrictMode>
+        <Captures org={org} companyId={"company" as never} />
+      </StrictMode>
+    );
+    const view = render(page());
+    const region = statuses()[0]!;
+    expect(region.textContent).toBe("");
+    const log = spoken(region);
+    view.rerender(page());
+    expect(log.take()).toEqual([]);
+    state.queries["captures:get:production"] = attention(4);
+    view.rerender(page());
+    log.take();
+    state.queries["captures:get:production"] = attention(5);
+    view.rerender(page());
+    log.take();
+    state.queries["captures:get:production"] = paused(6);
+    view.rerender(page());
+    expect(log.take()).toEqual([
+      expect.stringMatching(/^Captura fiscal \(Produção\): Captura precisa de atenção\. /),
+      "Captura fiscal (Produção): Captura pausada.",
+    ]);
   });
 
   // "um passo só", o foco depois de ativar, roda no navegador
