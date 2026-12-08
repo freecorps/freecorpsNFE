@@ -1256,21 +1256,20 @@ function useSituationAnnouncement(
       text: `${entry.label}: ${badge.label}.${reason ? ` ${reason}` : ""}`,
     };
   });
-  const signature = keyed.map((entry) => entry?.key ?? "-").join("§");
-  const previous = useRef<string[] | null>(null);
+  const keys = keyed.map((entry) => entry?.key ?? "-");
+  const signature = keys.join("§");
+  // The situation last seen, adjusted during the render (frontend.md, Efeitos): the first one
+  // is the starting point, and an entry that was absent ("-") is shown, not said.
+  const [previous, setPrevious] = useState(signature);
   const [message, setMessage] = useState("");
-  useEffect(() => {
-    const keys = signature.split("§");
-    if (previous.current) {
-      const said = keyed.filter(
-        (entry, index) =>
-          entry && previous.current![index] !== "-" && previous.current![index] !== keys[index],
-      );
-      if (said.length) setMessage(said.map((entry) => entry!.text).join(" "));
-    }
-    previous.current = keys;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `keyed` follows `signature`.
-  }, [signature]);
+  if (previous !== signature) {
+    const before = previous.split("§");
+    const said = keyed.filter(
+      (entry, index) => entry && before[index] !== "-" && before[index] !== keys[index],
+    );
+    setPrevious(signature);
+    if (said.length) setMessage(said.map((entry) => entry!.text).join(" "));
+  }
   return message;
 }
 
