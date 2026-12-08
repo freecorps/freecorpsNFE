@@ -535,8 +535,9 @@ const verifyIssuedResult = v.object({
  * authorized it, and records whether a single NFS-e answers for the Id. A `production` issuance is
  * read in the Sefin of production, under the production rule; a `sandbox` issuance of the
  * restricted production, in the Sefin of the restricted production, only while the company is in
- * the sandbox window. It never signs, submits or changes the issuance. A consultation of the ADN of production by access key is not made: its path could
- * not be confirmed in the official documentation, which opens only with a client certificate.
+ * the sandbox window. It never signs, submits or changes the issuance. A consultation of the ADN
+ * of production by access key is not made: its path could not be confirmed in the official
+ * documentation, which opens only with a client certificate.
  */
 export const verifyIssued = internalAction({
   args: {

@@ -438,6 +438,8 @@ describe("verificação da nota autorizada na produção restrita (issuanceProbe
     });
     await drive(f.t, accepted.issuance.operationId);
     expect(await view(f, id)).toMatchObject({ state: "authorized", accessKey: KEY });
+    // The submission's spy goes away here: a later `fakeAuthority()` would reuse it, and the
+    // test's call list would start with this POST.
     vi.restoreAllMocks();
     return { id, dpsId: accepted.issuance.dpsId as string, nfse: () => nfse };
   }
