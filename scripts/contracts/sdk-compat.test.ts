@@ -368,6 +368,33 @@ describe("SDK compatibility gate against the published version (#135)", () => {
     ).toThrow("Declaração com erro");
   });
 
+  // Comparisons in one process skip a file already compiled with the same imports (#345): a change
+  // in what the untouched sdk/src/webhooks.d.ts re-exports must check it again.
+  it("refuses an unchanged declaration broken by a change in a file it imports", () => {
+    expect(fixture(() => {}).classification).toBe("equal");
+    expect(() =>
+      fixture((files) =>
+        edit(
+          files,
+          contractWebhooks,
+          "export declare const webhookToleranceMs = 300000;\n",
+          "export declare const webhookToleranceMsRenamed = 300000;\n",
+        ),
+      ),
+    ).toThrow(/Declaração com erro: .*sdk[\\/]src[\\/]webhooks\.d\.ts/);
+  });
+
+  // Files that import each other reach the same files; each one is still checked, as in
+  // packages/sdk/src, where index.ts and resources.ts import each other.
+  it("refuses an error in either file of an import cycle", () => {
+    expect(() =>
+      fixture((files) => {
+        edit(files, webhooks, "export {", 'import type {} from "./index.js";\nexport {');
+        edit(files, index, "    apiKey: string;\n", "    apiKey: Unknown;\n");
+      }),
+    ).toThrow(/Declaração com erro: .*sdk[\\/]src[\\/]index\.d\.ts/);
+  });
+
   it("classifies a new route, symbol, member and a wider input as additive", () => {
     const result = fixture((files) => {
       routeTypes(files, [
