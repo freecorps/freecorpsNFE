@@ -43,8 +43,9 @@ com Node v22.23.4 e Bun 1.4.0.
 
 ## Aceite
 
-Pendente. O mantenedor aceita na #149, no SHA do merge desta PR, `rights` e
-`release-acceptance` deste pacote, versão e hash.
+O mantenedor aceitou na #149, em 08/12/2026, `rights` e `release-acceptance`
+deste pacote, versão e hash, antes do merge desta PR
+([registro](https://github.com/freecorps/freecorpsNFE/issues/149#issuecomment-7519225467)).
 
 ## Publicar
 
