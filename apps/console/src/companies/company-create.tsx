@@ -215,20 +215,23 @@ export function CreateCompany({
   /**
    * What the person typed; a field without a ticked, current consulted value shows this. With it,
    * the address subfields copied from the consulted address when the person edited one of them,
-   * and what was typed before: they leave with the lookup, the edited ones stay. One state, so a
-   * handler that resumes after an `await` restores from the copies made meanwhile.
+   * and what was typed before: they leave with the lookup, the edited ones stay. `reverted` says
+   * why the consulted values left the fields, shown until the next lookup, and `notice` is the
+   * status line. One state, so a handler that resumes after an `await` restores from the copies
+   * made meanwhile and says so from them, in the order the updates were asked for.
    */
-  const [entry, setEntry] = useState<{ typed: CompanyValues; copied: Copied | null }>(() => ({
-    typed: emptyCompany(),
-    copied: null,
-  }));
-  const { typed, copied } = entry;
+  const [entry, setEntry] = useState<{
+    typed: CompanyValues;
+    copied: Copied | null;
+    reverted: string;
+    notice: string;
+  }>(() => ({ typed: emptyCompany(), copied: null, reverted: "", notice: "" }));
+  const { typed, reverted, notice } = entry;
+  const setNotice = (text: string) => setEntry((e) => ({ ...e, notice: text }));
+  const setReverted = (text: string) => setEntry((e) => ({ ...e, reverted: text }));
   const [use, setUse] = useState<Record<Field, boolean>>({ name: false, address: false });
   /** The found answer under review: its values fill the ticked fields and go with its version. */
   const [reviewed, setReviewed] = useState<Preview | null>(null);
-  /** Why the consulted values left the fields, shown until the next lookup. */
-  const [reverted, setReverted] = useState("");
-  const [notice, setNotice] = useState("");
   /** Lookups whose answer stopped applying: their live answer is not reviewed again. */
   const [voided, setVoided] = useState<ReadonlySet<string>>(() => new Set());
   /** The lookup state last acted on (`lookupId:state`), `null` without a lookup on screen. */
@@ -259,10 +262,15 @@ export function CreateCompany({
   function revert(reason = "") {
     const ticked = fieldsOf.some(active);
     setEntry((e) => {
-      if (!e.copied) return e;
       const address = { ...e.typed.address };
-      for (const key of e.copied.keys) address[key] = e.copied.before[key];
-      return { typed: { ...e.typed, address }, copied: null };
+      for (const key of e.copied?.keys ?? []) address[key] = e.copied!.before[key];
+      const said = (ticked || e.copied) && reason;
+      return {
+        typed: e.copied ? { ...e.typed, address } : e.typed,
+        copied: null,
+        reverted: said ? reason : e.reverted,
+        notice: said ? `${reason} Os campos voltaram ao que você digitou.` : e.notice,
+      };
     });
     if (reviewed) {
       const id = reviewed.lookupId;
@@ -270,10 +278,6 @@ export function CreateCompany({
     }
     setReviewed(null);
     setUse((u) => (u.name || u.address ? { name: false, address: false } : u));
-    if ((ticked || copied) && reason) {
-      setReverted(reason);
-      setNotice(`${reason} Os campos voltaram ao que você digitou.`);
-    }
   }
   /**
    * Ticks the fields with nothing typed (or already showing consulted values); a typed value stays
@@ -380,8 +384,9 @@ export function CreateCompany({
     // The edited text, over what the field showed, becomes the person's own value. Editing one
     // subfield of the consulted address copies the others, remembered as copied.
     const consulted = key !== "name" && active("address") ? data!.address : null;
-    setEntry(({ typed: t, copied: earlier }) => {
-      if (key === "name") return { typed: { ...t, name: value }, copied: earlier };
+    setEntry((e) => {
+      const { typed: t, copied: earlier } = e;
+      if (key === "name") return { ...e, typed: { ...t, name: value } };
       let copies = earlier;
       if (consulted) {
         // A second copy (re-ticked, edited again) keeps what the person had typed before the
@@ -395,6 +400,7 @@ export function CreateCompany({
         copies = { ...earlier, keys };
       }
       return {
+        ...e,
         typed: { ...t, address: { ...(consulted ?? t.address), [key]: value } },
         copied: copies,
       };

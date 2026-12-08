@@ -453,6 +453,42 @@ describe("cadastro com consulta do CNPJ", () => {
       expect(field(label).value).toBe("");
   });
 
+  it("o endereço marcado e editado durante uma nova consulta que falha volta ao digitado, à vista", async () => {
+    state.queries["registry:lookupStatus"] = preview("found");
+    renderCreate();
+    fireEvent.change(field("CNPJ"), { target: { value: "00000000000191" } });
+    fireEvent.click(screen.getByRole("button", { name: "Preencher manualmente" }));
+    fireEvent.change(field("Nome da empresa"), { target: { value: "Nome digitado" } });
+    fireEvent.change(field("Logradouro"), { target: { value: "Rua digitada" } });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Consultar CNPJ" })));
+    // Nothing ticked when the new lookup starts.
+    expect(box("Usar nome").checked).toBe(false);
+    expect(box("Usar endereço").checked).toBe(false);
+    let refuse: (error: unknown) => void = () => {};
+    state.mutate.mockImplementation((name: string) =>
+      name === "registry:lookup"
+        ? new Promise((_, reject) => (refuse = reject))
+        : Promise.resolve(undefined),
+    );
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Consultar CNPJ" })));
+    fireEvent.click(box("Usar endereço"));
+    fireEvent.change(field("Complemento (opcional)"), { target: { value: "Sala 2" } });
+    expect(field("Bairro").value).toBe("Centro");
+    await act(async () => refuse(new ConvexError({ code: "RATE_LIMITED" })));
+    const alerts = screen
+      .getAllByRole("alert")
+      .map((el) => el.textContent)
+      .join(" ");
+    expect(alerts).toMatch(/A nova consulta não foi concluída/);
+    expect(alerts).toMatch(/Os campos voltaram ao que você digitou/);
+    expect(screen.getByRole("status").textContent).toBe(
+      "A nova consulta não foi concluída. Os campos voltaram ao que você digitou.",
+    );
+    expect(field("Logradouro").value).toBe("Rua digitada");
+    expect(field("Complemento (opcional)").value).toBe("Sala 2");
+    expect(field("Bairro").value).toBe("");
+  });
+
   it("o que foi editado depois de encontrada fica quando a consulta vence; o copiado sai", async () => {
     state.queries["registry:lookupStatus"] = preview("found");
     const view = renderCreate();
