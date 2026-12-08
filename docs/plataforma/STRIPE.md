@@ -45,6 +45,8 @@ Passos no console (Projeto → Stripe):
    - `checkout.session.async_payment_succeeded`
    - `charge.refunded`
    - `charge.dispute.closed`
+   - `invoice_payment.paid` (liga a fatura ao pagamento; a partir da API
+     2025-03-31 o `invoice.paid` não traz mais o `payment_intent`)
 3. Copiar o "Signing secret" (`whsec_…`) do endpoint e colar no console. O
    segredo fica cifrado (`FNFE_WEBHOOK_MASTER_KEY`, contexto `stripe:{id}`) e
    não volta a aparecer.
@@ -77,7 +79,7 @@ A plataforma não chama a API do Stripe. Tudo vem do evento:
 | Nome e e-mail           | `customer_name`, `customer_email` | `customer_details.name`, `.email` |
 | Endereço                | `customer_address`                | `customer_details.address`        |
 | Tax ids                 | `customer_tax_ids`                | `customer_details.tax_ids`        |
-| Ligação com o reembolso | `payment_intent` ou `payments`    | `payment_intent`                  |
+| Ligação com o reembolso | `invoice_payment.paid`            | `payment_intent`                  |
 
 Exportação exige nome, linha 1, cidade, CEP/postal code e país; estado e linha 2
 ficam `N/A` quando faltam. O NIF é o primeiro tax id não brasileiro. Moeda USD,
@@ -136,13 +138,18 @@ segredo ou inexistente; 413 (`EVENT_TOO_LARGE`) para corpo acima de 1 MB
 Códigos de `ignored`: `ZERO_AMOUNT`, `NOT_PAID`, `CHECKOUT_NOT_PAYMENT` (o
 checkout de assinatura gera a nota pela fatura), `OUT_OF_MARKET`,
 `LIVEMODE_MISMATCH`, `TRIGGER_DISABLED`, `DUPLICATE_CHARGE`,
-`CONNECTION_DISABLED`, `EVENT_MALFORMED`.
+`CONNECTION_DISABLED`, `EVENT_MALFORMED`, `PAYMENT_LINKED` (o
+`invoice_payment.paid` guardou a ligação fatura → PaymentIntent),
+`PAYMENT_NOT_LINKED` (fatura paga fora do Stripe), `CHARGE_REVERSED` (reembolso total ou
+disputa perdida chegou antes da emissão; liberar a cobrança depois é recusado
+com `STRIPE_CHARGE_REVERSED`).
 
 Códigos de `failed`: `STRIPE_ACTIVITY_MISSING`, `STRIPE_CURRENCY_UNSUPPORTED`,
 `NOT_FOUND` (conexão sem a concessão em dia) e qualquer código da emissão
 ([ISSUANCE.md](ISSUANCE.md#códigos-de-erro)).
 
 Códigos de `refund`: `PARTIAL_REFUND`, `DISPUTE_NOT_LOST`, `NO_ISSUANCE`,
+`ISSUANCE_STOPPED` (a cobrança estava retida e não será emitida),
 `CANCEL_SUGGESTED`, `CANCEL_QUEUED`, `CANCEL_REQUESTED` ou o código da recusa
 do cancelamento. A linha da cobrança ganha `refundAction`: `suggested`,
 `requested` ou `failed`.
@@ -166,6 +173,51 @@ dois, para acompanhar cobranças reais com transporte simulado. O modo de teste 
 o real do Stripe têm endpoints e segredos separados, então cada conexão recebe
 um modo por vez; para os dois, crie duas conexões.
 
+## Testar localmente com o Stripe CLI
+
+O [Stripe CLI](https://docs.stripe.com/stripe-cli) entrega eventos reais de uma
+conta de teste ao backend local do worktree. Use só conta ou sandbox de teste.
+
+1. Instale (`winget install Stripe.StripeCli`, `brew install stripe/stripe-cli/stripe`
+   ou `scoop install stripe`) e entre na conta de teste com `stripe login`.
+2. Suba a plataforma com `bun run dev` e anote a URL do site do Convex local
+   (`VITE_CONVEX_SITE_URL`, um endereço `http://127.0.0.1:…`).
+3. No console, crie a conexão Stripe no ambiente Sandbox e copie o id dela da
+   URL do endpoint mostrada no guia.
+4. Pegue o segredo da escuta e cole-o como Signing secret da conexão. O segredo
+   é o mesmo enquanto a conta e a máquina forem as mesmas:
+
+   ```sh
+   stripe listen --print-secret
+   ```
+
+5. Encaminhe os eventos que a conexão trata:
+
+   ```sh
+   stripe listen \
+     --events invoice.paid,checkout.session.completed,checkout.session.async_payment_succeeded,charge.refunded,charge.dispute.closed,invoice_payment.paid \
+     --forward-to "$SITE/v1/stripe/connections/$CONEXAO/events"
+   ```
+
+6. Em outro terminal, dispare os eventos e acompanhe a lista da conexão:
+
+   ```sh
+   stripe trigger checkout.session.completed
+   stripe trigger invoice.paid
+   stripe trigger charge.refunded
+   ```
+
+Os eventos de `stripe trigger` saem com dados genéricos do Stripe: sem endereço
+e tax id completos, a cobrança fica em `pending_data`, o que também exercita a
+liberação pelo console. Para ver o corpo exato que o Stripe manda (por exemplo,
+se o `invoice.paid` da versão de API da conta traz `payment_intent` ou
+`payments`), abra o evento com `stripe events retrieve <evt_…>`.
+
+A cobrança da plataforma (`/v1/billing/stripe/events`, [BILLING.md](BILLING.md))
+segue o mesmo caminho: `STRIPE_BILLING_WEBHOOK_SECRET` do backend local recebe o
+segredo de `stripe listen --print-secret` e `--forward-to` aponta para
+`$SITE/v1/billing/stripe/events`.
+
 ## Retenção
 
 `stripeConnections` e `stripeEvents` são `closure`. O encerramento da
@@ -175,7 +227,11 @@ organização desativa as conexões e, ao fim da janela, apaga conexões e event
 
 - Nenhum evento real do Stripe chegou à plataforma; os testes usam eventos
   sintéticos assinados (`platform/convex/stripe.test.ts`).
-- O formato de `invoice.paid` muda com a versão da API do endpoint; a leitura
-  aceita `payment_intent` e `payments`.
+- O formato de `invoice.paid` muda com a versão da API do endpoint. Na API
+  `2026-10-28.endive` (conferida com o Stripe CLI em 08/12/2026) ele não traz
+  `payment_intent` nem `payments`; a ligação vem do `invoice_payment.paid`. A
+  leitura ainda aceita `payment_intent` e `payments` das versões antigas.
+- Um reembolso que chegue antes do `invoice_payment.paid` da fatura fica
+  `NO_ISSUANCE`; cancele a nota pelo console.
 - Um evento perdido (endpoint fora do ar por mais de 3 dias) não é buscado no
   Stripe; reenvie pelo painel do Stripe.

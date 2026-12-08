@@ -38,6 +38,8 @@ export const errorMessages: Record<string, string> = {
     "Configure o perfil de emissão NFS-e da empresa antes de conectar o Stripe.",
   STRIPE_EVENT_NOT_RELEASABLE:
     "Este evento não pode mais ser liberado: ele já mudou de situação. Confira a lista.",
+  STRIPE_CHARGE_REVERSED:
+    "Esta cobrança foi reembolsada ou perdeu a disputa no Stripe: ela não vira nota.",
   SCOPE_DENIED:
     "Seu papel ou a concessão do projeto não permite esta ação. Conexões Stripe são criadas e configuradas por proprietários e administradores; completar e reenviar eventos exige papel de Operador, Administrador ou Proprietário.",
   ISSUANCE_DEMONSTRATION_DENIED: "A empresa de demonstração não emite NFS-e.",

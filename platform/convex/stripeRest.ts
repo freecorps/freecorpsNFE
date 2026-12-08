@@ -60,17 +60,13 @@ export const route = httpAction(async (ctx, request) => {
   }
   // Types the connection does not handle are acknowledged and not stored.
   if (event === null) return answer(200, "EVENT_NOT_HANDLED");
-  const recorded = await ctx.runMutation(internal.stripe.record, {
+  // Recording also schedules the issuance or cancellation, in the same transaction.
+  await ctx.runMutation(internal.stripe.record, {
     connectionId: target.id,
     stripeEventId: event.id,
     type: event.type,
     livemode: event.livemode,
     reading: readCharge(event),
   });
-  if (recorded.next)
-    await ctx.runAction(internal.stripe.processEvent, {
-      eventId: recorded.eventId,
-      step: recorded.next,
-    });
   return answer(200, "RECEIVED");
 });

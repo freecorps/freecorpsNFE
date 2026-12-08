@@ -137,6 +137,7 @@ function customerOf(details: Json | undefined, address: Json | undefined, taxIds
 export type ChargeReading =
   | { kind: "charge"; charge: StripeCharge }
   | { kind: "reversal"; reversal: StripeReversal }
+  | { kind: "link"; invoiceId: string; paymentIntentId: string }
   | { kind: "ignored"; code: string };
 
 /**
@@ -227,6 +228,14 @@ export function readCharge(event: StripeEnvelope): ChargeReading {
         total: o.refunded === true || refunded >= amount,
       },
     };
+  }
+  if (event.type === "invoice_payment.paid") {
+    // The InvoicePayment names both sides: the refund finds the invoice's NFS-e by this link.
+    const invoiceId = ref(o.invoice);
+    const paymentIntentId = ref(obj(o.payment)?.payment_intent);
+    if (!invoiceId?.startsWith("in_")) return { kind: "ignored", code: "EVENT_MALFORMED" };
+    if (!paymentIntentId) return { kind: "ignored", code: "PAYMENT_NOT_LINKED" };
+    return { kind: "link", invoiceId, paymentIntentId };
   }
   // charge.dispute.closed
   const id = str(o.id, 255);

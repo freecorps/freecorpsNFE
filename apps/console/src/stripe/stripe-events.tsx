@@ -30,6 +30,7 @@ const eventTypeLabels: Record<string, string> = {
   "checkout.session.async_payment_succeeded": "Pagamento do checkout confirmado",
   "charge.refunded": "Cobrança reembolsada",
   "charge.dispute.closed": "Disputa encerrada",
+  "invoice_payment.paid": "Pagamento da fatura",
 };
 const eventStates: Record<EventState, [Tone, string]> = {
   queued: ["info", "Na fila"],
@@ -79,6 +80,10 @@ const eventCodes: Record<string, string> = {
   PARTIAL_REFUND: "Reembolso parcial: fica registrado, a nota não é cancelada.",
   DISPUTE_NOT_LOST: "Disputa encerrada sem perda: a nota segue válida.",
   NO_ISSUANCE: "Nenhuma nota desta conexão corresponde a esta cobrança.",
+  ISSUANCE_STOPPED: "A cobrança ainda não tinha virado nota: ela não será emitida.",
+  PAYMENT_LINKED: "Liga o pagamento à fatura, para um reembolso achar a nota dela.",
+  PAYMENT_NOT_LINKED: "Fatura paga fora do Stripe: um reembolso não acha a nota sozinho.",
+  CHARGE_REVERSED: "Reembolso total ou disputa perdida antes da emissão: não há nota.",
   CANCEL_SUGGESTED: "Reembolso total ou disputa perdida: o cancelamento da nota foi sugerido.",
   CANCEL_QUEUED: "O cancelamento da nota está sendo pedido.",
   CANCEL_REQUESTED: "O cancelamento da nota foi pedido ao fisco.",
