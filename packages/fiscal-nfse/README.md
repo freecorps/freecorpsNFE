@@ -88,10 +88,12 @@ gunzipB64(b64: string): string
 PTAX e conversão:
 
 ```ts
-ptaxSaleForIssue(currency: string, issueDate: string, transport): Promise<PtaxQuote>
-fetchPtaxSale(currency, isoDate, transport): Promise<PtaxQuote | null>
-parsePtaxBulletins(body: string): string | null
-convertToBrl(amount: string, rate: string): string
+// side: "sale" (cotacaoVenda) ou "purchase" (cotacaoCompra)
+ptaxForReference(currency, referenceDate, side, transport): Promise<PtaxQuote>
+fetchPtax(currency, isoDate, side, transport): Promise<PtaxQuote | null>
+parsePtaxBulletins(body: string, side = "sale"): string | null
+// rounding: "half-up" (padrão) ou "truncate", em 2 casas
+convertToBrl(amount: string, rate: string, rounding = "half-up"): string
 ptaxQuoteUrl(currency, isoDate): string
 ptaxDateParam(isoDate): string
 previousDay(isoDate): string

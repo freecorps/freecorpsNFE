@@ -22,7 +22,9 @@ import {
   validEmail,
   validMunicipalityCode,
 } from "./nfseProfileRules";
+import { exchangeRuleIn } from "./nfseProfile";
 import type { NfseActivity } from "./nfseProfileValues";
+import { exchangeRuleOf } from "./issuanceExchange";
 import { deny } from "./organizationAccess";
 import { currentRow } from "./coldArchiveCurrent";
 import { originalId } from "./coldArchiveOrigin";
@@ -541,6 +543,8 @@ export function buildSnapshot(args: {
   const dCompet = lastDay(request.competence) < issueDate ? lastDay(request.competence) : issueDate;
   const dhEmi =
     issueDate === today ? dhBrasilia(new Date(args.now)) : `${issueDate}T12:00:00-03:00`;
+  // The profile's exchange rule (#369), frozen so a later profile change never moves the value.
+  const exchangeRule = request.amount.currency === "BRL" ? null : exchangeRuleIn(profile);
   const simples = profile.opSimpNac !== 1;
   const route = resolveRoute({
     municipioIbge: profile.municipalityCode,
@@ -623,6 +627,7 @@ export function buildSnapshot(args: {
     description: request.description,
     amount: request.amount,
     serviceBrl,
+    ...(exchangeRule ? { exchangeRule } : {}),
     iss: {
       ...(request.issRate !== undefined ? { rate: request.issRate } : {}),
       withheld: request.issWithheld,
@@ -731,6 +736,7 @@ export async function issuanceView(
     market: snapshot.market,
     amount: snapshot.amount,
     serviceBrl: snapshot.serviceBrl ?? issuance.exchange?.brlAmount ?? null,
+    exchangeRule: exchangeRuleOf(snapshot),
     exchange: issuance.exchange ?? null,
     accessKey: issuance.accessKey ?? null,
     nfseNumber: issuance.nfseNumber ?? null,

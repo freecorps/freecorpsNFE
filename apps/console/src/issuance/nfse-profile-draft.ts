@@ -15,6 +15,7 @@ import {
 import { IBSCBS_RULES } from "../../../../packages/fiscal-nfse/src/ibsCbs";
 import type { TaxRegime } from "../../../../packages/fiscal-nfse/src/route";
 import type { FieldErrors } from "../lib/field";
+import { exchangeRuleIn, type ExchangeRule } from "./exchange-rule";
 
 // Draft of the NFS-e issuance profile: labels, conversion from and to the saved profile, the
 // client-side validation and the mapping of server rejections to fields. No React here.
@@ -43,6 +44,8 @@ export type Draft = {
   regEspTrib: SaveArgs["regEspTrib"];
   dpsSeries: string;
   campinasDpsSeries: string;
+  exchangeQuote: ExchangeRule["quote"];
+  exchangeRounding: ExchangeRule["rounding"];
   activities: Activity[];
 };
 export const MAX_ACTIVITIES = 50;
@@ -79,6 +82,7 @@ export const profileMessages: Record<string, string> = {
   INVALID_CAMPINAS_DPS_SERIES:
     "A série de Campinas precisa estar entre 10001 e 49999, a faixa de integração da Prefeitura.",
   INVALID_CTRIBMUN: "O código de tributação municipal tem três dígitos, como 001.",
+  INVALID_EXCHANGE_RULE: "Escolha a cotação e o arredondamento da regra de câmbio.",
   INVALID_IBSCBS:
     "A classificação IBS/CBS exige os três campos: indicador da operação (6 dígitos), CST (3 dígitos) e classificação tributária (6 dígitos).",
   ACTIVITIES_REQUIRED: "Cadastre ao menos uma atividade.",
@@ -135,6 +139,8 @@ export function draftOf(profile: Profile | null): Draft {
     regEspTrib: profile?.regEspTrib ?? 0,
     dpsSeries: profile?.dpsSeries ?? "",
     campinasDpsSeries: profile?.campinasDpsSeries ?? "",
+    exchangeQuote: exchangeRuleIn(profile).quote,
+    exchangeRounding: exchangeRuleIn(profile).rounding,
     activities: profile?.activities.map(({ ibsCbs, ...a }) => ({
       ...a,
       nbs: a.nbs ?? "",
@@ -158,6 +164,11 @@ export function argsOf(draft: Draft) {
     regEspTrib: draft.regEspTrib,
     dpsSeries: draft.dpsSeries,
     ...(draft.campinasDpsSeries.trim() ? { campinasDpsSeries: draft.campinasDpsSeries } : {}),
+    // The server stores the default rule as no rule at all.
+    exchangeRule: {
+      quote: draft.exchangeQuote,
+      rounding: draft.exchangeRounding,
+    },
     activities: draft.activities.map(
       ({ nbs, cTribMun, ibsCIndOp, ibsCst, ibsCClassTrib, description, ...activity }) => ({
         ...activity,
@@ -304,6 +315,8 @@ const profileFieldLabels: Array<[id: string, label: string]> = [
   ["nfse-series", "Série da DPS"],
   ["nfse-campinas-series", "Série da DPS em Campinas"],
   ["nfse-email", "E-mail do prestador"],
+  ["nfse-exchange-quote", "Cotação PTAX"],
+  ["nfse-exchange-rounding", "Arredondamento em reais"],
 ];
 /** Element id → label, in form order, for the error summary. */
 export function fieldOrder(draft: Draft): Array<[string, string]> {
@@ -398,6 +411,7 @@ const profileTargets: Record<string, string> = {
   INVALID_DPS_SERIES: "nfse-series",
   INVALID_ISSUER_EMAIL: "nfse-email",
   INVALID_CAMPINAS_DPS_SERIES: "nfse-campinas-series",
+  INVALID_EXCHANGE_RULE: "nfse-exchange-quote",
 };
 const activityTargets: Record<string, keyof Activity> = {
   INVALID_ACTIVITY_CODE: "code",

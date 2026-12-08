@@ -205,6 +205,65 @@ describe("emissão em sandbox", () => {
     expect(validateDpsXml(dps!, PRODREST)).toEqual({ valid: true });
   });
 
+  it("converte pela regra de câmbio do perfil, congelada no aceite", async () => {
+    const rule = { quote: "purchase", rounding: "truncate" } as const;
+    const f = await fixture(undefined, { profile: { exchangeRule: rule } });
+    // USD 1000.09 × 5.431500 (compra simulada) = 5431.988835: truncado, 5431.98.
+    const accepted = await request(
+      f,
+      "export-regra",
+      exported({ amount: { currency: "USD", value: "1000.09" } }),
+    );
+    expect(accepted.issuance.exchangeRule).toEqual(rule);
+    // The profile changes after the acceptance: the frozen rule still decides.
+    await f.t.run(async (ctx) => {
+      const row = await ctx.db.query("nfseProfiles").first();
+      await ctx.db.patch("nfseProfiles", row!._id, { exchangeRule: undefined });
+    });
+    await drive(f.t, accepted.issuance.operationId);
+    const done = await view(f, accepted.issuance.id);
+    expect(done.state).toBe("authorized");
+    expect(done.exchangeRule).toEqual(rule);
+    // 05/10/2026 is a Monday: the bulletin of Friday, 02/10, on the purchase side.
+    expect(done.exchange).toMatchObject({
+      rate: "5.431500",
+      quoteDate: "2026-10-02",
+      brlAmount: "5431.98",
+    });
+    const [dps] = await xmlOf(f.t, done.id, "dps");
+    expect(dps).toContain("<vServ>5431.98</vServ>");
+    expect(dps).toContain("<vFatura>1000.09</vFatura>");
+    expect(validateDpsXml(dps!, PRODREST)).toEqual({ valid: true });
+  });
+
+  it("venda com half-up é o padrão; snapshot de antes da regra converte do mesmo jeito", async () => {
+    const f = await fixture();
+    const amount = { currency: "USD", value: "1000.09" };
+    // 1000.09 × 5.432100 (venda) = 5432.588889: half-up, 5432.59 (truncado seria 5432.58).
+    const current = await request(f, "export-padrao", exported({ amount }));
+    const before = await request(f, "export-antigo", exported({ amount }));
+    expect(current.issuance.exchangeRule).toEqual({ quote: "sale", rounding: "half-up" });
+    // A snapshot frozen before #369 has no rule at all.
+    await f.t.run(async (ctx) => {
+      const row = (await ctx.db.get("issuances", before.issuance.id))!;
+      const { exchangeRule: _rule, ...old } = JSON.parse(row.snapshot) as Record<string, unknown>;
+      await ctx.db.patch("issuances", row._id, { snapshot: JSON.stringify(old) });
+    });
+    const vServ = [];
+    for (const accepted of [current, before]) {
+      await drive(f.t, accepted.issuance.operationId);
+      const done = await view(f, accepted.issuance.id);
+      expect(done.exchangeRule).toEqual({ quote: "sale", rounding: "half-up" });
+      expect(done.exchange).toMatchObject({ rate: "5.432100", quoteDate: "2026-10-02" });
+      const [dps] = await xmlOf(f.t, done.id, "dps");
+      vServ.push(/<vServ>([^<]+)<\/vServ>/.exec(dps!)?.[1]);
+    }
+    expect(vServ).toEqual(["5432.59", "5432.59"]);
+    // A service in reais has no rule.
+    const brl = await request(f, "nacional-sem-regra", domestic());
+    expect(brl.issuance.exchangeRule).toBeNull();
+  });
+
   it("valida o pedido no servidor antes de reservar número", async () => {
     const f = await fixture();
     const cases: Array<[IssuanceInput, string]> = [

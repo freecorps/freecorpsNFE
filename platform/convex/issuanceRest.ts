@@ -52,8 +52,18 @@ const idempotencyKey = (key: string) =>
   /^[\x21-\x7e]{1,128}$/.test(key) ? key : deny("INVALID_REQUEST");
 
 /** Public DTO: no organization id, and no link to a document outside `documents/1` yet. */
+/**
+ * The REST shape of an issuance. `exchangeRule` (#369) stays in the console: the response objects
+ * of the contract are strict, so a new field would make every published SDK refuse the answer
+ * (INVALID_RESPONSE) and needs a major of the contract. `exchange` already says the rate used.
+ */
 function publicIssuance(view: IssuanceView) {
-  const { organizationId: _organization, documentId: _document, ...rest } = view;
+  const {
+    organizationId: _organization,
+    documentId: _document,
+    exchangeRule: _exchangeRule,
+    ...rest
+  } = view;
   return rest;
 }
 const accepted = (result: { reused: boolean; issuance: IssuanceView }) =>

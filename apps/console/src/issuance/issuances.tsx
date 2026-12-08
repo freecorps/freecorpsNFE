@@ -32,6 +32,7 @@ import { environmentNames, useDeployment, type ProductEnvironment } from "../lib
 import { IssuanceRelease } from "./issuance-release";
 import { useProductEnvironment } from "../lib/product-environment";
 import { targetLabels, transportLabels, type Transport } from "./issuance-draft";
+import { exchangeRuleText } from "./exchange-rule";
 import type { IssuanceScope } from "./municipality";
 import {
   formatBRL,
@@ -1226,11 +1227,19 @@ export function IssuanceDetail({
                   ? `${formatRate(snapshot.iss.rate)}${snapshot.iss.amount ? ` · ${formatBRL(snapshot.iss.amount)}` : ""}${snapshot.iss.withheld ? " · retido pelo tomador" : ""}`
                   : "Sem alíquota na DPS (Simples Nacional sem retenção)",
             ],
+            ...(view.exchangeRule
+              ? ([
+                  [
+                    "Regra de câmbio",
+                    `${exchangeRuleText(view.exchangeRule, view.issueDate)}. Congelada no pedido.`,
+                  ],
+                ] as Array<[string, ReactNode]>)
+              : []),
             ...(view.exchange
               ? ([
                   [
                     "PTAX usada",
-                    `${formatDecimal(view.exchange.rate)} BRL por ${view.exchange.currency}${view.exchange.source === "simulated" ? " (cotação simulada do sandbox)" : " (Banco Central, venda)"}`,
+                    `${formatDecimal(view.exchange.rate)} BRL por ${view.exchange.currency}${view.exchange.source === "simulated" ? " (cotação simulada do sandbox)" : ` (Banco Central, ${view.exchangeRule?.quote === "purchase" ? "compra" : "venda"})`}`,
                   ],
                   ["Data do boletim", formatIsoDate(view.exchange.quoteDate)],
                   [

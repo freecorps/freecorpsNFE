@@ -3,6 +3,7 @@ import { useMutation } from "convex/react";
 import { useQuery } from "../lib/convex-query";
 import { Link, useParams } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
+import { isCalendarDate } from "../../../../packages/fiscal-nfse/src/dates";
 import type { RouteResult } from "../../../../packages/fiscal-nfse/src/route";
 import { api } from "../../../../platform/convex/_generated/api";
 import { formatCompetenceLong, formatIsoDate, todayInBrasilia } from "../lib/format";
@@ -36,6 +37,7 @@ import {
   type Taker,
   type Transport,
 } from "./issuance-draft";
+import { exchangeRuleIn, exchangeRuleText } from "./exchange-rule";
 import { Callout, Card, DescriptionList, SkeletonBlock } from "../ui/layout";
 import { ConfirmDialog } from "../ui/dialog";
 import { ProductionSummary, productionClosedNote, productionSummary } from "./issuance-production";
@@ -284,6 +286,7 @@ function DraftForm({
   const route = routeOf(draft, profile);
   const targets = fieldTargets(draft);
   const activity = profile.activities.find((a) => a.code === draft.activityCode);
+  const exchangeRule = exchangeRuleIn(profile);
 
   useEffect(() => {
     if (!focus || busy) return;
@@ -911,7 +914,7 @@ function DraftForm({
               preview: valuePreview(draft),
               help:
                 draft.market === "export"
-                  ? `Na moeda escolhida, com vírgula para os centavos. Em reais, a nota usa a PTAX de venda do dia útil anterior a ${formatIsoDate(draft.issueDate)}, congelada na primeira tentativa de envio.`
+                  ? `Na moeda escolhida, com vírgula para os centavos. Em reais, a nota usa a ${exchangeRuleText(exchangeRule, isCalendarDate(draft.issueDate) ? draft.issueDate : undefined)}, regra do perfil de emissão congelada quando o pedido é aceito. A cotação fica congelada na primeira tentativa de envio.`
                   : "Use vírgula para os centavos, como 1500,00.",
             })}
             {showRate &&

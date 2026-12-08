@@ -16,7 +16,13 @@ export {
   dhBrasilia,
   hojeBrasilia,
 } from "./dps.js";
-export { PTAX_RATE_SCALE, convertToBrl, previousDay } from "./ptax.js";
+export {
+  PTAX_RATE_SCALE,
+  convertToBrl,
+  previousDay,
+  type PtaxRounding,
+  type PtaxSide,
+} from "./ptax.js";
 export {
   IBSCBS_RULES,
   ibsCbsRequirement,

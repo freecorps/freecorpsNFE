@@ -428,6 +428,7 @@ const view = {
   market: "export",
   amount: { currency: "USD", value: "1000.00" },
   serviceBrl: "5432.10",
+  exchangeRule: { quote: "sale", rounding: "half-up" },
   exchange: {
     currency: "USD",
     amount: "1000.00",
@@ -516,6 +517,11 @@ describe("situação e detalhe", () => {
     expect(screen.queryByText("Autorizada")).toBeNull();
     expect(screen.getByText(/não emita de novo/)).toBeTruthy();
     expect(screen.getByText(/5,432100 BRL por USD \(cotação simulada do sandbox\)/)).toBeTruthy();
+    expect(
+      screen.getByText(
+        "PTAX de venda do dia útil anterior à data da emissão (05/10/2026), com o valor em reais arredondado ao centavo mais próximo. Congelada no pedido.",
+      ),
+    ).toBeTruthy();
     expect(screen.getByText("02/10/2026")).toBeTruthy();
     expect(screen.getByRole("note").textContent).toMatch(/sem validade fiscal/);
     expect(screen.getByText("Não exigência do NIF")).toBeTruthy();
@@ -803,6 +809,24 @@ describe("clareza do formulário", () => {
     );
     expect(document.getElementById(described[1]!)!.textContent).toMatch(
       /PTAX de venda do dia útil anterior/,
+    );
+  });
+
+  it("explica junto ao valor a regra de câmbio do perfil", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+    state.queries["nfseProfiles:get"] = {
+      ...profile(1),
+      exchangeRule: { quote: "purchase", rounding: "truncate" },
+      version: 1,
+    };
+    form();
+    fireEvent.click(screen.getByLabelText(/Exportação de serviço/));
+    const help = document.getElementById(
+      screen.getByLabelText("Valor do serviço").getAttribute("aria-describedby")!.split(" ")[1]!,
+    )!.textContent;
+    expect(help).toContain(
+      "PTAX de compra do dia útil anterior à data da emissão (08/10/2026), com o valor em reais truncado no centavo, regra do perfil de emissão congelada quando o pedido é aceito.",
     );
   });
 

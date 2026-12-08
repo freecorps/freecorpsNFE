@@ -53,6 +53,8 @@ export const draftAllowlists = {
     regEspTrib: "choice",
     dpsSeries: "text",
     campinasDpsSeries: "text",
+    exchangeQuote: "text",
+    exchangeRounding: "text",
     activities: { list: nfseActivity },
   },
 } as const satisfies Record<string, Record<string, FieldSpec>>;

@@ -240,7 +240,7 @@ Campinas" de `platform/convex/issuanceRestricted.test.ts` e
 **Calendário.** 01/11/2026 é domingo e 02/11 é feriado nacional (Finados); o
 primeiro dia útil com a regra C6 é a terça, 03/11. Em qualquer desses três
 dias, a PTAX da exportação é o boletim de 30/10 (sexta):
-`ptaxSaleForIssue` (`packages/fiscal-nfse/src/ptax.ts`) começa no dia
+`ptaxForReference` (`packages/fiscal-nfse/src/ptax.ts`) começa no dia
 anterior à `issueDate` e recua dia a dia até achar boletim, por no máximo
 `LOOKBACK_DAYS` (10) dias. Rodar no fim de semana ou no feriado não muda o
 canal nem a PTAX; muda quem está disponível.
