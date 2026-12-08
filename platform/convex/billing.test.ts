@@ -703,4 +703,64 @@ describe("ciclo da assinatura", () => {
     expect(sub.status).toBe("canceled");
     expect((await f.billing()).account?.subscription).toBeNull();
   });
+
+  it("encerrar a organização expira o Checkout aberto e cancela a assinatura que a conta local ainda não leu", async () => {
+    const f = await fixture();
+    const { customer } = await startCard(f);
+    // Paid, but the reconciliation never ran: locally the account renews nothing.
+    const sub = f.fake.subscribe(customer, "intermediate", NOV);
+    expect((await f.billing()).account?.subscription).toBeNull();
+    await f.t.action(internal.billing.stopForClosure, {
+      organizationId: f.organizationId as Id<"organizations">,
+      attempt: 0,
+    });
+    expect(sub.status).toBe("canceled");
+    // The start Checkout, still open locally, no longer charges anyone.
+    expect([...f.fake.state.sessions.values()].map((session) => session.status)).toEqual([
+      "expired",
+    ]);
+  });
+
+  it("encerramento sem conseguir cancelar no Stripe repete e, esgotado, fica para o operador", async () => {
+    const f = await fixture();
+    const { customer } = await startCard(f);
+    const sub = f.fake.subscribe(customer, "intermediate", NOV);
+    const organizationId = f.organizationId as Id<"organizations">;
+    const other = await f.org("Outra organização encerrada");
+    await f.t.run(async (ctx) => {
+      for (const id of [organizationId, other])
+        await ctx.db.insert("organizationClosures", {
+          organizationId: id,
+          state: "closing",
+          requestedAt: Date.now(),
+          exportUntil: Date.now() + 1,
+          purgeBy: Date.now() + 2,
+          generation: 1,
+        });
+    });
+    const scheduled = () =>
+      f.t.run(async (ctx) =>
+        (await ctx.db.system.query("_scheduled_functions").collect()).filter(
+          (job) => job.name.includes("stopForClosure") && job.state.kind === "pending",
+        ),
+      );
+    const failures = () => f.t.query(internal.billing.closureStopFailures, {});
+
+    f.fake.state.failNext = 1000;
+    await f.t.action(internal.billing.stopForClosure, { organizationId, attempt: 0 });
+    expect(await scheduled()).toHaveLength(1);
+    expect(await failures()).toEqual([]);
+
+    await f.t.action(internal.billing.stopForClosure, { organizationId, attempt: 5 });
+    f.fake.state.failNext = 0;
+    expect(sub.status).toBe("active");
+    expect(await scheduled()).toHaveLength(1);
+    expect(await failures()).toEqual([
+      { organizationId, at: expect.any(Number), code: "SUBSCRIPTION_STOP_FAILED" },
+    ]);
+
+    await f.t.action(internal.billing.stopForClosure, { organizationId, attempt: 0 });
+    expect(sub.status).toBe("canceled");
+    expect(await failures()).toEqual([]);
+  });
 });

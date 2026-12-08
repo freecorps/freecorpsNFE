@@ -1140,6 +1140,16 @@ Eventos assinados: `checkout.session.completed`, `checkout.session.expired`,
   cancelamento, reembolsa pelo painel do Stripe e marca a fatura com
   `billing:resolveReview` (`grantId`)
   ([Primeira fatura bloqueada](#fatura-anual-do-cartão)).
+- O encerramento da organização agenda `billing:stopForClosure` sempre que
+  ela tem conta de cobrança. A ação expira o Checkout aberto, lista no
+  Stripe as assinaturas não canceladas do Customer, sem depender do que a
+  conta local leu, e cancela cada uma na hora. Uma falha do Stripe é repetida 5 vezes, com espera
+  crescente a partir de 15 minutos. Esgotadas, o encerramento fica com
+  `billingStopFailed` (`SUBSCRIPTION_STOP_FAILED`), e
+  `bunx convex run billing:closureStopFailures` lista as organizações
+  marcadas. O operador repete com `billing:stopForClosure`,
+  `organizationId` e `attempt: 0`, também depois de cancelar pelo painel do
+  Stripe; quando o Stripe fica sem assinatura viva, a marca some.
 - A rescisão do anual, o upgrade desfeito em 7 dias e o registro da
   devolução são `plans:rescindTerm`, `plans:undoTermUpgrade` e
   `plans:recordTermRefund` ([Rescisão do anual](#rescisão-do-anual)).
