@@ -1,7 +1,9 @@
 // Orçamento de bundle e benchmarks (budget.json; docs/desenvolvimento/ci.md,
 // Orçamento de bundle e benchmarks). Regras em scripts/lib/budget.mjs.
 //
-//   node scripts/ci/budget.mjs check     o gzip registrado é o medido (ci:budget)
+//   node scripts/ci/budget.mjs check     o gzip registrado é o medido (ci:budget,
+//                                        ci:budget:local); na divergência, imprime
+//                                        a entrada medida e a põe no resumo do job
 //   node scripts/ci/budget.mjs write     grava o medido (bun run budget:update)
 //   node scripts/ci/budget.mjs compare --base <ref> [--labels a,b]
 //                                        recusa teto maior ou removido sem a label
@@ -11,13 +13,15 @@
 // Com o SHA fixo, dois builds do mesmo código dão os mesmos bytes.
 // A saída fica em node_modules/.vite, fora das entradas do Vite Task.
 import { spawnSync } from "node:child_process";
-import { rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   BUDGET_FILE,
   BUDGET_LABEL,
   compareBudget,
   consoleDrift,
+  consoleEntry,
+  driftSummary,
   measureConsole,
   parseLabels,
   readBudget,
@@ -57,6 +61,9 @@ function check() {
   if (drift.length) {
     for (const { name, recorded, measured: value } of drift)
       console.error(`${name}: registrado ${recorded ?? "ausente"}, medido ${value ?? "ausente"}`);
+    console.error(`\nEntrada medida para ${BUDGET_FILE}:\n${consoleEntry(measured)}\n`);
+    if (process.env.GITHUB_STEP_SUMMARY)
+      appendFileSync(process.env.GITHUB_STEP_SUMMARY, driftSummary(drift, measured));
     throw new Error(
       `${BUDGET_FILE} difere do bundle medido. Rode bun run budget:update e faça commit; um aumento pede a label ${BUDGET_LABEL} na PR.`,
     );

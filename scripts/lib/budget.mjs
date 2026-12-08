@@ -88,6 +88,49 @@ export function consoleDrift(recorded, measured) {
     .map((name) => ({ name, recorded: recorded?.[name], measured: measured[name] }));
 }
 
+/**
+ * A entrada `"console"` de budget.json com o gzip medido, na indentação do
+ * arquivo, para trocar a registrada sem rodar o build.
+ * @param {Record<string, number>} measured
+ */
+export function consoleEntry(measured) {
+  return JSON.stringify({ console: { gzipBytes: measured } }, null, 2)
+    .split("\n")
+    .slice(1, -1)
+    .join("\n");
+}
+
+/**
+ * Resumo em Markdown da divergência, para o resumo do job: cada número
+ * registrado e medido, o comando e a entrada medida pronta para copiar.
+ * @param {ReturnType<typeof consoleDrift>} drift
+ * @param {Record<string, number>} measured
+ */
+export function driftSummary(drift, measured) {
+  const cell = (value) => (value === undefined ? "ausente" : String(value));
+  const delta = ({ recorded, measured: value }) =>
+    recorded === undefined || value === undefined
+      ? "—"
+      : `${value > recorded ? "+" : ""}${value - recorded}`;
+  return [
+    `### ${BUDGET_FILE} difere do bundle medido`,
+    "",
+    "| Arquivo | Registrado | Medido | Diferença |",
+    "| --- | ---: | ---: | ---: |",
+    ...drift.map(
+      (row) =>
+        `| \`${row.name}\` | ${cell(row.recorded)} | ${cell(row.measured)} | ${delta(row)} |`,
+    ),
+    "",
+    `Rode \`bun run budget:update\` e faça commit, ou troque a entrada \`console\` de \`${BUDGET_FILE}\` por esta, medida neste runner. Um aumento pede a label \`${BUDGET_LABEL}\` na PR.`,
+    "",
+    "```json",
+    consoleEntry(measured),
+    "```",
+    "",
+  ].join("\n");
+}
+
 /** Folhas numéricas por caminho (`console.gzipBytes.total`). */
 function leaves(value, prefix = "", out = new Map()) {
   if (typeof value === "number") {
