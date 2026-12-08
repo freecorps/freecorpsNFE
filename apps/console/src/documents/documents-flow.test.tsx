@@ -10,6 +10,8 @@ const state = vi.hoisted(() => ({
   search: {} as Record<string, string>,
   loading: false,
   company: true,
+  /** Whether the member's role reads the company's fiscal data. */
+  canRead: true,
   queries: {} as Record<string, unknown>,
   /** The last arguments each query was asked with. */
   args: {} as Record<string, unknown>,
@@ -67,7 +69,7 @@ vi.mock("convex/react", () => ({
             name: "Empresa de teste",
             cnpj: "00000000000000",
             kind: "declared",
-            canRead: true,
+            canRead: state.canRead,
             canWrite: true,
             canManage: true,
           }
@@ -91,6 +93,7 @@ beforeEach(() => {
   state.search = { company: "company" };
   state.loading = false;
   state.company = true;
+  state.canRead = true;
   // No fiscal capture released: only the default environment.
   state.queries = {
     "captureRelease:status": { state: "none" },
@@ -192,6 +195,14 @@ describe("o ambiente escolhido na lateral (ADR 0007, §1)", () => {
     view.rerender(<Documents org={org} contextKey="test" />);
     expect(screen.getByText("Empresa indisponível")).toBeTruthy();
     expect(screen.getByText("Documentos / Sandbox")).toBeTruthy();
+  });
+  it("keeps the shell's environment in the title for a role that cannot read the documents", () => {
+    state.queries["deployment:current"] = { environment: "production" };
+    state.canRead = false;
+    render(<Documents org={org} contextKey="test" />);
+    expect(screen.getByText(/Esta área exige papel de/)).toBeTruthy();
+    expect(screen.getByText("Documentos / Sandbox")).toBeTruthy();
+    expect(screen.queryByText("Documentos / Produção")).toBeNull();
   });
   it("goes back to the list of the environment read, or of the address once the company is gone", () => {
     state.queries["captureRelease:status"] = { state: "released" };
