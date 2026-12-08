@@ -415,9 +415,6 @@ function ReleasedLine({
     select = useRef<HTMLSelectElement>(null),
     /** Where the focus goes once the editor gives way to the line. */
     back = useRef<"line" | "opener" | null>(null);
-  useEffect(() => {
-    onEditingChange?.(editing);
-  }, [editing, onEditingChange]);
   // The line can leave with the editor open (the release turned off elsewhere).
   useEffect(() => () => onEditingChange?.(false), [onEditingChange]);
   useEffect(() => {
@@ -431,6 +428,7 @@ function ReleasedLine({
     back.current = to;
     setFailure(null);
     setEditing(false);
+    onEditingChange?.(false);
   }
   async function save() {
     if (value === hours) return close("opener");
@@ -462,6 +460,7 @@ function ReleasedLine({
               onClick={() => {
                 setValue(hours);
                 setEditing(true);
+                onEditingChange?.(true);
               }}
             >
               Alterar intervalo
