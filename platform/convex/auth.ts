@@ -11,6 +11,7 @@ import { accountSenderName, createAccountMailProvider } from "./lib/accountMail"
 import {
   accountInitiationRoutes,
   accountRequestAccepted,
+  localPublicKeys,
   localSessionRoute,
   prepareAuthRequest,
 } from "./lib/authRequest";
@@ -100,7 +101,7 @@ export function createAuth(ctx: GenericCtx<DataModel>, provision = false) {
         // Keep Better Auth's rules for every other route and method.
         "/get-session": (request, rule) => (localSessionRoute(request) ? false : rule),
         "/convex/token": (request, rule) => (localSessionRoute(request) ? false : rule),
-        "/convex/jwks": (request, rule) => (localSessionRoute(request) ? false : rule),
+        "/convex/jwks": (request, rule) => (localPublicKeys(request) ? false : rule),
         "/sign-in/email": { window: 60, max: 5 },
         "/change-password": { window: 60, max: 5 },
         "/change-email": { window: 60, max: 5 },

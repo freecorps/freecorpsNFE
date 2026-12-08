@@ -13,14 +13,20 @@ import { recipientAllowed } from "../../account-policy.mjs";
 import { requirePlatformEnvironment } from "../environment";
 
 const limiter = new RateLimiter(components.rateLimiter);
+// Match Better Auth's trailing-slash normalization so aliases are the same route.
+const authPath = (request: Request) => new URL(request.url).pathname.replace(/\/+$/, "");
 /** Only these reads transfer their local budget out of Better Auth. */
 export function localSessionRoute(request: Request) {
   if (request.method !== "GET") return null;
-  // Match Better Auth's trailing-slash normalization so aliases share the budget.
-  const path = new URL(request.url).pathname.replace(/\/+$/, "");
-  return ["/api/auth/get-session", "/api/auth/convex/token", "/api/auth/convex/jwks"].includes(path)
-    ? path
-    : null;
+  const path = authPath(request);
+  return ["/api/auth/get-session", "/api/auth/convex/token"].includes(path) ? path : null;
+}
+/**
+ * The public keys the Convex backend fetches, server to server, to validate the JWTs (#272).
+ * They name no session or account, so locally they spend no budget, as in production.
+ */
+export function localPublicKeys(request: Request) {
+  return request.method === "GET" && authPath(request) === "/api/auth/convex/jwks";
 }
 
 const publicMetadata = new Set([

@@ -4,7 +4,10 @@ import { platformTest, type PlatformTest } from "../../tests/helpers/platform";
 
 const origin = "http://localhost:5182";
 const minute = 1_800_000_000_000;
-const routes = ["/get-session", "/convex/token", "/convex/jwks"];
+/** Session reads, each with its own local budget. */
+const sessionRoutes = ["/get-session", "/convex/token"];
+const publicKeys = "/convex/jwks";
+const routes = [...sessionRoutes, publicKeys];
 const email = "session@development.invalid";
 const password = "synthetic-local-session-password";
 beforeEach(() => {
@@ -83,7 +86,7 @@ it("renews four authenticated sessions continuously across fixed windows without
   ).toEqual([]);
 });
 
-it.each(routes)(
+it.each(sessionRoutes)(
   "atomically admits 30 shared requests to %s and recovers at the boundary despite traffic",
   async (route) => {
     const t = platformTest();
@@ -124,6 +127,26 @@ it.each(routes)(
     expect((await request(t, route, cookies[0])).status).toBe(429);
   },
 );
+
+it("serves the public keys the backend validates JWTs with, without spending a session budget (#272)", async () => {
+  const t = platformTest();
+  const [cookie] = await sessions(t);
+  // The Convex backend fetches the keys server to server; a busy minute asks for them often.
+  const responses = await Promise.all(Array.from({ length: 100 }, () => request(t, publicKeys)));
+  expect(responses.map((r) => r.status)).toEqual(Array(100).fill(200));
+  expect((await responses[0]!.json()).keys.length).toBeGreaterThan(0);
+  // The session routes keep their own budget, untouched by the keys and still enforced.
+  for (const route of sessionRoutes) {
+    for (let i = 0; i < 30; i++) expect((await request(t, route, cookie)).status).toBe(200);
+    expect((await request(t, route, cookie)).status).toBe(429);
+  }
+  expect((await request(t, publicKeys)).status).toBe(200);
+  const counters = await t.query(components.betterAuth.adapter.findMany, {
+    model: "rateLimit",
+    paginationOpts: { numItems: 100, cursor: null },
+  });
+  expect(counters.page.filter((row: { key: string }) => row.key.includes(publicKeys))).toEqual([]);
+});
 
 it("does not charge preflight and does not authenticate absent, revoked or expired sessions", async () => {
   const t = platformTest();

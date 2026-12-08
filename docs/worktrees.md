@@ -163,9 +163,10 @@ que usam `local-auth-pacing.mjs` já reservam 65 segundos antes da primeira
 requisição autenticada; não é necessário acrescentar essa espera manualmente.
 Outras abas e programas podem consumir o orçamento durante a espera. No ambiente local, requisições sem
 IP identificado compartilham os limites por rota, inclusive cinco logins por
-janela de inatividade e 30 leituras por minuto em cada rota de sessão, token e
-chaves públicas JWKS. Essas leituras usam janela fixa; login/OTP ainda exigem
-inatividade para recuperar o orçamento. Uma sonda anterior pode consumir a
+janela de inatividade e 30 leituras por minuto em cada rota de sessão e token.
+Essas duas rotas usam janela fixa; login/OTP ainda exigem inatividade para
+recuperar o orçamento. As chaves públicas JWKS, que o backend busca para
+validar os JWTs, não têm limite. Uma sonda anterior pode consumir a
 janela e causar a mensagem "Muitas tentativas". Preserve o recibo da falha e
 repita após a janela completa, sem aumentar o limite de autenticação. Outras
 jornadas e provas de navegador estão em
