@@ -69,6 +69,18 @@ export function parseArgs(argv) {
   return { flags, positional };
 }
 
+/**
+ * Lê o comando da linha. `--help` ou `-h` em qualquer posição vira `help`:
+ * pedir ajuda depois de um subcomando (`cleanup --help`, `finish -h`) não pode
+ * executar o subcomando, que para processos ou remove worktrees.
+ */
+export function resolveCommand(argv) {
+  if (argv.some((token) => token === "--help" || token === "-h"))
+    return { command: "help", rest: [] };
+  const [command, ...rest] = argv;
+  return { command, rest };
+}
+
 /** `--flag` sem valor vira `true`, que nunca é um valor utilizável aqui. */
 export function optionalString(value) {
   return typeof value === "string" && value !== "" ? value : undefined;

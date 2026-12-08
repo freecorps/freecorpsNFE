@@ -1,10 +1,16 @@
 /** Worktrees locais do freecorpsNFE. Origem e uso em docs/worktrees.md. */
-import { optionalPort, optionalString, parseArgs, usage } from "./lib/worktree/cli.mjs";
+import {
+  optionalPort,
+  optionalString,
+  parseArgs,
+  resolveCommand,
+  usage,
+} from "./lib/worktree/cli.mjs";
 import { currentRoot, worktreePaths } from "./lib/worktree/paths.mjs";
 import { withOperation } from "./lib/worktree/operation.mjs";
 import { readWorktreeStatus, waitForSetup } from "./lib/worktree/readiness.mjs";
 
-const [command, ...rest] = process.argv.slice(2);
+const { command, rest } = resolveCommand(process.argv.slice(2));
 const { flags, positional } = parseArgs(rest);
 const stateLabels = {
   idle: "nenhuma",
@@ -149,8 +155,6 @@ try {
       break;
     }
     case "help":
-    case "--help":
-    case "-h":
       console.log(usage());
       break;
     default:
