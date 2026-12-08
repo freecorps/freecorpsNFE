@@ -3,13 +3,13 @@ import { api } from "../../../../platform/convex/_generated/api";
 
 /**
  * The cold load of `/app/<slug>` asks for `organizations.context` together with the session,
- * instead of after the shell appeared. The organization layout keys that query by a fresh
- * `contextKey` per entry, so the key is chosen here first and handed to the layout's first entry
- * of that address (`takeOrganizationKey`), once: a later entry draws a new key, as always.
+ * instead of after the shell appeared. The shell keys that query by a fresh `contextKey` per entry
+ * (`organization-entry.tsx`), so the key is chosen here first and handed to the first entry of
+ * that address (`takeOrganizationKey`), once: a later entry draws a new key, as always.
  *
  * Only an earlier subscription, sent on the connection after the session's token: the server
- * authorizes it like any other, and the layout shows the answer only after the session check
- * let the shell through. Nothing is written anywhere.
+ * authorizes it like any other, and the shell shows the answer only after the session check
+ * let it through. Nothing is written anywhere.
  */
 const reservationMs = 10_000;
 const reserved = new Map<string, { key: string; at: number }>();
@@ -32,7 +32,7 @@ export function prewarmOrganization(client: Pick<ConvexReactClient, "prewarmQuer
   });
 }
 
-/** The key already asked for this address, for the layout's first entry; then forgotten. */
+/** The key already asked for this address, for its first entry; then forgotten. */
 export function takeOrganizationKey(slug: string) {
   const entry = reserved.get(slug);
   reserved.delete(slug);

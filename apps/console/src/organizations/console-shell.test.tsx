@@ -110,6 +110,16 @@ import {
   OrganizationSettingsRoute,
   type Organization,
 } from "./organizations";
+import { OrganizationEntryProvider, useOpenOrganizationEntry } from "./organization-entry";
+
+/** The shell opens the organization's entry (`organization-entry.tsx`); without it, the test does. */
+function OpenedEntry({ children }: { children: React.ReactNode }) {
+  return (
+    <OrganizationEntryProvider value={useOpenOrganizationEntry(true)}>
+      {children}
+    </OrganizationEntryProvider>
+  );
+}
 
 const code = "ab".repeat(32);
 function org(role: Organization["role"]): Organization {
@@ -1507,9 +1517,11 @@ describe("convites", () => {
       },
     ];
     render(
-      <OrganizationFrame view="settings">
-        <OrganizationSettingsRoute />
-      </OrganizationFrame>,
+      <OpenedEntry>
+        <OrganizationFrame view="settings">
+          <OrganizationSettingsRoute />
+        </OrganizationFrame>
+      </OpenedEntry>,
     );
     expect(screen.getByRole("heading", { level: 1, name: "Membros" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Revogar convite" }));

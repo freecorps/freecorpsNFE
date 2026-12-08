@@ -391,7 +391,7 @@ Os chunks principais são o que a primeira visita carrega: `theme.js`
 (clássico e bloqueante nos dois HTML), os módulos de entrada da landing
 (`assets/index.js`, do `index.html`) e do painel (`assets/console.js`, do
 `console.html`), o `main.js` e o `main.css` que o painel importa,
-`app-shell.js`, `console-shared.js`, `rolldown-runtime.js` e `landing.css`,
+`console-shared.js`, `rolldown-runtime.js` e `landing.css`,
 que só a landing pede (`PRINCIPAL_CHUNKS` em `scripts/lib/budget.mjs`). Os nomes saem sem o hash de
 conteúdo. `total` soma todo JS e CSS de `assets/`, inclusive os chunks
 preguiçosos das rotas, mais `theme.js` e `landing.css`, de modo que crescer

@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { useMemo } from "react";
 import { getFunctionName } from "convex/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -18,6 +17,9 @@ const state = vi.hoisted(() => ({
     | undefined,
   /** What `deployment.environments` answers for the open organization. */
   environments: ["sandbox"] as string[],
+  /** What `organizations.context` answers for the address, and the page's mark on its route. */
+  context: undefined as unknown,
+  view: undefined as string | undefined,
 }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({
@@ -56,6 +58,12 @@ vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => state.navigate,
   useRouterState: ({ select }: { select: (s: { location: { pathname: string } }) => unknown }) =>
     select({ location: { pathname: state.pathname } }),
+  useParams: () => {
+    const slug = /^\/app\/([^/]+)/.exec(state.pathname)?.[1];
+    return slug ? { organizationSlug: slug } : {};
+  },
+  useMatches: ({ select }: { select: (matches: Array<{ staticData: object }>) => unknown }) =>
+    select([{ staticData: state.view ? { organizationView: state.view } : {} }]),
 }));
 vi.mock("convex/react", () => ({
   usePaginatedQuery: () => ({
@@ -63,15 +71,17 @@ vi.mock("convex/react", () => ({
     status: "Exhausted",
     loadMore: vi.fn(),
   }),
-  useQuery: (query: unknown, args: unknown) =>
-    args === "skip"
-      ? undefined
-      : getFunctionName(query as never) === "deployment:environments"
-        ? state.environments
-        : state.capabilities,
+  useConvexConnectionState: () => ({ isWebSocketConnected: true, connectionCount: 1 }),
+  useQuery: (query: unknown, args: unknown) => {
+    if (args === "skip") return undefined;
+    const name = getFunctionName(query as never);
+    if (name === "deployment:environments") return state.environments;
+    if (name === "organizations:context") return state.context;
+    return state.capabilities;
+  },
 }));
 
-import { AppShell, sectionRoot, useShellOrganization, type ShellOrganization } from "./app-shell";
+import { AppShell, sectionRoot } from "./app-shell";
 import { forgetOrganization, rememberOrganization } from "../session/session-handoff";
 import type { Organization } from "./organizations";
 
@@ -95,13 +105,11 @@ const org = {
   },
 } as unknown as Organization;
 
-function OrganizationPage({ onSwitch }: { onSwitch: () => void }) {
-  const value = useMemo<ShellOrganization>(
-    () => ({ org, contextKey: "k", current: "documents", onSwitch }),
-    [onSwitch],
-  );
-  useShellOrganization(value);
-  return <h1>Documentos</h1>;
+/** The router on a page of the organization the server authorized. */
+function onOrganizationPage(pathname: string, view = "documents") {
+  state.pathname = pathname;
+  state.view = view;
+  state.context = org;
 }
 function renderShell(
   children: React.ReactNode = <h1>Organizações</h1>,
@@ -135,6 +143,8 @@ beforeEach(() => {
   state.environments = ["sandbox"];
   sessionStorage.clear();
   state.pathname = "/app";
+  state.view = undefined;
+  state.context = undefined;
   state.organizations = [
     { id: "org", slug: "equipe", name: "Equipe Ipê", role: "operator" },
     { id: "org2", slug: "jatoba", name: "Jatobá Serviços", role: "owner" },
@@ -222,9 +232,8 @@ describe("shell do console", () => {
   });
 
   it("com organização: seletor no topo, menu pelo papel e troca que desmonta antes de navegar", () => {
-    state.pathname = "/app/equipe/documents";
-    const onSwitch = vi.fn();
-    renderShell(<OrganizationPage onSwitch={onSwitch} />);
+    onOrganizationPage("/app/equipe/documents");
+    renderShell(<h1>Documentos</h1>);
     const switcher = screen.getByRole("button", { name: /^Organização atual: Equipe Ipê/ });
     const nav = screen.getByRole("navigation", { name: "Navegação da organização" });
     expect(within(nav).getByRole("link", { name: "Documentos" }).getAttribute("aria-current")).toBe(
@@ -236,10 +245,12 @@ describe("shell do console", () => {
     const current = screen.getByRole("menuitemradio", { name: /Equipe Ipê/ });
     expect(current.getAttribute("aria-checked")).toBe("true");
     fireEvent.click(current);
-    expect(onSwitch).not.toHaveBeenCalled();
+    expect(state.navigate).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /^Organização atual: Equipe Ipê/ })).toBeTruthy();
     fireEvent.click(switcher);
     fireEvent.click(screen.getByRole("menuitemradio", { name: /Jatobá Serviços/ }));
-    expect(onSwitch).toHaveBeenCalledTimes(1);
+    // The organization leaves the shell before the router moves.
+    expect(screen.queryByRole("button", { name: /^Organização atual:/ })).toBeNull();
     expect(state.navigate).toHaveBeenCalledWith({
       to: "/app/$organizationSlug",
       params: { organizationSlug: "jatoba" },
@@ -247,8 +258,8 @@ describe("shell do console", () => {
   });
 
   it("⌘K abre a paleta com as ações do papel; Enter navega", () => {
-    state.pathname = "/app/equipe/documents";
-    renderShell(<OrganizationPage onSwitch={vi.fn()} />);
+    onOrganizationPage("/app/equipe/documents", "documents");
+    renderShell(<h1>Página</h1>);
     fireEvent.keyDown(window, { key: "k", metaKey: true });
     const input = screen.getByRole("combobox", { name: "Buscar telas e ações" });
     fireEvent.change(input, { target: { value: "nova emissao" } });
@@ -307,8 +318,8 @@ describe("shell do console", () => {
   });
 
   it("sem Produção oferecida, não há seletor: só o selo do Sandbox", () => {
-    state.pathname = "/app/equipe/documents";
-    renderShell(<OrganizationPage onSwitch={vi.fn()} />);
+    onOrganizationPage("/app/equipe/documents", "documents");
+    renderShell(<h1>Página</h1>);
     expect(screen.queryByRole("radiogroup", { name: "Ambiente do console" })).toBeNull();
     expect(screen.getByText("Sandbox")).toBeTruthy();
     expect(document.querySelector(".app-shell")?.getAttribute("data-environment")).toBe("sandbox");
@@ -316,8 +327,8 @@ describe("shell do console", () => {
 
   it("o seletor troca o console inteiro e volta ao início da seção", () => {
     state.environments = ["sandbox", "production"];
-    state.pathname = "/app/equipe/companies/abc";
-    renderShell(<OrganizationPage onSwitch={vi.fn()} />);
+    onOrganizationPage("/app/equipe/companies/abc", "companies");
+    renderShell(<h1>Página</h1>);
     const group = screen.getByRole("radiogroup", { name: "Ambiente do console" });
     const sandbox = within(group).getByRole("radio", { name: "Sandbox" });
     const production = within(group).getByRole("radio", { name: "Produção" });
@@ -345,14 +356,14 @@ describe("shell do console", () => {
   it("uma Produção que deixa de ser oferecida volta ao Sandbox", () => {
     state.environments = ["sandbox", "production"];
     sessionStorage.setItem("fnfe:console-env:org", "production");
-    state.pathname = "/app/equipe/documents";
-    renderShell(<OrganizationPage onSwitch={vi.fn()} />);
+    onOrganizationPage("/app/equipe/documents", "documents");
+    renderShell(<h1>Página</h1>);
     expect(document.querySelector(".app-shell")?.getAttribute("data-environment")).toBe(
       "production",
     );
     cleanup();
     state.environments = ["sandbox"];
-    renderShell(<OrganizationPage onSwitch={vi.fn()} />);
+    renderShell(<h1>Página</h1>);
     expect(document.querySelector(".app-shell")?.getAttribute("data-environment")).toBe("sandbox");
   });
 });

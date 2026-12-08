@@ -143,8 +143,8 @@ describe("medição do console", () => {
   });
 
   it("recusa chunk principal ausente ou repetido e aceita rotas com o mesmo nome estável", () => {
-    const { "assets/app-shell-Ab1_-Xy9.js": _, ...withoutShell } = principal;
-    expect(() => measureConsole(build(withoutShell))).toThrow("assets/app-shell.js");
+    const { "assets/console-shared-Ab1_-Xy9.js": _, ...withoutShared } = principal;
+    expect(() => measureConsole(build(withoutShared))).toThrow("assets/console-shared.js");
     expect(() =>
       measureConsole(build({ ...principal, "assets/main-Zz9_-Yy8.js": "outro" })),
     ).toThrow("assets/main.js");
