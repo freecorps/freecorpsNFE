@@ -14,17 +14,20 @@ permissions:
   contents: read
 
 # Labeling is idempotent: a newer run for the same PR reads the current state and supersedes an
-# older one.
+# older one. A run joins its concurrency group before the job's `if:` is read, so a run that the
+# `if:` skips (an edit of the title or body, which does not change the size, or any event on a
+# closed PR) gets a group of its own and cancels nothing: a review bot that appends a footer to the
+# body seconds after the PR opens no longer cancels the run of `opened` (#384). The condition is
+# the same in both places (scripts/triage/pr-size.test.ts).
 concurrency:
-  group: pr-size-${{ github.event.pull_request.number }}
+  group: ${{ (github.event.pull_request.state == 'open' && (github.event.action != 'edited' || github.event.changes.base != null)) && format('pr-size-{0}', github.event.pull_request.number) || format('pr-size-skip-{0}', github.run_id) }}
   cancel-in-progress: true
 
 jobs:
   size:
     name: PR size
-    # Every `edited` runs, not only a change of base: a run joins the concurrency group before a
-    # job-level `if:` is read, so a skipped title or body edit would cancel the run of a push and
-    # leave the label stale. When the label is already right the script only reads.
+    # Only a change of base among the edits changes the line counts.
+    if: github.event.pull_request.state == 'open' && (github.event.action != 'edited' || github.event.changes.base != null)
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

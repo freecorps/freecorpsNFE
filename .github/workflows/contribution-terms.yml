@@ -15,13 +15,24 @@ on:
 permissions:
   contents: read
 
+# An edit decides nothing for a PR by an owner, member, collaborator or bot, which passes whatever
+# its body says (the list repeats TRUSTED_ASSOCIATIONS of scripts/contribution-terms.mjs), nor does
+# any event on a closed PR. The job's `if:` skips those runs, and they get a concurrency group of
+# their own because a run joins its group before the `if:` is read: otherwise the footer a review
+# bot appends to the body seconds after the PR opens would cancel the run of `opened` (#384). The
+# condition is the same in both places (scripts/contribution-terms.test.ts). The runs that count
+# queue in order of arrival instead of cancelling each other (`queue: max`; by default a new run
+# would cancel the one already pending): each one judges the body of its own event, so the last to
+# run judges the latest body.
 concurrency:
-  group: contribution-terms-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: ${{ (github.event.pull_request.state == 'open' && (github.event.action != 'edited' || (github.event.pull_request.user.type != 'Bot' && !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)))) && format('contribution-terms-{0}', github.event.pull_request.number) || format('contribution-terms-skip-{0}', github.run_id) }}
+  cancel-in-progress: false
+  queue: max
 
 jobs:
   terms:
     name: Contribution terms
+    if: github.event.pull_request.state == 'open' && (github.event.action != 'edited' || (github.event.pull_request.user.type != 'Bot' && !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

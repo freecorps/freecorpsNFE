@@ -69,12 +69,24 @@ describe("termos de contribuição na PR", () => {
     ) as {
       on: Record<string, unknown>;
       permissions: Record<string, string>;
-      jobs: Record<string, { permissions: Record<string, string>; steps: Step[] }>;
+      concurrency: { group: string; "cancel-in-progress": boolean; queue?: string };
+      jobs: Record<string, { if: string; permissions: Record<string, string>; steps: Step[] }>;
     };
     expect(Object.keys(workflow.on)).toEqual(["pull_request_target"]);
     expect(workflow.permissions).toEqual({ contents: "read" });
-    const { steps, permissions } = workflow.jobs.terms!;
+    const { steps, permissions, ...job } = workflow.jobs.terms!;
     expect(permissions).toEqual({ contents: "read" });
+    // A edição só decide numa PR de autor externo; as demais execuções puladas ficam num grupo de
+    // concorrência só delas, porque a execução entra no grupo antes de o `if:` ser lido (#384).
+    const trusted = JSON.stringify(TRUSTED_ASSOCIATIONS);
+    expect(job.if).toBe(
+      `github.event.pull_request.state == 'open' && (github.event.action != 'edited' || (github.event.pull_request.user.type != 'Bot' && !contains(fromJSON('${trusted}'), github.event.pull_request.author_association)))`,
+    );
+    expect(workflow.concurrency).toEqual({
+      group: `\${{ (${job.if}) && format('contribution-terms-{0}', github.event.pull_request.number) || format('contribution-terms-skip-{0}', github.run_id) }}`,
+      "cancel-in-progress": false,
+      queue: "max",
+    });
     const text = readFileSync(
       new URL("../.github/workflows/contribution-terms.yml", import.meta.url),
       "utf8",
