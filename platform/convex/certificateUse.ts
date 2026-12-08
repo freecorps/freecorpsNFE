@@ -242,7 +242,7 @@ type ProbeRequest = {
   companyId: Id<"companies">;
   kind: "probe" | "verify-issued";
   issuanceId?: Id<"issuances">;
-  /** The world a `probe` reads; `verify-issued` always reads the production. */
+  /** The world a `probe` reads; `verify-issued` reads the world that authorized the issuance. */
   environment?: "producao-restrita" | "producao";
 };
 
@@ -250,15 +250,16 @@ type ProbeRequest = {
  * Whether the probe may run, and why not. The production reads only on the site (sandbox base), for
  * a company whose issuance was released in the console, even if withdrawn since (ADR 0013); the
  * restricted production under the sandbox variables (`restrictedTransportAllowed`). `verify-issued`
- * reads an issuance of the fiscal production only: in `production`, authorized or cancelled, frozen for `producao` and
- * `sefin-nacional`, with its access key. The certificate must be active, usable and sealed.
+ * reads an issuance authorized or cancelled by the Sefin Nacional (`sefin-nacional`), with its
+ * access key, in the world that authorized it: in `production`, frozen for `producao`, under the
+ * production rule; in `sandbox`, frozen for `producao-restrita`, under the same sandbox variables
+ * as the probe (#244). The certificate must be active, usable and sealed.
  */
 async function probePolicy(ctx: MutationCtx, args: ProbeRequest) {
   const platform = requirePlatformEnvironment();
-  const environment =
-    args.kind === "verify-issued"
-      ? ("producao" as const)
-      : (args.environment ?? "producao-restrita");
+  // A refusal before the issuance is read records the production, as before the restricted read.
+  let environment: "producao-restrita" | "producao" =
+    args.kind === "verify-issued" ? "producao" : (args.environment ?? "producao-restrita");
   const { deploymentUrl } = platform;
   const denied = (code: string, cert: Doc<"certificates"> | null = null) => ({
     deploymentUrl,
@@ -279,9 +280,12 @@ async function probePolicy(ctx: MutationCtx, args: ProbeRequest) {
       issuance.companyId !== args.companyId
     )
       return denied("NOT_FOUND");
+    // The issuance's own world from here on, so a refusal of a sandbox one is not recorded as
+    // a read of production.
+    environment = issuance.environment === "production" ? "producao" : "producao-restrita";
+    const frozen = environment === "producao" ? "producao" : "producao-restrita";
     if (
-      issuance.environment !== "production" ||
-      issuance.transport !== "producao" ||
+      issuance.transport !== frozen ||
       issuance.target !== "sefin-nacional" ||
       !["authorized", "cancelled"].includes(issuance.state) ||
       !issuance.accessKey
@@ -300,7 +304,7 @@ async function probePolicy(ctx: MutationCtx, args: ProbeRequest) {
     environment === "producao"
       ? baseEnvironment() === "sandbox" &&
         ["released", "withdrawn"].includes(await issuanceReleaseState(ctx, company))
-      : args.kind === "probe" && restrictedTransportAllowed(args.companyId);
+      : restrictedTransportAllowed(args.companyId);
   if (!allowed) return denied("ISSUANCE_PROBE_DISABLED", cert);
   return { deploymentUrl, environment, code: null, cert, issuance };
 }

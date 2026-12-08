@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+// Same source module the platform resolves under test, so the XSD catalog is registered once.
+import { gzipB64 } from "../../packages/fiscal-nfse/src/index";
 import {
   SYNTHETIC_ISSUER_CNPJ as ISSUER_CNPJ,
   usePlatformEnvironment,
@@ -18,6 +21,11 @@ import {
   openRestricted,
   certificateUses,
   fakeAuthority,
+  domestic,
+  drive,
+  request,
+  view,
+  xmlOf,
 } from "../../tests/helpers/issuance";
 
 /**
@@ -382,5 +390,178 @@ describe("parâmetros municipais (issuanceProbe.verify com parameters)", () => {
     );
     expect(authority).not.toHaveBeenCalled();
     expect(await certificateUses(f)).toEqual(["nfse-probe:denied"]);
+  });
+});
+
+describe("verificação da nota autorizada na produção restrita (issuanceProbe.verifyIssued)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+  const SEFIN = "https://sefin.producaorestrita.nfse.gov.br/SefinNacional";
+  const KEY = `3550308${"4".repeat(43)}`;
+  const json = (status: number, body: unknown) => ({
+    status,
+    body: Buffer.from(JSON.stringify(body)),
+    contentType: "application/json",
+  });
+  const verifyIssued = (f: Fixture, issuanceId: string) =>
+    f.t.action(internal.issuanceProbe.verifyIssued, {
+      organizationId: f.where.organizationId,
+      companyId: f.where.companyId,
+      issuanceId: issuanceId as Id<"issuances">,
+      operator: "operador-freecorps",
+      reason: "Rodada da #244: consulta da DPS existente na Sefin restrita",
+    });
+  const history = (f: Fixture) => f.t.run((ctx) => ctx.db.query("issuanceProbeEvents").collect());
+  const row = (f: Fixture, id: string) =>
+    f.t.run((ctx) => ctx.db.get("issuances", id as Id<"issuances">));
+
+  /** A sandbox issuance authorized by the (replaced) Sefin of the restricted production. */
+  async function authorizedRestricted(f: Fixture) {
+    openRestricted(f.where.companyId);
+    const accepted = await request(f, "restrita-verificada", domestic());
+    expect(accepted.issuance).toMatchObject({
+      transport: "producao-restrita",
+      target: "sefin-nacional",
+    });
+    const id = accepted.issuance.id;
+    let nfse = "";
+    fakeAuthority().mockImplementation(async (target) => {
+      if (target.url === `${SEFIN}/nfse` && target.body !== undefined) {
+        const sent = (await xmlOf(f.t, id, "dps"))[0]!;
+        nfse =
+          `<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01"><infNFSe Id="NFS${KEY}">` +
+          `<nNFSe>11</nNFSe>${sent.replace(/^<\?xml[^>]*\?>/, "")}</infNFSe></NFSe>`;
+        return json(201, { chaveAcesso: KEY, nfseXmlGZipB64: gzipB64(nfse) });
+      }
+      return json(404, { erros: [{ Codigo: "E2220", Descricao: "Não encontrado" }] });
+    });
+    await drive(f.t, accepted.issuance.operationId);
+    expect(await view(f, id)).toMatchObject({ state: "authorized", accessKey: KEY });
+    vi.restoreAllMocks();
+    return { id, dpsId: accepted.issuance.dpsId as string, nfse: () => nfse };
+  }
+
+  it("consulta a DPS e a NFS-e na Sefin restrita, só com GET e sem mudar a emissão", async () => {
+    const f = await fixture();
+    await installCertificate(f);
+    const issuance = await authorizedRestricted(f);
+    const before = await row(f, issuance.id);
+    const uses = (await certificateUses(f)).length;
+    const authority = fakeAuthority().mockImplementation(async (target) => {
+      if (target.url.startsWith(`${SEFIN}/dps/`))
+        return json(200, { tipoAmbiente: 2, chaveAcesso: KEY });
+      if (target.url === `${SEFIN}/nfse/${KEY}`)
+        return json(200, { nfseXmlGZipB64: gzipB64(issuance.nfse()) });
+      return json(404, { erros: [{ Codigo: "E2220", Descricao: "Não encontrado" }] });
+    });
+    const result = await verifyIssued(f, issuance.id);
+    expect(result).toMatchObject({
+      dpsId: issuance.dpsId,
+      accessKey: KEY,
+      dps: { outcome: "found", accessKey: KEY, transportError: null },
+      nfse: { outcome: "found", dpsMatches: true, transportError: null },
+      single: true,
+    });
+    expect(
+      authority.mock.calls.map(([target]) => [
+        target.body,
+        target.url,
+        target.allowedOrigins?.join(),
+      ]),
+    ).toEqual([
+      [
+        undefined,
+        `${SEFIN}/dps/${issuance.dpsId.slice(3)}`,
+        "https://sefin.producaorestrita.nfse.gov.br",
+      ],
+      [undefined, `${SEFIN}/nfse/${KEY}`, "https://sefin.producaorestrita.nfse.gov.br"],
+    ]);
+    expect(await row(f, issuance.id)).toEqual(before);
+    expect((await history(f)).at(-1)).toMatchObject({
+      kind: "verify-issued",
+      environment: "producao-restrita",
+      result: "success",
+      issuanceId: issuance.id,
+      single: true,
+    });
+    // The customer sees a probe of the restricted production, never one of production.
+    expect((await certificateUses(f)).slice(uses)).toEqual([
+      "nfse-probe:authorized",
+      "nfse-probe:success",
+    ]);
+  });
+
+  it("fecha com a janela: fora da lista ou sem a variável, recusa sem chamada e com histórico", async () => {
+    const f = await fixture();
+    await installCertificate(f);
+    const issuance = await authorizedRestricted(f);
+    const authority = fakeAuthority();
+    openRestricted("outraempresa");
+    expect(await code(verifyIssued(f, issuance.id))).toBe("ISSUANCE_PROBE_DISABLED");
+    vi.stubEnv("FNFE_NFSE_SANDBOX_TRANSPORT", "");
+    vi.stubEnv("FNFE_NFSE_RESTRICTED_COMPANIES", f.where.companyId);
+    expect(await code(verifyIssued(f, issuance.id))).toBe("ISSUANCE_PROBE_DISABLED");
+    expect(authority).not.toHaveBeenCalled();
+    expect((await history(f)).slice(-2)).toEqual([
+      expect.objectContaining({
+        environment: "producao-restrita",
+        result: "denied",
+        code: "ISSUANCE_PROBE_DISABLED",
+      }),
+      expect.objectContaining({
+        environment: "producao-restrita",
+        result: "denied",
+        code: "ISSUANCE_PROBE_DISABLED",
+      }),
+    ]);
+  });
+
+  it("recusa emissão simulada, sem chave ou fora de authorized e cancelled, antes do cofre", async () => {
+    const f = await fixture();
+    await installCertificate(f);
+    const simulated = await request(f, "simulada", domestic());
+    expect(simulated.issuance.transport).toBe("simulated");
+    await drive(f.t, simulated.issuance.operationId);
+    expect((await view(f, simulated.issuance.id)).state).toBe("authorized");
+    const issuance = await authorizedRestricted(f);
+    const authority = fakeAuthority();
+    expect(await code(verifyIssued(f, simulated.issuance.id))).toBe("ISSUANCE_NOT_AUTHORIZED");
+    // A refusal of a sandbox issuance is recorded as the restricted production, never production.
+    expect((await history(f)).at(-1)).toMatchObject({
+      environment: "producao-restrita",
+      result: "denied",
+      code: "ISSUANCE_NOT_AUTHORIZED",
+    });
+    for (const patch of [
+      { state: "processing" as const },
+      { accessKey: undefined },
+      { target: "campinas-adn" as const },
+    ]) {
+      const before = (await row(f, issuance.id))!;
+      await f.t.run((ctx) => ctx.db.patch("issuances", issuance.id as Id<"issuances">, patch));
+      expect(await code(verifyIssued(f, issuance.id))).toBe("ISSUANCE_NOT_AUTHORIZED");
+      await f.t.run((ctx) => ctx.db.replace("issuances", before._id, before));
+    }
+    expect(authority).not.toHaveBeenCalled();
+  });
+
+  it("verifica a nota cancelada e não lê emissão de outra empresa", async () => {
+    const f = await fixture();
+    await installCertificate(f);
+    const issuance = await authorizedRestricted(f);
+    await f.t.run((ctx) =>
+      ctx.db.patch("issuances", issuance.id as Id<"issuances">, { state: "cancelled" }),
+    );
+    fakeAuthority().mockImplementation(async (target) => {
+      if (target.url.startsWith(`${SEFIN}/dps/`))
+        return json(200, { tipoAmbiente: 2, chaveAcesso: KEY });
+      return json(200, { nfseXmlGZipB64: gzipB64(issuance.nfse()) });
+    });
+    expect(await verifyIssued(f, issuance.id)).toMatchObject({ single: true });
+    const other = await fixture(f.t);
+    await installCertificate(other);
+    openRestricted(f.where.companyId, other.where.companyId);
+    expect(await code(verifyIssued(other, issuance.id))).toBe("NOT_FOUND");
   });
 });
