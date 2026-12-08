@@ -1,0 +1,335 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { getFunctionName } from "convex/server";
+
+/**
+ * The shell around the organization's layout, as the router mounts them: the shell shows the
+ * organization the server authorized for the open address, and nothing else, on a cold load, while
+ * moving between pages, when switching organizations, when leaving for a page without one and
+ * across a reconnect.
+ */
+
+type Answer = Record<string, unknown> | null | undefined;
+type World = {
+  pathname: string;
+  params: Record<string, string>;
+  matches: Array<{ routeId: string; params: Record<string, string>; staticData: object }>;
+  connection: { isWebSocketConnected: boolean; connectionCount: number };
+  contexts: Record<string, Answer>;
+};
+/** The router and the server, as subscriptions hand them over: a change re-renders who reads it. */
+const world = vi.hoisted(() => {
+  const listeners = new Set<() => void>();
+  let value = {} as World;
+  return {
+    get: () => value,
+    set: (next: Partial<World>) => {
+      value = { ...value, ...next };
+      for (const listener of listeners) listener();
+    },
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    /** Every `organizations.context` subscription, in order. */
+    asked: [] as Array<{ slug: string; contextKey: string }>,
+    navigate: vi.fn(),
+  };
+});
+vi.mock("@tanstack/react-router", async () => {
+  const { useSyncExternalStore } = await import("react");
+  const useWorld = () => useSyncExternalStore(world.subscribe, world.get);
+  return {
+    Link: ({
+      children,
+      to,
+      params,
+      className,
+      ...rest
+    }: {
+      children: React.ReactNode;
+      to: string;
+      params?: Record<string, string>;
+      className?: string;
+      "aria-current"?: "page";
+      "aria-label"?: string;
+    }) => {
+      let href = to;
+      for (const [key, value] of Object.entries(params ?? {}))
+        href = href.replace(`$${key}`, value);
+      return (
+        <a
+          href={href}
+          className={className}
+          aria-current={rest["aria-current"]}
+          aria-label={rest["aria-label"]}
+        >
+          {children}
+        </a>
+      );
+    },
+    Outlet: () => <h1>Página da organização</h1>,
+    useNavigate: () => world.navigate,
+    useParams: () => useWorld().params,
+    useMatches: ({ select }: { select: (matches: World["matches"]) => unknown }) =>
+      select(useWorld().matches),
+    useRouterState: ({
+      select,
+    }: {
+      select: (state: World & { location: { pathname: string } }) => unknown;
+    }) => {
+      const now = useWorld();
+      return select({ ...now, location: { pathname: now.pathname } });
+    },
+  };
+});
+vi.mock("convex/react", async () => {
+  const { useSyncExternalStore } = await import("react");
+  const useWorld = () => useSyncExternalStore(world.subscribe, world.get);
+  return {
+    useConvexConnectionState: () => useWorld().connection,
+    useQuery: (fn: Parameters<typeof getFunctionName>[0], args: unknown) => {
+      const now = useWorld();
+      if (args === "skip") return undefined;
+      const name = getFunctionName(fn);
+      if (name === "organizations:context") {
+        const { slug, contextKey } = args as { slug: string; contextKey: string };
+        const last = world.asked.at(-1);
+        if (last?.slug !== slug || last.contextKey !== contextKey)
+          world.asked.push({ slug, contextKey });
+        return now.contexts[slug];
+      }
+      if (name === "deployment:environments") return ["sandbox"];
+      return undefined;
+    },
+    usePaginatedQuery: () => ({
+      results: [
+        { id: "org-equipe", slug: "equipe", name: "Equipe Ipê", role: "operator" },
+        { id: "org-jatoba", slug: "jatoba", name: "Jatobá Serviços", role: "owner" },
+      ],
+      status: "Exhausted",
+      loadMore: vi.fn(),
+    }),
+    useMutation: () => vi.fn(),
+    useAction: () => vi.fn(),
+  };
+});
+vi.mock("../lib/convex-query", async (original) => ({
+  ...(await original<typeof import("../lib/convex-query")>()),
+  OrganizationQueryCache: ({ children }: { children: React.ReactNode }) => children,
+}));
+vi.mock("./archive-notice", () => ({
+  ArchiveNotice: () => null,
+  SandboxClosureNotice: () => null,
+}));
+
+import { useParams } from "@tanstack/react-router";
+import { AppShell } from "./app-shell";
+import { OrganizationLayout } from "./organizations";
+import { prewarmOrganization } from "./organization-prewarm";
+
+const context = (slug: string, name: string, role: string) => ({
+  id: `org-${slug}`,
+  slug,
+  name,
+  role,
+  membershipId: `m-${slug}`,
+  membershipVersion: 1,
+  closure: null,
+  termsOfUse: null,
+  capabilities: {
+    manageOrganization: role === "owner",
+    manageMembers: role === "owner",
+    manageIntegrations: role === "owner",
+    operateDocuments: true,
+    readDocuments: true,
+  },
+});
+const equipe = context("equipe", "Equipe Ipê", "operator");
+const jatoba = context("jatoba", "Jatobá Serviços", "owner");
+
+/** Where the router is: the address, its parameters and the page's mark (`staticData`). */
+function route(pathname: string, view?: string, section?: string): Partial<World> {
+  const slug = /^\/app\/([^/]+)/.exec(pathname)?.[1];
+  const params: Record<string, string> = slug
+    ? { organizationSlug: slug, ...(section ? { section } : {}) }
+    : {};
+  return {
+    pathname,
+    params,
+    matches: [
+      { routeId: "__root__", params, staticData: {} },
+      ...(slug ? [{ routeId: "/app/$organizationSlug", params, staticData: {} }] : []),
+      { routeId: "page", params, staticData: view ? { organizationView: view } : {} },
+    ],
+  };
+}
+const go = (...args: Parameters<typeof route>) => act(() => world.set(route(...args)));
+const serve = (next: Partial<World>) => act(() => world.set(next));
+/** The router's outlet below the shell: the organization's layout on its addresses. */
+function Routed() {
+  const { organizationSlug } = useParams({ strict: false });
+  return organizationSlug ? <OrganizationLayout /> : <h1>Organizações</h1>;
+}
+function openConsole() {
+  render(
+    <AppShell
+      account={{ name: "Ana Sintética", role: "Conta verificada" }}
+      tools={{ diagnostics: false, prototype: false, components: false }}
+      version="abcdef1234"
+      onSignOut={vi.fn()}
+      signingOut={false}
+    >
+      <Routed />
+    </AppShell>,
+  );
+}
+/** What the shell shows: the organization of its switcher (or none, the brand) and the topbar. */
+function shown() {
+  const switcher = screen.queryByRole("button", { name: /^Organização atual:/ });
+  const topbar = document.querySelector(".app-topbar__title")?.textContent;
+  return { organization: switcher?.querySelector("strong")?.textContent ?? null, topbar };
+}
+function currentItem() {
+  const nav = screen.queryByRole("navigation", { name: "Navegação da organização" });
+  return nav ? nav.querySelector('[aria-current="page"]')?.textContent?.trim() : null;
+}
+/** What the shell showed after every DOM change, to catch a single wrong frame. */
+function watchShell() {
+  const seen: Array<string | null> = [];
+  const observer = new MutationObserver(() => seen.push(shown().organization));
+  observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+  return {
+    seen,
+    stop: () => {
+      seen.push(...observer.takeRecords().map(() => shown().organization));
+      observer.disconnect();
+    },
+  };
+}
+
+beforeEach(() => {
+  world.set({
+    ...route("/app"),
+    connection: { isWebSocketConnected: true, connectionCount: 1 },
+    contexts: { equipe, jatoba },
+  });
+  world.asked.length = 0;
+  world.navigate = vi.fn();
+  localStorage.clear();
+  window.scrollTo = vi.fn() as typeof window.scrollTo;
+});
+afterEach(() => cleanup());
+
+describe("a organização no shell", () => {
+  it("mostra a organização da página, com o item atual, e acompanha a navegação dentro dela", () => {
+    world.set(route("/app/equipe/documents", "documents"));
+    openConsole();
+    expect(shown()).toEqual({ organization: "Equipe Ipê", topbar: "Equipe Ipê" });
+    expect(currentItem()).toBe("Documentos");
+    expect(screen.getByRole("heading", { name: "Página da organização" })).toBeTruthy();
+    const entry = world.asked.length;
+    go("/app/equipe/companies", "companies");
+    expect(shown().organization).toBe("Equipe Ipê");
+    expect(currentItem()).toBe("Empresas");
+    go("/app/equipe/settings/organization", "settings", "organization");
+    expect(shown().organization).toBe("Equipe Ipê");
+    expect(screen.getByRole("heading", { name: "Página da organização" })).toBeTruthy();
+    // Moving between pages keeps the entry: no new query key.
+    expect(world.asked).toHaveLength(entry);
+  });
+
+  it("na carga a frio, a organização já respondida aparece sem quadro intermediário, com a chave pedida junto da sessão", () => {
+    const prewarm = vi.fn();
+    prewarmOrganization({ prewarmQuery: prewarm }, "equipe");
+    const [[asked]] = prewarm.mock.calls as [[{ args: { contextKey: string } }]];
+    const key = asked.args.contextKey;
+    world.set(route("/app/equipe", "overview"));
+    const watch = watchShell();
+    openConsole();
+    watch.stop();
+    expect(shown().organization).toBe("Equipe Ipê");
+    expect(currentItem()).toBe("Início");
+    expect(world.asked[0]).toEqual({ slug: "equipe", contextKey: key });
+    expect(watch.seen.length).toBeGreaterThan(0);
+    expect(watch.seen.every((name) => name === "Equipe Ipê")).toBe(true);
+  });
+
+  it("na carga a frio, enquanto o servidor não responde, o shell fica sem organização e a página espera", () => {
+    world.set({ ...route("/app/equipe", "overview"), contexts: { equipe: undefined } });
+    openConsole();
+    expect(shown()).toEqual({ organization: null, topbar: "Freecorps Fiscal" });
+    expect(screen.getByRole("navigation", { name: "Navegação do console" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Página da organização" })).toBeNull();
+    serve({ contexts: { equipe } });
+    expect(shown().organization).toBe("Equipe Ipê");
+    expect(screen.getByRole("heading", { name: "Página da organização" })).toBeTruthy();
+  });
+
+  it("uma organização que não abre deixa o shell sem organização", () => {
+    world.set({ ...route("/app/equipe", "overview"), contexts: { equipe: null } });
+    openConsole();
+    expect(shown().organization).toBeNull();
+    expect(screen.getByRole("heading", { name: "Organização indisponível." })).toBeTruthy();
+  });
+
+  it("trocar de organização tira a anterior antes de navegar e só mostra a nova quando ela responde", () => {
+    world.set(route("/app/equipe/documents", "documents"));
+    openConsole();
+    const watch = watchShell();
+    fireEvent.click(screen.getByRole("button", { name: /^Organização atual: Equipe Ipê/ }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: /Jatobá Serviços/ }));
+    expect(world.navigate).toHaveBeenCalledWith({
+      to: "/app/$organizationSlug",
+      params: { organizationSlug: "jatoba" },
+    });
+    // Before the router moves, the previous organization is already gone from shell and page.
+    expect(shown().organization).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Página da organização" })).toBeNull();
+    serve({ contexts: { equipe, jatoba: undefined } });
+    go("/app/jatoba", "overview");
+    expect(shown().organization).toBeNull();
+    serve({ contexts: { equipe, jatoba } });
+    watch.stop();
+    expect(shown()).toEqual({ organization: "Jatobá Serviços", topbar: "Jatobá Serviços" });
+    expect(currentItem()).toBe("Início");
+    // From the moment it left, the shell never showed Equipe Ipê again.
+    expect(watch.seen.slice(watch.seen.indexOf(null))).not.toContain("Equipe Ipê");
+    expect(world.asked.at(-1)?.slug).toBe("jatoba");
+  });
+
+  it("sair para uma página sem organização volta à marca e aos destinos gerais", () => {
+    world.set(route("/app/equipe/documents", "documents"));
+    openConsole();
+    expect(shown().organization).toBe("Equipe Ipê");
+    go("/app");
+    expect(shown()).toEqual({ organization: null, topbar: "Freecorps Fiscal" });
+    expect(screen.getByRole("link", { name: "Freecorps Fiscal, início" })).toBeTruthy();
+    const nav = screen.getByRole("navigation", { name: "Navegação do console" });
+    expect(within(nav).getByRole("link", { name: "Organizações" })).toBeTruthy();
+    expect(screen.queryByRole("navigation", { name: "Navegação da organização" })).toBeNull();
+  });
+
+  it("voltar à mesma organização é outra entrada, com outra chave", () => {
+    world.set(route("/app/equipe", "overview"));
+    openConsole();
+    const first = world.asked.at(-1)!.contextKey;
+    go("/app");
+    go("/app/equipe", "overview");
+    expect(shown().organization).toBe("Equipe Ipê");
+    expect(world.asked.at(-1)!.contextKey).not.toBe(first);
+  });
+
+  it("a queda de conexão tira a organização do shell e a reconexão a confirma com outra chave", () => {
+    world.set(route("/app/equipe/documents", "documents"));
+    openConsole();
+    const first = world.asked.at(-1)!.contextKey;
+    serve({ connection: { isWebSocketConnected: false, connectionCount: 1 } });
+    expect(shown().organization).toBeNull();
+    expect(screen.getByText("Reconectando ao servidor…")).toBeTruthy();
+    serve({ connection: { isWebSocketConnected: true, connectionCount: 2 } });
+    expect(shown().organization).toBe("Equipe Ipê");
+    expect(world.asked.at(-1)!.contextKey).not.toBe(first);
+  });
+});
