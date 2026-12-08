@@ -1116,6 +1116,12 @@ faturas e sessões abertas do Customer pela API (versão fixada
 - **Repetido:** o id do evento e o id da fatura deduplicam.
 - **Fora de ordem ou atrasado:** o estado é o atual; uma fatura antiga não
   encurta um plano mais novo.
+- **Simultâneo:** os eventos do fim de um Checkout chegam juntos e as
+  conferências correm em paralelo. Cada uma anota quando começou a ler o
+  Stripe (`billingAccounts.readAt`); a que começou antes da já gravada ainda
+  pesa as faturas pagas e fecha as sessões, mas não grava assinatura, fatura
+  em aberto nem troca de preço, e não zera `syncRetry`. Assim uma leitura
+  `incomplete` que termina depois não apaga a `active` (#401).
 - **Timeout ou falha do Stripe:** o evento fica `received` e tenta de novo com
   espera crescente (1 min, 4 min, 16 min… até 6 h), até 8 tentativas, e então
   `failed`, com o motivo em `error`. Uma configuração de cobrança inválida
