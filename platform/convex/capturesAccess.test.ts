@@ -387,3 +387,100 @@ it("a received stream opens the destination's capacity account ready, and the or
   expect(await ledger(f.scope.organizationId)).toEqual(origin);
   expect(await ledger(other.scope.organizationId)).toEqual({ ...empty, accounts: [true] });
 });
+
+it("a recount after a transfer counts each batch in the organization that recorded it (#332)", async () => {
+  const f = await fixture(),
+    other = await fixture(f.t);
+  await f.command("activate");
+  const token = await claim(f);
+  await persist(
+    f,
+    token,
+    distributionXml({ envelopes: [{ nsu: 1, xml: corpus("summary-authorized") }] }),
+  );
+  await f.t.mutation(internal.operations.checkpoint, token);
+  await f.t.mutation(internal.operations.publish, token);
+  const before = await f.command();
+  await moveStream(f, await consoleProjectFor(f.t, f.scope.organizationId));
+  const owner = await human(f.t, f.scope.organizationId, "owner");
+  const recipient = await human(f.t, other.scope.organizationId, "owner");
+  const scope = {
+    organizationId: f.scope.organizationId,
+    companyId: f.scope.companyId,
+    environment: "sandbox" as const,
+  };
+  /**
+   * The stock of `organizationId`: its counted files and records, and its nonzero stock totals (a
+   * recount writes a zero total where none existed).
+   */
+  const stock = (organizationId: Id<"organizations">) =>
+    f.t.run(async (ctx) => {
+      const mine = <T extends { organizationId: Id<"organizations"> }>(rows: T[]) =>
+        rows.filter((row) => row.organizationId === organizationId);
+      return {
+        files: mine(await ctx.db.query("capacityFiles").collect())
+          .map((row) => `${row.storageId} ${row.size}`)
+          .sort(),
+        records: mine(await ctx.db.query("capacityRecords").collect())
+          .map((row) => `${row.key} ${row.size}`)
+          .sort(),
+        totals: mine(await ctx.db.query("capacityTotals").collect())
+          .filter((row) => row.period === "stock" && (row.committed !== 0 || row.reserved !== 0))
+          .map((row) => `${row.metric} ${row.committed}+${row.reserved}`)
+          .sort(),
+      };
+    });
+  const origin = await stock(f.scope.organizationId);
+  const rawIds = await f.t.run(async (ctx) =>
+    (await ctx.db.query("captureBatches").collect()).map((batch) => `${batch.rawId}`),
+  );
+  expect(rawIds.length).toBeGreaterThan(0);
+  for (const rawId of rawIds)
+    expect(origin.files.some((file) => file.startsWith(`${rawId} `))).toBe(true);
+  const released = await owner.client.mutation(api.captures.release, {
+    ...scope,
+    expectedVersion: before.version,
+  });
+  await recipient.client.mutation(api.captures.activate, {
+    ...scope,
+    organizationId: other.scope.organizationId,
+    companyId: other.scope.companyId,
+    transferToken: released.token,
+  });
+  const destination = await stock(other.scope.organizationId);
+  /**
+   * Leaves the account waiting for an inventory, as a restore does, optionally without its counted
+   * rows (a restore removes them with the archived rows), and runs the inventory to the end.
+   */
+  const recount = async (organizationId: Id<"organizations">, forget: boolean) => {
+    await f.t.run(async (ctx) => {
+      const account = await ctx.db
+        .query("capacityAccounts")
+        .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
+        .unique();
+      await ctx.db.patch("capacityAccounts", account!._id, {
+        ready: false,
+        phase: 0,
+        cursor: null,
+      });
+      if (!forget) return;
+      for (const table of ["capacityFiles", "capacityRecords"] as const)
+        for (const row of await ctx.db.query(table).collect())
+          if (row.organizationId === organizationId) await ctx.db.delete(table, row._id);
+    });
+    for (let page = 0; page < 500; page++)
+      if ((await f.t.mutation(internal.capacity.inventory, { organizationId })).ready) return;
+    throw new Error("inventory did not finish");
+  };
+  // The destination never counts the origin's raw files, however often it recounts.
+  for (const forget of [false, true, false]) {
+    await recount(other.scope.organizationId, forget);
+    expect(await stock(other.scope.organizationId)).toEqual(destination);
+  }
+  // The origin rebuilds exactly its own stock, raw files of the transferred stream included.
+  for (const forget of [false, true, false]) {
+    await recount(f.scope.organizationId, forget);
+    expect(await stock(f.scope.organizationId)).toEqual(origin);
+  }
+  expect(await stock(other.scope.organizationId)).toEqual(destination);
+});
