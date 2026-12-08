@@ -616,8 +616,9 @@ async function recordEvent(
         q.eq("connectionId", connection._id).eq("chargeId", r.invoiceId),
       )
       .take(20);
+    // An ignored row never issues nor cancels: only live charge rows take the link.
     for (const e of rows)
-      if (e.charge && !e.paymentIntentId)
+      if (e.charge && !e.paymentIntentId && e.state !== "ignored")
         await ctx.db.patch("stripeEvents", e._id, {
           paymentIntentId: r.paymentIntentId,
           charge: { ...e.charge, paymentIntentId: r.paymentIntentId },

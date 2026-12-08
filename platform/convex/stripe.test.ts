@@ -806,6 +806,26 @@ describe("conexão Stripe", () => {
     expect(await code(f.owner.mutation(api.stripe.retryEvent, { eventId: rows[0]!._id }))).toBe(
       "STRIPE_CHARGE_REVERSED",
     );
+    // Refused by the issuance (currency), then fully refunded: retrying it would issue.
+    await deliver(
+      f,
+      id,
+      checkout({ id: "cs_3", payment_intent: "pi_3", currency: "jpy" }, "evt_jpy"),
+    );
+    expect((await events(f))[2]).toMatchObject({
+      state: "failed",
+      code: "STRIPE_CURRENCY_UNSUPPORTED",
+    });
+    const third = refund(true, "evt_refund_3");
+    await deliver(f, id, {
+      ...third,
+      data: { object: { ...third.data.object, id: "ch_3", payment_intent: "pi_3" } },
+    });
+    rows = await events(f);
+    expect(rows.slice(2).map((e) => [e.stripeEventId, e.state, e.code ?? null])).toEqual([
+      ["evt_jpy", "ignored", "CHARGE_REVERSED"],
+      ["evt_refund_3", "refund", "ISSUANCE_STOPPED"],
+    ]);
     // Recorded and refunded before the scheduled issuance runs: it stops too.
     const write = async (event: object) => {
       const envelope = readEnvelope(JSON.stringify(event));
@@ -827,7 +847,7 @@ describe("conexão Stripe", () => {
     });
     await f.t.finishAllScheduledFunctions(vi.runAllTimers);
     rows = await events(f);
-    expect(rows.slice(2).map((e) => [e.stripeEventId, e.state, e.code ?? null])).toEqual([
+    expect(rows.slice(4).map((e) => [e.stripeEventId, e.state, e.code ?? null])).toEqual([
       ["evt_invoice_2", "ignored", "CHARGE_REVERSED"],
       ["evt_dispute_2", "refund", "ISSUANCE_STOPPED"],
     ]);
