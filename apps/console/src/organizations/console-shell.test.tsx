@@ -1031,11 +1031,37 @@ describe("Início por tarefa (#510)", () => {
     view.rerender(<OrganizationStart org={org("owner")} contextKey="k" />);
     expect(checked()).toBe("capturar");
     expect(storedTask()).toBe("capturar");
-    // The same task back in the URL stays the one shown and stored.
+  });
+
+  it("a mesma tarefa de volta na URL vence a escolha feita sem ?tarefa=", async () => {
+    state.search = { tarefa: "capturar" };
+    const view = render(<OrganizationStart org={org("owner")} contextKey="k" />);
+    state.search = {};
+    view.rerender(<OrganizationStart org={org("owner")} contextKey="k" />);
+    fireEvent.click(screen.getByRole("radio", { name: /Emitir NFS-e/ }));
+    await waitFor(() => expect(checked()).toBe("emitir"));
+    expect(storedTask()).toBe("emitir");
     state.search = { tarefa: "capturar" };
     view.rerender(<OrganizationStart org={org("owner")} contextKey="k" />);
     expect(checked()).toBe("capturar");
+    state.search = {};
+    view.rerender(<OrganizationStart org={org("owner")} contextKey="k" />);
+    expect(checked()).toBe("capturar");
     expect(storedTask()).toBe("capturar");
+  });
+
+  it("em outra organização, a mesma tarefa da URL volta a ser a escolha", async () => {
+    const other = { ...org("owner"), slug: "outra" };
+    state.search = { tarefa: "capturar" };
+    const view = render(<OrganizationStart org={org("owner")} contextKey="k" />);
+    fireEvent.click(screen.getByRole("radio", { name: /Emitir NFS-e/ }));
+    await waitFor(() => expect(storedTask()).toBe("emitir"));
+    // The mocked router keeps the URL: the other organization opens with the same task.
+    view.rerender(<OrganizationStart org={other} contextKey="k" />);
+    expect(localStorage.getItem("fnfe:console-task:outra")).toBe("capturar");
+    state.search = {};
+    view.rerender(<OrganizationStart org={other} contextKey="k" />);
+    expect(checked()).toBe("capturar");
   });
 
   it("não guarda a tarefa da URL que o papel não faz", () => {
