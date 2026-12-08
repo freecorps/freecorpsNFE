@@ -160,6 +160,16 @@ it("refuses a catalog written again after the journey, even with its evidence an
   expect(await f.settings()).toMatchObject({ enabled: true, version: 2, evidence: JOURNEY });
 });
 
+it("never undoes a write over a catalog that was already on", async () => {
+  const f = await fixture();
+  await f.configure(0, true, "previous-operator");
+  const enabled = (await f.settings())!;
+  await f.configure(1);
+  const journey = await f.settings();
+  await expect(f.restore(enabled)).rejects.toThrow("OPERATION_CONFLICT");
+  expect(await f.settings()).toEqual(journey);
+});
+
 it("never takes another writer's catalog for the journey's", async () => {
   const f = await fixture();
   // Another writer took version 1 first; the journey's configure then fails.

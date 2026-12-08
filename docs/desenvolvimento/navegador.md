@@ -149,17 +149,19 @@ organizações sem plano, como antes.
 A restauração repõe a linha de `platformPlanSettings` lida antes da jornada,
 ou a apaga se não havia, e remove a alocação de plano
 (`platformPlanAllocations`) da organização criada pelo roteiro. Assim, os
-contadores do catálogo continuam iguais à soma das alocações que restam. O
-relatório registra o resultado em `catalogRestore`.
+contadores do catálogo continuam iguais à soma das alocações que restam.
+Quando a restauração responde, o relatório registra `catalogRestore`:
+`restored` ou `unchanged`. Se ela recusar ou a chamada falhar, o relatório
+não tem `catalogRestore`: o código do erro fica em `errors`, e a jornada
+inteira é reprovada.
 
-A organização da jornada mantém a linha de plano gratuito. Com o catálogo
-desligado, só a capacidade deixa de considerar esse plano. As cotas dele
-continuam valendo para essa organização (por exemplo, 100 importações e 100
-notas por período), e a vigência também: um plano fora do prazo recusa com
-`PLAN_INACTIVE`. Se o catálogo for ligado de novo, essa organização tem
-plano gratuito sem alocação e ocupa capacidade que nenhum orçamento conta,
-o que só acontece no banco local; ficam também as linhas dela em
-`platformFreeClaims`, `capacityAccounts` e `usagePlanAudit`.
+A organização da jornada mantém a linha de plano gratuito, sem prazo. Com o
+catálogo desligado, só a capacidade deixa de considerar esse plano; as cotas
+dele continuam valendo para essa organização (por exemplo, 100 importações
+e 100 notas por período). Se o catálogo for ligado de novo, essa
+organização tem plano gratuito sem alocação e ocupa capacidade que nenhum
+orçamento conta, o que só acontece no banco local; ficam também as linhas
+dela em `platformFreeClaims`, `capacityAccounts` e `usagePlanAudit`.
 
 A restauração não acontece quando:
 
@@ -168,28 +170,34 @@ A restauração não acontece quando:
   nesse catálogo é desfeito: `plans:configure` grava nova versão, nova
   evidência e novo `admissionsUntil` e pode aumentar os orçamentos, e a
   ativação do plano gratuito acrescenta a alocação da organização;
-- o processo é morto antes do `finally`;
+- outra configuração grava o catálogo entre a leitura da jornada e o seu
+  `plans:configure`. A escrita da jornada é recusada, a restauração não
+  reconhece a linha como da jornada e recusa, e o catálogo fica como o
+  outro escritor o deixou, ligado se ele o ligou;
 - o catálogo mudou depois da escrita da jornada: outra configuração (a
   jornada reconhece a própria escrita pelo `runId` na evidência) ou qualquer
   outra mudança nos contadores, como o plano de outra organização, um
   expurgo ou a retomada de um arquivo. A restauração recusa com
-  `OPERATION_CONFLICT` e não altera nada.
+  `OPERATION_CONFLICT` e não altera nada;
+- a chamada da restauração falha, por exemplo com o backend fora do ar;
+- o processo é morto antes do `finally`.
 
 Nesses casos, e num banco em que versões anteriores do roteiro deixaram o
 catálogo ligado, os roteiros seguintes criam a organização, mas falham com
 `PLAN_REQUIRED` ou 403 dentro dela: em `companies:create` e também em
-projetos, convites, importações e na REST. Para desligar o catálogo, rode `bunx convex dashboard`
-dentro de `platform/` no worktree, com `bun run dev` ativo. O comando abre o
-painel do Convex local do worktree. Em **Data**, apague a linha da tabela
-`platformPlanSettings` e as linhas de `platformPlanAllocations`. Se o
-catálogo for ligado de novo, os contadores começam em zero; sem alocações
-antigas no banco, eles continuam iguais à soma das alocações.
+projetos, convites, importações e na REST. Para desligar o catálogo, rode
+`bunx convex dashboard` dentro de `platform/` no worktree, com `bun run dev`
+ativo. O comando abre o painel do Convex local do worktree. Em **Data**,
+apague a linha da tabela `platformPlanSettings` e as linhas de
+`platformPlanAllocations`. Se o catálogo for ligado de novo, os contadores
+começam em zero; sem alocações antigas no banco, eles continuam iguais à
+soma das alocações.
 
-Uma captura de outra organização que fizer uma consulta enquanto o catálogo
-estiver ligado pausa com `PLAN_REQUIRED`. Essa pausa não se retoma quando o
-catálogo é desligado: nem na instalação hospedada, onde só a ativação de um
-plano retoma as capturas da organização. O fluxo continua em atenção depois
-da restauração; retome-o pelo console.
+Uma captura de uma organização sem plano de catálogo que fizer uma consulta
+enquanto o catálogo estiver ligado pausa com `PLAN_REQUIRED`. Desligar o
+catálogo não retoma essa pausa, que só a ativação de um plano retoma
+sozinha. O fluxo continua em atenção depois da restauração; retome-o pelo
+console.
 
 ## Jornada de captura
 
