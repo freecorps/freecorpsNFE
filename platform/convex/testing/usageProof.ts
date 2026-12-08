@@ -47,6 +47,45 @@ export const record = internalMutation({
   },
 });
 
+/**
+ * Offers Produção in the console's selector to one synthetic organization (`deployment.environments`),
+ * for the browser journey to switch the usage page through the sidebar (#271): the company's
+ * issuance reads as released before and withdrawn, never as released. On the local profile the
+ * issuance switch is always off (`issuanceFiscal` exists only on the installation), so the company
+ * reads as `cut` and nothing can issue, cancel or reconcile; the deployment's switches stay as they
+ * are. Local proof only; never a domain effect, and no release history is written.
+ */
+export const offerProduction = internalMutation({
+  args: { organizationId: v.id("organizations"), companyId: v.id("companies") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    requireLocalProof();
+    const company = await ctx.db.get("companies", args.companyId);
+    if (company?.organizationId !== args.organizationId)
+      throw new Error("Synthetic company outside the organization");
+    const gate = await ctx.db
+      .query("issuanceGates")
+      .withIndex("by_companyId", (q) => q.eq("companyId", args.companyId))
+      .unique();
+    if (gate) {
+      if (gate.production || !gate.releasedBefore) throw new Error("Company has a real release");
+      return null;
+    }
+    await ctx.db.insert("issuanceGates", {
+      organizationId: args.organizationId,
+      companyId: args.companyId,
+      production: false,
+      releasedBefore: true,
+      blocked: false,
+      actor: "native-proof",
+      reason: "Jornada sintética de uso por ambiente",
+      version: 1,
+      updatedAt: Date.now(),
+    });
+    return null;
+  },
+});
+
 /** Synthetic metadata only. Never a fiscal import or a measurement of XML processing throughput. */
 export const seed = internalMutation({
   args: {

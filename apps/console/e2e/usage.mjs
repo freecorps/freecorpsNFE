@@ -3,7 +3,6 @@ import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { updateVariables } from "../../../scripts/lib/cold-tier-proof.mjs";
 
 export async function usageJourney({
   page,
@@ -12,7 +11,6 @@ export async function usageJourney({
   scope,
   slug,
   apiKey,
-  adminKey,
   bytes,
   file,
   rpc,
@@ -156,29 +154,28 @@ export async function usageJourney({
   assert.equal(split.environments.production.find((r) => r.metric === "imports").committed, 0);
   assert.equal(split.environments.sandbox.find((r) => r.metric === "captures").committed, 0);
   assert.equal(split.environments.sandbox.find((r) => r.metric === "imports").reserved, 1);
-  // The page shows the environment chosen in the sidebar (ADR 0007). The local stack offers
-  // Produção only to an owner while the site capture switch is on, so the journey turns it on in
-  // this worktree's own deployment just for the switch, and always takes it off again.
-  await updateVariables(urls.cloud, adminKey, { FNFE_CAPTURE_FISCAL: "enabled" });
-  try {
-    const switcher = page.getByRole("radiogroup", { name: "Ambiente do console", exact: true });
-    const sandboxOption = switcher.getByRole("radio", { name: "Sandbox", exact: true });
-    const productionOption = switcher.getByRole("radio", { name: "Produção", exact: true });
-    await sandboxOption.focus();
-    await page.keyboard.press("ArrowRight");
-    assert.equal(await productionOption.getAttribute("aria-checked"), "true");
-    await page
-      .getByText("Limite atingido em Produção. Novas operações", { exact: false })
-      .waitFor();
-    await page.locator(".gestao-metric__value", { hasText: "512 KiB" }).waitFor();
-    await both("usage-production");
-    await productionOption.focus();
-    await page.keyboard.press("ArrowLeft");
-    assert.equal(await sandboxOption.getAttribute("aria-checked"), "true");
-    await page.getByText("Limite atingido em Sandbox. Novas operações", { exact: false }).waitFor();
-  } finally {
-    await updateVariables(urls.cloud, adminKey, { FNFE_CAPTURE_FISCAL: null });
-  }
+  // The page shows the environment chosen in the sidebar (ADR 0007), which offers Produção only to
+  // an organization with a company released before. The local proof marks the journey's own
+  // company as released and withdrawn; the deployment's fiscal switches stay off.
+  await rpc(
+    "mutation",
+    "testing/usageProof:offerProduction",
+    { organizationId: scope.organizationId, companyId: scope.companyId },
+    true,
+  );
+  const switcher = page.getByRole("radiogroup", { name: "Ambiente do console", exact: true });
+  const sandboxOption = switcher.getByRole("radio", { name: "Sandbox", exact: true });
+  const productionOption = switcher.getByRole("radio", { name: "Produção", exact: true });
+  await sandboxOption.focus();
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await productionOption.getAttribute("aria-checked"), "true");
+  await page.getByText("Limite atingido em Produção. Novas operações", { exact: false }).waitFor();
+  await page.locator(".gestao-metric__value", { hasText: "512 KiB" }).waitFor();
+  await both("usage-production");
+  await productionOption.focus();
+  await page.keyboard.press("ArrowLeft");
+  assert.equal(await sandboxOption.getAttribute("aria-checked"), "true");
+  await page.getByText("Limite atingido em Sandbox. Novas operações", { exact: false }).waitFor();
   await page.goto(`${site}/app/${slug}/imports?company=${scope.companyId}`);
   await page
     .getByLabel("Arraste os XMLs aqui ou escolha os arquivos")

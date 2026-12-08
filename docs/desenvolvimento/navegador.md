@@ -132,8 +132,9 @@ no console (a unidade liberada volta a ser admitida pela API), vigência vencida
 download com hash preservado, acesso direto, recarga, mobile e axe.
 A mudança de plano usa credencial administrativa local; a leitura do painel
 usa a sessão humana. Para conferir o saldo de Produção pelo seletor de ambiente
-da lateral, a jornada liga `FNFE_CAPTURE_FISCAL` no deployment local do
-worktree, com a mesma credencial, e a remove depois da troca. Não publica nem contrata plano externo.
+da lateral, a jornada marca, com a mesma credencial, a emissão da própria
+empresa sintética como liberada e retirada; as chaves fiscais do deployment
+não mudam. Não publica nem contrata plano externo.
 
 ## Jornada de planos
 
