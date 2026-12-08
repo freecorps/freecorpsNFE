@@ -29,7 +29,7 @@ import {
   buttonClass,
 } from "../ui";
 import { COMPANIES_PAGE_SIZE, companiesListArgs, companyArgs } from "../lib/page-queries";
-import { captureSituation } from "../captures/capture-messages";
+import { captureSituation } from "../../../../platform/convex/lib/captureMessages";
 import { useNow } from "../lib/product-components";
 import { Feedback, Loading, More, errorText } from "./company-feedback";
 import {

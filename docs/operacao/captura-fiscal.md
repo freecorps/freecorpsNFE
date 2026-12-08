@@ -228,9 +228,36 @@ que saiu da Receita pede a decisão da empresa
 recebeu três erros não catalogados seguidos da Receita: ela já tentou de novo
 duas vezes sozinha (#195). Ativa, com o mesmo código, ela ainda está tentando
 e não pede nada. Retome; se parar de novo com 999, abra uma
-issue com os ids. A parada geral da
+issue com os ids. Um `SOURCE_589` tem dois casos, abaixo. A parada geral da
 Freecorps não é uma parada da captura: ela só adia as consultas e não põe
 nenhuma em atenção.
+
+### 589: consulta além do último documento
+
+O 589 é a Receita recusando a consulta porque o NSU pedido está acima do
+maior NSU que ela tem para o CNPJ (NT 2014.002). A captura só pede um NSU
+pontual (`consNSU`) para conferir uma consulta que ficou sem resposta ou para
+recuperar uma lacuna, e é aí que o 589 aparece
+([recuperação](../plataforma/CAPTURE.md#coordenação-e-recuperação)). O e-mail
+de alerta e o console já dizem qual dos dois casos é (#274):
+
+- **Fim da fila, sem perda.** Depois de um resultado incerto, a captura pediu
+  o NSU seguinte ao checkpoint, e a Receita respondeu 589 com
+  `ultNSU = maxNSU = checkpoint` e sem lacuna conhecida: não havia documento a
+  receber. O e-mail diz "Nenhum documento foi perdido" e, nos detalhes
+  técnicos, "Fim da fila confirmado …: sim"; na
+  [lista](#listar-as-empresas-liberadas), a linha traz `sourceEnd: true`. O
+  console pede à empresa que retome depois do horário da próxima consulta
+  (`nextAllowedAt`, no e-mail como "A partir de quando"). A retomada lê a fila
+  com `distNSU` do mesmo checkpoint. A Freecorps não precisa agir.
+- **Qualquer outro 589.** `sourceEnd: false`: lacuna conhecida
+  (`recovering: true`), `maxNsu` diferente do checkpoint ou 589 numa consulta
+  `distNSU`. A recusa não diz onde a sequência termina, e o console manda a
+  empresa falar com o suporte. Na lista, compare `checkpoint` com
+  `lastBatch.lastNsu` e `lastBatch.maxNsu`. Não retome nem edite o stream: a
+  retomada mantém a recuperação, e repetir retomadas não resolve uma fronteira
+  incompatível. Abra uma issue com os ids, o código e os NSUs da lista, que
+  não identificam a empresa.
 
 ## Listar as empresas liberadas
 
@@ -244,7 +271,11 @@ nenhuma em atenção.
    que já teve liberação, com `organizationId`, `companyId`, `release`,
    `minIntervalHours`, `stream`, `code`, `operation`, `lastSuccessAt`,
    `recovering`, `certificateDays`, `certificateOwn`, `supervised`,
-   `supervisionFailing`, `error` e `lastAlert`.
+   `supervisionFailing`, `error` e `lastAlert`. Num stream em atenção, a
+   linha também traz `mode`, `checkpoint`, `sourceEnd` e `lastBatch`, o
+   último lote da operação (`mode`, `status`, `requestNsu`, `lastNsu` e
+   `maxNsu`), que separam um [589](#589-consulta-além-do-último-documento)
+   inofensivo de uma lacuna.
 3. As liberadas são as linhas com `release: "released"`. `withdrawn` é
    desativada; `blocked`, suspensa pela emergência. A lista lê o registro de
    cada empresa: sem `FNFE_CAPTURE_FISCAL`, as liberadas continuam
@@ -279,20 +310,30 @@ que a verificação de cada empresa liberada encontra a cada 6 horas
 chega uma vez, por e-mail em `FNFE_CAPTURE_ALERT_EMAIL` (no site, a
 [caixa de operação](email.md#caixas) no Ember Mail, e o
 [endereço de plantão](operacao-email.md#aviso-fora-do-console)), e sempre como linha
-`capture_alert` no log do Convex do site. O e-mail traz tipo, código e ids da
-organização, da empresa e do stream, sem CNPJ. A situação de todas as
-empresas está na [lista](#listar-as-empresas-liberadas).
+`capture_alert` no log do Convex do site. A situação de todas as empresas
+está na [lista](#listar-as-empresas-liberadas).
+
+O e-mail abre com o que aconteceu, nas palavras que a empresa lê no console
+para o mesmo código, e diz se algum documento corre risco, quem age, o que
+fazer e a partir de quando, no horário de Brasília. O assunto traz o motivo e
+o código entre parênteses, como
+`Captura em atenção: A Receita bloqueou por cerca de uma hora as consultas deste CNPJ (SOURCE_CONSUMPTION_BLOCKED)`.
+Seguem o link da seção deste runbook para o código e o do workflow da lista.
+No fim, em "Detalhes técnicos", vêm o código cru, os ids da organização, da
+empresa e do stream e, lidos no envio, o modo, o checkpoint, a próxima
+consulta permitida, a última consulta respondida e o último lote (modo,
+cStat, NSU pedido, `ultNSU` e `maxNSU`). Sem CNPJ nem nome da empresa.
 
 **O que fazer com cada alerta:**
 
-| Alerta        | O que significa                                                        | O que fazer                                                                                                                                                 |
-| ------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `attention`   | A captura parou com o código                                           | Veja [captura em atenção](#captura-em-atenção); um 656 (`SOURCE_CONSUMPTION_BLOCKED`) segue [656 e esperas](#656-e-esperas). Fale com a empresa se for dela |
-| `stalled`     | Stream ativo, mas a operação não avança: não deveria acontecer         | Investigue pela referência do stream em Operação e suporte da organização e abra uma issue com os ids; não edite o stream                                   |
-| `quiet`       | 30 ou 50 dias sem consulta respondida, inclusive com a captura pausada | Avise a empresa: aos 60 dias a Receita pode suspender a geração de NSU do CNPJ. Ela retoma no console ou desliga a captura                                  |
-| `gap`         | Lacuna aberta perto dos 90 dias em que a Receita guarda o documento    | Confira a recuperação ([lacuna](#lacuna-na-captura-419)); o que passar dos 90 dias só volta com a decisão da empresa                                        |
-| `certificate` | A1 a 30 ou 7 dias do vencimento; `0` é vencido ou sem A1 próprio       | Avise a empresa para enviar o A1 novo; a captura volta sozinha quando um A1 próprio for ativado                                                             |
-| `supervisor`  | A verificação da empresa falhou; ela continua agendada                 | Procure `capture_supervisor_error` no log do Convex pelo `companyId` e abra uma issue com a linha; não edite registros. Um alerta por sequência de falhas   |
+| Alerta        | O que significa                                                        | O que fazer                                                                                                                                                                      |
+| ------------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `attention`   | A captura parou com o código                                           | O e-mail diz quem age; veja [captura em atenção](#captura-em-atenção), o [589](#589-consulta-além-do-último-documento) e o [656](#656-e-esperas). Fale com a empresa se for dela |
+| `stalled`     | Stream ativo, mas a operação não avança: não deveria acontecer         | Investigue pela referência do stream em Operação e suporte da organização e abra uma issue com os ids; não edite o stream                                                        |
+| `quiet`       | 30 ou 50 dias sem consulta respondida, inclusive com a captura pausada | Avise a empresa: aos 60 dias a Receita pode suspender a geração de NSU do CNPJ. Ela retoma no console ou desliga a captura                                                       |
+| `gap`         | Lacuna aberta perto dos 90 dias em que a Receita guarda o documento    | Confira a recuperação ([lacuna](#lacuna-na-captura-419)); o que passar dos 90 dias só volta com a decisão da empresa                                                             |
+| `certificate` | A1 a 30 ou 7 dias do vencimento; `0` é vencido ou sem A1 próprio       | Avise a empresa para enviar o A1 novo; a captura volta sozinha quando um A1 próprio for ativado                                                                                  |
+| `supervisor`  | A verificação da empresa falhou; ela continua agendada                 | Procure `capture_supervisor_error` no log do Convex pelo `companyId` e abra uma issue com a linha; não edite registros. Um alerta por sequência de falhas                        |
 
 O resumo da lista traz `recent`, a contagem dos alertas dos últimos 30 dias
 por tipo e código. Um e-mail `uncertain` ou `failed` não é reenviado: o alerta

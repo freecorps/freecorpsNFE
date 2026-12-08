@@ -5,7 +5,11 @@ import type { FunctionReturnType } from "convex/server";
 import { membershipRoleLabels } from "@freecorps/contracts/organizations";
 import { api } from "../../../../platform/convex/_generated/api";
 import { formatDate, formatDateTime } from "../lib/format";
-import { UNEXPLAINED_STOP, integrationTodo, stopMessage } from "../captures/capture-messages";
+import {
+  UNEXPLAINED_STOP,
+  integrationTodo,
+  stopMessage,
+} from "../../../../platform/convex/lib/captureMessages";
 import {
   chosenTask,
   parseTask,

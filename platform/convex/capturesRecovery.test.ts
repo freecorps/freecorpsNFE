@@ -128,6 +128,15 @@ it.each(["app", "backoffice", "persisted-before-fix"] as const)(
       mode: "distNSU",
     });
     expect(view.nextAllowedAt).toBeGreaterThanOrEqual(Date.now() + 3600_000);
+    // The console says nothing was lost and asks for a resume, not support (#274).
+    const owner = await human(f.t, f.scope.organizationId, "owner");
+    const panel = () =>
+      owner.client.query(api.captures.get, {
+        organizationId: f.scope.organizationId,
+        companyId: f.scope.companyId,
+        environment: "sandbox",
+      });
+    expect(await panel()).toMatchObject({ code: "SOURCE_589", sourceEnd: true });
     if (entry === "persisted-before-fix") {
       await f.t.run((ctx) =>
         ctx.db.patch("captureStreams", view.id, { mode: "consNSU", sourceCursor: undefined }),
@@ -135,7 +144,6 @@ it.each(["app", "backoffice", "persisted-before-fix"] as const)(
     }
     if (entry === "backoffice") {
       // The stream is the integration's: the console reads it but does not resume it.
-      const owner = await human(f.t, f.scope.organizationId, "owner");
       await expect(
         owner.client.mutation(api.captures.control, {
           organizationId: f.scope.organizationId,
@@ -204,6 +212,15 @@ it.each(["known-gap", "regressed-max", "inconsistent-boundary", "distNSU"])(
     });
     if (scenario === "known-gap") expect(stream?.sourceCursor).toBe(nsu(3));
     expect(stream!.nextAllowedAt).toBeGreaterThanOrEqual(Date.now() + 3600_000);
+    // Not the harmless 589: the console keeps sending it to support (#274).
+    const owner = await human(f.t, f.scope.organizationId, "owner");
+    const panel = await owner.client.query(api.captures.get, {
+      organizationId: f.scope.organizationId,
+      companyId: f.scope.companyId,
+      environment: "sandbox",
+    });
+    expect(panel).toMatchObject({ code: "SOURCE_589" });
+    expect(panel).not.toHaveProperty("sourceEnd");
   },
 );
 

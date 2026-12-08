@@ -845,8 +845,9 @@ intervalo editável no lugar, onde a captura fiscal também se libera; no
 Sandbox, só "Captura de teste (Sandbox)" e, para o gestor de uma empresa que
 nunca usou Produção, um aviso com "Trocar para Produção". Nada de Produção se
 ativa a partir do Sandbox. O painel tem os grupos Situação, Agenda, Volume e Certificado
-(`role="group"`), os textos de cada código vêm de `capture-messages.ts`, com o
-que resolve a causa (`CaptureAction`), que decide se "Retomar captura" é o
+(`role="group"`), os textos de cada código vêm de
+`platform/convex/lib/captureMessages.ts`, o mesmo catálogo do e-mail de alerta
+da Freecorps, com o que resolve a causa (`CaptureAction`), que decide se "Retomar captura" é o
 botão principal, um secundário ou dá lugar a "Ver certificado"; há um botão
 principal por tela, e com o editor de intervalo aberto "Salvar intervalo"
 toma esse lugar; uma só região `role="status"` anuncia a mudança de situação

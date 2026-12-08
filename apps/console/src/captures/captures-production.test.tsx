@@ -1062,7 +1062,7 @@ describe("ação principal de uma captura em atenção, por código", () => {
     render(<Captures org={org} companyId={"company" as never} />);
     return screen.getByRole("region", { name: "Captura fiscal (Produção)" });
   }
-  /** Every code the server leaves on a capture (`capture-messages.test.ts`), and its button. */
+  /** Every code the server leaves on a capture (`platform/convex/lib/captureMessages.test.ts`), and its button. */
   const expected: Record<string, "main" | "secondary"> = {
     NO_DOCUMENTS: "main",
     HISTORY_LIMITED: "main",
@@ -1137,6 +1137,15 @@ describe("ação principal de uma captura em atenção, por código", () => {
     expect(reason.textContent).toContain(
       `A Receita só aceita uma nova consulta deste CNPJ a partir de ${formatShortDateTime(until, Date.now())}.`,
     );
+  });
+  it("no 589 sem documento depois do último recebido, Retomar é o principal e nada se perdeu (#274)", () => {
+    const production = show(attention("SOURCE_589", { sourceEnd: true }));
+    const resume = within(production).getByRole("button", { name: "Retomar captura" });
+    expect(resume.className).toContain("ui-button--primary");
+    expect(production.textContent).toContain(
+      "A Receita informou que não há documento depois do último que a captura recebeu (código 589). Nenhum documento foi perdido.",
+    );
+    expect(production.textContent).not.toContain("Fale com o suporte");
   });
   it("sem transporte, o que fazer pede o suporte e Retomar fica secundário", () => {
     const production = show(attention("FISCAL_TRANSPORT_DISABLED"));

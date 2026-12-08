@@ -3,13 +3,13 @@
     "gzipBytes": {
       "theme.js": 615,
       "assets/index.js": 218,
-      "assets/console.js": 473,
+      "assets/console.js": 474,
       "assets/main.js": 76432,
       "assets/main.css": 14411,
       "assets/console-shared.js": 98541,
       "assets/rolldown-runtime.js": 429,
       "landing.css": 26913,
-      "total": 856146
+      "total": 856407
     }
   },
   "benchmarks": {
