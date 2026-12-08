@@ -169,6 +169,13 @@ confirma duplicatas e versões antigas com 204. Para sobreviver a reinício,
 forneça um arquivo SQLite persistente; `:memory:` serve apenas ao ensaio.
 Efeitos em outros sistemas exigem sua própria transação/outbox ou idempotência.
 
+`examples/cloudflare-webhook-receiver/` faz o mesmo para os eventos
+`issuance.*` num Worker Cloudflare com D1, em que um `batch` grava evento e
+efeito juntos, e lê a nota por `GET /v1/issuances/{id}` antes de aplicar. No
+Workers, o `fetch` passado ao SDK troca `redirect: "error"`, que o runtime
+recusa, por `"manual"` e recusa qualquer 3xx. Publicação e evidência estão em
+[emissao-nfse.md](../operacao/emissao-nfse.md#webhook-ao-app-consumidor).
+
 ## Destinos, permissões e segredos
 
 Cada destino pertence a organização, projeto, empresa e ambiente imutáveis.

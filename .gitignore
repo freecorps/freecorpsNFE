@@ -46,6 +46,7 @@ dist-ssr
 .reference-data/
 .selfhost/
 /deploy/selfhost/wrangler.local.jsonc
+/examples/cloudflare-webhook-receiver/wrangler.json
 
 # Worktrees locais dos agentes do Claude Code
 .claude/worktrees/
