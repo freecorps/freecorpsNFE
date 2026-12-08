@@ -129,11 +129,12 @@ export async function stopRecordedProcesses(record) {
 // `ps -g` seleciona sessão no Linux e grupo no BSD/macOS. O líder detached é
 // dono dos dois identificadores; o PGID é filtrado explicitamente em ambos os
 // casos. Lê só estado e PGID, nunca nomes, argumentos ou comandos de outros worktrees.
-export function recordedGroupIsRunning(pid) {
+export function recordedGroupIsRunning(pid, { timeoutMs = 5000 } = {}) {
   if (!Number.isSafeInteger(pid) || pid <= 0) return false;
   const result = spawnSync("ps", ["-g", String(pid), "-o", "pgid=", "-o", "stat="], {
     encoding: "utf8",
-    timeout: 5000,
+    // timeout: 0 em spawnSync significa espera ilimitada.
+    timeout: Math.max(1, Math.min(5000, timeoutMs)),
   });
   if (result.error || result.stderr?.trim() || (result.status !== 0 && result.status !== 1)) {
     fail(`Não consegui verificar o grupo ${pid}; preservando o registro.`);
@@ -151,26 +152,31 @@ async function waitForRecordedGroup(pid, expectedIdentity) {
   if (process.platform === "win32") return;
   const deadline = performance.now() + 10000;
   // Uma sonda que falha, como um `ps` que passa de 5 s sob carga, não decide
-  // nada: repete até o prazo. Só um grupo visto vazio libera o registro.
+  // nada: repete até o prazo. Só um grupo visto vazio libera o registro. Cada
+  // sonda recebe só o tempo que falta, então os 10 s são um teto.
   let probeError = null;
-  let sawMembers = false;
+  let probeSucceeded = false;
   for (;;) {
-    let running;
-    try {
-      running = recordedGroupIsRunning(pid);
-    } catch (error) {
-      probeError = error;
-      running = undefined;
-    }
-    if (running) sawMembers = true;
-    const leaderAlive =
-      expectedIdentity && processIsRunning(pid) && readProcessIdentity(pid) === expectedIdentity;
-    if (running === false && !leaderAlive) return;
-    if (performance.now() >= deadline) {
-      if (probeError && !sawMembers && !leaderAlive) throw probeError;
+    const remaining = Math.floor(deadline - performance.now());
+    if (remaining <= 0) {
+      // Uma sonda lida que não liberou o registro viu o grupo ou o líder vivos.
+      if (!probeSucceeded) throw probeError;
       fail(
         `O grupo ${pid} ainda possui processos; preservando o registro para verificação manual.`,
       );
+    }
+    let running;
+    try {
+      running = recordedGroupIsRunning(pid, { timeoutMs: remaining });
+      probeSucceeded = true;
+    } catch (error) {
+      probeError = error;
+    }
+    if (running === false) {
+      if (!expectedIdentity || !processIsRunning(pid)) return;
+      // Identidade ilegível no prazo conta como o líder ainda vivo.
+      const actual = readProcessIdentity(pid, { deadlineMs: deadline });
+      if (actual !== null && actual !== expectedIdentity) return;
     }
     await new Promise((resolve) => setTimeout(resolve, 50));
   }

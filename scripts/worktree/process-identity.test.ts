@@ -100,17 +100,21 @@ it("sonda de grupo que falha se repete até ver o grupo vazio", async () => {
 it("no prazo, a parada distingue grupo visto com processos de sonda sempre falha", async () => {
   Object.defineProperty(process, "platform", { value: "darwin" });
   const { stopRecordedProcesses } = await import("../lib/worktree/process-identity.mjs");
-  // O relógio salta o prazo de 10 s depois da primeira sonda.
+  // O relógio controla o prazo de 10 s: a primeira leitura marca o início.
   const now = vi.spyOn(performance, "now");
   try {
-    now.mockReturnValueOnce(0).mockReturnValue(10_001);
+    // A sonda começa a 1 s do prazo e só recebe esse 1 s: os 10 s são um teto.
+    now.mockReturnValueOnce(0).mockReturnValueOnce(9_000).mockReturnValue(10_001);
     vi.mocked(spawnSync).mockReturnValue(timedOut);
     await expect(stopRecordedProcesses({ pids: [missingPid] })).rejects.toThrow(
       /verificar o grupo/,
     );
+    expect(spawnSync).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(spawnSync).mock.calls[0]?.[2]).toMatchObject({ timeout: 1_000 });
 
-    // Um membro visto antes da sonda falhar basta para dizer que o grupo não esvaziou.
-    now.mockReset().mockReturnValueOnce(0).mockReturnValueOnce(0).mockReturnValue(10_001);
+    // Uma sonda lida antes da que falhou basta para dizer que o grupo não esvaziou.
+    now.mockReset().mockReturnValueOnce(0).mockReturnValueOnce(0).mockReturnValueOnce(0);
+    now.mockReturnValue(10_001);
     vi.mocked(spawnSync)
       .mockReset()
       .mockReturnValueOnce(response(`${missingPid} S`))
