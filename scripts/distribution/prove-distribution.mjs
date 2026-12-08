@@ -221,7 +221,7 @@ const report = {
   distributionInspectorSha256: sha256(readFileSync("scripts/lib/distribution.mjs")),
   result: "passed",
   publication:
-    "accepted on #83 for the tarball hashes in docs/v1.0/evidence/83/2026-11-01; the renamed SDK on #73, in docs/v1.0/evidence/73/2026-11-03",
+    "accepted on #83 for the tarball hashes in docs/v1.0/evidence/83/2026-11-01; the renamed SDK on #73, in docs/v1.0/evidence/73/2026-11-03; SDK 0.2.0 on #149, in docs/v1.0/evidence/149/2026-12-08",
   artifacts: reports,
   installedFrom: fromRegistry ? "registry" : "local tarballs",
   ...(fromRegistry ? { registry } : { installedExactTarballs: true }),

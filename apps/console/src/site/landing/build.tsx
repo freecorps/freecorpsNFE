@@ -30,8 +30,8 @@ function highlight(code: string) {
 // Three views of one flow, each kept under 64 columns so it fits the panel
 // at desktop widths; phones scroll inside the panel. The flow is the sandbox
 // import of examples/quickstart.ts, the path the platform has proven. The SDK view uses
-// `call`, which the 0.1.0 on npm has; the per-resource methods (#149) arrive with the
-// unpublished 0.2.0, and a reader copying this panel installs what npm serves (#4).
+// `call`, which every published version has; the per-resource methods (#149) exist from
+// 0.2.0 on, and a reader copying this panel installs whatever npm serves (#4).
 const examples = [
   {
     id: "sdk",

@@ -1,0 +1,10 @@
+{
+  "codeSha": "a definir: o SHA do merge desta PR",
+  "packages": [
+    {
+      "name": "@freecorps/freecorpsnfe-sdk",
+      "version": "0.2.0",
+      "sha256": "c64ea3910e629f6592d56d8eeb942abefe2c16e9c9f1271fec2b7b7157cfc2bb"
+    }
+  ]
+}

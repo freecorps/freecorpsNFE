@@ -46,18 +46,19 @@ describe("distribuição aceita na #83", () => {
     const manifest = JSON.parse(files[0]!.bytes.toString());
     manifest.name = "@freecorps/freecorpsnfe-sdk";
     manifest.license = "MIT";
+    manifest.version = "0.2.0";
     files[0]!.bytes = Buffer.from(JSON.stringify(manifest));
     files.push({ path: "types/sdk/src/index.d.ts", bytes: Buffer.from("export {};") });
     const decision = checkPackageFiles(files, manifest.name).distribution;
     expect(decision.status).toBe("accepted");
     expect(decision.acceptedConditions).toEqual(["rights", "release-acceptance"]);
   });
-  it("prepara privada a versão do SDK posterior à aceita, até o aceite dela (#149)", () => {
+  it("prepara privada a versão do SDK posterior à aceita, até o aceite dela", () => {
     const files = valid();
     const manifest = JSON.parse(files[0]!.bytes.toString());
     manifest.name = "@freecorps/freecorpsnfe-sdk";
     manifest.license = "MIT";
-    manifest.version = "0.2.0";
+    manifest.version = "0.3.0";
     files.push({ path: "types/sdk/src/index.d.ts", bytes: Buffer.from("export {};") });
     files[0]!.bytes = Buffer.from(JSON.stringify(manifest));
     expect(() => checkPackageFiles(files, manifest.name)).toThrow("privado");
