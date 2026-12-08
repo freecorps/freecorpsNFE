@@ -283,7 +283,7 @@ describe("Aviso por e-mail aos proprietários e administradores", () => {
     expect(free.text).toContain("não na hora");
     expect(free.text).toContain("captura de NF-e fica parada");
     const paid = archiveNoticeMail({ ...base, reason: "paid_expired" });
-    expect(paid.text).toContain("Uso e limites, na seção Cobrança");
+    expect(paid.text).toContain("Uso e plano, na seção Cobrança");
     expect(paid.text).toContain("https://console.example.invalid/app/aberta/usage");
   });
 });

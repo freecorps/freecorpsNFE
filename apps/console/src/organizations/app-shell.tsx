@@ -20,9 +20,13 @@ import {
 } from "./organization-entry";
 import {
   OrganizationNavigation,
+  ShortcutHint,
   organizationDestinations,
   type CurrentView,
 } from "./organization-navigation";
+import { ShortcutsHelp, type ShortcutSection } from "./shortcuts-help";
+import { AlertsBell, SidebarTools } from "./sidebar-tools";
+import { useKeyBindings } from "../ui/shortcuts";
 import { Icon, type IconName } from "../ui/icons";
 import { IconButton } from "../ui/button";
 import { EnvironmentStamp } from "../lib/environment-stamp";
@@ -167,6 +171,29 @@ export function EnvironmentBadge({
         {label ? <span className="app-env-card__profile">{label}</span> : null}
       </p>
     </div>
+  );
+}
+
+/**
+ * O ambiente na lateral recolhida: a cor e a sigla de quem está aberto. Trocar de ambiente é
+ * decisão que pede a frase do que ele significa, então o toque expande a lateral, onde está o
+ * seletor completo. A faixa de Produção no topo continua valendo.
+ */
+function EnvironmentRail({ onExpand }: { onExpand: () => void }) {
+  const { environment } = useProductEnvironment();
+  const name = environmentNames[environment];
+  return (
+    <button
+      type="button"
+      className="app-env-rail"
+      data-environment={environment}
+      aria-label={`Ambiente: ${name}. Expandir menu para trocar`}
+      title={name}
+      onClick={onExpand}
+    >
+      <span className="app-env-rail__dot" aria-hidden="true" />
+      <span aria-hidden="true">{environment === "production" ? "PRD" : "SBX"}</span>
+    </button>
   );
 }
 
@@ -407,7 +434,7 @@ function GeneralNavigation({
           onClick={onNavigate}
         >
           <Icon name="layers" />
-          Organizações
+          <span className="app-nav__text">Organizações</span>
         </Link>
         {invitations && (
           <Link
@@ -417,7 +444,7 @@ function GeneralNavigation({
             onClick={onNavigate}
           >
             <Icon name="users" />
-            Aceitar convite
+            <span className="app-nav__text">Aceitar convite</span>
           </Link>
         )}
       </div>
@@ -439,7 +466,7 @@ function PlatformTools({ tools, onNavigate }: { tools: ShellTools; onNavigate: (
           onClick={onNavigate}
         >
           <Icon name="gauge" />
-          Diagnóstico
+          <span className="app-nav__text">Diagnóstico</span>
         </Link>
       )}
       {tools.prototype && (
@@ -452,7 +479,7 @@ function PlatformTools({ tools, onNavigate }: { tools: ShellTools; onNavigate: (
           onClick={onNavigate}
         >
           <Icon name="layers" />
-          Protótipo
+          <span className="app-nav__text">Protótipo</span>
         </Link>
       )}
       {tools.components && (
@@ -463,21 +490,87 @@ function PlatformTools({ tools, onNavigate }: { tools: ShellTools; onNavigate: (
           onClick={onNavigate}
         >
           <Icon name="code" />
-          Componentes
+          <span className="app-nav__text">Componentes</span>
         </Link>
       )}
     </div>
   );
 }
 
+type ShellActions = {
+  collapsed: boolean;
+  toggleSidebar: () => void;
+  openShortcuts: () => void;
+};
+
+/**
+ * Comandos da paleta: os mesmos destinos da lateral, com o atalho de cada um, as ações rápidas,
+ * as outras organizações, a lateral, os atalhos e o tema. Montada só com a paleta aberta, então a
+ * lista de organizações só é pedida quando alguém vai usá-la.
+ */
+function ShellPalette({
+  organization,
+  invitations,
+  actions,
+  onClose,
+}: {
+  organization: ShellOrganization | null;
+  invitations: boolean;
+  actions: ShellActions;
+  onClose: () => void;
+}) {
+  const navigate = useNavigate();
+  const { results } = usePaginatedQuery(
+    api.organizations.listMine,
+    organization ? { contextKey: organization.contextKey } : "skip",
+    { initialNumItems: 20 },
+  );
+  const commands = useCommands(organization, invitations, actions);
+  const switching = useMemo(
+    () =>
+      organization
+        ? results
+            .filter((item) => item.slug !== organization.org.slug)
+            .map((item): Command => ({
+              id: `org:${item.slug}`,
+              label: item.name,
+              group: "Trocar de organização",
+              icon: "layers",
+              keywords: `organização trocar ${membershipRoleLabels[item.role]}`,
+              hint: membershipRoleLabels[item.role],
+              run: () => {
+                organization.onSwitch();
+                void navigate({
+                  to: "/app/$organizationSlug",
+                  params: { organizationSlug: item.slug },
+                });
+              },
+            }))
+        : [],
+    [organization, results, navigate],
+  );
+  // As outras organizações entram antes das preferências, depois do que é desta.
+  const all = useMemo(() => {
+    const at = commands.findIndex((command) => command.group === "Console");
+    return at < 0
+      ? [...commands, ...switching]
+      : [...commands.slice(0, at), ...switching, ...commands.slice(at)];
+  }, [commands, switching]);
+  return <CommandPalette open onClose={onClose} commands={all} />;
+}
+
 /** Comandos da paleta: os mesmos destinos da lateral, as ações rápidas e o tema. */
-function useCommands(organization: ShellOrganization | null, invitations: boolean): Command[] {
+function useCommands(
+  organization: ShellOrganization | null,
+  invitations: boolean,
+  actions: ShellActions,
+): Command[] {
   const navigate = useNavigate();
   const theme = useTheme();
   return useMemo(() => {
     const commands: Command[] = [];
     if (organization) {
-      const { org } = organization;
+      const { org, current } = organization;
       if (org.capabilities.operateDocuments)
         commands.push(
           {
@@ -506,19 +599,6 @@ function useCommands(organization: ShellOrganization | null, invitations: boolea
               }),
           },
         );
-      // Every member: the DANFE lookup reads no fiscal data (#296).
-      commands.push({
-        id: "action:danfe",
-        label: "Consultar NF-e pelo DANFE",
-        group: "Ações",
-        icon: "search",
-        keywords: "chave de acesso danfe portal nf-e consultar",
-        run: () =>
-          void navigate({
-            to: "/app/$organizationSlug/imports/danfe",
-            params: { organizationSlug: org.slug },
-          }),
-      });
       for (const destination of organizationDestinations(org))
         commands.push({
           id: `go:${destination.key}`,
@@ -526,6 +606,8 @@ function useCommands(organization: ShellOrganization | null, invitations: boolea
           group: `Ir para · ${org.name}`,
           icon: destination.icon,
           keywords: destination.keywords,
+          hint: destination.current(current) ? "Aberta" : undefined,
+          shortcut: ["G", destination.shortcut.toLocaleUpperCase("pt-BR")],
           run: () =>
             void navigate({
               to: destination.to as "/app/$organizationSlug",
@@ -557,6 +639,24 @@ function useCommands(organization: ShellOrganization | null, invitations: boolea
             } satisfies Command,
           ]
         : []),
+      {
+        id: "shell:sidebar",
+        label: actions.collapsed ? "Expandir menu lateral" : "Recolher menu lateral",
+        group: "Preferências",
+        icon: "sidebar",
+        keywords: "lateral menu barra esconder mostrar ícones",
+        shortcut: ["["],
+        run: actions.toggleSidebar,
+      },
+      {
+        id: "shell:shortcuts",
+        label: "Atalhos de teclado",
+        group: "Preferências",
+        icon: "keyboard",
+        keywords: "teclas ajuda atalho",
+        shortcut: ["?"],
+        run: actions.openShortcuts,
+      },
       ...(["light", "dark", "system"] as const).map((option): Command => ({
         id: `theme:${option}`,
         label: `Tema: ${themeLabels[option]}`,
@@ -568,8 +668,36 @@ function useCommands(organization: ShellOrganization | null, invitations: boolea
       })),
     );
     return commands;
-  }, [organization, invitations, navigate, theme]);
+  }, [organization, invitations, actions, navigate, theme]);
 }
+
+const SIDEBAR_KEY = "freecorps:sidebar";
+/** A lateral recolhida (só ícones) é uma preferência deste navegador, lembrada entre visitas. */
+function useCollapsedSidebar() {
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return globalThis.localStorage?.getItem(SIDEBAR_KEY) === "collapsed";
+    } catch {
+      return false;
+    }
+  });
+  const toggle = useCallback(() => {
+    setCollapsed((value) => {
+      const next = !value;
+      try {
+        if (next) globalThis.localStorage?.setItem(SIDEBAR_KEY, "collapsed");
+        else globalThis.localStorage?.removeItem(SIDEBAR_KEY);
+      } catch {
+        // Sem armazenamento: vale até recarregar.
+      }
+      return next;
+    });
+  }, []);
+  return [collapsed, toggle] as const;
+}
+
+const wideScreen = () =>
+  typeof window.matchMedia !== "function" || window.matchMedia("(min-width: 961px)").matches;
 
 const sandboxDeployment: Deployment = {
   environment: "sandbox",
@@ -577,12 +705,21 @@ const sandboxDeployment: Deployment = {
 };
 
 /** A moldura da casca, marcada com o ambiente escolhido: Produção pinta a faixa do modo fiscal. */
-function ShellFrame({ drawer, children }: { drawer: boolean; children: ReactNode }) {
+function ShellFrame({
+  drawer,
+  collapsed,
+  children,
+}: {
+  drawer: boolean;
+  collapsed: boolean;
+  children: ReactNode;
+}) {
   const { environment } = useProductEnvironment();
   return (
     <div
       className="app-shell"
       data-drawer={drawer ? "open" : "closed"}
+      data-sidebar={collapsed ? "collapsed" : "expanded"}
       data-environment={environment}
     >
       {children}
@@ -636,6 +773,7 @@ export function AppShell({
       : null;
   const [drawer, setDrawer] = useState(false);
   const [palette, setPalette] = useState(false);
+  const navigate = useNavigate();
   const sidebar = useRef<HTMLElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const pathname = useRouterState({ select: (state) => state.location.pathname });
@@ -644,7 +782,68 @@ export function AppShell({
   // stays reachable for links already sent. Asked only with the account, never during the wait.
   const capabilities = useQuery(api.account.capabilities, account ? {} : "skip");
   const invitations = capabilities?.invitationEmail !== false;
-  const commands = useCommands(organization, invitations);
+  const [collapsed, toggleCollapsed] = useCollapsedSidebar();
+  const [help, setHelp] = useState(false);
+  const toggleSidebar = useCallback(() => {
+    // Abaixo de 960 px a lateral é gaveta: o mesmo gesto a abre.
+    if (wideScreen()) toggleCollapsed();
+    else setDrawer((open) => !open);
+  }, [toggleCollapsed]);
+  const openShortcuts = useCallback(() => setHelp(true), []);
+  const actions = useMemo(
+    () => ({ collapsed, toggleSidebar, openShortcuts }),
+    [collapsed, toggleSidebar, openShortcuts],
+  );
+  const destinations = useMemo(
+    () => (organization ? organizationDestinations(organization.org) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `organization` is rebuilt each render; the org object is what matters.
+    [organization?.org],
+  );
+  useKeyBindings(
+    {
+      single: {
+        "?": openShortcuts,
+        "[": toggleSidebar,
+        "/": () => setPalette(true),
+      },
+      go: Object.fromEntries(
+        destinations.map((destination) => [
+          destination.shortcut,
+          () =>
+            void navigate({
+              to: destination.to as "/app/$organizationSlug",
+              params: destination.params as { organizationSlug: string },
+            }),
+        ]),
+      ),
+    },
+    !!account,
+  );
+  const shortcutSections = useMemo<ShortcutSection[]>(
+    () => [
+      {
+        title: "Geral",
+        rows: [
+          { keys: [isMac() ? "⌘" : "Ctrl", "K"], label: "Buscar ou ir para", or: "/" },
+          { keys: ["["], label: "Recolher ou expandir o menu lateral" },
+          { keys: ["?"], label: "Mostrar estes atalhos" },
+        ],
+      },
+      ...(destinations.length
+        ? [
+            {
+              title: "Ir para",
+              rows: destinations.map((destination) => ({
+                keys: ["G", destination.shortcut.toLocaleUpperCase("pt-BR")],
+                label: destination.label,
+                sequence: true,
+              })),
+            },
+          ]
+        : []),
+    ],
+    [destinations],
+  );
   // The menu button sits in the topbar, which is `inert` while the drawer is open: give the
   // focus back only after the drawer has closed.
   const returnFocus = useRef(false);
@@ -699,7 +898,7 @@ export function AppShell({
         deployment={deployment ?? sandboxDeployment}
         enabled={!!account}
       >
-        <ShellFrame drawer={drawer}>
+        <ShellFrame drawer={drawer} collapsed={collapsed}>
           <header className="app-topbar" inert={drawer || undefined}>
             <IconButton
               ref={menuButton}
@@ -730,15 +929,21 @@ export function AppShell({
               } else trapTab(event, sidebar.current);
             }}
           >
-            {organization ? <OrganizationSwitcher value={organization} /> : <Brand />}
+            <div className="app-head">
+              {organization ? <OrganizationSwitcher value={organization} /> : <Brand />}
+              {account && organization?.org.capabilities.readDocuments && (
+                <AlertsBell org={organization.org} contextKey={organization.contextKey} />
+              )}
+            </div>
             <button type="button" className="app-search" onClick={() => setPalette(true)}>
               <Icon name="search" />
-              <span>Buscar ou ir para…</span>
+              <span className="app-nav__text">Buscar ou ir para…</span>
               <kbd className="ui-kbd" aria-hidden="true">
                 {shortcut}
               </kbd>
               <span className="ui-visually-hidden"> ({shortcut})</span>
             </button>
+            {account && organization && <SidebarTools org={organization.org} />}
             <div className="app-sidebar__scroll">
               {!account ? (
                 <PendingNavigation />
@@ -764,6 +969,14 @@ export function AppShell({
               )}
             </div>
             <div className="app-sidebar__footer">
+              <button type="button" className="app-collapse" onClick={toggleCollapsed}>
+                <Icon name="sidebar" />
+                <span className="app-nav__text">
+                  {collapsed ? "Expandir menu" : "Recolher menu"}
+                </span>
+                <ShortcutHint keys={["["]} />
+              </button>
+              <EnvironmentRail onExpand={toggleCollapsed} />
               <EnvironmentBadge label={environment} version={version} deployment={deployment} />
               {account ? (
                 <AccountMenu
@@ -783,7 +996,15 @@ export function AppShell({
           </main>
         </ShellFrame>
       </ProductEnvironmentProvider>
-      <CommandPalette open={palette} onClose={() => setPalette(false)} commands={commands} />
+      {palette && (
+        <ShellPalette
+          organization={organization}
+          invitations={invitations}
+          actions={actions}
+          onClose={() => setPalette(false)}
+        />
+      )}
+      <ShortcutsHelp open={help} onClose={() => setHelp(false)} sections={shortcutSections} />
     </OrganizationEntryProvider>
   );
 }

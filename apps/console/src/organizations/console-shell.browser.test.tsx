@@ -72,14 +72,14 @@ const summary = {
     integrate: homeTask(false, ["project", "todo"], ["key", "blocked", null, "previous"]),
   },
 };
-const headerAction = (screen: Rendered) =>
-  screen.container.querySelector(".ui-page-header a.ui-button--primary")?.textContent;
+const shownTask = (screen: Rendered) =>
+  screen.container.querySelector(".home-task__head h3")?.textContent;
 const storedTask = () => localStorage.getItem("fnfe:console-task:equipe");
 
 describe("Início por tarefa (#510)", () => {
   beforeEach(() => localStorage.clear());
 
-  it("trocar de tarefa lembra a escolha e muda a ação do cabeçalho", async () => {
+  it("trocar de tarefa lembra a escolha e mostra a tarefa escolhida", async () => {
     const convex = new FakeConvex();
     convex.answer(api.consoleHome.summary, summary);
     {
@@ -91,7 +91,7 @@ describe("Início por tarefa (#510)", () => {
       await integrate.click();
       await expect.element(integrate).toBeChecked();
       expect(storedTask()).toBe("integrar");
-      await expect.poll(() => headerAction(screen)).toBe("Abrir integrações");
+      await expect.poll(() => shownTask(screen)).toBe("Integrar meu sistema");
       // Without `?tarefa=`, the address stays as it is.
       expect(screen.router.state.location.href).toBe("/app/equipe");
     }

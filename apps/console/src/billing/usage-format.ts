@@ -1,4 +1,4 @@
-// Quantities of the Uso e limites screen, in pt-BR. Bytes go through BigInt and integer rounding,
+// Quantities of the Uso e plano screen, in pt-BR. Bytes go through BigInt and integer rounding,
 // so a limit shows the same unit and decimal on every machine; no step uses floating point.
 
 const integer = new Intl.NumberFormat("pt-BR");

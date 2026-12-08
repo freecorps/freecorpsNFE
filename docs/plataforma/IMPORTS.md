@@ -367,7 +367,8 @@ pacotes, não realiza operação fiscal real e não conclui esses acompanhamento
 ### Consulta pelo DANFE (#296)
 
 "Consultar pelo DANFE", no cabeçalho de Importar XML e de Documentos, e
-"Consultar NF-e pelo DANFE", na paleta de comandos de qualquer membro, abrem
+"Consultar DANFE", no grupo Consultas da lateral e na paleta de comandos de
+qualquer membro, abrem
 `/app/{organizationSlug}/imports/danfe`. A tela não é uma importação: não
 reserva lote, não cria documento, operação ou evento, não lê nem grava dados
 fiscais nem altera a plataforma; só o layout da organização carrega o contexto

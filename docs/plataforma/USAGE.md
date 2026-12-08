@@ -489,15 +489,22 @@ usa os códigos internos `QUOTA_EXCEEDED`, `PLAN_INACTIVE` e `PLAN_REQUIRED`
 para a orientação. `PLAN_REQUIRED` indica falta de plano com cotas de captura
 e bytes para Produção; pedir o plano à Freecorps é a ação disponível.
 
-A tela Uso e limites é só de proprietários e administradores, então a
+A tela Uso e plano é só de proprietários e administradores, então a
 orientação depende do papel (`apps/console/src/billing/usage-errors.tsx`):
 `usageErrorMessage(error, "manager")` e `UsageErrorNotice` levam o gestor à
 tela, com link; para os demais papéis, a mensagem pede para falar com um
 gestor da organização. Sem o papel, `usageMessages` usa um texto neutro que
 serve aos dois públicos. As métricas da tela têm descrição em linguagem de
-usuário e o critério técnico de contagem em "Critério técnico".
-A tela mostra o consumo do ambiente escolhido no seletor da lateral, com o
-saldo próprio contra os mesmos limites do plano, dito na abertura. Com limite
+usuário e o critério técnico de contagem em "Como conta".
+A tela tem dois blocos: "Plano e cobrança" primeiro (o plano numa faixa, com
+nome, situação, vigência, concorrência e última agregação lado a lado; a
+cobrança; os planos à venda) e depois "Consumo no período", um cartão com uma
+linha por unidade (ícone, nome e reservado, barra quando há limite, número e
+"Como conta", que abre o que a unidade conta e o critério técnico). Uma unidade
+perto do limite muda a cor do ícone, e o limite atingido ou a captura sem cota
+aparece abaixo da linha. A tela mostra o
+consumo do ambiente escolhido no seletor da lateral, com o saldo próprio contra
+os mesmos limites do plano, dito na descrição da seção. Com limite
 atingido no outro ambiente, um aviso diz isso e aponta o seletor. Num plano
 com `notes`, Produção diz que
 importações e consultas contam pelas notas novas, mostra a unidade Documento
@@ -511,7 +518,7 @@ mês (`notesQuota`, também no Início). Os dois campos chegam a quem lê a
 captura, não só aos gestores. A recusa de uma importação pela cota de notas
 traz `metric: "documents"` e `limit`, e o console diz "A organização chegou ao
 limite de 100 notas novas do mês em Produção." antes da orientação pelo papel.
-Em "Critério técnico", a unidade explica que os reservados são arquivos de
+Em "Como conta", a unidade explica que os reservados são arquivos de
 importação aguardando processamento.
 
 Em cada unidade, o número grande, a barra e o percentual contam o mesmo que a
@@ -521,7 +528,7 @@ arredondado para baixo, então "100% usado" só aparece com o limite atingido,
 e a barra fica vazia em 0%. O volume aparece em unidades binárias com uma
 casa decimal ("9,6 KiB de 1 MiB"), calculado com inteiros
 (`apps/console/src/billing/usage-format.ts`); o número exato de bytes fica em
-"Critério técnico". `usage:overview` devolve `environments.sandbox`
+"Como conta". `usage:overview` devolve `environments.sandbox`
 e `environments.production`, um saldo por ambiente. `rows`, a soma dos dois,
 fica só para o console publicado antes desta entrega, que uma aba aberta ainda
 executa; o console atual não o lê, e o campo sai numa entrega seguinte.

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// Uso e limites (#429, review of #471): the balance of the environment chosen in the shell, a
-// reached limit of the other one said above it, bytes in binary units with the exact number in "Critério técnico", plurals in
+// Uso e plano (#429, review of #471): the balance of the environment chosen in the shell, a
+// reached limit of the other one said above it, bytes in binary units with the exact number in "Como conta", plurals in
 // pt-BR, the number and the bar counting the same units, and an empty bar at zero.
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -117,13 +117,13 @@ it("plurals agree and nothing reads (s)", () => {
   expect(within(card("Capturas admitidas")).getByText("0 confirmados e 1 reservado")).toBeTruthy();
 });
 
-it("bytes read in binary units, with the exact number in Critério técnico", () => {
+it("bytes read in binary units, with the exact number in Como conta", () => {
   overview({ bytes: [9805, 3945] }, {});
   const volume = card("Volume recebido");
   expect(volume.querySelector(".gestao-metric__value")?.textContent).toBe("13,4 KiBde 1 MiB");
   expect(within(volume).getByText("9,6 KiB confirmados e 3,9 KiB reservados")).toBeTruthy();
   expect(within(volume).getByText("1% usado")).toBeTruthy();
-  expect(volume.querySelector("details")?.textContent).toContain(
+  expect(volume.querySelector(".gestao-metric__about")?.textContent).toContain(
     "Valor exato: 9.805 bytes confirmados e 3.945 reservados, de um limite de 1.048.576 bytes.",
   );
 });
@@ -159,7 +159,7 @@ it("each environment says whose balance it is, and a limit reached in the other 
 
 it("the plan card keeps label and value; the totals note belongs to the last aggregation", () => {
   overview({ imports: [1, 0] }, {});
-  const aggregation = screen.getByText("Última agregação").closest(".ui-dl__row")!;
+  const aggregation = screen.getByText("Última agregação").closest(".usage-fact")!;
   expect(aggregation.querySelector("dd")?.textContent).toContain(
     "Totais atualizados pelas operações confirmadas no servidor.",
   );
@@ -231,10 +231,10 @@ it("a plan with a notes quota shows notes in Production and files and queries in
   const notes = card("Notas novas");
   expect(notes.querySelector(".gestao-metric__value")?.textContent).toBe("100de 100");
   expect(within(notes).getByText("100% usado")).toBeTruthy();
-  expect(notes.querySelector("details")?.textContent).toContain(
+  expect(notes.querySelector(".gestao-metric__about")?.textContent).toContain(
     "a NF-e pela chave de acesso, a NFS-e pelo número",
   );
-  expect(notes.querySelector("details")?.textContent).toContain(
+  expect(notes.querySelector(".gestao-metric__about")?.textContent).toContain(
     "Os reservados são arquivos de importação aguardando processamento",
   );
   const imports = card("Arquivos importados");
@@ -349,4 +349,17 @@ describe("período de consumo", () => {
     );
     expect(state.args.at(-1)).toMatchObject({ asOf: anchor });
   });
+});
+
+it("what a unit counts opens under its row, one click away", () => {
+  overview({ imports: [1, 0] }, {});
+  const imports = card("Arquivos importados");
+  const toggle = within(imports).getByRole("button", { name: /Como conta/ });
+  const about = imports.querySelector<HTMLElement>(".gestao-metric__about")!;
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(about.hidden).toBe(true);
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  expect(about.hidden).toBe(false);
+  expect(about.textContent).toContain("Cada arquivo XML ou lote enviado e aceito conta uma vez.");
 });

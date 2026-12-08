@@ -125,7 +125,7 @@ export function IssuanceForm({
   onCancel: () => void;
   /** A rejected issuance whose request fills the form, to be corrected and asked again. */
   correction?: { issuanceId: string; label: string } | null;
-  /** Who reads a quota or plan refusal: managers get the link to Uso e limites. */
+  /** Who reads a quota or plan refusal: managers get the link to Uso e plano. */
   org?: UsageOrg;
   /** Owners and admins in fiscal production with the company's gate off. */
   productionClosed?: boolean;

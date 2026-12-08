@@ -415,7 +415,7 @@ const usageRoute = createRoute({
     (m, scope) =>
       managersOnly(
         scope,
-        "Uso e limites",
+        "Uso e plano",
         "Consumo disponível aos administradores da organização.",
         <m.Usage org={scope.org} contextKey={scope.contextKey} />,
       ),

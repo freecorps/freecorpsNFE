@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The quota and plan notice in the real screens: owners and admins get the path and the link to
-// Uso e limites; the other roles, the text asking a manager, without a link. The refusals carry the
+// Uso e plano; the other roles, the text asking a manager, without a link. The refusals carry the
 // server's codes (`QUOTA_EXCEEDED`, `PLAN_INACTIVE`, platform/convex/lib/usageCore.ts).
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -76,12 +76,12 @@ const roles = [
 function expectNotice(notice: Element, manager: boolean) {
   const link = notice.querySelector("a");
   if (manager) {
-    expect(notice.textContent).toMatch(/Gestão e integração › Uso e limites/);
-    expect(link?.textContent).toBe("Abrir Uso e limites");
+    expect(notice.textContent).toMatch(/Organização › Uso e plano/);
+    expect(link?.textContent).toBe("Abrir Uso e plano");
     expect(link?.getAttribute("href")).toBe("/app/equipe/usage");
   } else {
     expect(notice.textContent).toMatch(/Fale com um gestor da organização/);
-    expect(notice.textContent).not.toMatch(/Gestão e integração › Uso e limites/);
+    expect(notice.textContent).not.toMatch(/Organização › Uso e plano/);
     expect(link).toBeNull();
   }
 }

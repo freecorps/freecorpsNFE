@@ -254,7 +254,7 @@ async function fixture(t: PlatformTest = platformTest()) {
 }
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 
-/** What the owner reads in Uso e limites: confirmed plus reserved, per environment. */
+/** What the owner reads in Uso e plano: confirmed plus reserved, per environment. */
 async function usage(f: Fixture, period = usagePeriod(Date.now())) {
   const owner = await person(f.t, f.scope.organizationId, "owner");
   const view = await owner.query(api.usage.overview, {

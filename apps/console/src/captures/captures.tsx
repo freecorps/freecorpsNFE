@@ -803,7 +803,7 @@ function QueryHistory({
             to="/app/$organizationSlug/usage"
             params={{ organizationSlug: org.slug }}
           >
-            Ver o consumo em Uso e limites
+            Ver o consumo em Uso e plano
           </Link>
         ) : null}
       </p>
@@ -942,7 +942,7 @@ function SituationNotice({
   if (stream.state !== "attention") return null;
   // On an integration's capture, the integration resumes (#607).
   const message = forOrigin(attentionMessage(stream, production), stream.origin);
-  // Quota and plan: the reason by the person's role, with the way to Uso e limites.
+  // Quota and plan: the reason by the person's role, with the way to Uso e plano.
   return (
     <Explained
       tone="warning"

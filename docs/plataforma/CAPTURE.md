@@ -463,7 +463,7 @@ que abre a mesma lista com `completeness=summary`. A contagem vem de
 acima disso). Abaixo dos três grupos, "Últimas consultas" mostra até 10
 consultas, da mais recente para a mais antiga, com hora, resultado e
 documentos recebidos, e lembra que cada consulta enviada conta no limite de
-consultas do plano (com link para Uso e limites para quem administra). No
+consultas do plano (com link para Uso e plano para quem administra). No
 Gratuito, em Produção, as consultas não contam: o texto diz que cada nota nova
 recebida conta no limite de notas do plano (`captures.get`, `countsNotes`). A
 query `captures.history` tem o acesso de `captures.get`: lê as 200 linhas mais

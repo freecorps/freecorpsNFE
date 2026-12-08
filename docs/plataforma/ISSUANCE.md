@@ -936,7 +936,7 @@ pedido em vez de consultar.
 
 - **Uso.** Uma unidade `issuances` por emissão autorizada, com chave
   `issuance:{id}`, gravada no checkpoint. É só medida, sem limite de plano, e
-  aparece em Uso e limites como "NFS-e emitidas".
+  aparece em Uso e plano como "NFS-e emitidas".
 - **Histórico e auditoria.** `issuanceEvents` registra `accepted`,
   `exchange_frozen`, `dps_saved`, `submitted`, `danfse_saved`,
   `danfse_failed`, `authorized`, `rejected`,
@@ -957,7 +957,7 @@ pedido em vez de consultar.
 
 ## Console
 
-`/app/:slug/issuances` (menu "Emissão NFS-e") usa as funções públicas de
+`/app/:slug/issuances` (menu "Emissões NFS-e") usa as funções públicas de
 `platform/convex/issuanceConsole.ts`, que só ligam a sessão aos helpers
 `requestIssuance` e `requestCancellation`; as regras continuam neles.
 

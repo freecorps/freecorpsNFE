@@ -367,6 +367,18 @@
   .ui-card__body > :first-child {
     margin-top: 0;
   }
+  /* Ajuste em duas colunas: o que é, à esquerda; o controle, à direita (Configurações, Membros). */
+  @media (min-width: 900px) {
+    .ui-card--split:not(.ui-card--flush) {
+      display: grid;
+      grid-template-columns: minmax(200px, 280px) minmax(0, 1fr);
+      gap: var(--space-4) var(--space-8);
+      align-items: start;
+    }
+    .ui-card--split > .ui-card__header {
+      margin: 0;
+    }
+  }
   @media (forced-colors: active) {
     .ui-card,
     .ui-menu,
@@ -432,9 +444,13 @@
   .ui-section__header {
     display: flex;
     flex-wrap: wrap;
-    align-items: baseline;
+    align-items: flex-end;
     justify-content: space-between;
-    gap: var(--space-2) var(--space-4);
+    gap: var(--space-1) var(--space-4);
+  }
+  /* The description reads as the title's second line, not as a note at the far right. */
+  .ui-section__header > .ui-section__description {
+    flex-basis: 100%;
   }
   .ui-section__title {
     margin: 0;
@@ -444,9 +460,11 @@
     line-height: var(--leading-tight);
   }
   .ui-section__description {
-    margin: 0;
+    margin: var(--space-1) 0 0;
     font-size: var(--text-sm);
+    line-height: var(--leading-normal);
     color: var(--color-text-muted);
+    text-wrap: pretty;
   }
 
   /* ---------------------------------------------------------------- DescriptionList */
@@ -529,7 +547,7 @@
   .ui-table th {
     padding-block: 10px;
     font-size: var(--text-xs);
-    font-weight: var(--weight-medium);
+    font-weight: var(--weight-semibold);
     letter-spacing: 0;
     text-transform: none;
     color: var(--color-text-muted);
@@ -538,6 +556,15 @@
   }
   .ui-table tbody tr:last-child td {
     border-bottom: 0;
+  }
+  /* In a card, the first and last columns line up with the card's title and content (24px). */
+  @media (min-width: 641px) {
+    :is(.ui-table-card, .ui-card--flush) .ui-table :is(th, td):first-child {
+      padding-left: var(--space-6);
+    }
+    :is(.ui-table-card, .ui-card--flush) .ui-table :is(th, td):last-child {
+      padding-right: var(--space-6);
+    }
   }
   .ui-table [data-align="end"] {
     text-align: right;
@@ -658,7 +685,7 @@
     grid-template-columns: auto minmax(0, 1fr);
     gap: var(--space-3);
     padding: var(--space-3) var(--space-4);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-md);
     font-size: var(--text-md);
     line-height: var(--leading-normal);
     color: var(--color-text);
@@ -1561,6 +1588,23 @@
     margin-left: auto;
     font-size: var(--text-xs);
     color: var(--color-text-muted);
+  }
+  .ui-palette__keys {
+    display: inline-flex;
+    flex-shrink: 0;
+    gap: 2px;
+  }
+  .ui-palette__hint + .ui-palette__keys {
+    margin-left: var(--space-2);
+  }
+  .ui-palette__option > span:nth-of-type(1) {
+    flex: 1;
+    min-width: 0;
+  }
+  @media (pointer: coarse) {
+    .ui-palette__keys {
+      display: none;
+    }
   }
   .ui-palette__empty {
     margin: 0;

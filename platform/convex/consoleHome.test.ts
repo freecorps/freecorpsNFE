@@ -444,6 +444,39 @@ describe("Início do console", () => {
     ).toBe("ACCESS_DENIED");
   });
 
+  it("o sino lista as pendências do Início, por papel e empresa, sem sair da organização", async () => {
+    const s = await setup();
+    const summary = await s.owner.client.query(api.consoleHome.summary, args(s.a.organizationId));
+    const alerts = await s.owner.client.query(api.consoleHome.alerts, args(s.a.organizationId));
+    expect(alerts).toEqual({ pending: summary.pending, total: 7, partial: false });
+    for (const actor of [s.operator, s.viewer]) {
+      const own = await actor.client.query(api.consoleHome.alerts, args(s.a.organizationId));
+      expect(new Set(own.pending.map((item) => item.companyId))).toEqual(new Set([s.a.first]));
+      expect(own.pending).toEqual(
+        (await actor.client.query(api.consoleHome.summary, args(s.a.organizationId))).pending,
+      );
+    }
+    // No company granted, or a role that reads fiscal work only through integrations: nothing.
+    for (const actor of [s.outsider, s.developer])
+      expect(await actor.client.query(api.consoleHome.alerts, args(s.a.organizationId))).toEqual({
+        pending: [],
+        total: 0,
+        partial: false,
+      });
+    for (const actor of [s.otherOwner, s.stranger])
+      expect(await code(actor.client.query(api.consoleHome.alerts, args(s.a.organizationId)))).toBe(
+        "ACCESS_DENIED",
+      );
+    expect(
+      await code(
+        s.owner.client.query(api.consoleHome.alerts, {
+          ...args(s.a.organizationId),
+          monthStart: NOW + DAY,
+        }),
+      ),
+    ).toBe("INVALID_REQUEST");
+  });
+
   it("recusa um relógio inválido em vez de ler um intervalo sem limite", async () => {
     const s = await setup();
     for (const clock of [
@@ -1224,6 +1257,9 @@ describe("captura em Produção no Início", () => {
       "capture-attention",
       "capture-quiet",
     ]);
+    // The bell lists the same captures, in the same order, without reading the documents.
+    const alerts = await s.owner.client.query(api.consoleHome.alerts, args(s.a.organizationId));
+    expect(alerts.pending).toEqual(summary.pending);
     // 29 days is not yet a pending item.
     await s.t.run((ctx) =>
       ctx.db.patch("captureStreams", quiet, { lastSuccessAt: NOW - 29 * DAY }),

@@ -20,6 +20,12 @@ const state = vi.hoisted(() => ({
   /** What `organizations.context` answers for the address, and the page's mark on its route. */
   context: undefined as unknown,
   view: undefined as string | undefined,
+  /** What `consoleHome.alerts` answers: the bell's pending items. */
+  alerts: { pending: [], total: 0, partial: false } as {
+    pending: Array<Record<string, unknown>>;
+    total: number;
+    partial: boolean;
+  },
 }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({
@@ -77,6 +83,7 @@ vi.mock("convex/react", () => ({
     const name = getFunctionName(query as never);
     if (name === "deployment:environments") return state.environments;
     if (name === "organizations:context") return state.context;
+    if (name === "consoleHome:alerts") return state.alerts;
     return state.capabilities;
   },
 }));
@@ -141,6 +148,7 @@ function shell(
 beforeEach(() => {
   state.navigate = vi.fn();
   state.environments = ["sandbox"];
+  state.alerts = { pending: [], total: 0, partial: false };
   sessionStorage.clear();
   state.pathname = "/app";
   state.view = undefined;
@@ -275,6 +283,151 @@ describe("shell do console", () => {
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "membros" } });
     // Operator does not manage members: the palette follows the same menu by role.
     expect(screen.queryByRole("option", { name: /Membros/ })).toBeNull();
+  });
+
+  it("a paleta mostra o atalho de cada tela, marca a aberta e troca de organização", () => {
+    onOrganizationPage("/app/equipe/documents", "documents");
+    renderShell(<h1>Documentos</h1>);
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    const documents = screen.getByRole("option", { name: /^Documentos/ });
+    expect(documents.textContent).toContain("Aberta");
+    expect([...documents.querySelectorAll("kbd")].map((kbd) => kbd.textContent)).toEqual([
+      "G",
+      "D",
+    ]);
+    // Only the other organizations: the open one is where the person already is.
+    expect(screen.queryByRole("option", { name: /^Equipe Ipê/ })).toBeNull();
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "jatoba" } });
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+    expect(screen.queryByRole("button", { name: /^Organização atual:/ })).toBeNull();
+    expect(state.navigate).toHaveBeenCalledWith({
+      to: "/app/$organizationSlug",
+      params: { organizationSlug: "jatoba" },
+    });
+  });
+
+  it("a paleta abre com os comandos usados por último no topo, sem repeti-los", () => {
+    onOrganizationPage("/app/equipe/documents", "documents");
+    renderShell(<h1>Documentos</h1>);
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "exportacoes" } });
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    const recent = screen.getByRole("group", { name: "Recentes" });
+    expect(within(recent).getByRole("option", { name: /Exportações/ })).toBeTruthy();
+    expect(screen.getAllByRole("option", { name: /^Exportações/ })).toHaveLength(1);
+  });
+
+  it("G depois uma letra navega; num campo de texto ou com um diálogo aberto, não", () => {
+    onOrganizationPage("/app/equipe/documents", "documents");
+    renderShell(<input aria-label="Filtro" />);
+    fireEvent.keyDown(window, { key: "g" });
+    fireEvent.keyDown(window, { key: "x" });
+    expect(state.navigate).toHaveBeenCalledWith({
+      to: "/app/$organizationSlug/imports",
+      params: { organizationSlug: "equipe" },
+    });
+    state.navigate.mockClear();
+    const field = screen.getByRole("textbox", { name: "Filtro" });
+    fireEvent.keyDown(field, { key: "g" });
+    fireEvent.keyDown(field, { key: "d" });
+    expect(state.navigate).not.toHaveBeenCalled();
+    // The operator does not manage members: no shortcut to a screen the role does not see.
+    fireEvent.keyDown(window, { key: "g" });
+    fireEvent.keyDown(window, { key: "m" });
+    expect(state.navigate).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: "?" });
+    const help = screen.getByRole("dialog", { name: "Atalhos de teclado" });
+    expect(within(help).getByText("Importar XML")).toBeTruthy();
+    expect(within(help).queryByText("Membros")).toBeNull();
+    fireEvent.keyDown(window, { key: "g" });
+    fireEvent.keyDown(window, { key: "d" });
+    expect(state.navigate).not.toHaveBeenCalled();
+    fireEvent.keyDown(help, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("[ recolhe a lateral só com ícones e o navegador lembra a escolha", () => {
+    onOrganizationPage("/app/equipe/documents", "documents");
+    const view = render(shell(<h1>Documentos</h1>));
+    const frame = () => document.querySelector(".app-shell")?.getAttribute("data-sidebar");
+    expect(frame()).toBe("expanded");
+    fireEvent.keyDown(window, { key: "[" });
+    expect(frame()).toBe("collapsed");
+    // The names stay for screen readers: only the eye loses them.
+    const nav = screen.getByRole("navigation", { name: "Navegação da organização" });
+    expect(within(nav).getByRole("link", { name: "Documentos" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Expandir menu" })).toBeTruthy();
+    view.unmount();
+    render(shell(<h1>Documentos</h1>));
+    expect(frame()).toBe("collapsed");
+    fireEvent.click(screen.getByRole("button", { name: /^Ambiente: Sandbox/ }));
+    expect(frame()).toBe("expanded");
+  });
+
+  it("o sino conta as pendências e leva direto a cada uma", async () => {
+    onOrganizationPage("/app/equipe/documents", "documents");
+    state.alerts = {
+      pending: [
+        {
+          kind: "certificate-expiring",
+          companyId: "c1",
+          companyName: "Ipê Serviços",
+          recordId: null,
+          at: Date.UTC(2026, 11, 20),
+        },
+        {
+          kind: "issuance-rejected",
+          companyId: "c1",
+          companyName: "Ipê Serviços",
+          recordId: "i1",
+          at: Date.UTC(2026, 11, 5),
+        },
+      ],
+      total: 12,
+      partial: false,
+    };
+    renderShell(<h1>Documentos</h1>);
+    const bell = screen.getByRole("button", { name: "Alertas: 12 pendências" });
+    expect(bell.textContent).toContain("9+");
+    fireEvent.click(bell);
+    // The item texts load with the bell's own chunk.
+    await screen.findByRole("menuitem", { name: /Certificado vencendo/ });
+    const items = screen.getAllByRole("menuitem");
+    expect(items.map((item) => item.textContent)).toEqual([
+      expect.stringContaining("Certificado vencendo"),
+      expect.stringContaining("Emissão rejeitada"),
+      "Abrir o Início",
+    ]);
+    // The Início shows the same capped list: the bell says how many it shows, not "the others".
+    expect(screen.getByText("12 pendências; aqui as 2 mais urgentes.")).toBeTruthy();
+    fireEvent.click(items[1]!);
+    expect(state.navigate).toHaveBeenCalledWith({
+      to: "/app/$organizationSlug/issuances",
+      params: { organizationSlug: "equipe" },
+      search: { company: "c1", issuance: "i1" },
+    });
+  });
+
+  it("sem pendências o sino fica sem número, e Novo segue o papel", () => {
+    onOrganizationPage("/app/equipe/documents", "documents");
+    renderShell(<h1>Documentos</h1>);
+    expect(screen.getByRole("button", { name: "Alertas: nada pede ação" }).textContent).not.toMatch(
+      /\d/,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Novo/ }));
+    // The operator issues, imports and looks up; inviting is for who manages members.
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "Emitir NFS-e",
+      "Importar XML",
+      "Consultar DANFE",
+    ]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Emitir NFS-e" }));
+    expect(state.navigate).toHaveBeenCalledWith({
+      to: "/app/$organizationSlug/issuances",
+      params: { organizationSlug: "equipe" },
+      search: { view: "new" },
+    });
   });
 
   it("a gaveta prende o conteúdo atrás e fecha com Esc, devolvendo o foco", () => {

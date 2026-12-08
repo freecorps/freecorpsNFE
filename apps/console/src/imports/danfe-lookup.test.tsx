@@ -167,9 +167,10 @@ describe("consulta pelo DANFE", () => {
     await screen.findByRole("heading", { level: 1, name: "Consultar NF-e pelo DANFE" });
     expect(router.state.location.pathname).toBe("/app/equipe/imports/danfe");
     const nav = screen.getByRole("navigation", { name: "Navegação da organização" });
+    // The lookup has its own item in Consultas, for every role.
     await waitFor(() =>
       expect(
-        within(nav).getByRole("link", { name: "Importar XML" }).getAttribute("aria-current"),
+        within(nav).getByRole("link", { name: "Consultar DANFE" }).getAttribute("aria-current"),
       ).toBe("page"),
     );
     // The back link and the closing notice both lead to the import.
@@ -188,7 +189,7 @@ describe("consulta pelo DANFE", () => {
     const nav = screen.getByRole("navigation", { name: "Navegação da organização" });
     await waitFor(() =>
       expect(
-        within(nav).getByRole("link", { name: "Documentos" }).getAttribute("aria-current"),
+        within(nav).getByRole("link", { name: "Consultar DANFE" }).getAttribute("aria-current"),
       ).toBe("page"),
     );
     const main = screen.getByRole("main");
@@ -210,7 +211,7 @@ describe("consulta pelo DANFE", () => {
       { timeout: 5000 },
     );
     fireEvent.click(search[0]!);
-    fireEvent.click(await screen.findByRole("option", { name: /Consultar NF-e pelo DANFE/ }));
+    fireEvent.click(await screen.findByRole("option", { name: /Consultar DANFE/ }));
     await screen.findByRole("heading", { level: 1, name: "Consultar NF-e pelo DANFE" });
     const main = screen.getByRole("main");
     expect(within(main).getByRole("link", { name: "Início" }).getAttribute("href")).toBe(

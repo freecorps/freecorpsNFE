@@ -170,7 +170,7 @@ export const quickstartFailures: ReadonlyArray<{ message: string; when?: string;
   },
   {
     message: "…: SCOPE_DENIED",
-    fix: "HTTP 403. Falta à chave documents:import ou documents:read: gere uma nova chave com os dois. Na reserva, também pode ser o plano fora da vigência; veja Uso e limites.",
+    fix: "HTTP 403. Falta à chave documents:import ou documents:read: gere uma nova chave com os dois. Na reserva, também pode ser o plano fora da vigência; veja Uso e plano.",
   },
   {
     message: "reserva: NOT_FOUND",
@@ -223,7 +223,7 @@ export const quickstartFailures: ReadonlyArray<{ message: string; when?: string;
   },
   {
     message: "…: RATE_LIMITED",
-    fix: "HTTP 429. A chave passou de 60 chamadas por minuto, contando as do próprio script e as de qualquer programa com a mesma chave; ou a organização passou de 120 por minuto, somando todas as chaves; ou, na reserva, acabou a cota do plano. Na espera do processamento, o script aguarda o Retry-After e tenta de novo sozinho. Nas outras etapas, espere um minuto e rode de novo com a mesma chave de idempotência; se repetir, veja Uso e limites.",
+    fix: "HTTP 429. A chave passou de 60 chamadas por minuto, contando as do próprio script e as de qualquer programa com a mesma chave; ou a organização passou de 120 por minuto, somando todas as chaves; ou, na reserva, acabou a cota do plano. Na espera do processamento, o script aguarda o Retry-After e tenta de novo sozinho. Nas outras etapas, espere um minuto e rode de novo com a mesma chave de idempotência; se repetir, veja Uso e plano.",
   },
 ];
 export function DeveloperQuickstart({ org, project, grants, complete = true }: Props) {

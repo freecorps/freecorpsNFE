@@ -377,7 +377,7 @@ export function archiveNoticeMail(notice: {
       "",
       free
         ? `Para manter a organização ativa, um proprietário ou administrador escolhe "Manter ativa" no aviso do console: ${link}`
-        : `Para manter a organização ativa, um proprietário ou administrador renova o plano em Uso e limites, na seção Cobrança: ${link}`,
+        : `Para manter a organização ativa, um proprietário ou administrador renova o plano em Uso e plano, na seção Cobrança: ${link}`,
       "",
       "Você recebe este e-mail por ser proprietário ou administrador da organização.",
     ].join("\n"),

@@ -58,7 +58,7 @@ const org = {
   role: "operator",
   capabilities: { operateDocuments: true, manageOrganization: false },
 } as unknown as Parameters<typeof Captures>[0]["org"];
-// Owner/admin, who reach Uso e limites, and an operator, who does not.
+// Owner/admin, who reach Uso e plano, and an operator, who does not.
 const manager = {
   ...org,
   role: "admin",
@@ -68,8 +68,8 @@ const manager = {
 function expectUsageNotice(notice: HTMLElement, asManager: boolean) {
   const link = notice.querySelector("a");
   if (asManager) {
-    expect(notice.textContent).toMatch(/Gestão e integração › Uso e limites/);
-    expect(link?.textContent).toBe("Abrir Uso e limites");
+    expect(notice.textContent).toMatch(/Organização › Uso e plano/);
+    expect(link?.textContent).toBe("Abrir Uso e plano");
     expect(link?.getAttribute("href")).toBe("/app/equipe/usage");
   } else {
     expect(notice.textContent).toMatch(/Fale com um gestor da organização/);

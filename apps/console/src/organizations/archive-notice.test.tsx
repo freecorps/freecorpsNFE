@@ -104,7 +104,7 @@ describe("Aviso de arquivamento de organização aberta (ADR 0009)", () => {
     );
   });
 
-  it("no plano pago, aponta a renovação em Uso e limites", () => {
+  it("no plano pago, aponta a renovação em Uso e plano", () => {
     render(
       <ArchiveNoticeCallout
         organizationId={organizationId}
@@ -171,7 +171,7 @@ describe("Organização em custódia fria (ADR 0009, §3)", () => {
     const notice = screen.getByRole("status");
     expect(notice.textContent).toContain("Organização arquivada desde 26/11/2026.");
     expect(notice.textContent).toContain("O período pago do plano terminou sem renovação.");
-    expect(notice.textContent).toContain("para revogar ou desligar, e o plano em Uso e limites");
+    expect(notice.textContent).toContain("para revogar ou desligar, e o plano em Uso e plano");
     expect(notice.textContent).toContain("reativar a organização ou receber uma cópia dos dados");
     expect(notice.textContent).toContain("A reativação não é imediata.");
     // Nothing to click that would suggest the organization resumes now.
@@ -183,7 +183,7 @@ describe("Organização em custódia fria (ADR 0009, §3)", () => {
     let notice = screen.getByRole("status");
     expect(notice.textContent).toContain("Arquivamento da organização em curso.");
     expect(notice.textContent).toContain("90 dias sem atividade");
-    expect(notice.textContent).not.toContain("plano em Uso e limites");
+    expect(notice.textContent).not.toContain("plano em Uso e plano");
     expect(notice.textContent).not.toContain("reativar a organização");
     expect(notice.textContent).toContain("exportação assistida");
     cleanup();

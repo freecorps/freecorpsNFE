@@ -115,6 +115,7 @@
 
   /* Estrutura */
   --sidebar-w: 248px;
+  --sidebar-rail-w: 60px;
   --content-width: 1120px;
 
   color-scheme: light;

@@ -1,5 +1,5 @@
 /*
- * Início da organização (camada `ui`): próximos passos, pendências, tarefas, recentes e mês.
+ * Início da organização (camada `ui`): pendências, tarefa, mês e recentes.
  * Só tokens de `ui/tokens.css`. Entra por `main.tsx`, depois de `app-shell.css`.
  */
 @layer ui {
@@ -19,16 +19,44 @@
     padding: var(--space-4) 0;
     border-top: 1px solid var(--color-border-subtle);
   }
-  .home-pending > li {
-    grid-template-columns: minmax(0, 1fr) auto;
+  .home-pending {
+    border-top: 1px solid var(--color-border-subtle);
   }
-  .home-steps > li:first-child,
+  .home-pending > li {
+    align-items: center;
+    padding: var(--space-4) var(--space-6);
+  }
   .home-pending > li:first-child {
+    border-top: 0;
+    padding-top: var(--space-4);
+  }
+  .home-pending > li:last-child {
+    padding-bottom: var(--space-4);
+  }
+  /* The row's mark: what kind of attention, before the words say it. */
+  .home-mark {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    border-radius: var(--radius-sm);
+    color: var(--color-text-muted);
+    background: var(--color-surface-2);
+  }
+  .home-mark--warning {
+    color: var(--color-warning);
+    background: var(--color-warning-bg);
+  }
+  .home-mark--success {
+    color: var(--color-success);
+    background: var(--color-success-bg);
+  }
+  .home-steps > li:first-child {
     border-top: 0;
     padding-top: 0;
   }
-  .home-steps > li:last-child,
-  .home-pending > li:last-child {
+  .home-steps > li:last-child {
     padding-bottom: 0;
   }
   .home-step-index {
@@ -92,26 +120,22 @@
     justify-content: space-between;
     gap: var(--space-3) var(--space-4);
   }
+  .home-clear.ui-card {
+    padding-block: var(--space-4);
+  }
   .home-clear {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
-    gap: var(--space-3) var(--space-4);
+    gap: var(--space-1) var(--space-4);
   }
-  .home-clear > h2,
-  .home-clear .home-item__title {
+  .home-clear__text > .home-item__title {
     margin: 0;
   }
-  .home-clear__icon {
-    display: grid;
-    place-items: center;
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    color: var(--color-success);
-    background: var(--color-success-bg);
+  .home-clear__details {
+    align-self: center;
   }
-  .home-clear > .ui-disclosure {
+  .home-clear__details[open] {
     grid-column: 2 / -1;
   }
   /* Details one click away that do not compete with the line above them. */
@@ -132,75 +156,103 @@
   .home-quiet > .ui-disclosure__body {
     padding-inline: 0;
   }
-  .home-task--compact {
-    gap: var(--space-2);
-  }
+  /* The month: three panels of the same width, each with one number that answers it. */
   .home-month {
     display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
-    border-top: 1px solid var(--color-border-subtle);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-4);
   }
-  .home-month__group {
-    display: grid;
-    align-content: start;
-    gap: var(--space-3);
-    padding: var(--space-4) var(--space-6);
-  }
-  .home-month__group + .home-month__group {
-    border-left: 1px solid var(--color-border-subtle);
-  }
-  .home-month__head {
+  .home-kpi {
     display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--space-1) var(--space-3);
+    flex-direction: column;
+    gap: var(--space-4);
+    min-width: 0;
   }
-  .home-month__head > h3 {
+  .home-kpi__title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
     margin: 0;
     font-size: var(--text-sm);
     font-weight: var(--weight-semibold);
     color: var(--color-text-muted);
   }
-  .home-month__head > .ui-link {
-    font-size: var(--text-sm);
+  .home-kpi__title > svg {
+    width: 16px;
+    height: 16px;
   }
-  .home-stats {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
-    gap: var(--space-3) var(--space-4);
+  .home-kpi__main,
+  .home-kpi__facts {
     margin: 0;
   }
-  .home-stats > div {
+  .home-kpi__main > div {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-1);
   }
-  .home-stats dt {
+  .home-kpi__main dt {
     order: 2;
     margin: 0;
     font-size: var(--text-sm);
-    font-weight: var(--weight-regular);
-    line-height: var(--leading-normal);
     color: var(--color-text-muted);
   }
-  .home-stats dd {
+  .home-kpi__main dd {
     order: 1;
     margin: 0;
-    font-size: var(--text-xl);
+    font-size: 2rem;
     font-weight: var(--weight-semibold);
     font-variant-numeric: tabular-nums;
-    letter-spacing: -0.02em;
-    line-height: 1.2;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+    color: var(--color-text);
+  }
+  .home-kpi__facts {
+    display: grid;
+    gap: var(--space-2);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--color-border-subtle);
+  }
+  .home-kpi__facts > div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-3);
+    font-size: var(--text-sm);
+  }
+  .home-kpi__facts dt {
+    margin: 0;
+    color: var(--color-text-muted);
+  }
+  .home-kpi__facts dd {
+    margin: 0;
+    font-weight: var(--weight-semibold);
+    font-variant-numeric: tabular-nums;
     color: var(--color-text);
   }
   /* A zero is an answer, not news: it stays legible and steps back. */
-  .home-stats > .is-zero dd {
+  .home-kpi .is-zero dd {
     color: var(--color-text-muted);
     font-weight: var(--weight-medium);
   }
-  .home-stats > .is-danger dd {
+  .home-kpi .is-danger dd {
     color: var(--color-danger);
+  }
+  .home-kpi__link {
+    margin-top: auto;
+    width: fit-content;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    color: var(--color-primary-text);
+    text-decoration: none;
+  }
+  .home-kpi__link:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .home-kpi__link:focus-visible {
+    outline: none;
+    border-radius: 2px;
+    box-shadow: var(--focus-ring);
   }
   .home-recent__header {
     align-items: end;
@@ -263,22 +315,8 @@
   }
   .home-stats__note {
     margin: 0;
-    padding: var(--space-3) var(--space-6);
-    border-top: 1px solid var(--color-border-subtle);
     font-size: var(--text-sm);
     color: var(--color-text-muted);
-  }
-  .home-footer {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: var(--space-3);
-    margin: 0;
-    font-size: var(--text-sm);
-    color: var(--color-text-muted);
-  }
-  .home-footer p {
-    margin: 0;
   }
   /* Four task cards need about 220px each beside the menu; below it, two by two. */
   @media (max-width: 1280px) {
@@ -288,14 +326,7 @@
   }
   @media (max-width: 1100px) {
     .home-month {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .home-month__group:first-child {
-      grid-column: 1 / -1;
-      border-bottom: 1px solid var(--color-border-subtle);
-    }
-    .home-month__group:nth-child(2) {
-      border-left: 0;
+      grid-template-columns: minmax(0, 1fr);
     }
   }
   @media (max-width: 640px) {
@@ -309,7 +340,7 @@
       padding: var(--space-4);
     }
     .ui-card--flush > .ui-card__header,
-    .home-stats__note {
+    .home-pending > li {
       padding-inline: var(--space-4);
     }
     .home-steps > li {
@@ -319,21 +350,13 @@
       grid-column: 2;
     }
     .home-pending > li {
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+    .home-pending > li > :last-child:not(div) {
+      grid-column: 2;
+    }
+    .home-task__choices {
       grid-template-columns: minmax(0, 1fr);
-    }
-    .home-task__choices,
-    .home-month {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .home-month__group {
-      padding: var(--space-4);
-    }
-    .home-month__group + .home-month__group {
-      border-left: 0;
-      border-top: 1px solid var(--color-border-subtle);
-    }
-    .home-month__group:first-child {
-      border-bottom: 0;
     }
     .home-recent__list > li,
     .home-recent__body,

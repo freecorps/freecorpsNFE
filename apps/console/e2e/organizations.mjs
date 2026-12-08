@@ -201,7 +201,7 @@ await withLocalBrowser(root, "organizations", async () => {
     await owner.page
       .getByLabel("Nome da organização", { exact: true })
       .fill("Equipe Ipê Atualizada");
-    await owner.page.getByRole("button", { name: "Salvar configurações" }).click();
+    await owner.page.getByRole("button", { name: "Salvar nome" }).click();
     await owner.page.getByText("Nome da organização atualizado.", { exact: true }).waitFor();
     a.name = "Equipe Ipê Atualizada";
     await capture(owner, "organization-settings");

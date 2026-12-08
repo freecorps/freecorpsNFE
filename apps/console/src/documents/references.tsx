@@ -11,7 +11,6 @@ import {
   Button,
   Callout,
   Card,
-  DescriptionList,
   EmptyState,
   FormField,
   Input,
@@ -143,8 +142,8 @@ function Search(scope: Scope) {
   const queryHelp = `Busca por início da descrição, sem distinguir maiúsculas ou acentos. Código exato usa ${dataset === "ncm" ? "8" : "7"} dígitos, sem pontuação.`;
   return (
     <>
-      <Card title="Consulta">
-        <form className="fiscal-filters" onSubmit={submit} key={dataset}>
+      <Card label="Consulta">
+        <form className="fiscal-filters reference-search" onSubmit={submit} key={dataset}>
           <FormField id="reference-dataset" label="Tabela">
             <Select
               id="reference-dataset"
@@ -165,8 +164,8 @@ function Search(scope: Scope) {
               <option value="exact">Código exato</option>
             </Select>
           </FormField>
-          <div className="fiscal-filters__wide">
-            <FormField id="reference-query" label="Código ou descrição" help={queryHelp}>
+          <div className="reference-search__query">
+            <FormField id="reference-query" label="Código ou descrição">
               <Input
                 {...controlProps("reference-query", undefined, queryHelp)}
                 name="q"
@@ -188,6 +187,10 @@ function Search(scope: Scope) {
               Pesquisar
             </Button>
           </div>
+          {/* Below the row, so the fields keep one baseline. */}
+          <p id="reference-query-help" className="ui-help reference-search__help">
+            {queryHelp}
+          </p>
         </form>
       </Card>
       <ReferenceError
@@ -233,42 +236,38 @@ function Results({
   const more = "nextCursor" in result && result.nextCursor ? result.nextCursor : null;
   return (
     <div aria-live="polite">
-      <Card label="Resultado da consulta">
-        <div className="fiscal-stack">
-          <div className="fiscal-reference-head">
+      <Card label="Resultado da consulta" flush>
+        <div className="reference-result">
+          <div className="reference-result__head">
             <h2 className="ui-card__title">
               {dataset === "ncm" ? "Nomenclatura Comum do Mercosul" : "Municípios brasileiros"}
             </h2>
-            <DescriptionList
-              items={[
-                {
-                  term: "Fonte",
-                  value: (
-                    <a
-                      className="ui-link"
-                      href={manifest.sourceUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      {manifest.source}
-                    </a>
-                  ),
-                },
-                { term: "Versão", value: <span className="ui-mono">{manifest.version}</span> },
-                {
-                  term: "Data consultada",
-                  value: <span className="fiscal-num">{result.date}</span>,
-                },
-                {
-                  term: "Versão na fonte",
-                  value: <span className="ui-mono">{manifest.sourceVersion}</span>,
-                },
-                {
-                  term: "Coleta",
-                  value: <span className="fiscal-num">{manifest.retrievedAt}</span>,
-                },
-              ]}
-            />
+            <dl className="reference-facts">
+              <div>
+                <dt>Fonte</dt>
+                <dd>
+                  <a className="ui-link" href={manifest.sourceUrl} target="_blank" rel="noreferrer">
+                    {manifest.source}
+                  </a>
+                </dd>
+              </div>
+              <div>
+                <dt>Versão</dt>
+                <dd className="ui-mono">{manifest.version}</dd>
+              </div>
+              <div>
+                <dt>Data consultada</dt>
+                <dd className="fiscal-num">{result.date}</dd>
+              </div>
+              <div>
+                <dt>Versão na fonte</dt>
+                <dd className="ui-mono">{manifest.sourceVersion}</dd>
+              </div>
+              <div>
+                <dt>Coleta</dt>
+                <dd className="fiscal-num">{manifest.retrievedAt}</dd>
+              </div>
+            </dl>
           </div>
           {manifest.coverage === "snapshot" ? (
             <Callout tone="info">
@@ -288,25 +287,26 @@ function Results({
               description="Confira o código, a tabela e a data de referência."
             />
           ) : (
-            <ul className="fiscal-list">
+            <ul className="reference-rows">
               {rows.map((row) => (
-                <li key={row.code} className="fiscal-item">
-                  <div className="fiscal-item__head">
-                    <span className="ui-mono fiscal-reference-item__code">{row.code}</span>
-                    <StatusBadge tone={row.status === "out_of_validity" ? "warning" : "neutral"}>
-                      {labels[row.status]}
-                    </StatusBadge>
+                <li key={row.code}>
+                  <span className="ui-mono fiscal-reference-item__code">{row.code}</span>
+                  <div className="reference-rows__main">
+                    <h3 className="reference-rows__title">{row.description}</h3>
+                    <p className="fiscal-meta">
+                      {row.state ? <span>UF: {row.state}</span> : null}
+                      <span>
+                        Início:{" "}
+                        <span className="fiscal-num">{row.validFrom ?? "não informado"}</span>
+                      </span>
+                      <span>
+                        Fim: <span className="fiscal-num">{row.validTo ?? "não informado"}</span>
+                      </span>
+                    </p>
                   </div>
-                  <h3 className="fiscal-item__title">{row.description}</h3>
-                  <p className="fiscal-meta">
-                    {row.state ? <span>UF: {row.state}</span> : null}
-                    <span>
-                      Início: <span className="fiscal-num">{row.validFrom ?? "não informado"}</span>
-                    </span>
-                    <span>
-                      Fim: <span className="fiscal-num">{row.validTo ?? "não informado"}</span>
-                    </span>
-                  </p>
+                  <StatusBadge tone={row.status === "out_of_validity" ? "warning" : "neutral"}>
+                    {labels[row.status]}
+                  </StatusBadge>
                 </li>
               ))}
             </ul>

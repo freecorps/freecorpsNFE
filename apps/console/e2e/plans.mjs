@@ -222,7 +222,7 @@ await withLocalBrowser(root, "plans", async () => {
     report.scenarios.push("signup-verify-login-and-organization-created-through-ui");
     report.sourceHashesBefore = fingerprint();
     await page.locator(`a[href="/app/${slug}/usage"]:visible`).first().click();
-    await page.getByRole("heading", { name: "Uso e limites", exact: true }).waitFor();
+    await page.getByRole("heading", { name: "Uso e plano", exact: true }).waitFor();
 
     step("disabled-gate");
     const initial = await overview();

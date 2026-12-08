@@ -93,7 +93,7 @@ const aliases: Record<string, { code: string; status: number; message: string }>
     code: "RATE_LIMITED",
     status: 429,
     message:
-      "Cota do plano atingida. Consulte Uso e limites. Documentos e exportações autorizadas continuam disponíveis.",
+      "Cota do plano atingida. Consulte Uso e plano. Documentos e exportações autorizadas continuam disponíveis.",
   },
   PLAN_INACTIVE: {
     code: "SCOPE_DENIED",

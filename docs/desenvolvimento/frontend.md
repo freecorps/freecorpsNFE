@@ -146,7 +146,7 @@ a sessão e desenha o shell uma vez; navegar troca apenas a página dentro dele.
 | `…/issuances`                                                               | Emissão NFS-e em sandbox, detalhe por parâmetro de busca                |
 | `…/exports`                                                                 | Exportações                                                             |
 | `…/references`                                                              | Municípios e NCM                                                        |
-| `…/usage`                                                                   | Uso e limites                                                           |
+| `…/usage`                                                                   | Uso e plano                                                             |
 | `…/operations`                                                              | Operação e suporte, investigação por `?ref=`                            |
 | `…/developer/:secao` e `…/developer/:secao/:projectId`                      | Integrações: `projects`, `keys`, `webhooks`, `stripe` e `quickstart`    |
 | `…/developer/connect` e `…/developer/connect/:projectId`                    | Conectar meu sistema: projeto, concessões e chave em um percurso        |
@@ -334,8 +334,38 @@ uma sonda da validação, que fora dela só o serviço hospedado cria, uma vez,
 na primeira instalação, e os outros builds nem têm; então, fora da validação, a
 página mostra apenas a versão do painel.
 
-A paleta de comandos tem os destinos da lateral, as ações "Nova emissão NFS-e"
-e "Importar XML" (só para quem opera documentos), as telas gerais e o tema. A
+A paleta de comandos tem os destinos da lateral, com o atalho de cada um e a
+tela aberta marcada como "Aberta", as ações "Nova emissão NFS-e" e "Importar
+XML" (só para quem opera documentos), as outras organizações da pessoa (a lista
+só é pedida com a paleta aberta), as telas gerais, a lateral, os atalhos e o
+tema. Com a busca vazia, os quatro comandos usados por último neste navegador
+abrem o grupo "Recentes", fora do grupo de origem; na busca, quem começa pelo
+termo digitado vem antes.
+
+Abaixo da busca fica "Novo", e o sino fica no topo, ao lado do seletor de
+organização (`sidebar-tools.tsx`). "Novo" abre, pelo
+papel, Emitir NFS-e e Importar XML (quem opera documentos), Consultar DANFE
+(todos) e Convidar pessoa (quem administra membros); com uma ação só, o botão
+some. O sino mostra as pendências da organização pela query
+`consoleHome.alerts`: os mesmos itens, na mesma ordem e com os mesmos textos
+(`pending-items.tsx`) das pendências do Início, sem as contagens do mês, os
+documentos e a prontidão das tarefas. Por não ler documentos fiscais, nota nova
+não a refaz. O número (até "9+") ganha a cor de atenção quando há certificado
+ou captura entre as pendências; cada item leva à emissão, à importação ou à aba
+da empresa, e o último, ao Início. Como o Início lista as mesmas 10 primeiras,
+o sino diz quantas mostra ("aqui as 10 mais urgentes") em vez de prometer
+outras lá. O relógio do sino (arredondado à hora) é refeito a cada minuto,
+porque a lateral fica montada por horas. Some para quem não lê o trabalho fiscal
+no console.
+
+Atalhos de teclado (`ui/shortcuts.ts`) valem fora de campos de texto e de
+camadas modais: `/` também abre a paleta, `G` depois uma letra leva a um
+destino da organização (a letra fica em `organizationDestinations`, aparece ao
+passar o mouse no item e na paleta), `[` recolhe a lateral e `?` abre a lista
+dos atalhos do papel. Recolhida, a lateral de tela larga mostra só os ícones,
+com o nome num balão ao passar o mouse ou focar e o ambiente como uma sigla
+(SBX ou PRD) que expande a lateral para trocar; a escolha fica neste navegador.
+Abaixo de 960 px, `[` abre a gaveta. A
 organização vem da rota: o shell abre a entrada do endereço
 (`organization-entry.tsx`, pelo `$organizationSlug` e pela conexão), assina
 `organizations.context` e a entrega ao layout da organização, e os dois
@@ -345,12 +375,17 @@ atualiza o item marcado; enquanto o servidor não autorizou, e ao trocar, sair
 ou perder a conexão, o seletor e o menu somem junto com o conteúdo.
 
 O menu da organização segue o papel (`organizationDestinations` em
-`organization-navigation.tsx`, a mesma lista da paleta): Início; Trabalho
-fiscal (Documentos, Emissão NFS-e, Importar XML para quem opera documentos,
-Exportações para quem lê documentos); Cadastro (Empresas, Municípios e NCM);
-Organização (Projetos e chaves, Membros, Uso e limites, Operação e suporte e
-Configurações), conforme as capacidades. O developer não vê o trabalho fiscal,
-que lê só pelas integrações ([ADR 0005](../adr/0005-console-sem-projeto.md)).
+`organization-navigation.tsx`, a mesma lista da paleta), na ordem do uso
+diário. Primeiro o trabalho, sem rótulo: Início, Documentos, Importar XML
+(para quem opera documentos), Emissões NFS-e e Empresas, que sobe porque
+certificado vencido ou captura parada travam o resto. Depois Consultas, para
+qualquer membro: Consultar DANFE e Municípios e NCM. Por fim Organização, o que
+se ajusta de vez em quando: Integrações, Membros, Uso e plano, Exportações
+(para quem lê documentos; a exportação de uma nota fica no próprio documento),
+Operação e suporte e Configurações, conforme as capacidades. O developer não vê
+o trabalho fiscal, que lê só pelas integrações
+([ADR 0005](../adr/0005-console-sem-projeto.md)); para ele, Integrações sobe
+para o grupo do trabalho.
 Esconder o item é orientação: a rota direta mostra a mensagem de papel e o
 servidor continua negando. Até 960 px, a lateral vira uma gaveta aberta por
 "Abrir menu", com o foco preso enquanto aberta; Esc, tocar fora ou navegar
@@ -366,6 +401,18 @@ mostram "Não foi possível confirmar o acesso" com "Verificar sessão
 novamente"; os demais mostram "Não foi possível carregar esta página." com
 "Tentar de novo", que refaz a página sem sair dela. Mudar de endereço ou de
 sessão esquece o erro (`route-errors.tsx`).
+
+### Padrões de página
+
+Um ajuste de configuração usa `Card` com `className="ui-card--split"`: o
+título e a descrição à esquerda, o controle à direita (a partir de 900px;
+abaixo, empilhados). Configurações, Membros (convite) e Operação (investigar)
+usam esse padrão. Um vazio dentro de um cartão é uma linha (ícone ao lado do
+texto), não um bloco centralizado. Listas longas ficam em linhas de duas
+linhas de texto, com ações e detalhes no fim da segunda; os detalhes abrem
+abaixo da linha por um botão com `aria-expanded` (auditoria, "Como conta" do
+uso). Em Operação, monitoramento e notificações ficam lado a lado enquanto o
+formulário do monitor está fechado.
 
 ### Início
 
@@ -392,6 +439,16 @@ nos limites de uma transação Convex
 navegador. O developer vê só a tarefa de integração, sem dados fiscais.
 Cada tela tem título próprio e direto.
 
+A ordem responde três perguntas: algo precisa de mim, como está o mês e o que
+chegou por último. Primeiro as pendências, com um ícone de alerta para
+certificado e captura (param o trabalho) e um neutro para emissões e
+importações; sem pendência, uma linha "Tudo em dia" com o que foi conferido num
+detalhe fechado. Depois a tarefa, se ainda não acabou. "Neste mês" tem três
+painéis do mesmo tamanho (Documentos, Emissões NFS-e, Importações), cada um com
+um número grande que responde ao painel, os detalhes abaixo em linhas de nome e
+número e o link para a lista; zero fica esmaecido e rejeição ou falha acima de
+zero, em vermelho. Em seguida os recentes. A tarefa concluída sai do Início.
+
 A tarefa (#510) é uma lista fechada em `console-task.ts`, com o valor de URL em
 português: `importar`, `emitir`, `capturar`, `integrar`. Vale `?tarefa=` na URL
 do Início; sem ele, a última escolha deste navegador
@@ -406,15 +463,8 @@ mesmo estado aparece como selo ao lado do título da tarefa e de cada etapa,
 fora do elemento do título, para que o nome acessível seja só o título. O
 developer, que só tem `integrar`, não vê a escolha. É só preferência de tela,
 nunca acesso: as etapas vêm do servidor e cada função confere o acesso de novo.
-`taskDestinations` dá, por tarefa, o destino da ação principal do cabeçalho:
-"Importar XML" (importação da empresa com documento ou de demonstração),
-"Nova emissão simulada", "Abrir captura" (`?aba=captura` da empresa) e
-"Abrir integrações". Enquanto a tarefa não tem a empresa (etapa `company` não
-concluída) ou, na emissão, o perfil NFS-e (etapa `profile`), a ação é a da
-próxima etapa (`stepAction`, por exemplo "Abrir os primeiros passos",
-"Cadastrar a empresa" ou "Configurar o perfil") ou nenhuma, nunca uma tela que
-não teria como concluir. Não há ação para quem não age na tarefa, para a tarefa
-indisponível no deployment nem enquanto o resumo carrega. A tarefa mostra cada
+O cabeçalho do Início não tem ação: a próxima etapa da tarefa, logo abaixo,
+já é a ação, e repeti-la no cabeçalho a mostrava duas vezes. A tarefa mostra cada
 etapa: concluída com ✓; o primeiro `todo` como "Próxima etapa", com link para
 onde se faz (o primeiro documento da empresa de demonstração vai à importação,
 com "Importar o XML de exemplo"; certificado e perfil às abas
@@ -423,8 +473,8 @@ distintas, ao painel `?aba=captura`; projeto e chave às integrações); bloquea
 dizendo quem pode (papel), que falta empresa liberada ou que a Freecorps
 bloqueou a captura (fale com o suporte); aguardando, esmaecida, quando depende
 de outra; e a tarefa indisponível no deployment com o motivo. Concluída, a
-tarefa diz isso, aponta o passo seguinte (documentos, emissões, captura ou
-integrações) e recolhe as etapas em "Ver as etapas". Com mais de 10 empresas,
+tarefa sai do Início, e a escolha oferece só as tarefas que ainda têm etapa,
+para que escolher uma nunca esconda o cartão. Com mais de 10 empresas,
 uma nota diz que as etapas consideram só as 10 primeiras. A emissão aparece
 sempre como sandbox simulado, sem validade fiscal, na própria tarefa.
 
@@ -691,7 +741,7 @@ nunca numa consulta, então o cache não guarda segredo. O padrão da auditoria
 
 O `loader` da rota (na navegação e, com `defaultPreload: "intent"`, ao passar o
 mouse ou focar o link) pede as primeiras consultas com `convex.prewarmQuery`
-junto com o chunk: lista de empresas e empresa aberta, Uso e limites, panorama
+junto com o chunk: lista de empresas e empresa aberta, Uso e plano, panorama
 e auditoria de Operação e suporte e, nas telas fiscais, a lista de empresas e
 a confirmação da empresa da URL ou lembrada (ou `sole`). O loader só pede
 dentro da organização que o layout mostra, com o escopo autorizado e a mesma
@@ -929,10 +979,10 @@ seções ([ISSUANCE.md](../plataforma/ISSUANCE.md#console),
 console-ui-emissao).
 
 **Consulta pelo DANFE.** `danfe-lookup.tsx`, aberta por "Consultar pelo DANFE"
-nos cabeçalhos de Importar XML e Documentos e pela ação "Consultar NF-e pelo
-DANFE" da paleta, para qualquer papel. Sem item próprio no menu: a vista
-`danfe` marca Importar XML para quem importa e Documentos para quem só lê; o
-link de volta segue a mesma regra (Início para o developer). Só cliente:
+nos cabeçalhos de Importar XML e Documentos e por "Consultar DANFE", item do
+grupo Consultas da lateral e da paleta, para qualquer papel. O link de volta
+leva a Importar XML para quem importa, a Documentos para quem só lê e ao Início
+para o developer. Só cliente:
 confere a chave com `validateAccessKey` de `packages/fiscal-core`, importado
 pelo caminho relativo, mostra a chave em grupos de quatro no próprio campo e
 uma mensagem por recusa (`aria-invalid`, `aria-describedby`), repetida numa
