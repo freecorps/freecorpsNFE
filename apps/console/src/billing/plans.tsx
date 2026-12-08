@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useAction, useMutation } from "convex/react";
 import { useMinute, useSettled } from "../lib/product-components";
 import type { FunctionReturnType } from "convex/server";
@@ -154,12 +154,14 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
   // Keep the same intention after an uncertain response, including closing and reopening.
   const keys = useRef<Record<string, string>>({});
   // An abandoned or finished card Checkout cannot be reopened by its key: the next upgrade is a
-  // new intention.
-  const hadCheckout = useRef(data.checkout);
-  useEffect(() => {
-    if (hadCheckout.current && !data.checkout) keys.current = {};
-    hadCheckout.current = data.checkout;
-  }, [data.checkout]);
+  // new intention. Each Checkout that closes starts a new generation, and the keys belong to it.
+  const [checkoutState, setCheckoutState] = useState({ open: !!data.checkout, generation: 0 });
+  if (checkoutState.open !== !!data.checkout) {
+    setCheckoutState({
+      open: !!data.checkout,
+      generation: checkoutState.generation + (data.checkout ? 0 : 1),
+    });
+  }
   const canManage = org.role === "owner" || org.role === "admin";
   const activeTier = data.subscription?.tier;
   const archived = data.archive && !["notice", "hot"].includes(data.archive.state);
@@ -180,8 +182,9 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
     if (selection === "upgrade" && upgradable?.upgrade) {
       const month = new Date().toISOString().slice(0, 7);
       const tier = upgradable.upgrade.tier;
-      const key = (keys.current[`upgrade:${upgradable.id}:${tier}:${month}`] ??=
-        crypto.randomUUID());
+      const key = (keys.current[
+        `${checkoutState.generation}:upgrade:${upgradable.id}:${tier}:${month}`
+      ] ??= crypto.randomUUID());
       return action.run(
         () => checkout({ organizationId: org.id, tier, key, cycle: "annual", start: "upgrade" }),
         { quiet: true, done: ({ url }) => window.location.assign(url) },

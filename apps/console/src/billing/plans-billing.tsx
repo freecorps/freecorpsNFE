@@ -149,12 +149,15 @@ export function Billing({ org, data }: { org: Organization; data: BillingOvervie
   const [pending, setPending] = useState<Pending | null>(null);
   const [message, setMessage] = useState("");
   const keys = useRef<Record<string, string>>({});
-  // An abandoned or finished Checkout cannot be reopened by its key: the next one is new.
-  const hadCheckout = useRef(!!data.checkout);
-  useEffect(() => {
-    if (hadCheckout.current && !data.checkout) keys.current = {};
-    hadCheckout.current = !!data.checkout;
-  }, [data.checkout]);
+  // An abandoned or finished Checkout cannot be reopened by its key: the next one is new. Each
+  // Checkout that closes starts a new generation, and the keys belong to it.
+  const [checkoutState, setCheckoutState] = useState({ open: !!data.checkout, generation: 0 });
+  if (checkoutState.open !== !!data.checkout) {
+    setCheckoutState({
+      open: !!data.checkout,
+      generation: checkoutState.generation + (data.checkout ? 0 : 1),
+    });
+  }
   const canManage = org.role === "owner" || org.role === "admin";
   const returned = useRef(false);
   // The return from Stripe proves nothing: it only asks the server to read Stripe again.
@@ -211,7 +214,8 @@ export function Billing({ org, data }: { org: Organization; data: BillingOvervie
     }
     const { tier, cycle } = pending;
     // Same key after an uncertain answer, so the server returns the same Checkout.
-    const key = (keys.current[`${tier}:${cycle}`] ??= crypto.randomUUID());
+    const key = (keys.current[`${checkoutState.generation}:${tier}:${cycle}`] ??=
+      crypto.randomUUID());
     if (cycle === "annual" && !data.annualEnabled)
       return failure(new ConvexError({ code: "ANNUAL_DISABLED" }));
     const intention = { organizationId: org.id, tier, key };
