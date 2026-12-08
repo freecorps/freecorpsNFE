@@ -1478,8 +1478,9 @@ export const eventTarget = internalQuery({
   },
 });
 /**
- * Ends one event. A refund or a dispute of a known customer waits for a person; it never moves
- * the plan by itself (decision of 28/10/2026). An unknown customer is not ours to act upon.
+ * Ends one event. A refund or a dispute of a known customer waits for a person from its first
+ * attempt, even if the conference keeps failing (#399); it never moves the plan by itself
+ * (decision of 28/10/2026). An unknown customer is not ours to act upon.
  */
 export const finishEvent = internalMutation({
   args: {
@@ -1492,16 +1493,22 @@ export const finishEvent = internalMutation({
     const event = await ctx.db.get("billingEvents", args.eventId);
     if (!event || event.state !== "received") return null;
     const now = Date.now();
+    // A dispute names only the charge: the customer read from it finds the organization.
+    const organizationId = event.organizationId ?? (await organizationOf(ctx, args.customerId));
+    // Flagged whether or not the conference succeeds: a person must answer a dispute in time.
+    const review = !!organizationId && !event.resolvedBy && REVIEW_TYPES.includes(event.type);
+    const found = {
+      ...(organizationId ? { organizationId } : {}),
+      ...(args.customerId && !event.customerId ? { customerId: args.customerId } : {}),
+    };
     if (args.error) {
       const attempts = event.attempts + 1;
       if (attempts >= MAX_EVENT_ATTEMPTS) {
-        // A dispute names only the charge: the customer read from it finds the organization.
-        const organizationId = event.organizationId ?? (await organizationOf(ctx, args.customerId));
         await ctx.db.patch("billingEvents", event._id, {
-          ...(organizationId ? { organizationId } : {}),
-          ...(args.customerId && !event.customerId ? { customerId: args.customerId } : {}),
+          ...found,
           state: "failed",
           error: args.error,
+          review,
           attempts,
           updatedAt: now,
         });
@@ -1511,8 +1518,10 @@ export const finishEvent = internalMutation({
         return null;
       }
       await ctx.db.patch("billingEvents", event._id, {
+        ...found,
         attempts,
         error: args.error,
+        review,
         updatedAt: now,
       });
       await ctx.scheduler.runAfter(retryDelay(attempts), internal.billing.processEvent, {
@@ -1520,11 +1529,8 @@ export const finishEvent = internalMutation({
       });
       return null;
     }
-    const organizationId = event.organizationId ?? (await organizationOf(ctx, args.customerId));
-    const review = !!organizationId && REVIEW_TYPES.includes(event.type);
     await ctx.db.patch("billingEvents", event._id, {
-      ...(organizationId ? { organizationId } : {}),
-      ...(args.customerId && !event.customerId ? { customerId: args.customerId } : {}),
+      ...found,
       state: organizationId ? "processed" : "ignored",
       ...(organizationId ? {} : { code: "UNKNOWN_CUSTOMER" }),
       review,
@@ -1622,7 +1628,8 @@ export const resolveReview = internalMutation({
 /**
  * For the operator: the events whose attempts ran out, newest first. One of a known organization
  * is settled by its next successful conference (`retrySync`); one without an organization (its
- * customer could not be read) waits for a person, who marks it with `resolveReview`.
+ * customer could not be read) waits for a person, who marks it with `resolveReview`. A refund or
+ * dispute of a known organization also stays among its reviews until a person settles it (#399).
  */
 export const failedEvents = internalQuery({
   args: {},
