@@ -21,7 +21,9 @@ export const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex"
 // tarball hashes recorded in docs/v1.0/evidence/83/2026-11-01, not any bytes that
 // pass here, and `rights` rests on the per-file relation recorded there. The SDK,
 // renamed to @freecorps/freecorpsnfe-sdk on #72, was accepted again under that name
-// on #73, on 2026-11-03, for the hash in docs/v1.0/evidence/73/2026-11-03.
+// on #73, on 2026-11-03, for the hash in docs/v1.0/evidence/73/2026-11-03. Its 0.2.0,
+// with the per-resource methods, is accepted on #149 for the hash recorded in
+// docs/v1.0/evidence/149/2026-12-08; the other packages stay on 0.1.0.
 // The legal reviews and the XSD permission were replaced by the maintainer
 // decisions of 2026-10-20; the schemas still have to match their manifest.
 const acceptance = {
@@ -29,19 +31,19 @@ const acceptance = {
   record: "docs/v1.0/evidence/83/2026-11-01/README.md",
 };
 const acceptanceRecords = {
-  "@freecorps/freecorpsnfe-sdk": "docs/v1.0/evidence/73/2026-11-03/README.md",
+  "@freecorps/freecorpsnfe-sdk": "docs/v1.0/evidence/149/2026-12-08/README.md",
 };
 // Accepted version per package: accepting a new version of one package does not touch the others.
 const acceptedVersions = new Map([
-  ["@freecorps/freecorpsnfe-sdk", "0.1.0"],
+  ["@freecorps/freecorpsnfe-sdk", "0.2.0"],
   ["@freecorps/fiscal-core", "0.1.0"],
   ["@freecorps/fiscal-nfe", "0.1.0"],
   ["@freecorps/fiscal-nfse", "0.1.0"],
 ]);
 /**
  * The version of a package the maintainer accepted for publication, or null. A later version
- * (the SDK minor of #149) is prepared private, without publishConfig, until its own acceptance
- * updates this record (docs/operacao/release.md).
+ * is prepared private, without publishConfig, until its own acceptance updates this record,
+ * as the SDK 0.2.0 of #149 did (docs/operacao/release.md).
  * @param {string} name
  */
 export const acceptedVersion = (name) => acceptedVersions.get(name) ?? null;

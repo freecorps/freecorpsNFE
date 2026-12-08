@@ -229,9 +229,12 @@ regrava `published.json`. A cópia da versão anterior pode sair na mesma PR.
 Uma versão acima da aceita sai privada até o aceite dela: `sdk:build` grava
 `private: true`, sem `publishConfig`, no manifesto do tarball, e a prova de
 distribuição recusa um tarball público numa versão que o registro de aceite em
-`scripts/lib/distribution.mjs` não tem. É o caso da 0.2.0, com os
-[métodos por recurso](#chamar-a-api-pelo-sdk) (#149), preparada depois da
-0.1.0 publicada; o aceite dela atualiza esse registro.
+`scripts/lib/distribution.mjs` não tem. Foi o caso da 0.2.0, com os
+[métodos por recurso](#chamar-a-api-pelo-sdk) (#149), preparada privada depois
+da 0.1.0 publicada. A 0.2.0 entrou nesse registro para o aceite do
+mantenedor na #149; o lote, com o hash do tarball, está em
+`docs/v1.0/evidence/149/2026-12-08`, onde entra também o recibo quando ela for
+publicada.
 
 ## Chamar a API pelo SDK
 
@@ -300,7 +303,8 @@ npm install @freecorps/freecorpsnfe-sdk
 
 Os bytes de `@freecorps/sdk` 0.1.0 são os aceitos na #83; o SHA-256 de cada tarball e a prova
 de instalação pelo registry estão em `docs/v1.0/evidence/83/2026-11-01`. Os do pacote com o
-nome novo, publicado em 03/11/2026, estão em `docs/v1.0/evidence/73/2026-11-03`.
+nome novo, publicado em 03/11/2026, estão em `docs/v1.0/evidence/73/2026-11-03`. O hash da
+0.2.0, ainda não publicada, está em `docs/v1.0/evidence/149/2026-12-08`.
 
 O roteiro completo para o consumidor fica em `/docs/` da instalação,
 com downloads, PowerShell, Bash e diagnósticos. A geração abaixo é para
