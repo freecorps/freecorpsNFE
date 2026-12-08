@@ -1,13 +1,13 @@
 {
   "decision": "Gate de compatibilidade do SDK (#135): a API TypeScript de packages/sdk é comparada com estas declarações publicadas. Política em docs/v1.0/SDK.md, seção Versão do SDK.",
   "published": {
-    "version": "0.1.0",
+    "version": "0.2.0",
     "contractVersion": "8.0.0",
-    "publishedAt": "2026-11-03T22:50:31.677Z",
-    "tarballSha256": "36c29407c77216f798aeb73601020554c51fb8bcf5c8a41f2cb80b6c72ba5159",
-    "accepted": "docs/v1.0/evidence/73/2026-11-03/accepted.json",
-    "declarations": "packages/sdk/published/0.1.0",
-    "declarationsSha256": "f31151669b390fd82f243b2b82a2da00fc1a67f105f64c70a57249e23699b4c1",
+    "publishedAt": "2026-12-08T17:32:16.966Z",
+    "tarballSha256": "c64ea3910e629f6592d56d8eeb942abefe2c16e9c9f1271fec2b7b7157cfc2bb",
+    "accepted": "docs/v1.0/evidence/149/2026-12-08/accepted.json",
+    "declarations": "packages/sdk/published/0.2.0",
+    "declarationsSha256": "5836c23a0268ec4128b048a8a8e73f4af0cbf6da30b5e0040224fa3ae9a018e8",
     "entries": {
       ".": "types/sdk/src/index.d.ts",
       "./webhooks": "types/sdk/src/webhooks.d.ts"

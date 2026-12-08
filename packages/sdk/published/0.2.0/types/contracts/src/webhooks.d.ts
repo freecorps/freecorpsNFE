@@ -2,10 +2,8 @@
 export declare const webhookEvents: readonly ["document.received", "document.updated", "document.event_received", "import.completed", "connection.attention_required", "connection.release_withdrawn", "connection.history_limited", "issuance.authorized", "issuance.rejected", "issuance.cancelled", "issuance.cancellation_rejected"];
 export type WebhookEventType = (typeof webhookEvents)[number];
 export type WebhookResourceType = "document" | "import" | "endpoint" | "connection" | "issuance";
-/** Resource carried by each event type; the receiver reads it back through the API. */
 export declare function webhookResourceType(type: WebhookEventType | "webhook.test"): WebhookResourceType;
-/** Integration scope the endpoint's project (and key) needs to subscribe to the event. */
-export declare function webhookEventScope(type: WebhookEventType): "documents:read" | "connections:read" | "documents:cancel" | "documents:issue" | "documents:import";
+export declare function webhookEventScope(type: WebhookEventType): "documents:read" | "documents:import" | "connections:read" | "documents:issue" | "documents:cancel";
 export declare const webhookContractVersion: "1";
 export declare const webhookToleranceMs = 300000;
 /**

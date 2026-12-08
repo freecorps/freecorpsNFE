@@ -39,8 +39,8 @@
   com acesso a todas as empresas pelo papel, sem lista no convite. Convites
   sem empresas seguem válidos e avisam que o acesso depende de uma concessão.
   A lista de convites ganha a coluna **Empresas**.
-- `@freecorps/freecorpsnfe-sdk` 0.2.0 (#149), com o lote para aceite em
-  `docs/v1.0/evidence/149/2026-12-08`: cada recurso da API vira uma propriedade do cliente, com um
+- `@freecorps/freecorpsnfe-sdk` 0.2.0 (#149), aceita e publicada no npm em
+  08/12/2026 (recibo em `docs/v1.0/evidence/149/2026-12-08`): cada recurso da API vira uma propriedade do cliente, com um
   método por operação, gerado do contrato por `bun run contracts:generate`
   (`packages/sdk/src/resources.ts`). `client.companies.list({ limit: 20 })`
   substitui
@@ -51,8 +51,9 @@
   `client.documents.downloadDanfe`, `client.issuances.downloadArtifact`). A
   mudança é aditiva: `call` e os métodos antigos continuam iguais, e os
   métodos novos têm a mesma validação, as mesmas retentativas e o mesmo prazo.
-  O gate do SDK (#135) compara cada método por recurso, e uma versão acima da
-  aceita sai privada do `sdk:build` até o aceite dela.
+  O gate do SDK (#135) compara cada método por recurso, agora com a 0.2.0
+  publicada, e uma versão acima da aceita sai privada do `sdk:build` até o
+  aceite dela.
 - `formatDecimal` sai de `@freecorps/fiscal-nfe/danfe` e de
   `@freecorps/fiscal-nfse/danfse` (#160): DANFE, DANFSe e console passam a
   usar uma só formatação, em `@freecorps/fiscal-core`, que ganha

@@ -1,4 +1,5 @@
 import { type RouteName, type RequestOf, type ResponseOf } from "../../contracts/src/external.js";
+import { type Resources } from "./resources.js";
 export * from "./webhooks.js";
 export type { RouteName, RequestOf, ResponseOf } from "../../contracts/src/external.js";
 export declare class FreecorpsError extends Error {
@@ -25,6 +26,8 @@ export interface ClientOptions {
 export interface CallOptions {
     idempotencyKey?: string;
     signal?: AbortSignal;
+}
+export interface FreecorpsClient extends Resources {
 }
 /** No ambient configuration: the caller owns credentials, environment and network. */
 export declare class FreecorpsClient {

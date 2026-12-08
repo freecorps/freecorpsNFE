@@ -24,7 +24,7 @@ const previous = Object.fromEntries(
 
 // A fixture is the published copy with edits, served in memory at a path that does not exist,
 // inside packages/sdk so that "zod" resolves as it does for the real copy.
-// `changeBefore` edits the published side too, for shapes the real 0.1.0 does not have.
+// `changeBefore` edits the published side too, for shapes the real 0.2.0 does not have.
 function fixture(
   change: (files: Map<string, string>) => void,
   changeBefore?: (files: Map<string, string>) => void,
@@ -83,12 +83,12 @@ const breaks = (changes: Change[]) =>
   changes.filter((c) => c.change === "breaking" || c.change === "removed");
 
 describe("SDK compatibility gate against the published version (#135)", () => {
-  it("records 0.1.0 with the accepted tarball and an unchanged copy of its declarations", () => {
+  it("records 0.2.0 with the accepted tarball and an unchanged copy of its declarations", () => {
     expect(published).toMatchObject({
-      version: "0.1.0",
+      version: "0.2.0",
       contractVersion: "8.0.0",
-      tarballSha256: "36c29407c77216f798aeb73601020554c51fb8bcf5c8a41f2cb80b6c72ba5159",
-      accepted: "docs/v1.0/evidence/73/2026-11-03/accepted.json",
+      tarballSha256: "c64ea3910e629f6592d56d8eeb942abefe2c16e9c9f1271fec2b7b7157cfc2bb",
+      accepted: "docs/v1.0/evidence/149/2026-12-08/accepted.json",
     });
   });
 
@@ -157,15 +157,24 @@ describe("SDK compatibility gate against the published version (#135)", () => {
   // Each comparison compiles both declaration sets; one per case keeps each under the timeout
   // when the CI runs every area at once.
   describe("compares each generated resource method, its parameters and its return (#149)", () => {
+    // The published client takes `companies` from the generated Resources; each case declares
+    // its own on both sides instead and keeps the other resources as published.
     const resource =
       (list: string, get: string, more = "") =>
-      (files: Map<string, string>) =>
+      (files: Map<string, string>) => {
+        edit(
+          files,
+          index,
+          "export interface FreecorpsClient extends Resources {",
+          'export interface FreecorpsClient extends Omit<Resources, "companies"> {',
+        );
         edit(
           files,
           index,
           "    private binary;\n",
           `    private binary;\n    readonly companies: {\n        readonly list: (${list}, options?: CallOptions) => Promise<ResponseOf<"listCompanies">>;\n        readonly get: (${get}) => Promise<ResponseOf<"getCompany">>;\n${more}    };\n`,
         );
+      };
     const published = resource("params?: { cursor?: string; limit?: number }", "companyId: string");
     const withCount = resource(
       "params?: { cursor?: string; limit?: number }",
@@ -587,7 +596,7 @@ describe("published SDK record", () => {
   };
 
   it("accepts an untouched copy", () => {
-    expect(stage(() => {})().published.version).toBe("0.1.0");
+    expect(stage(() => {})().published.version).toBe("0.2.0");
   });
 
   it("refuses an edited declarations copy", () => {
@@ -596,7 +605,7 @@ describe("published SDK record", () => {
 
   it("refuses a tarball hash or version that the acceptance record does not hold", () => {
     expect(stage((r) => (r.published.tarballSha256 = "0".repeat(64)))).toThrow("aceite");
-    expect(stage((r) => (r.published.version = "0.1.1"))).toThrow("aceite");
+    expect(stage((r) => (r.published.version = "0.2.1"))).toThrow("aceite");
   });
 
   it("reads back entry names the recorder accepts", () => {
