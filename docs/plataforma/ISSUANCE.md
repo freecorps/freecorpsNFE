@@ -562,8 +562,11 @@ regime e subitem dá o início da obrigação, com fonte.
   de erros não muda sem versão major do contrato. O optante do Simples exporta sem
   o grupo até 31/12/2026, como a Freecorps pela Sefin em novembro; a partir de
   01/01/2027, a exportação dele também é recusada até a classificação oficial
-  existir. A exportação do Simples pela IMA até 31/10/2026, que leva o grupo
-  só pelo validador de Campinas, segue como antes.
+  existir. Em 08/12/2026, nem o Anexo VIII v1.02.00 nem a calculadora da RFB
+  a traziam para o 01.05
+  ([evidência](../v1.0/evidence/244/2026-12-08/README.md#classificação-ibscbs-da-exportação)).
+  A exportação do Simples pela IMA até 31/10/2026, que leva o grupo só pelo
+  validador de Campinas, segue como antes.
 - _Canal de Campinas._ O validador da IMA exige o grupo de todos, antes do Ato
   (L9999). Nesse canal ele vai sempre; quando é só pelo validador, o
   `ruleId` congelado é `campinas-ima`.
@@ -1448,11 +1451,14 @@ gerado de uma NFS-e real. O que segue continua sem prova real:
   o pacote de produção v1.01-20260209; com o leiaute da NT 009
   ([XSD oficial antes de assinar](#transmissão-e-reconciliação)), a seguinte
   foi autorizada e cancelada; em 16/11/2026, a exportação com tomador com NIF
-  também. Fica sem prova a reconciliação depois de um timeout real na Sefin:
-  o prazo do transporte é fixo no código, e induzir o timeout no deployment
-  hospedado pediria publicar código ou falhar a rede. As operações reais
-  terminaram na primeira tentativa, e a consulta de uma DPS existente na
-  Sefin, que a reconciliação usa, não foi exercida. A Sefin de produção (`tpAmb` 1)
+  também. Em 08/12/2026, a consulta que a reconciliação faz, a da DPS pelo
+  Id, achou na Sefin restrita as três DPS da série 2 já canceladas, com a
+  chave gravada e a NFS-e com o mesmo Id (`verifyIssued`,
+  [evidência](../v1.0/evidence/244/2026-12-08/README.md)). Fica sem prova o
+  timeout real na Sefin: o prazo do transporte é fixo no código, e induzir o
+  timeout no deployment hospedado pediria publicar código ou falhar a rede.
+  As operações reais terminaram na primeira tentativa, sem passar pela
+  reconciliação. A Sefin de produção (`tpAmb` 1)
   continua no pacote v1.01-20260209, o da Documentação Atual; se ela adotar a
   NT 009 antes da fase 4, a DPS de produção também precisa trocar de leiaute
   (pré-condição 6 do
@@ -1474,10 +1480,17 @@ gerado de uma NFS-e real. O que segue continua sem prova real:
 - IBS/CBS na Sefin: a DPS leva o grupo `IBSCBS` pelas datas do Ato Conjunto
   4/2026 ([Grupo IBSCBS](#grupo-ibscbs)), mas nenhuma DPS com o grupo foi
   enviada à Sefin: os testes provam o XSD com o fisco simulado. Os códigos
-  `100501`/`000`/`000001` do perfil vêm da homologação de Campinas e não foram
-  conferidos para o não optante nem para o Simples de 2027. A exportação com o
-  grupo obrigatório fica recusada até a resposta oficial sobre `cIndOp`, CST e
-  `cClassTrib` (#198); para a Freecorps, isso começa em 01/01/2027.
+  `100501`/`000`/`000001` do perfil vêm da homologação de Campinas. Em
+  08/12/2026, a calculadora da RFB, que a Sefin consulta, os confirmou para a
+  NBS 1.1103.22.00 com fato gerador em 2027. Não foram conferidos para o não
+  optante. A exportação com o grupo obrigatório fica recusada, como **limite
+  com data**: para a Freecorps, a partir das competências de 01/01/2027. A
+  mesma calculadora só correlaciona essa NBS ao `cIndOp` 100501, de adquirente
+  no País, e à classificação 000001; o Anexo VIII v1.02.00 (26/10/2026) também
+  não traz linha de adquirente no exterior
+  ([evidência](../v1.0/evidence/244/2026-12-08/README.md#classificação-ibscbs-da-exportação)).
+  A recusa cai com a resposta oficial pedida na #6 ou quando a calculadora
+  correlacionar a NBS a um `cIndOp` de exportação.
 - O formato de sucesso do envio à IMA: o envio autorizado virou
   `RESPONSE_UNREADABLE` antes de existir o diagnóstico, e a tentativa não tem
   `diagnostic`. A reconciliação resolve o desfecho; o `diagnostic` da próxima

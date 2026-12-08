@@ -1,0 +1,74 @@
+{
+  "deployment": "prod:elated-possum-295 (perfil sandbox)",
+  "buildSha": "aa908b8c5b79e2ad95b7b86e9a9c32462931d0d6",
+  "environment": "producao-restrita",
+  "certificateVersion": 1,
+  "verifications": [
+    {
+      "ranAt": "2026-12-08T14:07:54Z",
+      "series": "2",
+      "number": "100001",
+      "state": "cancelled",
+      "dps": {
+        "host": "sefin.producaorestrita.nfse.gov.br",
+        "outcome": "found",
+        "httpStatus": 200,
+        "answeredRecordedKey": true,
+        "transportError": null
+      },
+      "nfse": {
+        "host": "sefin.producaorestrita.nfse.gov.br",
+        "outcome": "found",
+        "httpStatus": 200,
+        "dpsMatches": true,
+        "transportError": null
+      },
+      "single": true,
+      "accessKeySuffix": "0811"
+    },
+    {
+      "ranAt": "2026-12-08T14:07:59Z",
+      "series": "2",
+      "number": "100002",
+      "state": "cancelled",
+      "dps": {
+        "host": "sefin.producaorestrita.nfse.gov.br",
+        "outcome": "found",
+        "httpStatus": 200,
+        "answeredRecordedKey": true,
+        "transportError": null
+      },
+      "nfse": {
+        "host": "sefin.producaorestrita.nfse.gov.br",
+        "outcome": "found",
+        "httpStatus": 200,
+        "dpsMatches": true,
+        "transportError": null
+      },
+      "single": true,
+      "accessKeySuffix": "3797"
+    },
+    {
+      "ranAt": "2026-12-08T14:08:02Z",
+      "series": "2",
+      "number": "100003",
+      "state": "cancelled",
+      "dps": {
+        "host": "sefin.producaorestrita.nfse.gov.br",
+        "outcome": "found",
+        "httpStatus": 200,
+        "answeredRecordedKey": true,
+        "transportError": null
+      },
+      "nfse": {
+        "host": "sefin.producaorestrita.nfse.gov.br",
+        "outcome": "found",
+        "httpStatus": 200,
+        "dpsMatches": true,
+        "transportError": null
+      },
+      "single": true,
+      "accessKeySuffix": "7890"
+    }
+  ]
+}
