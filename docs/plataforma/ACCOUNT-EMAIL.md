@@ -98,17 +98,20 @@ grupo compartilhado por rota. Esse modo permite a transição com envio desligad
 não habilita cadastro hospedado. A prova de IP real na borda continua obrigatória
 antes do aceite.
 
-No modo local, somente GET `/api/auth/get-session`, `/api/auth/convex/token`
-e `/api/auth/convex/jwks` usam janelas fixas de 60 segundos, alinhadas ao minuto
-UTC, no mesmo componente. JWKS participa porque o Convex consulta as chaves
-públicas para validar os JWTs renovados.
+No modo local, somente GET `/api/auth/get-session` e `/api/auth/convex/token`
+usam janelas fixas de 60 segundos, alinhadas ao minuto UTC, no mesmo componente.
+GET `/api/auth/convex/jwks` fica fora de qualquer limite, como em produção: são
+as chaves públicas que o próprio backend Convex busca, servidor a servidor, para
+validar cada JWT, sem sessão nem conta. Com elas no orçamento, um minuto de uso
+intenso esgotava as 30 buscas e as funções autenticadas falhavam com
+`InvalidAuthHeader` (#272).
 Cada rota admite 30 chamadas agregadas entre todas as sessões, inclusive
 chamadas sem sessão válida. O consumo é atômico e persistido; cabeçalhos de IP,
 cookies e query strings não criam outro orçamento. Excesso retorna 429 com
 `Retry-After` e `X-Retry-After` em segundos até a próxima janela. A atividade
 não adia essa janela e o saldo nunca acumula acima de 30.
 
-Essas três leituras não consomem também o contador do Better Auth. As demais
+Essas leituras, JWKS inclusive, não consomem o contador do Better Auth. As demais
 rotas e métodos locais conservam suas regras anteriores, incluindo login
 com cinco tentativas e OTP com três, reiniciadas após inatividade. A validade
 de sessão, a verificação de e-mail e as tentativas por código não mudam.
