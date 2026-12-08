@@ -403,7 +403,11 @@ prefixo "DPS" na consulta. A série não era a causa. A consulta da Sefin
 passou a usar os 42 dígitos; sem isso, uma emissão em reconciliação também
 não acharia a própria DPS. Com a #304 publicada, a exportação da série 2 nº 100003
 foi autorizada (NFS-e nº 3) e cancelada no leiaute de 24/11/2026
-([registro](../v1.0/evidence/6/2026-12-07/README.md)). Uma nova janela
+([registro](../v1.0/evidence/6/2026-12-07/README.md)). Em 08/12/2026, uma
+janela da #244, das 14:07:51Z às 14:08:07Z, sem emitir, rodou
+`verifyIssued` sobre as notas nº 100001 a 100003: a Sefin restrita achou as
+três DPS pelo Id com a chave gravada
+([registro](../v1.0/evidence/244/2026-12-08/README.md)). Uma nova janela
 continua a série 2 a partir de 100004.
 
 ## Fase 4, produção fiscal
