@@ -6,6 +6,7 @@ import {
   internalQuery,
   query,
   type ActionCtx,
+  type MutationCtx,
 } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -52,7 +53,9 @@ import {
   type AnnualPrices,
   type BillingConfig,
   type CatalogPrices,
+  type InvoiceFacts,
   type Params,
+  obj,
 } from "./lib/billingStripe";
 import {
   CREATING_TTL,
@@ -1057,6 +1060,7 @@ export const reconcile = internalMutation({
       createdAt: account.createdAt,
       updatedAt: now,
     });
+    await settleFailedEvents(ctx, args.organizationId);
     // A monthly subscription, even at a price that no longer verifies, moves to the verified
     // price of `renewalTier`. An annual one never moves to a monthly price, verified or not
     // (`annual` reads the yearly lookup key or interval): it would reset the anchor and charge at
@@ -1110,6 +1114,57 @@ export const reconcile = internalMutation({
   },
 });
 
+const INVOICE_PAGE = 20;
+const MAX_INVOICE_PAGES = 10;
+/**
+ * The customer's invoices, newest first, page after page until a page holds one already weighed
+ * (`billingGrants`) or Stripe has no more: a paid invoice that was not applied while 20 newer ones
+ * arrived is still read. Bounded at 200 invoices; past that, the newest ones are weighed.
+ */
+async function listInvoices(
+  ctx: Pick<ActionCtx, "runQuery">,
+  cfg: BillingConfig,
+  customerId: string,
+) {
+  const invoices: InvoiceFacts[] = [];
+  let after: string | undefined;
+  for (let page = 0; page < MAX_INVOICE_PAGES; page++) {
+    const body = await stripeApi(cfg, "GET", "/v1/invoices", {
+      customer: customerId,
+      limit: INVOICE_PAGE,
+      starting_after: after,
+    });
+    const facts = readInvoices(body);
+    invoices.push(...facts);
+    const ids = Array.isArray(body.data)
+      ? body.data.flatMap((item: unknown) => {
+          const id = obj(item)?.id;
+          return typeof id === "string" ? [id] : [];
+        })
+      : [];
+    after = ids.at(-1);
+    if (body.has_more !== true || !after) break;
+    if (await ctx.runQuery(internal.billing.weighedAny, { invoiceIds: facts.map((f) => f.id) }))
+      break;
+  }
+  return invoices;
+}
+export const weighedAny = internalQuery({
+  args: { invoiceIds: v.array(v.string()) },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    for (const invoiceId of args.invoiceIds)
+      if (
+        await ctx.db
+          .query("billingGrants")
+          .withIndex("by_invoiceId", (q) => q.eq("invoiceId", invoiceId))
+          .first()
+      )
+        return true;
+    return false;
+  },
+});
+
 async function syncOrganization(
   ctx: Pick<ActionCtx, "runQuery" | "runMutation">,
   organizationId: Id<"organizations">,
@@ -1128,7 +1183,7 @@ async function syncOrganization(
         status: "all",
         limit: 10,
       }),
-      stripeApi(cfg, "GET", "/v1/invoices", { customer: target.customerId, limit: 20 }),
+      listInvoices(ctx, cfg, target.customerId),
       Promise.all(
         target.sessions.map(async (sessionId) => {
           const session = await stripeApi(
@@ -1147,9 +1202,7 @@ async function syncOrganization(
       subscriptions,
       target.customerId,
     );
-    const facts = readInvoices(invoices).filter(
-      (invoice) => invoice.customerId === target.customerId,
-    );
+    const facts = invoices.filter((invoice) => invoice.customerId === target.customerId);
     // The list holds at most 10 subscriptions, and one created while it was read (a Checkout
     // completing) may be missing: an invoice's own subscription is then read by its id, so its
     // anchor is known. One that failed to load, or came without an anchor, leaves the invoice for
@@ -1217,16 +1270,105 @@ async function syncOrganization(
   }
 }
 
-/** Scheduled after each paid period and by the events; quietly does nothing without billing. */
+/** Wait before the n-th retry: 1 min, 4 min, 16 min… up to 6 h. */
+const retryDelay = (attempts: number) => Math.min(60_000 * 4 ** (attempts - 1), 6 * 60 * 60_000);
+/** The code a failed conference leaves: Stripe's answer, a broken configuration or the rest. */
+function failureCode(error: unknown) {
+  if (error instanceof StripeApiError) return error.message;
+  if (error instanceof Error && error.message.startsWith("Invalid platform configuration"))
+    return "BILLING_CONFIG_INVALID";
+  return "SYNC_FAILED";
+}
+
+/**
+ * Scheduled after each paid period, by the retries and by the events; quietly does nothing
+ * without billing. A failure schedules the next try (`retrySync`) instead of being lost.
+ */
 export const sync = internalAction({
   args: scope,
   returns: v.null(),
   handler: async (ctx, args) => {
-    const cfg = config();
-    if (cfg) await syncOrganization(ctx, args.organizationId, cfg);
+    let livemode: boolean | undefined;
+    try {
+      const cfg = config();
+      if (!cfg) return null;
+      livemode = cfg.livemode;
+      await syncOrganization(ctx, args.organizationId, cfg);
+    } catch (error) {
+      const code = failureCode(error);
+      console.error("billing.sync", code);
+      await ctx.runMutation(internal.billing.retrySync, {
+        organizationId: args.organizationId,
+        ...(livemode === undefined ? {} : { livemode }),
+        code,
+      });
+    }
     return null;
   },
 });
+
+/**
+ * A conference that failed (Stripe down, a price that no longer verifies, a broken
+ * configuration) runs again for the organization with a growing wait, capped at 6 h, until one
+ * succeeds: `reconcile` then drops `syncRetry`. A paid renewal is not left for a person to find.
+ * One chain per organization: a failure while the next try is already scheduled changes nothing.
+ * Without the livemode (configuration unreadable), the organization's first account carries it.
+ */
+async function scheduleSyncRetry(
+  ctx: MutationCtx,
+  organizationId: Id<"organizations">,
+  livemode: boolean | undefined,
+  code: string,
+) {
+  const account =
+    livemode === undefined
+      ? await ctx.db
+          .query("billingAccounts")
+          .withIndex("by_organizationId_and_livemode", (q) =>
+            q.eq("organizationId", organizationId),
+          )
+          .first()
+      : await accountOf(ctx, organizationId, livemode);
+  if (!account) return;
+  const now = Date.now();
+  const retry = account.syncRetry;
+  if (retry && retry.nextAt > now) return;
+  const attempts = (retry?.attempts ?? 0) + 1;
+  const delay = retryDelay(attempts);
+  await ctx.db.patch("billingAccounts", account._id, {
+    syncRetry: { code, attempts, since: retry?.since ?? now, nextAt: now + delay },
+  });
+  await ctx.scheduler.runAfter(delay, internal.billing.sync, { organizationId });
+}
+export const retrySync = internalMutation({
+  args: { ...scope, livemode: v.optional(v.boolean()), code: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await scheduleSyncRetry(ctx, args.organizationId, args.livemode, args.code);
+    return null;
+  },
+});
+
+/** A refund or a dispute of a known customer waits for a person (decision of 28/10/2026). */
+const REVIEW_TYPES = ["charge.refunded", "charge.dispute.created", "charge.dispute.closed"];
+/**
+ * A successful conference does what the organization's `failed` events were for: they read
+ * Stripe again, so it settles them as processed, a refund or dispute still flagged for review.
+ */
+async function settleFailedEvents(ctx: MutationCtx, organizationId: Id<"organizations">) {
+  const failed = await ctx.db
+    .query("billingEvents")
+    .withIndex("by_organizationId_and_state", (q) =>
+      q.eq("organizationId", organizationId).eq("state", "failed"),
+    )
+    .take(50);
+  for (const event of failed)
+    await ctx.db.patch("billingEvents", event._id, {
+      state: "processed",
+      review: REVIEW_TYPES.includes(event.type),
+      updatedAt: Date.now(),
+    });
+}
 
 const MAX_EVENT_ATTEMPTS = 8;
 /** Records an authenticated event once. Its processing reads Stripe again, so order is moot. */
@@ -1314,18 +1456,23 @@ export const finishEvent = internalMutation({
       if (attempts >= MAX_EVENT_ATTEMPTS) {
         await ctx.db.patch("billingEvents", event._id, {
           state: "failed",
-          code: args.error,
+          error: args.error,
           attempts,
           updatedAt: now,
         });
+        // The organization's conference keeps being retried; its success settles this event.
+        if (event.organizationId)
+          await scheduleSyncRetry(ctx, event.organizationId, event.livemode, args.error);
         return null;
       }
-      await ctx.db.patch("billingEvents", event._id, { attempts, updatedAt: now });
-      await ctx.scheduler.runAfter(
-        Math.min(60_000 * 4 ** (attempts - 1), 6 * 60 * 60_000),
-        internal.billing.processEvent,
-        { eventId: event._id },
-      );
+      await ctx.db.patch("billingEvents", event._id, {
+        attempts,
+        error: args.error,
+        updatedAt: now,
+      });
+      await ctx.scheduler.runAfter(retryDelay(attempts), internal.billing.processEvent, {
+        eventId: event._id,
+      });
       return null;
     }
     let organizationId = event.organizationId;
@@ -1336,9 +1483,7 @@ export const finishEvent = internalMutation({
         .first();
       organizationId = account?.organizationId;
     }
-    const review =
-      !!organizationId &&
-      ["charge.refunded", "charge.dispute.created", "charge.dispute.closed"].includes(event.type);
+    const review = !!organizationId && REVIEW_TYPES.includes(event.type);
     await ctx.db.patch("billingEvents", event._id, {
       ...(organizationId ? { organizationId } : {}),
       ...(args.customerId && !event.customerId ? { customerId: args.customerId } : {}),
@@ -1357,12 +1502,13 @@ export const processEvent = internalAction({
   handler: async (ctx, args) => {
     const target = await ctx.runQuery(internal.billing.eventTarget, args);
     if (!target) return null;
-    const cfg = config();
-    if (!cfg) {
-      await ctx.runMutation(internal.billing.finishEvent, { ...args, error: "BILLING_DISABLED" });
-      return null;
-    }
     try {
+      // Inside the try: a broken configuration ends the event with its code, after the retries.
+      const cfg = config();
+      if (!cfg) {
+        await ctx.runMutation(internal.billing.finishEvent, { ...args, error: "BILLING_DISABLED" });
+        return null;
+      }
       let customerId = target.customerId ?? undefined;
       // A dispute names only the charge; the charge names the customer.
       if (!customerId && target.chargeId) {
@@ -1381,7 +1527,7 @@ export const processEvent = internalAction({
       if (organizationId) await syncOrganization(ctx, organizationId, cfg);
       await ctx.runMutation(internal.billing.finishEvent, { ...args, customerId });
     } catch (error) {
-      const code = error instanceof StripeApiError ? error.message : "SYNC_FAILED";
+      const code = failureCode(error);
       console.error("billing.event", code);
       await ctx.runMutation(internal.billing.finishEvent, { ...args, error: code });
     }
@@ -1430,6 +1576,44 @@ export const resolveReview = internalMutation({
       await ctx.db.patch("billingGrants", grant._id, { resolvedBy: args.actor });
     }
     return null;
+  },
+});
+
+/**
+ * For the operator: the events whose attempts ran out, newest first. One of a known organization
+ * is settled by its next successful conference (`retrySync`); one without an organization (its
+ * customer could not be read) waits for a person.
+ */
+export const failedEvents = internalQuery({
+  args: {},
+  returns: v.array(
+    v.object({
+      eventId: v.id("billingEvents"),
+      stripeEventId: v.string(),
+      type: v.string(),
+      organizationId: v.union(v.id("organizations"), v.null()),
+      error: v.union(v.string(), v.null()),
+      attempts: v.number(),
+      updatedAt: v.number(),
+    }),
+  ),
+  handler: async (ctx) => {
+    requirePlatformEnvironment();
+    const rows = await ctx.db
+      .query("billingEvents")
+      .withIndex("by_state", (q) => q.eq("state", "failed"))
+      .order("desc")
+      .take(100);
+    return rows.map((event) => ({
+      eventId: event._id,
+      stripeEventId: event.stripeEventId,
+      type: event.type,
+      organizationId: event.organizationId ?? null,
+      // Events failed before `error` existed kept the code there.
+      error: event.error ?? event.code ?? null,
+      attempts: event.attempts,
+      updatedAt: event.updatedAt,
+    }));
   },
 });
 

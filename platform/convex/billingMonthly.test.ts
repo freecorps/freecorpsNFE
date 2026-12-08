@@ -19,7 +19,6 @@ import {
   cycleInvoice,
   fixture,
   type Fixture,
-  code,
   refusal,
   deliver,
   processEvents,
@@ -198,8 +197,12 @@ describe("mensal no cartão por aniversário (ADR 0012, fatia 2a)", () => {
     for (const session of f.fake.state.sessions.values()) session.status = "complete";
     // The upgrade is granted, but the switch of price never reaches Stripe.
     f.fake.state.failPaths.push(`/v1/subscriptions/${sub.id}`);
-    expect(await code(sync(f))).toBe("ERROR");
+    await sync(f);
     expect(await f.plan()).toMatchObject({ catalogTier: "large", endsAt: NOV_10 });
+    // The failed conference is scheduled again instead of being lost (#398).
+    expect(
+      (await f.t.run((ctx) => ctx.db.query("billingAccounts").first()))?.syncRetry,
+    ).toMatchObject({ code: "STRIPE_0_TRANSPORT", attempts: 1 });
     vi.setSystemTime(NOV_10 + 3600_000);
     f.fake.state.failPaths = [];
     f.fake.invoice(cycleInvoice(customer, sub.id, NOV_10));
