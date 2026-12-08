@@ -135,6 +135,7 @@ export function Pricing() {
           <li>Cartão pelo Stripe</li>
           <li>Anual: 12 meses pelo preço de 10</li>
           <li>Cancelamento sem multa, vale até o fim do período pago</li>
+          <li>Rescindir o anual devolve o pago menos os meses usados, a preço mensal</li>
           <li>Emissão com validade fiscal fora dos planos</li>
         </ul>
       </div>
