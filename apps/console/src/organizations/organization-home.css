@@ -52,13 +52,11 @@
     color: var(--color-success);
     background: var(--color-success-bg);
   }
-  .home-steps > li:first-child,
-  .home-pending > li:first-child {
+  .home-steps > li:first-child {
     border-top: 0;
     padding-top: 0;
   }
-  .home-steps > li:last-child,
-  .home-pending > li:last-child {
+  .home-steps > li:last-child {
     padding-bottom: 0;
   }
   .home-step-index {
