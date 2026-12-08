@@ -630,13 +630,16 @@ async function recordEvent(
     if (!connection.paymentLinkAt)
       await ctx.db.patch("stripeConnections", connection._id, { paymentLinkAt: now });
     // A full refund or lost dispute that came before the link found no NFS-e: settle it now.
-    for (const e of await chargeRowsOf(ctx, connection._id, r.paymentIntentId)) {
-      if (e.state !== "refund" || e.code !== "NO_ISSUANCE" || !e.reversal?.total) continue;
+    // One settles the charge; a second one (refund and lost dispute) stays `NO_ISSUANCE`.
+    const waiting = (await chargeRowsOf(ctx, connection._id, r.paymentIntentId)).find(
+      (e) => e.state === "refund" && e.code === "NO_ISSUANCE" && e.reversal?.total === true,
+    );
+    if (waiting?.reversal) {
       const write = async (code: string, extra: Partial<Doc<"stripeEvents">> = {}) => {
-        await ctx.db.patch("stripeEvents", e._id, { ...extra, code, updatedAt: now });
-        return e._id;
+        await ctx.db.patch("stripeEvents", waiting._id, { ...extra, code, updatedAt: now });
+        return waiting._id;
       };
-      const settled = await settleReversal(ctx, connection, e.reversal, now, write);
+      const settled = await settleReversal(ctx, connection, waiting.reversal, now, write);
       if (settled.next)
         await ctx.scheduler.runAfter(0, internal.stripe.processEvent, {
           eventId: settled.eventId,
