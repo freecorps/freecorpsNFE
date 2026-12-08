@@ -16,6 +16,10 @@ const failures = new WeakMap();
 const convexKeyLike = /\b(?:prod|dev|preview|project)(?::[A-Za-z0-9_-]+)*\|[^\s"'`,;)]+/g;
 
 /** Removes the given secret values and anything shaped like a known credential. */
+/**
+ * @param {unknown} text
+ * @param {(string | undefined)[]} [secrets]
+ */
 export function redactProviderOutput(text, secrets = []) {
   let result = String(text);
   for (const secret of secrets)
@@ -55,6 +59,11 @@ export function sanitizeSubprocessFailure(value) {
  * `spawnSync` killing the child (`error.code === "ETIMEDOUT"`), distinct from a provider refusal
  * (`exit`) or an external kill (`signal`).
  */
+/**
+ * @param {string} script
+ * @param {{ status: number | null, signal: string | null, stdout?: string, stderr?: string, error?: Error & { code?: string } }} result
+ * @param {(string | undefined)[]} [secrets]
+ */
 export function subprocessFailure(script, result, secrets = []) {
   const kind =
     result.error?.code === "ETIMEDOUT"
@@ -93,6 +102,12 @@ export function subprocessFailureDetails(error) {
   return error && typeof error === "object" ? failures.get(error) : undefined;
 }
 
+/**
+ * @param {string} root
+ * @param {string} script path relative to `root`, run with the current Node
+ * @param {string[]} args
+ * @param {{ env?: NodeJS.ProcessEnv, cwd?: string, secrets?: (string | undefined)[], timeout?: number, log?: (text: string) => void }} [options]
+ */
 export function runPublicationSubprocess(
   root,
   script,
