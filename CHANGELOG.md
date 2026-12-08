@@ -2,6 +2,17 @@
 
 ## Não publicado
 
+- A conexão Stripe fica mais firme em três pontos. O evento registrado já
+  agenda a emissão ou o cancelamento na mesma transação, então uma resposta
+  perdida ou um reenvio do Stripe não deixam mais a cobrança parada em
+  `queued`, e o webhook responde sem esperar a emissão. Um reembolso total ou
+  uma disputa perdida que chega antes da nota impede a emissão: a cobrança
+  fica `ignored` com `CHARGE_REVERSED`, o reembolso com `ISSUANCE_STOPPED`, e
+  liberar pelo console é recusado com `STRIPE_CHARGE_REVERSED`. Como o
+  `invoice.paid` das APIs a partir de 2025-03-31 não traz o PaymentIntent, a
+  conexão passa a tratar `invoice_payment.paid` (selecione-o no endpoint do
+  Stripe) para que o reembolso de uma assinatura ache a nota. A documentação
+  ganha o roteiro de teste local com o Stripe CLI.
 - A empresa escolhe no perfil NFS-e a regra de câmbio da exportação (#369):
   PTAX de venda ou de compra e valor em reais arredondado ou truncado; sem
   escolha, vale venda e half-up, como antes. A emissão congela a regra no

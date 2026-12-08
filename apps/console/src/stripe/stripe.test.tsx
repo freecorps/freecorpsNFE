@@ -136,7 +136,7 @@ describe("passo a passo do Stripe", () => {
       fireEvent.click(screen.getByRole("button", { name: "Copiar lista de eventos" }));
     });
     expect(writeText).toHaveBeenCalledWith(
-      "invoice.paid\ncheckout.session.completed\ncheckout.session.async_payment_succeeded\ncharge.refunded\ncharge.dispute.closed",
+      "invoice.paid\ncheckout.session.completed\ncheckout.session.async_payment_succeeded\ncharge.refunded\ncharge.dispute.closed\ninvoice_payment.paid",
     );
     // Sem segredo, o passo 4 e a situação dizem o que falta.
     expect(screen.getAllByText("Falta o segredo de assinatura").length).toBeGreaterThan(0);

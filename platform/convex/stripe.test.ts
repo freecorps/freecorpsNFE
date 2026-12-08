@@ -409,6 +409,10 @@ async function deliver(
     headers: { "content-type": "application/json", "stripe-signature": signature ?? sign(body) },
     body,
   });
+  // `record` schedules the issuance or cancellation; run that step alone, leaving whatever it
+  // schedules (the fiscal worker) to the test.
+  vi.runOnlyPendingTimers();
+  await f.t.finishInProgressScheduledFunctions();
   return { status: response.status, body: (await response.json()) as { code: string } };
 }
 const events = (f: Fixture) => f.t.run((ctx) => ctx.db.query("stripeEvents").collect());
@@ -755,6 +759,127 @@ describe("conexão Stripe", () => {
       ["evt_refund_1", "refund", "CANCEL_SUGGESTED", null],
     ]);
     expect(await f.t.run((ctx) => ctx.db.query("issuanceCancellations").collect())).toHaveLength(0);
+  });
+
+  it("o registro já agenda a emissão: resposta perdida e reenvio não deixam o evento parado", async () => {
+    const f = await fixture();
+    const id = await connect(f);
+    const envelope = readEnvelope(JSON.stringify(invoicePaid()));
+    if (!envelope || envelope === "INVALID") throw new Error("envelope");
+    // The HTTP call dies right after the write: only `record` ran.
+    await f.t.mutation(internal.stripe.record, {
+      connectionId: id,
+      stripeEventId: envelope.id,
+      type: envelope.type,
+      livemode: envelope.livemode,
+      reading: readCharge(envelope),
+    });
+    expect((await events(f))[0]!.state).toBe("queued");
+    // Stripe resends; the event is known, and the scheduled step still issues once.
+    expect(await deliver(f, id, invoicePaid())).toEqual({
+      status: 200,
+      body: { code: "RECEIVED" },
+    });
+    expect((await events(f)).map((e) => e.state)).toEqual(["issued"]);
+    expect(await issuances(f)).toHaveLength(1);
+  });
+
+  it("reembolso antes da emissão impede a nota da cobrança retida ou a caminho", async () => {
+    const f = await fixture();
+    const id = await connect(f);
+    // Held for missing data, then fully refunded.
+    await deliver(
+      f,
+      id,
+      checkout({
+        payment_intent: "pi_1",
+        customer_details: { name: "Sem Endereço", address: { country: "CA" } },
+      }),
+    );
+    expect((await events(f))[0]!.state).toBe("pending_data");
+    await deliver(f, id, refund(true));
+    let rows = await events(f);
+    expect(rows.map((e) => [e.stripeEventId, e.state, e.code ?? null])).toEqual([
+      ["evt_checkout_1", "ignored", "CHARGE_REVERSED"],
+      ["evt_refund_1", "refund", "ISSUANCE_STOPPED"],
+    ]);
+    expect(await code(f.owner.mutation(api.stripe.retryEvent, { eventId: rows[0]!._id }))).toBe(
+      "STRIPE_CHARGE_REVERSED",
+    );
+    // Recorded and refunded before the scheduled issuance runs: it stops too.
+    const write = async (event: object) => {
+      const envelope = readEnvelope(JSON.stringify(event));
+      if (!envelope || envelope === "INVALID") throw new Error("envelope");
+      await f.t.mutation(internal.stripe.record, {
+        connectionId: id,
+        stripeEventId: envelope.id,
+        type: envelope.type,
+        livemode: envelope.livemode,
+        reading: readCharge(envelope),
+      });
+    };
+    await write(invoicePaid({ id: "in_2", payment_intent: "pi_2" }, "evt_invoice_2"));
+    const lost = refund(true, "evt_dispute_2");
+    await write({
+      ...lost,
+      type: "charge.dispute.closed",
+      data: { object: { id: "dp_2", object: "dispute", status: "lost", payment_intent: "pi_2" } },
+    });
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    rows = await events(f);
+    expect(rows.slice(2).map((e) => [e.stripeEventId, e.state, e.code ?? null])).toEqual([
+      ["evt_invoice_2", "ignored", "CHARGE_REVERSED"],
+      ["evt_dispute_2", "refund", "ISSUANCE_STOPPED"],
+    ]);
+    expect(await issuances(f)).toHaveLength(0);
+  });
+
+  it("fatura sem payment_intent (API recente) acha a nota pelo invoice_payment.paid, em qualquer ordem", async () => {
+    const f = await fixture();
+    const id = await connect(f);
+    // Shape seen on API 2026-10-28.endive: no `payment_intent` nor `payments` on the invoice.
+    const paid = (invoice: string, eventId: string) =>
+      invoicePaid({ id: invoice, payment_intent: undefined }, eventId);
+    const link = (invoice: string, pi: string, eventId: string) => ({
+      id: eventId,
+      type: "invoice_payment.paid",
+      livemode: false,
+      created: Math.floor(NOW / 1000),
+      data: {
+        object: {
+          id: `inpay_${invoice}`,
+          object: "invoice_payment",
+          invoice,
+          status: "paid",
+          payment: { type: "payment_intent", payment_intent: pi },
+        },
+      },
+    });
+    const reversal = (pi: string, eventId: string) => {
+      const event = refund(true, eventId);
+      return { ...event, data: { object: { ...event.data.object, payment_intent: pi } } };
+    };
+    // Invoice first, link after.
+    await deliver(f, id, paid("in_a", "evt_paid_a"));
+    await deliver(f, id, link("in_a", "pi_a", "evt_link_a"));
+    await deliver(f, id, reversal("pi_a", "evt_refund_a"));
+    // Link first, invoice after.
+    await deliver(f, id, link("in_b", "pi_b", "evt_link_b"));
+    await deliver(f, id, paid("in_b", "evt_paid_b"));
+    await deliver(f, id, reversal("pi_b", "evt_refund_b"));
+    const rows = await events(f);
+    expect(
+      rows.map((e) => [e.stripeEventId, e.state, e.code ?? null, e.refundAction ?? null]),
+    ).toEqual([
+      ["evt_paid_a", "issued", null, "suggested"],
+      ["evt_link_a", "ignored", "PAYMENT_LINKED", null],
+      ["evt_refund_a", "refund", "CANCEL_SUGGESTED", null],
+      ["evt_link_b", "ignored", "PAYMENT_LINKED", null],
+      ["evt_paid_b", "issued", null, "suggested"],
+      ["evt_refund_b", "refund", "CANCEL_SUGGESTED", null],
+    ]);
+    expect(rows[0]!.charge!.paymentIntentId).toBe("pi_a");
+    expect(rows[4]!.charge!.paymentIntentId).toBe("pi_b");
   });
 
   it("com a opção ligada, cancela sozinha a nota autorizada", async () => {

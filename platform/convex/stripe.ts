@@ -435,6 +435,8 @@ async function releaseAccess(ctx: MutationCtx, eventId: Id<"stripeEvents">) {
   if (!event) return deny("NOT_FOUND");
   const { user } = await memberAccess(ctx, { ...event, task: { scope: ISSUE_SCOPE } }, true);
   if (!event.charge) deny("STRIPE_EVENT_NOT_RELEASABLE");
+  // A refunded or lost charge is never issued, whoever releases it.
+  if (await reversed(ctx, event)) deny("STRIPE_CHARGE_REVERSED");
   return { event, user };
 }
 async function requeue(
@@ -533,13 +535,20 @@ export const noteFailure = internalMutation({
 const reading = v.union(
   v.object({ kind: v.literal("charge"), charge: stripeCharge }),
   v.object({ kind: v.literal("reversal"), reversal: stripeReversal }),
+  v.object({
+    kind: v.literal("link"),
+    invoiceId: v.string(),
+    paymentIntentId: v.string(),
+  }),
   v.object({ kind: v.literal("ignored"), code: v.string() }),
 );
 
 /**
- * Records a signed event once (by its Stripe id) and says what comes next. A charge already
- * recorded by another event (completed, then async succeeded) is a duplicate: the first row
- * carries the issuance. Never throws for what the event says: Stripe gets 200 either way.
+ * Records a signed event once (by its Stripe id) and schedules what comes next in the same
+ * transaction, so an answer lost after the write never leaves a charge `queued` with nothing to
+ * move it. A charge already recorded by another event (completed, then async succeeded) is a
+ * duplicate: the first row carries the issuance. Never throws for what the event says: Stripe
+ * gets 200 either way.
  */
 export const record = internalMutation({
   args: {
@@ -549,112 +558,183 @@ export const record = internalMutation({
     livemode: v.boolean(),
     reading,
   },
-  returns: v.object({
-    eventId: v.id("stripeEvents"),
-    next: v.union(v.literal("issue"), v.literal("cancel"), v.null()),
-  }),
+  returns: v.id("stripeEvents"),
   handler: async (ctx, args) => {
-    const connection = (await ctx.db.get("stripeConnections", args.connectionId))!;
-    const seen = await ctx.db
+    const { eventId, next } = await recordEvent(ctx, args);
+    if (next)
+      await ctx.scheduler.runAfter(0, internal.stripe.processEvent, { eventId, step: next });
+    return eventId;
+  },
+});
+
+async function recordEvent(
+  ctx: MutationCtx,
+  args: {
+    connectionId: Id<"stripeConnections">;
+    stripeEventId: string;
+    type: string;
+    livemode: boolean;
+    reading: Infer<typeof reading>;
+  },
+): Promise<{ eventId: Id<"stripeEvents">; next: "issue" | "cancel" | null }> {
+  const connection = (await ctx.db.get("stripeConnections", args.connectionId))!;
+  const seen = await ctx.db
+    .query("stripeEvents")
+    .withIndex("by_connectionId_and_stripeEventId", (q) =>
+      q.eq("connectionId", connection._id).eq("stripeEventId", args.stripeEventId),
+    )
+    .unique();
+  if (seen) return { eventId: seen._id, next: null };
+  const now = Date.now();
+  await ctx.db.patch("stripeConnections", connection._id, { lastEventAt: now });
+  const base = {
+    organizationId: connection.organizationId,
+    projectId: connection.projectId,
+    companyId: connection.companyId,
+    environment: connection.environment,
+    connectionId: connection._id,
+    stripeEventId: args.stripeEventId,
+    type: args.type,
+    livemode: args.livemode,
+    receivedAt: now,
+    updatedAt: now,
+  };
+  const ignore = async (code: string, extra: Partial<Doc<"stripeEvents">> = {}) => ({
+    eventId: await ctx.db.insert("stripeEvents", { ...base, ...extra, state: "ignored", code }),
+    next: null,
+  });
+  const r = args.reading as ChargeReading;
+  if (!connection.active) return ignore("CONNECTION_DISABLED");
+  // A test-mode payment never becomes a production NFS-e. Sandbox accepts both (ADR 0006 §6).
+  if (connection.environment === "production" && !args.livemode) return ignore("LIVEMODE_MISMATCH");
+  if (r.kind === "ignored") return ignore(r.code);
+  if (r.kind === "link") {
+    // The row keeps the link for an `invoice.paid` still to come; rows already here get it now.
+    const rows = await ctx.db
       .query("stripeEvents")
-      .withIndex("by_connectionId_and_stripeEventId", (q) =>
-        q.eq("connectionId", connection._id).eq("stripeEventId", args.stripeEventId),
+      .withIndex("by_connectionId_and_chargeId", (q) =>
+        q.eq("connectionId", connection._id).eq("chargeId", r.invoiceId),
       )
-      .unique();
-    if (seen) return { eventId: seen._id, next: null };
-    const now = Date.now();
-    await ctx.db.patch("stripeConnections", connection._id, { lastEventAt: now });
-    const base = {
-      organizationId: connection.organizationId,
-      projectId: connection.projectId,
-      companyId: connection.companyId,
-      environment: connection.environment,
-      connectionId: connection._id,
-      stripeEventId: args.stripeEventId,
-      type: args.type,
-      livemode: args.livemode,
-      receivedAt: now,
-      updatedAt: now,
-    };
-    const ignore = async (code: string, extra: Partial<Doc<"stripeEvents">> = {}) => ({
-      eventId: await ctx.db.insert("stripeEvents", { ...base, ...extra, state: "ignored", code }),
-      next: null,
-    });
-    const r = args.reading as ChargeReading;
-    if (!connection.active) return ignore("CONNECTION_DISABLED");
-    // A test-mode payment never becomes a production NFS-e. Sandbox accepts both (ADR 0006 §6).
-    if (connection.environment === "production" && !args.livemode)
-      return ignore("LIVEMODE_MISMATCH");
-    if (r.kind === "ignored") return ignore(r.code);
-    if (r.kind === "charge") {
-      const { charge } = r;
-      const keys = {
-        charge,
-        chargeId: charge.id,
-        ...(charge.paymentIntentId ? { paymentIntentId: charge.paymentIntentId } : {}),
-      };
-      if (charge.kind === "invoice" ? !connection.config.invoices : !connection.config.checkouts)
-        return ignore("TRIGGER_DISABLED", keys);
-      const earlier = await ctx.db
-        .query("stripeEvents")
-        .withIndex("by_connectionId_and_chargeId", (q) =>
-          q.eq("connectionId", connection._id).eq("chargeId", charge.id),
-        )
-        .take(20);
-      const first = earlier.find((e) => e.state !== "ignored" && e.state !== "refund");
-      if (first)
-        return ignore("DUPLICATE_CHARGE", {
-          chargeId: charge.id,
-          ...(first.issuanceId ? { issuanceId: first.issuanceId } : {}),
+      .take(20);
+    for (const e of rows)
+      if (e.charge && !e.paymentIntentId)
+        await ctx.db.patch("stripeEvents", e._id, {
+          paymentIntentId: r.paymentIntentId,
+          charge: { ...e.charge, paymentIntentId: r.paymentIntentId },
+          updatedAt: now,
         });
-      return {
-        eventId: await ctx.db.insert("stripeEvents", { ...base, ...keys, state: "queued" }),
-        next: "issue" as const,
-      };
-    }
-    const { reversal } = r;
-    const refundRow = (code: string, extra: Partial<Doc<"stripeEvents">> = {}) =>
-      ctx.db.insert("stripeEvents", {
-        ...base,
-        reversal,
-        ...(reversal.paymentIntentId ? { paymentIntentId: reversal.paymentIntentId } : {}),
-        ...extra,
-        state: "refund",
-        code,
+    return ignore("PAYMENT_LINKED", {
+      chargeId: r.invoiceId,
+      paymentIntentId: r.paymentIntentId,
+    });
+  }
+  if (r.kind === "charge") {
+    const found = r.charge;
+    const earlier = await ctx.db
+      .query("stripeEvents")
+      .withIndex("by_connectionId_and_chargeId", (q) =>
+        q.eq("connectionId", connection._id).eq("chargeId", found.id),
+      )
+      .take(20);
+    // An `invoice.paid` of API 2025-03-31 or later names no PaymentIntent: take the link's.
+    const linked = found.paymentIntentId
+      ? undefined
+      : earlier.find((e) => e.code === "PAYMENT_LINKED")?.paymentIntentId;
+    const charge = linked ? { ...found, paymentIntentId: linked } : found;
+    const keys = {
+      charge,
+      chargeId: charge.id,
+      ...(charge.paymentIntentId ? { paymentIntentId: charge.paymentIntentId } : {}),
+    };
+    if (charge.kind === "invoice" ? !connection.config.invoices : !connection.config.checkouts)
+      return ignore("TRIGGER_DISABLED", keys);
+    const first = earlier.find((e) => e.state !== "ignored" && e.state !== "refund");
+    if (first)
+      return ignore("DUPLICATE_CHARGE", {
+        chargeId: charge.id,
+        ...(first.issuanceId ? { issuanceId: first.issuanceId } : {}),
       });
-    if (!reversal.total)
-      return {
-        eventId: await refundRow(
-          reversal.kind === "refund" ? "PARTIAL_REFUND" : "DISPUTE_NOT_LOST",
-        ),
-        next: null,
-      };
-    const charged = reversal.paymentIntentId
-      ? (
-          await ctx.db
-            .query("stripeEvents")
-            .withIndex("by_connectionId_and_paymentIntentId", (q) =>
-              q.eq("connectionId", connection._id).eq("paymentIntentId", reversal.paymentIntentId),
-            )
-            .take(20)
-        ).find((e) => e.state === "issued" && e.issuanceId)
-      : undefined;
-    if (!charged) return { eventId: await refundRow("NO_ISSUANCE"), next: null };
-    const link = { chargeId: charged.chargeId, issuanceId: charged.issuanceId };
-    if (connection.config.refundPolicy === "notify") {
-      const eventId = await refundRow("CANCEL_SUGGESTED", link);
-      await ctx.db.patch("stripeEvents", charged._id, {
-        refundAction: "suggested",
+    return {
+      eventId: await ctx.db.insert("stripeEvents", { ...base, ...keys, state: "queued" }),
+      next: "issue" as const,
+    };
+  }
+  const { reversal } = r;
+  const refundRow = (code: string, extra: Partial<Doc<"stripeEvents">> = {}) =>
+    ctx.db.insert("stripeEvents", {
+      ...base,
+      reversal,
+      ...(reversal.paymentIntentId ? { paymentIntentId: reversal.paymentIntentId } : {}),
+      ...extra,
+      state: "refund",
+      code,
+    });
+  if (!reversal.total)
+    return {
+      eventId: await refundRow(reversal.kind === "refund" ? "PARTIAL_REFUND" : "DISPUTE_NOT_LOST"),
+      next: null,
+    };
+  const charged = reversal.paymentIntentId
+    ? (await chargeRowsOf(ctx, connection._id, reversal.paymentIntentId)).find(
+        (e) => e.state === "issued" && e.issuanceId,
+      )
+    : undefined;
+  if (!charged) {
+    // The charge may still be held (missing data, refused, or on its way): it must never
+    // become an NFS-e. `issueEvent` checks the same reversal, so a later release stops too.
+    const held = reversal.paymentIntentId
+      ? (await chargeRowsOf(ctx, connection._id, reversal.paymentIntentId)).filter(
+          (e) => e.state === "pending_data" || e.state === "failed" || e.state === "queued",
+        )
+      : [];
+    if (!held.length) return { eventId: await refundRow("NO_ISSUANCE"), next: null };
+    const eventId = await refundRow("ISSUANCE_STOPPED", { chargeId: held[0]!.chargeId });
+    for (const e of held)
+      await ctx.db.patch("stripeEvents", e._id, {
+        state: "ignored",
+        code: "CHARGE_REVERSED",
+        missing: undefined,
         refundEventId: eventId,
         updatedAt: now,
       });
-      return { eventId, next: null };
-    }
-    const eventId = await refundRow("CANCEL_QUEUED", link);
-    await ctx.db.patch("stripeEvents", charged._id, { refundEventId: eventId, updatedAt: now });
-    return { eventId, next: "cancel" as const };
-  },
-});
+    return { eventId, next: null };
+  }
+  const link = { chargeId: charged.chargeId, issuanceId: charged.issuanceId };
+  if (connection.config.refundPolicy === "notify") {
+    const eventId = await refundRow("CANCEL_SUGGESTED", link);
+    await ctx.db.patch("stripeEvents", charged._id, {
+      refundAction: "suggested",
+      refundEventId: eventId,
+      updatedAt: now,
+    });
+    return { eventId, next: null };
+  }
+  const eventId = await refundRow("CANCEL_QUEUED", link);
+  await ctx.db.patch("stripeEvents", charged._id, { refundEventId: eventId, updatedAt: now });
+  return { eventId, next: "cancel" as const };
+}
+
+/** Rows of the connection that share the PaymentIntent: the charge and its reversals. */
+function chargeRowsOf(
+  ctx: QueryCtx,
+  connectionId: Id<"stripeConnections">,
+  paymentIntentId: string,
+) {
+  return ctx.db
+    .query("stripeEvents")
+    .withIndex("by_connectionId_and_paymentIntentId", (q) =>
+      q.eq("connectionId", connectionId).eq("paymentIntentId", paymentIntentId),
+    )
+    .take(20);
+}
+
+/** Whether a full refund or a lost dispute of this charge already arrived. */
+async function reversed(ctx: QueryCtx, event: Doc<"stripeEvents">) {
+  if (!event.charge?.paymentIntentId) return false;
+  return (await chargeRowsOf(ctx, event.connectionId, event.charge.paymentIntentId)).some(
+    (e) => e.state === "refund" && e.reversal?.total === true,
+  );
+}
 
 /** IBGE code of a Brazilian customer's city, from the municipalities reference; none if unsure. */
 async function municipalityOf(ctx: QueryCtx, city?: string, state?: string) {
@@ -690,6 +770,15 @@ export const issueEvent = internalMutation({
       await ctx.db.patch("stripeEvents", event._id, {
         state: "failed",
         code: "CONNECTION_DISABLED",
+        updatedAt: now,
+      });
+      return null;
+    }
+    if (await reversed(ctx, event)) {
+      await ctx.db.patch("stripeEvents", event._id, {
+        state: "ignored",
+        code: "CHARGE_REVERSED",
+        missing: undefined,
         updatedAt: now,
       });
       return null;
@@ -834,7 +923,7 @@ function errorCode(error: unknown) {
 
 /**
  * Runs one step in its own transaction, so a refusal rolls back everything the step wrote and
- * only the code is kept. Called by the webhook right after `record`, and by the console.
+ * only the code is kept. Scheduled by `record` and by the console's release.
  */
 export const processEvent = internalAction({
   args: { eventId: v.id("stripeEvents"), step: v.union(v.literal("issue"), v.literal("cancel")) },
