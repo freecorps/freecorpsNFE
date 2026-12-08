@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import {
@@ -23,6 +23,7 @@ import { subprocessEnvironment } from "../lib/subprocess-environment.mjs";
 import { unchangedPublication } from "../lib/platform-unchanged.mjs";
 import { startTermsOfUseNotice } from "../lib/terms-notice.mjs";
 import { repoRoot } from "../lib/repo-root.mjs";
+import { runPublicationSubprocess } from "../lib/publication-subprocess.mjs";
 
 const root = repoRoot;
 const planBytes = readFileSync(join(root, "deploy/platform-release.json"));
@@ -53,18 +54,14 @@ const frontendEnv = {
 const context = { target: { url: target.cloud }, key: backendEnv.CONVEX_DEPLOY_KEY };
 const query = async (path) =>
   (await backendRequest(context, "/api/query", { path, args: {}, format: "json" })).value;
-function run(script, args, env = baseEnv, cwd = root) {
-  const result = spawnSync(process.execPath, [join(root, script), ...args], {
-    cwd,
-    env,
-    encoding: "utf8",
-    windowsHide: true,
-    maxBuffer: 20 * 1024 * 1024,
-    timeout: 300000,
-  });
-  // Provider output may contain credentials; keep it out of publication receipts.
-  if (result.status !== 0) throw new Error(`Publication subprocess failed: ${script}`);
-}
+// Every credential this job holds, masked in the provider output that a failure prints.
+const secrets = Object.entries(process.env)
+  .filter(([name]) => /KEY|TOKEN|SECRET|PASSWORD/i.test(name))
+  .map(([, value]) => value);
+// A failure prints the redacted tail of the provider output to the job log; the receipt keeps
+// only the closed `failure` record (scripts/lib/publication-subprocess.mjs).
+const run = (script, args, env = baseEnv, cwd = root) =>
+  runPublicationSubprocess(root, script, args, { env, cwd, secrets });
 const workerConfig = join(output, "wrangler.json"),
   hostedConfig = join(output, "hosted.json");
 writeFileSync(workerConfig, JSON.stringify(releaseWorker(target, root)));

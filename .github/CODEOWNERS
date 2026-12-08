@@ -40,8 +40,10 @@
 /tests/setup/sequencer.ts @wolf-stievano
 /platform/installation.ts @wolf-stievano
 /scripts/lib/installation-headers.mjs @wolf-stievano
+/scripts/lib/credentials.mjs @wolf-stievano
 /scripts/lib/platform-operator.mjs @wolf-stievano
 /scripts/lib/platform-smoke.mjs @wolf-stievano
+/scripts/lib/publication-subprocess.mjs @wolf-stievano
 /scripts/lib/repository.mjs @wolf-stievano
 /scripts/lib/smoke-diagnostic.mjs @wolf-stievano
 /scripts/lib/subprocess-environment.mjs @wolf-stievano
