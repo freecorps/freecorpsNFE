@@ -1,7 +1,12 @@
 import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
-import type { NfseActivity, NfseProfileInput } from "./nfseProfileValues";
+import {
+  DEFAULT_EXCHANGE_RULE,
+  type ExchangeRule,
+  type NfseActivity,
+  type NfseProfileInput,
+} from "./nfseProfileValues";
 import {
   cTribNacMatchesItem,
   campinasSeries,
@@ -69,6 +74,28 @@ function activity(input: NfseActivity, index: number): NfseActivity {
 }
 
 /**
+ * The rule as stored: absent when it is the default, so a profile saved before #369 and one that
+ * picks the defaults again are the same profile (no new version).
+ */
+function storedExchangeRule(input: ExchangeRule | undefined): ExchangeRule | undefined {
+  if (!input) return undefined;
+  if (
+    !["sale", "purchase"].includes(input.quote) ||
+    !["half-up", "truncate"].includes(input.rounding)
+  )
+    invalid("INVALID_EXCHANGE_RULE");
+  const rule = { quote: input.quote, rounding: input.rounding };
+  return (Object.keys(DEFAULT_EXCHANGE_RULE) as (keyof ExchangeRule)[]).every(
+    (key) => rule[key] === DEFAULT_EXCHANGE_RULE[key],
+  )
+    ? undefined
+    : rule;
+}
+/** The rule in force for a profile (or a profile not yet saved): the stored one or the default. */
+export const exchangeRuleIn = (profile: { exchangeRule?: ExchangeRule } | null) =>
+  profile?.exchangeRule ?? DEFAULT_EXCHANGE_RULE;
+
+/**
  * Server-side normalization of the NFS-e issuing profile. Throws `ConvexError({ code })` on the
  * first invalid field; the form validates the same rules only as feedback.
  */
@@ -93,6 +120,7 @@ export function normalizeNfseProfile(
   if (!input.activities.length) invalid("ACTIVITIES_REQUIRED");
   if (input.activities.length > MAX_ACTIVITIES) invalid("TOO_MANY_ACTIVITIES");
   const activities = input.activities.map(activity);
+  const exchangeRule = storedExchangeRule(input.exchangeRule);
   const codes = new Set<string>(),
     classifications = new Set<string>();
   activities.forEach((item, index) => {
@@ -118,6 +146,7 @@ export function normalizeNfseProfile(
     regEspTrib: input.regEspTrib,
     dpsSeries: String(Number(series)),
     ...(campinas ? { campinasDpsSeries: campinas } : {}),
+    ...(exchangeRule ? { exchangeRule } : {}),
     activities,
   };
 }
@@ -181,6 +210,7 @@ export function profileView(profile: Doc<"nfseProfiles">) {
     regEspTrib: profile.regEspTrib,
     dpsSeries: profile.dpsSeries,
     ...(profile.campinasDpsSeries ? { campinasDpsSeries: profile.campinasDpsSeries } : {}),
+    ...(profile.exchangeRule ? { exchangeRule: profile.exchangeRule } : {}),
     activities: profile.activities,
     version: profile.version,
     updatedAt: profile.updatedAt,

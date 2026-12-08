@@ -52,13 +52,17 @@ export {
 export {
   PTAX_RATE_SCALE,
   convertToBrl,
+  fetchPtax,
   fetchPtaxSale,
   parsePtaxBulletins,
   previousDay,
   ptaxDateParam,
   ptaxQuoteUrl,
+  ptaxForReference,
   ptaxSaleForIssue,
   type PtaxQuote,
+  type PtaxRounding,
+  type PtaxSide,
 } from "./ptax.js";
 export {
   IBSCBS_RULES,

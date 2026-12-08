@@ -90,6 +90,8 @@ describe("o formulário do perfil NFS-e aplica as regras compartilhadas", () => 
     regEspTrib: 0 as const,
     dpsSeries: "1",
     campinasDpsSeries: "",
+    exchangeQuote: "sale" as const,
+    exchangeRounding: "half-up" as const,
     activities: [
       {
         ...activity,

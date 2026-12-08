@@ -1,4 +1,5 @@
 import { v, type Infer } from "convex/values";
+import { exchangeRule } from "./nfseProfileValues";
 import { environment } from "./projectValues";
 
 /**
@@ -128,11 +129,17 @@ export const cancellationState = v.union(
   v.literal("rejected"),
 );
 export const rejectionItem = v.object({ code: v.union(v.string(), v.null()), message: v.string() });
+/**
+ * Exchange rule of the profile frozen in the snapshot at acceptance (#369). Snapshots frozen
+ * before it carry none and convert by the default (sale, half-up).
+ */
+export const frozenExchangeRule = exchangeRule;
+export type FrozenExchangeRule = Infer<typeof frozenExchangeRule>;
 export const exchangeFields = v.object({
   currency: v.string(),
   /** Amount in the original currency, as frozen in the snapshot. */
   amount: v.string(),
-  /** PTAX sale rate, 6 places. */
+  /** PTAX rate of the frozen rule (sale or purchase), 6 places. */
   rate: v.string(),
   /** Date of the bulletin used, `AAAA-MM-DD`. */
   quoteDate: v.string(),
@@ -207,6 +214,8 @@ export const issuanceView = v.object({
   market: v.union(v.literal("domestic"), v.literal("export")),
   amount: v.object({ currency: v.string(), value: v.string() }),
   serviceBrl: v.union(v.string(), v.null()),
+  /** Rule the conversion follows, frozen at acceptance; null for a service in reais. */
+  exchangeRule: v.union(frozenExchangeRule, v.null()),
   exchange: v.union(exchangeFields, v.null()),
   accessKey: v.union(v.string(), v.null()),
   nfseNumber: v.union(v.string(), v.null()),

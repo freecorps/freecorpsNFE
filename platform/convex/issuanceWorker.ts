@@ -12,7 +12,7 @@ import {
   nacional,
   nfseUrl,
   previousDay,
-  ptaxSaleForIssue,
+  ptaxForReference,
   resolveEndpoint,
   signDps,
   signEvent,
@@ -23,6 +23,7 @@ import {
   type NfseQueryContext,
   type NfseTarget,
   type NfseTransport,
+  type PtaxSide,
   type SignerKeys,
 } from "@freecorps/fiscal-nfse";
 import { renderDanfse, type DanfseMark } from "@freecorps/fiscal-nfse/danfse";
@@ -34,6 +35,7 @@ import { withCertificate } from "./lib/certificateRuntime";
 import { certificateRequest } from "./lib/certificateTransport";
 import { certificateTlsPem } from "./lib/certificateValidation";
 import { dpsInputOf, type FrozenSnapshot } from "./lib/issuanceDps";
+import { exchangeRuleOf } from "./lib/issuanceExchange";
 import { VER_APLIC } from "./lib/issuanceValues";
 import type { Claim } from "./lib/operationCore";
 import { claimFields, outcome } from "./lib/operationValues";
@@ -250,17 +252,18 @@ async function loadXml(
 // ---------------------------------------------------------------------------------------------
 // PTAX
 
-/** Deterministic sandbox quotation: sale rate of the previous weekday, no network. */
-const SIMULATED_RATES: Record<string, string> = {
-  USD: "5.432100",
-  CAD: "3.987600",
-  EUR: "6.012300",
-  GBP: "7.123400",
+/**
+ * Deterministic sandbox quotation: the rate of the rule's side on the weekday before the issue
+ * date, no network. Purchase is a little below sale, as in a real bulletin.
+ */
+const SIMULATED_RATES: Record<PtaxSide, Record<string, string>> = {
+  sale: { USD: "5.432100", CAD: "3.987600", EUR: "6.012300", GBP: "7.123400" },
+  purchase: { USD: "5.431500", CAD: "3.986200", EUR: "6.011700", GBP: "7.122800" },
 };
-function simulatedPtax(currency: string, issueDate: string) {
-  let day = previousDay(issueDate);
+function simulatedPtax(currency: string, referenceDate: string, side: PtaxSide) {
+  let day = previousDay(referenceDate);
   while ([0, 6].includes(new Date(`${day}T12:00:00Z`).getUTCDay())) day = previousDay(day);
-  const rate = SIMULATED_RATES[currency];
+  const rate = SIMULATED_RATES[side][currency];
   if (!rate) throw new NfseError("PTAX_CURRENCY_INVALID", "Moeda sem cotação simulada.");
   return { rate, quoteDate: day };
 }
@@ -424,13 +427,16 @@ async function runIssue(ctx: ActionCtx, claim: Claim): Promise<Outcome> {
       // decides right before it leaves.
     }
     let brl = snapshot.serviceBrl ?? prep.exchange?.brlAmount ?? null;
-    if (brl === null) {
+    const rule = exchangeRuleOf(snapshot);
+    if (brl === null && rule) {
+      // The rule frozen at acceptance picks the side of the bulletin (#369).
+      const { currency } = snapshot.amount;
       let quote: { rate: string; quoteDate: string };
       try {
         quote =
           prep.transport === "simulated"
-            ? simulatedPtax(snapshot.amount.currency, snapshot.issueDate)
-            : await ptaxSaleForIssue(snapshot.amount.currency, snapshot.issueDate, olinda);
+            ? simulatedPtax(currency, snapshot.issueDate, rule.quote)
+            : await ptaxForReference(currency, snapshot.issueDate, rule.quote, olinda);
       } catch {
         // No quotation, no DPS: nothing left for the authority yet.
         return { kind: "transient", code: "PTAX_UNAVAILABLE" };

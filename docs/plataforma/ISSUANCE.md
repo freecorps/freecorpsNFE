@@ -432,12 +432,49 @@ alíquota. A regra vale igual no canal de Campinas (ver
 nem alíquota, nem retenção. O ISS da DPS (`vTotTribMun`) é valor × alíquota,
 exato, arredondado em 2 casas half-up. Nenhum valor passa por ponto flutuante.
 
+### Regra de câmbio
+
+O valor em reais de uma exportação (`vServ`) é o valor na moeda original
+multiplicado pela PTAX do dia útil anterior à `issueDate`, em 2 casas. A
+empresa escolhe a regra no
+[perfil NFS-e](COMPANIES.md#perfil-de-emissão-nfs-e) (#369), porque a norma
+exigida para a receita de exportação não está confirmada:
+
+| Escolha                     | Padrão                             | Alternativa                                  |
+| --------------------------- | ---------------------------------- | -------------------------------------------- |
+| Cotação (`quote`)           | `sale`: `cotacaoVenda` do boletim  | `purchase`: `cotacaoCompra` do mesmo boletim |
+| Arredondamento (`rounding`) | `half-up`: ao centavo mais próximo | `truncate`: descarta além do centavo         |
+
+O perfil sem regra converte pelo padrão. Na aceitação, `buildSnapshot`
+congela a regra em `snapshot.exchangeRule`; a tentativa usa a regra
+congelada, e mudar o perfil depois não altera a emissão. Um snapshot
+congelado antes da #369 não tem `exchangeRule` e converte pelo padrão
+(`exchangeRuleOf`, em `lib/issuanceExchange.ts`), a regra de então: o reenvio
+monta a mesma DPS. Serviço em reais não tem regra.
+
+O detalhe do console mostra a regra congelada; a REST não a expõe, porque os
+objetos de resposta do contrato são estritos e um campo novo faria os SDKs
+publicados recusarem a resposta. `exchange.rate` já traz a taxa usada.
+
+A Freecorps emitiu com o contador pela PTAX de compra do dia útil anterior à
+data da fatura, com o valor em reais truncado
+([comparação](../v1.0/evidence/6/2026-12-08/README.md#o-que-diverge)). A
+prática não cita a norma; por isso a escolha é configurável e o padrão não
+mudou. O [ADR 0004](../adr/0004-motor-de-emissao-nfse.md) fixou a conversão
+pela PTAX de venda; ela segue como padrão, e a de compra é uma escolha da
+empresa, não uma revisão da decisão. A data de referência continua sendo a da
+emissão: converter pela data da fatura pede um campo novo no pedido REST e um
+major do contrato, e fica para a
+[#381](https://github.com/freecorps/freecorpsNFE/issues/381).
+
 ### `IssuanceView`
 
 `id`, `originalId` (só numa emissão que voltou do arquivo econômico), escopo,
 `operationId`, `operationState` (estado da operação de emissão),
 `state`, `transport`, `target` (`sefin-nacional` ou `campinas-adn`), `series`, `number`, `dpsId`,
 `issueDate`, `competence`, `market`, `amount` (como pedido), `serviceBrl`,
+`exchangeRule` (`quote` e `rounding`, a [regra de câmbio](#regra-de-câmbio)
+congelada no aceite; `null` em reais; só no console, fora da REST),
 `exchange` (`currency`, `amount`, `rate`, `quoteDate`, `brlAmount`, `source`,
 `frozenAt`), `accessKey`, `nfseNumber`, `documentId`, `code`, `rejections`
 (`{ code, message }`, até 20), `artifacts` (`dps`, `nfse`, `danfse`,
@@ -499,12 +536,13 @@ de qualquer reenvio.
   `issuances.snapshot` (JSON com SHA-256). Mudar o perfil depois não altera a
   emissão; repetir o pedido com a mesma chave devolve a emissão original sem
   consultar o perfil.
-- **PTAX.** Para moeda estrangeira, a primeira tentativa busca a PTAX de venda
-  do dia útil anterior à `issueDate` (boletim de fechamento, recuo de até 10
-  dias, taxa em 6 casas) e a congela em `issuances.exchange` antes de montar a
-  DPS. No sandbox simulado, a cotação é fixa por moeda e o dia útil anterior
-  pula sábado e domingo. Sem cotação, a tentativa é transitória
-  (`PTAX_UNAVAILABLE`) e nenhuma DPS é montada.
+- **PTAX.** Para moeda estrangeira, a primeira tentativa busca a PTAX do dia
+  útil anterior à `issueDate`, na cotação da [regra de câmbio](#regra-de-câmbio)
+  congelada no snapshot (boletim de fechamento, recuo de até 10 dias, taxa em
+  6 casas), e a congela em `issuances.exchange` antes de montar a DPS. No
+  sandbox simulado, a cotação é fixa por moeda e por lado (venda ou compra) e
+  o dia útil anterior pula sábado e domingo. Sem cotação, a tentativa é
+  transitória (`PTAX_UNAVAILABLE`) e nenhuma DPS é montada.
 - **Rota.** `resolveRoute` com município do perfil, regime (Simples ou não),
   subitem da atividade e data da emissão, antes de reservar número. Sem canal
   suportado: `NFSE_ROUTE_UNSUPPORTED` (com `reason` `ROUTE_ABRASF` ou
@@ -982,8 +1020,11 @@ numa empresa nunca liberada esbarra no acesso (`NOT_FOUND`).
   `nifAbsence`, nunca os dois.
 - **Valor.** Sob o campo, "Valor na nota" mostra o valor formatado na moeda
   ("USD 1.000,00"), para 1000 não ser lido como 1,00. Em moeda estrangeira,
-  a ajuda junto ao campo explica a conversão pela PTAX de venda do dia útil
-  anterior à data da emissão, congelada na primeira tentativa de envio.
+  a ajuda junto ao campo descreve a [regra de câmbio](#regra-de-câmbio) do
+  perfil (cotação de venda ou de compra do dia útil anterior à data da
+  emissão, valor arredondado ou truncado) e diz que a cotação fica congelada
+  na primeira tentativa de envio. O detalhe mostra a regra congelada no
+  pedido e a PTAX usada, com o lado do boletim, também na cotação simulada.
 - **Descrição.** Obrigatória no servidor (`normalizeIssuanceInput`) e no
   formulário: vai na DPS como descrição do serviço (`xDescServ`). Com uma
   única atividade, vem preenchida com a descrição da atividade no perfil, e a

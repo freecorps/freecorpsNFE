@@ -2,6 +2,17 @@
 
 ## Não publicado
 
+- A empresa escolhe no perfil NFS-e a regra de câmbio da exportação (#369):
+  PTAX de venda ou de compra e valor em reais arredondado ou truncado; sem
+  escolha, vale venda e half-up, como antes. A emissão congela a regra no
+  aceite. Em `@freecorps/fiscal-nfse`, `fetchPtax` e `ptaxForReference`
+  recebem o lado do boletim (`"sale"` ou `"purchase"`), `parsePtaxBulletins`
+  e `convertToBrl` aceitam o lado e o arredondamento (`"half-up"` ou
+  `"truncate"`) como argumento opcional, e `PtaxQuote` ganha `side`.
+  `fetchPtaxSale` e `ptaxSaleForIssue` continuam, marcadas como obsoletas. Um
+  boletim publicado sem a cotação pedida passa a falhar com
+  `PTAX_RESPONSE_INVALID`, em vez de recuar para a cotação de outro dia.
+
 - A mesma alíquota sai igual no console, no DANFE e no DANFSe (#311):
   `@freecorps/fiscal-core` ganha `formatRate(value, { absent })`, que tira
   zeros à direita até sobrarem duas casas e mantém as significativas

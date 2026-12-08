@@ -2,10 +2,12 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
 import {
   convertToBrl,
+  fetchPtax,
   fetchPtaxSale,
   parsePtaxBulletins,
   previousDay,
   ptaxDateParam,
+  ptaxForReference,
   ptaxQuoteUrl,
   ptaxSaleForIssue,
   type NfseTransport,
@@ -62,6 +64,20 @@ describe("conversão PTAX", () => {
     }
   });
 
+  it("trunca em 2 casas quando a regra pede, sem mudar o produto exato", () => {
+    // USD 49.00 × 5.4321 = 266.1729: half-up e truncamento coincidem.
+    expect(convertToBrl("49.00", "5.4321", "truncate")).toBe("266.17");
+    // 1234.56 × 3.986200 = 4921.203072 → 4921.20 nas duas regras.
+    expect(convertToBrl("1234.56", "3.986200", "truncate")).toBe("4921.20");
+    // 0.01 × 0.5 = 0.005: half-up sobe a 0.01, truncamento fica em 0.00.
+    expect(convertToBrl("0.01", "0.5", "half-up")).toBe("0.01");
+    expect(convertToBrl("0.01", "0.5", "truncate")).toBe("0.00");
+    // 7.77 × 5.555555 = 43.16666235: o centavo da divergência da #6.
+    expect(convertToBrl("7.77", "5.555555", "half-up")).toBe("43.17");
+    expect(convertToBrl("7.77", "5.555555", "truncate")).toBe("43.16");
+    expect(() => convertToBrl("1.00", "5", "half-even" as never)).toThrow(/half-up ou truncamento/);
+  });
+
   it("recusa escala excedente, zero, negativo e texto inválido", () => {
     expect(() => convertToBrl("49.005", "5")).toThrow(/2 casas/);
     expect(() => convertToBrl("49", "5.1234567")).toThrow(/6 casas/);
@@ -98,6 +114,21 @@ describe("boletins", () => {
     expect(parsePtaxBulletins(cadFixture)).toBe("3.987600");
   });
 
+  it("lê a cotação de compra do mesmo boletim quando a regra pede", () => {
+    expect(parsePtaxBulletins(cadFixture, "sale")).toBe("3.987600");
+    expect(parsePtaxBulletins(cadFixture, "purchase")).toBe("3.986200");
+    expect(() =>
+      parsePtaxBulletins('{"value":[{"cotacaoVenda":5.1,"cotacaoCompra":"5.0"}]}', "purchase"),
+    ).toThrow(/compra da PTAX ilegível/);
+    // A bulletin without the requested side fails instead of walking back to another day.
+    const onlySale = '{"value":[{"cotacaoVenda":5.1,"tipoBoletim":"Fechamento"}]}';
+    expect(parsePtaxBulletins(onlySale, "sale")).toBe("5.100000");
+    expect(() => parsePtaxBulletins(onlySale, "purchase")).toThrow(/sem a cotação de compra/);
+    expect(() => parsePtaxBulletins('{"value":[{"cotacaoCompra":5.1}]}')).toThrow(
+      /sem a cotação de venda/,
+    );
+  });
+
   it("dia sem boletim devolve null; corpo ilegível é erro", () => {
     expect(parsePtaxBulletins('{"value":[]}')).toBeNull();
     expect(() => parsePtaxBulletins("<html>erro</html>")).toThrow(/JSON/);
@@ -106,21 +137,48 @@ describe("boletins", () => {
     expect(() => parsePtaxBulletins('{"value":[{"cotacaoVenda":1e-7}]}')).toThrow(/ilegível/);
   });
 
-  it("fetchPtaxSale recusa HTTP diferente de 200", async () => {
+  it("fetchPtax recusa HTTP diferente de 200", async () => {
     const transport: NfseTransport = async () => ({ status: 503, body: "" });
-    await expect(fetchPtaxSale("USD", "2026-08-28", transport)).rejects.toThrow(/HTTP 503/);
+    await expect(fetchPtax("USD", "2026-08-28", "sale", transport)).rejects.toThrow(/HTTP 503/);
   });
 
   it("emissão na segunda usa a PTAX da sexta (recua sobre o fim de semana)", async () => {
     const { transport, calls } = fakeOlinda({ "2026-08-28": cadFixture });
-    const quote = await ptaxSaleForIssue("CAD", "2026-08-31", transport);
-    expect(quote).toEqual({ currency: "CAD", rate: "3.987600", quoteDate: "2026-08-28" });
+    const quote = await ptaxForReference("CAD", "2026-08-31", "sale", transport);
+    expect(quote).toEqual({
+      currency: "CAD",
+      side: "sale",
+      rate: "3.987600",
+      quoteDate: "2026-08-28",
+    });
     expect(calls).toEqual(["2026-08-30", "2026-08-29", "2026-08-28"]);
+  });
+
+  it("a regra de compra recua do mesmo jeito e devolve a cotação de compra", async () => {
+    const { transport } = fakeOlinda({ "2026-08-28": cadFixture });
+    await expect(ptaxForReference("CAD", "2026-08-29", "purchase", transport)).resolves.toEqual({
+      currency: "CAD",
+      side: "purchase",
+      rate: "3.986200",
+      quoteDate: "2026-08-28",
+    });
+  });
+
+  it("os nomes da 0.1.0 continuam buscando a cotação de venda", async () => {
+    const { transport } = fakeOlinda({ "2026-08-28": cadFixture });
+    await expect(ptaxSaleForIssue("CAD", "2026-08-31", transport)).resolves.toMatchObject({
+      side: "sale",
+      rate: "3.987600",
+    });
+    await expect(fetchPtaxSale("CAD", "2026-08-28", transport)).resolves.toMatchObject({
+      side: "sale",
+      rate: "3.987600",
+    });
   });
 
   it("janela de 10 dias sem boletim falha com erro claro", async () => {
     const { transport, calls } = fakeOlinda({});
-    await expect(ptaxSaleForIssue("USD", "2026-08-31", transport)).rejects.toThrow(
+    await expect(ptaxForReference("USD", "2026-08-31", "sale", transport)).rejects.toThrow(
       /nenhum boletim/,
     );
     expect(calls).toHaveLength(10);

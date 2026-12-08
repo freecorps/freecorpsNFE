@@ -3,6 +3,7 @@ import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import type { MembershipRole } from "../../packages/contracts/src/organizations";
 import { normalizeNfseProfile } from "./lib/nfseProfile";
+import type { ExchangeRule } from "./lib/nfseProfileValues";
 import {
   platformTest,
   type PlatformTest,
@@ -428,6 +429,39 @@ it("guarda e-mail do prestador, série de Campinas, cTribMun e IBS/CBS normaliza
   expect(row).not.toHaveProperty("issuerEmail");
   expect(row).not.toHaveProperty("campinasDpsSeries");
   expect(row!.activities[0]).not.toHaveProperty("ibsCbs");
+});
+
+it("guarda a regra de câmbio da exportação e trata o padrão como ausente", async () => {
+  const { t, owner, scope } = await fixture();
+  const save = (exchangeRule: ExchangeRule | undefined, expectedVersion: number) =>
+    owner.client.mutation(api.nfseProfiles.save, {
+      ...scope,
+      ...profile,
+      ...(exchangeRule ? { exchangeRule } : {}),
+      expectedVersion,
+    });
+  const rule = { quote: "purchase", rounding: "truncate" } as const;
+  expect(await save(rule, 0)).toEqual({ version: 1, changed: true });
+  expect(await owner.client.query(api.nfseProfiles.get, { ...scope, contextKey })).toMatchObject({
+    exchangeRule: rule,
+  });
+  // The default rule is the profile without one: choosing it removes the field...
+  const defaults = { quote: "sale", rounding: "half-up" } as const;
+  expect(await save(defaults, 1)).toEqual({ version: 2, changed: true });
+  expect((await rows(t))[0]).not.toHaveProperty("exchangeRule");
+  // ...and saving it again, or omitting it, is not a change.
+  expect(await save(defaults, 2)).toEqual({ version: 2, changed: false });
+  expect(await save(undefined, 2)).toEqual({ version: 2, changed: false });
+  // One choice away from the default is kept whole.
+  await save({ ...defaults, rounding: "truncate" }, 2);
+  expect((await rows(t))[0]!.exchangeRule).toEqual({ ...defaults, rounding: "truncate" });
+  // The pure normalization refuses a rule outside the choices, as the validator does.
+  expect(() =>
+    normalizeNfseProfile(
+      { ...profile, exchangeRule: { ...defaults, rounding: "half-even" as never } },
+      "SP",
+    ),
+  ).toThrow(expect.objectContaining({ data: { code: "INVALID_EXCHANGE_RULE" } }));
 });
 
 describe("número inicial da DPS", () => {

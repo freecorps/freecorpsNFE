@@ -148,6 +148,31 @@ it("no formulário, cada série diz em qual canal é usada", async () => {
   );
 });
 
+it("mostra e edita a regra de câmbio da exportação, com o padrão quando o perfil não tem", async () => {
+  state.profile = saved;
+  state.mutate.mockResolvedValue({ version: 3, changed: true });
+  render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
+  expect(
+    screen.getByText(
+      /^PTAX de venda do dia útil anterior à data da emissão, com o valor em reais arredondado ao centavo mais próximo\./,
+    ),
+  ).toBeTruthy();
+  expect(screen.getByText("Regra padrão da plataforma.")).toBeTruthy();
+  await openForm("Editar perfil");
+  const choose = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  expect((screen.getByLabelText("Cotação PTAX") as HTMLSelectElement).value).toBe("sale");
+  choose("Cotação PTAX", "purchase");
+  choose("Arredondamento em reais", "truncate");
+  await submit("Salvar perfil");
+  expect(state.mutate).toHaveBeenCalledWith(
+    "nfseProfiles:save",
+    expect.objectContaining({
+      exchangeRule: { quote: "purchase", rounding: "truncate" },
+    }),
+  );
+});
+
 it("o gestor abre o formulário pelo resumo; sem dados, cada campo diz o que falta e nada sai", async () => {
   state.profile = null;
   render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
@@ -226,6 +251,9 @@ it("valida as regras do servidor em todos os campos de uma vez", () => {
       regEspTrib: 0,
       dpsSeries: "0",
       campinasDpsSeries: "5",
+      exchangeQuote: "sale" as const,
+      // A recovered draft with a value the selects never offer.
+      exchangeRounding: "half-even" as never,
       activities: [
         {
           code: "a",
@@ -249,6 +277,7 @@ it("valida as regras do servidor em todos os campos de uma vez", () => {
     "nfse-email": expect.stringContaining("e-mail"),
     "nfse-series": expect.stringContaining("não pode ser zero"),
     "nfse-campinas-series": expect.stringContaining("10001"),
+    "nfse-exchange-quote": expect.stringContaining("regra de câmbio"),
     "nfse-activity-0-cTribNac": expect.stringContaining("começar pelo item"),
     "nfse-activity-0-ibsCst": "A classificação IBS/CBS exige os três campos.",
   });
@@ -560,7 +589,13 @@ describe("rascunho do perfil (#31)", () => {
     state.mutate.mockResolvedValue({ version: 4, changed: true });
     const view = render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
     await editSeries("7");
-    state.profile = { ...saved, version: 3, dpsSeries: "5", opSimpNac: 1 };
+    state.profile = {
+      ...saved,
+      version: 3,
+      dpsSeries: "5",
+      opSimpNac: 1,
+      exchangeRule: { quote: "purchase", rounding: "half-up" },
+    };
     view.rerender(<NfseProfile org={org} company={company(true)} contextKey="k-nova" />);
     const alert = screen.getByRole("alert");
     expect(alert.textContent).toContain(
@@ -575,6 +610,7 @@ describe("rascunho do perfil (#31)", () => {
       expect.arrayContaining([
         expect.stringMatching(/Situação no Simples Nacional.*Não optante.*Optante ME\/EPP/),
         expect.stringMatching(/Série da DPS.*5.*7/),
+        expect.stringMatching(/Cotação PTAX.*Compra.*Venda/),
       ]),
     );
     fireEvent.click(screen.getByRole("button", { name: "Manter minhas alterações" }));

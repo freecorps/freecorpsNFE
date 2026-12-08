@@ -16,7 +16,7 @@ import {
   gunzipB64,
   gzipB64,
   nacional,
-  ptaxSaleForIssue,
+  ptaxForReference,
   resolveRoute,
   subitemFromCTribNac,
   validateDpsXml,
@@ -38,8 +38,13 @@ it("DPS de exportação para o Canadá com PTAX de fixture", async () => {
     body: request.url.includes("'08-28-2026'") ? ptaxBody : '{"value":[]}',
   });
   // Fato gerador na segunda 31/08: vale o boletim de sexta, 28/08.
-  const quote = await ptaxSaleForIssue("CAD", "2026-08-31", olinda);
-  expect(quote).toEqual({ currency: "CAD", rate: "3.987600", quoteDate: "2026-08-28" });
+  const quote = await ptaxForReference("CAD", "2026-08-31", "sale", olinda);
+  expect(quote).toEqual({
+    currency: "CAD",
+    side: "sale",
+    rate: "3.987600",
+    quoteDate: "2026-08-28",
+  });
   const vServ = convertToBrl("1000.00", quote.rate);
   expect(vServ).toBe("3987.60");
 

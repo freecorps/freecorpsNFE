@@ -56,6 +56,24 @@ export const nfseActivity = v.object({
   description: v.optional(v.string()),
 });
 /**
+ * How an export converts the service value to reals (#369): the PTAX quote of the bulletin of the
+ * business day before the issue date (sale or purchase) and the rounding of the BRL amount to 2
+ * places (half-up or truncate). Which rule the law requires for export revenue is not confirmed,
+ * so the company chooses; a profile without it keeps sale and half-up.
+ */
+export const exchangeQuote = v.union(v.literal("sale"), v.literal("purchase"));
+export const exchangeRounding = v.union(v.literal("half-up"), v.literal("truncate"));
+export const exchangeRule = v.object({
+  quote: exchangeQuote,
+  rounding: exchangeRounding,
+});
+export type ExchangeRule = Infer<typeof exchangeRule>;
+export const DEFAULT_EXCHANGE_RULE: ExchangeRule = {
+  quote: "sale",
+  rounding: "half-up",
+};
+
+/**
  * The ISS rate is not part of the profile: it comes with each request, by competence.
  * The environment gate belongs to the emission, too; the profile is the company's.
  */
@@ -76,6 +94,8 @@ export const nfseProfileFields = {
    * when it is in the range.
    */
   campinasDpsSeries: v.optional(v.string()),
+  /** Exchange rule of exports; absent means `DEFAULT_EXCHANGE_RULE`, stored only when it differs. */
+  exchangeRule: v.optional(exchangeRule),
   activities: v.array(nfseActivity),
 };
 export const nfseProfileInput = v.object(nfseProfileFields);

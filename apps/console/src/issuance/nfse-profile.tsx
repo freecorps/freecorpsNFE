@@ -26,6 +26,7 @@ import {
 } from "./nfse-profile-draft";
 import { MunicipalityField, MunicipalityName, TableBoundary } from "./nfse-municipality-field";
 import { DpsNumbering } from "./dps-numbering";
+import { exchangeRuleIn, exchangeRuleText, quoteLabels, roundingLabels } from "./exchange-rule";
 import { todayInBrasilia } from "../lib/format";
 import { draftDifferences, hasDraft, useFormDraft, type DraftScope } from "../lib/form-drafts";
 import { DraftConflictNotice, DraftRecovered } from "../companies/draft-notices";
@@ -75,11 +76,15 @@ const topLabels: Record<string, string> = {
   regEspTrib: "Regime especial de tributação",
   dpsSeries: "Série da DPS",
   campinasDpsSeries: "Série da DPS em Campinas",
+  exchangeQuote: "Cotação PTAX",
+  exchangeRounding: "Arredondamento em reais",
 };
-const choiceLabels: Record<string, Record<number, string>> = {
+const choiceLabels: Record<string, Record<string | number, string>> = {
   opSimpNac: simplesLabels,
   regApTribSN: apuracaoLabels,
   regEspTrib: regimeLabels,
+  exchangeQuote: quoteLabels,
+  exchangeRounding: roundingLabels,
 };
 /** The conflict's comparison in the form's own words. */
 function profileDifferences(theirs: Draft, mine: Draft) {
@@ -92,7 +97,8 @@ function profileDifferences(theirs: Draft, mine: Draft) {
       return { field: `Atividade ${index + 1}: ${label}`, theirs, mine };
     }
     const [field] = path;
-    const show = (value: string) => choiceLabels[field]?.[Number(value)] ?? value;
+    const show = (value: string) =>
+      choiceLabels[field]?.[value] ?? choiceLabels[field]?.[Number(value)] ?? value;
     return { field: topLabels[field] ?? field, theirs: show(theirs), mine: show(mine) };
   });
 }
@@ -265,6 +271,29 @@ function ProfileForm({
       </FormField>
     </div>
   );
+  const choice = <K extends "exchangeQuote" | "exchangeRounding">(
+    id: string,
+    label: string,
+    key: K,
+    labels: Record<Draft[K], string>,
+  ) => (
+    <div data-span={2}>
+      <FormField id={id} label={label} error={errors[id]}>
+        <Select
+          {...controlProps(id, errors[id])}
+          value={draft[key]}
+          disabled={locked}
+          onChange={(e) => set(key, e.target.value as Draft[K])}
+        >
+          {(Object.entries(labels) as Array<[Draft[K], string]>).map(([value, text]) => (
+            <option key={value} value={value}>
+              {text}
+            </option>
+          ))}
+        </Select>
+      </FormField>
+    </div>
+  );
   // While saving, a new version may be this very save arriving before its answer.
   const blocked = !!recovery.conflict && !busy;
   return (
@@ -359,6 +388,25 @@ function ProfileForm({
               optional: true,
               span: 2,
             },
+          )}
+        </div>
+      </div>
+      <div className="company-form-section">
+        <h3 className="company-form-section__title">Regra de câmbio da exportação</h3>
+        <p className="ui-help">
+          Vale para serviço faturado em moeda estrangeira: o valor em reais da DPS sai da PTAX do
+          Banco Central, do dia útil anterior à data da emissão. Qual regra a receita de exportação
+          exige não está confirmado; siga a orientação do contador da empresa. O padrão é a cotação
+          de venda, com o valor arredondado ao centavo mais próximo. Cada pedido congela a regra em
+          vigor quando é aceito.
+        </p>
+        <div className="company-form-grid">
+          {choice("nfse-exchange-quote", "Cotação PTAX", "exchangeQuote", quoteLabels)}
+          {choice(
+            "nfse-exchange-rounding",
+            "Arredondamento em reais",
+            "exchangeRounding",
+            roundingLabels,
           )}
         </div>
       </div>
@@ -554,6 +602,17 @@ function ProfileSummary({ profile, municipality }: { profile: Profile; municipal
           {
             term: "E-mail do prestador",
             value: profile.issuerEmail ?? <span className="ui-help">Não informado</span>,
+          },
+          {
+            term: "Regra de câmbio da exportação",
+            value: (
+              <>
+                {exchangeRuleText(exchangeRuleIn(profile))}.
+                {!profile.exchangeRule && (
+                  <span className="ui-help company-block">Regra padrão da plataforma.</span>
+                )}
+              </>
+            ),
           },
         ]}
       />

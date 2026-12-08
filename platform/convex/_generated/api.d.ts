@@ -137,6 +137,7 @@ import type * as lib_importSchema from "../lib/importSchema.js";
 import type * as lib_importValues from "../lib/importValues.js";
 import type * as lib_issuanceCore from "../lib/issuanceCore.js";
 import type * as lib_issuanceDps from "../lib/issuanceDps.js";
+import type * as lib_issuanceExchange from "../lib/issuanceExchange.js";
 import type * as lib_issuanceGate from "../lib/issuanceGate.js";
 import type * as lib_issuanceRelease from "../lib/issuanceRelease.js";
 import type * as lib_issuanceRules from "../lib/issuanceRules.js";
@@ -404,6 +405,7 @@ declare const fullApi: ApiFromModules<{
   "lib/importValues": typeof lib_importValues;
   "lib/issuanceCore": typeof lib_issuanceCore;
   "lib/issuanceDps": typeof lib_issuanceDps;
+  "lib/issuanceExchange": typeof lib_issuanceExchange;
   "lib/issuanceGate": typeof lib_issuanceGate;
   "lib/issuanceRelease": typeof lib_issuanceRelease;
   "lib/issuanceRules": typeof lib_issuanceRules;

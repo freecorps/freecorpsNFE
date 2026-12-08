@@ -128,6 +128,7 @@ só como orientação.
 | Série da DPS             | Um a cinco dígitos, diferente de zero, gravada sem zeros à esquerda. É a série da Sefin Nacional.                                                                             |
 | Série da DPS em Campinas | Opcional, de 10001 a 49999 (faixa de integração da Prefeitura, L0022). Usada no canal `campinas-adn`; sem ela, vale a série acima se estiver na faixa.                        |
 | E-mail do prestador      | Opcional, até 80 caracteres. Vai em `prest/email` quando o pedido de emissão não traz `issuerEmail`.                                                                          |
+| Regra de câmbio          | Opcional (`exchangeRule`): cotação PTAX de venda ou de compra e valor em reais arredondado ao centavo ou truncado. Ausente, vale venda, arredondado.                          |
 | Atividades               | Uma a 50 atividades.                                                                                                                                                          |
 
 Cada atividade tem código interno (até 40 letras, números, `.`, `_` ou `-`,
@@ -167,6 +168,12 @@ O canal de Campinas (`campinas-adn`) exige `cTribMun`, NBS e IBS/CBS na
 atividade e uma série na faixa de integração, também antes dessas datas. A
 Sefin Nacional ignora `cTribMun` e a série de Campinas. Veja
 [ISSUANCE.md](ISSUANCE.md#canal-de-campinas).
+
+A regra de câmbio vale só para serviço em moeda estrangeira, com a PTAX do dia
+útil anterior à data da emissão. O servidor grava a regra padrão (venda,
+arredondada) como ausência de regra, e o perfil salvo de novo com ela não
+ganha versão. A emissão congela a regra em vigor no aceite. Veja
+[ISSUANCE.md](ISSUANCE.md#regra-de-câmbio).
 
 ### Número inicial da DPS
 

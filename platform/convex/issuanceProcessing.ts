@@ -12,6 +12,7 @@ import {
   type ProductionPurpose,
   type IssuanceSnapshot,
 } from "./lib/issuanceCore";
+import { exchangeRuleOf } from "./lib/issuanceExchange";
 import { rejectionItem } from "./lib/issuanceValues";
 import { recordAudit } from "./lib/operationalAudit";
 import {
@@ -242,7 +243,10 @@ export const prepareIssue = internalMutation({
   },
 });
 
-/** Freezes the PTAX quote once; later attempts reuse it. Returns the BRL value of the service. */
+/**
+ * Freezes the PTAX quote once; later attempts reuse it. Returns the BRL value of the service,
+ * rounded as the snapshot's exchange rule says (half-up for snapshots frozen before #369).
+ */
 export const freezeExchange = internalMutation({
   args: {
     ...claimFields,
@@ -257,10 +261,11 @@ export const freezeExchange = internalMutation({
     const { issuance } = found;
     if (issuance.exchange) return issuance.exchange.brlAmount;
     const snapshot = JSON.parse(issuance.snapshot) as IssuanceSnapshot;
-    if (snapshot.amount.currency === "BRL") return snapshot.amount.value;
+    const rule = exchangeRuleOf(snapshot);
+    if (!rule) return snapshot.amount.value;
     if (!/^\d{1,6}\.\d{6}$/.test(rate) || !/^\d{4}-\d{2}-\d{2}$/.test(quoteDate))
       throw new Error("PTAX_RATE_INVALID");
-    const brlAmount = convertToBrl(snapshot.amount.value, rate);
+    const brlAmount = convertToBrl(snapshot.amount.value, rate, rule.rounding);
     await bump(ctx, issuance, {
       exchange: {
         currency: snapshot.amount.currency,
