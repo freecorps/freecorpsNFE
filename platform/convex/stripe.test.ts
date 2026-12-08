@@ -1037,6 +1037,57 @@ describe("conexão Stripe", () => {
     ]);
     expect(rows[0]!.charge!.paymentIntentId).toBe("pi_a");
     expect(rows[4]!.charge!.paymentIntentId).toBe("pi_b");
+    const [view] = await f.owner.query(api.stripe.listConnections, {
+      organizationId: f.where.organizationId,
+      projectId: f.where.projectId,
+    });
+    expect(view!.paymentLinkMissing).toBe(false);
+  });
+
+  it("endpoint sem invoice_payment.paid: o console avisa, e o reembolso anterior à ligação cancela quando ela chega", async () => {
+    const f = await fixture();
+    const id = await connect(f, { refundPolicy: "cancel" });
+    const listed = async () =>
+      (
+        await f.owner.query(api.stripe.listConnections, {
+          organizationId: f.where.organizationId,
+          projectId: f.where.projectId,
+        })
+      )[0]!;
+    // An endpoint created before #389: invoices come without the PaymentIntent and no link.
+    await deliver(f, id, invoicePaid({ payment_intent: undefined }));
+    expect((await listed()).paymentLinkMissing).toBe(true);
+    const [issuance] = await issuances(f);
+    await drive(f.t, issuance!.operationId);
+    await deliver(f, id, refund(true));
+    expect((await events(f))[1]).toMatchObject({ state: "refund", code: "NO_ISSUANCE" });
+    // The owner selects the event and resends it from the Stripe dashboard.
+    await deliver(f, id, {
+      id: "evt_link_late",
+      type: "invoice_payment.paid",
+      livemode: false,
+      created: Math.floor(NOW / 1000),
+      data: {
+        object: {
+          id: "inpay_1",
+          object: "invoice_payment",
+          invoice: "in_1",
+          status: "paid",
+          payment: { type: "payment_intent", payment_intent: "pi_1" },
+        },
+      },
+    });
+    expect((await listed()).paymentLinkMissing).toBe(false);
+    const rows = await events(f);
+    expect(
+      rows.map((e) => [e.stripeEventId, e.state, e.code ?? null, e.refundAction ?? null]),
+    ).toEqual([
+      ["evt_invoice_1", "issued", null, "requested"],
+      ["evt_refund_1", "refund", "CANCEL_REQUESTED", null],
+      ["evt_link_late", "ignored", "PAYMENT_LINKED", null],
+    ]);
+    const [cancellation] = await f.t.run((ctx) => ctx.db.query("issuanceCancellations").collect());
+    expect(cancellation).toMatchObject({ issuanceId: issuance!._id, reasonCode: "9" });
   });
 
   it("com a opção ligada, cancela sozinha a nota autorizada", async () => {

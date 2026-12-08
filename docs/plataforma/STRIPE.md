@@ -47,6 +47,14 @@ Passos no console (Projeto → Stripe):
    - `charge.dispute.closed`
    - `invoice_payment.paid` (liga a fatura ao pagamento; a partir da API
      2025-03-31 o `invoice.paid` não traz mais o `payment_intent`)
+
+   Endpoint criado antes deste evento entrar na lista: quando chega uma fatura
+   sem o pagamento ligado e nenhum `invoice_payment.paid`, a conexão guarda
+   `unlinkedInvoiceAt` e o guia do console avisa ("Falta o evento
+   invoice_payment.paid no endpoint") até o primeiro `invoice_payment.paid`
+   (`paymentLinkAt`). Selecione o evento no endpoint e, para faturas já
+   reembolsadas, reenvie os `invoice_payment.paid` delas pelo painel do Stripe.
+
 3. Copiar o "Signing secret" (`whsec_…`) do endpoint e colar no console. O
    segredo fica cifrado (`FNFE_WEBHOOK_MASTER_KEY`, contexto `stripe:{id}`) e
    não volta a aparecer.
@@ -252,8 +260,10 @@ organização desativa as conexões e, ao fim da janela, apaga conexões e event
   `2026-10-28.endive` (conferida com o Stripe CLI em 08/12/2026) ele não traz
   `payment_intent` nem `payments`; a ligação vem do `invoice_payment.paid`. A
   leitura ainda aceita `payment_intent` e `payments` das versões antigas.
-- Um reembolso que chegue antes do `invoice_payment.paid` da fatura fica
-  `NO_ISSUANCE`; cancele a nota pelo console.
+- Um reembolso total ou disputa perdida que chegue antes do
+  `invoice_payment.paid` da fatura fica `NO_ISSUANCE` até a ligação chegar;
+  então segue a política da conexão (sugere ou pede o cancelamento, ou impede a
+  emissão da cobrança retida) e o código da linha muda.
 - Que todo Checkout com `invoice_creation` gera um `invoice.paid` vem da
   documentação do Stripe, não de um evento real.
 - Um evento perdido (endpoint fora do ar por mais de 3 dias) não é buscado no

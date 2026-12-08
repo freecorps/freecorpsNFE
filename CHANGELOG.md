@@ -2,6 +2,12 @@
 
 ## Não publicado
 
+- A conexão Stripe cuida dos endpoints sem `invoice_payment.paid` (#393). Quando
+  faturas chegam sem o pagamento ligado e o endpoint nunca mandou o evento, o
+  guia da conexão no console avisa para selecioná-lo no Stripe
+  (`paymentLinkMissing` na conexão). Um reembolso total ou disputa perdida que
+  chegou antes da ligação deixa de ficar `NO_ISSUANCE` para sempre: quando o
+  `invoice_payment.paid` chega, ele segue a política da conexão.
 - Um Checkout avulso que também gera fatura (`invoice_creation` ou Payment Link
   com fatura) deixa de emitir duas NFS-e (#390). Com as faturas ligadas na
   conexão, a nota sai do `invoice.paid` e o checkout fica `ignored` com

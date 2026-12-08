@@ -123,6 +123,7 @@ export const connectionView = v.object({
   lastEventAt: v.union(v.number(), v.null()),
   lastFailureAt: v.union(v.number(), v.null()),
   lastFailureCode: v.union(v.string(), v.null()),
+  paymentLinkMissing: v.boolean(),
   version: v.number(),
   createdAt: v.number(),
 });
