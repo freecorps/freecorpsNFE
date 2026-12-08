@@ -286,6 +286,12 @@ fora: o console não tem gestos de arrastar, e o índice já cumpre o papel do
 roteador. O instalador marcou `emil-design-eng` com risco médio na auditoria
 do skills.sh; a diferença para a versão anterior é só texto, sem scripts.
 
+Duas correções locais divergem da cópia do instalador e voltam a cada
+`skills update`: `fix-layout-shift/Untitled`, um rascunho solto da origem sem
+referência, foi apagado; e o exemplo de reduced-motion em
+`review-animations/STANDARDS.md` passou a usar `animation-name: fade`, como
+`animate/SKILL.md` e `improve-animations/AUDIT.md` já usam na origem.
+
 O taste-skill 2.5 virou um gerador de site institucional com scripts próprios
 e passou a ter uma só skill. Por isso:
 
