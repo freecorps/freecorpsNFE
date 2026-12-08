@@ -450,7 +450,10 @@ publicado à parte nem cadastrado de novo. O contrato está em
   - `probe` lê a produção com o A1 da empresa (`internal.issuanceProbe.verify`
     com `environment: "producao"`), e `verify_issued` confere uma nota
     autorizada pelo id da emissão (`verifyIssued`), para uma empresa liberada
-    ou retirada depois de liberada.
+    ou retirada depois de liberada. O resumo do run traz também os eventos
+    da nota na Sefin (tipo, sequência e data de processamento) e se o
+    cancelamento confere com o do site; uma divergência vira aviso
+    `Cancelamento diverge` no run.
 
   As verificações estão em `scripts/lib/nfse-fiscal.mjs`, e as do run em
   `scripts/lib/issuance-gate.mjs`. Um `/health` que não confirma o site recusa

@@ -331,7 +331,13 @@ export const authorizeProbe = internalMutation({
       eventId: v.id("issuanceProbeEvents"),
       environment: probeEnvironment,
       issuance: v.union(
-        v.object({ id: v.id("issuances"), dpsId: v.string(), accessKey: v.string() }),
+        v.object({
+          id: v.id("issuances"),
+          dpsId: v.string(),
+          accessKey: v.string(),
+          /** The site recorded the cancellation as registered by the authority. */
+          cancelled: v.boolean(),
+        }),
         v.null(),
       ),
     }),
@@ -370,6 +376,7 @@ export const authorizeProbe = internalMutation({
             id: policy.issuance._id,
             dpsId: policy.issuance.dpsId,
             accessKey: policy.issuance.accessKey!,
+            cancelled: policy.issuance.state === "cancelled",
           }
         : null,
     };

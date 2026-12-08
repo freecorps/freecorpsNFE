@@ -149,6 +149,34 @@ export type NfseConsultOutcome =
       diagnostic: ResponseDiagnostic;
     };
 
+/** Um evento registrado na NFS-e, lido do XML `evento` que o fisco devolveu. */
+export interface NfseEventSummary {
+  /** Código do tipo (`101101`, cancelamento por solicitação do emitente). */
+  type: string;
+  /** `nSeqEvento`: 1 para os eventos que só ocorrem uma vez, como o cancelamento. */
+  sequence: number;
+  /** `dhProc`, data e hora do registro pelo ambiente gerador, como o fisco escreveu. */
+  processedAt: string;
+}
+
+export type NfseEventsOutcome =
+  | { kind: "found"; chaveAcesso: string; events: NfseEventSummary[]; httpStatus: number }
+  /** O fisco respondeu que a NFS-e não tem evento: 404 com o JSON do fisco ou lista vazia. */
+  | { kind: "none"; chaveAcesso: string; httpStatus: number }
+  | {
+      kind: "transient";
+      chaveAcesso: string;
+      code: TransientCode | "TRANSPORT_FAILED";
+      httpStatus: number | null;
+    }
+  | {
+      kind: "uncertain";
+      chaveAcesso: string;
+      code: ConsultUncertainCode;
+      httpStatus: number;
+      diagnostic: ResponseDiagnostic;
+    };
+
 interface EventSent {
   eventId: string;
   signedEventXml: string;
@@ -189,6 +217,8 @@ export interface NfseProvider {
   submitDps(input: SignedDps, ctx: NfseQueryContext): Promise<IssueOutcome>;
   consultByDps(dpsId: string, ctx: NfseQueryContext): Promise<ConsultOutcome>;
   consultByAccessKey(chaveAcesso: string, ctx: NfseQueryContext): Promise<NfseConsultOutcome>;
+  /** Eventos registrados na NFS-e (`GET .../{chave}/eventos`); só leitura. */
+  consultEvents(chaveAcesso: string, ctx: NfseQueryContext): Promise<NfseEventsOutcome>;
   cancel(input: CancelInput, ctx: NfseContext): Promise<CancelOutcome>;
   /** Envia um pedido de cancelamento já montado; não remonta nem reassina. */
   submitCancelEvent(input: SignedCancelEvent, ctx: NfseQueryContext): Promise<CancelOutcome>;
@@ -688,6 +718,162 @@ async function consultByAccessKey(
   };
 }
 
+const EVENT_LIMIT = 50;
+const EVENT_FIELD = /^eventoXmlGZipB64$/i;
+
+/**
+ * Os XMLs de evento de uma resposta da consulta de eventos. O manual dos
+ * contribuintes (v1.2, out/2025) dá o caminho, mas não o corpo da lista:
+ * procura o campo `eventoXmlGZipB64`, o mesmo da resposta do registro, no
+ * objeto ou em listas dentro dele, até 3 níveis. `empty` só quando a resposta
+ * é uma lista vazia ou traz `eventos` como lista vazia, sem nenhum evento.
+ */
+function eventPayloads(body: string): { payloads: string[]; empty: boolean } | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    return null;
+  }
+  const payloads: string[] = [];
+  let empty = Array.isArray(parsed) && parsed.length === 0;
+  const walk = (value: unknown, depth: number) => {
+    if (depth > 3 || payloads.length > EVENT_LIMIT) return;
+    if (Array.isArray(value)) {
+      for (const item of value) walk(item, depth + 1);
+      return;
+    }
+    if (!value || typeof value !== "object") return;
+    for (const [key, item] of Object.entries(value)) {
+      // Um campo que não é texto fica vazio e torna a resposta ilegível.
+      if (EVENT_FIELD.test(key)) payloads.push(typeof item === "string" ? item : "");
+      else if (/^eventos$/i.test(key) && Array.isArray(item) && item.length === 0) empty = true;
+      else walk(item, depth + 1);
+    }
+  };
+  walk(parsed, 0);
+  return { payloads, empty: empty && payloads.length === 0 };
+}
+
+/** `dhProc` (TSDateTimeUTC): só data e hora com fuso vão ao resumo, nunca texto livre. */
+const DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,7})?(?:Z|[+-]\d{2}:\d{2})$/;
+
+/** Filhos elemento de `parent` com o nome local dado, no namespace da NFS-e ou sem ele. */
+function childrenNamed(parent: Element, name: string): Element[] {
+  return Array.from(parent.childNodes).filter(
+    (node): node is Element =>
+      node.nodeType === 1 &&
+      (node as Element).localName === name &&
+      ((node as Element).namespaceURI === NFSE_NS || !(node as Element).namespaceURI),
+  );
+}
+const onlyChild = (parent: Element | undefined, name: string) => {
+  const found = parent ? childrenNamed(parent, name) : [];
+  return found.length === 1 ? found[0]! : undefined;
+};
+
+/**
+ * Lê um XML `evento` (TCEvento, `tiposEventos_v1.01.xsd`): `infEvento` com
+ * `nSeqEvento`, `dhProc` e o `pedRegEvento`, cujo `infPedReg` traz a chave
+ * (`chNFSe`) e o grupo do tipo (`e101101`...). Null quando a forma não é essa
+ * ou a chave é de outra NFS-e.
+ */
+function eventSummary(xml: string, chaveAcesso: string): NfseEventSummary | null {
+  let doc: ReturnType<DOMParser["parseFromString"]>;
+  const refuse = (): never => {
+    throw new Error("EVENT_UNREADABLE");
+  };
+  try {
+    doc = new DOMParser({
+      errorHandler: { warning: refuse, error: refuse, fatalError: refuse },
+    }).parseFromString(xml, "text/xml");
+  } catch {
+    return null;
+  }
+  const root = doc.documentElement;
+  if (doc.doctype || !root || root.namespaceURI !== NFSE_NS || root.localName !== "evento")
+    return null;
+  const info = onlyChild(root, "infEvento");
+  const request = onlyChild(onlyChild(info, "pedRegEvento"), "infPedReg");
+  const text = (parent: Element | undefined, name: string) =>
+    onlyChild(parent, name)?.textContent?.trim() ?? null;
+  const sequence = text(info, "nSeqEvento");
+  const processedAt = text(info, "dhProc");
+  const groups = request
+    ? Array.from(request.childNodes).filter(
+        (node): node is Element =>
+          node.nodeType === 1 && /^e\d{6}$/.test((node as Element).localName ?? ""),
+      )
+    : [];
+  if (
+    !sequence ||
+    !/^\d{1,3}$/.test(sequence) ||
+    !processedAt ||
+    !DATE_TIME.test(processedAt) ||
+    text(request, "chNFSe") !== chaveAcesso ||
+    groups.length !== 1
+  )
+    return null;
+  return { type: groups[0]!.localName!.slice(1), sequence: Number(sequence), processedAt };
+}
+
+/**
+ * Consulta os eventos registrados na NFS-e (`GET {base}{nfsePath}/{chave}/eventos`,
+ * manual dos contribuintes, API Eventos, item b). Só leitura. Como nas outras
+ * consultas, só o 404 com o JSON do fisco prova ausência (`none`); um evento
+ * ilegível ou de outra chave torna a resposta inteira `uncertain`.
+ */
+async function consultEvents(
+  chaveAcesso: string,
+  ctx: NfseQueryContext,
+): Promise<NfseEventsOutcome> {
+  const endpoint = resolveEndpoint(ctx.target);
+  if (!/^\d{50}$/.test(chaveAcesso))
+    throw new NfseError("ACCESS_KEY_INVALID", "Chave de acesso deve ter 50 dígitos.");
+  const response = await send(ctx.transport, {
+    method: "GET",
+    url: eventsUrl(endpoint, chaveAcesso),
+    headers: { Accept: "application/json" },
+  });
+  if (!response)
+    return { kind: "transient", chaveAcesso, code: "TRANSPORT_FAILED", httpStatus: null };
+  if (fiscalAbsence(response)) return { kind: "none", chaveAcesso, httpStatus: 404 };
+  const inconclusive = (code: ConsultUncertainCode, status: number): NfseEventsOutcome => ({
+    kind: "uncertain",
+    chaveAcesso,
+    code,
+    httpStatus: status,
+    diagnostic: diagnose(response),
+  });
+  if (response.status === 404) return inconclusive("CONSULT_INCONCLUSIVE", 404);
+  const result = classify(response);
+  if (result.kind === "transient")
+    return { kind: "transient", chaveAcesso, code: result.code, httpStatus: result.status };
+  if (result.kind !== "ok")
+    return inconclusive(
+      result.kind === "uncertain" ? result.code : "CONSULT_INCONCLUSIVE",
+      result.status,
+    );
+  const read = eventPayloads(response.body);
+  if (!read) return inconclusive("RESPONSE_UNREADABLE", result.status);
+  if (read.empty) return { kind: "none", chaveAcesso, httpStatus: result.status };
+  if (read.payloads.length === 0 || read.payloads.length > EVENT_LIMIT)
+    return inconclusive("CONSULT_INCONCLUSIVE", result.status);
+  const events: NfseEventSummary[] = [];
+  for (const payload of read.payloads) {
+    let xml: string;
+    try {
+      xml = gunzipB64(payload);
+    } catch {
+      return inconclusive("RESPONSE_UNREADABLE", result.status);
+    }
+    const summary = eventSummary(xml, chaveAcesso);
+    if (!summary) return inconclusive("RESPONSE_UNREADABLE", result.status);
+    events.push(summary);
+  }
+  return { kind: "found", chaveAcesso, events, httpStatus: result.status };
+}
+
 /** Registra o cancelamento (e101101) na NFS-e indicada. */
 async function cancel(input: CancelInput, ctx: NfseContext): Promise<CancelOutcome> {
   let eventId: string | null = null,
@@ -829,6 +1015,7 @@ export const nacional: NfseProvider = {
   submitDps,
   consultByDps,
   consultByAccessKey,
+  consultEvents,
   cancel,
   submitCancelEvent,
 };

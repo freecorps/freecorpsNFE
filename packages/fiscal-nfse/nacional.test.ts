@@ -661,6 +661,165 @@ describe("consultByAccessKey", () => {
   });
 });
 
+/** XML `evento` como o da Sefin (TCEvento), com o pedido de registro de um tipo. */
+const eventoXml = (chave = CHAVE, type = "101101", sequence = "001") =>
+  `<evento xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01">` +
+  `<infEvento Id="EVT${chave}${type}${sequence}"><verAplic>SefinNac_1.0</verAplic><ambGer>2</ambGer>` +
+  `<nSeqEvento>${sequence}</nSeqEvento><dhProc>2026-12-08T14:05:00-03:00</dhProc><nDFSe>7</nDFSe>` +
+  `<pedRegEvento versao="1.01"><infPedReg Id="PRE${chave}${type}"><tpAmb>1</tpAmb>` +
+  `<verAplic>freecorpsNFE</verAplic><dhEvento>2026-12-08T14:04:00-03:00</dhEvento>` +
+  `<CNPJAutor>${PRESTADOR_CNPJ}</CNPJAutor><chNFSe>${chave}</chNFSe>` +
+  `<e${type}><xDesc>Cancelamento de NFS-e</xDesc><cMotivo>1</cMotivo>` +
+  `<xMotivo>Erro na emissao da nota fiscal</xMotivo></e${type}></infPedReg></pedRegEvento>` +
+  `</infEvento></evento>`;
+
+describe("consultEvents", () => {
+  it("lê tipo, sequência e data de cada evento da NFS-e", async () => {
+    const { requests, transport } = recorder({
+      status: 200,
+      body: JSON.stringify({
+        tipoAmbiente: 1,
+        eventos: [{ eventoXmlGZipB64: gzipB64(eventoXml()) }],
+      }),
+    });
+    expect(await nacional.consultEvents(CHAVE, { transport, target: SEFIN })).toEqual({
+      kind: "found",
+      chaveAcesso: CHAVE,
+      events: [{ type: "101101", sequence: 1, processedAt: "2026-12-08T14:05:00-03:00" }],
+      httpStatus: 200,
+    });
+    expect(requests[0]).toMatchObject({
+      method: "GET",
+      url: `https://sefin.producaorestrita.nfse.gov.br/SefinNacional/nfse/${CHAVE}/eventos`,
+    });
+    expect(requests[0]!.body).toBeUndefined();
+  });
+
+  it("aceita o evento no topo da resposta, como no registro", async () => {
+    const { transport } = recorder({
+      status: 200,
+      body: JSON.stringify({ eventoXmlGZipB64: gzipB64(eventoXml()) }),
+    });
+    expect(await nacional.consultEvents(CHAVE, { transport, target: SEFIN })).toMatchObject({
+      kind: "found",
+      events: [{ type: "101101", sequence: 1 }],
+    });
+  });
+
+  it("mantém todos os eventos; acima do limite, dhProc fora de data ou outro namespace não provam nada", async () => {
+    const many = (n: number) =>
+      JSON.stringify({
+        eventos: Array.from({ length: n }, () => ({ eventoXmlGZipB64: gzipB64(eventoXml()) })),
+      });
+    const q = {
+      target: SEFIN,
+      transport: recorder(
+        {
+          status: 200,
+          body: JSON.stringify({
+            eventos: [
+              { eventoXmlGZipB64: gzipB64(eventoXml(CHAVE, "202201")) },
+              { eventoXmlGZipB64: gzipB64(eventoXml(CHAVE, "105102", "002")) },
+            ],
+          }),
+        },
+        { status: 200, body: many(51) },
+        {
+          status: 200,
+          body: JSON.stringify({
+            eventoXmlGZipB64: gzipB64(
+              eventoXml().replace("2026-12-08T14:05:00-03:00</dhProc>", "ontem</dhProc>"),
+            ),
+          }),
+        },
+        {
+          status: 200,
+          body: JSON.stringify({
+            eventoXmlGZipB64: gzipB64(
+              eventoXml().replace(
+                'evento xmlns="http://www.sped.fazenda.gov.br/nfse"',
+                'evento xmlns="urn:outro"',
+              ),
+            ),
+          }),
+        },
+      ).transport,
+    };
+    expect(await nacional.consultEvents(CHAVE, q)).toMatchObject({
+      kind: "found",
+      events: [
+        { type: "202201", sequence: 1 },
+        { type: "105102", sequence: 2 },
+      ],
+    });
+    for (let i = 0; i < 3; i++)
+      expect(await nacional.consultEvents(CHAVE, q)).toMatchObject({ kind: "uncertain" });
+  });
+
+  it("nota sem evento: 404 com o JSON do fisco ou lista vazia", async () => {
+    const q = {
+      target: SEFIN,
+      transport: recorder(
+        { status: 404, body: JSON.stringify({ erros: [{ codigo: "E2404", descricao: "x" }] }) },
+        { status: 200, body: JSON.stringify({ tipoAmbiente: 1, eventos: [] }) },
+        { status: 200, body: "[]" },
+      ).transport,
+    };
+    for (let i = 0; i < 3; i++)
+      expect(await nacional.consultEvents(CHAVE, q)).toMatchObject({ kind: "none" });
+  });
+
+  it("falha, resposta sem evento reconhecível e evento de outra nota não provam nada", async () => {
+    const q = {
+      target: SEFIN,
+      transport: recorder(
+        new Error("CERTIFICATE_TIMEOUT"),
+        { status: 503, body: "" },
+        { status: 404, body: "<html>Not Found</html>" },
+        { status: 200, body: JSON.stringify({ tipoAmbiente: 1, lista: [] }) },
+        {
+          status: 200,
+          body: JSON.stringify({ eventoXmlGZipB64: gzipB64(eventoXml("4".repeat(50))) }),
+        },
+        { status: 200, body: JSON.stringify({ eventoXmlGZipB64: "não é gzip" }) },
+        { status: 200, body: JSON.stringify({ eventoXmlGZipB64: gzipB64("<evento/>") }) },
+      ).transport,
+    };
+    expect(await nacional.consultEvents(CHAVE, q)).toMatchObject({
+      kind: "transient",
+      code: "TRANSPORT_FAILED",
+      httpStatus: null,
+    });
+    expect(await nacional.consultEvents(CHAVE, q)).toMatchObject({
+      kind: "transient",
+      code: "ADN_UNAVAILABLE",
+    });
+    expect(await nacional.consultEvents(CHAVE, q)).toMatchObject({
+      kind: "uncertain",
+      code: "CONSULT_INCONCLUSIVE",
+      diagnostic: { httpStatus: 404, body: "html" },
+    });
+    expect(await nacional.consultEvents(CHAVE, q)).toMatchObject({
+      kind: "uncertain",
+      code: "CONSULT_INCONCLUSIVE",
+      diagnostic: { keys: ["tipoAmbiente", "lista"] },
+    });
+    for (let i = 0; i < 3; i++)
+      expect(await nacional.consultEvents(CHAVE, q)).toMatchObject({
+        kind: "uncertain",
+        code: "RESPONSE_UNREADABLE",
+      });
+  });
+
+  it("recusa chave fora do formato antes de qualquer pedido", async () => {
+    const { requests, transport } = recorder();
+    await expect(nacional.consultEvents("123", { transport, target: SEFIN })).rejects.toThrow(
+      "50 dígitos",
+    );
+    expect(requests).toHaveLength(0);
+  });
+});
+
 describe("cancel", () => {
   const event: CancelEventInput = {
     tpAmb: 2,

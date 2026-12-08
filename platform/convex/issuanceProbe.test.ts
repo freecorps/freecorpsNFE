@@ -463,6 +463,8 @@ describe("verificação da nota autorizada na produção restrita (issuanceProbe
       accessKey: KEY,
       dps: { outcome: "found", accessKey: KEY, transportError: null },
       nfse: { outcome: "found", dpsMatches: true, transportError: null },
+      // The restricted Sefin answered 404 with its JSON: no event, as the site recorded.
+      events: { outcome: "none", items: [], cancelled: false, siteCancelled: false, matches: true },
       single: true,
     });
     expect(
@@ -478,6 +480,7 @@ describe("verificação da nota autorizada na produção restrita (issuanceProbe
         "https://sefin.producaorestrita.nfse.gov.br",
       ],
       [undefined, `${SEFIN}/nfse/${KEY}`, "https://sefin.producaorestrita.nfse.gov.br"],
+      [undefined, `${SEFIN}/nfse/${KEY}/eventos`, "https://sefin.producaorestrita.nfse.gov.br"],
     ]);
     expect(await row(f, issuance.id)).toEqual(before);
     expect((await history(f)).at(-1)).toMatchObject({
@@ -546,6 +549,190 @@ describe("verificação da nota autorizada na produção restrita (issuanceProbe
       await f.t.run((ctx) => ctx.db.replace("issuances", before._id, before));
     }
     expect(authority).not.toHaveBeenCalled();
+  });
+
+  /** XML `evento` (TCEvento) of the cancellation of `KEY`, as the Sefin answers it. */
+  const cancelEvent =
+    `<evento xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01">` +
+    `<infEvento Id="EVT${KEY}101101001"><verAplic>SefinNac</verAplic><ambGer>2</ambGer>` +
+    `<nSeqEvento>001</nSeqEvento><dhProc>2026-12-08T14:05:00-03:00</dhProc><nDFSe>3</nDFSe>` +
+    `<pedRegEvento versao="1.01"><infPedReg Id="PRE${KEY}101101"><tpAmb>2</tpAmb>` +
+    `<verAplic>freecorpsNFE</verAplic><dhEvento>2026-12-08T14:04:00-03:00</dhEvento>` +
+    `<CNPJAutor>11222333000181</CNPJAutor><chNFSe>${KEY}</chNFSe><e101101>` +
+    `<xDesc>Cancelamento de NFS-e</xDesc><cMotivo>1</cMotivo>` +
+    `<xMotivo>Erro na emissao da nota fiscal</xMotivo></e101101></infPedReg></pedRegEvento>` +
+    `</infEvento></evento>`;
+
+  describe("eventos da nota na Sefin (#387)", () => {
+    async function verifyWithEvents(
+      f: Fixture,
+      issuance: Awaited<ReturnType<typeof authorizedRestricted>>,
+      events: () => Promise<ReturnType<typeof json>>,
+    ) {
+      fakeAuthority().mockImplementation(async (target) => {
+        if (target.url.startsWith(`${SEFIN}/dps/`))
+          return json(200, { tipoAmbiente: 2, chaveAcesso: KEY });
+        if (target.url === `${SEFIN}/nfse/${KEY}`)
+          return json(200, { nfseXmlGZipB64: gzipB64(issuance.nfse()) });
+        if (target.url === `${SEFIN}/nfse/${KEY}/eventos`) return events();
+        throw new Error(`unexpected ${target.url}`);
+      });
+      return verifyIssued(f, issuance.id);
+    }
+
+    it("nota cancelada pelo site aparece cancelada na Sefin, com o evento e a sequência", async () => {
+      const f = await fixture();
+      await installCertificate(f);
+      const issuance = await authorizedRestricted(f);
+      await f.t.run((ctx) =>
+        ctx.db.patch("issuances", issuance.id as Id<"issuances">, { state: "cancelled" }),
+      );
+      const result = await verifyWithEvents(f, issuance, async () =>
+        json(200, { eventos: [{ eventoXmlGZipB64: gzipB64(cancelEvent) }] }),
+      );
+      expect(result).toMatchObject({
+        single: true,
+        events: {
+          outcome: "found",
+          code: null,
+          transportError: null,
+          items: [{ type: "101101", sequence: 1, processedAt: "2026-12-08T14:05:00-03:00" }],
+          cancelled: true,
+          siteCancelled: true,
+          matches: true,
+        },
+      });
+      expect(JSON.stringify(result.events)).not.toContain(KEY);
+      expect((await history(f)).at(-1)).toMatchObject({
+        result: "success",
+        single: true,
+        reads: expect.arrayContaining([
+          expect.objectContaining({ target: "sefin-eventos", outcome: "found", httpStatus: 200 }),
+        ]),
+      });
+    });
+
+    it("cancelada no site sem o evento na Sefin diverge; com o evento e sem registro no site, também", async () => {
+      const f = await fixture();
+      await installCertificate(f);
+      const issuance = await authorizedRestricted(f);
+      expect(
+        (
+          await verifyWithEvents(f, issuance, async () =>
+            json(200, { eventos: [{ eventoXmlGZipB64: gzipB64(cancelEvent) }] }),
+          )
+        ).events,
+      ).toMatchObject({ cancelled: true, siteCancelled: false, matches: false });
+      await f.t.run((ctx) =>
+        ctx.db.patch("issuances", issuance.id as Id<"issuances">, { state: "cancelled" }),
+      );
+      expect(
+        (await verifyWithEvents(f, issuance, async () => json(200, { eventos: [] }))).events,
+      ).toMatchObject({ outcome: "none", cancelled: false, siteCancelled: true, matches: false });
+    });
+
+    it("cancelamento por outro canal conta, e sem a NFS-e a falta de evento não prova nada", async () => {
+      const f = await fixture();
+      await installCertificate(f);
+      const issuance = await authorizedRestricted(f);
+      // Cancelled by substitution elsewhere: the Sefin has it, the site does not.
+      const substitution = cancelEvent.replaceAll("101101", "105102");
+      expect(
+        (
+          await verifyWithEvents(f, issuance, async () =>
+            json(200, { eventos: [{ eventoXmlGZipB64: gzipB64(substitution) }] }),
+          )
+        ).events,
+      ).toMatchObject({
+        items: [{ type: "105102", sequence: 1 }],
+        cancelled: true,
+        siteCancelled: false,
+        matches: false,
+      });
+      // The NFS-e is not found: the events' 404 may be the same absence, not "no cancellation".
+      fakeAuthority().mockImplementation(async (target) => {
+        if (target.url.startsWith(`${SEFIN}/dps/`))
+          return json(200, { tipoAmbiente: 2, chaveAcesso: KEY });
+        return json(404, { erros: [{ Codigo: "E2220", Descricao: "Não encontrado" }] });
+      });
+      expect((await verifyIssued(f, issuance.id)).events).toMatchObject({
+        outcome: "none",
+        cancelled: null,
+        matches: null,
+      });
+      // The key serves another note (without this DPS): its "no event" says nothing of this one.
+      fakeAuthority().mockImplementation(async (target) => {
+        if (target.url.startsWith(`${SEFIN}/dps/`))
+          return json(200, { tipoAmbiente: 2, chaveAcesso: KEY });
+        if (target.url === `${SEFIN}/nfse/${KEY}`)
+          return json(200, {
+            nfseXmlGZipB64: gzipB64(
+              issuance.nfse().replace(/infDPS Id="[^"]+"/, 'infDPS Id="DPSoutra"'),
+            ),
+          });
+        return json(404, { erros: [{ Codigo: "E2220", Descricao: "Não encontrado" }] });
+      });
+      expect(await verifyIssued(f, issuance.id)).toMatchObject({
+        single: false,
+        nfse: { dpsMatches: false },
+        events: { outcome: "none", cancelled: null, matches: null },
+      });
+      // Nor do its events, even a cancellation.
+      fakeAuthority().mockImplementation(async (target) => {
+        if (target.url.startsWith(`${SEFIN}/dps/`))
+          return json(200, { tipoAmbiente: 2, chaveAcesso: KEY });
+        if (target.url === `${SEFIN}/nfse/${KEY}/eventos`)
+          return json(200, { eventos: [{ eventoXmlGZipB64: gzipB64(cancelEvent) }] });
+        return json(200, {
+          nfseXmlGZipB64: gzipB64(
+            issuance.nfse().replace(/infDPS Id="[^"]+"/, 'infDPS Id="DPSoutra"'),
+          ),
+        });
+      });
+      expect((await verifyIssued(f, issuance.id)).events).toMatchObject({
+        outcome: "found",
+        items: [{ type: "101101" }],
+        cancelled: null,
+        matches: null,
+      });
+    });
+
+    it("consulta de eventos com falha tem resultado próprio e não derruba a DPS nem a NFS-e", async () => {
+      const f = await fixture();
+      await installCertificate(f);
+      const issuance = await authorizedRestricted(f);
+      const failed = await verifyWithEvents(f, issuance, async () => {
+        throw new Error("CERTIFICATE_TIMEOUT");
+      });
+      expect(failed).toMatchObject({
+        dps: { outcome: "found" },
+        nfse: { outcome: "found", dpsMatches: true },
+        single: true,
+        events: {
+          outcome: "transient",
+          code: "TRANSPORT_FAILED",
+          httpStatus: null,
+          transportError: "CERTIFICATE_TIMEOUT",
+          items: [],
+          cancelled: null,
+          matches: null,
+        },
+      });
+      expect((await history(f)).at(-1)).toMatchObject({ result: "success", single: true });
+      const unreadable = await verifyWithEvents(f, issuance, async () =>
+        json(200, { tipoAmbiente: 2, outraLista: [] }),
+      );
+      expect(unreadable).toMatchObject({
+        single: true,
+        events: {
+          outcome: "uncertain",
+          code: "CONSULT_INCONCLUSIVE",
+          diagnostic: { keys: ["tipoAmbiente", "outraLista"] },
+          cancelled: null,
+          matches: null,
+        },
+      });
+    });
   });
 
   it("verifica a nota cancelada e não lê emissão de outra empresa", async () => {
