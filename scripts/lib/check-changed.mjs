@@ -65,10 +65,15 @@ const boundaryInputs = [
 ];
 /**
  * O que o build do orçamento lê fora do programa de apps/console/tsconfig.json:
- * CSS, HTML e public do console, o próprio budget.json e as regras da medição.
+ * CSS, HTML e public do console, os patches das dependências (o de
+ * @convex-dev/better-auth muda código que o console empacota), os textos
+ * arquivados que ele importa como texto, o próprio budget.json e as regras da
+ * medição.
  */
 const budgetInputs = [
   "apps/console/**",
+  "patches/**",
+  "docs/termos/arquivo/**",
   "budget.json",
   "scripts/ci/budget.mjs",
   "scripts/lib/budget.mjs",

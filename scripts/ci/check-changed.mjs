@@ -1,5 +1,6 @@
 // Confere só o que mudou desde a base antes do push: formatação, lint,
-// typecheck dos projetos afetados, fronteiras dos pacotes e testes alcançados.
+// typecheck dos projetos afetados, fronteiras dos pacotes, orçamento do console
+// (budget.json) e testes alcançados.
 // Regras em scripts/lib/check-changed.mjs; docs/desenvolvimento/ci.md,
 // "Conferir só o que mudou". Não substitui bun run ci:local.
 //

@@ -145,10 +145,13 @@ describe("etapas", () => {
     expect(names(["platform/convex/lib/planCatalog.ts"], ["apps/console/tsconfig.json"])).toContain(
       "orçamento do console",
     );
-    // Fora do programa: estilo, HTML e public do console, o arquivo e a medição.
+    // Fora do programa: estilo, HTML e public do console, patch de dependência,
+    // texto arquivado, o arquivo e a medição.
     for (const file of [
       "apps/console/src/styles/app.css",
       "apps/console/console.html",
+      "patches/@convex-dev%2Fbetter-auth@0.12.5.patch",
+      "docs/termos/arquivo/exemplo.md",
       "budget.json",
       "scripts/lib/budget.mjs",
     ])
@@ -163,7 +166,7 @@ describe("etapas", () => {
   it("não confere o orçamento quando a mudança não alcança o console", () => {
     const names = (files: string[], projects: string[] = []) =>
       steps(classify({ files }), { base: "abc", projects }).map((step) => step.name);
-    expect(names(["platform/convex/keys.ts"], ["tsconfig.platform.json"])).not.toContain(
+    expect(names(["scripts/backup/backup-offsite.mjs"], ["tsconfig.platform.json"])).not.toContain(
       "orçamento do console",
     );
     expect(names(["docs/plataforma/EXEMPLO.md"])).not.toContain("orçamento do console");

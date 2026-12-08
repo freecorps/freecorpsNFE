@@ -1329,8 +1329,8 @@ e comandos sem executar.
 
 O orçamento entra quando o programa de `apps/console/tsconfig.json` contém um
 arquivo alterado, o que inclui o que o console importa de `platform/convex` e
-dos pacotes, ou quando muda algo de `apps/console/`, `budget.json` ou as
-regras da medição. A tarefa `ci:budget:local` compila os pacotes fiscais e a
+dos pacotes, ou quando muda algo de `apps/console/`, um patch de `patches/`, um
+texto de `docs/termos/arquivo/`, `budget.json` ou as regras da medição. A tarefa `ci:budget:local` compila os pacotes fiscais e a
 documentação, depois o console com o SHA fixo, como `ci:budget` (cerca de
 35 s na primeira vez num worktree); repete do cache enquanto nada que o build
 lê muda, então uma mudança em arquivo que o build não lê, como uma função do

@@ -1,10 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import {
+  BUDGET_FILE,
   BUDGET_LABEL,
   PRINCIPAL_CHUNKS,
   benchmarkLimits,
@@ -19,6 +20,7 @@ import {
   readBudget,
   stableName,
 } from "../lib/budget.mjs";
+import { repoRoot } from "../lib/repo-root.mjs";
 
 const base = {
   console: { gzipBytes: { "assets/main.js": 1000, total: 5000 } },
@@ -164,9 +166,9 @@ describe("medição do console", () => {
   it("entrega a entrada medida pronta para trocar a de budget.json", () => {
     const measured = { ...readBudget().console.gzipBytes, total: 1 };
     const entry = consoleEntry(measured);
-    // Colada no lugar da registrada, dá um budget.json válido com o medido.
+    // Colada no lugar da registrada no arquivo, dá um budget.json válido com o medido.
     const budget = readBudget();
-    const text = JSON.stringify(budget, null, 2);
+    const text = readFileSync(join(repoRoot, BUDGET_FILE), "utf8");
     const recorded = consoleEntry(budget.console.gzipBytes);
     expect(text).toContain(recorded);
     expect(JSON.parse(text.replace(recorded, entry))).toEqual({
