@@ -219,7 +219,11 @@ Para D03, a documentação de Workers Logs consultada em 06/10 informa três
 dias no plano Free e sete no Paid. A conferência de 18 e 19/10
 achou Workers Logs desligado no Worker, sem Logpush nem Tail Worker ligados a
 ele, nenhum log stream no Convex e artefatos do Actions em até 30 dias; a
-retenção dos logs do Actions caiu de 90 para 30 dias. Logpush, OpenTelemetry,
+retenção dos logs do Actions caiu de 90 para 30 dias. Essa conferência foi no
+repositório hoje arquivado. Em 08/12/2026, o `freecorps/freecorpsNFE` guardava
+os logs do Actions por 90 dias, e os artefatos seguiam o prazo de cada
+workflow, de até 30 dias
+([Destinos conferidos](OBSERVABILITY.md#destinos-conferidos)). Logpush, OpenTelemetry,
 logs HTTP da zona e Email Sending ficam na retenção nativa de 30 dias. O painel Convex
 guarda só um histórico curto, sem integração configurada. Os workflows agora
 usam VMs efêmeras do GitHub (antes, da Blacksmith); falta confirmar a execução e conferir o descarte
