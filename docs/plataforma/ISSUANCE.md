@@ -1481,9 +1481,11 @@ gerado de uma NFS-e real. O que segue continua sem prova real:
   4/2026 ([Grupo IBSCBS](#grupo-ibscbs)), mas nenhuma DPS com o grupo foi
   enviada à Sefin: os testes provam o XSD com o fisco simulado. Os códigos
   `100501`/`000`/`000001` do perfil vêm da homologação de Campinas. Em
-  08/12/2026, a calculadora da RFB, que a Sefin consulta, os confirmou para a
-  NBS 1.1103.22.00 com fato gerador em 2027. Não foram conferidos para o não
-  optante. A exportação com o grupo obrigatório fica recusada, como **limite
+  08/12/2026, as consultas de correlação da calculadora da RFB, que a Sefin
+  consulta, deram esses códigos para a NBS 1.1103.22.00 com fato gerador em
+  2027, mas a validação de `cIndOp` da mesma calculadora recusou o par com
+  `cTribNac` 010501: a conferência é inconclusiva até uma DPS com o grupo ir
+  à Sefin. Não foram conferidos para o não optante. A exportação com o grupo obrigatório fica recusada, como **limite
   com data**: para a Freecorps, a partir das competências de 01/01/2027. A
   mesma calculadora só correlaciona essa NBS ao `cIndOp` 100501, de adquirente
   no País, e à classificação 000001; o Anexo VIII v1.02.00 (26/10/2026) também

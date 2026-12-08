@@ -90,8 +90,10 @@ com data**: para o Simples, a partir das competências de 01/01/2027. Ela cai
 quando a Prefeitura ou a contadora responderem, ou quando a calculadora
 correlacionar a NBS a um `cIndOp` de adquirente no exterior.
 
-Para a nota doméstica do Simples em 2027, a calculadora confirma a
-classificação do perfil (100501, CST 000, `cClassTrib` 000001).
+Para a nota doméstica do Simples em 2027, as consultas de correlação dão a
+classificação do perfil (100501, CST 000, `cClassTrib` 000001), mas a
+validação recusou esse par com `cTribNac` 010501. A conferência fica
+inconclusiva até uma DPS com o grupo ir à Sefin.
 
 ## Arquivos
 
