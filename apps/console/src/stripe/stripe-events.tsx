@@ -68,6 +68,7 @@ const eventCodes: Record<string, string> = {
   NOT_PAID: "A sessão de checkout ainda não estava paga. A nota sai com o pagamento confirmado.",
   CHECKOUT_NOT_PAYMENT:
     "Checkout de assinatura ou configuração: a nota sai do invoice.paid da fatura.",
+  CHECKOUT_INVOICED: "Este checkout também gera fatura: a nota sai do invoice.paid dela.",
   OUT_OF_MARKET: "O país do cliente está fora do mercado configurado na conexão.",
   LIVEMODE_MISMATCH: "Evento de teste numa conexão de Produção: só eventos reais emitem.",
   TRIGGER_DISABLED: "Este tipo de cobrança está desligado em “Quando emitir”.",
