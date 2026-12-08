@@ -78,6 +78,48 @@ it("sonda POSIX distingue grupo ativo, zumbi e grupo diferente sem sinalizar", a
   expect(recordedGroupIsRunning(123)).toBe(false);
   vi.mocked(spawnSync).mockReturnValue(response("123 S\n123 Z"));
   expect(recordedGroupIsRunning(123)).toBe(true);
+  // Líder zumbi com threads ainda saindo: a porta só fecha com a última delas.
+  vi.mocked(spawnSync).mockReturnValue(response("123 Zl\n456 S"));
+  expect(recordedGroupIsRunning(123)).toBe(true);
   vi.mocked(spawnSync).mockReturnValue({ ...response(""), status: 2 });
   expect(() => recordedGroupIsRunning(123)).toThrow(/verificar o grupo/);
+});
+
+// PID que não existe: a parada vai direto à espera pelo grupo.
+const missingPid = 2 ** 30;
+const timedOut = { ...response(""), status: null, error: new Error("spawnSync ps ETIMEDOUT") };
+
+it("sonda de grupo que falha se repete até ver o grupo vazio", async () => {
+  Object.defineProperty(process, "platform", { value: "darwin" });
+  const { stopRecordedProcesses } = await import("../lib/worktree/process-identity.mjs");
+  vi.mocked(spawnSync).mockReturnValueOnce(timedOut).mockReturnValueOnce(response(""));
+  await expect(stopRecordedProcesses({ pids: [missingPid] })).resolves.toEqual([]);
+  expect(spawnSync).toHaveBeenCalledTimes(2);
+});
+
+it("no prazo, a parada distingue grupo visto com processos de sonda sempre falha", async () => {
+  Object.defineProperty(process, "platform", { value: "darwin" });
+  const { stopRecordedProcesses } = await import("../lib/worktree/process-identity.mjs");
+  // O relógio salta o prazo de 10 s depois da primeira sonda.
+  const now = vi.spyOn(performance, "now");
+  try {
+    now.mockReturnValueOnce(0).mockReturnValue(10_001);
+    vi.mocked(spawnSync).mockReturnValue(timedOut);
+    await expect(stopRecordedProcesses({ pids: [missingPid] })).rejects.toThrow(
+      /verificar o grupo/,
+    );
+
+    // Um membro visto antes da sonda falhar basta para dizer que o grupo não esvaziou.
+    now.mockReset().mockReturnValueOnce(0).mockReturnValueOnce(0).mockReturnValue(10_001);
+    vi.mocked(spawnSync)
+      .mockReset()
+      .mockReturnValueOnce(response(`${missingPid} S`))
+      .mockReturnValue(timedOut);
+    await expect(stopRecordedProcesses({ pids: [missingPid] })).rejects.toThrow(
+      /ainda possui processos/,
+    );
+    expect(spawnSync).toHaveBeenCalledTimes(2);
+  } finally {
+    now.mockRestore();
+  }
 });

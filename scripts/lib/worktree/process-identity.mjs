@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import { fail, processIsRunning, stopProcessTree } from "./exec.mjs";
+import { isFinishedZombie } from "./posix-process-state.mjs";
 
 // No Windows, criação/executável/linha de início do próprio processo permanecem
 // os mesmos durante esta instância. Só reaproveitamos uma leitura bem-sucedida
@@ -142,18 +143,31 @@ export function recordedGroupIsRunning(pid) {
     .split("\n")
     .some((line) => {
       const [group, state] = line.trim().split(/\s+/);
-      return Number(group) === pid && state && !state.startsWith("Z");
+      return Number(group) === pid && state && !isFinishedZombie(state);
     });
 }
 
 async function waitForRecordedGroup(pid, expectedIdentity) {
   if (process.platform === "win32") return;
   const deadline = performance.now() + 10000;
-  while (
-    recordedGroupIsRunning(pid) ||
-    (expectedIdentity && processIsRunning(pid) && readProcessIdentity(pid) === expectedIdentity)
-  ) {
+  // Uma sonda que falha, como um `ps` que passa de 5 s sob carga, não decide
+  // nada: repete até o prazo. Só um grupo visto vazio libera o registro.
+  let probeError = null;
+  let sawMembers = false;
+  for (;;) {
+    let running;
+    try {
+      running = recordedGroupIsRunning(pid);
+    } catch (error) {
+      probeError = error;
+      running = undefined;
+    }
+    if (running) sawMembers = true;
+    const leaderAlive =
+      expectedIdentity && processIsRunning(pid) && readProcessIdentity(pid) === expectedIdentity;
+    if (running === false && !leaderAlive) return;
     if (performance.now() >= deadline) {
+      if (probeError && !sawMembers && !leaderAlive) throw probeError;
       fail(
         `O grupo ${pid} ainda possui processos; preservando o registro para verificação manual.`,
       );

@@ -1,9 +1,9 @@
-import { expect, it, vi } from "vite-plus/test";
-import { spawn } from "node:child_process";
+import { expect, it } from "vite-plus/test";
+import { spawn, type ChildProcess } from "node:child_process";
 import { createServer } from "node:net";
 import { spawnOwnedProcess } from "../scripts/lib/worktree/owned-process.mjs";
 import { once } from "node:events";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync, existsSync, readFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -19,16 +19,56 @@ import {
   stopRecordedProcesses,
 } from "../scripts/lib/worktree/process-identity.mjs";
 
-it("cleanup preserva PID reutilizado e só encerra o processo com identidade confirmada", async () => {
-  const child = spawnOwnedProcess(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
-    detached: process.platform !== "win32",
-    windowsHide: true,
-    stdio: "ignore",
+/**
+ * Primeira linha do stdout de um filho sintético. É o sinal de prontidão destes
+ * testes: chega só depois que o filho já roda o próprio código, sem prazo de
+ * parede. Se o filho sair antes, ou o stdout fechar, a promessa rejeita com o
+ * que ele escreveu, e o `finally` do teste limpa o resto.
+ */
+function firstLine(child: ChildProcess) {
+  const stream = child.stdout!;
+  return new Promise<string>((resolve, reject) => {
+    let text = "";
+    const settle = (done: () => void) => {
+      stream.off("data", onData);
+      stream.off("end", onGone);
+      stream.off("error", onError);
+      child.off("exit", onGone);
+      done();
+    };
+    const onData = (chunk: Buffer) => {
+      text += chunk;
+      const end = text.indexOf("\n");
+      if (end >= 0) settle(() => resolve(text.slice(0, end)));
+    };
+    const onGone = () =>
+      settle(() =>
+        reject(new Error(`O filho saiu antes de ficar pronto: ${JSON.stringify(text)}`)),
+      );
+    const onError = (error: Error) => settle(() => reject(error));
+    stream.on("data", onData);
+    stream.once("end", onGone);
+    stream.once("error", onError);
+    child.once("exit", onGone);
   });
+}
+
+it("cleanup preserva PID reutilizado e só encerra o processo com identidade confirmada", async () => {
+  const child = spawnOwnedProcess(
+    process.execPath,
+    ["-e", "process.stdout.write('ready\\n'); setInterval(() => {}, 1000)"],
+    {
+      detached: process.platform !== "win32",
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "ignore"],
+    },
+  );
   const exited = once(child, "exit");
   const root = mkdtempSync(join(tmpdir(), "fnfe-process-test-"));
   try {
-    await once(child, "spawn");
+    // Fora do Windows, `pid` é o líder de grupo e a linha vem do filho dele:
+    // a identidade é lida com os dois processos já rodando o próprio código.
+    expect(await firstLine(child)).toBe("ready");
     const pid = child.pid!;
     const identity = readProcessIdentity(pid);
     expect(identity).toMatch(/^[a-f0-9]{64}$/);
@@ -108,17 +148,19 @@ it.skipIf(process.platform === "win32")(
         process.execPath,
         [
           "-e",
-          "setInterval(() => {}, 1000)",
+          "process.stdout.write('ready\\n'); setInterval(() => {}, 1000)",
           "convex-local-backend",
           "--local-storage",
           join(root, ".convex", "local", "default", "convex_local_storage"),
         ],
-        { stdio: "ignore" },
+        { stdio: ["ignore", "pipe", "ignore"] },
       );
     const children = [fake(own.backendRoot), fake(other.backendRoot)];
     const exits = children.map((child) => once(child, "exit"));
     try {
-      await Promise.all(children.map((child) => once(child, "spawn")));
+      // A busca lê a linha de comando no `ps`; o filho que já escreveu a
+      // linha de prontidão terminou o exec e mostra a linha completa.
+      await Promise.all(children.map((child) => firstLine(child)));
       const [ownPid, otherPid] = children.map((child) => child.pid!);
       expect(await stopWorktreeBackends(own)).toEqual([ownPid]);
       await exits[0];
@@ -148,33 +190,35 @@ it.skipIf(process.platform === "win32").each(["alive", "exited", "unowned-contro
   async (mode) => {
     const exitCli = mode !== "alive";
     const root = mkdtempSync(join(tmpdir(), "fnfe-owned-group-"));
-    const ready = join(root, "ready.json");
     const release = join(root, "exit");
+    // A folha anuncia PID e porta no stdout herdado, depois do listen. Ela vive
+    // enquanto o processo do teste existir, sem prazo próprio: com um prazo de
+    // 15 s, um teste lento sob carga podia ver o grupo "sem dono" esvaziar antes
+    // da recusa que o caso prova. A limpeza do teste a encerra pela identidade.
     const leaf = `
-      const net = require('node:net'), fs = require('node:fs');
+      const net = require('node:net');
       process.on('SIGTERM', () => {});
       const server = net.createServer().listen(0, '127.0.0.1', () => {
-        // Grava ao lado e renomeia: o teste lê o arquivo assim que ele existe.
-        fs.writeFileSync(${JSON.stringify(ready)} + '.tmp', JSON.stringify({pid: process.pid, port: server.address().port}));
-        fs.renameSync(${JSON.stringify(ready)} + '.tmp', ${JSON.stringify(ready)});
+        process.stdout.write(JSON.stringify({pid: process.pid, port: server.address().port}) + '\\n');
       });
-      setTimeout(() => process.exit(), 15000);
+      setInterval(() => { try { process.kill(${process.pid}, 0); } catch { process.exit(); } }, 200);
     `;
     const cli = `
       const {spawn} = require('node:child_process'), fs = require('node:fs');
-      spawn(process.execPath, ['-e', ${JSON.stringify(leaf)}], {stdio:'ignore'}).unref();
+      spawn(process.execPath, ['-e', ${JSON.stringify(leaf)}], {stdio:['ignore','inherit','ignore']}).unref();
       setInterval(() => { if (fs.existsSync(${JSON.stringify(release)})) process.exit(); }, 10);
     `;
     const launch = mode === "unowned-control" ? spawn : spawnOwnedProcess;
-    const owner = launch(process.execPath, ["-e", cli], { stdio: "ignore", detached: true });
+    const owner = launch(process.execPath, ["-e", cli], {
+      stdio: ["ignore", "pipe", "ignore"],
+      detached: true,
+    });
     const exited = once(owner, "exit");
     let leafRecord;
     try {
-      await once(owner, "spawn");
+      const resource = JSON.parse(await firstLine(owner));
       const pid = owner.pid!;
       const record = { pids: [pid], identities: { [pid]: readProcessIdentity(pid) } };
-      await vi.waitFor(() => expect(existsSync(ready)).toBe(true), { timeout: 5000, interval: 20 });
-      const resource = JSON.parse(readFileSync(ready, "utf8"));
       leafRecord = {
         pids: [resource.pid],
         identities: { [resource.pid]: readProcessIdentity(resource.pid) },
@@ -192,16 +236,18 @@ it.skipIf(process.platform === "win32").each(["alive", "exited", "unowned-contro
         await expect(stopRecordedProcesses(record)).rejects.toThrow(/ainda possui processos/);
         return;
       }
-      await stopRecordedProcesses(record);
+      // Com o líder vivo, a parada tem de confirmá-lo; se devolvesse [] por
+      // engano, o `await exited` abaixo só falharia no timeout do teste.
+      expect(await stopRecordedProcesses(record)).toEqual(exitCli ? [] : [pid]);
       await exited;
       expect(await canBind(resource.port)).toBe(true);
-      await stopRecordedProcesses(record);
+      expect(await stopRecordedProcesses(record)).toEqual([]);
       expect(await canBind(resource.port)).toBe(true);
     } finally {
       owner.kill("SIGTERM");
       await exited;
-      // Só a folha sintética capturada; o tempo de vida limitado também protege
-      // o host quando a implementação testada está quebrada de propósito.
+      // Só a folha sintética capturada. Se o processo do teste morrer antes
+      // daqui, a folha sai sozinha ao notar que ele não existe mais.
       if (leafRecord) {
         const pid = leafRecord.pids[0];
         if (readProcessIdentity(pid) === leafRecord.identities[pid]) process.kill(pid, "SIGKILL");

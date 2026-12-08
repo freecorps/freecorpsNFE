@@ -497,8 +497,12 @@ e segura uma porta, não deixa mais a porta presa.
 A parada externa revalida a identidade e manda TERM só ao líder; nunca sinaliza
 um PGID guardado. Depois espera até 10 segundos pelo grupo consultando apenas
 PGID e estado no `ps -g` (sessão no Linux, grupo no macOS, com o PGID filtrado
-explicitamente). Zumbis não contam. Um grupo que continua com processos ativos,
-ou uma sonda que falha, gera erro e preserva o registro, sem sinal adicional.
+explicitamente). Zumbis não contam, exceto o líder zumbi de um processo com
+threads ainda saindo (`Zl` no Linux): elas seguram portas e arquivos até a
+última terminar. Uma sonda que falha, como um `ps` que passa de 5 segundos sob
+carga, se repete até o prazo. Um grupo que continua com processos ativos, ou
+que nenhuma sonda conseguiu ler, gera erro e preserva o registro, sem sinal
+adicional.
 No Windows os filhos são criados como antes e param por identidade e
 `taskkill /T`.
 
