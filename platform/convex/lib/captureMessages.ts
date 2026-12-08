@@ -420,7 +420,7 @@ export function captureMessage(
   if (status === "589")
     return {
       action: "support",
-      reason: `${s.Of} recusou a consulta porque o registro pedido está além do último que ela tem para a empresa (código 589).`,
+      reason: `${s.Of} recusou a consulta: o registro pedido está além do último que ela tem para a empresa (código 589).`,
       todo: SUPPORT,
       risk: "Talvez: a recusa não confirma onde a sequência termina. A captura guardou o ponto em que parou; confira os números dos detalhes técnicos antes de retomar.",
     };

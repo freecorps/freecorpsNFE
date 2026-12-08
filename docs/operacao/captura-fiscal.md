@@ -235,9 +235,9 @@ nenhuma em atenção.
 ### 589: consulta além do último documento
 
 O 589 é a Receita recusando a consulta porque o NSU pedido está acima do
-maior NSU que ela tem para o CNPJ (NT 2014.002). A captura só pede um NSU
-pontual (`consNSU`) para conferir uma consulta que ficou sem resposta ou para
-recuperar uma lacuna, e é aí que o 589 aparece
+maior NSU que ela tem para o CNPJ (NT 2014.002). Quase sempre ele aparece
+numa consulta pontual (`consNSU`), que a captura faz para conferir uma
+consulta que ficou sem resposta ou para recuperar uma lacuna
 ([recuperação](../plataforma/CAPTURE.md#coordenação-e-recuperação)). O e-mail
 de alerta e o console já dizem qual dos dois casos é (#274):
 

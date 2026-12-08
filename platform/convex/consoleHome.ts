@@ -403,7 +403,9 @@ export const summary = query({
               at: stream.lastAttemptAt ?? lastQuery,
               ...(stream.code ? { code: stream.code } : {}),
               ...(stoppedByCut(stream) ? { freecorpsCut: true } : {}),
-              ...(sourceEnd(stream, await currentBatch(ctx, stream)) ? { sourceEnd: true } : {}),
+              ...(stream.code === "SOURCE_589" && sourceEnd(stream, await currentBatch(ctx, stream))
+                ? { sourceEnd: true }
+                : {}),
               ...(noteLimit(await planFor(ctx, organizationId), "captures", "production") !== null
                 ? { countsNotes: true }
                 : {}),

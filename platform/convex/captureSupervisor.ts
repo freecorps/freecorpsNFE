@@ -23,10 +23,12 @@ import {
 import { currentBatch, sourceEnd } from "./lib/captureCore";
 import {
   UNEXPLAINED_STOP,
+  integrationTodo,
   knownCaptureCode,
   stopMessage,
   type CaptureAction,
 } from "./lib/captureMessages";
+import { originOf } from "./lib/operationAccess";
 import { baseEnvironment } from "./lib/environmentAccess";
 import {
   captureFiscalHalted,
@@ -425,8 +427,17 @@ const mailStream = v.object({
   mode: captureMode,
   nextAllowedAt: v.number(),
   lastSuccessAt: v.union(v.number(), v.null()),
+  /** The source's last known `maxNSU` (`sourceMaxNsu`), null before an answer gave it. */
+  sourceMaxNsu: v.union(v.string(), v.null()),
+  /**
+   * Everything the source held at the last answered query was received: the checkpoint is its
+   * `maxNSU` and no gap is open. Only then does no pending document predate that query.
+   */
+  caughtUp: v.boolean(),
   /** Its `SOURCE_589` found nothing after the checkpoint (`sourceEnd`). */
   sourceEnd: v.boolean(),
+  /** Who resumes it: the console, or the integration that activated it, by the API (#607). */
+  origin: v.union(v.literal("console"), v.literal("integration")),
   batch: v.union(v.null(), batchSummary),
 });
 const mailAlert = v.object({
@@ -490,7 +501,14 @@ export const claimAlert = internalMutation({
             mode: stream.mode,
             nextAllowedAt: stream.nextAllowedAt,
             lastSuccessAt: stream.lastSuccessAt ?? null,
+            sourceMaxNsu: stream.sourceMaxNsu ?? null,
+            caughtUp:
+              stream.sourceMaxNsu === stream.checkpoint &&
+              !stream.recovery &&
+              !(stream.sourceCursor && stream.sourceCursor > stream.checkpoint),
             sourceEnd: sourceEnd(stream, batch),
+            // The kind only: an integration's name is the customer's.
+            origin: (await originOf(ctx, stream)).kind,
             batch: summaryOf(batch),
           }
         : null,
@@ -548,7 +566,7 @@ function brasilia(at: number) {
 /** Who acts on an attention, by what solves its cause (`CaptureAction`), for the on-call. */
 const whoActs: Record<CaptureAction, string> = {
   resume:
-    "a empresa. Um Proprietário ou Administrador retoma no console; numa captura ativada por integração, a integração retoma pela API.",
+    "a empresa. Um Proprietário, Administrador ou Operador retoma no console; numa captura ativada por integração, a integração retoma pela API.",
   certificate: "a empresa, enviando ou ativando o A1 próprio em Certificado.",
   usage: "a organização e a Freecorps: plano, cota ou inventário de capacidade.",
   transfer: "a empresa, com o código de transferência da organização que tem a captura.",
@@ -591,7 +609,7 @@ function kindGuide(alert: Infer<typeof mailAlert>) {
         what: "A captura está ativa, mas a consulta dela não avança. Isso não deveria acontecer.",
         risk: null,
         who: "a Freecorps.",
-        todo: "Investigue pelos ids abaixo e abra uma issue com eles; não edite o stream.",
+        todo: "Investigue pela referência do stream em Operação e suporte da organização e abra uma issue com os ids abaixo; não edite o stream.",
       };
     case "supervisor":
       return {
@@ -623,11 +641,13 @@ export function alertMail(alert: Infer<typeof mailAlert>) {
   const later = window !== null && window > alert.createdAt;
   const lastAnswer = stream?.lastSuccessAt ?? null;
   const keeps =
-    "A captura guarda o ponto em que parou, e nada recebido se perde. A Receita guarda cada documento por 90 dias";
+    "A captura guarda o ponto em que parou, e nada recebido se perde. A Receita guarda cada documento por 90 dias depois de recebê-lo";
+  // Only a stream that had received everything at its last answered query bounds the risk by
+  // that date: a queue or a gap still at the source may hold older documents (#274).
   const defaultRisk =
-    lastAnswer !== null
-      ? `Ainda não. ${keeps}; com a última consulta respondida em ${brasilia(lastAnswer)}, nenhum documento ainda não recebido sai dela antes de ${brasilia(lastAnswer + 90 * DAY)}.`
-      : `Ainda não. ${keeps}.`;
+    lastAnswer !== null && stream?.caughtUp
+      ? `Ainda não. ${keeps}; a captura estava em dia na última consulta respondida, em ${brasilia(lastAnswer)}, então nenhum documento ainda não recebido sai dela antes de ${brasilia(lastAnswer + 90 * DAY)}.`
+      : `Talvez. ${keeps}, e ainda há documentos nela que a captura não recebeu, numa fila ou numa lacuna. Os mais antigos podem sair antes da retomada: veja a lista.`;
   let what: string, risk: string, who: string, todo: string, when: string | null, title: string;
   const guide = kindGuide(alert);
   if (guide) {
@@ -644,10 +664,15 @@ export function alertMail(alert: Infer<typeof mailAlert>) {
       : "A captura parou com um código que o catálogo ainda não descreve.";
     risk = message.risk ?? defaultRisk;
     who = whoActs[message.action];
+    // The console's "O que fazer", for an integration's capture too (`forOrigin`, #607).
+    const shown =
+      (stream?.origin === "integration"
+        ? integrationTodo(message, { kind: "integration", integration: null })
+        : null) ?? message.todo;
     todo =
       message.action === "support" || !known
         ? "Siga o runbook abaixo antes de qualquer retomada. No console, a empresa lê que deve falar com o suporte."
-        : `${message.todo ?? "Nada."} (É o que a empresa lê no console.)`;
+        : `${shown ?? "Nada."} (É o que a empresa lê no console.)`;
     when =
       window === null
         ? null
@@ -688,7 +713,7 @@ export function alertMail(alert: Infer<typeof mailAlert>) {
     `Registrado em: ${brasilia(alert.createdAt)}`,
     ...(stream
       ? [
-          `No envio: modo ${stream.mode}, checkpoint ${stream.checkpoint}`,
+          `No envio: modo ${stream.mode}, checkpoint ${stream.checkpoint}, maxNSU conhecido ${stream.sourceMaxNsu ?? "-"}, captura ativada ${stream.origin === "console" ? "pelo console" : "por integração"}`,
           `Próxima consulta permitida: ${brasilia(stream.nextAllowedAt)}`,
           `Última consulta respondida: ${lastAnswer !== null ? brasilia(lastAnswer) : "-"}`,
           batch

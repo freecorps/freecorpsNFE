@@ -809,9 +809,15 @@ describe("e-mail operacional", () => {
     const lines = body.text.split("\n");
     // The console's words first, then risk, who acts, what to do and from when.
     expect(lines[0]).toMatch(/^A Receita bloqueou por cerca de uma hora as consultas deste CNPJ/);
-    expect(body.text).toMatch(/^Risco para documentos: Ainda não\. A captura guarda o ponto/m);
-    expect(body.text).toContain("Quem age: a empresa. Um Proprietário ou Administrador retoma");
-    expect(body.text).toContain("O que fazer: Retome a captura depois de uma hora.");
+    // No answered query yet: the source may still hold old documents, so the risk is open.
+    expect(body.text).toMatch(/^Risco para documentos: Talvez\. A captura guarda o ponto/m);
+    expect(body.text).toContain(
+      "Quem age: a empresa. Um Proprietário, Administrador ou Operador retoma",
+    );
+    // The integration activated it: what to do ends in its resume, as the console says (#607).
+    expect(body.text).toContain(
+      "O que fazer: Espere uma hora. Se outro sistema, como o ERP ou o contador, também consulta a Receita por este CNPJ, aumente o intervalo mínimo da captura fiscal. A integração que ativou a captura precisa retomá-la, com a ação resume em POST /v1/connections/nfe.",
+    );
     expect(body.text).toMatch(
       /^A partir de quando: pode retomar a partir de \d{2}\/\d{2}\/2026 \d{2}:\d{2} \(horário de Brasília\)/m,
     );
@@ -830,9 +836,107 @@ describe("e-mail operacional", () => {
     expect(body.text).toContain(
       "Último lote: distNSU, cStat 656, NSU pedido 000000000000000, ultNSU 000000000000007, maxNSU 000000000000009",
     );
+    expect(body.text).toContain("captura ativada por integração");
     expect(body.text).not.toMatch(/\d{4}-\d{2}-\d{2}T/);
     expect(JSON.stringify(body)).not.toContain(CNPJ);
     expect(JSON.stringify(body)).not.toContain("Empresa sintética");
+    // The list shows the same stream with where it stopped and its last batch.
+    const [listed] = (await f.t.mutation(internal.captureSupervisor.survey, {})).companies;
+    expect(listed!.stream).toMatchObject({
+      state: "attention",
+      mode: "distNSU",
+      checkpoint: "000000000000000",
+      sourceEnd: false,
+      lastBatch: {
+        mode: "distNSU",
+        status: "656",
+        requestNsu: "000000000000000",
+        lastNsu: "000000000000007",
+        maxNsu: "000000000000009",
+      },
+    });
+  });
+
+  it("um 589 real no fim da fila chega como sem perda; um stream de outra empresa fica fora (#274)", async () => {
+    const f = await fixture();
+    // Another organization's company, prepared as the fixture's is, before the site profile.
+    stub(backToDevelopment);
+    const other = await f.t.mutation(internal.testing.operationProof.prepare, {
+      keyHash: await hashApiKey(syntheticApiKey()),
+      suffix: crypto.randomUUID(),
+    });
+    stub(site);
+    await f.release();
+    await f.production();
+    stub(mail);
+    const fetch = ok();
+    vi.stubGlobal("fetch", fetch);
+    // An uncertain first query, then the probe of the next NSU answered with 589 at the end.
+    const started = await f.command("activate");
+    const first = await claim(f, started.operationId);
+    await f.t.mutation(internal.captureProcessing.prepare, first);
+    await f.t.mutation(internal.operations.recordOutcome, {
+      ...first,
+      outcome: { kind: "uncertain", code: "SOURCE_RESULT_UNCERTAIN", notBefore: Date.now() + HOUR },
+    });
+    const paused = await f.command("pause", (await f.command()).version);
+    vi.setSystemTime(Date.now() + HOUR);
+    const resumed = JSON.parse(
+      await f.t.mutation(internal.captureRest.dispatch, {
+        keyHash: f.keyHash,
+        environment: "production",
+        companyId: f.scope.companyId,
+        action: "resume",
+        expectedVersion: paused.version,
+      }),
+    ) as { operationId: Id<"operations"> };
+    const probe = await claim(f, resumed.operationId);
+    await respond(f, probe, distributionXml({ status: "589", environment: "1", last: 0, max: 0 }));
+    const alert = (await f.t.run((ctx) =>
+      ctx.db
+        .query("captureAlerts")
+        .filter((q) => q.eq(q.field("code"), "SOURCE_589"))
+        .first(),
+    ))!;
+    await f.t.action(internal.captureSupervisor.deliver, { alertId: alert._id });
+    const sent = (call: unknown) =>
+      JSON.parse((call as [string, RequestInit])[1].body as string) as {
+        subject: string;
+        text: string;
+      };
+    const body = sent(fetch.mock.calls.at(-1));
+    expect(body.subject).toContain("A Receita informou que não há documento depois do último");
+    expect(body.text).toMatch(/^A Receita informou .* Nenhum documento foi perdido\./);
+    expect(body.text).toContain("sem lacuna conhecida): sim");
+    // The integration activated it: what to do is the integration's resume, as the console says.
+    expect(body.text).toContain(
+      "O que fazer: Espere o horário da próxima consulta. A integração que ativou a captura precisa retomá-la",
+    );
+    // An alert naming a stream of another company reads nothing of it.
+    const foreign = await f.stream({
+      organizationId: other.organizationId,
+      companyId: other.companyId,
+      projectId: other.projectId,
+      state: "attention",
+      code: "SOURCE_589",
+    });
+    const crossed = (await f.t.run((ctx) =>
+      raiseCaptureAlert(
+        ctx,
+        { _id: f.scope.companyId, organizationId: f.scope.organizationId },
+        {
+          kind: "attention",
+          key: "attention:alheio:1",
+          streamId: foreign,
+          code: "SOURCE_589",
+          streamState: "attention",
+        },
+      ),
+    ))!;
+    await f.t.action(internal.captureSupervisor.deliver, { alertId: crossed });
+    const leaked = sent(fetch.mock.calls.at(-1));
+    expect(leaked.text).not.toContain("No envio:");
+    expect(leaked.text).toContain("Quem age: a Freecorps.");
   });
 
   describe("teste do e-mail (#463)", () => {
@@ -1215,12 +1319,15 @@ describe("texto do alerta (#274)", () => {
   };
   // 17/11/2026 14:23:12 UTC is 11:23 in Brasília.
   const createdAt = Date.UTC(2026, 10, 17, 14, 23, 12);
-  const stream = (sourceEnd: boolean, maxNsu = "000000000000010") => ({
+  const stream = (sourceEnd: boolean, maxNsu = "000000000000010", caughtUp = true) => ({
     checkpoint: "000000000000010",
     mode: "distNSU" as const,
     nextAllowedAt: createdAt + HOUR,
     lastSuccessAt: Date.UTC(2026, 10, 16, 3),
+    sourceMaxNsu: "000000000000010",
+    caughtUp,
     sourceEnd,
+    origin: "console" as const,
     batch: {
       mode: "consNSU" as const,
       status: "589",
@@ -1248,7 +1355,7 @@ describe("texto do alerta (#274)", () => {
       "A Receita informou que não há documento depois do último que a captura recebeu (código 589). Nenhum documento foi perdido.",
       "",
       "Risco para documentos: Não: não havia documento depois do último recebido, e o ponto da captura foi mantido.",
-      "Quem age: a empresa. Um Proprietário ou Administrador retoma no console; numa captura ativada por integração, a integração retoma pela API.",
+      "Quem age: a empresa. Um Proprietário, Administrador ou Operador retoma no console; numa captura ativada por integração, a integração retoma pela API.",
       "O que fazer: Retome a captura depois do horário da próxima consulta; ela continua do ponto em que parou. (É o que a empresa lê no console.)",
       "A partir de quando: pode retomar a partir de 17/11/2026 12:23 (horário de Brasília), quando termina a espera da Receita.",
     ]);
@@ -1265,7 +1372,7 @@ describe("texto do alerta (#274)", () => {
   it("outro 589 fica com o plantão, diz que talvez haja perda e mostra os NSUs", () => {
     const { subject, text } = alertMail(attention("SOURCE_589", stream(false, "000000000000012")));
     expect(subject).toBe(
-      "[Freecorps Fiscal] Captura em atenção: A Receita recusou a consulta porque o registro pedido está além do último que ela tem para a empresa (SOURCE_589)",
+      "[Freecorps Fiscal] Captura em atenção: A Receita recusou a consulta (SOURCE_589)",
     );
     expect(text).toContain("Risco para documentos: Talvez:");
     expect(text).toContain(
@@ -1289,7 +1396,11 @@ describe("texto do alerta (#274)", () => {
     );
     // 90 days after the last answered query, 16/11/2026 00:00 in Brasília.
     expect(text).toContain(
-      "Risco para documentos: Ainda não. A captura guarda o ponto em que parou, e nada recebido se perde. A Receita guarda cada documento por 90 dias; com a última consulta respondida em 16/11/2026 00:00 (horário de Brasília), nenhum documento ainda não recebido sai dela antes de 14/02/2027 00:00 (horário de Brasília).",
+      "Risco para documentos: Ainda não. A captura guarda o ponto em que parou, e nada recebido se perde. A Receita guarda cada documento por 90 dias depois de recebê-lo; a captura estava em dia na última consulta respondida, em 16/11/2026 00:00 (horário de Brasília), então nenhum documento ainda não recebido sai dela antes de 14/02/2027 00:00 (horário de Brasília).",
+    );
+    // With a queue or a gap still at the source, the date bounds nothing: older documents wait.
+    expect(alertMail(attention("SOURCE_999", stream(false, undefined, false))).text).toContain(
+      "Risco para documentos: Talvez. A captura guarda o ponto em que parou, e nada recebido se perde. A Receita guarda cada documento por 90 dias depois de recebê-lo, e ainda há documentos nela que a captura não recebeu, numa fila ou numa lacuna.",
     );
     expect(text).toContain("O que fazer: Retome a captura. Se acontecer de novo");
     expect(text).toContain("captura-fiscal.md#captura-em-aten%C3%A7%C3%A3o");

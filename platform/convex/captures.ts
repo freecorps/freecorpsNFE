@@ -425,7 +425,9 @@ export const get = query({
       origin: await originOf(ctx, stream),
       gap: await gapView(ctx, stream),
       freecorpsCut: view.code === stream.code && stoppedByCut(stream),
-      ...(view.code === stream.code && sourceEnd(stream, await currentBatch(ctx, stream))
+      ...(view.code === stream.code &&
+      stream.code === "SOURCE_589" &&
+      sourceEnd(stream, await currentBatch(ctx, stream))
         ? { sourceEnd: true }
         : {}),
       ...(noteLimit(await planFor(ctx, scope.organizationId), "captures", scope.environment) !==

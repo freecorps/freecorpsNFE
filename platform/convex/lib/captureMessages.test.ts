@@ -217,7 +217,7 @@ describe("mensagens da captura (#432)", () => {
     expect(captureMessage("SOURCE_589", true)).toMatchObject({
       action: "support",
       reason:
-        "A Receita recusou a consulta porque o registro pedido está além do último que ela tem para a empresa (código 589).",
+        "A Receita recusou a consulta: o registro pedido está além do último que ela tem para a empresa (código 589).",
       todo: "Fale com o suporte da Freecorps antes de retomar, com os detalhes técnicos abaixo.",
       risk: expect.stringMatching(/^Talvez:/),
     });
