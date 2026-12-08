@@ -95,6 +95,29 @@ const errorsOf = (diagnostics) =>
 const message = (diagnostic) =>
   `${diagnostic.file ? relative(process.cwd(), diagnostic.file.fileName) + ": " : ""}${ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n")}`;
 
+// The gate compares once per process, but its tests compare dozens of fixtures in one process,
+// and each comparison used to parse lib.dom and zod again and check the same declarations (#345).
+// Both caches live for the process and only skip work whose inputs are identical:
+// - `parsed` reuses a parsed and bound source file while its text is the same;
+// - `compiled` holds the key of each file checked without error: the file itself, then the text
+//   of every file it reaches through imports. Each file's own diagnostics depend only on that
+//   closure, unless a file declares globals (a script, `declare global`, `export as namespace`),
+//   augments a module or has triple-slash references; then nothing is skipped.
+// Two files that import each other reach the same closure, so the key starts with the checked
+// file: the closure alone would let one of them pass unchecked.
+const parsed = new Map();
+const compiled = new Set();
+const digests = new WeakMap();
+const digestOf = (file) => {
+  let digest = digests.get(file);
+  if (!digest)
+    digests.set(
+      file,
+      (digest = sha256(`${file.fileName}\0${file.impliedNodeFormat}\0${file.text}`)),
+    );
+  return digest;
+};
+
 /**
  * Compares the exported API of two SDK builds. `previous` and `next` map each package entry
  * (".", "./webhooks") to its declaration or source file. `overlay` maps absolute paths to text
@@ -129,13 +152,44 @@ export function compareSdk({ previous, next, compatPath, overlay = new Map() }) 
   host.directoryExists = (path) =>
     [...files.keys()].some((file) => file.startsWith(key(path))) ||
     (directoryExists ? directoryExists(path) : existsSync(path));
-  const getSourceFile = host.getSourceFile.bind(host);
-  host.getSourceFile = (path, language, onError, create) => {
-    const text = files.get(key(path));
-    return text === undefined
-      ? getSourceFile(path, language, onError, create)
-      : ts.createSourceFile(path, text, language);
+  host.getSourceFile = (path, language) => {
+    const text = host.readFile(path);
+    if (text === undefined) return undefined;
+    const { languageVersion, impliedNodeFormat } =
+      typeof language === "object" ? language : { languageVersion: language };
+    const id = `${key(path)}\0${languageVersion}\0${impliedNodeFormat}`;
+    const hit = parsed.get(id);
+    if (hit?.text === text) return hit.file;
+    const file = ts.createSourceFile(path, text, language);
+    parsed.set(id, { text, file });
+    return file;
   };
+  // Who imports whom, for the closure of each checked file.
+  const imports = new Map();
+  const resolutions = ts.createModuleResolutionCache(
+    host.getCurrentDirectory(),
+    (path) => host.getCanonicalFileName(path),
+    options,
+  );
+  host.getModuleResolutionCache = () => resolutions;
+  host.resolveModuleNameLiterals = (literals, containingFile, redirected, options, source) =>
+    literals.map((literal) => {
+      const resolution = ts.resolveModuleName(
+        literal.text,
+        containingFile,
+        options,
+        host,
+        resolutions,
+        redirected,
+        ts.getModeForUsageLocation(source, literal, options),
+      );
+      const target = resolution.resolvedModule?.resolvedFileName;
+      if (target) {
+        const from = key(containingFile);
+        (imports.get(from) ?? imports.set(from, new Set()).get(from)).add(key(target));
+      }
+      return resolution;
+    });
 
   /** @type {{ subject: string, change: "removed" | "added" | "breaking" | "additive", detail: string }[]} */
   const changes = [];
@@ -152,14 +206,35 @@ export function compareSdk({ previous, next, compatPath, overlay = new Map() }) 
   const first = ts.createProgram({ rootNames: roots, options, host });
   // Every file of both sides outside node_modules must compile: the roots, what they import from
   // packages/contracts and the whole published copy.
-  for (const file of first.getSourceFiles()) {
-    if (first.isSourceFileDefaultLibrary(file) || /[\\/]node_modules[\\/]/.test(file.fileName))
-      continue;
+  const sources = first.getSourceFiles().filter((file) => !first.isSourceFileDefaultLibrary(file));
+  const declaresGlobals = sources.some(
+    (file) =>
+      !ts.isExternalModule(file) ||
+      file.moduleAugmentations.length ||
+      file.statements.some(ts.isNamespaceExportDeclaration) ||
+      file.referencedFiles.length ||
+      file.typeReferenceDirectives.length ||
+      file.libReferenceDirectives.length,
+  );
+  const byPath = new Map(sources.map((file) => [key(file.fileName), file]));
+  const closureKey = (file) => {
+    const reached = new Set([key(file.fileName)]);
+    for (const path of reached) for (const next of imports.get(path) ?? []) reached.add(next);
+    const closure = [...reached]
+      .map((path) => (byPath.has(path) ? digestOf(byPath.get(path)) : `${path}\0ausente`))
+      .toSorted((a, b) => a.localeCompare(b));
+    return sha256([digestOf(file), ...closure].join("\n"));
+  };
+  for (const file of sources) {
+    if (/[\\/]node_modules[\\/]/.test(file.fileName)) continue;
+    const checked = declaresGlobals ? null : closureKey(file);
+    if (checked && compiled.has(checked)) continue;
     const errors = errorsOf([
       ...first.getSyntacticDiagnostics(file),
       ...first.getSemanticDiagnostics(file),
     ]);
     if (errors.length) throw new Error(`Declaração com erro: ${message(errors[0])}`);
+    if (checked) compiled.add(checked);
   }
   const checker = first.getTypeChecker();
   const exportsOf = (path) => {
