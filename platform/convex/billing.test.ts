@@ -895,11 +895,27 @@ describe("retomada da conferência (#398)", () => {
       type: "charge.refunded",
       data: { object: { id: "ch_1", customer, amount_refunded: 14900, refunded: true } },
     });
-    for (let attempt = 0; attempt < 8; attempt++) await processEvents(f);
+    // Flagged from the first failed attempt: the deadline to answer a dispute does not wait (#399).
+    await processEvents(f);
+    expect((await events(f)).map((event) => [event.state, event.review])).toEqual([
+      ["received", true],
+      ["received", true],
+    ]);
+    expect((await f.billing()).reviews.map((item) => item.code).sort()).toEqual([
+      "DISPUTE_OPENED",
+      "REFUND_FULL",
+    ]);
+    for (let attempt = 1; attempt < 8; attempt++) await processEvents(f);
     const failed = await events(f);
-    expect(failed.map((event) => [event.type, event.state, event.organizationId])).toEqual([
-      ["charge.dispute.created", "failed", f.organizationId],
-      ["charge.refunded", "failed", f.organizationId],
+    expect(
+      failed.map((event) => [event.type, event.state, event.organizationId, event.review]),
+    ).toEqual([
+      ["charge.dispute.created", "failed", f.organizationId, true],
+      ["charge.refunded", "failed", f.organizationId, true],
+    ]);
+    expect((await f.billing()).reviews.map((item) => item.code).sort()).toEqual([
+      "DISPUTE_OPENED",
+      "REFUND_FULL",
     ]);
     expect((await account(f))?.syncRetry).toMatchObject({ attempts: 1 });
     // The operator settles the dispute by hand: it leaves the list.
@@ -918,6 +934,52 @@ describe("retomada da conferência (#398)", () => {
       ["charge.refunded", "processed", true],
     ]);
     expect((await f.billing()).reviews.map((item) => item.code)).toEqual(["REFUND_FULL"]);
+  });
+
+  it("contestação tratada enquanto a conferência falha não volta a pedir uma pessoa (#399)", async () => {
+    const f = await fixture();
+    const { customer } = await startCard(f);
+    f.fake.state.charges.set("ch_1", { id: "ch_1", customer });
+    f.fake.state.failPaths = ["/v1/prices"];
+    await deliver(f, {
+      type: "charge.dispute.created",
+      data: { object: { id: "dp_1", charge: "ch_1", amount: 14900 } },
+    });
+    await processEvents(f);
+    const [event] = await events(f);
+    expect(event).toMatchObject({
+      state: "received",
+      review: true,
+      organizationId: f.organizationId,
+    });
+    await f.t.mutation(internal.billing.resolveReview, { eventId: event!._id, actor: "operator" });
+    expect((await f.billing()).reviews).toEqual([]);
+    // Another failed attempt, then Stripe is back: the settled dispute stays settled.
+    await processEvents(f);
+    expect((await events(f))[0]).toMatchObject({ state: "received", review: false });
+    f.fake.state.failPaths = [];
+    await processEvents(f);
+    expect((await events(f))[0]).toMatchObject({ state: "processed", review: false });
+    expect((await f.billing()).reviews).toEqual([]);
+  });
+
+  it("contestação cuja cobrança não se lê não é sinalizada a nenhuma organização", async () => {
+    const f = await fixture();
+    await startCard(f);
+    f.fake.state.failPaths = ["/v1/charges/ch_9"];
+    await deliver(f, {
+      type: "charge.dispute.created",
+      data: { object: { id: "dp_9", charge: "ch_9", amount: 14900 } },
+    });
+    for (let attempt = 0; attempt < 8; attempt++) await processEvents(f);
+    const [event] = await events(f);
+    expect(event).toMatchObject({ state: "failed", review: false });
+    expect(event?.organizationId).toBeUndefined();
+    expect((await f.billing()).reviews).toEqual([]);
+    // The operator still sees it among the failed events.
+    expect((await f.t.query(internal.billing.failedEvents, {})).map((e) => e.type)).toEqual([
+      "charge.dispute.created",
+    ]);
   });
 
   it("um preço que deixou de conferir não perde a renovação paga: vale assim que é corrigido", async () => {
@@ -1005,5 +1067,76 @@ describe("retomada da conferência (#398)", () => {
     await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
     expect(reads() - before).toBe(2);
     expect(await f.plan()).toMatchObject({ version: 2 });
+  });
+});
+
+describe("conferências simultâneas (#401)", () => {
+  const account = (f: Fixture) => f.t.run((ctx) => ctx.db.query("billingAccounts").first());
+  /**
+   * Holds the next reading of the subscription list: Stripe answers with what it has now, and the
+   * conference gets the answer only after `release`, as a request that took longer.
+   */
+  function holdNextSubscriptionList() {
+    const stripe = globalThis.fetch;
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    let read!: () => void;
+    const reading = new Promise<void>((resolve) => (read = resolve));
+    let held = false;
+    vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
+      const response = await stripe(input, init);
+      if (held || new URL(String(input)).pathname !== "/v1/subscriptions") return response;
+      held = true;
+      const body = await response.json();
+      read();
+      await released;
+      return Response.json(body);
+    });
+    return { reading, release };
+  }
+
+  it("a conferência que leu antes e grava depois não volta a assinatura ao estado antigo", async () => {
+    const f = await fixture();
+    const { customer } = await startCard(f);
+    const sub = f.fake.subscribe(customer, "intermediate");
+    sub.status = "incomplete";
+    f.fake.invoice(startInvoice(customer, sub.id, f.organizationId, 14900));
+    const { reading, release } = holdNextSubscriptionList();
+    // Checkout's events arrive together: the first conference reads the subscription incomplete…
+    const older = f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+    await reading;
+    // …and, while its answer is on the way, the card is confirmed and a second one reads it active.
+    vi.setSystemTime(OCT + 1000);
+    sub.status = "active";
+    await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+    expect((await account(f))?.subscription).toMatchObject({ id: sub.id, status: "active" });
+    // A retry left by the newer conference (its price switch failed, say) is not the older one's
+    // to end: it did not do that work.
+    const retry = {
+      code: "STRIPE_0_TRANSPORT",
+      attempts: 1,
+      since: OCT + 1000,
+      nextAt: OCT + 61_000,
+    };
+    await f.t.run(async (ctx) => {
+      const row = (await ctx.db.query("billingAccounts").first())!;
+      await ctx.db.patch("billingAccounts", row._id, { syncRetry: retry });
+    });
+    vi.setSystemTime(OCT + 2000);
+    release();
+    await older;
+    expect(await account(f)).toMatchObject({
+      subscription: { id: sub.id, status: "active", tier: "intermediate" },
+      readAt: OCT + 1000,
+      syncRetry: retry,
+    });
+    expect(await f.plan()).toMatchObject({ catalogTier: "intermediate", version: 1 });
+    // The next conference, begun later, still records what Stripe says, even a regression.
+    sub.status = "past_due";
+    await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+    expect(await account(f)).toMatchObject({
+      subscription: { status: "past_due" },
+      readAt: OCT + 2000,
+    });
   });
 });

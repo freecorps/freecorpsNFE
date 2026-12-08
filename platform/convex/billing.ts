@@ -979,13 +979,19 @@ const priceValue = v.object({ priceId: v.string(), productId: v.string() });
 const pricesValue = v.object({ intermediate: priceValue, large: priceValue });
 /**
  * Applies what Stripe says now. The facts are read fresh from the API, so the order in which
- * the webhooks arrived does not matter, and each invoice is weighed once.
+ * the webhooks arrived does not matter, and each invoice is weighed once. Conferences of the
+ * same organization run in parallel (the events at the end of a Checkout arrive together): one
+ * that began reading before the one already recorded (`readAt`) still weighs its paid invoices and
+ * closes its sessions, which only move forward, but leaves the subscription, the open invoice and
+ * the price of the renewal to the newer read (#401).
  */
 export const reconcile = internalMutation({
   args: {
     ...scope,
     livemode: v.boolean(),
     customerId: v.string(),
+    /** When this conference began reading Stripe, before the subscriptions and invoices. */
+    readAt: v.number(),
     subscription: v.union(subscriptionFacts, v.null()),
     duplicates: v.boolean(),
     invoices: v.array(invoiceFacts),
@@ -998,6 +1004,8 @@ export const reconcile = internalMutation({
   },
   returns: v.union(
     v.null(),
+    /** An older read than the one recorded: it changed nothing a newer conference decides. */
+    v.literal("stale"),
     v.object({
       subscriptionId: v.string(),
       itemId: v.string(),
@@ -1039,6 +1047,7 @@ export const reconcile = internalMutation({
       });
     }
     const account = (await ctx.db.get("billingAccounts", first._id))!;
+    if (account.readAt !== undefined && args.readAt < account.readAt) return "stale";
     const sub = args.subscription;
     const priced = sub ? pricedTier(args.prices, args.annualPrices, sub.priceId) : null;
     const tier = priced?.tier ?? null;
@@ -1073,6 +1082,7 @@ export const reconcile = internalMutation({
         ? { openInvoice: { id: open.id, amountDueCents: open.amountDue, url: open.hostedUrl } }
         : {}),
       syncedAt: now,
+      readAt: args.readAt,
       ...(args.duplicates ? { syncError: "SUBSCRIPTION_DUPLICATE" } : {}),
       // Dropped only when the whole conference succeeds (`syncSucceeded`): a price switch that
       // fails after this still counts as the next failure in a row.
@@ -1184,13 +1194,17 @@ export const weighedAny = internalQuery({
   },
 });
 
-/** One whole conference; once it succeeds, the retries and the failed events it covers end. */
+/**
+ * One whole conference; once it succeeds, the retries and the failed events it covers end. One
+ * overtaken by a newer read did not do the whole work (the price switch is the newer one's), so it
+ * leaves the retries as they are.
+ */
 async function syncOrganization(
   ctx: Pick<ActionCtx, "runQuery" | "runMutation">,
   organizationId: Id<"organizations">,
   cfg: BillingConfig,
 ) {
-  await syncOnce(ctx, organizationId, cfg);
+  if ((await syncOnce(ctx, organizationId, cfg)) === "stale") return;
   await ctx.runMutation(internal.billing.syncSucceeded, {
     organizationId,
     livemode: cfg.livemode,
@@ -1208,6 +1222,7 @@ async function syncOnce(
     });
     if (!target) return;
     const { monthly: prices, annual: annualPrices } = await catalogPrices(cfg);
+    const readAt = Date.now();
     const [subscriptions, invoices, sessions] = await Promise.all([
       stripeApi(cfg, "GET", "/v1/subscriptions", {
         customer: target.customerId,
@@ -1273,6 +1288,7 @@ async function syncOnce(
       organizationId,
       livemode: cfg.livemode,
       customerId: target.customerId,
+      readAt,
       subscription: current,
       duplicates,
       invoices: facts,
@@ -1282,6 +1298,7 @@ async function syncOnce(
       anchors,
       sessions,
     });
+    if (change === "stale") return change;
     if (!change) return;
     // Without proration: the period already paid keeps its plan, the next one bills the new
     // price. Both cycles say so explicitly: same interval, same anchor, so the renewal stays on
@@ -1494,8 +1511,9 @@ export const eventTarget = internalQuery({
   },
 });
 /**
- * Ends one event. A refund or a dispute of a known customer waits for a person; it never moves
- * the plan by itself (decision of 28/10/2026). An unknown customer is not ours to act upon.
+ * Ends one event. A refund or a dispute of a known customer waits for a person from its first
+ * attempt, even if the conference keeps failing (#399); it never moves the plan by itself
+ * (decision of 28/10/2026). An unknown customer is not ours to act upon.
  */
 export const finishEvent = internalMutation({
   args: {
@@ -1508,16 +1526,22 @@ export const finishEvent = internalMutation({
     const event = await ctx.db.get("billingEvents", args.eventId);
     if (!event || event.state !== "received") return null;
     const now = Date.now();
+    // A dispute names only the charge: the customer read from it finds the organization.
+    const organizationId = event.organizationId ?? (await organizationOf(ctx, args.customerId));
+    // Flagged whether or not the conference succeeds: a person must answer a dispute in time.
+    const review = !!organizationId && !event.resolvedBy && REVIEW_TYPES.includes(event.type);
+    const found = {
+      ...(organizationId ? { organizationId } : {}),
+      ...(args.customerId && !event.customerId ? { customerId: args.customerId } : {}),
+    };
     if (args.error) {
       const attempts = event.attempts + 1;
       if (attempts >= MAX_EVENT_ATTEMPTS) {
-        // A dispute names only the charge: the customer read from it finds the organization.
-        const organizationId = event.organizationId ?? (await organizationOf(ctx, args.customerId));
         await ctx.db.patch("billingEvents", event._id, {
-          ...(organizationId ? { organizationId } : {}),
-          ...(args.customerId && !event.customerId ? { customerId: args.customerId } : {}),
+          ...found,
           state: "failed",
           error: args.error,
+          review,
           attempts,
           updatedAt: now,
         });
@@ -1527,8 +1551,10 @@ export const finishEvent = internalMutation({
         return null;
       }
       await ctx.db.patch("billingEvents", event._id, {
+        ...found,
         attempts,
         error: args.error,
+        review,
         updatedAt: now,
       });
       await ctx.scheduler.runAfter(retryDelay(attempts), internal.billing.processEvent, {
@@ -1536,11 +1562,8 @@ export const finishEvent = internalMutation({
       });
       return null;
     }
-    const organizationId = event.organizationId ?? (await organizationOf(ctx, args.customerId));
-    const review = !!organizationId && REVIEW_TYPES.includes(event.type);
     await ctx.db.patch("billingEvents", event._id, {
-      ...(organizationId ? { organizationId } : {}),
-      ...(args.customerId && !event.customerId ? { customerId: args.customerId } : {}),
+      ...found,
       state: organizationId ? "processed" : "ignored",
       ...(organizationId ? {} : { code: "UNKNOWN_CUSTOMER" }),
       review,
@@ -1638,7 +1661,8 @@ export const resolveReview = internalMutation({
 /**
  * For the operator: the events whose attempts ran out, newest first. One of a known organization
  * is settled by its next successful conference (`retrySync`); one without an organization (its
- * customer could not be read) waits for a person, who marks it with `resolveReview`.
+ * customer could not be read) waits for a person, who marks it with `resolveReview`. A refund or
+ * dispute of a known organization also stays among its reviews until a person settles it (#399).
  */
 export const failedEvents = internalQuery({
   args: {},

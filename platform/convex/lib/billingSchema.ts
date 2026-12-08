@@ -57,6 +57,11 @@ export const billingTables = {
     subscription: v.optional(billingSubscription),
     openInvoice: v.optional(billingOpenInvoice),
     syncedAt: v.optional(v.number()),
+    /**
+     * When the conference that wrote `subscription` began reading Stripe. A conference that began
+     * earlier and finishes later does not overwrite it with an older read (#401).
+     */
+    readAt: v.optional(v.number()),
     syncError: v.optional(v.string()),
     /**
      * A conference with Stripe that failed and is tried again (`billing:retrySync`): the last

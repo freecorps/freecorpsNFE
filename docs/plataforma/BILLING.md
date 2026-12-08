@@ -220,7 +220,9 @@ enquanto estiver na mesma página.
 - **Reembolso e contestação: só sinalizam.** `charge.refunded`,
   `charge.dispute.created` e `charge.dispute.closed` de um Customer conhecido
   ficam em `billingEvents` com `review: true` e aparecem como "Em análise pela
-  equipe". O plano não muda. Reembolso é sempre manual, pelo painel do Stripe.
+  equipe" desde a primeira tentativa, mesmo que a conferência com o Stripe
+  falhe; uma vez tratados pelo operador, não voltam. O plano não muda.
+  Reembolso é sempre manual, pelo painel do Stripe.
 - **Termos.** Estas regras estão na seção 5A dos
   [termos de uso 1.0](../termos/arquivo/termos-de-uso-2026-11-01.md), publicados em 01/11/2026 (#428). Elas valem quando um plano
   pago estiver à venda no console.
@@ -1116,6 +1118,12 @@ faturas e sessões abertas do Customer pela API (versão fixada
 - **Repetido:** o id do evento e o id da fatura deduplicam.
 - **Fora de ordem ou atrasado:** o estado é o atual; uma fatura antiga não
   encurta um plano mais novo.
+- **Simultâneo:** os eventos do fim de um Checkout chegam juntos e as
+  conferências correm em paralelo. Cada uma anota quando começou a ler o
+  Stripe (`billingAccounts.readAt`); a que começou antes da já gravada ainda
+  pesa as faturas pagas e fecha as sessões, mas não grava assinatura, fatura
+  em aberto nem troca de preço, e não zera `syncRetry`. Assim uma leitura
+  `incomplete` que termina depois não apaga a `active` (#401).
 - **Timeout ou falha do Stripe:** o evento fica `received` e tenta de novo com
   espera crescente (1 min, 4 min, 16 min… até 6 h), até 8 tentativas, e então
   `failed`, com o motivo em `error`. Uma configuração de cobrança inválida
