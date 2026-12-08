@@ -560,6 +560,7 @@ function prepareCi() {
     "scripts/lib/subprocess-environment.mjs",
     "scripts/lib/validation-lock.mjs",
     "scripts/lib/worktree/process-identity.mjs",
+    "scripts/lib/worktree/posix-process-state.mjs",
     "scripts/lib/worktree/exec.mjs",
     "scripts/lib/worktree/paths.mjs",
   ]) {

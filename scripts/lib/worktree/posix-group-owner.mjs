@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
+import { isFinishedZombie } from "./posix-process-state.mjs";
 
 // Este processo é o líder de sessão e grupo criado pelo spawn detached e nunca
 // sai desse grupo. Sinalizar o PRÓPRIO grupo não alcança um PGID reciclado.
@@ -20,7 +21,7 @@ function othersAlive() {
   if (result.error || result.status !== 0) return true;
   return result.stdout.split("\n").some((line) => {
     const [pid, group, state] = line.trim().split(/\s+/);
-    return Number(group) === process.pid && Number(pid) !== process.pid && !state?.startsWith("Z");
+    return Number(group) === process.pid && Number(pid) !== process.pid && !isFinishedZombie(state);
   });
 }
 
