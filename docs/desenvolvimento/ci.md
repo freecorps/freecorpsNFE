@@ -573,8 +573,12 @@ aliases dos pacotes fiscais e `tests/setup/browser-offline.ts`, que bloqueia a
 rede da página. `ci.mjs test-area` repassa `PLAYWRIGHT_BROWSERS_PATH` e
 `XDG_CACHE_HOME`, onde o Playwright procura o Chromium. O job Validate instala o Chromium antes do
 grafo (`Install Chromium for the browser tests`: `vp exec playwright install
---with-deps --only-shell chromium`), na revisão que o `playwright` travado no
-`bun.lock` espera. Quando escrever um teste de navegador está em
+--only-shell chromium`), na revisão que o `playwright` travado no `bun.lock`
+espera. Não usa `--with-deps`: a imagem `ubuntu-24.04` já traz as bibliotecas
+que o Chromium carrega, e o apt baixava fontes CJK e de bitmap que nenhum
+teste de navegador desenha, num espelho que às vezes estourava o prazo do
+passo (#342). Uma biblioteca que falte derruba o `console-browser` ao abrir o
+navegador. Quando escrever um teste de navegador está em
 [testes.md](testes.md#jsdom-ou-navegador).
 
 O projeto `platform` roda sem isolamento por arquivo (`shared` em
