@@ -30,13 +30,22 @@ const tables = [
   "coldArchiveIdMap",
 ] as const;
 type InventoryRow = Doc<(typeof tables)[number]>;
+/**
+ * The organization whose stock holds `row`. A capture batch belongs to the organization of the
+ * operation that wrote it, not to the current owner of its stream: `captureProcessing.raw` tracks
+ * the raw file under `op.organizationId`, and a transferred stream (`transferToken`) keeps its
+ * earlier batches counted in the origin (#332). Cold archive (`archiveOwner`) and the fiscal guard
+ * (`fiscalGuard.ts`, `ownerOf`) resolve the batch through its operation too. The operation outlives
+ * its batches; a batch without one is never counted, since guessing would count it twice.
+ */
 async function owner(ctx: MutationCtx, row: InventoryRow): Promise<Id<"organizations"> | null> {
   if ("organizationId" in row) return row.organizationId;
   if ("importId" in row) return (await ctx.db.get("imports", row.importId))?.organizationId ?? null;
   if ("exportId" in row)
     return (await ctx.db.get("documentExports", row.exportId))?.organizationId ?? null;
-  if ("streamId" in row)
-    return (await ctx.db.get("captureStreams", row.streamId))?.organizationId ?? null;
+  // A capture batch: through its operation, never through `streamId`.
+  if ("rawId" in row)
+    return (await ctx.db.get("operations", row.operationId))?.organizationId ?? null;
   if ("artifactId" in row)
     return (await ctx.db.get("documentArtifacts", row.artifactId))?.organizationId ?? null;
   if ("versionId" in row) {

@@ -312,7 +312,12 @@ de importação, exportação ou emissão, no plano e na ativação da captura, 
 de gravar o fluxo ou de receber um fluxo transferido (#309). Uma captura
 ativada primeiro não deixa a conta à espera de um inventário que ninguém
 dispara. O fluxo transferido não leva estoque: os arquivos e registros dos
-lotes que ele já capturou continuam contados na organização de origem.
+lotes que ele já capturou continuam contados na organização de origem. A
+recontagem segue a mesma regra: `capacity:inventory` atribui cada lote à
+organização da operação que o gravou, não à dona atual do fluxo, como já fazem
+o arquivo econômico e a guarda fiscal. Recontar o destino não conta os lotes
+da origem, e recontar a origem, inclusive depois de um restore, não os perde
+(#332).
 
 Organizações que ativaram a captura antes dessa correção podem ter ficado com
 a conta não pronta, ou com o fluxo e sem conta, que a primeira reserva abre
