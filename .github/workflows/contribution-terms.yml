@@ -1,7 +1,9 @@
 name: Contribution terms
 
-# Blocks the merge of an external contribution until its author accepts the contribution terms
-# in the PR body (CONTRIBUTING.md, CONTRIBUICOES.md). Owners, members, collaborators and bots
+# Fails the check of an external contribution until its author accepts the contribution terms in
+# the PR body (CONTRIBUTING.md, CONTRIBUICOES.md). It is not a required check of main's ruleset:
+# the maintainer who merges an external PR confirms it green, and Startup failure alert reports a
+# run that did not start (#347). Owners, members, collaborators and bots
 # pass. pull_request_target runs the workflow and the script of the base branch, so a PR cannot
 # change the check that judges it, and it needs no approval to run for a fork. It never checks
 # out, builds or runs the PR's code, has no secret and only reads the event: author association,
