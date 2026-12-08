@@ -1017,6 +1017,62 @@ describe("Início por tarefa (#510)", () => {
     expect(checked()).toBe("emitir");
   });
 
+  it("segue a URL que leva a outra tarefa e guarda a última ao tirar ?tarefa=", () => {
+    localStorage.setItem("fnfe:console-task:equipe", "importar");
+    state.search = { tarefa: "emitir" };
+    const view = render(<OrganizationStart org={org("owner")} contextKey="k" />);
+    expect(checked()).toBe("emitir");
+    expect(storedTask()).toBe("emitir");
+    state.search = { tarefa: "capturar" };
+    view.rerender(<OrganizationStart org={org("owner")} contextKey="k" />);
+    expect(checked()).toBe("capturar");
+    expect(storedTask()).toBe("capturar");
+    state.search = {};
+    view.rerender(<OrganizationStart org={org("owner")} contextKey="k" />);
+    expect(checked()).toBe("capturar");
+    expect(storedTask()).toBe("capturar");
+    // The same task back in the URL stays the one shown and stored.
+    state.search = { tarefa: "capturar" };
+    view.rerender(<OrganizationStart org={org("owner")} contextKey="k" />);
+    expect(checked()).toBe("capturar");
+    expect(storedTask()).toBe("capturar");
+  });
+
+  it("não guarda a tarefa da URL que o papel não faz", () => {
+    state.queries["consoleHome:summary"] = {
+      ...summary,
+      tasks: { import: null, issue: null, capture: null, integrate: summary.tasks.integrate },
+    };
+    state.search = { tarefa: "emitir" };
+    const view = render(<OrganizationStart org={org("developer")} contextKey="k" />);
+    expect(screen.getByRole("heading", { name: /Integrar meu sistema/ })).toBeTruthy();
+    expect(storedTask()).toBeNull();
+    state.search = {};
+    view.rerender(<OrganizationStart org={org("developer")} contextKey="k" />);
+    expect(screen.getByRole("heading", { name: /Integrar meu sistema/ })).toBeTruthy();
+    expect(storedTask()).toBeNull();
+  });
+
+  it("a escolha feita com ?tarefa= troca a URL e vale quando ela some", async () => {
+    state.search = { tarefa: "emitir" };
+    const view = render(<OrganizationStart org={org("owner")} contextKey="k" />);
+    state.navigate.mockClear();
+    fireEvent.click(screen.getByRole("radio", { name: /Capturar NF-e/ }));
+    await waitFor(() => expect(storedTask()).toBe("capturar"));
+    expect(state.navigate).toHaveBeenCalledWith({
+      to: "/app/$organizationSlug",
+      params: { organizationSlug: "equipe" },
+      search: { tarefa: "capturar" },
+      replace: true,
+    });
+    // Until the router answers, the URL still wins.
+    expect(checked()).toBe("emitir");
+    state.search = {};
+    view.rerender(<OrganizationStart org={org("owner")} contextKey="k" />);
+    expect(checked()).toBe("capturar");
+    expect(storedTask()).toBe("capturar");
+  });
+
   it("avisa quando as etapas consideram só parte das empresas", () => {
     state.queries["consoleHome:summary"] = {
       ...summary,
