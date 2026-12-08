@@ -25,6 +25,8 @@ import {
   scopedStream,
   streamSituation,
   rejectedProbeReachedEnd,
+  currentBatch,
+  sourceEnd,
 } from "./lib/captureCore";
 import { certificateHead, certificateUsable } from "./lib/certificateAccess";
 import { deny, requireManager, requireMembership, requireOwner } from "./lib/organizationAccess";
@@ -381,7 +383,8 @@ function gapReason(value: string) {
  * offers pause, resume and sync only on a stream it controls (`requireConsoleRecord`).
  * `freecorpsCut` says the attention came from the Freecorps cut by variable and the capture is on
  * again (#601, `stoppedByCut`); only for the stream's own code, which the general stop and
- * pending terms of an active stream replace. `countsNotes` says the plan caps this stream's new
+ * pending terms of an active stream replace. `sourceEnd` says its `SOURCE_589` is the harmless
+ * one, nothing after the checkpoint, so the console asks for a resume, not support (#274). `countsNotes` says the plan caps this stream's new
  * queries by new notes (ADR 0010), and `notesQuota` that its `QUOTA_EXCEEDED` is that limit, so the
  * console names it. None is part of the REST connection, whose `code` stays the stream's.
  */
@@ -393,6 +396,7 @@ export const get = query({
       origin: recordOrigin,
       gap: gapSummary,
       freecorpsCut: v.boolean(),
+      sourceEnd: v.optional(v.boolean()),
       /** The plan caps new queries of this stream by new notes, not by queries (ADR 0010). */
       countsNotes: v.optional(v.boolean()),
       /**
@@ -421,6 +425,11 @@ export const get = query({
       origin: await originOf(ctx, stream),
       gap: await gapView(ctx, stream),
       freecorpsCut: view.code === stream.code && stoppedByCut(stream),
+      ...(view.code === stream.code &&
+      stream.code === "SOURCE_589" &&
+      sourceEnd(stream, await currentBatch(ctx, stream))
+        ? { sourceEnd: true }
+        : {}),
       ...(noteLimit(await planFor(ctx, scope.organizationId), "captures", scope.environment) !==
       null
         ? { countsNotes: true }

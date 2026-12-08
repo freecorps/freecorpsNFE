@@ -87,6 +87,7 @@ import type * as lib_capacitySchema from "../lib/capacitySchema.js";
 import type * as lib_captureAttention from "../lib/captureAttention.js";
 import type * as lib_captureCore from "../lib/captureCore.js";
 import type * as lib_captureGap from "../lib/captureGap.js";
+import type * as lib_captureMessages from "../lib/captureMessages.js";
 import type * as lib_captureSchema from "../lib/captureSchema.js";
 import type * as lib_captureSupervision from "../lib/captureSupervision.js";
 import type * as lib_captureTerms from "../lib/captureTerms.js";
@@ -356,6 +357,7 @@ declare const fullApi: ApiFromModules<{
   "lib/captureAttention": typeof lib_captureAttention;
   "lib/captureCore": typeof lib_captureCore;
   "lib/captureGap": typeof lib_captureGap;
+  "lib/captureMessages": typeof lib_captureMessages;
   "lib/captureSchema": typeof lib_captureSchema;
   "lib/captureSupervision": typeof lib_captureSupervision;
   "lib/captureTerms": typeof lib_captureTerms;

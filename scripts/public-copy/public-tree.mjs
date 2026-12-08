@@ -628,22 +628,16 @@ export const findingAllowlist = [
     reason: "Os mesmos XSDs oficiais embutidos no pacote",
   },
   {
-    path: ".agents/skills/break-ui/CATALOG.md",
-    kind: "email-externo",
-    count: 2,
-    reason: "Endereços fictícios do catálogo de entradas hostis",
-  },
-  {
     path: ".agents/skills/break-ui/SKILL.md",
     kind: "email-externo",
     count: 1,
     reason: "Persona fictícia da skill",
   },
   {
-    path: ".agents/skills/domain-modeling/CONTEXT-FORMAT.md",
+    path: ".agents/skills/domain-modeling/GLOSSARY-FORMAT.md",
     kind: "link-quebrado",
     count: 3,
-    reason: "Links do CONTEXT-MAP.md de exemplo, dentro de bloco de código",
+    reason: "Links do GLOSSARY-MAP.md de exemplo, dentro de bloco de código",
   },
   {
     path: "scripts/fiscal/prove-certificates-hosted.ts",

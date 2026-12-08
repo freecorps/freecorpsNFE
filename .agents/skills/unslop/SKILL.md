@@ -27,6 +27,8 @@ Removing patterns is half the job. Sterile, voiceless writing is just as obvious
 
 ## Patterns to detect and fix
 
+Rule numbers are stable ids that other skills cite. Never renumber them. A removed rule leaves a gap.
+
 ### Content
 
 1. **Puffery.** "pivotal moment", "testament to", "evolving landscape", "setting the stage for", "indelible mark", "deeply rooted". Cut puffery, state what happened.
@@ -79,4 +81,4 @@ Removing patterns is half the job. Sterile, voiceless writing is just as obvious
 30. **Cut adverbs, or use a stronger verb.** "runs quickly" becomes "is fast" or the number. "significantly improves" becomes the measured delta. An adverb propping up a weak verb means the verb is wrong.
 31. **Prefer the plain word.** "utilize" becomes "use", "leverage" becomes "use", "facilitate" becomes "help", "numerous" becomes "many", "in the event that" becomes "if". The fancier synonym is rarely clearer.
 32. **Mannered prose.** Replace ornamental metaphors, rhetorical fragments and personified code with the literal action or fact. "A dial worth turning" becomes "a parameter worth varying". Rule 26 covers metaphor nouns.
-33. **Over-compression.** Keep the articles and verbs that make a sentence readable. Replace symbol-speak and clipped fragments with complete statements. "Parser rejects bad date → exit 2, no write" becomes "The parser rejects a bad date, exits with code 2, and writes nothing."
+33. **Over-compression.** Keep the articles and verbs that make a sentence readable. Replace symbol-speak and clipped fragments with complete statements, and spell out arrows and abbreviations. "Parser rejects bad date → exit 2, no write" becomes "The parser rejects a bad date, exits with code 2, and writes nothing."

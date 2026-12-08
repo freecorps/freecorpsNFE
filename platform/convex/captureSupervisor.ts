@@ -17,8 +17,18 @@ import {
   CAPTURE_HOUR,
   captureAlertDelivery,
   captureAlertKind,
+  captureMode,
   captureState,
 } from "./lib/captureValues";
+import { currentBatch, sourceEnd } from "./lib/captureCore";
+import {
+  UNEXPLAINED_STOP,
+  integrationTodo,
+  knownCaptureCode,
+  stopMessage,
+  type CaptureAction,
+} from "./lib/captureMessages";
+import { originOf } from "./lib/operationAccess";
 import { baseEnvironment } from "./lib/environmentAccess";
 import {
   captureFiscalHalted,
@@ -170,6 +180,29 @@ export const reportFailure = internalMutation({
   },
 });
 
+/**
+ * The last batch of a stream (#274): mode, cStat, the NSU asked and the source's `ultNSU` and
+ * `maxNSU`, which tell a harmless 589 from a gap. NSUs, never the CNPJ.
+ */
+const batchSummary = v.object({
+  mode: captureMode,
+  status: v.union(v.string(), v.null()),
+  requestNsu: v.string(),
+  lastNsu: v.union(v.string(), v.null()),
+  maxNsu: v.union(v.string(), v.null()),
+});
+function summaryOf(batch: Doc<"captureBatches"> | null): Infer<typeof batchSummary> | null {
+  return batch
+    ? {
+        mode: batch.mode,
+        status: batch.status ?? null,
+        requestNsu: batch.requestNsu,
+        lastNsu: batch.lastNsu ?? null,
+        maxNsu: batch.maxNsu ?? null,
+      }
+    : null;
+}
+
 /** Companies the internal view reads, far above the releases expected. */
 const SURVEY_LIMIT = 100;
 /** Recent alerts shown per company. */
@@ -199,6 +232,11 @@ const surveyCompany = v.object({
       nextAllowedAt: v.number(),
       operationState: v.union(v.string(), v.null()),
       recovering: v.boolean(),
+      /** Where the stream is and its operation's last batch (#274). */
+      mode: captureMode,
+      checkpoint: v.string(),
+      sourceEnd: v.boolean(),
+      lastBatch: v.union(v.null(), batchSummary),
     }),
   ),
   certificate: v.union(v.null(), v.object({ own: v.boolean(), notAfter: v.number() })),
@@ -262,6 +300,7 @@ export const survey = internalMutation({
       // read is shown empty, with the error, and the other companies are listed.
       let stream: Doc<"captureStreams"> | null = null;
       let op: Doc<"operations"> | null = null;
+      let batch: Doc<"captureBatches"> | null = null;
       let cert: Doc<"certificates"> | null = null;
       let supervision: Doc<"captureSupervision"> | null = null;
       let scheduled = false;
@@ -288,6 +327,7 @@ export const survey = internalMutation({
           )
           .first();
         op = stream?.operationId ? await ctx.db.get("operations", stream.operationId) : null;
+        batch = stream ? await currentBatch(ctx, stream) : null;
         const head = await certificateHead(ctx, company._id);
         cert = head?.activeId ? await ctx.db.get("certificates", head.activeId) : null;
       } catch (thrown) {
@@ -311,6 +351,10 @@ export const survey = internalMutation({
                 nextAllowedAt: stream.nextAllowedAt,
                 operationState: op?.state ?? null,
                 recovering: !!stream.recovery,
+                mode: stream.mode,
+                checkpoint: stream.checkpoint,
+                sourceEnd: sourceEnd(stream, batch),
+                lastBatch: summaryOf(batch),
               }
             : null,
         certificate: cert?.metadata
@@ -373,6 +417,29 @@ export const survey = internalMutation({
   },
 });
 
+/**
+ * The alert's stream when its e-mail is claimed (#274), for what to do and the technical details:
+ * mode, checkpoint, source window and the last batch's NSUs, which tell a harmless 589 from a gap.
+ * NSUs and dates, never the CNPJ.
+ */
+const mailStream = v.object({
+  checkpoint: v.string(),
+  mode: captureMode,
+  nextAllowedAt: v.number(),
+  lastSuccessAt: v.union(v.number(), v.null()),
+  /** The source's last known `maxNSU` (`sourceMaxNsu`), null before an answer gave it. */
+  sourceMaxNsu: v.union(v.string(), v.null()),
+  /**
+   * Everything the source held at the last answered query was received: the checkpoint is its
+   * `maxNSU` and no gap is open. Only then does no pending document predate that query.
+   */
+  caughtUp: v.boolean(),
+  /** Its `SOURCE_589` found nothing after the checkpoint (`sourceEnd`). */
+  sourceEnd: v.boolean(),
+  /** Who resumes it: the console, or the integration that activated it, by the API (#607). */
+  origin: v.union(v.literal("console"), v.literal("integration")),
+  batch: v.union(v.null(), batchSummary),
+});
 const mailAlert = v.object({
   kind: captureAlertKind,
   code: v.union(v.string(), v.null()),
@@ -382,6 +449,7 @@ const mailAlert = v.object({
   companyId: v.id("companies"),
   streamId: v.union(v.id("captureStreams"), v.null()),
   createdAt: v.number(),
+  stream: v.union(v.null(), mailStream),
 });
 
 /**
@@ -414,6 +482,10 @@ export const claimAlert = internalMutation({
       return null;
     }
     await ctx.db.patch("captureAlerts", alertId, { delivery: "sending", sentAt: now });
+    const stream = alert.streamId ? await ctx.db.get("captureStreams", alert.streamId) : null;
+    const own =
+      stream?.organizationId === alert.organizationId && stream.companyId === alert.companyId;
+    const batch = own ? await currentBatch(ctx, stream) : null;
     return {
       kind: alert.kind,
       code: alert.code ?? null,
@@ -423,6 +495,23 @@ export const claimAlert = internalMutation({
       companyId: alert.companyId,
       streamId: alert.streamId ?? null,
       createdAt: alert.createdAt,
+      stream: own
+        ? {
+            checkpoint: stream.checkpoint,
+            mode: stream.mode,
+            nextAllowedAt: stream.nextAllowedAt,
+            lastSuccessAt: stream.lastSuccessAt ?? null,
+            sourceMaxNsu: stream.sourceMaxNsu ?? null,
+            caughtUp:
+              stream.sourceMaxNsu === stream.checkpoint &&
+              !stream.recovery &&
+              !(stream.sourceCursor && stream.sourceCursor > stream.checkpoint),
+            sourceEnd: sourceEnd(stream, batch),
+            // The kind only: an integration's name is the customer's.
+            origin: (await originOf(ctx, stream)).kind,
+            batch: summaryOf(batch),
+          }
+        : null,
     };
   },
 });
@@ -448,36 +537,195 @@ const kindTitle: Record<Doc<"captureAlerts">["kind"], string> = {
   certificate: "Certificado A1 vencendo",
   supervisor: "Verificação da captura falhou",
 };
-/** The text of an alert e-mail: ids, codes and dates, never the CNPJ or the company's name. */
-export function alertMail(alert: Infer<typeof mailAlert>) {
-  const date = new Date(alert.createdAt).toISOString();
-  const detail =
-    alert.kind === "quiet"
-      ? `Sem consulta respondida há ${alert.days} dias. A fonte suspende a geração de NSU de um CNPJ sem consulta por 60 dias.`
-      : alert.kind === "gap"
-        ? `Lacuna aberta há ${alert.days} dias desde a última consulta. A fonte guarda cada documento por 90 dias.`
-        : alert.kind === "certificate"
-          ? alert.days === 0
+
+/** The public repository: the runbook and the workflow the e-mail links to. */
+const REPOSITORY = "https://github.com/freecorps/freecorpsNFE";
+export const RUNBOOK = "docs/operacao/captura-fiscal.md";
+const WORKFLOW = `${REPOSITORY}/actions/workflows/capture-fiscal.yml`;
+/** The runbook section of each alert: by code for an attention, by kind otherwise. */
+export function runbookAnchor(alert: Pick<Infer<typeof mailAlert>, "kind" | "code">) {
+  if (alert.kind === "attention")
+    return alert.code === "SOURCE_589"
+      ? "589-consulta-além-do-último-documento"
+      : alert.code === "SOURCE_CONSUMPTION_BLOCKED"
+        ? "656-e-esperas"
+        : alert.code === "RECONCILIATION_UNAVAILABLE"
+          ? "lacuna-na-captura-419"
+          : "captura-em-atenção";
+  if (alert.kind === "gap") return "lacuna-na-captura-419";
+  if (alert.kind === "certificate") return "renovação-do-a1-da-empresa";
+  return "alertas-da-captura";
+}
+
+/** A date and time in Brasília, which has had no daylight saving time since 2019 (UTC−3). */
+function brasilia(at: number) {
+  const iso = new Date(at - 3 * CAPTURE_HOUR).toISOString();
+  return `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)} ${iso.slice(11, 16)} (horário de Brasília)`;
+}
+
+/** Who acts on an attention, by what solves its cause (`CaptureAction`), for the on-call. */
+const whoActs: Record<CaptureAction, string> = {
+  resume:
+    "a empresa. Um Proprietário, Administrador ou Operador retoma no console; numa captura ativada por integração, a integração retoma pela API.",
+  certificate: "a empresa, enviando ou ativando o A1 próprio em Certificado.",
+  usage: "a organização e a Freecorps: plano, cota ou inventário de capacidade.",
+  transfer: "a empresa, com o código de transferência da organização que tem a captura.",
+  release: "a empresa. Um Proprietário ou Administrador, na captura fiscal do console.",
+  support: "a Freecorps. O plantão investiga antes de qualquer retomada.",
+  environment: "ninguém: este ambiente não consulta a Receita.",
+  wait: "ninguém: a captura continua sozinha.",
+  none: "ninguém.",
+};
+
+/** What the other kinds mean, as the runbook's table says it ("Alertas da captura"). */
+function kindGuide(alert: Infer<typeof mailAlert>) {
+  switch (alert.kind) {
+    case "quiet":
+      return {
+        what: `A captura está sem consulta respondida há ${alert.days} dias, inclusive se estiver pausada.`,
+        risk: "Ainda não. Aos 60 dias sem consulta, a Receita pode suspender a geração de NSU do CNPJ.",
+        who: "a empresa, avisada pela Freecorps.",
+        todo: "Avise a empresa: ela retoma a captura no console ou desliga a captura fiscal.",
+      };
+    case "gap":
+      return {
+        what: `A captura tem uma lacuna aberta há ${alert.days} dias desde a última consulta respondida.`,
+        risk: "Sim, em breve. A Receita guarda cada documento por 90 dias, e a lacuna chega perto disso.",
+        who: "a Freecorps confere a recuperação; o que passar dos 90 dias só volta com a decisão da empresa.",
+        todo: "Confira a recuperação da lacuna na lista e no runbook.",
+      };
+    case "certificate":
+      return {
+        what:
+          alert.days === 0
             ? "A empresa não tem A1 próprio ativo e válido."
-            : `O A1 da empresa vence em até ${alert.days} dias.`
-          : alert.kind === "stalled"
-            ? "O stream está ativo, mas a operação dele não avança."
-            : alert.kind === "supervisor"
-              ? "A verificação periódica da empresa falhou. Ela continua agendada; o motivo está no log capture_supervisor_error."
-              : "O stream foi para atenção.";
-  const subject = `[Freecorps Fiscal] ${kindTitle[alert.kind]}${alert.code ? `: ${alert.code}` : ""}`;
+            : `O A1 da empresa vence em até ${alert.days} dias.`,
+        risk: "Ainda não. Sem A1 válido a captura para; a Receita guarda cada documento por 90 dias.",
+        who: "a empresa.",
+        todo: "Avise a empresa para enviar o A1 novo; a captura volta sozinha quando um A1 próprio for ativado.",
+      };
+    case "stalled":
+      return {
+        what: "A captura está ativa, mas a consulta dela não avança. Isso não deveria acontecer.",
+        risk: null,
+        who: "a Freecorps.",
+        todo: "Investigue pela referência do stream em Operação e suporte da organização e abra uma issue com os ids abaixo; não edite o stream.",
+      };
+    case "supervisor":
+      return {
+        what: "A verificação periódica da empresa falhou. Ela continua agendada.",
+        risk: "Não por esta falha, mas enquanto ela durar a verificação não acha outros problemas da captura.",
+        who: "a Freecorps.",
+        todo: "Procure capture_supervisor_error no log do Convex pelo id da empresa e abra uma issue com a linha; não edite registros.",
+      };
+    case "attention":
+      return null;
+  }
+}
+
+/** The opening clause of a reason, for the subject: up to its first pause or "(código …)". */
+function headline(reason: string) {
+  const cut = reason.search(/ \(código|[.:,;] /);
+  return (cut < 0 ? reason : reason.slice(0, cut)).replace(/\.$/, "");
+}
+
+/**
+ * The text of an alert e-mail (#274): first what happened, whether a document is at risk, who acts,
+ * what to do and from when, in the words the console shows for the same code (`captureMessages`);
+ * then links and the technical details. Ids, codes, NSUs and dates, never the CNPJ or the
+ * company's name.
+ */
+export function alertMail(alert: Infer<typeof mailAlert>) {
+  const stream = alert.stream;
+  const opensAt = stream?.nextAllowedAt ?? null;
+  const later = opensAt !== null && opensAt > alert.createdAt;
+  const lastAnswer = stream?.lastSuccessAt ?? null;
+  const keeps =
+    "A captura guarda o ponto em que parou, e nada recebido se perde. A Receita guarda cada documento por 90 dias depois de recebê-lo";
+  // Only a stream that had received everything at its last answered query bounds the risk by
+  // that date: a queue or a gap still at the source may hold older documents (#274).
+  const defaultRisk =
+    lastAnswer !== null && stream?.caughtUp
+      ? `Ainda não. ${keeps}; a captura estava em dia na última consulta respondida, em ${brasilia(lastAnswer)}, então nenhum documento ainda não recebido sai dela antes de ${brasilia(lastAnswer + 90 * DAY)}.`
+      : `Talvez. ${keeps}, e pode haver documentos nela que a captura ainda não recebeu, numa fila ou numa lacuna. Os mais antigos podem sair antes da retomada: veja a lista.`;
+  let what: string, risk: string, who: string, todo: string, when: string | null, title: string;
+  const guide = kindGuide(alert);
+  if (guide) {
+    ({ what, who, todo } = guide);
+    risk = guide.risk ?? defaultRisk;
+    when = null;
+    title = kindTitle[alert.kind];
+  } else {
+    const known = alert.code !== null && knownCaptureCode(alert.code, true);
+    const message =
+      stopMessage({ code: alert.code, sourceEnd: stream?.sourceEnd }, true) ?? UNEXPLAINED_STOP;
+    what = known
+      ? message.reason
+      : "A captura parou com um código que o catálogo ainda não descreve.";
+    risk = message.risk ?? defaultRisk;
+    who = whoActs[message.action];
+    // The console's "O que fazer", for an integration's capture too (`forOrigin`, #607).
+    const shown =
+      (stream?.origin === "integration"
+        ? integrationTodo(message, { kind: "integration", integration: null })
+        : null) ?? message.todo;
+    todo =
+      message.action === "support" || !known
+        ? "Siga o runbook abaixo antes de qualquer retomada. No console, a empresa lê que deve falar com o suporte."
+        : `${shown ?? "Nada."} (É o que a empresa lê no console.)`;
+    when =
+      opensAt === null
+        ? null
+        : message.action === "wait"
+          ? later
+            ? `a captura volta a consultar sozinha a partir de ${brasilia(opensAt)}.`
+            : "a captura já pode consultar."
+          : message.action === "resume"
+            ? later
+              ? `pode retomar a partir de ${brasilia(opensAt)}, quando termina a espera da Receita.`
+              : "já pode retomar."
+            : later
+              ? `a Receita aceita a próxima consulta a partir de ${brasilia(opensAt)}.`
+              : "a Receita já aceita a próxima consulta.";
+    title = `${kindTitle.attention}${known ? `: ${headline(message.reason)}` : ""}`;
+  }
+  const subject = `[Freecorps Fiscal] ${title}${alert.code ? ` (${alert.code})` : ""}`;
+  const runbook = encodeURI(`${REPOSITORY}/blob/main/${RUNBOOK}#${runbookAnchor(alert)}`);
+  const batch = stream?.batch ?? null;
   const text = [
-    detail,
+    what,
     "",
+    `Risco para documentos: ${risk}`,
+    `Quem age: ${who}`,
+    `O que fazer: ${todo}`,
+    ...(when ? [`A partir de quando: ${when}`] : []),
+    "",
+    `Runbook: ${runbook}`,
+    `Lista das empresas: ${WORKFLOW} (operação list)`,
+    "",
+    "Detalhes técnicos",
     `Tipo: ${alert.kind}`,
     `Código: ${alert.code ?? "-"}`,
     `Situação do stream: ${alert.streamState ?? "-"}`,
     `Organização: ${alert.organizationId}`,
     `Empresa: ${alert.companyId}`,
     `Stream: ${alert.streamId ?? "-"}`,
-    `Registrado em: ${date}`,
-    "",
-    "Confira a lista com o workflow capture-fiscal.yml, operação list, e siga docs/operacao/captura-fiscal.md.",
+    `Registrado em: ${brasilia(alert.createdAt)}`,
+    ...(stream
+      ? [
+          `No envio: modo ${stream.mode}, checkpoint ${stream.checkpoint}, maxNSU conhecido ${stream.sourceMaxNsu ?? "-"}, captura ativada ${stream.origin === "console" ? "pelo console" : "por integração"}`,
+          `Próxima consulta permitida: ${brasilia(stream.nextAllowedAt)}`,
+          `Última consulta respondida: ${lastAnswer !== null ? brasilia(lastAnswer) : "-"}`,
+          batch
+            ? `Último lote: ${batch.mode}, cStat ${batch.status ?? "-"}, NSU pedido ${batch.requestNsu}, ultNSU ${batch.lastNsu ?? "-"}, maxNSU ${batch.maxNsu ?? "-"}`
+            : "Último lote: -",
+          ...(alert.code === "SOURCE_589"
+            ? [
+                `Fim da fila confirmado (ultNSU = maxNSU = checkpoint, sem lacuna conhecida): ${stream.sourceEnd ? "sim" : "não"}`,
+              ]
+            : []),
+        ]
+      : []),
   ].join("\n");
   return { subject, text };
 }

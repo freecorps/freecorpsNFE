@@ -33,7 +33,9 @@ Use `rg`, `git log -- <arquivo>`, `git blame -L <início>,<fim> <arquivo>` ou
 `git show <sha>` conforme a pergunta. Se a origem ainda estiver incerta,
 `git log -S '<texto>' -- <arquivo>` ou `git log --follow -- <arquivo>` pode
 localizar a introdução da regra. O último commit que tocou a linha pode ser
-apenas formatação. Leia o diff e a justificativa da mudança relevante.
+apenas formatação. Leia o diff e a justificativa da mudança que introduziu a
+decisão e de cada mudança posterior que a alterou; a motivação atual pode vir
+de uma revisão, e não da introdução.
 
 Quando uma PR ou issue explicar a decisão, leia seu contexto e as discussões
 pertinentes com as ferramentas disponíveis. Registre fonte, revisão ou data e

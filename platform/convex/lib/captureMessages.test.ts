@@ -8,7 +8,7 @@ import {
   queryOutcome,
   releaseFailureText,
   stopMessage,
-} from "./capture-messages";
+} from "./captureMessages";
 
 /**
  * Codes the server can leave on a capture (`captures.get` shows the stream's code or, without
@@ -207,11 +207,40 @@ describe("mensagens da captura (#432)", () => {
     );
   });
   it("a recusa da Receita pelo código dela, e o código desconhecido, ainda dizem algo útil", () => {
-    expect(captureMessage("SOURCE_589", true)).toEqual({
+    expect(captureMessage("SOURCE_215", true)).toEqual({
       action: "support",
-      reason: "A Receita recusou a consulta (código 589).",
+      reason: "A Receita recusou a consulta (código 215).",
       todo: "Fale com o suporte da Freecorps antes de retomar, com os detalhes técnicos abaixo.",
     });
+    // The 589 says why (NT 2014.002); without the server's confirmation of the end of the queue
+    // it still goes to support (#274).
+    expect(captureMessage("SOURCE_589", true)).toMatchObject({
+      action: "support",
+      reason:
+        "A Receita recusou a consulta: o registro pedido está além do último que ela tem para a empresa (código 589).",
+      todo: "Fale com o suporte da Freecorps antes de retomar, com os detalhes técnicos abaixo.",
+      risk: expect.stringMatching(/^Talvez:/),
+    });
+    expect(stopMessage({ code: "SOURCE_589", sourceEnd: false }, true)!.action).toBe("support");
+    // The harmless one, nothing after the checkpoint: no loss, and resuming after the window.
+    const end = stopMessage({ code: "SOURCE_589", sourceEnd: true }, true)!;
+    expect(end).toMatchObject({
+      action: "resume",
+      reason:
+        "A Receita informou que não há documento depois do último que a captura recebeu (código 589). Nenhum documento foi perdido.",
+      todo: "Retome a captura depois do horário da próxima consulta; ela continua do ponto em que parou.",
+      risk: expect.stringMatching(/^Não:/),
+    });
+    expect(forOrigin(end, { kind: "integration", integration: "ERP" }).todo).toBe(
+      "Espere o horário da próxima consulta. A integração “ERP” precisa retomar a captura, com a ação resume em POST /v1/connections/nfe. A captura continua do ponto em que parou.",
+    );
+    // The mark is only for the 589: another code keeps its own words.
+    expect(stopMessage({ code: "SOURCE_999", sourceEnd: true }, true)).toEqual(
+      captureMessage("SOURCE_999", true),
+    );
+    expect(stopMessage({ code: "SOURCE_589", sourceEnd: true }, false)!.reason).toMatch(
+      /^A fonte de teste informou/,
+    );
     expect(captureMessage("SOURCE_108", true)!.todo).toMatch(/tenta de novo em uma hora/);
     // The 999 is retried by itself; the third in a row stops it, and resuming is the way on (#195).
     expect(captureMessage("SOURCE_999", true)).toMatchObject({

@@ -279,6 +279,16 @@ export function listLines(value, now = Date.now()) {
     operation: company.stream?.operationState ?? null,
     lastSuccessAt: isoOrNull(company.stream?.lastSuccessAt),
     recovering: company.stream?.recovering ?? false,
+    // A stream in attention carries where it stopped and its last batch (#274): mode, checkpoint
+    // and the source's NSUs tell a harmless 589 from a gap. NSUs, never the CNPJ.
+    ...(company.stream?.state === "attention"
+      ? {
+          mode: company.stream.mode ?? null,
+          checkpoint: company.stream.checkpoint ?? null,
+          sourceEnd: company.stream.sourceEnd ?? false,
+          lastBatch: company.stream.lastBatch ?? null,
+        }
+      : {}),
     certificateDays: company.certificate
       ? Math.floor((company.certificate.notAfter - now) / DAY)
       : null,

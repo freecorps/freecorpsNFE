@@ -18,7 +18,7 @@ import {
   integrationResume,
   captureSituation,
   queryOutcome,
-} from "./capture-messages";
+} from "../../../../platform/convex/lib/captureMessages";
 import { usageAudience } from "../billing/usage-messages";
 import { useProductEnvironment } from "../lib/product-environment";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
@@ -206,7 +206,7 @@ function activeReason(stream: Stream, production: boolean) {
 /** The reason and "O que fazer" of a capture in attention, the Freecorps cut included (#601). */
 const attentionMessage = (
   stream: Pick<Stream, "code"> &
-    Partial<Pick<Stream, "freecorpsCut" | "notesQuota" | "countsNotes">>,
+    Partial<Pick<Stream, "freecorpsCut" | "sourceEnd" | "notesQuota" | "countsNotes">>,
   production: boolean,
 ) => stopMessage(stream, production) ?? UNEXPLAINED_STOP;
 /**

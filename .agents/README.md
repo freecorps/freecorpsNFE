@@ -52,12 +52,23 @@ as decisões arquiteturais caras de reverter. O padrão de interface de
 `manager` passou a viver em `ui-review`. Consulte
 [essa criação](skills/EXTERNAS.md#skills-locais-de-04112026).
 
+Em 08/12/2026, uma revisão contra as origens levou o catálogo de 108 (com
+`verify-console`) a 113. As 14 skills de Emil Kowalski foram atualizadas e
+cinco novas entraram: `learn-taste`, `fix-layout-shift`, `remove-animations`,
+`choreograph` e `animation-performance`. O taste-skill foi reorganizado na
+origem: as seis skills de estilo clássicas passaram a só por invocação, as de
+geração de imagem mudaram de repositório, e `redesign-existing-projects` e
+`full-output-enforcement` saíram. Do pstack vieram
+`principle-experience-first` e `principle-exhaust-the-design-space`, e as
+skills de engenharia de pstack e de Matt Pocock receberam as mudanças das
+origens que servem aqui. Consulte
+[essa sincronização](skills/EXTERNAS.md#sincronização-de-skills-em-08122026).
+
 Os diretórios vindos do projeto de origem preservam seu conteúdo e arquivos de apoio,
 salvo as adaptações documentadas; as importações seguintes seguem o fluxo local.
 Consulte [origem e adaptações](skills/EXTERNAS.md) antes de aplicar as convenções
-importadas. O `skills-lock.json` na raiz conserva os 46 registros que já
-existiam no lock da origem, mais os 16 de 09/10; a procedência das demais
-está documentada.
+importadas. O `skills-lock.json` na raiz registra as 65 skills instaladas
+pelo instalador `skills`; a procedência das demais está documentada.
 
 Para revisão, use `code-review`; para discutir interfaces, `codebase-design`.
 `retro`, `to-spec` e `to-tickets` preservam a invocação explícita da origem.
@@ -81,6 +92,13 @@ skill, mudar o frontmatter de uma existente ou rodar `skills add`, execute
 symlinks antigos; outra pasta em `.claude/skills` aparece como sobra. O teste
 `scripts/sync-claude-skills.test.ts` reprova atalho ausente, desatualizado ou
 sem skill correspondente.
+
+No Windows, `skills add` e `skills update` criam junctions em
+`.claude/skills` no lugar dos atalhos; o `sync-claude-skills` as troca pelos
+atalhos gerados. As versões atuais do instalador também regravam o
+`skills-lock.json` inteiro, com hashes recalculados para todas as entradas.
+Mantenha só as entradas das skills instaladas ou atualizadas e confira o diff
+do lock antes do commit.
 
 ## Exclusões
 
@@ -134,41 +152,52 @@ sequência obrigatória de trabalho.
 - [convex-test](skills/convex-test/SKILL.md)
 - [convex-verify](skills/convex-verify/SKILL.md)
 
-## Frontend e design web — 11 skills
+## Frontend e design web — 5 skills
 
 - [brandkit](skills/brandkit/SKILL.md)
 - [design-taste-frontend](skills/design-taste-frontend/SKILL.md)
-- [gpt-taste](skills/gpt-taste/SKILL.md)
-- [high-end-visual-design](skills/high-end-visual-design/SKILL.md)
 - [imagegen-frontend-web](skills/imagegen-frontend-web/SKILL.md)
 - [image-to-code](skills/image-to-code/SKILL.md)
-- [industrial-brutalist-ui](skills/industrial-brutalist-ui/SKILL.md)
-- [minimalist-ui](skills/minimalist-ui/SKILL.md)
-- [redesign-existing-projects](skills/redesign-existing-projects/SKILL.md)
-- [stitch-design-taste](skills/stitch-design-taste/SKILL.md)
 - [vercel-react-best-practices](skills/vercel-react-best-practices/SKILL.md)
 
-## Adições de interface, movimento e clientes — 17 skills
+## Estilos clássicos do taste-skill, só por invocação — 6 skills
+
+Cada uma impõe uma estética própria, que pode brigar com o
+[DESIGN.md](../DESIGN.md). O agente não as escolhe sozinho; chame pelo nome
+quando quiser explorar essa direção.
+
+- [design-taste-frontend-v1](skills/design-taste-frontend-v1/SKILL.md)
+- [gpt-taste](skills/gpt-taste/SKILL.md)
+- [high-end-visual-design](skills/high-end-visual-design/SKILL.md)
+- [industrial-brutalist-ui](skills/industrial-brutalist-ui/SKILL.md)
+- [minimalist-ui](skills/minimalist-ui/SKILL.md)
+- [stitch-design-taste](skills/stitch-design-taste/SKILL.md)
+
+## Adições de interface, movimento e clientes — 21 skills
 
 - [animate](skills/animate/SKILL.md)
 - [animate-expo](skills/animate-expo/SKILL.md)
+- [animation-performance](skills/animation-performance/SKILL.md)
 - [animation-vocabulary](skills/animation-vocabulary/SKILL.md)
 - [apple-design](skills/apple-design/SKILL.md)
 - [ask-sonner](skills/ask-sonner/SKILL.md)
 - [break-ui](skills/break-ui/SKILL.md)
-- [design-taste-frontend-v1](skills/design-taste-frontend-v1/SKILL.md)
+- [choreograph](skills/choreograph/SKILL.md)
 - [emil-design-eng](skills/emil-design-eng/SKILL.md)
 - [find-animation-opportunities](skills/find-animation-opportunities/SKILL.md)
+- [fix-layout-shift](skills/fix-layout-shift/SKILL.md)
 - [imagegen-frontend-mobile](skills/imagegen-frontend-mobile/SKILL.md)
 - [improve-animations](skills/improve-animations/SKILL.md)
+- [learn-taste](skills/learn-taste/SKILL.md)
 - [mobile-native](skills/mobile-native/SKILL.md)
 - [pick-ui-library](skills/pick-ui-library/SKILL.md)
 - [prototype](skills/prototype/SKILL.md)
+- [remove-animations](skills/remove-animations/SKILL.md)
 - [review-animations](skills/review-animations/SKILL.md)
 - [ui-review](skills/ui-review/SKILL.md)
 - [write-swift](skills/write-swift/SKILL.md)
 
-## Diagnóstico, planejamento, escrita e PRs — 45 skills
+## Diagnóstico, planejamento, escrita e PRs — 47 skills
 
 - [arena](skills/arena/SKILL.md)
 - [babysit-pr](skills/babysit-pr/SKILL.md)
@@ -187,7 +216,6 @@ sequência obrigatória de trabalho.
 - [file-pr](skills/file-pr/SKILL.md)
 - [fiscal-review](skills/fiscal-review/SKILL.md)
 - [full-send](skills/full-send/SKILL.md)
-- [full-output-enforcement](skills/full-output-enforcement/SKILL.md)
 - [full-stop](skills/full-stop/SKILL.md)
 - [grilling](skills/grilling/SKILL.md)
 - [grill-me](skills/grill-me/SKILL.md)
@@ -196,6 +224,8 @@ sequência obrigatória de trabalho.
 - [maintain-verification-skill](skills/maintain-verification-skill/SKILL.md)
 - [performance-analysis](skills/performance-analysis/SKILL.md)
 - [principle-encode-lessons-in-structure](skills/principle-encode-lessons-in-structure/SKILL.md)
+- [principle-exhaust-the-design-space](skills/principle-exhaust-the-design-space/SKILL.md)
+- [principle-experience-first](skills/principle-experience-first/SKILL.md)
 - [principle-make-operations-idempotent](skills/principle-make-operations-idempotent/SKILL.md)
 - [principle-prove-it-works](skills/principle-prove-it-works/SKILL.md)
 - [principle-redesign-from-first-principles](skills/principle-redesign-from-first-principles/SKILL.md)
