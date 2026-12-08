@@ -660,6 +660,23 @@ describe("verificação da nota autorizada na produção restrita (issuanceProbe
         cancelled: null,
         matches: null,
       });
+      // The key serves another note (without this DPS): its "no event" says nothing of this one.
+      fakeAuthority().mockImplementation(async (target) => {
+        if (target.url.startsWith(`${SEFIN}/dps/`))
+          return json(200, { tipoAmbiente: 2, chaveAcesso: KEY });
+        if (target.url === `${SEFIN}/nfse/${KEY}`)
+          return json(200, {
+            nfseXmlGZipB64: gzipB64(
+              issuance.nfse().replace(/infDPS Id="[^"]+"/, 'infDPS Id="DPSoutra"'),
+            ),
+          });
+        return json(404, { erros: [{ Codigo: "E2220", Descricao: "Não encontrado" }] });
+      });
+      expect(await verifyIssued(f, issuance.id)).toMatchObject({
+        single: false,
+        nfse: { dpsMatches: false },
+        events: { outcome: "none", cancelled: null, matches: null },
+      });
     });
 
     it("consulta de eventos com falha tem resultado próprio e não derruba a DPS nem a NFS-e", async () => {

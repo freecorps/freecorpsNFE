@@ -1284,9 +1284,9 @@ contribuintes v1.2, de out/2025) e devolve `events` (#387):
 - `cancelled`: a Sefin tem um evento que cancela a nota: `101101` (pelo
   emitente, o único que a plataforma registra), `105102` (substituição),
   `105104` (deferido por análise fiscal) ou `305101` (por ofício). `false`
-  com `none` e a NFS-e encontrada na mesma execução; `null` nos outros casos,
-  porque o 404 de uma nota ausente tem a mesma forma do de uma nota sem
-  evento;
+  com `none` e a NFS-e da emissão encontrada na mesma execução (`dpsMatches`);
+  `null` nos outros casos, porque o 404 de uma nota ausente tem a mesma forma
+  do de uma nota sem evento;
 - `siteCancelled`: a emissão está `cancelled` no site;
 - `matches`: `cancelled` igual a `siteCancelled`; `null` com `cancelled`
   `null`.

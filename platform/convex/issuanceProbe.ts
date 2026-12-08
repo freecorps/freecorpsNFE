@@ -640,12 +640,12 @@ export const verifyIssued = internalAction({
       });
       const items = events.kind === "found" ? events.events : [];
       // Any type that cancels the note counts, not only the platform's own (101101). "No event"
-      // proves no cancellation only for a note the Sefin just served: the 404 of a missing note
-      // looks the same.
+      // proves no cancellation only for the issuance's own note, just served with this DPS: the
+      // 404 of a missing note looks the same, and another note's says nothing of this one.
       const sefinCancelled =
         events.kind === "found"
           ? items.some((item) => EVENTOS_QUE_CANCELAM.includes(item.type))
-          : events.kind === "none" && nfse.kind === "found"
+          : events.kind === "none" && dpsMatches
             ? false
             : null;
       const siteCancelled = granted.issuance.cancelled;

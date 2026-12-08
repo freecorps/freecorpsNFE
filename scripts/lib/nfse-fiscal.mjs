@@ -192,8 +192,15 @@ export function nfseSummary(action, value) {
  * cancellation, for a workflow annotation; null when they agree or the Sefin answered neither way.
  */
 export function nfseDivergence(action, summary) {
-  if (action !== "verify_issued" || summary?.events?.matches !== false) return null;
-  return summary.events.cancelled
+  const events = summary?.events;
+  // Only a real answer either way: `cancelled` null is no answer, whatever `matches` says.
+  if (
+    action !== "verify_issued" ||
+    events?.matches !== false ||
+    typeof events.cancelled !== "boolean"
+  )
+    return null;
+  return events.cancelled
     ? "A Sefin tem o cancelamento da nota, e o site não o registrou."
     : "O site registrou o cancelamento da nota, e a Sefin não tem o evento.";
 }

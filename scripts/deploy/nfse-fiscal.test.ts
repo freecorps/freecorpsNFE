@@ -171,6 +171,11 @@ describe("chamada ao Convex", () => {
       }),
     ).toContain("o site não o registrou");
     expect(
+      nfseDivergence("verify_issued", {
+        events: { cancelled: null, siteCancelled: true, matches: false },
+      }),
+    ).toBeNull();
+    expect(
       JSON.stringify(
         nfseSummary("probe", {
           consultations: [
