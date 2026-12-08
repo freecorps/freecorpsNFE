@@ -255,9 +255,16 @@ await withLocalBrowser(root, "plans", async () => {
     const prior = settings.page[0];
     // Recorded before the write, whose effect is uncertain if the call fails: the restore in
     // `finally` puts back the catalog this journey found (#273) and is a no-op when nothing changed.
+    // The run id in the evidence tells the journey's own write from anyone else's.
+    const evidence = `Synthetic local browser journey ${runId}; no real company funds or payment`;
     if (!prior?.enabled) {
       const { _id, _creationTime, ...row } = prior ?? {};
-      catalog = { prior: prior ? row : null, configuredVersion: (prior?.version ?? 0) + 1 };
+      catalog = {
+        prior: prior ? row : null,
+        configuredVersion: (prior?.version ?? 0) + 1,
+        evidence,
+        organizationId,
+      };
     }
     await rpc("mutation", "plans:configure", {
       enabled: true,
@@ -279,7 +286,7 @@ await withLocalBrowser(root, "plans", async () => {
         (prior?.allocatedFreeMonthlyCents ?? 0) + 10_000,
       ),
       admissionsUntil: Date.now() + 24 * 60 * 60 * 1000,
-      evidence: "Synthetic local browser journey; no real company funds or payment",
+      evidence,
     });
     await page.getByRole("button", { name: "Ativar gratuito", exact: true }).waitFor();
     await capture("02-catalog-desktop");

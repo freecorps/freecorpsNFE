@@ -1,9 +1,16 @@
 import { v } from "convex/values";
 import { internalMutation } from "../_generated/server";
 import { deny } from "../lib/organizationAccess";
-import { planSettings } from "../lib/planCore";
+import { planAllocation, planSettings } from "../lib/planCore";
 import { planTables } from "../lib/planSchema";
 import { requireLocalProof } from "./operationProof";
+
+const counters = [
+  ["allocatedFilesBytes", "filesBytes"],
+  ["allocatedDatabaseBytes", "databaseBytes"],
+  ["allocatedCustodyCents", "custodyCents"],
+  ["allocatedFreeMonthlyCents", "freeMonthlyCents"],
+] as const;
 
 /**
  * Puts the plan catalog back the way the browser journey of plans (`apps/console/e2e/plans.mjs`)
@@ -12,24 +19,39 @@ import { requireLocalProof } from "./operationProof";
  * organizations without one. Local synthetic proof only: hosted deployments refuse it.
  *
  * `prior` is the settings row read before the journey turned the catalog on (null when there was
- * none); `configuredVersion` is the version that `plans:configure` wrote. A catalog that was
- * already on is not the journey's to undo. A retry after the restore is a no-op, and a catalog
- * changed by anyone else since the journey's write is left alone (`OPERATION_CONFLICT`). The
- * journey's organization keeps its free plan and allocation, which an off catalog ignores.
+ * none); `configuredVersion` and `evidence` are what the journey passed to `plans:configure`, so
+ * a row written by anyone else is never taken for the journey's. A catalog that was already on is
+ * not the journey's to undo, and a retry after the restore is a no-op.
+ *
+ * The journey's organization (`organizationId`) gets its plan allocation on that catalog. The
+ * restore removes that allocation with the counters it added, so the counters keep matching the
+ * remaining allocations; any other change to the counters since `prior` is a conflict. The
+ * organization keeps its plan row, which an off catalog ignores.
  */
 export const restore = internalMutation({
   args: {
     prior: v.union(v.null(), planTables.platformPlanSettings.validator),
     configuredVersion: v.number(),
+    evidence: v.string(),
+    organizationId: v.id("organizations"),
   },
   returns: v.union(v.literal("restored"), v.literal("unchanged")),
-  handler: async (ctx, { prior, configuredVersion }) => {
+  handler: async (ctx, { prior, configuredVersion, evidence, organizationId }) => {
     requireLocalProof();
     if (prior?.enabled) deny("OPERATION_CONFLICT");
     if (configuredVersion !== (prior?.version ?? 0) + 1) deny("INVALID_REQUEST");
     const current = await planSettings(ctx);
     if ((current?.version ?? 0) === (prior?.version ?? 0) && !current?.enabled) return "unchanged";
-    if (!current || current.version !== configuredVersion) deny("OPERATION_CONFLICT");
+    if (!current || current.version !== configuredVersion || current.evidence !== evidence)
+      deny("OPERATION_CONFLICT");
+    const allocation = await planAllocation(ctx, organizationId);
+    if (
+      counters.some(
+        ([total, field]) => current[total] - (allocation?.[field] ?? 0) !== (prior?.[total] ?? 0),
+      )
+    )
+      deny("OPERATION_CONFLICT");
+    if (allocation) await ctx.db.delete("platformPlanAllocations", allocation._id);
     if (prior) await ctx.db.replace("platformPlanSettings", current._id, prior);
     else await ctx.db.delete("platformPlanSettings", current._id);
     return "restored";
