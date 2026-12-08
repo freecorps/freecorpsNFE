@@ -9,7 +9,9 @@
   recebem o lado do boletim (`"sale"` ou `"purchase"`), `parsePtaxBulletins`
   e `convertToBrl` aceitam o lado e o arredondamento (`"half-up"` ou
   `"truncate"`) como argumento opcional, e `PtaxQuote` ganha `side`.
-  `fetchPtaxSale` e `ptaxSaleForIssue` continuam, marcadas como obsoletas.
+  `fetchPtaxSale` e `ptaxSaleForIssue` continuam, marcadas como obsoletas. Um
+  boletim publicado sem a cotação pedida passa a falhar com
+  `PTAX_RESPONSE_INVALID`, em vez de recuar para a cotação de outro dia.
 
 - A mesma alíquota sai igual no console, no DANFE e no DANFSe (#311):
   `@freecorps/fiscal-core` ganha `formatRate(value, { absent })`, que tira

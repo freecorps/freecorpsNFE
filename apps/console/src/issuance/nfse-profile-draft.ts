@@ -360,6 +360,12 @@ export function validateProfile(draft: Draft, companyState: string): FieldErrors
   const campinas = draft.campinasDpsSeries.trim();
   if (campinas && !campinasSeries(campinas))
     errors["nfse-campinas-series"] = profileMessages.INVALID_CAMPINAS_DPS_SERIES!;
+  // The selects only offer valid values; this mirrors the server for a recovered draft.
+  if (
+    !["sale", "purchase"].includes(draft.exchangeQuote) ||
+    !["half-up", "truncate"].includes(draft.exchangeRounding)
+  )
+    errors["nfse-exchange-quote"] = profileMessages.INVALID_EXCHANGE_RULE!;
   const codes = new Set<string>();
   draft.activities.forEach((activity, index) => {
     const set = (key: keyof Activity, message: string) => {

@@ -86,8 +86,12 @@ export function parsePtaxBulletins(body: string, side: PtaxSide = "sale"): strin
   const bulletins = value as Record<string, unknown>[];
   const chosen =
     bulletins.find((b) => b?.tipoBoletim === "Fechamento") ?? bulletins[bulletins.length - 1];
-  const rate = chosen?.[SIDE_FIELD[side]];
-  if (rate === undefined || rate === null) return null;
+  if (!chosen) return null;
+  // Boletim publicado sem a cotação pedida não é "dia sem boletim": recuar
+  // pegaria a cotação de outro dia sem ninguém saber.
+  const rate = chosen[SIDE_FIELD[side]];
+  if (rate === undefined || rate === null)
+    return fail("PTAX_RESPONSE_INVALID", `Boletim da PTAX sem a cotação de ${SIDE_LABEL[side]}.`);
   // O JSON traz número; a forma mais curta que o representa é o texto
   // publicado (4 casas no boletim). Notação exponencial ou sinal é recusado.
   const text = typeof rate === "number" ? String(rate) : "";

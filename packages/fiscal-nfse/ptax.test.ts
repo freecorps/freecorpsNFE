@@ -120,6 +120,13 @@ describe("boletins", () => {
     expect(() =>
       parsePtaxBulletins('{"value":[{"cotacaoVenda":5.1,"cotacaoCompra":"5.0"}]}', "purchase"),
     ).toThrow(/compra da PTAX ilegível/);
+    // A bulletin without the requested side fails instead of walking back to another day.
+    const onlySale = '{"value":[{"cotacaoVenda":5.1,"tipoBoletim":"Fechamento"}]}';
+    expect(parsePtaxBulletins(onlySale, "sale")).toBe("5.100000");
+    expect(() => parsePtaxBulletins(onlySale, "purchase")).toThrow(/sem a cotação de compra/);
+    expect(() => parsePtaxBulletins('{"value":[{"cotacaoCompra":5.1}]}')).toThrow(
+      /sem a cotação de venda/,
+    );
   });
 
   it("dia sem boletim devolve null; corpo ilegível é erro", () => {
