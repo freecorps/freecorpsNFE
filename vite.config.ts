@@ -310,6 +310,18 @@ export function runTasks(skipped: string[]) {
         output: [],
       },
     },
+    // A mesma conferência antes do push (`bun run check:changed`), sem esperar
+    // o pacote inteiro de ci:console: o build do orçamento só precisa dos
+    // pacotes fiscais e da documentação. Repete do cache enquanto nada que o
+    // build lê muda, então uma mudança que não alcança o bundle sai barata.
+    "ci:budget:local": {
+      command: "node scripts/ci/budget.mjs check",
+      dependsOn: ["ci:packages", "ci:docs"],
+      cache: {
+        input: [{ auto: true }, ...generated, "!apps/console/dist/**"],
+        output: [],
+      },
+    },
     // Sem cache: o relatório carimba o commit e o estado do checkout, lidos do Git.
     "ci:auth-worker": {
       command: "node --experimental-strip-types scripts/proofs/prove-auth-worker.mjs",

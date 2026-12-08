@@ -411,8 +411,12 @@ Duas conferências usam o arquivo:
   o gzip a cada commit; por isso a tarefa compila de novo com o SHA fixo em
   zeros, em `node_modules/.vite/console-budget`. Dois builds do mesmo código
   dão os mesmos bytes. Toda mudança que altera o bundle, para mais ou para
-  menos, atualiza o arquivo: `bun run budget:update` e commit. `check:changed`
-  não roda essa tarefa; para conferir antes do push, `vp run ci:budget`.
+  menos, atualiza o arquivo: `bun run budget:update` e commit. Na divergência,
+  o passo imprime a entrada `"console"` medida e a põe no resumo do job, com
+  cada número registrado e medido, pronta para trocar a do arquivo sem rodar o
+  build. Antes do push, `check:changed` roda a mesma conferência pela tarefa
+  `ci:budget:local`, que não espera o pacote de `ci:console`
+  ([Conferir só o que mudou](#conferir-só-o-que-mudou)).
 - **O passo `Require the label for a budget increase`** do `Validate`, em
   toda PR, compara o `budget.json` do merge sintético com o da base em que ele
   entra (`HEAD^1`). Reprova quando um teto aumentou ou saiu do arquivo e a PR
@@ -442,6 +446,13 @@ dois divergirem, `ci:budget` reprova com os dois valores, e o número do runner
 é o que vale. Uma base que não resolve num commit reprova o passo; só uma base
 sem `budget.json` passa sem comparar, e mesmo então o arquivo da PR precisa
 ter só tetos numéricos.
+
+A igualdade exata fica, e não um teto que aceitaria a redução sem atualizar o
+arquivo. Com teto, uma redução não gravada deixaria o arquivo acima do tamanho
+real, e um aumento posterior até ali passaria sem label e sem aparecer no diff.
+O teto também não teria evitado nenhuma das reprovações que motivaram a
+conferência antes do push (#344): nos cinco runs do `Validate` reprovados só
+por `ci:budget` entre 13/11 e 08/12/2026, ao menos um número tinha subido.
 
 Quase toda mudança no console muda `total`, então duas PRs do console abertas
 ao mesmo tempo conflitam em `budget.json`. O conflito é o que impede as duas de
@@ -1303,6 +1314,7 @@ comando sai com 1 se alguma falhou:
 | Lint                   | `vp lint --deny-warnings` nos JS e TS alterados: um aviso novo reprova              |
 | Typecheck              | `scripts/build/typecheck.mjs` em cada projeto que contém um arquivo alterado        |
 | Fronteiras dos pacotes | `check-package-boundaries.mjs`, quando muda um pacote, manifest ou `bun.lock`       |
+| Orçamento do console   | `vp run ci:budget:local`, quando a mudança alcança o build do console               |
 | Testes alcançados      | `vp test run --changed <merge-base>`, pelo grafo de imports, nos projetos do Vitest |
 
 O projeto de typecheck entra pelo programa real de cada `tsconfig`
@@ -1314,6 +1326,17 @@ apagado, checa os cinco projetos. O resumo também lista os pacotes de
 mudança só de documentação, pela mesma regra do job Validate, roda a formatação
 e os testes que leem toda a documentação. `--dry-run` mostra arquivos, projetos
 e comandos sem executar.
+
+O orçamento entra quando o programa de `apps/console/tsconfig.json` contém um
+arquivo alterado, o que inclui o que o console importa de `platform/convex` e
+dos pacotes, ou quando muda algo de `apps/console/`, `budget.json` ou as
+regras da medição. A tarefa `ci:budget:local` compila os pacotes fiscais e a
+documentação, depois o console com o SHA fixo, como `ci:budget` (cerca de
+35 s na primeira vez num worktree); repete do cache enquanto nada que o build
+lê muda, então uma mudança em arquivo que o build não lê, como uma função do
+backend que o console só alcança pelos tipos, custa cerca de 2 s depois da
+primeira. Reprovada, mostra a entrada medida; `bun run budget:update` a
+grava.
 
 `check:changed` não substitui `ci:local`: não roda as provas de consumidor,
 distribuição, contratos, Workers, varredura de credenciais nem os testes que

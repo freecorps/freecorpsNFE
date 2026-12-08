@@ -12,8 +12,9 @@ export const usage = `Uso: bun run check:changed [--base <ref>] [--dry-run]
 
 Confere só o que mudou desde a base (padrão origin/main), inclusive o que não
 foi commitado: formatação e lint dos arquivos alterados, typecheck dos
-projetos que contêm algum deles, fronteiras dos pacotes quando um pacote muda e
-os testes que o grafo de imports alcança. Não substitui bun run ci:local.
+projetos que contêm algum deles, fronteiras dos pacotes quando um pacote muda,
+o orçamento de budget.json quando a mudança alcança o console e os testes que
+o grafo de imports alcança. Não substitui bun run ci:local.
 
   --base <ref>  Compara com o merge-base entre <ref> e HEAD.
   --dry-run     Mostra arquivos, projetos e comandos sem executar.
@@ -62,6 +63,18 @@ const boundaryInputs = [
   "scripts/build/package-boundaries.json",
   "scripts/lib/package-boundaries.mjs",
 ];
+/**
+ * O que o build do orçamento lê fora do programa de apps/console/tsconfig.json:
+ * CSS, HTML e public do console, o próprio budget.json e as regras da medição.
+ */
+const budgetInputs = [
+  "apps/console/**",
+  "budget.json",
+  "scripts/ci/budget.mjs",
+  "scripts/lib/budget.mjs",
+  "scripts/lib/console.mjs",
+];
+const consoleProject = "apps/console/tsconfig.json";
 const lintable = /\.(?:[cm]?[jt]sx?)$/;
 const typed = /\.(?:[cm]?[jt]sx?|json)$/;
 
@@ -88,6 +101,7 @@ export function classify({ files, deleted = [] }) {
     everyProject:
       all.some((file) => matches(file, everyProject)) || deleted.some((file) => typed.test(file)),
     boundaries: all.some((file) => matches(file, boundaryInputs)),
+    budget: all.some((file) => matches(file, budgetInputs)),
   };
 }
 
@@ -146,6 +160,12 @@ export function steps(change, { base, projects = [] }) {
       name: "fronteiras dos pacotes",
       command: ["node", "scripts/build/check-package-boundaries.mjs"],
     });
+  // O gzip do console precisa ser o de budget.json (ci:budget no Validate).
+  // Entra quando o programa do console contém um arquivo alterado, o que
+  // cobre platform/convex e os pacotes importados por ele, ou quando muda o
+  // que o build lê fora desse programa.
+  if (change.budget || projects.includes(consoleProject))
+    list.push({ name: "orçamento do console", command: ["vp", "run", "ci:budget:local"] });
   list.push({
     name: "testes alcançados",
     command: ["vp", "test", "run", "--changed", base, "--passWithNoTests"],

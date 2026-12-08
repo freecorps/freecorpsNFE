@@ -138,6 +138,40 @@ describe("etapas", () => {
     expect(plan.find((step) => step.name === "lint")!.command).toContain("--deny-warnings");
   });
 
+  it("confere o orçamento quando a mudança alcança o build do console", () => {
+    const names = (files: string[], projects: string[] = []) =>
+      steps(classify({ files }), { base: "abc", projects }).map((step) => step.name);
+    // Pelo programa do console: código dele e o que ele importa de fora.
+    expect(names(["platform/convex/lib/planCatalog.ts"], ["apps/console/tsconfig.json"])).toContain(
+      "orçamento do console",
+    );
+    // Fora do programa: estilo, HTML e public do console, o arquivo e a medição.
+    for (const file of [
+      "apps/console/src/styles/app.css",
+      "apps/console/console.html",
+      "budget.json",
+      "scripts/lib/budget.mjs",
+    ])
+      expect(names([file]), file).toContain("orçamento do console");
+    expect(
+      steps(classify({ files: ["budget.json"] }), { base: "abc" }).find(
+        (step) => step.name === "orçamento do console",
+      )!.command,
+    ).toEqual(["vp", "run", "ci:budget:local"]);
+  });
+
+  it("não confere o orçamento quando a mudança não alcança o console", () => {
+    const names = (files: string[], projects: string[] = []) =>
+      steps(classify({ files }), { base: "abc", projects }).map((step) => step.name);
+    expect(names(["platform/convex/keys.ts"], ["tsconfig.platform.json"])).not.toContain(
+      "orçamento do console",
+    );
+    expect(names(["docs/plataforma/EXEMPLO.md"])).not.toContain("orçamento do console");
+    expect(names(["apps/docs/app/x.tsx"], ["apps/docs/tsconfig.json"])).not.toContain(
+      "orçamento do console",
+    );
+  });
+
   it("sem código para lint nem typecheck não compila os pacotes", () => {
     const change = classify({ files: ["AGENTS.md"] });
     expect(steps(change, { base: "abc" }).map((step) => step.name)).toEqual([

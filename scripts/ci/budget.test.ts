@@ -12,6 +12,8 @@ import {
   budgetVerdict,
   compareBudget,
   consoleDrift,
+  consoleEntry,
+  driftSummary,
   measureConsole,
   parseLabels,
   readBudget,
@@ -157,6 +159,34 @@ describe("medição do console", () => {
       { name: "c", recorded: 3, measured: undefined },
       { name: "d", recorded: undefined, measured: 4 },
     ]);
+  });
+
+  it("entrega a entrada medida pronta para trocar a de budget.json", () => {
+    const measured = { ...readBudget().console.gzipBytes, total: 1 };
+    const entry = consoleEntry(measured);
+    // Colada no lugar da registrada, dá um budget.json válido com o medido.
+    const budget = readBudget();
+    const text = JSON.stringify(budget, null, 2);
+    const recorded = consoleEntry(budget.console.gzipBytes);
+    expect(text).toContain(recorded);
+    expect(JSON.parse(text.replace(recorded, entry))).toEqual({
+      ...budget,
+      console: { gzipBytes: measured },
+    });
+  });
+
+  it("resume cada diferença com o sinal, o comando e a entrada medida", () => {
+    const measured = { "assets/main.js": 990, total: 5100, "assets/novo.js": 9 };
+    const recorded = { "assets/main.js": 1000, total: 5000, "assets/velho.js": 7 };
+    const summary = driftSummary(consoleDrift(recorded, measured), measured);
+    expect(summary).toContain("| `assets/main.js` | 1000 | 990 | -10 |");
+    expect(summary).toContain("| `total` | 5000 | 5100 | +100 |");
+    expect(summary).toContain("| `assets/velho.js` | 7 | ausente | — |");
+    expect(summary).toContain("| `assets/novo.js` | ausente | 9 | — |");
+    expect(summary).toContain("bun run budget:update");
+    expect(summary).toContain(BUDGET_LABEL);
+    const json = summary.split("```json\n")[1]!.split("\n```")[0]!;
+    expect(JSON.parse(`{${json}}`)).toEqual({ console: { gzipBytes: measured } });
   });
 });
 
