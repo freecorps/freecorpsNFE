@@ -1,5 +1,5 @@
 {
-  "codeSha": "a definir: o SHA do merge desta PR",
+  "codeSha": "1117f2cc99d3f9af21d9b6e4d2776626ab0fe768",
   "packages": [
     {
       "name": "@freecorps/freecorpsnfe-sdk",

@@ -101,7 +101,9 @@ publica pacotes nem constitui anúncio de disponibilidade geral.
 - [ ] Publicar os exatos bytes aceitos; conferir instalação pelo registry e
       registrar tag, versão, integridade e recibo. Publicar release notes somente
       após essa conferência. Só `scripts/distribution/publish-packages.mjs`, rodado pelo mantenedor
-      com 2FA, publica no registry. O primeiro lote, de 01/11/2026, está em
+      com 2FA, publica no registry; com um token que só prepara publicações,
+      o mantenedor prepara e aprova o mesmo tarball (passo 4 de
+      [Publicar um lote aceito](#publicar-um-lote-aceito)). O primeiro lote, de 01/11/2026, está em
       evidence/83/2026-11-01; o do SDK com o nome novo, em evidence/73/2026-11-03; o do
       SDK 0.2.0, em evidence/149/2026-12-08.
 - [ ] Na mudança que registra o recibo da publicação, gravar em
@@ -132,6 +134,17 @@ publica pacotes nem constitui anúncio de disponibilidade geral.
    e pede o código 2FA a cada pacote. Repetir pula o que já está publicado com
    os mesmos bytes e para se a versão existir com outros bytes. `--dry-run`
    simula sem publicar.
+
+   Se a conta só tem um token granular que prepara publicações, o npm recusa
+   a publicação direta com `E_STAGE_REQUIRED`. Depois do `--dry-run` sem
+   erro, prepare cada tarball conferido pela prova, na ordem das
+   dependências, com
+   `npx npm@11 stage publish .ci-results/83/<tarball> --access public --tag latest`,
+   e aprove cada publicação preparada em npmjs.com com 2FA. O npm publica o
+   tarball preparado, então os bytes são os aceitos; o recibo registra esse
+   caminho e confere o SHA-256 do tarball baixado do registry. Foi o caminho
+   do SDK 0.2.0 (evidence/149/2026-12-08).
+
 5. Ainda no mesmo SHA, `bun scripts/distribution/prove-distribution.mjs --registry` confere
    que o registry tem os bytes refeitos nesta revisão e repete os consumidores
    instalando do registry; o resultado fica em `.ci-results/83/registry.json`.

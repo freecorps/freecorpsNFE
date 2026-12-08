@@ -466,6 +466,10 @@ export declare const documentPayload: z.ZodUnion<readonly [z.ZodDiscriminatedUni
     }, z.core.$strict>>;
 }, z.core.$strict>]>;
 export declare const documentKey: z.ZodUnion<readonly [z.ZodString, z.ZodString]>;
+/**
+ * The fiscal models the platform stores. The single source: Convex validators and the console
+ * derive from it, and each consumer that decides by model keys a `Record` on it (#136).
+ */
 export declare const documentModel: z.ZodEnum<{
     55: "55";
     nfse: "nfse";

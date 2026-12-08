@@ -1,7 +1,7 @@
 # Contrato externo, SDK e quickstart
 
 A API de documentos da plataforma usa `platform/convex`. O SDK está no npm como
-`@freecorps/freecorpsnfe-sdk` 0.1.0. Até 03/11/2026 ele se chamava `@freecorps/sdk`, nome com que a
+`@freecorps/freecorpsnfe-sdk` 0.2.0, publicada em 08/12/2026 (#149). Até 03/11/2026 ele se chamava `@freecorps/sdk`, nome com que a
 0.1.0 foi publicada em 01/11/2026 (#83). Plataforma e motor usam a licença Freecorps 1.0; o SDK cliente usa MIT; distribuição e bloqueios
 por artefato estão no arquivo `LICENSING.md` da raiz do repositório.
 
@@ -159,8 +159,8 @@ publicada, versão do contrato que ela embute, data, SHA-256 do tarball e o
 `packages/sdk/published/<versão>/`. O SHA-256 cobre uma linha
 `<sha256>  <caminho>` por arquivo, em ordem de caminho. O gate recusa uma cópia
 editada e um registro cuja versão ou hash difira do `accepted.json`. Hoje o
-registro guarda a 0.1.0 de 03/11/2026, com o contrato 8.0.0
-(`docs/v1.0/evidence/73/2026-11-03`).
+registro guarda a 0.2.0 de 08/12/2026, com o contrato 8.0.0
+(`docs/v1.0/evidence/149/2026-12-08`).
 
 A comparação gera um `compat.ts` em memória (a cópia fica em
 `.ci-results/135/compat.ts`, e o relatório em `.ci-results/135/sdk-compat.json`)
@@ -232,15 +232,14 @@ distribuição recusa um tarball público numa versão que o registro de aceite 
 `scripts/lib/distribution.mjs` não tem. Foi o caso da 0.2.0, com os
 [métodos por recurso](#chamar-a-api-pelo-sdk) (#149), preparada privada depois
 da 0.1.0 publicada. A 0.2.0 entrou nesse registro para o aceite do
-mantenedor na #149; o lote, com o hash do tarball, está em
-`docs/v1.0/evidence/149/2026-12-08`, onde entra também o recibo quando ela for
-publicada.
+mantenedor na #149 e foi publicada em 08/12/2026; o lote, o hash do tarball e o
+recibo estão em `docs/v1.0/evidence/149/2026-12-08`.
 
 ## Chamar a API pelo SDK
 
 Cada recurso da API é uma propriedade do cliente, com um método por operação
-do contrato. Esses métodos chegam na 0.2.0, ainda não publicada; a 0.1.0 do
-npm chama cada operação por `call`:
+do contrato, desde a 0.2.0, publicada em 08/12/2026; a 0.1.0 chamava cada
+operação só por `call`:
 
 ```ts
 const companies = await client.companies.list({ limit: 20 });
@@ -303,8 +302,9 @@ npm install @freecorps/freecorpsnfe-sdk
 
 Os bytes de `@freecorps/sdk` 0.1.0 são os aceitos na #83; o SHA-256 de cada tarball e a prova
 de instalação pelo registry estão em `docs/v1.0/evidence/83/2026-11-01`. Os do pacote com o
-nome novo, publicado em 03/11/2026, estão em `docs/v1.0/evidence/73/2026-11-03`. O hash da
-0.2.0, ainda não publicada, está em `docs/v1.0/evidence/149/2026-12-08`.
+nome novo, publicado em 03/11/2026, estão em `docs/v1.0/evidence/73/2026-11-03`. Os da
+0.2.0, publicada em 08/12/2026, e o consumidor limpo instalado do registry estão em
+`docs/v1.0/evidence/149/2026-12-08`.
 
 O roteiro completo para o consumidor fica em `/docs/` da instalação,
 com downloads, PowerShell, Bash e diagnósticos. A geração abaixo é para
