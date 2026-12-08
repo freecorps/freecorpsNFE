@@ -178,6 +178,13 @@ export async function usageJourney({
   await page.keyboard.press("ArrowLeft");
   await switcher.getByRole("radio", { name: "Sandbox", exact: true, checked: true }).waitFor();
   await page.getByText("Limite atingido em Sandbox. Novas operações", { exact: false }).waitFor();
+  // Back in Sandbox, nothing of Produção's balance remains on the page.
+  await page
+    .getByText("Limite atingido em Produção. Novas operações", { exact: false })
+    .waitFor({ state: "detached" });
+  await page
+    .locator(".gestao-metric__value", { hasText: "512 KiB" })
+    .waitFor({ state: "detached" });
   await page.goto(`${site}/app/${slug}/imports?company=${scope.companyId}`);
   await page
     .getByLabel("Arraste os XMLs aqui ou escolha os arquivos")

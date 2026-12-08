@@ -766,9 +766,14 @@ A jornada `imports.mjs --usage` grava, pela mutation local
 `testing/usageProof:record`, consumo de produção; troca o ambiente pelo
 seletor da lateral, de Sandbox para Produção e de volta, conferindo o saldo de
 cada um, e fotografa cada estado em 1440 e 390 px com axe. O seletor só
-oferece Produção a uma organização com empresa já liberada; a mutation local
-`testing/usageProof:offerProduction` marca a empresa da própria jornada como
-liberada e retirada, sem tocar nas chaves fiscais do deployment. Na mesma jornada, o painel reserva dois XMLs, segura o
+oferece Produção a uma organização com empresa já liberada na captura ou na
+emissão, ou ao proprietário ou administrador enquanto o deployment oferece a
+captura fiscal ou a emissão fiscal (`deployment.environments`); o Convex local
+não oferece nenhuma das duas. A mutation local
+`testing/usageProof:offerProduction` marca a empresa de demonstração da
+própria jornada como liberada e retirada, sem tocar nas chaves fiscais do
+deployment; localmente ela lê como cortada (`issuanceReleaseState` devolve
+`cut`), sem emissão, cancelamento nem consulta. Na mesma jornada, o painel reserva dois XMLs, segura o
 envio do primeiro e cancela: o segundo nunca é enviado, o aviso conta os dois
 cancelamentos e recebe o foco, e a cota é liberada (#506). O estado com o envio
 em curso passa pelo axe inteiro, área de envio incluída, em 1440 e 390 px e nos

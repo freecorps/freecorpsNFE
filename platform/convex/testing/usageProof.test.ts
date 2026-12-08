@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vite-plus/test";
 import { api, internal } from "../_generated/api";
 import { requirePlatformEnvironment } from "../environment";
+import { environmentServed } from "../lib/environmentAccess";
 import { issuanceReleaseState } from "../lib/issuanceRelease";
 import { person, platformTest, usePlatformEnvironment } from "../../../tests/helpers/platform";
 
@@ -41,10 +42,16 @@ it("offers Produção to the synthetic organization without opening any fiscal p
     issuanceFiscal: "disabled",
     captureFiscal: "disabled",
   });
-  const state = await t.run(async (ctx) =>
-    issuanceReleaseState(ctx, (await ctx.db.get("companies", scope.companyId))!),
-  );
+  const { state, served } = await t.run(async (ctx) => {
+    const company = (await ctx.db.get("companies", scope.companyId))!;
+    return {
+      state: await issuanceReleaseState(ctx, company),
+      served: await environmentServed(ctx, company, "production", "documents:issue"),
+    };
+  });
   expect(state).toBe("cut");
+  // And the access check serves no production to a demonstration company at all.
+  expect(served).toBe(false);
 });
 
 it("refuses a company of another organization and a declared company", async () => {

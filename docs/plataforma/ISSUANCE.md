@@ -219,6 +219,8 @@ vem da prova local `testing/usageProof:offerProduction`: só no perfil local,
 para a empresa de demonstração da jornada de uso, retirada e sem produção,
 com ator `native-proof`; o produto nunca grava esse estado, porque a
 liberação recusa empresa de demonstração (`ISSUANCE_DEMONSTRATION_DENIED`).
+Localmente a chave de emissão nunca está ligada, então essa empresa lê como
+cortada (`cut`): não emite, não cancela nem consulta.
 `issuanceFiscal.status` mostra a qualquer membro com acesso à empresa a
 disponibilidade, o estado, o bloqueio, o que falta para liberar e o aceite
 dos termos; o nome de quem aceitou só para proprietários e administradores.

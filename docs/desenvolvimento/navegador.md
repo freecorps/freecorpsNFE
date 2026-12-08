@@ -133,8 +133,9 @@ download com hash preservado, acesso direto, recarga, mobile e axe.
 A mudança de plano usa credencial administrativa local; a leitura do painel
 usa a sessão humana. Para conferir o saldo de Produção pelo seletor de ambiente
 da lateral, a jornada marca, com a mesma credencial, a emissão da própria
-empresa sintética como liberada e retirada; as chaves fiscais do deployment
-não mudam. Não publica nem contrata plano externo.
+empresa sintética como liberada e retirada, que localmente lê como cortada
+(`cut`, sem emissão, cancelamento nem consulta); as chaves fiscais do
+deployment não mudam. Não publica nem contrata plano externo.
 
 ## Jornada de planos
 
