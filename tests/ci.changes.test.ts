@@ -436,9 +436,10 @@ it("issues a tested SHA only after the whole graph, never in documentation or af
   // Every check comes before the approval.
   const at = (name: string) => steps.findIndex((step) => step.name === name);
   expect(at("Build, check and test")).toBeLessThan(at("Approve the checked revision"));
-  // The console-browser area finds Chromium, installed by the locked playwright.
+  // The console-browser area finds Chromium, installed by the locked
+  // playwright, without system packages from apt (#342).
   expect(named("Install Chromium for the browser tests").run).toBe(
-    "vp exec playwright install --with-deps --only-shell chromium",
+    "vp exec playwright install --only-shell chromium",
   );
   expect(at("Install locked dependencies")).toBeLessThan(
     at("Install Chromium for the browser tests"),

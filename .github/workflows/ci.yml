@@ -168,12 +168,17 @@ jobs:
           echo "$RUNNER_TEMP/age" >> "$GITHUB_PATH"
       # The console-browser test area runs in headless Chromium through the
       # Playwright provider of Vitest's browser mode. Only the headless shell,
-      # at the revision the locked playwright package pins, with its system
-      # libraries (docs/desenvolvimento/testes.md, jsdom ou navegador).
+      # at the revision the locked playwright package pins
+      # (docs/desenvolvimento/testes.md, jsdom ou navegador). No --with-deps:
+      # the ubuntu-24.04 image already has every library Chromium links
+      # against, as deploy-validation.yml found. --with-deps went through apt
+      # for CJK and bitmap fonts no browser test renders, and a slow mirror
+      # ran this step past its timeout before any test (#342). A missing
+      # library fails the launch in console-browser, not silently.
       - name: Install Chromium for the browser tests
         if: steps.changes.outputs.mode != 'docs'
         timeout-minutes: 5
-        run: vp exec playwright install --with-deps --only-shell chromium
+        run: vp exec playwright install --only-shell chromium
       # The graph in vite.config.ts: fiscal packages, REST contract, SDK and XML
       # consumer proofs, format/lint/types, tsc, one test task per area,
       # Wrangler tooling, validation console and auth proxy proof, in dependency
