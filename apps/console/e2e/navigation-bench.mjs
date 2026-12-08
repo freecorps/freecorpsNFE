@@ -750,7 +750,7 @@ function specs() {
       ["Documentos", page("/documents", "Documentos fiscais")],
       ["Emissão NFS-e", page("/issuances", "Emissão de NFS-e")],
       ["Operação e suporte", page("/operations", "Operação e suporte")],
-      ["Uso e limites", page("/usage", "Uso e limites")],
+      ["Uso e plano", page("/usage", "Uso e plano")],
       ["Início", page("", "Início")],
     ],
     organizations: { url: "^/app/?(\\?.*)?$", heading: exact("Organizações") },

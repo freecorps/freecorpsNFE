@@ -25,7 +25,7 @@ export async function usageJourney({
   };
   const get = () => rpc("query", "usage:overview", args);
   await page.goto(`${site}/app/${slug}/usage`);
-  await page.getByRole("heading", { name: "Uso e limites", exact: true }).waitFor();
+  await page.getByRole("heading", { name: "Uso e plano", exact: true }).waitFor();
   await capture("usage-before-plan");
   const before = await get();
   // Committed at each confirmation: pendente.xml, the two files of the panel batch, the example
@@ -322,7 +322,7 @@ export async function usageJourney({
     createHash("sha256").update(bytes).digest("hex"),
   );
   await page.reload();
-  await page.getByRole("heading", { name: "Uso e limites", exact: true }).waitFor();
+  await page.getByRole("heading", { name: "Uso e plano", exact: true }).waitFor();
   report.scenarios.push(
     "usage-subscription-corresponds-to-domain-events",
     "twenty-concurrent-http-requests-reserve-only-last-unit",
