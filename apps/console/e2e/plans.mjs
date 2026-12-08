@@ -69,7 +69,7 @@ await withLocalBrowser(root, "plans", async () => {
   const email = `plans-${runId}@development.invalid`;
   const password = `plans-local-${randomUUID()}`;
   const slug = `plans-${runId.slice(0, 12)}`;
-  let browser, context, page, jwt, organizationId;
+  let browser, context, page, jwt, organizationId, catalog;
   function step(value) {
     report.step = value;
     console.log(`Planos: ${value}`);
@@ -253,6 +253,15 @@ await withLocalBrowser(root, "plans", async () => {
       "Expected one local settings row at most",
     );
     const prior = settings.page[0];
+    // Recorded before the write, whose effect is uncertain if the call fails: the restore in
+    // `finally` puts back the catalog this journey found (#273) and is a no-op when nothing changed.
+    // The run id in the evidence tells the journey's own write from anyone else's.
+    const evidence = `Synthetic local browser journey ${runId}; no real company funds or payment`;
+    if (prior?.enabled) report.catalogRestore = "skipped-already-enabled";
+    else {
+      const { _id, _creationTime, ...row } = prior ?? {};
+      catalog = { prior: prior ? row : null, evidence, organizationId };
+    }
     await rpc("mutation", "plans:configure", {
       enabled: true,
       expectedVersion: prior?.version ?? 0,
@@ -273,7 +282,7 @@ await withLocalBrowser(root, "plans", async () => {
         (prior?.allocatedFreeMonthlyCents ?? 0) + 10_000,
       ),
       admissionsUntil: Date.now() + 24 * 60 * 60 * 1000,
-      evidence: "Synthetic local browser journey; no real company funds or payment",
+      evidence,
     });
     await page.getByRole("button", { name: "Ativar gratuito", exact: true }).waitFor();
     await capture("02-catalog-desktop");
@@ -339,6 +348,11 @@ await withLocalBrowser(root, "plans", async () => {
   } finally {
     await finalization.attempt(() => context?.close());
     await finalization.attempt(() => browser?.close());
+    // Later journeys create organizations without a plan, which an enabled catalog refuses.
+    await finalization.attempt(async () => {
+      if (catalog)
+        report.catalogRestore = await rpc("mutation", "testing/planCatalogProof:restore", catalog);
+    });
     report.finishedAt = new Date().toISOString();
     await finalization.attempt(() =>
       writeFileSync(join(output, "report.json"), `${JSON.stringify(report, null, 2)}\n`, "utf8"),
