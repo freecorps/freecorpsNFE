@@ -7,7 +7,7 @@ import { api } from "../../../../platform/convex/_generated/api";
 import { ActionFailure, useNow } from "../lib/product-components";
 import { TermsLink, TermsText, archivedTerms, termsDate } from "../terms/capture-terms";
 import { formatDateTime } from "../lib/format";
-import { releaseFailureText } from "./capture-messages";
+import { releaseFailureText } from "../../../../platform/convex/lib/captureMessages";
 import {
   Button,
   Callout,

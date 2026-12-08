@@ -219,6 +219,10 @@ não há nova consulta automática, avanço do cursor nem descarte de documentos
 Resposta regressiva, limite incompatível ou lacuna conhecida mantém a recuperação.
 A retomada também reconhece esse limite em um lote 589 já confirmado por uma
 versão anterior, sem consultar novamente o NSU inexistente nem alterar a janela.
+O console e o e-mail de alerta reconhecem o mesmo caso (`sourceEnd`, de
+`lib/captureCore.ts`, #274): dizem que nenhum documento foi perdido e pedem a
+retomada depois da janela. Qualquer outro 589 continua indo ao suporte
+([runbook](../operacao/captura-fiscal.md#589-consulta-além-do-último-documento)).
 
 Falha de integridade exige investigação dos hashes, storage e versão do
 parser, seguida de correção/restauração comprovada. Não há comando para
@@ -421,7 +425,8 @@ atenção; **Volume**, com "Documentos recebidos da fonte" e a "Fila na fonte"
 validade e o link para a aba Certificado. Recolhidos em "Detalhes técnicos
 (para o suporte)" ficam os NSU, o código e o id da operação, com botão de
 copiar; um valor ausente aparece em palavras ("Nenhum", "não informado"). O
-texto de cada código vem de `apps/console/src/captures/capture-messages.ts`: motivo e o
+texto de cada código vem de `platform/convex/lib/captureMessages.ts`, o mesmo catálogo do
+[e-mail de alerta](#supervisão-e-alertas-422): motivo e o
 que fazer, sem cursor, stream ou NSU, para todo código que o servidor deixa
 numa captura e para as recusas das ações. Cada código também diz o que
 resolve a causa (`CaptureAction`), e é isso que escolhe a ação principal:
@@ -471,13 +476,13 @@ O resultado vem do lote que guardou a resposta (`checkpoint_committed`):
 "Não enviada" quando o cofre recusou antes da requisição (`query_refused`),
 "Não concluída" com o motivo do código que parou a captura, "Em andamento"
 para a mais recente ainda sem resposta e "Sem resposta" para as outras. Os
-textos vêm de `capture-messages.ts` (`queryOutcome`), sem NSU, lote ou stream;
+textos vêm de `captureMessages.ts` (`queryOutcome`), sem NSU, lote ou stream;
 uma consulta de recuperação diz "Busca de um registro que faltou". É uma
 assinatura Convex: a tabela muda quando o servidor grava a consulta.
 
 **Selo da captura fiscal (#433).** A lista de empresas e o cabeçalho de cada
 empresa mostram a situação da captura fiscal (Produção) com as palavras e o
-tom do painel (`captureSituation` em `capture-messages.ts`): "Captura fiscal
+tom do painel (`captureSituation` em `captureMessages.ts`): "Captura fiscal
 ativa", "pausada", "precisa de atenção", "parada pela Freecorps" ou "não
 iniciada" (liberada e sem stream). Sem liberação, ou depois de desativada, não
 há selo; a lista ganha a coluna "Captura fiscal" só quando alguma empresa da
@@ -1080,8 +1085,18 @@ linha `capture_alert` da criação e uma `capture_alert_delivery` com
 `suppressed`) e na lista, que traz a contagem dos últimos 30 dias em
 `suppressed` e o alerta, com a entrega, entre os 10 mais recentes da empresa.
 Não há resumo por e-mail dos suprimidos.
-O e-mail traz tipo, código, estado e ids, e aponta a lista e o
-[runbook](../operacao/captura-fiscal.md#alertas-da-captura).
+O e-mail (`captureSupervisor.alertMail`, #274) abre com o que aconteceu, nas
+palavras que o console mostra para o mesmo código (`lib/captureMessages.ts`),
+e diz se algum documento corre risco, quem age, o que fazer e a partir de
+quando, com datas no horário de Brasília. O assunto traz o motivo e o código
+entre parênteses. Depois vêm o link da seção do
+[runbook](../operacao/captura-fiscal.md#alertas-da-captura) para o código e o
+do workflow da lista, e por fim os detalhes técnicos: tipo, código, estado,
+ids e, lidos do stream no envio, modo, checkpoint, janela, última consulta
+respondida e o último lote (modo, cStat, NSU pedido, `ultNSU` e `maxNSU`).
+Sem CNPJ nem nome da empresa. O e-mail não leva link para o console da
+empresa: o endereço da organização usa o slug que o cliente escolhe, muitas
+vezes o próprio nome.
 
 **Teste do destino (#463).** `captureSupervisor.sendTestAlert`, pelo workflow
 `capture-fiscal.yml`, operação `alert_test` (`scripts/deploy/capture-release.mjs alert_test`), manda um

@@ -1,8 +1,10 @@
 /**
  * What each code of the NF-e capture means to the person (#432): the reason, in plain words, and
- * what to do about it. One place for the capture panel, its action refusals and the Início. The
- * words avoid the internals (cursor, stream, NSU, lote): the person reads documents, queries and
- * the Receita. Without React, so tests and other screens import it as data.
+ * what to do about it. One place for the capture panel, its action refusals, the Início and the
+ * Freecorps alert e-mail (`captureSupervisor.alertMail`, #274), so the console and the on-call
+ * read the same words. The words avoid the internals (cursor, stream, NSU, lote): the person
+ * reads documents, queries and the Receita. Without React or Convex, so the console, the server
+ * and the tests import it as data.
  */
 /**
  * What solves the cause (#432), which picks the panel's main action:
@@ -46,6 +48,11 @@ export type CaptureMessage = {
   afterResume?: string;
   /** A condition the integration's resume starts with, when resuming is optional. */
   resumeIf?: string;
+  /**
+   * Whether a document is at risk, for the alert e-mail (#274), where the default sentence (the
+   * capture keeps its point; the Receita keeps each document for 90 days) is not true.
+   */
+  risk?: string;
 };
 
 const SUPPORT =
@@ -238,6 +245,7 @@ function messages(
     RECONCILIATION_UNAVAILABLE: {
       action: "resume",
       reason: `${s.Of} não tem mais um registro que faltou na sequência.`,
+      risk: `Sim: um trecho da sequência já saiu ${s.from} e pode estar perdido. Só a empresa decide se aceita a perda.`,
       todo: "Retome a captura para localizar até onde vai o trecho perdido; depois, decida se aceita a perda.",
       // On an integration's capture too, the owner accepts the loss here (#442).
       afterResume:
@@ -407,6 +415,15 @@ export function captureMessage(
       reason: `${s.Of} está fora do ar ou em manutenção (código ${status}).`,
       todo: "Nada: a captura tenta de novo em uma hora.",
     };
+  // A query past the source's last NSU (NT 2014.002). The harmless case, a probe after an
+  // uncertain result that found nothing, comes from `stopMessage` with `sourceEnd` (#274).
+  if (status === "589")
+    return {
+      action: "support",
+      reason: `${s.Of} recusou a consulta: o registro pedido está além do último que ela tem para a empresa (código 589).`,
+      todo: SUPPORT,
+      risk: "Talvez: a recusa não confirma onde a sequência termina. A captura guardou o ponto em que parou; confira os números dos detalhes técnicos antes de retomar.",
+    };
   // The capture retries a 999 by itself and stops only on the third in a row (#195).
   if (status === "999")
     return {
@@ -440,6 +457,23 @@ const FREECORPS_CUT: CaptureMessage = {
   afterResume: "A captura continua do ponto em que parou.",
 };
 
+/**
+ * The harmless 589 (#274): a query of the next document after an uncertain result, answered with
+ * `ultNSU = maxNSU = checkpoint` and no known gap (`rejectedProbeReachedEnd`). Nothing was left
+ * behind; the resume reads the queue again from the same point once the source's hour is over.
+ */
+function sourceEndMessage(production: boolean): CaptureMessage {
+  const s = source(production);
+  return {
+    action: "resume",
+    reason: `${s.Of} informou que não há documento depois do último que a captura recebeu (código 589). Nenhum documento foi perdido.`,
+    todo: "Retome a captura depois do horário da próxima consulta; ela continua do ponto em que parou.",
+    beforeResume: "Espere o horário da próxima consulta.",
+    afterResume: "A captura continua do ponto em que parou.",
+    risk: "Não: não havia documento depois do último recebido, e o ponto da captura foi mantido.",
+  };
+}
+
 /** What the panel says of a stopped capture without a known code. */
 export const UNEXPLAINED_STOP: CaptureMessage = {
   action: "resume",
@@ -447,19 +481,23 @@ export const UNEXPLAINED_STOP: CaptureMessage = {
   ...AGAIN_OR_SUPPORT,
 };
 
-/** The words for a stopped capture: the Freecorps cut when the server says so, else its code. */
+/**
+ * The words for a stopped capture: the Freecorps cut when the server says so, the harmless 589
+ * when it says the source has nothing after the checkpoint (`sourceEnd`), else its code.
+ */
 export function stopMessage(
   stream: {
     code?: string | null | undefined;
     freecorpsCut?: boolean | undefined;
+    sourceEnd?: boolean | undefined;
     notesQuota?: boolean | undefined;
     countsNotes?: boolean | undefined;
   },
   production: boolean,
 ): CaptureMessage | null {
-  return production && stream.freecorpsCut
-    ? FREECORPS_CUT
-    : captureMessage(stream.code, production, captureQuota(stream));
+  if (production && stream.freecorpsCut) return FREECORPS_CUT;
+  if (stream.sourceEnd && stream.code === "SOURCE_589") return sourceEndMessage(production);
+  return captureMessage(stream.code, production, captureQuota(stream));
 }
 
 /** Who activated a capture, as `captures.get` and the Início say it (`recordOrigin`). */

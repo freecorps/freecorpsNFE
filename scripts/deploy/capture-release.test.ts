@@ -375,6 +375,42 @@ describe("run, aprovação e chamada", () => {
     ]);
     // The name stays in the receipt; the log line never carries it.
     expect(JSON.stringify(lines)).not.toContain("Sintética");
+    // A stream in attention also shows where it stopped and its last batch (#274).
+    const lastBatch = {
+      mode: "consNSU",
+      status: "589",
+      requestNsu: "000000000000011",
+      lastNsu: "000000000000010",
+      maxNsu: "000000000000010",
+    };
+    const [stopped] = listLines(
+      {
+        companies: [
+          {
+            ...survey.companies[0],
+            stream: {
+              ...survey.companies[0]!.stream,
+              state: "attention",
+              code: "SOURCE_589",
+              mode: "distNSU",
+              checkpoint: "000000000000010",
+              sourceEnd: true,
+              lastBatch,
+            },
+          },
+        ],
+      },
+      Date.UTC(2026, 9, 22),
+    );
+    expect(stopped).toMatchObject({
+      stream: "attention",
+      code: "SOURCE_589",
+      mode: "distNSU",
+      checkpoint: "000000000000010",
+      sourceEnd: true,
+      lastBatch,
+    });
+    expect(lines[0]).not.toHaveProperty("lastBatch");
     expect(listLines(null)).toEqual([]);
     for (const code of [
       "CAPTURE_RELEASE_COMPANY_AMBIGUOUS",

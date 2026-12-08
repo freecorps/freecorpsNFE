@@ -32,6 +32,29 @@ export function rejectedProbeReachedEnd(
   );
 }
 
+/** The newest batch of the stream's current operation, or null before the source answered. */
+export async function currentBatch(ctx: QueryCtx, stream: Doc<"captureStreams">) {
+  const operationId = stream.operationId;
+  if (!operationId) return null;
+  const batch = await ctx.db
+    .query("captureBatches")
+    .withIndex("by_operationId", (q) => q.eq("operationId", operationId))
+    .order("desc")
+    .first();
+  return batch?.streamId === stream._id ? batch : null;
+}
+
+/**
+ * The stream stopped on the harmless 589 (#274): its committed batch is the probe that found
+ * nothing after the checkpoint (`rejectedProbeReachedEnd`). The console and the alert e-mail then
+ * say no document was lost and the resume is enough; any other 589 still goes to support.
+ */
+export function sourceEnd(stream: Doc<"captureStreams">, batch: Doc<"captureBatches"> | null) {
+  return (
+    stream.code === "SOURCE_589" && !!batch?.committed && rejectedProbeReachedEnd(stream, batch)
+  );
+}
+
 type StreamScope = Pick<Doc<"captureStreams">, "organizationId" | "companyId" | "environment"> & {
   projectId?: Id<"projects">;
 };

@@ -11,6 +11,7 @@ import {
   ownCertificate,
 } from "./lib/fiscalCaptureRelease";
 import { stoppedByCut } from "./lib/captureAttention";
+import { currentBatch, sourceEnd } from "./lib/captureCore";
 import { certificateHead } from "./lib/certificateAccess";
 import { findCompany } from "./lib/companyAccess";
 import { consoleTasks, tasksValue, type DeclaredFacts } from "./lib/consoleTasks";
@@ -103,6 +104,8 @@ const summaryValue = v.object({
       code: v.optional(v.string()),
       /** The attention came from the Freecorps cut by variable, now over (#601, `stoppedByCut`). */
       freecorpsCut: v.optional(v.boolean()),
+      /** Its `SOURCE_589` found nothing after the checkpoint, as `captures.get` says it (#274). */
+      sourceEnd: v.optional(v.boolean()),
       /** The plan caps the capture by new notes, and its `QUOTA_EXCEEDED` is that limit (ADR 0010), as `captures.get` says them. */
       countsNotes: v.optional(v.boolean()),
       notesQuota: v.optional(v.boolean()),
@@ -240,6 +243,7 @@ export const summary = query({
       at: number;
       code?: string;
       freecorpsCut?: boolean;
+      sourceEnd?: boolean;
       countsNotes?: boolean;
       notesQuota?: boolean;
       origin?: RecordOrigin;
@@ -399,6 +403,9 @@ export const summary = query({
               at: stream.lastAttemptAt ?? lastQuery,
               ...(stream.code ? { code: stream.code } : {}),
               ...(stoppedByCut(stream) ? { freecorpsCut: true } : {}),
+              ...(stream.code === "SOURCE_589" && sourceEnd(stream, await currentBatch(ctx, stream))
+                ? { sourceEnd: true }
+                : {}),
               ...(noteLimit(await planFor(ctx, organizationId), "captures", "production") !== null
                 ? { countsNotes: true }
                 : {}),
