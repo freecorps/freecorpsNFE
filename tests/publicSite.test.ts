@@ -272,6 +272,15 @@ describe("distribuição pública estática", () => {
     expect(terms).not.toMatch(/\bPix\b/);
   });
 
+  // "Sem multa" is true for not renewing, but rescinding an annual plan refunds the paid amount
+  // minus the used months at the full monthly price (termos de uso, seção 5A), so the landing
+  // says that beside it (#4).
+  it("ao lado do cancelamento sem multa, diz como a rescisão do anual devolve", () => {
+    const terms = parse(landing()).querySelector(".price-terms")?.textContent ?? "";
+    expect(terms).toContain("Cancelamento sem multa");
+    expect(terms).toMatch(/Rescindir o anual devolve o pago menos os meses usados, a preço mensal/);
+  });
+
   // The landing announces only accepted coverage (docs/plataforma/PUBLIC.md, decision
   // of 18/10/2026). Text, figure labels and code samples all count as claims.
   it("anuncia na landing só a cobertura aceita", () => {
