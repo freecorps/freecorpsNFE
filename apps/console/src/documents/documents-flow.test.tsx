@@ -167,6 +167,55 @@ describe("o ambiente escolhido na lateral (ADR 0007, §1)", () => {
       }),
     );
   });
+  it("titles the list with the environment it reads: a production deployment reads Produção", () => {
+    state.queries["deployment:current"] = { environment: "production" };
+    render(<Documents org={org} contextKey="test" />);
+    expect(screen.getByText("Documentos / Produção")).toBeTruthy();
+  });
+  it("follows a switch of the environment in the title, on the same page", () => {
+    state.queries["captureRelease:status"] = { state: "released" };
+    const view = render(<Documents org={org} contextKey="test" />);
+    expect(screen.getByText("Documentos / Sandbox")).toBeTruthy();
+    state.environment = "production";
+    view.rerender(<Documents org={org} contextKey="test" />);
+    expect(screen.getByText("Documentos / Produção")).toBeTruthy();
+    expect(screen.queryByText("Documentos / Sandbox")).toBeNull();
+    state.environment = "sandbox";
+    view.rerender(<Documents org={org} contextKey="test" />);
+    expect(screen.getByText("Documentos / Sandbox")).toBeTruthy();
+  });
+  it("falls back to the shell's environment in the title once the company's documents leave", () => {
+    state.queries["deployment:current"] = { environment: "production" };
+    const view = render(<Documents org={org} contextKey="test" />);
+    expect(screen.getByText("Documentos / Produção")).toBeTruthy();
+    state.company = false;
+    view.rerender(<Documents org={org} contextKey="test" />);
+    expect(screen.getByText("Empresa indisponível")).toBeTruthy();
+    expect(screen.getByText("Documentos / Sandbox")).toBeTruthy();
+  });
+  it("goes back to the list of the environment read, or of the address once the company is gone", () => {
+    state.queries["captureRelease:status"] = { state: "released" };
+    state.search = { company: "company", env: "production", document: "document" };
+    state.queries["documents:detail"] = detailFixture;
+    state.queries["documents:canProcess"] = false;
+    const view = render(<Documents org={org} contextKey="test" />);
+    const back = () => {
+      state.navigate.mockClear();
+      fireEvent.click(screen.getByRole("button", { name: /Voltar à lista de documentos/ }));
+      return (state.navigate.mock.calls[0]![0] as { search: { env?: string } }).search.env;
+    };
+    // The console reads the Sandbox: the list it goes back to is the Sandbox's.
+    expect(back()).toBe("sandbox");
+    state.environment = "production";
+    view.rerender(<Documents org={org} contextKey="test" />);
+    expect(back()).toBe("production");
+    state.environment = "sandbox";
+    state.company = false;
+    view.rerender(<Documents org={org} contextKey="test" />);
+    expect(screen.getByText("Empresa indisponível")).toBeTruthy();
+    // Nothing is read for the company: the address says which list.
+    expect(back()).toBe("production");
+  });
 });
 describe("notes only with the summary (#433)", () => {
   it("filters them by the URL the capture panel links to, and clears the filter", () => {

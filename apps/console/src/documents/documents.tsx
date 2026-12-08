@@ -35,7 +35,12 @@ import {
   useListPosition,
   useTicketDownload,
 } from "../lib/product-components";
-import { CompanyContext, useCompanyChoice, type CompanyScope } from "../companies/company-context";
+import {
+  CompanyContext,
+  openCompany,
+  useCompanyChoice,
+  type CompanyScope,
+} from "../companies/company-context";
 import {
   formatBRL,
   formatBRLExact,
@@ -126,8 +131,12 @@ export function Documents({ org, contextKey }: { org: Organization; contextKey: 
   const choice = useCompanyChoice(org, contextKey, search.company ?? "");
   const deployment = useDeployment();
   const chosen = useProductEnvironment().environment;
-  // The environment of the open company's list or document, for the title (#433).
-  const [shownEnvironment, setShownEnvironment] = useState<ProductEnvironment | null>(null);
+  // A production deployment (#50) already reads production only.
+  const environment: ProductEnvironment =
+    deployment.environment === "production" ? "production" : chosen;
+  // The environment of the open company's list or document, for the title (#433); `null` while
+  // no company's documents are shown.
+  const shownEnvironment = openCompany(choice, deployment) ? environment : null;
   // The list waits for the server to confirm the company; its first page is asked meanwhile,
   // so both answers arrive together. A company the member cannot open answers only the
   // confirmation, which says so; the list is never shown for it.
@@ -135,11 +144,7 @@ export function Documents({ org, contextKey }: { org: Organization; contextKey: 
     api.documents.list,
     deployment.confirmed && choice.candidate && !detail && choice.company === undefined
       ? documentListArgs(
-          companyScope(
-            org.id,
-            choice.candidate as Id<"companies">,
-            deployment.environment === "production" ? "production" : chosen,
-          ),
+          companyScope(org.id, choice.candidate as Id<"companies">, environment),
           search,
           firstPage.current,
           1,
@@ -214,7 +219,7 @@ export function Documents({ org, contextKey }: { org: Organization; contextKey: 
             scope={scope}
             search={search}
             change={change}
-            onEnvironment={setShownEnvironment}
+            environment={environment}
           />
         )}
       </CompanyContext>
@@ -234,21 +239,16 @@ function DocumentEnvironments(props: {
   scope: Scope;
   search: Search;
   change: (search: Search, options?: { resetScroll?: boolean }) => void;
-  onEnvironment: (environment: ProductEnvironment | null) => void;
+  /** The environment read: the shell's choice, or Produção on a production deployment. */
+  environment: ProductEnvironment;
 }) {
-  const { scope, search, onEnvironment } = props;
-  const { environment: chosen, offered, choose } = useProductEnvironment();
+  const { scope, search, environment, ...rest } = props;
+  const { offered, choose } = useProductEnvironment();
   const release = useQuery(api.captureRelease.status, {
     organizationId: scope.organizationId,
     companyId: scope.companyId,
   });
-  // A production deployment (#50) already reads production only.
-  const environment = scope.environment === "production" ? "production" : chosen;
   const served = environment === scope.environment || (!!release && release.state !== "none");
-  useEffect(() => {
-    onEnvironment(environment);
-    return () => onEnvironment(null);
-  }, [environment, onEnvironment]);
   if (search.env && search.env !== environment && scope.environment !== "production")
     return (
       <Callout tone="info" title={`Endereço de ${environmentNames[search.env]}`} headingLevel={3}>
@@ -277,7 +277,7 @@ function DocumentEnvironments(props: {
     );
   return (
     <DocumentScope
-      {...props}
+      {...rest}
       scope={{ ...scope, environment }}
       search={{ ...search, env: environment }}
     />
