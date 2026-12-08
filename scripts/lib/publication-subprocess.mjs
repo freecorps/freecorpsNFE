@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { apiKeyPattern, privateKeyPattern, serviceTokenPattern } from "./credentials.mjs";
 
 export const TAIL_LINES = 40;
-const kinds = new Set(["exit", "signal", "timeout", "spawn"]);
+const kinds = new Set(["exit", "signal", "timeout", "output-limit", "spawn"]);
 const scriptPattern = /^[A-Za-z0-9_./-]{1,200}$/;
 const signalPattern = /^SIG[A-Z0-9]{1,12}$/;
 const failures = new WeakMap();
@@ -55,11 +55,10 @@ export function sanitizeSubprocessFailure(value) {
 }
 
 /**
- * Classifies a failed `spawnSync` result and builds the redacted log text. A timeout is
- * `spawnSync` killing the child (`error.code === "ETIMEDOUT"`), distinct from a provider refusal
- * (`exit`) or an external kill (`signal`).
- */
-/**
+ * Classifies a failed `spawnSync` result and builds the redacted log text. `exit` is any non-zero
+ * exit code, whatever the reason (refusal, auth, network); `timeout` and `output-limit` are
+ * `spawnSync` killing the child (`ETIMEDOUT`, `ENOBUFS`); `signal` is a kill from outside;
+ * `spawn` is a process that did not start.
  * @param {string} script
  * @param {{ status: number | null, signal: string | null, stdout?: string, stderr?: string, error?: Error & { code?: string } }} result
  * @param {(string | undefined)[]} [secrets]
@@ -68,19 +67,23 @@ export function subprocessFailure(script, result, secrets = []) {
   const kind =
     result.error?.code === "ETIMEDOUT"
       ? "timeout"
-      : result.error
-        ? "spawn"
-        : result.signal
-          ? "signal"
-          : "exit";
+      : result.error?.code === "ENOBUFS"
+        ? "output-limit"
+        : result.error
+          ? "spawn"
+          : result.signal
+            ? "signal"
+            : "exit";
   const failure = sanitizeSubprocessFailure({
     kind,
     script,
     status: result.status,
     signal: result.signal,
   });
+  // Each whole stream is redacted before the tail, so a private key whose header falls outside
+  // the last lines never prints its body.
   const section = (name, text) => {
-    const lines = tail(text, TAIL_LINES);
+    const lines = tail(redactProviderOutput(text ?? "", secrets), TAIL_LINES);
     return lines.length === 1 && lines[0] === ""
       ? [`--- ${name}: vazio ---`]
       : [`--- ${name} (últimas ${lines.length} linhas) ---`, ...lines];

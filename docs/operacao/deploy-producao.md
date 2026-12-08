@@ -343,10 +343,12 @@ sucesso para uma publicação parcial.
 Quando um comando do provedor falha (`convex deploy`, `wrangler deploy` ou um
 build), o log do job mostra as últimas 40 linhas do stderr e do stdout dele,
 com credenciais mascaradas, logo antes do erro. O recibo e a mensagem final
-guardam só `failure`: `kind` (`exit` para recusa do provedor, `timeout` para os
-5 minutos esgotados, `signal` para processo encerrado de fora, `spawn` para
-comando que nem iniciou), `script`, `status` e `signal`
-(`scripts/lib/publication-subprocess.mjs`).
+guardam só `failure`: `kind`, `script`, `status` e `signal`
+(`scripts/lib/publication-subprocess.mjs`). `exit` é qualquer código de saída
+diferente de zero, seja recusa de schema, autenticação ou rede: o motivo só
+está no log. `timeout` são os 5 minutos esgotados, `output-limit` é saída
+acima de 20 MB, `signal` é processo encerrado de fora e `spawn` é comando que
+nem iniciou.
 
 `state: "partial"` com `phase: "backend"` significa que o push do Convex
 falhou e o Worker não foi tocado. Compare o `sha` do `/health` da API com o
