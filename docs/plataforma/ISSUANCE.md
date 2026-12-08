@@ -1286,7 +1286,8 @@ contribuintes v1.2, de out/2025) e devolve `events` (#387):
   `105104` (deferido por análise fiscal) ou `305101` (por ofício). `false`
   com `none` e a NFS-e da emissão encontrada na mesma execução (`dpsMatches`);
   `null` nos outros casos, porque o 404 de uma nota ausente tem a mesma forma
-  do de uma nota sem evento;
+  do de uma nota sem evento. Também `null` quando a chave serve uma NFS-e sem a
+  DPS da emissão: os eventos são de outra nota;
 - `siteCancelled`: a emissão está `cancelled` no site;
 - `matches`: `cancelled` igual a `siteCancelled`; `null` com `cancelled`
   `null`.

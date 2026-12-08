@@ -677,6 +677,24 @@ describe("verificação da nota autorizada na produção restrita (issuanceProbe
         nfse: { dpsMatches: false },
         events: { outcome: "none", cancelled: null, matches: null },
       });
+      // Nor do its events, even a cancellation.
+      fakeAuthority().mockImplementation(async (target) => {
+        if (target.url.startsWith(`${SEFIN}/dps/`))
+          return json(200, { tipoAmbiente: 2, chaveAcesso: KEY });
+        if (target.url === `${SEFIN}/nfse/${KEY}/eventos`)
+          return json(200, { eventos: [{ eventoXmlGZipB64: gzipB64(cancelEvent) }] });
+        return json(200, {
+          nfseXmlGZipB64: gzipB64(
+            issuance.nfse().replace(/infDPS Id="[^"]+"/, 'infDPS Id="DPSoutra"'),
+          ),
+        });
+      });
+      expect((await verifyIssued(f, issuance.id)).events).toMatchObject({
+        outcome: "found",
+        items: [{ type: "101101" }],
+        cancelled: null,
+        matches: null,
+      });
     });
 
     it("consulta de eventos com falha tem resultado próprio e não derruba a DPS nem a NFS-e", async () => {
