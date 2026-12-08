@@ -47,7 +47,7 @@ it("offers Produção to the synthetic organization without opening any fiscal p
   expect(state).toBe("cut");
 });
 
-it("refuses a company of another organization and a company with a real release", async () => {
+it("refuses a company of another organization and a declared company", async () => {
   const { t, scope, gates } = await fixture();
   const other = await t.mutation(internal.testing.operationProof.prepare, {
     keyHash: "b".repeat(64),
@@ -59,25 +59,75 @@ it("refuses a company of another organization and a company with a real release"
       companyId: other.companyId,
     }),
   ).rejects.toThrow("Synthetic company outside the organization");
-  expect(await gates()).toEqual([]);
-  await t.run((ctx) =>
-    ctx.db.insert("issuanceGates", {
-      organizationId: scope.organizationId,
-      companyId: scope.companyId,
-      production: true,
-      releasedBefore: true,
-      actor: "member:synthetic",
-      reason: "Liberação real",
-      version: 1,
-      updatedAt: Date.now(),
-    }),
-  );
+  await t.run((ctx) => ctx.db.patch("companies", scope.companyId, { kind: "declared" }));
   await expect(
     t.mutation(internal.testing.usageProof.offerProduction, {
       organizationId: scope.organizationId,
       companyId: scope.companyId,
     }),
-  ).rejects.toThrow("Company has a real release");
+  ).rejects.toThrow("Demonstration company only");
+  expect(await gates()).toEqual([]);
+});
+
+/** The row the helper itself writes; each case below changes it where a real row differs. */
+const offeredRow = {
+  production: false,
+  releasedBefore: true,
+  blocked: false,
+  actor: "native-proof",
+  event: false,
+};
+it.each([
+  // Real rows as the product writes them, each with its history event.
+  ["a real release", { production: true, actor: "member:x", event: true }],
+  [
+    "a Freecorps block of a company never released",
+    { releasedBefore: false, blocked: true, actor: "operator:freecorps", event: true },
+  ],
+  ["a real withdrawn release", { actor: "member:x", event: true }],
+  // One difference at a time from the helper's own row, so each check of the guard counts alone.
+  ["only a history event", { event: true }],
+  ["only another actor", { actor: "member:x" }],
+  ["only production open", { production: true }],
+  ["only never released", { releasedBefore: false }],
+  ["only blocked", { blocked: true }],
+] as const)("refuses a company with %s", async (_name, change) => {
+  const { t, scope, gates } = await fixture();
+  const { event, ...row } = { ...offeredRow, ...change };
+  await t.run(async (ctx) => {
+    const eventId = event
+      ? await ctx.db.insert("issuanceGateEvents", {
+          organizationId: scope.organizationId,
+          companyId: scope.companyId,
+          version: 1,
+          kind: "console_withdraw",
+          production: row.production,
+          blocked: row.blocked,
+          reason: "Linha real",
+          revokedKeys: 0,
+          buildSha: "synthetic",
+          deployment: "",
+          createdAt: 0,
+        })
+      : undefined;
+    await ctx.db.insert("issuanceGates", {
+      organizationId: scope.organizationId,
+      companyId: scope.companyId,
+      ...row,
+      reason: "Linha real",
+      version: 1,
+      updatedAt: 0,
+      ...(eventId ? { eventId } : {}),
+    });
+  });
+  const before = await gates();
+  await expect(
+    t.mutation(internal.testing.usageProof.offerProduction, {
+      organizationId: scope.organizationId,
+      companyId: scope.companyId,
+    }),
+  ).rejects.toThrow("Company has a release of its own");
+  expect(await gates()).toEqual(before);
 });
 
 it.each([

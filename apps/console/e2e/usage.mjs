@@ -156,7 +156,9 @@ export async function usageJourney({
   assert.equal(split.environments.sandbox.find((r) => r.metric === "imports").reserved, 1);
   // The page shows the environment chosen in the sidebar (ADR 0007), which offers Produção only to
   // an organization with a company released before. The local proof marks the journey's own
-  // company as released and withdrawn; the deployment's fiscal switches stay off.
+  // demonstration company as released and withdrawn, a state the product never stores (the
+  // release refuses demonstration companies, ISSUANCE_DEMONSTRATION_DENIED); the deployment's
+  // fiscal switches stay off.
   await rpc(
     "mutation",
     "testing/usageProof:offerProduction",
@@ -168,13 +170,13 @@ export async function usageJourney({
   const productionOption = switcher.getByRole("radio", { name: "Produção", exact: true });
   await sandboxOption.focus();
   await page.keyboard.press("ArrowRight");
-  assert.equal(await productionOption.getAttribute("aria-checked"), "true");
+  await switcher.getByRole("radio", { name: "Produção", exact: true, checked: true }).waitFor();
   await page.getByText("Limite atingido em Produção. Novas operações", { exact: false }).waitFor();
   await page.locator(".gestao-metric__value", { hasText: "512 KiB" }).waitFor();
   await both("usage-production");
   await productionOption.focus();
   await page.keyboard.press("ArrowLeft");
-  assert.equal(await sandboxOption.getAttribute("aria-checked"), "true");
+  await switcher.getByRole("radio", { name: "Sandbox", exact: true, checked: true }).waitFor();
   await page.getByText("Limite atingido em Sandbox. Novas operações", { exact: false }).waitFor();
   await page.goto(`${site}/app/${slug}/imports?company=${scope.companyId}`);
   await page
