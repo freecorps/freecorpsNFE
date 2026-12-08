@@ -27,7 +27,9 @@ Derive o resultado esperado do requisito e use uma entrada concreta. Uma
 asserção sobre a chamada a um helper privado normalmente prende o teste à
 implementação; o payload enviado a um serviço externo pode ser o próprio
 contrato. Uma invariante entre registros ou uma propriedade dos tipos também
-pode ser o comportamento a proteger.
+pode ser o comportamento a proteger. Em erros, verifique o código ou tipo que
+o chamador usa para decidir; o texto exato só é contrato quando a API ou a
+interface o expõem como tal.
 
 Quando o contrato proíbe um efeito, combine o caso negado com um caso em que
 o efeito acontece, para demonstrar que a prova consegue observá-lo. Por

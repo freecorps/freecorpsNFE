@@ -640,10 +640,10 @@ export const findingAllowlist = [
     reason: "Persona fictícia da skill",
   },
   {
-    path: ".agents/skills/domain-modeling/CONTEXT-FORMAT.md",
+    path: ".agents/skills/domain-modeling/GLOSSARY-FORMAT.md",
     kind: "link-quebrado",
     count: 3,
-    reason: "Links do CONTEXT-MAP.md de exemplo, dentro de bloco de código",
+    reason: "Links do GLOSSARY-MAP.md de exemplo, dentro de bloco de código",
   },
   {
     path: "scripts/fiscal/prove-certificates-hosted.ts",

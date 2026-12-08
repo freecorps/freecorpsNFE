@@ -19,7 +19,8 @@ Explore duas ou três opções que variem uma decisão relevante. Por exemplo:
 - isolar o transporte externo da regra de domínio.
 
 Quando a delegação estiver disponível e permitida pela sessão, use subagentes
-independentes em leitura, com o mesmo contrato e restrições. Dimensione a
+independentes em leitura, cada um com contexto novo, o mesmo contrato e as
+mesmas restrições. Dimensione a
 quantidade pelos recursos disponíveis. Sem delegação, compare as alternativas
 na própria sessão. Evite exploração de extensões que o pedido não exige.
 

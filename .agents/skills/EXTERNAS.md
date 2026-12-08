@@ -56,15 +56,15 @@ agente. Os títulos e descrições de interface foram traduzidos para pt-BR.
 
 O projeto de origem é do mantenedor, e as skills vieram dele por cópia; em
 20/10/2026 o mantenedor decidiu que basta creditar os autores. O catálogo tem
-100 skills. Os textos de licença de cada origem estão em [licencas/](licencas/).
+113 skills. Os textos de licença de cada origem estão em [licencas/](licencas/).
 
 | Autor | Origem | Skills | Licença |
 | --- | --- | --- | --- |
 | Matt Pocock | `mattpocock/skills` | 13 | MIT |
-| Lauren Tan (poteto) | `cursor/plugins`, `pstack/` | 18; também contribui com trechos em `diagnosing-bugs` e `performance-analysis` | MIT |
+| Lauren Tan (poteto) | `cursor/plugins`, `pstack/` | 20; também contribui com trechos em `diagnosing-bugs` e `performance-analysis` | MIT |
 | Cursor | `cursor/plugins`, `cli-for-agent/`, `cursor-team-kit/` e `thermos/` | 1, `cli-for-agents`, e trechos em `code-review`, `blast-radius`, `principle-prove-it-works` e `file-pr` | MIT |
-| Emil Kowalski | `emilkowalski/skills` | 14 | MIT |
-| Leonxlnx | `Leonxlnx/taste-skill` | 13 | MIT |
+| Emil Kowalski | `emilkowalski/skills` | 19 | MIT |
+| Leonxlnx | `Leonxlnx/taste-skill`, `Leonxlnx/taste-skill-classics` e `Leonxlnx/imagegen-skills` | 11 | MIT, mesmo texto nos três repositórios |
 | Convex | `convex/agent-skills` | 34 | Apache-2.0, com ícones Heroicons (MIT, Tailwind Labs) |
 | Vercel | `vercel-labs/agent-skills` | 1, `vercel-react-best-practices` | MIT, declarada no README e no `SKILL.md`; texto em [vercel-agent-skills-LICENSE](licencas/vercel-agent-skills-LICENSE) |
 | T3 Tools (Theo) | `pingdotgg/t3code` | Adaptações em `triage`, `babysit-pr` e `file-pr` | MIT |
@@ -262,6 +262,99 @@ As skills em si não estão no repositório público nem no seu histórico, e o
 conteúdo daqui foi escrito do zero a partir dessa descrição, de `manager`,
 `babysit-pr` e `file-pr`. Não há licença de terceiros a preservar.
 
+### Sincronização de skills em 08/12/2026
+
+Revisão do catálogo contra as origens, com foco em design. O catálogo passa
+de 108 para 113 skills. Revisões consultadas:
+
+| Origem | Revisão |
+| --- | --- |
+| `emilkowalski/skills` | `f2a50de0df80919bea4a498af1c7d2b38bce5ebf` |
+| `Leonxlnx/taste-skill` | `952435f` (2.5.1), só para conferir a reorganização |
+| `Leonxlnx/taste-skill-classics` | `5e08c9383dc4ad7fc0df70e1ac8cfa09ec356305` |
+| `Leonxlnx/imagegen-skills` | `beb16b0d0f4dae9a6f5cb04ea41e97b93a54ab8e` |
+| `cursor/plugins`, `pstack/skills` | `faa9c56` |
+| `mattpocock/skills` | `9169c92` |
+| `pingdotgg/t3code` | `2ec1392`, sem skill de design ou de engenharia aplicável |
+
+**Design, pelo instalador `skills`.** As 14 skills de Emil Kowalski foram
+atualizadas sem adaptação local (`motion/react` no lugar de `framer-motion`,
+tokens de easing, exceções de duração para modal e drawer, descrições com
+gatilho). Entraram `learn-taste`, `fix-layout-shift`, `remove-animations`,
+`choreograph` e `animation-performance`. `gestures` e `ask-emil` ficaram de
+fora: o console não tem gestos de arrastar, e o índice já cumpre o papel do
+roteador. O instalador marcou `emil-design-eng` com risco médio na auditoria
+do skills.sh; a diferença para a versão anterior é só texto, sem scripts.
+
+O taste-skill 2.5 virou um gerador de site institucional com scripts próprios
+e passou a ter uma só skill. Por isso:
+
+| Skill | Decisão |
+| --- | --- |
+| `design-taste-frontend` | Fica na v2.0 local, de `Leonxlnx/taste-skill`. A 2.5.1 depende de Chrome, scripts e banco de fotos e mira site de empresa; vale reavaliar num redesenho da landing. |
+| `design-taste-frontend-v1`, `gpt-taste`, `high-end-visual-design`, `industrial-brutalist-ui`, `minimalist-ui`, `stitch-design-taste` | Reinstaladas de `taste-skill-classics`, que as torna só por invocação (`disable-model-invocation: true` e `agents/openai.yaml` com `allow_implicit_invocation: false`). Cada uma impõe uma estética que pode contrariar o [DESIGN.md](../../DESIGN.md). |
+| `brandkit`, `image-to-code`, `imagegen-frontend-web`, `imagegen-frontend-mobile` | Reinstaladas de `imagegen-skills`. Só `brandkit` mudou: tamanho de saída e intake de marca. |
+| `redesign-existing-projects` | Removida; a origem a aposentou e levou o roteiro para `design-taste-frontend`. |
+| `full-output-enforcement` | Removida; a origem a apagou. |
+
+O `skills-lock.json` recebe só as entradas dessas 29 skills e perde as duas
+removidas. O instalador regravou o arquivo inteiro com hashes recalculados
+para as demais; essas mudanças foram descartadas.
+
+**Design, do pstack.** Duas skills novas em pt-BR, com seleção pelo agente:
+
+| Destino | Fonte e adaptação |
+| --- | --- |
+| `principle-experience-first` | Skill homônima. Liga o princípio a `prototype`, `DESIGN.md`, `ui-review` e ao fluxo central do produto, e lembra que experiência não passa por cima dos estados honestos do `AGENTS.md`. |
+| `principle-exhaust-the-design-space` | Skill homônima, que na origem tem uma frase só. O procedimento de comparar duas ou três alternativas foi escrito aqui, com `prototype`, `DESIGN-IT-TWICE.md` de `codebase-design` e dados sintéticos. |
+
+`make-bot-ui`, a única skill de interface do pstack, aciona um bot do Cursor
+por webhook e não se aplica. `build-figma`, do `dyl-stack`, ficou de fora
+porque o projeto não usa Figma.
+
+**Engenharia, do pstack.** A maior parte das mudanças da origem comprime o
+texto e apaga conteúdo; essas ficaram de fora.
+
+| Skill | Trazido | Não trazido |
+| --- | --- | --- |
+| `arena` | Escolha dos competidores entre os modelos da sessão, troca por modelo da mesma família quando um é recusado (mínimo de dois), juiz de outro fornecedor ou registro de que a checagem não rodou, juiz opcional e síntese que cita o juiz pulado. | Slugs de modelos e regras do Cursor, `poteto-mode`. `/tmp` virou o temporário do host. |
+| `show-me-your-work` | Linha `start` para várias execuções no mesmo log; auditoria só dos próprios trechos; revisão cruzada por outro fornecedor. Em `scripts/log.sh`, o cabeçalho usa `-s` e `>>`. | Compressão que tirava a justificativa do TSV e o exemplo. |
+| `unslop` | Números das regras como ids estáveis; regra 33 inclui abreviações. | Remoção das regras 1, 2, 4, 6 e 21, de "Adding soul" e dos exemplos; `disable-model-invocation`. |
+| `why` | Ler o commit que introduziu a decisão e cada mudança posterior. | Redução a um parágrafo e remoção de `references/`, que o `SKILL.md` local ainda usa. |
+| `principle-test-behavior-not-implementation` | Conferir o código ou tipo de erro em que o chamador se baseia, não o texto da mensagem. | Compressão. |
+| `how` | Nada. | Subagente obrigatório e fim do modo de crítica, contrários à adaptação de 21/10. |
+| `blast-radius`, `principle-encode-lessons-in-structure`, `principle-prove-it-works`, `principle-redesign-from-first-principles`, `principle-separate-before-serializing-shared-state`, `principle-make-operations-idempotent`, `technical-writing` | Nada. | Compressões sem conteúdo novo; em `blast-radius`, a origem cortou citações a passos de `why` que o `why` local ainda tem. |
+| `statechart` | Nada. | Modo Lean 4 e saídas do gerador, que dependem de `scripts/statechart.ts`, não importado. |
+
+`create-verification-skill`, `maintain-verification-skill`,
+`create-formal-verification-skill`, `typescript-best-practices` e o trecho
+de `benchmark-checklist` em `performance-analysis` não mudaram na origem.
+
+**Engenharia, de Matt Pocock.** A origem trocou `CONTEXT.md` por
+`GLOSSARY.md` como nome do glossário. O glossário existente do projeto
+continua sendo a referência, como diz o
+[fluxo das skills de engenharia](#fluxo-das-skills-de-engenharia).
+
+| Skill | Trazido | Não trazido |
+| --- | --- | --- |
+| `domain-modeling` | Texto da origem, igual à base local: `GLOSSARY.md`, `GLOSSARY-MAP.md`, arquivo de apoio renomeado para `GLOSSARY-FORMAT.md`, link para bounded context e negrito nos termos citados numa definição. | Em `ADR-FORMAT.md`, remover `Status` e apagar a ADR substituída: aqui as ADRs têm status e as substituídas ficam marcadas, como a 0002. |
+| `diagnosing-bugs` | `GLOSSARY.md` e `diff` contra uma cópia intacta quando o teste falha por mutação forçada. | Os trechos de pstack e de desempenho seguem como estavam. |
+| `grilling` | Texto da origem: perguntas separadas por `---`, pergunta em que "sim" aceita a recomendação, subagente com contexto novo. | — |
+| `code-review` | `git ls-files --others --exclude-standard`, `git diff --merge-base <base>`, `CONTRIBUTING.md` e `docs/desenvolvimento/` como fontes de padrão, contexto novo por subagente. | Subagentes sempre em paralelo e `/setup-matt-pocock-skills`; a delegação aqui é opcional. |
+| `codebase-design` | Em `DESIGN-IT-TWICE.md`, cada subagente começa com contexto novo. | — |
+| `to-tickets` | O item "Origem" cita o título da issue pai antes da referência. | — |
+| `triage`, `wait-what` | Troca para `GLOSSARY.md`. | — |
+| `wizard` | `template.sh` da origem, igual à base local: `write_env` com aspas simples e arquivo em modo 0600, aviso quando `open_url` não abre o navegador, `read -e` e falha em EOF. | — |
+| `retro` | Nada. | Só redação. |
+
+`grill-me`, `writing-for-agents`, `to-spec` e o conteúdo de `pr` em
+`file-pr` não mudaram na origem. Skills novas da origem ficaram de fora:
+`wayfinder` (coberta por `to-spec`, `to-tickets` e `manager`), `research`
+(grava no repositório, contra o destino local), `implement` (depende de
+`tdd`), e `perfect-docs` e `software-factory`, ainda em andamento na origem.
+`scripts/public-copy/public-tree.mjs` passou a apontar para
+`GLOSSARY-FORMAT.md`.
+
 ## Adaptações ao freecorpsNFE
 
 - **Arquitetura e domínio:** use `docs/ARQUITETURA.md`, `docs/plataforma/`,
@@ -445,12 +538,14 @@ do Python; não dependem de uma instalação local do projeto de origem.
 ## Cuidados com templates preservados
 
 O inventário do projeto de origem registra limitações nos templates de origem que também
-acompanham esta cópia. Ao usar `wizard/template.sh`, adapte `write_env` para
-preservar valores com `#`, aspas ou quebras de linha e confirme que `open_url`
-realmente abriu o navegador. O template de diagnóstico
+acompanham esta cópia. Desde 08/12/2026, `wizard/template.sh` grava valores
+com `#` e aspas entre aspas simples e avisa quando `open_url` não abre o
+navegador, conferido com `bash -n` e uma gravação e releitura. Um valor com
+quebra de linha ainda não volta inteiro na releitura, porque `_existing` lê o
+arquivo linha a linha; adapte o template se precisar disso. O template de diagnóstico
 `diagnosing-bugs/scripts/hitl-loop.template.sh` imprime o texto recebido;
-remova credenciais antes de exibir ou compartilhar logs. Esses templates não
-foram executados durante a migração.
+remova credenciais antes de exibir ou compartilhar logs. Esse template não
+foi executado durante a migração.
 
 O exemplo SSR `vercel-react-best-practices/rules/rendering-hydration-no-flicker.md`,
 também reproduzido no guia compilado dessa skill, altera `className` antes da

@@ -39,6 +39,8 @@ Use the helper so rows stay well-formed: `scripts/log.sh <logfile> <phase> <deci
 
 Log decision points and checkpoints, not every action: a fork chosen, a unit completed with its verification result, a pivot or revert with its trigger, a blocker surfaced, a gate fixed. For loop runs, one row per iteration. Skip the trivial and self-evident.
 
+A run is one agent conversation, including its later turns and any summary of it. A pickup, a replacement agent, or a new chat starts a new run. When a run adds to a log that already has rows, its first row has phase `start`, and so does its first row after another run's `start` row. So a run that comes back to a log in a later turn first reads the log's last rows to see whether another run wrote since. A `start` row names the `ts` range of the earlier rows that this run did not write, and its evidence names this run, such as its agent or session id. Use phase `start` for nothing else.
+
 ## Where it lives
 
 By default the log is a local working artifact. Use `decisions.tsv` at the
@@ -59,7 +61,7 @@ A committed log renders as a table in the PR.
 
 ## Audit the log against the transcript
 
-At the end of the run, before handing back, check the log told the truth. Read this run's transcript under the active workspace's `agent-transcripts/` directory (the system prompt names the path). Don't glob across `~/.cursor/projects/*/`; that reads unrelated private chats. Walk the log against what actually happened:
+At the end of the run, before handing back, check the log told the truth. Read this run's transcript under the active workspace's `agent-transcripts/` directory (the system prompt names the path). Don't glob across `~/.cursor/projects/*/`; that reads unrelated private chats. Walk this run's rows against what actually happened. Each stretch of them begins at one of this run's `start` rows, or at the first row if this run created the log, and ends at the next `start` row of another run:
 
 - Check whether every row maps to a real decision or action.
 - Each row's evidence resolves and shows what the row claims.
@@ -69,11 +71,13 @@ The audit preserves the append-only rule. If a row is invented, aspirational,
 unsupported or wrong, append a correction that identifies it by timestamp
 and decision, states what actually happened and links the evidence when
 available. Explicitly mark unavailable evidence. Never edit or delete the
-original row to make the history match the current account.
+original row to make the history match the current account. The audit does
+not check rows outside this run's stretches. If this run's own work shows one
+of them is wrong, supersede it like any wrong call.
 
 ## Cross-model review of the trail
 
-Before handing back, you must spawn a subagent on a different model family from the one that did the work. Self-review is not a substitute; the point is fresh eyes you cannot bring yourself. The subagent reads the audit trail and the run's transcript, then flags what the user should pay attention to. Not a redo of the work, a scan for what's suboptimal or risky.
+Before handing back, you must spawn a subagent on another vendor's model than the one that did the work, chosen from the models the session offers. If no other vendor is available, say so in the Attention section. Self-review is not a substitute; the point is fresh eyes you cannot bring yourself. The subagent reads the audit trail and the run's transcript, then flags what the user should pay attention to. Not a redo of the work, a scan for what's suboptimal or risky.
 
 - Decisions logged with weak or absent evidence.
 - Verification steps skipped or claimed without proof in the transcript.
