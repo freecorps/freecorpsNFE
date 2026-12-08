@@ -22,6 +22,8 @@ const counters = [
  * none); the journey's write is the next version, with the `evidence` it passed to
  * `plans:configure`, so a row written by anyone else is never taken for the journey's. A catalog
  * that was already on is not the journey's to undo, and a retry after the restore is a no-op.
+ * Putting `prior` back rolls `version` back with it on purpose: the browser journeys share one
+ * local backend one at a time (`browser.lock`), so nothing else holds the journey's version.
  *
  * The journey's organization (`organizationId`) gets its plan allocation on that catalog. The
  * restore removes that allocation with the counters it added, so the counters keep matching the

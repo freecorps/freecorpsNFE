@@ -148,6 +148,18 @@ it("refuses an enabled prior and a catalog changed since the journey", async () 
   expect(await f.settings()).toMatchObject({ enabled: true, version: 2 });
 });
 
+it("refuses a catalog written again after the journey, even with its evidence and counters", async () => {
+  const f = await fixture();
+  await f.configure(0);
+  await f.t.mutation(internal.plans.configureAnnual, {
+    enabled: true,
+    expectedVersion: 1,
+    evidence: "annual-operator",
+  });
+  await expect(f.restore(null)).rejects.toThrow("OPERATION_CONFLICT");
+  expect(await f.settings()).toMatchObject({ enabled: true, version: 2, evidence: JOURNEY });
+});
+
 it("never takes another writer's catalog for the journey's", async () => {
   const f = await fixture();
   // Another writer took version 1 first; the journey's configure then fails.

@@ -137,12 +137,13 @@ usa a sessão humana. Não publica nem contrata plano externo.
 
 `node --experimental-strip-types apps/console/e2e/plans.mjs` liga o catálogo
 de planos no Convex local (`plans:configure`) e ativa o plano gratuito pelo
-console. Com o catálogo ligado, toda organização nova precisa de plano, e
+console. Com o catálogo ligado, toda organização sem plano, antiga ou nova,
+é recusada ao cadastrar empresa e em outras operações, e
 `plans:configure` não desliga o catálogo. Por isso, ao terminar, com sucesso
 ou falha, o roteiro devolve o catálogo ao estado em que o encontrou, pela
 mutação interna `testing/planCatalogProof:restore`. Ela só roda no perfil
 `development`; os perfis `validation` e `installation` recusam. A ordem dos
-roteiros no mesmo worktree fica indiferente: os que rodam depois criam
+roteiros no mesmo worktree fica indiferente: os que rodam depois usam
 organizações sem plano, como antes.
 
 A restauração repõe a linha de `platformPlanSettings` lida antes da jornada,
@@ -155,7 +156,10 @@ A organização da jornada mantém a linha de plano gratuito. Com o catálogo
 desligado, só a capacidade deixa de considerar esse plano. As cotas dele
 continuam valendo para essa organização (por exemplo, 100 importações e 100
 notas por período), e a vigência também: um plano fora do prazo recusa com
-`PLAN_INACTIVE`.
+`PLAN_INACTIVE`. Se o catálogo for ligado de novo, essa organização tem
+plano gratuito sem alocação e ocupa capacidade que nenhum orçamento conta,
+o que só acontece no banco local; ficam também as linhas dela em
+`platformFreeClaims`, `capacityAccounts` e `usagePlanAudit`.
 
 A restauração não acontece quando:
 
@@ -172,19 +176,20 @@ A restauração não acontece quando:
   `OPERATION_CONFLICT` e não altera nada.
 
 Nesses casos, e num banco em que versões anteriores do roteiro deixaram o
-catálogo ligado, os roteiros seguintes falham com `PLAN_REQUIRED` ou 403 ao
-criar organização. Para desligar o catálogo, rode `bunx convex dashboard`
+catálogo ligado, os roteiros seguintes criam a organização, mas falham com
+`PLAN_REQUIRED` ou 403 dentro dela: em `companies:create` e também em
+projetos, convites, importações e na REST. Para desligar o catálogo, rode `bunx convex dashboard`
 dentro de `platform/` no worktree, com `bun run dev` ativo. O comando abre o
 painel do Convex local do worktree. Em **Data**, apague a linha da tabela
 `platformPlanSettings` e as linhas de `platformPlanAllocations`. Se o
 catálogo for ligado de novo, os contadores começam em zero; sem alocações
 antigas no banco, eles continuam iguais à soma das alocações.
 
-Uma captura de outra organização que consultar enquanto o catálogo estiver
-ligado pausa com `PLAN_REQUIRED`. No perfil `development`, a retomada
-automática não existe (só a captura de produção da instalação hospedada se
-retoma sozinha), e o fluxo continua em atenção depois da restauração:
-retome-o pelo console.
+Uma captura de outra organização que fizer uma consulta enquanto o catálogo
+estiver ligado pausa com `PLAN_REQUIRED`. Essa pausa não se retoma quando o
+catálogo é desligado: nem na instalação hospedada, onde só a ativação de um
+plano retoma as capturas da organização. O fluxo continua em atenção depois
+da restauração; retome-o pelo console.
 
 ## Jornada de captura
 
