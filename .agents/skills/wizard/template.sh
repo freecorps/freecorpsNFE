@@ -135,16 +135,27 @@ ask_secret() {
 }
 
 # write_env KEY VALUE upserts KEY='VALUE' into ENV_FILE (replaces any existing
-# line) and sets $KEY. Idempotent. Creates ENV_FILE at mode 0600; writes through
-# a symlink and keeps an existing file's mode.
+# line) and sets $KEY. Idempotent. Creates ENV_FILE at mode 0600 and keeps an
+# existing file's mode. The new content goes to a copy beside ENV_FILE, renamed
+# over it, so an interruption never leaves it empty or half-written; a
+# symlinked ENV_FILE is written through instead, to keep the link.
 write_env() {
   local key="$1" value="$2" tmp sq="'\\''"
   [[ -e "$ENV_FILE" ]] || (umask 077 && : > "$ENV_FILE")
-  tmp=$(mktemp)
-  grep -vE "^${key}=" "$ENV_FILE" > "$tmp" || true
-  printf "%s='%s'\n" "$key" "${value//\'/$sq}" >> "$tmp"
-  cat "$tmp" > "$ENV_FILE"
-  rm -f "$tmp"
+  tmp="${ENV_FILE}.wizard.$$"
+  if ! { cp -p "$ENV_FILE" "$tmp" &&
+         { grep -vE "^${key}=" "$ENV_FILE" || true; } > "$tmp" &&
+         printf "%s='%s'\n" "$key" "${value//\'/$sq}" >> "$tmp"; }; then
+    rm -f "$tmp"
+    return 1
+  fi
+  if [[ -L "$ENV_FILE" ]]; then
+    if ! cat "$tmp" > "$ENV_FILE"; then rm -f "$tmp"; return 1; fi
+    rm -f "$tmp"
+  elif ! mv -f "$tmp" "$ENV_FILE"; then
+    rm -f "$tmp"
+    return 1
+  fi
   printf -v "$key" '%s' "$value"
   WRITTEN_ENV+=("$key")
   printf '  %s✓ wrote%s %s → %s\n' "$GREEN" "$RESET" "$key" "$ENV_FILE"

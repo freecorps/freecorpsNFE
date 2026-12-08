@@ -289,8 +289,8 @@ do skills.sh; a diferença para a versão anterior é só texto, sem scripts.
 Duas correções locais divergem da cópia do instalador e voltam a cada
 `skills update`: `fix-layout-shift/Untitled`, um rascunho solto da origem sem
 referência, foi apagado; e o exemplo de reduced-motion em
-`review-animations/STANDARDS.md` passou a usar `animation-name: fade`, como
-`animate/SKILL.md` e `improve-animations/AUDIT.md` já usam na origem.
+`review-animations/STANDARDS.md` e `improve-animations/AUDIT.md` passou a
+usar `animation-name: fade`, como `animate/SKILL.md` já usa na origem.
 
 O taste-skill 2.5 virou um gerador de site institucional com scripts próprios
 e passou a ter uma só skill. Por isso:
@@ -350,7 +350,7 @@ continua sendo a referência, como diz o
 | `codebase-design` | Em `DESIGN-IT-TWICE.md`, cada subagente começa com contexto novo. | — |
 | `to-tickets` | O item "Origem" cita o título da issue pai antes da referência. | — |
 | `triage`, `wait-what` | Troca para `GLOSSARY.md`. | — |
-| `wizard` | `template.sh` da origem, igual à base local: `write_env` com aspas simples e arquivo em modo 0600, aviso quando `open_url` não abre o navegador, `read -e` e falha em EOF. | — |
+| `wizard` | `template.sh` da origem, igual à base local: `write_env` com aspas simples e arquivo em modo 0600, aviso quando `open_url` não abre o navegador, `read -e` e falha em EOF. Ajuste local: `write_env` grava numa cópia ao lado e a renomeia por cima, em vez de truncar o `.env` no lugar, e apaga a cópia se falhar; só um `.env` que é symlink continua sendo escrito através do link. | — |
 | `retro` | Nada. | Só redação. |
 
 `grill-me`, `writing-for-agents`, `to-spec` e o conteúdo de `pr` em

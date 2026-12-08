@@ -83,7 +83,7 @@ Hunt for: `transition: all`, animated layout properties, Motion shorthand props 
 
 ```css
 @media (prefers-reduced-motion: reduce) {
-  .element { animation: fade 0.2s ease; } /* keep opacity/color, drop movement */
+  .element { animation-name: fade; } /* same timing, opacity only — drop movement */
 }
 @keyframes fade { from { opacity: 0; } }
 @media (hover: hover) and (pointer: fine) {
