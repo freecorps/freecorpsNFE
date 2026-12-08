@@ -340,6 +340,24 @@ backend já foi publicado e o Worker falhar, conferir os dois serviços e
 reexecutar o candidato vigente após corrigir a causa. O recibo não declara
 sucesso para uma publicação parcial.
 
+Quando um comando do provedor falha (`convex deploy`, `wrangler deploy` ou um
+build), o log do job mostra as últimas 40 linhas do stderr e do stdout dele,
+com credenciais mascaradas, logo antes do erro. O recibo e a mensagem final
+guardam só `failure`: `kind`, `script`, `status` e `signal`
+(`scripts/lib/publication-subprocess.mjs`). `exit` é qualquer código de saída
+diferente de zero, seja recusa de schema, autenticação ou rede: o motivo só
+está no log. `timeout` são os 5 minutos esgotados, `output-limit` é saída
+acima de 20 MB, `signal` é processo encerrado de fora e `spawn` é comando que
+nem iniciou.
+
+`state: "partial"` com `phase: "backend"` significa que o push do Convex
+falhou e o Worker não foi tocado. Compare o `sha` do `/health` da API com o
+do `/build.json`: os dois na versão anterior, nada foi publicado; o `/health`
+no SHA novo e o `/build.json` no anterior, o backend entrou e falta o Worker. Leia a causa no log do passo "Publish the
+approved replacement platform". Recusa de schema ou de função pede correção
+para frente; falha de rede, autenticação ou `timeout` admite reexecutar o run
+uma vez, porque o publicador republica o candidato inteiro.
+
 O deploy não limpa dados. Após a abertura, preservar os registros novos e
 ensaiar mudanças incompatíveis antes de publicar. Reverter código não restaura
 o banco descartado no corte nem desfaz efeitos externos. Enquanto a emissão
@@ -391,12 +409,12 @@ conversas resolvidas.
    que chegou à `main`. Conferir os três SHAs e o recibo como em
    [Atualizações automáticas](#atualizações-automáticas). Um run com
    `state: "partial"` e `phase: "backend"` significa que o push do Convex
-   falhou, e o log não diz por quê: o publicador esconde a saída do
-   provedor, que pode conter credenciais. O frontend não foi publicado.
-   Comparar o `sha` do `/health` do Convex com o do `/build.json` e
-   reexecutar o run uma vez, como em
-   [Falhas de publicação](#falhas-de-publicação). Se falhar de novo e o
-   commit revertido mexia no schema, tratar como recusa do schema e corrigir
+   falhou; a causa está no log do job, como em
+   [Falhas de publicação](#falhas-de-publicação). O frontend não foi
+   publicado. Comparar o `sha` do `/health` do Convex com o do `/build.json`
+   e, se a causa não for recusa do provedor, reexecutar o run uma vez. Se a
+   causa é recusa do schema, ou se o commit revertido mexia no schema e a
+   falha se repete, corrigir
    para frente em vez de reverter: alargar o schema, migrar os dados e só
    depois estreitar, como nas fases B3 em diante da
    [ADR 0010](../adr/0010-guarda-em-camadas-e-custo-dos-planos.md#fases).

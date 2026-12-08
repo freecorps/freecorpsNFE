@@ -384,6 +384,8 @@ export function proveSmokeSummary(receipt) {
     "scripts/lib/validation-deploy.mjs",
     "scripts/lib/validation-smoke.mjs",
     "scripts/lib/smoke-diagnostic.mjs",
+    "scripts/lib/publication-subprocess.mjs",
+    "scripts/lib/credentials.mjs",
     "scripts/lib/platform-build.mjs",
     "scripts/lib/repository.mjs",
     "scripts/lib/subprocess-environment.mjs",

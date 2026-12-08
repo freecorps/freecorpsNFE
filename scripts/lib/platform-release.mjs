@@ -4,6 +4,7 @@ import { resolve, relative } from "node:path";
 import { isProjectRepository } from "./repository.mjs";
 import { probeHash } from "./validation-deploy.mjs";
 import { smokeFailureDetails, smokeDiagnosticText } from "./smoke-diagnostic.mjs";
+import { subprocessFailureDetails } from "./publication-subprocess.mjs";
 
 export function releaseEnvironment(actual, target, operation) {
   if (!["bootstrap", "release"].includes(operation)) throw new Error("Unknown release operation");
@@ -177,11 +178,16 @@ export async function bootstrapRevision(sha, operations, record) {
   } catch (error) {
     receipt.state = started ? "partial" : "failed-before-publication";
     if (receipt.phase === "smoke") Object.assign(receipt, smokeFailureDetails(error));
+    const failure = subprocessFailureDetails(error);
+    if (failure) receipt.failure = failure;
     save();
     const diagnostic = receipt.diagnostic
       ? `; diagnostic=${smokeDiagnosticText(receipt.diagnostic)}`
       : "";
-    throw new Error(`Bootstrap failed in ${receipt.phase}; state=${receipt.state}${diagnostic}`);
+    const subprocess = failure ? `; failure=${JSON.stringify(failure)}` : "";
+    throw new Error(
+      `Bootstrap failed in ${receipt.phase}; state=${receipt.state}${diagnostic}${subprocess}`,
+    );
   }
 }
 export function releaseAuthorization(env, sha, target, planHash) {

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, rmdirSync } from "node:fs";
 import { isProjectRepository, projectRepository } from "./repository.mjs";
 import { smokeFailureDetails, smokeDiagnosticText } from "./smoke-diagnostic.mjs";
+import { subprocessFailureDetails } from "./publication-subprocess.mjs";
 
 export async function withRehearsalLock(directory, operation) {
   // Shared Git directory makes linked worktrees contend for the same writer.
@@ -144,6 +145,8 @@ export async function publishRevision(sha, operations, record) {
   } catch (error) {
     receipt.state = started ? "partial" : "failed-before-publication";
     if (receipt.phase === "smoke") Object.assign(receipt, smokeFailureDetails(error));
+    const failure = subprocessFailureDetails(error);
+    if (failure) receipt.failure = failure;
     save();
     // Do not print raw provider/auth responses, credentials or fixture contents.
     const diagnostic = receipt.diagnostic
@@ -152,8 +155,9 @@ export async function publishRevision(sha, operations, record) {
     const cleanup = receipt.cleanupDiagnostic
       ? `; cleanup=${smokeDiagnosticText(receipt.cleanupDiagnostic)}`
       : "";
+    const subprocess = failure ? `; failure=${JSON.stringify(failure)}` : "";
     throw new Error(
-      `Validation publication failed in ${receipt.phase}; state=${receipt.state}${diagnostic}${cleanup}`,
+      `Validation publication failed in ${receipt.phase}; state=${receipt.state}${diagnostic}${cleanup}${subprocess}`,
     );
   }
 }
