@@ -259,7 +259,11 @@ Esta prova vai à produção restrita, onde o flag já era 1, então não diz se
 Sefin de produção ainda responde E0039; isso só a fase 4 observa. A
 pré-condição da fase 4 não muda: `aderenteEmissorNacional` 1 no ADN de
 produção ou orientação escrita da Prefeitura
-([pré-condições](#pré-condições-para-a-primeira-liberação)).
+([pré-condições](#pré-condições-para-a-primeira-liberação)). Em 29/11/2026,
+a Sefin de produção autorizou uma exportação da Freecorps pelo emissor web,
+com o flag em 0 nas leituras de 16/11 e 07/12: o Simples de Campinas não foi
+recusado com E0039
+([comparação](../v1.0/evidence/6/2026-12-08/README.md)).
 
 **Antes de marcar o dia.** Cada item precisa de um nome ou de um valor
 registrado na #197 antes da janela. Hoje (23/10/2026) estão todos pendentes:
@@ -458,9 +462,17 @@ publicado à parte nem cadastrado de novo. O contrato está em
 1. a prova da exportação na Sefin restrita a partir de 01/11/2026, pelo
    roteiro da [seção 8](#8-prova-da-exportação-na-sefin-a-partir-de-01112026);
 2. a orientação escrita da Prefeitura de Campinas sobre o canal do Simples, ou
-   `aderenteEmissorNacional` 1 no ADN de produção;
+   `aderenteEmissorNacional` 1 no ADN de produção. Respondida na prática em
+   29/11/2026: a Sefin Nacional de produção autorizou uma exportação da
+   Freecorps feita no emissor web, com o flag em 0 nas leituras de 16/11 e
+   07/12 ([comparação](../v1.0/evidence/6/2026-12-08/README.md)). A nota saiu
+   pelo emissor web; o envio por API à produção ainda não foi provado;
 3. a confirmação escrita do contador sobre alíquota, `regApTribSN` e campos de
-   exportação;
+   exportação. A nota de 29/11/2026 confirma `regApTribSN` 1, a alíquota
+   ausente e o `comExt` do site, e diverge no câmbio (PTAX de compra, não de
+   venda), no local da prestação, em `cPaisResult` e nos tributos aproximados
+   ([divergências](../v1.0/evidence/6/2026-12-08/README.md#o-que-diverge)).
+   Cada divergência pede a resposta do contador antes da primeira nota;
 4. a tela de liberação do console, com os termos e o aviso de validade
    fiscal, e a emissão guiada pelo seletor de ambiente (feita na fase 3 da
    ADR 0013);
@@ -539,17 +551,20 @@ registrada.
 3. Rodar o probe de produção da empresa (`environment: "producao"`) e
    registrar o resumo.
 4. Com o [destino de webhook](#webhook-ao-app-consumidor) já cadastrado,
-   trocar o ambiente para Produção e emitir a fatura de exportação de um app
-   consumidor da Freecorps, de 28/11/2026, por API com uma chave de produção
-   criada depois da liberação; depois, verificar a nota (`verifyIssued`) e
-   guardar `single`.
+   trocar o ambiente para Produção e emitir a próxima fatura de exportação de
+   um app consumidor da Freecorps ainda sem NFS-e, por API com uma chave de
+   produção criada depois da liberação; depois, verificar a nota
+   (`verifyIssued`) e guardar `single`.
 
-   28/11/2026 é sábado. Com `issueDate` 2026-11-28, a PTAX é o boletim de
-   27/11 (sexta), o primeiro dia que `ptaxSaleForIssue` consulta. A API aceita
-   `issueDate` passada e recusa a futura (`ISSUANCE_DATE_FUTURE`), então a
-   nota pode sair num dia útil seguinte com a mesma `issueDate`; nesse caso,
-   `dhEmi` vai com `T12:00:00-03:00`. Não foi conferido se a Sefin aceita
-   `dhEmi` retroativo.
+   A fatura de 28/11/2026, antes prevista aqui, já tem NFS-e: saiu pelo
+   emissor web em 29/11/2026
+   ([comparação](../v1.0/evidence/6/2026-12-08/README.md)). Não a emita pelo
+   site: seria uma segunda nota para o mesmo serviço. Antes de escolher a
+   fatura, confira com o contador que ela não foi emitida por outro canal.
+
+   A API aceita `issueDate` passada e recusa a futura
+   (`ISSUANCE_DATE_FUTURE`). Com `issueDate` passada, `dhEmi` vai com
+   `T12:00:00-03:00`. Não foi conferido se a Sefin aceita `dhEmi` retroativo.
 
 5. Registrar a evidência como no passo 6 da fase 3: hashes, estados,
    auditoria, o histórico da liberação e a entrega do webhook, sem XML, PDF
