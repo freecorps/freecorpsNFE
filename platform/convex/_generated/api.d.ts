@@ -211,6 +211,7 @@ import type * as onboarding from "../onboarding.js";
 import type * as operationRest from "../operationRest.js";
 import type * as operationWorker from "../operationWorker.js";
 import type * as operations from "../operations.js";
+import type * as operatorSummary from "../operatorSummary.js";
 import type * as organizationClosure from "../organizationClosure.js";
 import type * as organizations from "../organizations.js";
 import type * as plans from "../plans.js";
@@ -477,6 +478,7 @@ declare const fullApi: ApiFromModules<{
   operationRest: typeof operationRest;
   operationWorker: typeof operationWorker;
   operations: typeof operations;
+  operatorSummary: typeof operatorSummary;
   organizationClosure: typeof organizationClosure;
   organizations: typeof organizations;
   plans: typeof plans;
