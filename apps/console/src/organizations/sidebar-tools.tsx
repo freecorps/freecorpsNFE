@@ -97,7 +97,18 @@ const countLabel = (count: number) =>
  */
 export function AlertsBell({ org, contextKey }: { org: Organization; contextKey: string }) {
   const navigate = useNavigate();
-  const [{ monthStart, asOf }] = useState(clock);
+  // The shell stays mounted for hours: the clock (rounded to the hour) moves on, so a
+  // certificate that expired or a month that turned shows here as on the Início.
+  const [{ monthStart, asOf }, setNow] = useState(clock);
+  useEffect(() => {
+    const id = setInterval(() => {
+      const next = clock();
+      setNow((prev) =>
+        prev.asOf === next.asOf && prev.monthStart === next.monthStart ? prev : next,
+      );
+    }, 60_000);
+    return () => clearInterval(id);
+  }, []);
   const alerts = useQuery(api.consoleHome.alerts, {
     organizationId: org.id,
     monthStart,
@@ -138,7 +149,9 @@ export function AlertsBell({ org, contextKey }: { org: Organization; contextKey:
               ? "Conferindo…"
               : total === 0
                 ? "Nada pede ação agora."
-                : `${countLabel(total)}${alerts.partial ? " ou mais" : ""}, as urgentes primeiro.`}
+                : more > 0
+                  ? `${countLabel(total)}${alerts.partial ? " ou mais" : ""}; aqui as ${alerts.pending.length} mais urgentes.`
+                  : `${countLabel(total)}${alerts.partial ? " ou mais" : ""}, as urgentes primeiro.`}
           </span>
         </MenuHeader>
       }
@@ -158,7 +171,7 @@ export function AlertsBell({ org, contextKey }: { org: Organization; contextKey:
           void navigate({ to: "/app/$organizationSlug", params: { organizationSlug: org.slug } })
         }
       >
-        {more > 0 ? `Ver as outras ${more} no Início` : "Abrir o Início"}
+        Abrir o Início
       </MenuItem>
     </Menu>
   );

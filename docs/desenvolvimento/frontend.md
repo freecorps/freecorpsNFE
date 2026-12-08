@@ -352,8 +352,11 @@ some. O sino mostra as pendências da organização pela query
 documentos e a prontidão das tarefas. Por não ler documentos fiscais, nota nova
 não a refaz. O número (até "9+") ganha a cor de atenção quando há certificado
 ou captura entre as pendências; cada item leva à emissão, à importação ou à aba
-da empresa, e o último, ao Início. Some para quem não lê o trabalho fiscal no
-console.
+da empresa, e o último, ao Início. Como o Início lista as mesmas 10 primeiras,
+o sino diz quantas mostra ("aqui as 10 mais urgentes") em vez de prometer
+outras lá. O relógio do sino (arredondado à hora) é refeito a cada minuto,
+porque a lateral fica montada por horas. Some para quem não lê o trabalho fiscal
+no console.
 
 Atalhos de teclado (`ui/shortcuts.ts`) valem fora de campos de texto e de
 camadas modais: `/` também abre a paleta, `G` depois uma letra leva a um

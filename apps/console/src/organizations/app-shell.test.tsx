@@ -397,8 +397,10 @@ describe("shell do console", () => {
     expect(items.map((item) => item.textContent)).toEqual([
       expect.stringContaining("Certificado vencendo"),
       expect.stringContaining("Emissão rejeitada"),
-      "Ver as outras 10 no Início",
+      "Abrir o Início",
     ]);
+    // The Início shows the same capped list: the bell says how many it shows, not "the others".
+    expect(screen.getByText("12 pendências; aqui as 2 mais urgentes.")).toBeTruthy();
     fireEvent.click(items[1]!);
     expect(state.navigate).toHaveBeenCalledWith({
       to: "/app/$organizationSlug/issuances",
