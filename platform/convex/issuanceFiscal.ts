@@ -336,7 +336,7 @@ export const disable = mutation({
  * cross-check, or by its CNPJ. A CNPJ declared in more than one organization is refused until the
  * organization is given.
  */
-async function freecorpsTarget(
+export async function freecorpsTarget(
   ctx: QueryCtx,
   target: { organizationId?: Id<"organizations">; companyId?: Id<"companies">; cnpj?: string },
 ) {

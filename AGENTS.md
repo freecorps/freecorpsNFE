@@ -201,6 +201,18 @@ mascarar com `sed` não protege.
   fictício com dígito válido. Workflows e scripts seguem a regra no log e no
   artefato; evidência restrita segue
   [EVIDENCE-STORAGE.md](docs/v1.0/EVIDENCE-STORAGE.md#evidência-restrita).
+- **Leia produção por consulta, não por tabela.** Para conferir uma empresa
+  (liberação, A1, perfil NFS-e, numeração), rode
+  `bunx convex run operatorSummary:companyFiscal '{"cnpj":"…"}'` (ou
+  `companyId`): devolve códigos, estados e sufixos. Não rode `convex data` de
+  tabela inteira da produção quando uma consulta resolve. O hook recusa
+  `convex data` das tabelas com segredo (`certificates`, `apiKeys`,
+  `webhookEndpoints` e as demais de `.claude/hooks/guard-credentials.mjs`,
+  inclusive `session` e `account` do componente `betterAuth`) e `convex
+  export` da produção; o backup da produção é o workflow de
+  [backup](docs/operacao/backup.md). Script sobre dado real trata o erro sem
+  ecoar a entrada: um erro de parse não tratado no `node` imprime o registro
+  que falhou.
 - **O hook `pre-push`** (`.vite-hooks/pre-push`) varre cada commit com as regras
   do `Public scan`, check obrigatório que repete a varredura na PR
   ([ci.md](docs/desenvolvimento/ci.md#varredura-pública); prova:
