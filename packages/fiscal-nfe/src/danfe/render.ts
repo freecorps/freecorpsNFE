@@ -430,8 +430,6 @@ export async function renderDanfe(
         : drawHeaderBlocks(page, fonts, draw, TOP, sheet, total);
     const areaBottom = sheet === 1 ? FOOTER + ADDITIONAL_HEIGHT + 4 : FOOTER + 4;
     let y = blocksBottom;
-    const mark = watermark(data);
-    if (mark) drawWatermark(page, fonts, mark, (blocksBottom + areaBottom) / 2);
     // Sem seção depois dos itens, a tabela desce até o fim da área útil, como no formulário.
     if (plan.rows.length || sheet === 1)
       y = drawItems(page, fonts, y, plan.rows, plan.segments.length ? null : areaBottom);
@@ -463,6 +461,9 @@ export async function renderDanfe(
       );
       y -= height;
     }
+    // Por último na área útil: os fundos da tabela de itens não podem cobrir a marca.
+    const mark = watermark(data);
+    if (mark) drawWatermark(page, fonts, mark, (blocksBottom + areaBottom) / 2);
     if (sheet === 1)
       drawAdditional(
         page,
