@@ -844,11 +844,27 @@ describe("retomada da conferência (#398)", () => {
       type: "charge.refunded",
       data: { object: { id: "ch_1", customer, amount_refunded: 14900, refunded: true } },
     });
-    for (let attempt = 0; attempt < 8; attempt++) await processEvents(f);
+    // Flagged from the first failed attempt: the deadline to answer a dispute does not wait (#399).
+    await processEvents(f);
+    expect((await events(f)).map((event) => [event.state, event.review])).toEqual([
+      ["received", true],
+      ["received", true],
+    ]);
+    expect((await f.billing()).reviews.map((item) => item.code).sort()).toEqual([
+      "DISPUTE_OPENED",
+      "REFUND_FULL",
+    ]);
+    for (let attempt = 1; attempt < 8; attempt++) await processEvents(f);
     const failed = await events(f);
-    expect(failed.map((event) => [event.type, event.state, event.organizationId])).toEqual([
-      ["charge.dispute.created", "failed", f.organizationId],
-      ["charge.refunded", "failed", f.organizationId],
+    expect(
+      failed.map((event) => [event.type, event.state, event.organizationId, event.review]),
+    ).toEqual([
+      ["charge.dispute.created", "failed", f.organizationId, true],
+      ["charge.refunded", "failed", f.organizationId, true],
+    ]);
+    expect((await f.billing()).reviews.map((item) => item.code).sort()).toEqual([
+      "DISPUTE_OPENED",
+      "REFUND_FULL",
     ]);
     expect((await account(f))?.syncRetry).toMatchObject({ attempts: 1 });
     // The operator settles the dispute by hand: it leaves the list.
@@ -867,6 +883,52 @@ describe("retomada da conferência (#398)", () => {
       ["charge.refunded", "processed", true],
     ]);
     expect((await f.billing()).reviews.map((item) => item.code)).toEqual(["REFUND_FULL"]);
+  });
+
+  it("contestação tratada enquanto a conferência falha não volta a pedir uma pessoa (#399)", async () => {
+    const f = await fixture();
+    const { customer } = await startCard(f);
+    f.fake.state.charges.set("ch_1", { id: "ch_1", customer });
+    f.fake.state.failPaths = ["/v1/prices"];
+    await deliver(f, {
+      type: "charge.dispute.created",
+      data: { object: { id: "dp_1", charge: "ch_1", amount: 14900 } },
+    });
+    await processEvents(f);
+    const [event] = await events(f);
+    expect(event).toMatchObject({
+      state: "received",
+      review: true,
+      organizationId: f.organizationId,
+    });
+    await f.t.mutation(internal.billing.resolveReview, { eventId: event!._id, actor: "operator" });
+    expect((await f.billing()).reviews).toEqual([]);
+    // Another failed attempt, then Stripe is back: the settled dispute stays settled.
+    await processEvents(f);
+    expect((await events(f))[0]).toMatchObject({ state: "received", review: false });
+    f.fake.state.failPaths = [];
+    await processEvents(f);
+    expect((await events(f))[0]).toMatchObject({ state: "processed", review: false });
+    expect((await f.billing()).reviews).toEqual([]);
+  });
+
+  it("contestação cuja cobrança não se lê não é sinalizada a nenhuma organização", async () => {
+    const f = await fixture();
+    await startCard(f);
+    f.fake.state.failPaths = ["/v1/charges/ch_9"];
+    await deliver(f, {
+      type: "charge.dispute.created",
+      data: { object: { id: "dp_9", charge: "ch_9", amount: 14900 } },
+    });
+    for (let attempt = 0; attempt < 8; attempt++) await processEvents(f);
+    const [event] = await events(f);
+    expect(event).toMatchObject({ state: "failed", review: false });
+    expect(event?.organizationId).toBeUndefined();
+    expect((await f.billing()).reviews).toEqual([]);
+    // The operator still sees it among the failed events.
+    expect((await f.t.query(internal.billing.failedEvents, {})).map((e) => e.type)).toEqual([
+      "charge.dispute.created",
+    ]);
   });
 
   it("um preço que deixou de conferir não perde a renovação paga: vale assim que é corrigido", async () => {

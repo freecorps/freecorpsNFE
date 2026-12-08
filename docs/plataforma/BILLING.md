@@ -220,7 +220,9 @@ enquanto estiver na mesma página.
 - **Reembolso e contestação: só sinalizam.** `charge.refunded`,
   `charge.dispute.created` e `charge.dispute.closed` de um Customer conhecido
   ficam em `billingEvents` com `review: true` e aparecem como "Em análise pela
-  equipe". O plano não muda. Reembolso é sempre manual, pelo painel do Stripe.
+  equipe" desde a primeira tentativa, mesmo que a conferência com o Stripe
+  falhe; uma vez tratados pelo operador, não voltam. O plano não muda.
+  Reembolso é sempre manual, pelo painel do Stripe.
 - **Termos.** Estas regras estão na seção 5A dos
   [termos de uso 1.0](../termos/arquivo/termos-de-uso-2026-11-01.md), publicados em 01/11/2026 (#428). Elas valem quando um plano
   pago estiver à venda no console.
