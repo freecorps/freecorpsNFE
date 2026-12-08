@@ -192,6 +192,28 @@ grafo, e o passo `approve` só emite `tested_sha` com todas as áreas aprovadas
 nesse `tests.json`. O resumo do job mostra, por área, se ela executou neste
 checkout ou repetiu o resultado de qual run.
 
+Quando uma tarefa falha, o `vp run` encerra as que ainda estão em execução, que
+aparecem no resumo do grafo com `exit code: 137` e sem resultado; o Vite+ 1.5.1
+não tem opção para continuar depois da primeira falha. Sem outro passo, uma
+falha rápida, como a de `ci:budget`, esconderia o resultado de
+`ci:test:platform` até o push seguinte. Por isso, quando o passo
+`Build, check and test` falha, o passo
+`Finish the test areas the failure interrupted` roda `ci:tests` de novo, no
+mesmo modo de cache e com a mesma lista do grafo reduzido, sem as áreas que já
+gravaram recibo, aprovado ou não (`node scripts/ci/ci.mjs finished-areas`, em
+`CI_TESTS_FINISHED`). Das áreas, só as interrompidas executam, depois de
+`ci:packages`, repetido do cache ou, com `--no-cache`, compilado de novo. Uma
+área que falha nesse passo interrompe as outras outra vez, então ele repete
+enquanto uma rodada grava recibo novo e para quando `ci:tests` passa ou quando
+uma rodada não grava nenhum, como com `ci:packages` quebrado. `ci:tests` junta
+todos os recibos, e o resumo do job mostra o resultado de cada área. Uma área
+que falhou mantém o recibo reprovado e não roda de novo. O job já falhou; o
+passo só completa o relatório. Quem grava o recibo é o processo da tarefa, não
+o Vitest que ela inicia, então um Vitest que sobreviva ao 137 nunca deixa recibo.
+No Windows ele sobrevive e continua escrevendo no log. No runner Linux, o run
+47861936876 terminou 4 s depois de interromper `ci:test:platform`, que leva
+minutos, e a limpeza de processos órfãos do fim do job não encerrou nenhum.
+
 O push na `main` não lê o cache do Actions de uma PR, que o GitHub restringe ao
 ref dela. Por isso o run de cada PR, quando aprovado, envia o diretório do cache
 como artifact `vite-task-cache` (7 dias), e o push procura a PR mesclada pelo

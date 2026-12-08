@@ -3,6 +3,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   writeFileSync,
   appendFileSync,
   rmSync,
@@ -16,6 +17,7 @@ import {
   areaReceipt,
   collectTests,
   pendingBudget,
+  receiptAreas,
   revision,
   sanitizeReport,
   testEnvironment,
@@ -33,7 +35,7 @@ const output = join(root, ".ci-results");
 const areaOutput = join(output, "tests");
 const requestedCommand = process.argv[2];
 const usage =
-  "Usage: ci.mjs identity|test|identity-test|test-area <área>|collect-tests [--skip <área,...>]|summary|approve|gate";
+  "Usage: ci.mjs identity|test|identity-test|test-area <área>|collect-tests [--skip <área,...>]|finished-areas|summary|approve|gate";
 let release;
 let retainLock = false;
 
@@ -84,6 +86,7 @@ try {
       "identity-test",
       "test-area",
       "collect-tests",
+      "finished-areas",
       "summary",
       "approve",
       "gate",
@@ -194,6 +197,9 @@ try {
               : ""),
         );
       if (report.result !== "passed") process.exitCode = 1;
+    } else if (command === "finished-areas") {
+      // As áreas com recibo, separadas por vírgula, para CI_TESTS_FINISHED.
+      console.log(receiptAreas(existsSync(areaOutput) ? readdirSync(areaOutput) : []).join(","));
     } else if (command === "approve") {
       const data = JSON.parse(readFileSync(join(output, "revision.json"), "utf8"));
       const report = JSON.parse(readFileSync(join(output, "tests.json"), "utf8"));

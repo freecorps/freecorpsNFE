@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite-plus";
 import { playwright } from "vite-plus/test/browser-playwright";
 import { consoleReact } from "./apps/console/react-compiler";
-import { validateSkip } from "./scripts/lib/ci-changes.mjs";
+import { finishedAreas, validateSkip } from "./scripts/lib/ci-changes.mjs";
 import { areaCommand, testProjects, vitestProjects } from "./scripts/lib/test-projects.mjs";
 import { DurationSequencer } from "./tests/setup/sequencer";
 
@@ -88,10 +88,13 @@ const areaCommands = Object.fromEntries(testProjects.map(({ name }) => [name, ar
  * As tarefas do Vite Task. `skipped` são as tarefas que a PR pula no modo
  * `affected` do job Validate, que passa a lista em CI_VALIDATE_SKIP
  * (scripts/lib/ci-changes.mjs, optionalTasks); vazia, como no ci:local e no
- * ci:prove, o grafo é o inteiro. Exportada para tests/ci.changes.test.ts montar
- * o grafo de cada lista sem recarregar a configuração.
+ * ci:prove, o grafo é o inteiro. `finished` são as áreas de testes que já
+ * gravaram recibo quando o grafo falhou (CI_TESTS_FINISHED): o passo que
+ * completa as áreas interrompidas roda `ci:tests` sem esperá-las. Exportada
+ * para tests/ci.changes.test.ts montar o grafo de cada lista sem recarregar a
+ * configuração.
  */
-export function runTasks(skipped: string[]) {
+export function runTasks(skipped: string[], finished: string[] = []) {
   const skippedAreas = testProjects
     .map(({ name }) => name)
     .filter((name) => skipped.includes(`ci:test:${name}`));
@@ -238,12 +241,17 @@ export function runTasks(skipped: string[]) {
     // `node scripts/ci/ci.mjs identity`, e reprova se falta área ou arquivo. Lê a
     // revisão do checkout: nunca usa cache. Uma área pulada no modo
     // `affected` fica no relatório como pulada, e o recibo não aprova o checkout.
+    // Uma área de `finished` já gravou recibo: ci:tests o lê sem rodá-la de novo.
     "ci:tests": {
       command: [
         "node scripts/ci/ci.mjs collect-tests",
         ...(skippedAreas.length ? [`--skip ${skippedAreas.join(",")}`] : []),
       ].join(" "),
-      dependsOn: unlessSkipped(testProjects.map(({ name }) => `ci:test:${name}`)),
+      dependsOn: unlessSkipped(
+        testProjects
+          .filter(({ name }) => !finished.includes(name))
+          .map(({ name }) => `ci:test:${name}`),
+      ),
       cache: false,
     },
     // O Miniflare regrava o cache de request.cf em node_modules/.mf (em
@@ -450,7 +458,12 @@ export default defineConfig({
   // Tarefas que leem o Git para a própria prova, instalam do registro npm num
   // consumidor temporário ou carimbam o commit no recibo nunca usam cache.
   // Ordem em docs/desenvolvimento/ci.md (O grafo `validate`) e tempos em Runners e custo.
-  run: { tasks: runTasks(validateSkip(process.env.CI_VALIDATE_SKIP)) },
+  run: {
+    tasks: runTasks(
+      validateSkip(process.env.CI_VALIDATE_SKIP),
+      finishedAreas(process.env.CI_TESTS_FINISHED),
+    ),
+  },
   // Hook pre-commit (`.vite-hooks/pre-commit`, `vp staged`): recusa o commit com
   // formatação ou lint errados nos arquivos staged, como `check:changed` faz
   // antes do push (docs/desenvolvimento/ci.md, Hook pre-commit). Nada aqui grava

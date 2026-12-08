@@ -203,6 +203,30 @@ jobs:
           fi
           export CONTRACT_BASE
           vp run $TASK_CACHE --verbose --log grouped validate
+      # Vite Task stops the graph at the first failed task and kills the ones
+      # still running, which end with exit code 137 and no result. A failed
+      # build, check or test area would hide the outcome of the test areas it
+      # interrupted until the next push (#343). This runs ci:tests again
+      # without the areas that already wrote a receipt, passed or failed: only
+      # the interrupted ones run, and ci:tests collects every receipt, so the
+      # summary shows all areas. A failed area in a pass interrupts the others
+      # again, so the step repeats while a pass adds a receipt; it stops when
+      # ci:tests passes or a pass adds none (ci:packages failing, say). The job
+      # has already failed; this step only completes the test report.
+      - name: Finish the test areas the failure interrupted
+        if: ${{ !cancelled() && steps.graph.outcome == 'failure' }}
+        env:
+          CI_VALIDATE_SKIP: ${{ steps.changes.outputs.skip }}
+          TASK_CACHE: ${{ steps.changes.outputs.cache != 'true' && '--no-cache' || '' }}
+        run: |
+          previous=start
+          while CI_TESTS_FINISHED=$(node scripts/ci/ci.mjs finished-areas) && [ "$CI_TESTS_FINISHED" != "$previous" ]; do
+            previous=$CI_TESTS_FINISHED
+            export CI_TESTS_FINISHED
+            echo "Areas with a receipt: ${CI_TESTS_FINISHED:-none}"
+            if vp run $TASK_CACHE --verbose --log grouped ci:tests; then exit 0; fi
+          done
+          exit 1
       # Inspects the built dist of the fiscal packages, so it follows the graph.
       - name: Check independent package boundaries
         if: steps.changes.outputs.mode != 'docs'

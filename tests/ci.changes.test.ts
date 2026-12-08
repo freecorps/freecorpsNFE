@@ -12,7 +12,7 @@ import {
   validateSkip,
 } from "../scripts/lib/ci-changes.mjs";
 import { findPullRequestTaskCache, TASK_CACHE_ARTIFACT } from "../scripts/lib/ci-task-cache.mjs";
-import { areaFiles } from "../scripts/lib/test-projects.mjs";
+import { areaFiles, testProjects } from "../scripts/lib/test-projects.mjs";
 import config, { runTasks } from "../vite.config";
 
 /**
@@ -253,6 +253,35 @@ it("drops every skipped task from the validate graph, and builds the SDK without
   );
 });
 
+it("collects every receipt but waits only on the test areas without one (#343)", async () => {
+  const areas = (tasks: Record<string, Task>) => tasks["ci:tests"]!.dependsOn;
+  const every = areas(await tasksWith([]));
+  expect(every).toEqual(
+    expect.arrayContaining(["ci:test:platform", "ci:test:tooling", "ci:test:packages"]),
+  );
+  const interrupted = runTasks([], ["platform", "tooling"]) as Record<string, Task>;
+  expect(areas(interrupted)).toEqual(
+    every!.filter((task) => !["ci:test:platform", "ci:test:tooling"].includes(task)),
+  );
+  // The collector reads the receipts of the finished areas, so its command is the same.
+  expect(interrupted["ci:tests"]!.command).toBe("node scripts/ci/ci.mjs collect-tests");
+  // With every area finished, ci:tests only collects.
+  const all = testProjects.map(({ name }) => name);
+  expect(areas(runTasks([], all) as Record<string, Task>)).toEqual([]);
+  // A skipped area stays skipped in the affected graph.
+  const affected = runTasks(validateSkip(everyOptional.join(",")), ["platform"]) as Record<
+    string,
+    Task
+  >;
+  expect(areas(affected)).not.toContain("ci:test:packages");
+  expect(areas(affected)).not.toContain("ci:test:platform");
+  expect(affected["ci:tests"]!.command).toBe(
+    "node scripts/ci/ci.mjs collect-tests --skip packages",
+  );
+  // Only ci:tests changes: the areas themselves still wait on ci:packages.
+  expect(interrupted["ci:test:platform"]).toEqual((await tasksWith([]))["ci:test:platform"]);
+});
+
 it("uses the task cache only in this workflow's own pull request and push runs", () => {
   const own = {
     GITHUB_REPOSITORY: repository,
@@ -448,6 +477,39 @@ it("issues a tested SHA only after the whole graph, never in documentation or af
   expect(at("Approve the checked revision")).toBeLessThan(
     at("Require successful checks for the same commit"),
   );
+});
+
+it("finishes the test areas a failed graph interrupted, in the same run (#343)", () => {
+  const graph = named("Build, check and test");
+  const finish = named("Finish the test areas the failure interrupted");
+  // Only after the graph failed, never on cancellation, and the job stays failed.
+  expect(expression(finish.if)).toBe("!cancelled()&&steps.graph.outcome=='failure'");
+  expect(finish).not.toHaveProperty("continue-on-error");
+  // Same affected skip list and cache mode as the graph it completes.
+  for (const variable of ["CI_VALIDATE_SKIP", "TASK_CACHE"])
+    expect(finish.env![variable], variable).toBe(graph.env![variable]);
+  // A failed area in a pass interrupts the others again: the step repeats while
+  // a pass adds a receipt, and passes only when ci:tests does.
+  expect(
+    finish
+      .run!.trim()
+      .split("\n")
+      .map((line) => line.trim()),
+  ).toEqual([
+    "previous=start",
+    'while CI_TESTS_FINISHED=$(node scripts/ci/ci.mjs finished-areas) && [ "$CI_TESTS_FINISHED" != "$previous" ]; do',
+    "previous=$CI_TESTS_FINISHED",
+    "export CI_TESTS_FINISHED",
+    'echo "Areas with a receipt: ${CI_TESTS_FINISHED:-none}"',
+    "if vp run $TASK_CACHE --verbose --log grouped ci:tests; then exit 0; fi",
+    "done",
+    "exit 1",
+  ]);
+  // Right after the graph, before the cache is saved and the report summarized.
+  const at = (name: string) => steps.findIndex((step) => step.name === name);
+  expect(at("Finish the test areas the failure interrupted")).toBe(at("Build, check and test") + 1);
+  for (const later of ["Save the task cache", "Summarize suites and pending coverage"])
+    expect(at("Finish the test areas the failure interrupted"), later).toBeLessThan(at(later));
 });
 
 it("gates every pull request on budget.json against the base it merges into", () => {
