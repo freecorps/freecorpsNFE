@@ -412,6 +412,47 @@ describe("cadastro com consulta do CNPJ", () => {
     expect(calls("companies:create")).toHaveLength(0);
   });
 
+  it("um subcampo copiado editado de novo fica como digitado quando a consulta vence", async () => {
+    state.queries["registry:lookupStatus"] = preview("found");
+    const view = renderCreate();
+    await consult();
+    fireEvent.change(field("Complemento (opcional)"), { target: { value: "Sala 2" } });
+    fireEvent.change(field("Logradouro"), { target: { value: "Rua editada" } });
+    state.queries["registry:lookupStatus"] = preview("expired");
+    view.rerender(<CreateCompany org={org()} headingRef={createRef()} onCancel={vi.fn()} />);
+    expect(screen.getByRole("alert").textContent).toMatch(/deixaram de valer/);
+    expect(field("Logradouro").value).toBe("Rua editada");
+    expect(field("Complemento (opcional)").value).toBe("Sala 2");
+    for (const label of ["Número", "Bairro", "Município", "UF", "CEP"])
+      expect(field(label).value).toBe("");
+  });
+
+  it("o endereço editado enquanto uma nova consulta falha perde o que foi copiado da revisão", async () => {
+    state.queries["registry:lookupStatus"] = preview("found");
+    renderCreate();
+    await consult();
+    expect(box("Usar endereço").checked).toBe(true);
+    let refuse: (error: unknown) => void = () => {};
+    state.mutate.mockImplementation((name: string) =>
+      name === "registry:lookup"
+        ? new Promise((_, reject) => (refuse = reject))
+        : Promise.resolve(undefined),
+    );
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Consultar CNPJ" })));
+    fireEvent.change(field("Complemento (opcional)"), { target: { value: "Sala 2" } });
+    expect(field("Logradouro").value).toBe("Rua das Amostras");
+    await act(async () => refuse(new ConvexError({ code: "RATE_LIMITED" })));
+    expect(
+      screen
+        .getAllByRole("alert")
+        .map((el) => el.textContent)
+        .join(" "),
+    ).toMatch(/Aguarde um minuto/);
+    expect(field("Complemento (opcional)").value).toBe("Sala 2");
+    for (const label of ["Logradouro", "Número", "Bairro", "Município", "UF", "CEP"])
+      expect(field(label).value).toBe("");
+  });
+
   it("o que foi editado depois de encontrada fica quando a consulta vence; o copiado sai", async () => {
     state.queries["registry:lookupStatus"] = preview("found");
     const view = renderCreate();
@@ -523,6 +564,7 @@ describe("cadastro com consulta do CNPJ", () => {
     expect(document.activeElement).toBe(
       screen.getByRole("link", { name: "Ver empresa cadastrada" }),
     );
+    expect(document.querySelector("form")!.getAttribute("aria-busy")).toBe("false");
     expect(screen.queryByRole("button", { name: "Salvar empresa" })).toBeNull();
   });
 

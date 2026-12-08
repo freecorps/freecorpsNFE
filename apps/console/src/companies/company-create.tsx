@@ -184,6 +184,8 @@ function settle<T>(
     (error: unknown) => ({ ok: false, error }),
   );
 }
+/** Address subfields copied from the consulted address, with what was typed before them. */
+type Copied = { before: CompanyAddress; keys: ReadonlySet<keyof CompanyAddress> };
 /** The review block leaves: a focus on its boxes goes to the CNPJ field. */
 function focusCnpjOnLeave(node: HTMLFieldSetElement) {
   return () => {
@@ -210,8 +212,17 @@ export function CreateCompany({
   const [lookupId, setLookupId] = useState<Id<"registryLookups"> | null>(null);
   const [lookupError, setLookupError] = useState<{ text: string; retry: boolean } | null>(null);
   const [existingCompanyId, setExistingCompanyId] = useState<Id<"companies"> | null>(null);
-  /** What the person typed; a field without a ticked, current consulted value shows this. */
-  const [typed, setTyped] = useState(emptyCompany);
+  /**
+   * What the person typed; a field without a ticked, current consulted value shows this. With it,
+   * the address subfields copied from the consulted address when the person edited one of them,
+   * and what was typed before: they leave with the lookup, the edited ones stay. One state, so a
+   * handler that resumes after an `await` restores from the copies made meanwhile.
+   */
+  const [entry, setEntry] = useState<{ typed: CompanyValues; copied: Copied | null }>(() => ({
+    typed: emptyCompany(),
+    copied: null,
+  }));
+  const { typed, copied } = entry;
   const [use, setUse] = useState<Record<Field, boolean>>({ name: false, address: false });
   /** The found answer under review: its values fill the ticked fields and go with its version. */
   const [reviewed, setReviewed] = useState<Preview | null>(null);
@@ -220,14 +231,6 @@ export function CreateCompany({
   const [notice, setNotice] = useState("");
   /** Lookups whose answer stopped applying: their live answer is not reviewed again. */
   const [voided, setVoided] = useState<ReadonlySet<string>>(() => new Set());
-  /**
-   * Address subfields copied from the consulted address when the person edited one of them,
-   * with what was typed before: they leave with the lookup, the edited ones stay.
-   */
-  const [copied, setCopied] = useState<{
-    before: CompanyAddress;
-    keys: ReadonlySet<keyof CompanyAddress>;
-  } | null>(null);
   /** The lookup state last acted on (`lookupId:state`), `null` without a lookup on screen. */
   const [seen, setSeen] = useState<string | null>(null);
   /** Key of the attempt without a definitive answer: retrying it returns the same lookup. */
@@ -255,21 +258,19 @@ export function CreateCompany({
    */
   function revert(reason = "") {
     const ticked = fieldsOf.some(active);
-    const from = copied;
-    setCopied(null);
-    if (from)
-      setTyped((t) => {
-        const address = { ...t.address };
-        for (const key of from.keys) address[key] = from.before[key];
-        return { ...t, address };
-      });
+    setEntry((e) => {
+      if (!e.copied) return e;
+      const address = { ...e.typed.address };
+      for (const key of e.copied.keys) address[key] = e.copied.before[key];
+      return { typed: { ...e.typed, address }, copied: null };
+    });
     if (reviewed) {
       const id = reviewed.lookupId;
       setVoided((v) => new Set(v).add(id));
     }
     setReviewed(null);
     setUse((u) => (u.name || u.address ? { name: false, address: false } : u));
-    if ((ticked || from) && reason) {
+    if ((ticked || copied) && reason) {
       setReverted(reason);
       setNotice(`${reason} Os campos voltaram ao que você digitou.`);
     }
@@ -379,24 +380,25 @@ export function CreateCompany({
     // The edited text, over what the field showed, becomes the person's own value. Editing one
     // subfield of the consulted address copies the others, remembered as copied.
     const consulted = key !== "name" && active("address") ? data!.address : null;
-    if (key !== "name") {
+    setEntry(({ typed: t, copied: earlier }) => {
+      if (key === "name") return { typed: { ...t, name: value }, copied: earlier };
+      let copies = earlier;
       if (consulted) {
         // A second copy (re-ticked, edited again) keeps what the person had typed before the
         // first one: subfields still marked as copied hold source text, not their own.
-        const before = { ...typed.address };
-        for (const other of copied?.keys ?? []) before[other] = copied!.before[other];
-        setCopied({ before, keys: new Set(addressKeys.filter((other) => other !== key)) });
-      } else if (copied?.keys.has(key)) {
-        const keys = new Set(copied.keys);
+        const before = { ...t.address };
+        for (const other of earlier?.keys ?? []) before[other] = earlier!.before[other];
+        copies = { before, keys: new Set(addressKeys.filter((other) => other !== key)) };
+      } else if (earlier?.keys.has(key)) {
+        const keys = new Set(earlier.keys);
         keys.delete(key);
-        setCopied({ ...copied, keys });
+        copies = { ...earlier, keys };
       }
-    }
-    setTyped((t) =>
-      key === "name"
-        ? { ...t, name: value }
-        : { ...t, address: { ...(consulted ?? t.address), [key]: value } },
-    );
+      return {
+        typed: { ...t, address: { ...(consulted ?? t.address), [key]: value } },
+        copied: copies,
+      };
+    });
     if (active(field)) {
       setUse((u) => ({ ...u, [field]: false }));
       setNotice(
