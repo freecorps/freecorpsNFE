@@ -35,6 +35,7 @@ import { readReferences } from "./lib/referenceRead";
 import { referenceSearch } from "../../packages/contracts/src/references";
 import { encryptSecret } from "./lib/webhookSecrets";
 import { planIssuance, type ChargeReading } from "./lib/stripeEvent";
+import { refundActionOf, reversalCode } from "./lib/stripeReversal";
 import {
   MAX_CONNECTIONS,
   connectionView,
@@ -361,6 +362,8 @@ const eventView = v.object({
     v.null(),
   ),
   refundAction: v.union(stripeRefundAction, v.null()),
+  /** A full refund or lost dispute reached this charge: it is never issued again. */
+  reversed: v.boolean(),
   receivedAt: v.number(),
   updatedAt: v.number(),
 });
@@ -418,6 +421,7 @@ export const listEvents = query({
                 }
               : null,
             refundAction: e.refundAction ?? null,
+            reversed: Boolean(e.charge && e.refundEventId),
             receivedAt: e.receivedAt,
             updatedAt: e.updatedAt,
           };
@@ -756,18 +760,16 @@ async function settleReversal(
     return { eventId, next: null };
   }
   const link = { chargeId: charged.chargeId, issuanceId: charged.issuanceId };
-  if (connection.config.refundPolicy === "notify") {
-    const eventId = await write("CANCEL_SUGGESTED", link);
-    await ctx.db.patch("stripeEvents", charged._id, {
-      refundAction: "suggested",
-      refundEventId: eventId,
-      updatedAt: now,
-    });
-    return { eventId, next: null };
-  }
-  const eventId = await write("CANCEL_QUEUED", link);
-  await ctx.db.patch("stripeEvents", charged._id, { refundEventId: eventId, updatedAt: now });
-  return { eventId, next: "cancel" };
+  // A rejected issuance has no NFS-e; one still processing waits for the tax authority.
+  const issuance = await ctx.db.get("issuances", charged.issuanceId!);
+  const code = reversalCode(connection.config.refundPolicy, issuance?.state);
+  const eventId = await write(code, link);
+  await ctx.db.patch("stripeEvents", charged._id, {
+    refundAction: refundActionOf(code),
+    refundEventId: eventId,
+    updatedAt: now,
+  });
+  return { eventId, next: code === "CANCEL_QUEUED" ? "cancel" : null };
 }
 
 /** Rows of the connection that share the PaymentIntent: the charge and its reversals. */
@@ -900,6 +902,20 @@ export const cancelEvent = internalMutation({
       return null;
     const connection = await ctx.db.get("stripeConnections", event.connectionId);
     if (!connection) return null;
+    const now = Date.now();
+    const charged = await chargeRowOf(ctx, event);
+    // The NFS-e may have changed since the reversal arrived: only an authorized one is cancelled.
+    const issuance = await ctx.db.get("issuances", event.issuanceId);
+    const code = reversalCode("cancel", issuance?.state);
+    if (code !== "CANCEL_QUEUED") {
+      await ctx.db.patch("stripeEvents", event._id, { code, updatedAt: now });
+      if (charged)
+        await ctx.db.patch("stripeEvents", charged._id, {
+          refundAction: refundActionOf(code),
+          updatedAt: now,
+        });
+      return null;
+    }
     const what = event.reversal.kind === "refund" ? "Cobrança reembolsada" : "Disputa perdida";
     await requestCancellation(
       ctx,
@@ -918,9 +934,7 @@ export const cancelEvent = internalMutation({
       undefined,
       connection._id,
     );
-    const now = Date.now();
     await ctx.db.patch("stripeEvents", event._id, { code: "CANCEL_REQUESTED", updatedAt: now });
-    const charged = await chargeRowOf(ctx, event);
     if (charged)
       await ctx.db.patch("stripeEvents", charged._id, {
         refundAction: "requested",
@@ -960,7 +974,13 @@ export const failEvent = internalMutation({
         });
       return null;
     }
-    await ctx.db.patch("stripeEvents", event._id, { code: args.code, updatedAt: now });
+    if (event.code !== "CANCEL_QUEUED") return null;
+    // Both rows show the refusal: the refund row is where the person reads what to do.
+    await ctx.db.patch("stripeEvents", event._id, {
+      code: args.code,
+      refundAction: "failed",
+      updatedAt: now,
+    });
     const charged = await chargeRowOf(ctx, event);
     if (charged)
       await ctx.db.patch("stripeEvents", charged._id, { refundAction: "failed", updatedAt: now });

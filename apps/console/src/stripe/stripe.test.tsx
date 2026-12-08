@@ -290,6 +290,7 @@ describe("eventos recebidos", () => {
     taker: null,
     issuance: null,
     refundAction: null,
+    reversed: false,
     receivedAt: 1,
     updatedAt: 1,
   } as unknown as StripeEvent;
@@ -429,6 +430,54 @@ describe("eventos recebidos", () => {
       expect(notice.textContent).toMatch(/Fale com um gestor da organização/);
       expect(link).toBeNull();
     }
+  });
+
+  const issuance = {
+    id: "is1",
+    state: "rejected",
+    series: "1",
+    number: 7,
+    nfseNumber: null,
+    code: "ADN_REJECTED",
+  };
+  it("cancelamento recusado aparece como perigo, com o caminho para cancelar pela DPS", () => {
+    page([
+      {
+        ...pending,
+        id: "ev7",
+        type: "charge.refunded",
+        state: "refund",
+        charge: null,
+        missing: [],
+        code: "ISSUANCE_NOT_CANCELLABLE",
+        refundAction: "failed",
+        issuance: { ...issuance, state: "authorized", code: null },
+      },
+    ]);
+    expect(screen.getByText("Cancelamento falhou")).toBeTruthy();
+    const notice = screen.getByText(/cancele por ela/).closest(".ui-callout")!;
+    expect(notice.className).toContain("ui-callout--danger");
+    expect(screen.getByRole("link", { name: /DPS 1-7/ })).toBeTruthy();
+  });
+
+  it("cobrança reembolsada com nota rejeitada não oferece emitir de novo nem mostra falha", () => {
+    page([
+      { ...pending, id: "ev8", state: "issued", missing: [], reversed: true, issuance },
+      {
+        ...pending,
+        id: "ev9",
+        type: "charge.refunded",
+        state: "refund",
+        charge: null,
+        missing: [],
+        code: "ISSUANCE_REJECTED",
+        issuance,
+      },
+    ]);
+    expect(screen.queryByRole("button", { name: "Tentar de novo" })).toBeNull();
+    expect(screen.queryByText("Cancelamento falhou")).toBeNull();
+    expect(screen.queryByText(/Corrija o motivo/)).toBeNull();
+    expect(screen.getByText(/não há nota a cancelar/)).toBeTruthy();
   });
 
   it("mostra um estado que o console ainda não conhece sem derrubar a lista", () => {

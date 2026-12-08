@@ -23,6 +23,7 @@ import {
 } from "./lib/operationCore";
 import { claimFields } from "./lib/operationValues";
 import { recordUsage } from "./lib/usageCore";
+import { settleReversals } from "./lib/stripeReversal";
 // Usage keys use the issuance's first ID (ADR 0009, §5, item 5): the same after a rehydration.
 import { firstId, originalId } from "./lib/coldArchiveOrigin";
 import { emitEvent } from "./lib/webhookOutbox";
@@ -457,6 +458,7 @@ async function rejectIssuance(
     rejections: boundedRejections(rejections),
   });
   await issuanceEvent(ctx, issuance, "rejected", code, found.op._id);
+  await settleReversals(ctx, issuance._id, "rejected");
   await recordAudit(ctx, {
     organizationId: issuance.organizationId,
     projectId: issuance.projectId,
@@ -531,6 +533,7 @@ export const checkpointIssue = internalMutation({
       true,
     );
     await issuanceEvent(ctx, issuance, "authorized", undefined, operationId);
+    await settleReversals(ctx, issuance._id, "authorized");
     await recordAudit(ctx, {
       organizationId: issuance.organizationId,
       projectId: issuance.projectId,

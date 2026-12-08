@@ -59,6 +59,7 @@ export const stripeEventState = v.union(
 /** What happened to an issued charge after a full refund or lost dispute. */
 export const stripeRefundAction = v.union(
   v.literal("suggested"),
+  v.literal("waiting"),
   v.literal("requested"),
   v.literal("failed"),
 );

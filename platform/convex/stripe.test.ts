@@ -1109,6 +1109,127 @@ describe("conexão Stripe", () => {
     expect(op!.sourceStripeConnectionId).toBe(id);
   });
 
+  it("reembolso antes da autorização espera a nota e pede o cancelamento quando ela é autorizada (#391)", async () => {
+    const f = await fixture();
+    const id = await connect(f, { refundPolicy: "cancel" });
+    await deliver(f, id, invoicePaid());
+    const [issuance] = await issuances(f);
+    expect(issuance!.state).toBe("processing");
+    await deliver(f, id, refund(true));
+    const summary = async () =>
+      (await events(f)).map((e) => [
+        e.stripeEventId,
+        e.state,
+        e.code ?? null,
+        e.refundAction ?? null,
+      ]);
+    expect(await summary()).toEqual([
+      ["evt_invoice_1", "issued", null, "waiting"],
+      ["evt_refund_1", "refund", "CANCEL_WAITING", null],
+    ]);
+    const cancellations = () => f.t.run((ctx) => ctx.db.query("issuanceCancellations").collect());
+    expect(await cancellations()).toHaveLength(0);
+    // The tax authority answers: the authorization schedules the waiting cancellation.
+    await drive(f.t, issuance!.operationId);
+    vi.runOnlyPendingTimers();
+    await f.t.finishInProgressScheduledFunctions();
+    expect(await summary()).toEqual([
+      ["evt_invoice_1", "issued", null, "requested"],
+      ["evt_refund_1", "refund", "CANCEL_REQUESTED", null],
+    ]);
+    const [cancellation] = await cancellations();
+    expect(cancellation).toMatchObject({
+      issuanceId: issuance!._id,
+      reasonCode: "9",
+      reason: "Cobrança reembolsada no Stripe (ch_1).",
+    });
+  });
+
+  it("nota rejeitada não tem cancelamento: nem esperando, nem sugerido, nem falho (#391)", async () => {
+    const rejecting = (id: string, pi: string, eventId: string) =>
+      invoicePaid(
+        {
+          id,
+          payment_intent: pi,
+          lines: { data: [{ description: "Teste [simular:rejeicao]" }] },
+        },
+        eventId,
+      );
+    const reversal = (pi: string, eventId: string) => {
+      const event = refund(true, eventId);
+      return { ...event, data: { object: { ...event.data.object, payment_intent: pi } } };
+    };
+    for (const refundPolicy of ["cancel", "notify"] as const) {
+      const f = await fixture();
+      const id = await connect(f, { refundPolicy });
+      // Refunded while processing, then rejected.
+      await deliver(f, id, rejecting("in_1", "pi_1", "evt_invoice_1"));
+      await deliver(f, id, reversal("pi_1", "evt_refund_1"));
+      // Rejected first, refunded after.
+      await deliver(f, id, rejecting("in_2", "pi_2", "evt_invoice_2"));
+      for (const issuance of await issuances(f)) await drive(f.t, issuance.operationId);
+      await deliver(f, id, reversal("pi_2", "evt_refund_2"));
+      await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+      expect((await issuances(f)).map((i) => i.state)).toEqual(["rejected", "rejected"]);
+      const rows = await events(f);
+      expect(
+        rows.map((e) => [e.stripeEventId, e.state, e.code ?? null, e.refundAction ?? null]),
+      ).toEqual([
+        ["evt_invoice_1", "issued", null, null],
+        ["evt_refund_1", "refund", "ISSUANCE_REJECTED", null],
+        ["evt_invoice_2", "issued", null, null],
+        ["evt_refund_2", "refund", "ISSUANCE_REJECTED", null],
+      ]);
+      expect(await f.t.run((ctx) => ctx.db.query("issuanceCancellations").collect())).toHaveLength(
+        0,
+      );
+      // The console offers no new issuance of a refunded charge.
+      const listed = await f.owner.query(api.stripe.listEvents, {
+        connectionId: id,
+        paginationOpts: { numItems: 10, cursor: null },
+      });
+      expect(
+        listed.page
+          .filter((e) => e.reversed)
+          .map((e) => e.stripeEventId)
+          .sort(),
+      ).toEqual(["evt_invoice_1", "evt_invoice_2"]);
+      // The scheduled work moved the clock past the owner's session: a fresh one releases.
+      const owner = await person(f.t, f.scope.organizationId, "owner");
+      expect(await code(owner.mutation(api.stripe.retryEvent, { eventId: rows[0]!._id }))).toBe(
+        "STRIPE_CHARGE_REVERSED",
+      );
+    }
+  });
+
+  it("cancelamento recusado marca a falha nas duas linhas", async () => {
+    const f = await fixture();
+    const id = await connect(f, { refundPolicy: "cancel" });
+    await deliver(f, id, invoicePaid());
+    const [issuance] = await issuances(f);
+    await drive(f.t, issuance!.operationId);
+    // The cancel scope is withdrawn after the connection was saved.
+    await f.t.run(async (ctx) => {
+      const grant = (await ctx.db
+        .query("projectCompanies")
+        .withIndex("by_projectId_and_companyId", (q) =>
+          q.eq("projectId", f.where.projectId).eq("companyId", f.where.companyId),
+        )
+        .unique())!;
+      await ctx.db.patch("projectCompanies", grant._id, {
+        scopes: grant.scopes.filter((s) => s !== "documents:cancel"),
+      });
+    });
+    await deliver(f, id, refund(true));
+    const rows = await events(f);
+    expect(rows.map((e) => [e.stripeEventId, e.refundAction ?? null])).toEqual([
+      ["evt_invoice_1", "failed"],
+      ["evt_refund_1", "failed"],
+    ]);
+    expect(rows[1]!.code).not.toBe("CANCEL_QUEUED");
+    expect(await f.t.run((ctx) => ctx.db.query("issuanceCancellations").collect())).toHaveLength(0);
+  });
+
   it("para de emitir quando a concessão é revogada, e conceder de novo não reativa", async () => {
     const f = await fixture();
     const id = await connect(f);
