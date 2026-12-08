@@ -10,19 +10,19 @@
   },
   "dependencies": {
     "@freecorps/contracts": "workspace:*",
-    "@react-router/node": "8.5.0",
+    "@react-router/node": "8.5.3",
     "fumadocs-core": "16.17.8",
     "fumadocs-mdx": "15.4.10",
     "fumadocs-openapi": "12.5.5",
     "fumadocs-ui": "16.17.8",
     "react": "19.2.9",
     "react-dom": "19.2.9",
-    "react-router": "8.5.0",
+    "react-router": "8.5.3",
     "shiki": "4.5.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@react-router/dev": "8.5.0",
+    "@react-router/dev": "8.5.3",
     "@tailwindcss/vite": "4.3.3",
     "@types/mdx": "2.0.14",
     "tailwindcss": "4.3.3"
