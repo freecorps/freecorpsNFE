@@ -203,6 +203,12 @@ describe("mensal no cartão por aniversário (ADR 0012, fatia 2a)", () => {
     expect(
       (await f.t.run((ctx) => ctx.db.query("billingAccounts").first()))?.syncRetry,
     ).toMatchObject({ code: "STRIPE_0_TRANSPORT", attempts: 1 });
+    // It fails after the reconciliation again: the count goes on, so the wait grows.
+    vi.setSystemTime(Date.now() + 60_000);
+    await sync(f);
+    expect(
+      (await f.t.run((ctx) => ctx.db.query("billingAccounts").first()))?.syncRetry,
+    ).toMatchObject({ attempts: 2 });
     vi.setSystemTime(NOV_10 + 3600_000);
     f.fake.state.failPaths = [];
     f.fake.invoice(cycleInvoice(customer, sub.id, NOV_10));
@@ -215,6 +221,9 @@ describe("mensal no cartão por aniversário (ADR 0012, fatia 2a)", () => {
       ["applied", "RENEWAL_BELOW_UPGRADE", "2026-11-10T12:00:00.000Z"],
     ]);
     expect((sub.items.data[0] as Json).price).toBe("price_large");
+    expect(
+      (await f.t.run((ctx) => ctx.db.query("billingAccounts").first()))?.syncRetry,
+    ).toBeUndefined();
     const owner = await person(f.t, f.organizationId, "owner");
     expect(
       (

@@ -1057,10 +1057,12 @@ export const reconcile = internalMutation({
         : {}),
       syncedAt: now,
       ...(args.duplicates ? { syncError: "SUBSCRIPTION_DUPLICATE" } : {}),
+      // Dropped only when the whole conference succeeds (`syncSucceeded`): a price switch that
+      // fails after this still counts as the next failure in a row.
+      ...(account.syncRetry ? { syncRetry: account.syncRetry } : {}),
       createdAt: account.createdAt,
       updatedAt: now,
     });
-    await settleFailedEvents(ctx, args.organizationId);
     // A monthly subscription, even at a price that no longer verifies, moves to the verified
     // price of `renewalTier`. An annual one never moves to a monthly price, verified or not
     // (`annual` reads the yearly lookup key or interval): it would reset the anchor and charge at
@@ -1165,7 +1167,19 @@ export const weighedAny = internalQuery({
   },
 });
 
+/** One whole conference; once it succeeds, the retries and the failed events it covers end. */
 async function syncOrganization(
+  ctx: Pick<ActionCtx, "runQuery" | "runMutation">,
+  organizationId: Id<"organizations">,
+  cfg: BillingConfig,
+) {
+  await syncOnce(ctx, organizationId, cfg);
+  await ctx.runMutation(internal.billing.syncSucceeded, {
+    organizationId,
+    livemode: cfg.livemode,
+  });
+}
+async function syncOnce(
   ctx: Pick<ActionCtx, "runQuery" | "runMutation">,
   organizationId: Id<"organizations">,
   cfg: BillingConfig,
@@ -1352,25 +1366,43 @@ export const retrySync = internalMutation({
 /** A refund or a dispute of a known customer waits for a person (decision of 28/10/2026). */
 const REVIEW_TYPES = ["charge.refunded", "charge.dispute.created", "charge.dispute.closed"];
 /**
- * A successful conference does what the organization's `failed` events were for: they read
- * Stripe again, so it settles them as processed, a refund or dispute still flagged for review.
+ * A whole conference succeeded: the retries stop, and the organization's `failed` events of the
+ * same mode are settled as processed, because they were for reading Stripe again. A refund or
+ * dispute is still flagged for review, unless the operator already settled it.
  */
-async function settleFailedEvents(ctx: MutationCtx, organizationId: Id<"organizations">) {
-  const failed = await ctx.db
-    .query("billingEvents")
-    .withIndex("by_organizationId_and_state", (q) =>
-      q.eq("organizationId", organizationId).eq("state", "failed"),
-    )
-    .take(50);
-  for (const event of failed)
-    await ctx.db.patch("billingEvents", event._id, {
-      state: "processed",
-      review: REVIEW_TYPES.includes(event.type),
-      updatedAt: Date.now(),
-    });
-}
+export const syncSucceeded = internalMutation({
+  args: { ...scope, livemode: v.boolean() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const account = await accountOf(ctx, args.organizationId, args.livemode);
+    if (account?.syncRetry)
+      await ctx.db.patch("billingAccounts", account._id, { syncRetry: undefined });
+    const failed = await ctx.db
+      .query("billingEvents")
+      .withIndex("by_organizationId_and_state", (q) =>
+        q.eq("organizationId", args.organizationId).eq("state", "failed"),
+      )
+      .take(50);
+    for (const event of failed)
+      if (event.livemode === args.livemode)
+        await ctx.db.patch("billingEvents", event._id, {
+          state: "processed",
+          review: !event.resolvedBy && REVIEW_TYPES.includes(event.type),
+          updatedAt: Date.now(),
+        });
+    return null;
+  },
+});
 
 const MAX_EVENT_ATTEMPTS = 8;
+async function organizationOf(ctx: MutationCtx, customerId: string | undefined) {
+  if (!customerId) return undefined;
+  const account = await ctx.db
+    .query("billingAccounts")
+    .withIndex("by_customerId", (q) => q.eq("customerId", customerId))
+    .first();
+  return account?.organizationId;
+}
 /** Records an authenticated event once. Its processing reads Stripe again, so order is moot. */
 export const recordEvent = internalMutation({
   args: {
@@ -1454,15 +1486,19 @@ export const finishEvent = internalMutation({
     if (args.error) {
       const attempts = event.attempts + 1;
       if (attempts >= MAX_EVENT_ATTEMPTS) {
+        // A dispute names only the charge: the customer read from it finds the organization.
+        const organizationId = event.organizationId ?? (await organizationOf(ctx, args.customerId));
         await ctx.db.patch("billingEvents", event._id, {
+          ...(organizationId ? { organizationId } : {}),
+          ...(args.customerId && !event.customerId ? { customerId: args.customerId } : {}),
           state: "failed",
           error: args.error,
           attempts,
           updatedAt: now,
         });
         // The organization's conference keeps being retried; its success settles this event.
-        if (event.organizationId)
-          await scheduleSyncRetry(ctx, event.organizationId, event.livemode, args.error);
+        if (organizationId)
+          await scheduleSyncRetry(ctx, organizationId, event.livemode, args.error);
         return null;
       }
       await ctx.db.patch("billingEvents", event._id, {
@@ -1475,14 +1511,7 @@ export const finishEvent = internalMutation({
       });
       return null;
     }
-    let organizationId = event.organizationId;
-    if (!organizationId && args.customerId) {
-      const account = await ctx.db
-        .query("billingAccounts")
-        .withIndex("by_customerId", (q) => q.eq("customerId", args.customerId!))
-        .first();
-      organizationId = account?.organizationId;
-    }
+    const organizationId = event.organizationId ?? (await organizationOf(ctx, args.customerId));
     const review = !!organizationId && REVIEW_TYPES.includes(event.type);
     await ctx.db.patch("billingEvents", event._id, {
       ...(organizationId ? { organizationId } : {}),
@@ -1502,6 +1531,7 @@ export const processEvent = internalAction({
   handler: async (ctx, args) => {
     const target = await ctx.runQuery(internal.billing.eventTarget, args);
     if (!target) return null;
+    let customerId = target.customerId ?? undefined;
     try {
       // Inside the try: a broken configuration ends the event with its code, after the retries.
       const cfg = config();
@@ -1509,7 +1539,6 @@ export const processEvent = internalAction({
         await ctx.runMutation(internal.billing.finishEvent, { ...args, error: "BILLING_DISABLED" });
         return null;
       }
-      let customerId = target.customerId ?? undefined;
       // A dispute names only the charge; the charge names the customer.
       if (!customerId && target.chargeId) {
         const charge = await stripeApi(
@@ -1529,7 +1558,7 @@ export const processEvent = internalAction({
     } catch (error) {
       const code = failureCode(error);
       console.error("billing.event", code);
-      await ctx.runMutation(internal.billing.finishEvent, { ...args, error: code });
+      await ctx.runMutation(internal.billing.finishEvent, { ...args, customerId, error: code });
     }
     return null;
   },
@@ -1582,7 +1611,7 @@ export const resolveReview = internalMutation({
 /**
  * For the operator: the events whose attempts ran out, newest first. One of a known organization
  * is settled by its next successful conference (`retrySync`); one without an organization (its
- * customer could not be read) waits for a person.
+ * customer could not be read) waits for a person, who marks it with `resolveReview`.
  */
 export const failedEvents = internalQuery({
   args: {},
@@ -1604,16 +1633,18 @@ export const failedEvents = internalQuery({
       .withIndex("by_state", (q) => q.eq("state", "failed"))
       .order("desc")
       .take(100);
-    return rows.map((event) => ({
-      eventId: event._id,
-      stripeEventId: event.stripeEventId,
-      type: event.type,
-      organizationId: event.organizationId ?? null,
-      // Events failed before `error` existed kept the code there.
-      error: event.error ?? event.code ?? null,
-      attempts: event.attempts,
-      updatedAt: event.updatedAt,
-    }));
+    return rows
+      .filter((event) => !event.resolvedBy)
+      .map((event) => ({
+        eventId: event._id,
+        stripeEventId: event.stripeEventId,
+        type: event.type,
+        organizationId: event.organizationId ?? null,
+        // Events failed before `error` existed kept the code there.
+        error: event.error ?? event.code ?? null,
+        attempts: event.attempts,
+        updatedAt: event.updatedAt,
+      }));
   },
 });
 

@@ -747,7 +747,8 @@ describe("retomada da conferência (#398)", () => {
       nextAt: start + 60_000,
     });
     expect(await pendingSyncs(f)).toHaveLength(1);
-    // The retry fails too: the wait grows. A failure while a retry waits adds no other chain.
+    // The retry fails too: the wait grows. A failure while a retry waits schedules nothing more:
+    // the 2 pending are the first try, which ran here by hand, and the next one.
     vi.setSystemTime(start + 60_000);
     await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
     expect((await account(f))?.syncRetry).toMatchObject({
@@ -766,6 +767,45 @@ describe("retomada da conferência (#398)", () => {
     expect((await account(f))?.syncRetry).toBeUndefined();
     expect((await events(f))[0]).toMatchObject({ state: "processed", review: false });
     expect(await f.t.query(internal.billing.failedEvents, {})).toEqual([]);
+  });
+
+  it("contestação e reembolso esgotados acham a organização e, retomados, esperam uma pessoa salvo se já tratados", async () => {
+    const f = await fixture();
+    const { customer } = await startCard(f);
+    f.fake.state.charges.set("ch_1", { id: "ch_1", customer });
+    f.fake.state.failPaths = ["/v1/prices"];
+    // A dispute names only the charge; the charge, still readable, names the customer.
+    await deliver(f, {
+      type: "charge.dispute.created",
+      data: { object: { id: "dp_1", charge: "ch_1", amount: 14900 } },
+    });
+    await deliver(f, {
+      type: "charge.refunded",
+      data: { object: { id: "ch_1", customer, amount_refunded: 14900, refunded: true } },
+    });
+    for (let attempt = 0; attempt < 8; attempt++) await processEvents(f);
+    const failed = await events(f);
+    expect(failed.map((event) => [event.type, event.state, event.organizationId])).toEqual([
+      ["charge.dispute.created", "failed", f.organizationId],
+      ["charge.refunded", "failed", f.organizationId],
+    ]);
+    expect((await account(f))?.syncRetry).toMatchObject({ attempts: 1 });
+    // The operator settles the dispute by hand: it leaves the list.
+    await f.t.mutation(internal.billing.resolveReview, {
+      eventId: failed[0]!._id,
+      actor: "operator",
+    });
+    expect((await f.t.query(internal.billing.failedEvents, {})).map((event) => event.type)).toEqual(
+      ["charge.refunded"],
+    );
+    f.fake.state.failPaths = [];
+    vi.setSystemTime(Date.now() + 60_000);
+    await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+    expect((await events(f)).map((event) => [event.type, event.state, event.review])).toEqual([
+      ["charge.dispute.created", "processed", false],
+      ["charge.refunded", "processed", true],
+    ]);
+    expect((await f.billing()).reviews.map((item) => item.code)).toEqual(["REFUND_FULL"]);
   });
 
   it("um preço que deixou de conferir não perde a renovação paga: vale assim que é corrigido", async () => {
