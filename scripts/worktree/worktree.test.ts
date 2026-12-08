@@ -13,7 +13,13 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { optionalPort, optionalString, parseArgs, usage } from "../lib/worktree/cli.mjs";
+import {
+  optionalPort,
+  optionalString,
+  parseArgs,
+  resolveCommand,
+  usage,
+} from "../lib/worktree/cli.mjs";
 import { formatEnvFile, parseEnv } from "../lib/worktree/env-file.mjs";
 import { classifyPruneCandidate, parseBranchTracking } from "../lib/worktree/merged.mjs";
 import { pruneEntries } from "../lib/worktree/registry.mjs";
@@ -66,6 +72,31 @@ describe("parseArgs", () => {
     const { flags } = parseArgs(["--branch", "--force"]);
     expect(flags.get("branch")).toBe(true);
     expect(flags.get("force")).toBe(true);
+  });
+});
+
+describe("resolveCommand", () => {
+  // `cleanup` para os processos do worktree e `finish` remove worktrees; pedir
+  // ajuda depois deles não pode executá-los.
+  it("trata --help e -h em qualquer posição como pedido de ajuda", () => {
+    for (const argv of [
+      ["cleanup", "--help"],
+      ["finish", "--help"],
+      ["finish", "-h"],
+      ["remove", "feat-x", "--force", "--help"],
+      ["--help"],
+      ["-h"],
+      ["help"],
+    ])
+      expect(resolveCommand(argv)).toEqual({ command: "help", rest: [] });
+  });
+
+  it("mantém o comando e os argumentos sem pedido de ajuda", () => {
+    expect(resolveCommand(["remove", "feat-x", "--force"])).toEqual({
+      command: "remove",
+      rest: ["feat-x", "--force"],
+    });
+    expect(resolveCommand([])).toEqual({ command: undefined, rest: [] });
   });
 });
 
