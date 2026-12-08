@@ -252,6 +252,7 @@ import type * as testing_importProof from "../testing/importProof.js";
 import type * as testing_observabilityProof from "../testing/observabilityProof.js";
 import type * as testing_operationProof from "../testing/operationProof.js";
 import type * as testing_operationTransport from "../testing/operationTransport.js";
+import type * as testing_planCatalogProof from "../testing/planCatalogProof.js";
 import type * as testing_registryProof from "../testing/registryProof.js";
 import type * as testing_restoreCertificateProof from "../testing/restoreCertificateProof.js";
 import type * as testing_restoreProof from "../testing/restoreProof.js";
@@ -517,6 +518,7 @@ declare const fullApi: ApiFromModules<{
   "testing/observabilityProof": typeof testing_observabilityProof;
   "testing/operationProof": typeof testing_operationProof;
   "testing/operationTransport": typeof testing_operationTransport;
+  "testing/planCatalogProof": typeof testing_planCatalogProof;
   "testing/registryProof": typeof testing_registryProof;
   "testing/restoreCertificateProof": typeof testing_restoreCertificateProof;
   "testing/restoreProof": typeof testing_restoreProof;

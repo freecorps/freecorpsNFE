@@ -133,6 +133,33 @@ download com hash preservado, acesso direto, recarga, mobile e axe.
 A mudança de plano usa credencial administrativa local; a leitura do painel
 usa a sessão humana. Não publica nem contrata plano externo.
 
+## Jornada de planos
+
+`node --experimental-strip-types apps/console/e2e/plans.mjs` liga o catálogo
+de planos no Convex local (`plans:configure`) e ativa o plano gratuito pelo
+console. Com o catálogo ligado, toda organização nova precisa de plano, e
+`plans:configure` não desliga o catálogo. Por isso, ao terminar, com sucesso
+ou falha, o roteiro devolve o catálogo ao estado em que o encontrou, pela
+mutação interna `testing/planCatalogProof:restore`. Ela só roda no perfil
+`development`; uma instalação hospedada recusa. A ordem dos roteiros no mesmo
+worktree fica indiferente: os que rodam depois criam organizações sem plano,
+como antes.
+
+O que permanece depois da jornada:
+
+- a organização criada pelo roteiro mantém o plano gratuito e a alocação,
+  que o catálogo desligado ignora;
+- um catálogo que já estava ligado antes da jornada continua ligado; a
+  restauração só desfaz o que o próprio roteiro ligou;
+- se o processo for morto antes do `finally`, nada é restaurado, e se alguém
+  reconfigurar o catálogo durante a jornada, a restauração recusa com
+  `OPERATION_CONFLICT` e não sobrescreve a mudança.
+
+Nos dois últimos casos, ou num banco em que versões anteriores do roteiro
+deixaram o catálogo ligado, os roteiros seguintes falham com `PLAN_REQUIRED`
+ou 403 ao criar organização. Apague a linha de `platformPlanSettings` no
+Convex local do worktree para voltar ao catálogo desligado.
+
 ## Jornada de captura
 
 O aceite técnico de cofre e captura confere os
