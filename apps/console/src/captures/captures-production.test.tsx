@@ -898,7 +898,7 @@ describe("organização da tela (#432)", () => {
     expect(document.querySelectorAll("[role='alert']")).toHaveLength(0);
   });
 
-  /** Each text the region took, one per commit that changed it, from a MutationObserver. */
+  /** Each text the region took, one per step (`rerender` or mount) that changed it, from a MutationObserver; two commits inside one step count once. */
   const spoken = (region: Element) => {
     const said: string[] = [];
     const observer = new MutationObserver(() => {});
