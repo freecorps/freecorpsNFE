@@ -257,14 +257,10 @@ await withLocalBrowser(root, "plans", async () => {
     // `finally` puts back the catalog this journey found (#273) and is a no-op when nothing changed.
     // The run id in the evidence tells the journey's own write from anyone else's.
     const evidence = `Synthetic local browser journey ${runId}; no real company funds or payment`;
-    if (!prior?.enabled) {
+    if (prior?.enabled) report.catalogRestore = "skipped-already-enabled";
+    else {
       const { _id, _creationTime, ...row } = prior ?? {};
-      catalog = {
-        prior: prior ? row : null,
-        configuredVersion: (prior?.version ?? 0) + 1,
-        evidence,
-        organizationId,
-      };
+      catalog = { prior: prior ? row : null, evidence, organizationId };
     }
     await rpc("mutation", "plans:configure", {
       enabled: true,

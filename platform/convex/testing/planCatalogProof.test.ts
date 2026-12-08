@@ -52,23 +52,17 @@ async function fixture() {
       admissionsUntil: Date.now() + 86400000,
       evidence,
     });
-  const restore = (
-    prior: Settings | null,
-    configuredVersion = (prior?.version ?? 0) + 1,
-    evidence = JOURNEY,
-  ) =>
-    t.mutation(internal.testing.planCatalogProof.restore, {
-      prior,
-      configuredVersion,
-      evidence,
-      organizationId,
-    });
+  const restore = (prior: Settings | null, evidence = JOURNEY) =>
+    t.mutation(internal.testing.planCatalogProof.restore, { prior, evidence, organizationId });
   /** The free plan through the same mutation the console's "Ativar gratuito" calls. */
   const claimFree = (id: Id<"organizations"> = organizationId, who = owner) =>
     who.mutation(api.plans.claimFree, { organizationId: id });
+  // An organization another journey creates afterwards, which never gets a plan.
+  const planless = await organization(t);
+  const planlessOwner = await person(t, planless, "owner");
   const createCompany = () =>
-    owner.mutation(api.companies.create, {
-      organizationId,
+    planlessOwner.mutation(api.companies.create, {
+      organizationId: planless,
       cnpj: SYNTHETIC_ISSUER_CNPJ,
       name: "Empresa sintética",
       address: {
@@ -110,6 +104,7 @@ it("undoes the journey: catalog off, its allocation gone and organizations witho
   const f = await fixture();
   await f.configure(0);
   await f.claimFree();
+  await expect(f.createCompany()).rejects.toThrow("PLAN_REQUIRED");
   const during = await f.bookkeeping();
   expect(during.counters).toEqual(during.allocations);
   expect(during.allocations.some((n) => n > 0)).toBe(true);
@@ -129,18 +124,19 @@ it("puts back a disabled catalog row exactly and leaves an untouched catalog alo
   expect(await f.restore(prior)).toBe("unchanged");
   await f.configure(prior.version);
   await f.claimFree();
+  await expect(f.createCompany()).rejects.toThrow("PLAN_REQUIRED");
   expect(await f.restore(prior)).toBe("restored");
   expect(await f.settings()).toEqual(prior);
   const after = await f.bookkeeping();
   expect(after.counters).toEqual(after.allocations);
+  await expect(f.createCompany()).resolves.toBeTruthy();
 });
 
-it("refuses an enabled prior, a mismatched version and a catalog changed since the journey", async () => {
+it("refuses an enabled prior and a catalog changed since the journey", async () => {
   const f = await fixture();
   await f.configure(0);
   const enabled = (await f.settings())!;
   await expect(f.restore(enabled)).rejects.toThrow("OPERATION_CONFLICT");
-  await expect(f.restore(null, 2)).rejects.toThrow("INVALID_REQUEST");
   // Another organization got its plan on the journey's catalog: the counters are not the
   // journey's alone.
   const other = await organization(f.t);
