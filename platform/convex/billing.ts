@@ -29,6 +29,7 @@ import {
   upgradableTerm,
 } from "./lib/planTerms";
 import { assertPlanChangeable } from "./lib/coldArchiveCore";
+import { closureOf } from "./lib/organizationClosure";
 import { planFor } from "./lib/usageCore";
 import { planEnded } from "./lib/usageValues";
 import { periodKey, quotaPeriod } from "./lib/quotaPeriod";
@@ -1433,22 +1434,16 @@ export const resolveReview = internalMutation({
   },
 });
 
-export const closureTargets = internalQuery({
-  args: scope,
-  returns: v.array(v.object({ livemode: v.boolean() })),
-  handler: async (ctx, args) => {
-    const accounts = await ctx.db
-      .query("billingAccounts")
-      .withIndex("by_organizationId_and_livemode", (q) =>
-        q.eq("organizationId", args.organizationId),
-      )
-      .take(2);
-    return accounts.filter(renews).map((account) => ({ livemode: account.livemode }));
-  },
-});
+/** Retries before a subscription stop (`stopForClosure`, `stopTermRenewal`) flags it for a person. */
+const STOP_ATTEMPTS = 5;
 /**
- * A closed organization is not charged again. The subscription ends at once, without an
- * automatic refund of the month already paid (refunds are a person's decision).
+ * A closed organization is not charged again. Its open Checkout expires, and every subscription
+ * Stripe still has live for the Customer ends at once, without an automatic refund of the month already paid (refunds are a
+ * person's decision). Stripe is read whatever the account says locally, which may not have seen
+ * the subscription yet (#400). A Stripe failure is retried with a growing wait; after the last
+ * attempt the closure is flagged (`billingStopFailed`, listed by `billing:closureStopFailures`),
+ * and the operator runs this again with `attempt: 0`, which clears the flag once Stripe has no
+ * live subscription left.
  */
 export const stopForClosure = internalAction({
   args: { ...scope, attempt: v.number() },
@@ -1456,29 +1451,98 @@ export const stopForClosure = internalAction({
   handler: async (ctx, args) => {
     const cfg = config();
     if (!cfg) return null;
-    const targets = await ctx.runQuery(internal.billing.closureTargets, {
+    const target = await ctx.runQuery(internal.billing.syncTarget, {
       organizationId: args.organizationId,
+      livemode: cfg.livemode,
     });
-    if (!targets.some((target) => target.livemode === cfg.livemode)) return null;
+    if (!target) return null;
     try {
-      const target = await ctx.runQuery(internal.billing.syncTarget, {
-        organizationId: args.organizationId,
-        livemode: cfg.livemode,
-      });
-      if (!target) return null;
-      const body = await stripeApi(cfg, "GET", "/v1/subscriptions", {
-        customer: target.customerId,
-        status: "all",
-        limit: 10,
-      });
-      for (const subscription of readSubscriptions(body, target.customerId).live)
-        await stripeApi(cfg, "DELETE", `/v1/subscriptions/${encodeURIComponent(subscription.id)}`);
+      // An open Checkout paid after this would start a new subscription: it expires first, and
+      // one completed meanwhile left its subscription for the listing below.
+      for (const sessionId of target.sessions)
+        try {
+          await stripeApi(
+            cfg,
+            "POST",
+            `/v1/checkout/sessions/${encodeURIComponent(sessionId)}/expire`,
+          );
+        } catch (error) {
+          // Already complete or expired.
+          if (!(error instanceof StripeApiError && error.status === 400)) throw error;
+        }
+      // Without `status`, Stripe lists the subscriptions not yet canceled; each page is cancelled
+      // before the next listing, which then starts past them.
+      for (let more = true; more;) {
+        const body = await stripeApi(cfg, "GET", "/v1/subscriptions", {
+          customer: target.customerId,
+          limit: 100,
+        });
+        const live = readSubscriptions(body, target.customerId).live;
+        for (const subscription of live)
+          await stripeApi(
+            cfg,
+            "DELETE",
+            `/v1/subscriptions/${encodeURIComponent(subscription.id)}`,
+          );
+        more = body.has_more === true && live.length > 0;
+      }
+    } catch (error) {
+      if (!(error instanceof StripeApiError)) throw error;
+      console.error("billing.stopForClosure", error.message);
+      if (args.attempt >= STOP_ATTEMPTS)
+        await ctx.runMutation(internal.billing.markClosureStop, {
+          organizationId: args.organizationId,
+          code: "SUBSCRIPTION_STOP_FAILED",
+        });
+      else await ctx.runMutation(internal.billing.retryClosure, args);
+      return null;
+    }
+    await ctx.runMutation(internal.billing.markClosureStop, {
+      organizationId: args.organizationId,
+      code: null,
+    });
+    // Reading the account back is a courtesy: the subscription events repeat it.
+    try {
       await syncOrganization(ctx, args.organizationId, cfg);
     } catch (error) {
-      if (!(error instanceof StripeApiError) || args.attempt >= 5) throw error;
-      await ctx.runMutation(internal.billing.retryClosure, args);
+      if (!(error instanceof StripeApiError)) throw error;
+      console.error("billing.stopForClosure.sync", error.message);
     }
     return null;
+  },
+});
+export const markClosureStop = internalMutation({
+  args: { ...scope, code: v.union(v.string(), v.null()) },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const closure = await closureOf(ctx, args.organizationId);
+    if (!closure || (args.code === null && !closure.billingStopFailed)) return null;
+    await ctx.db.patch("organizationClosures", closure._id, {
+      billingStopFailed: args.code === null ? undefined : { at: Date.now(), code: args.code },
+    });
+    return null;
+  },
+});
+/**
+ * Closed organizations whose card subscription `stopForClosure` could not cancel, oldest first:
+ * Stripe may still charge them. The flag goes only when the operator runs `stopForClosure` again
+ * with `attempt: 0` and it finds nothing live, also after a cancellation made at Stripe.
+ */
+export const closureStopFailures = internalQuery({
+  args: {},
+  returns: v.array(
+    v.object({ organizationId: v.id("organizations"), at: v.number(), code: v.string() }),
+  ),
+  handler: async (ctx) => {
+    const closures = await ctx.db
+      .query("organizationClosures")
+      .withIndex("by_billingStopFailed_at", (q) => q.gte("billingStopFailed.at", 0))
+      .take(50);
+    return closures.flatMap((closure) =>
+      closure.billingStopFailed
+        ? [{ organizationId: closure.organizationId, ...closure.billingStopFailed }]
+        : [],
+    );
   },
 });
 /**
@@ -1508,8 +1572,6 @@ async function cancelSubscription(cfg: BillingConfig, customerId: string, subscr
   )
     await stripeApi(cfg, "DELETE", path);
 }
-/** Retries before `stopTermRenewal` gives up and flags it for a person. */
-const STOP_ATTEMPTS = 5;
 /**
  * A rescinded card term is not renewed (`plans:rescindTerm`): the annual subscription that bought
  * it is cancelled at once, without proration or refund, as on closure. The refund is a person's
