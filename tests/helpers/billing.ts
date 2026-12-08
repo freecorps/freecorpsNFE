@@ -26,10 +26,12 @@ export const BILLING_ENVIRONMENT = {
   secret: "synthetic-billing-only",
   now: OCT,
 };
+/** The synthetic restricted key of the suites; never a real one. */
+export const SECRET_KEY = "rk_test_synthetic0000";
 /** Synthetic Stripe keys around each test of the calling file. */
 export function useStripeKeys() {
   beforeEach(() => {
-    vi.stubEnv("STRIPE_BILLING_SECRET_KEY", "rk_test_synthetic0000");
+    vi.stubEnv("STRIPE_BILLING_SECRET_KEY", SECRET_KEY);
     vi.stubEnv("STRIPE_BILLING_WEBHOOK_SECRET", WEBHOOK_SECRET);
   });
   afterEach(() => vi.unstubAllEnvs());
@@ -157,10 +159,14 @@ export function fakeStripe() {
       }
       return reply(found);
     }
-    if (path === "/v1/invoices")
-      return reply({
-        data: state.invoices.filter((x) => x.customer === params.get("customer")).toReversed(),
-      });
+    if (path === "/v1/invoices") {
+      // Newest first, `limit` per page (Stripe's default 10), continued by `starting_after`.
+      const all = state.invoices.filter((x) => x.customer === params.get("customer")).toReversed();
+      const after = params.get("starting_after");
+      const from = after ? all.findIndex((x) => x.id === after) + 1 : 0;
+      const limit = Number(params.get("limit") ?? 10);
+      return reply({ data: all.slice(from, from + limit), has_more: from + limit < all.length });
+    }
     const charge = /^\/v1\/charges\/([^/]+)$/.exec(path);
     if (charge) return reply(state.charges.get(charge[1]!) ?? {});
     if (path === "/v1/billing_portal/sessions")

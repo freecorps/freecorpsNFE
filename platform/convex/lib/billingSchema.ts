@@ -58,6 +58,14 @@ export const billingTables = {
     openInvoice: v.optional(billingOpenInvoice),
     syncedAt: v.optional(v.number()),
     syncError: v.optional(v.string()),
+    /**
+     * A conference with Stripe that failed and is tried again (`billing:retrySync`): the last
+     * code, how many failed in a row, since when and when the next one runs. A successful
+     * conference drops it.
+     */
+    syncRetry: v.optional(
+      v.object({ code: v.string(), attempts: v.number(), since: v.number(), nextAt: v.number() }),
+    ),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -147,6 +155,8 @@ export const billingTables = {
     organizationId: v.optional(v.id("organizations")),
     state: billingEventState,
     code: v.optional(v.string()),
+    /** Why the last processing failed; `failed` keeps it once the attempts ran out. */
+    error: v.optional(v.string()),
     review: v.boolean(),
     resolvedBy: v.optional(v.string()),
     attempts: v.number(),
@@ -154,5 +164,7 @@ export const billingTables = {
     updatedAt: v.number(),
   })
     .index("by_stripeEventId", ["stripeEventId"])
-    .index("by_organizationId_and_review", ["organizationId", "review"]),
+    .index("by_organizationId_and_review", ["organizationId", "review"])
+    .index("by_organizationId_and_state", ["organizationId", "state"])
+    .index("by_state", ["state"]),
 };

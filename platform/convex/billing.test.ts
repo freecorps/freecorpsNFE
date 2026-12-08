@@ -10,6 +10,7 @@ import {
   DEC_10,
   JAN_10,
   WEBHOOK_SECRET,
+  SECRET_KEY,
   s,
   BILLING_ENVIRONMENT,
   useStripeKeys,
@@ -24,6 +25,7 @@ import {
   deliver,
   processEvents,
   startCard,
+  type Fixture,
 } from "../../tests/helpers/billing";
 
 /**
@@ -762,5 +764,195 @@ describe("ciclo da assinatura", () => {
     await f.t.action(internal.billing.stopForClosure, { organizationId, attempt: 0 });
     expect(sub.status).toBe("canceled");
     expect(await failures()).toEqual([]);
+  });
+});
+
+describe("retomada da conferência (#398)", () => {
+  const account = (f: Fixture) => f.t.run((ctx) => ctx.db.query("billingAccounts").first());
+  const events = (f: Fixture) => f.t.run((ctx) => ctx.db.query("billingEvents").collect());
+  const pendingSyncs = (f: Fixture) =>
+    f.t.run(async (ctx) =>
+      (await ctx.db.system.query("_scheduled_functions").collect()).filter(
+        (job) => job.name.includes("billing:sync") && job.state.kind === "pending",
+      ),
+    );
+
+  it("tentativas esgotadas e conferência que falha são retomadas quando o Stripe volta", async () => {
+    const f = await fixture();
+    const { customer } = await startCard(f);
+    const sub = f.fake.subscribe(customer, "intermediate");
+    f.fake.invoice(startInvoice(customer, sub.id, f.organizationId, 14900));
+    // Stripe answers nothing for hours: each attempt of the event times out.
+    f.fake.state.failPaths = ["/v1/prices"];
+    await deliver(f, { type: "invoice.paid", data: { object: { id: "in_1", customer } } });
+    for (let attempt = 0; attempt < 8; attempt++) await processEvents(f);
+    const [event] = await events(f);
+    expect(event).toMatchObject({ state: "failed", attempts: 8, error: "STRIPE_0_TRANSPORT" });
+    expect(await f.plan()).toBeNull();
+    // The operator sees it.
+    expect(await f.t.query(internal.billing.failedEvents, {})).toEqual([
+      expect.objectContaining({
+        eventId: event!._id,
+        type: "invoice.paid",
+        organizationId: f.organizationId,
+        error: "STRIPE_0_TRANSPORT",
+        attempts: 8,
+      }),
+    ]);
+    // The organization's conference is scheduled again instead of being lost.
+    const start = Date.now();
+    expect((await account(f))?.syncRetry).toEqual({
+      code: "STRIPE_0_TRANSPORT",
+      attempts: 1,
+      since: start,
+      nextAt: start + 60_000,
+    });
+    expect(await pendingSyncs(f)).toHaveLength(1);
+    // The retry fails too: the wait grows. A failure while a retry waits schedules nothing more:
+    // the 2 pending are the first try, which ran here by hand, and the next one.
+    vi.setSystemTime(start + 60_000);
+    await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+    expect((await account(f))?.syncRetry).toMatchObject({
+      attempts: 2,
+      since: start,
+      nextAt: start + 5 * 60_000,
+    });
+    await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+    expect((await account(f))?.syncRetry).toMatchObject({ attempts: 2 });
+    expect(await pendingSyncs(f)).toHaveLength(2);
+    // Stripe is back: the next try applies the paid invoice and settles the event.
+    f.fake.state.failPaths = [];
+    vi.setSystemTime(start + 5 * 60_000);
+    await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+    expect(await f.plan()).toMatchObject({ catalogTier: "intermediate", version: 1 });
+    expect((await account(f))?.syncRetry).toBeUndefined();
+    expect((await events(f))[0]).toMatchObject({ state: "processed", review: false });
+    expect(await f.t.query(internal.billing.failedEvents, {})).toEqual([]);
+  });
+
+  it("contestação e reembolso esgotados acham a organização e, retomados, esperam uma pessoa salvo se já tratados", async () => {
+    const f = await fixture();
+    const { customer } = await startCard(f);
+    f.fake.state.charges.set("ch_1", { id: "ch_1", customer });
+    f.fake.state.failPaths = ["/v1/prices"];
+    // A dispute names only the charge; the charge, still readable, names the customer.
+    await deliver(f, {
+      type: "charge.dispute.created",
+      data: { object: { id: "dp_1", charge: "ch_1", amount: 14900 } },
+    });
+    await deliver(f, {
+      type: "charge.refunded",
+      data: { object: { id: "ch_1", customer, amount_refunded: 14900, refunded: true } },
+    });
+    for (let attempt = 0; attempt < 8; attempt++) await processEvents(f);
+    const failed = await events(f);
+    expect(failed.map((event) => [event.type, event.state, event.organizationId])).toEqual([
+      ["charge.dispute.created", "failed", f.organizationId],
+      ["charge.refunded", "failed", f.organizationId],
+    ]);
+    expect((await account(f))?.syncRetry).toMatchObject({ attempts: 1 });
+    // The operator settles the dispute by hand: it leaves the list.
+    await f.t.mutation(internal.billing.resolveReview, {
+      eventId: failed[0]!._id,
+      actor: "operator",
+    });
+    expect((await f.t.query(internal.billing.failedEvents, {})).map((event) => event.type)).toEqual(
+      ["charge.refunded"],
+    );
+    f.fake.state.failPaths = [];
+    vi.setSystemTime(Date.now() + 60_000);
+    await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+    expect((await events(f)).map((event) => [event.type, event.state, event.review])).toEqual([
+      ["charge.dispute.created", "processed", false],
+      ["charge.refunded", "processed", true],
+    ]);
+    expect((await f.billing()).reviews.map((item) => item.code)).toEqual(["REFUND_FULL"]);
+  });
+
+  it("um preço que deixou de conferir não perde a renovação paga: vale assim que é corrigido", async () => {
+    const f = await fixture();
+    const { customer } = await startCard(f);
+    const sub = f.fake.subscribe(customer, "intermediate");
+    f.fake.invoice(startInvoice(customer, sub.id, f.organizationId, 14900));
+    await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+    vi.setSystemTime(NOV_10 + 2 * 3600_000);
+    f.fake.invoice(cycleInvoice(customer, sub.id, NOV_10));
+    (sub.items.data[0] as Json).current_period_end = s(DEC_10);
+    // Someone edits the price in the Stripe dashboard: every conference reads PRICE_MISMATCH.
+    const edited = f.fake.state.prices[0]!;
+    const amount = edited.unit_amount;
+    edited.unit_amount = 15900;
+    await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+    expect(await f.plan()).toMatchObject({ endsAt: NOV_10, version: 1 });
+    let retry = (await account(f))?.syncRetry;
+    expect(retry).toMatchObject({ code: "STRIPE_0_PRICE_MISMATCH", attempts: 1 });
+    // Days later the waits reach 6 h and stay there.
+    for (let attempt = 2; attempt <= 7; attempt++) {
+      vi.setSystemTime(retry!.nextAt);
+      await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+      retry = (await account(f))?.syncRetry;
+      expect(retry).toMatchObject({ attempts: attempt });
+    }
+    expect(retry!.nextAt - Date.now()).toBe(6 * 3600_000);
+    edited.unit_amount = amount;
+    vi.setSystemTime(retry!.nextAt);
+    await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+    expect(await f.plan()).toMatchObject({ endsAt: DEC_10, periodAnchor: OCT, version: 2 });
+    expect((await account(f))?.syncRetry).toBeUndefined();
+  });
+
+  it("configuração inválida termina o evento com código e não deixa a conferência sem nova tentativa", async () => {
+    const f = await fixture();
+    const { customer } = await startCard(f);
+    await deliver(f, { type: "invoice.paid", data: { object: { id: "in_1", customer } } });
+    vi.stubEnv("STRIPE_BILLING_SECRET_KEY", "not-a-stripe-key");
+    for (let attempt = 0; attempt < 8; attempt++) await processEvents(f);
+    expect((await events(f))[0]).toMatchObject({
+      state: "failed",
+      attempts: 8,
+      error: "BILLING_CONFIG_INVALID",
+    });
+    expect((await account(f))?.syncRetry).toMatchObject({
+      code: "BILLING_CONFIG_INVALID",
+      attempts: 1,
+    });
+    vi.setSystemTime(Date.now() + 60_000);
+    await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+    expect((await account(f))?.syncRetry).toMatchObject({
+      code: "BILLING_CONFIG_INVALID",
+      attempts: 2,
+    });
+    // The configuration is fixed: the next conference ends the retries and settles the event.
+    vi.stubEnv("STRIPE_BILLING_SECRET_KEY", SECRET_KEY);
+    vi.setSystemTime(Date.now() + 4 * 60_000);
+    await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+    expect((await account(f))?.syncRetry).toBeUndefined();
+    expect((await events(f))[0]).toMatchObject({ state: "processed" });
+  });
+
+  it("a lista de faturas pagina até uma já pesada, e uma renovação paga atrás de 25 faturas é lida", async () => {
+    const f = await fixture();
+    const { customer } = await startCard(f);
+    const sub = f.fake.subscribe(customer, "intermediate");
+    f.fake.invoice(startInvoice(customer, sub.id, f.organizationId, 14900));
+    await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+    const voided = () => f.fake.invoice({ customer, status: "void", amount_paid: 0 });
+    for (let i = 0; i < 25; i++) voided();
+    vi.setSystemTime(NOV_10 + 2 * 3600_000);
+    // November's renewal is paid but not read, then 25 newer invoices push it off the first page.
+    f.fake.invoice(cycleInvoice(customer, sub.id, NOV_10));
+    (sub.items.data[0] as Json).current_period_end = s(DEC_10);
+    for (let i = 0; i < 25; i++) voided();
+    const reads = () => f.fake.sent("/v1/invoices", "GET").length;
+    let before = reads();
+    await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+    expect(await f.plan()).toMatchObject({ endsAt: DEC_10, periodAnchor: OCT, version: 2 });
+    // 52 invoices: the third page holds October's, already weighed.
+    expect(reads() - before).toBe(3);
+    // The next conference stops at the second page, which holds November's, weighed now.
+    before = reads();
+    await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+    expect(reads() - before).toBe(2);
+    expect(await f.plan()).toMatchObject({ version: 2 });
   });
 });

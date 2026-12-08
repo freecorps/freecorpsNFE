@@ -202,6 +202,12 @@ Cada fatura paga é pesada uma vez (`billingGrants.invoiceId`):
   [ADR 0009, §2](../adr/0009-custodia-fria-de-organizacoes-abertas.md#2-a-organização-continua-aberta)).
 
 Fatura não paga não é registrada e volta a ser lida na próxima conferência.
+A conferência lê as faturas do Customer em páginas de 20, da mais nova para a
+mais antiga, até a página que traz uma fatura já pesada (`billingGrants`) ou o
+fim da lista, com limite de 200 faturas. Assim, uma renovação paga durante uma
+falha da conferência continua sendo lida mesmo depois de muitas faturas mais
+novas; uma fatura deixada sem registro abaixo de outra já pesada só é lida
+enquanto estiver na mesma página.
 
 ## Políticas decididas em 28/10/2026
 
@@ -1112,8 +1118,21 @@ faturas e sessões abertas do Customer pela API (versão fixada
   encurta um plano mais novo.
 - **Timeout ou falha do Stripe:** o evento fica `received` e tenta de novo com
   espera crescente (1 min, 4 min, 16 min… até 6 h), até 8 tentativas, e então
-  `failed`. Criação de Customer, Checkout e troca de preço usam chave de
-  idempotência, então repetir depois de um timeout não cria outro objeto.
+  `failed`, com o motivo em `error`. Uma configuração de cobrança inválida
+  segue o mesmo caminho, com `BILLING_CONFIG_INVALID`. Criação de Customer,
+  Checkout e troca de preço usam chave de idempotência, então repetir depois
+  de um timeout não cria outro objeto.
+- **Conferência que falha:** a conferência agendada, e a de um evento que
+  esgotou as tentativas, é repetida para a organização com a mesma espera
+  crescente, até 6 h entre tentativas, até uma dar certo (`billing:retrySync`,
+  estado em `billingAccounts.syncRetry`). Há uma só sequência por organização.
+  Os crons ficam desligados no perfil hospedado, por isso a retomada é por
+  reagendamento. A contagem só zera quando a conferência inteira dá certo,
+  inclusive a troca de preço depois da reconciliação. Uma conferência
+  bem-sucedida, de qualquer origem, apaga `syncRetry` e marca os eventos
+  `failed` da organização, do mesmo modo, como `processed` (reembolso e
+  contestação continuam esperando uma pessoa, salvo se o operador já os
+  marcou), porque ela fez o que eles fariam: ler o Stripe de novo.
 - **Entrega perdida:** uma conferência é agendada duas horas depois do fim de
   cada mês pago, e "Conferir pagamento" no console (limitado a 5 por minuto)
   lê o Stripe a qualquer momento.
@@ -1126,6 +1145,12 @@ Eventos assinados: `checkout.session.completed`, `checkout.session.expired`,
 
 ### Operador
 
+- `billing:failedEvents` lista os 100 eventos `failed` mais recentes, com
+  tipo, organização, motivo (`error`) e tentativas. Os de uma organização
+  conhecida saem da lista na próxima conferência bem-sucedida dela; os sem
+  organização (o Customer não pôde ser lido) esperam uma pessoa, que confere o
+  pagamento pelo console ou pelo painel do Stripe e marca o evento com
+  `billing:resolveReview`, que o passa a `processed` e o tira da lista.
 - `billing:resolveReview` com `eventId` ou `grantId` e `actor` marca uma
   pendência como tratada fora da plataforma (reembolso, ajuste manual). Vale
   para concessões `blocked` e para as `applied` com `RENEWAL_BELOW_UPGRADE`.
