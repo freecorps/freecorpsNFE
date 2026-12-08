@@ -801,9 +801,25 @@ export const prepareRenewal = internalMutation({
     // The annual downgrade at renewal is not sold yet; the reconciliation never moves its price.
     if (subscription.annual) deny("PLAN_UNAVAILABLE");
     const renewal = account.renewalTier ?? subscription.tier;
+    // The monthly plan in force, already paid, bounds the renewal: back up to its tier undoes a
+    // downgrade scheduled for the renewal (#402). Above it is an upgrade, paid by the difference
+    // (`checkout`); the same tier as the renewal changes nothing.
+    const now = Date.now();
+    const plan = await planFor(ctx, args.organizationId);
+    const paid =
+      plan &&
+      !plan.termId &&
+      plan.startsAt <= now &&
+      !planEnded(plan, now) &&
+      plan.catalogTier &&
+      isCatalogTier(plan.catalogTier)
+        ? PLATFORM_PLANS[plan.catalogTier].monthlyCents
+        : 0;
+    const cents = PLATFORM_PLANS[args.change].monthlyCents;
     if (
       !renewal ||
-      PLATFORM_PLANS[args.change].monthlyCents >= PLATFORM_PLANS[renewal].monthlyCents
+      args.change === renewal ||
+      (cents >= PLATFORM_PLANS[renewal].monthlyCents && cents > paid)
     )
       deny("PLAN_UNAVAILABLE");
     // The lower plan must hold what the organization already keeps; nothing is deleted to fit.

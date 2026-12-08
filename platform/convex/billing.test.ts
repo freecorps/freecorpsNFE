@@ -527,6 +527,42 @@ describe("ciclo da assinatura", () => {
     });
     expect((sub.items.data[0] as Json).price).toBe("price_int");
     expect(await f.plan()).toMatchObject({ catalogTier: "large", version: 2 });
+    // Back to the plan in force undoes the scheduled downgrade (#402): no charge, the renewal
+    // returns to Grande's price, without proration.
+    expect(
+      await code(
+        owner.action(api.billing.changeRenewal, {
+          organizationId: f.organizationId,
+          change: "intermediate",
+        }),
+      ),
+    ).toBe("PLAN_UNAVAILABLE");
+    await owner.action(api.billing.changeRenewal, {
+      organizationId: f.organizationId,
+      change: "large",
+    });
+    expect((sub.items.data[0] as Json).price).toBe("price_large");
+    expect(Object.fromEntries(f.fake.sent("/v1/subscriptions/sub_1").at(-1)!.params)).toEqual({
+      "items[0][id]": "si_1",
+      "items[0][price]": "price_large",
+      proration_behavior: "none",
+      billing_cycle_anchor: "unchanged",
+    });
+    expect(f.fake.sent("/v1/checkout/sessions")).toHaveLength(2);
+    expect(await f.plan()).toMatchObject({ catalogTier: "large", version: 2 });
+    expect(
+      (
+        await owner.query(api.billing.overview, {
+          asOf: Date.now(),
+          organizationId: f.organizationId,
+        })
+      ).account?.renewalTier,
+    ).toBe("large");
+    await owner.action(api.billing.changeRenewal, {
+      organizationId: f.organizationId,
+      change: "intermediate",
+    });
+    expect((sub.items.data[0] as Json).price).toBe("price_int");
     // Cancel: no renewal, the paid period stays.
     await owner.action(api.billing.changeRenewal, {
       organizationId: f.organizationId,
@@ -558,6 +594,21 @@ describe("ciclo da assinatura", () => {
       change: "resume",
     });
     expect(sub.cancel_at_period_end).toBe(false);
+    // Renewed at Intermediário, Grande is no longer the plan in force: it is an upgrade again.
+    vi.setSystemTime(NOV_10 + 3600_000);
+    f.fake.invoice(cycleInvoice(customer, sub.id, NOV_10));
+    (sub.items.data[0] as Json).current_period_end = s(DEC_10);
+    await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
+    expect(await f.plan()).toMatchObject({ catalogTier: "intermediate", endsAt: DEC_10 });
+    const renewed = await person(f.t, f.organizationId, "owner");
+    expect(
+      await code(
+        renewed.action(api.billing.changeRenewal, {
+          organizationId: f.organizationId,
+          change: "large",
+        }),
+      ),
+    ).toBe("PLAN_UNAVAILABLE");
   });
 
   it("o upgrade fecha 45 minutos antes do aniversário e reabre depois da renovação", async () => {

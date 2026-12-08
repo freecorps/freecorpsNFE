@@ -155,6 +155,33 @@ it("mostra meio, período, próxima cobrança em UTC e as ações da assinatura"
   expect(screen.getByText("Renovação cancelada. O período pago continua até o fim.")).toBeTruthy();
 });
 
+it("desfaz a troca para um plano menor agendada na renovação, sem cobrança", async () => {
+  // Grande paid until the anniversary, renewal scheduled at Intermediário (#402).
+  state.data = {
+    ...subscribed({ renewalTier: "intermediate" }),
+    plan: { tier: "large", endsAt: NOV_10 },
+  };
+  show();
+  expect(
+    screen.getByText(/R\$\s149,00 em 10\/11\/2026 às 12:00 UTC \(Intermediário\)/),
+  ).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Mudar para/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Renovar como Intermediário" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Renovar como Grande" }));
+  const dialog = screen.getByRole("alertdialog").textContent;
+  expect(dialog).toContain("Desfaz a troca agendada");
+  expect(dialog).toContain("Nada é cobrado agora");
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+  });
+  expect(state.calls).toEqual([
+    { name: "billing:changeRenewal", args: { organizationId: "org-one", change: "large" } },
+  ]);
+  expect(
+    screen.getByText("A próxima renovação será como Grande. O mês pago não muda."),
+  ).toBeTruthy();
+});
+
 it("uma recusa que espera o plano em vigor termina com a data em UTC", async () => {
   state.data = subscribed();
   state.results["billing:checkout"] = () =>
