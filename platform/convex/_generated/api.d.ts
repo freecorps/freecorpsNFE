@@ -191,6 +191,7 @@ import type * as lib_storageHolders from "../lib/storageHolders.js";
 import type * as lib_stripeAccess from "../lib/stripeAccess.js";
 import type * as lib_stripeAddress from "../lib/stripeAddress.js";
 import type * as lib_stripeEvent from "../lib/stripeEvent.js";
+import type * as lib_stripeReversal from "../lib/stripeReversal.js";
 import type * as lib_stripeSchema from "../lib/stripeSchema.js";
 import type * as lib_stripeValues from "../lib/stripeValues.js";
 import type * as lib_termsOfUse from "../lib/termsOfUse.js";
@@ -460,6 +461,7 @@ declare const fullApi: ApiFromModules<{
   "lib/stripeAccess": typeof lib_stripeAccess;
   "lib/stripeAddress": typeof lib_stripeAddress;
   "lib/stripeEvent": typeof lib_stripeEvent;
+  "lib/stripeReversal": typeof lib_stripeReversal;
   "lib/stripeSchema": typeof lib_stripeSchema;
   "lib/stripeValues": typeof lib_stripeValues;
   "lib/termsOfUse": typeof lib_termsOfUse;

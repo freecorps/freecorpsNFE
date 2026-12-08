@@ -56,6 +56,7 @@ const issuanceStates: Record<NonNullable<StripeEvent["issuance"]>["state"], [Ton
 };
 const refundActions: Record<NonNullable<StripeEvent["refundAction"]>, [Tone, string]> = {
   suggested: ["warning", "Cancelamento sugerido"],
+  waiting: ["info", "Cancelamento aguardando a nota"],
   requested: ["info", "Cancelamento pedido"],
   failed: ["danger", "Cancelamento falhou"],
 };
@@ -88,6 +89,10 @@ const eventCodes: Record<string, string> = {
   CANCEL_SUGGESTED: "Reembolso total ou disputa perdida: o cancelamento da nota foi sugerido.",
   CANCEL_QUEUED: "O cancelamento da nota está sendo pedido.",
   CANCEL_REQUESTED: "O cancelamento da nota foi pedido ao fisco.",
+  CANCEL_WAITING:
+    "A nota ainda está em processamento: o cancelamento é pedido assim que ela for autorizada.",
+  ISSUANCE_REJECTED: "O fisco rejeitou a nota desta cobrança: não há nota a cancelar.",
+  ALREADY_CANCELLED: "A nota desta cobrança já estava cancelada.",
 };
 const missingLabels: Record<string, string> = {
   name: "nome",
@@ -183,9 +188,10 @@ function EventRow({
   const row = useRef<HTMLLIElement>(null);
   const [tone, label] = badgeOf(eventStates, e.state);
   const customer = e.charge?.customer;
-  const rejected = e.state === "issued" && e.issuance?.state === "rejected";
+  const rejected = e.state === "issued" && e.issuance?.state === "rejected" && !e.reversed;
+  const cancelFailed = e.state === "refund" && e.refundAction === "failed";
   const canComplete = Boolean(e.charge) && (e.state === "pending_data" || e.state === "failed");
-  const canRetry = Boolean(e.charge) && (e.state === "failed" || rejected);
+  const canRetry = Boolean(e.charge) && !e.reversed && (e.state === "failed" || rejected);
   function runRetry() {
     return run(() => retry({ eventId: e.id }));
   }
@@ -251,9 +257,10 @@ function EventRow({
         </Callout>
       ) : null}
       {e.code ? (
-        <Callout tone={e.state === "failed" ? "danger" : "info"}>
+        <Callout tone={e.state === "failed" || cancelFailed ? "danger" : "info"}>
           {isUsageCode(e.code) ? <UsageGuidance code={e.code} org={org} /> : eventCodeText(e.code)}{" "}
           <code>{e.code}</code>
+          {cancelFailed ? <> A nota segue válida: abra a DPS acima e cancele por ela.</> : null}
         </Callout>
       ) : null}
       {rejected ? (

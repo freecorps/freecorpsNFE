@@ -158,9 +158,14 @@ Códigos de `failed`: `STRIPE_ACTIVITY_MISSING`, `STRIPE_CURRENCY_UNSUPPORTED`,
 
 Códigos de `refund`: `PARTIAL_REFUND`, `DISPUTE_NOT_LOST`, `NO_ISSUANCE`,
 `ISSUANCE_STOPPED` (a cobrança estava retida e não será emitida),
-`CANCEL_SUGGESTED`, `CANCEL_QUEUED`, `CANCEL_REQUESTED` ou o código da recusa
-do cancelamento. A linha da cobrança ganha `refundAction`: `suggested`,
-`requested` ou `failed`.
+`CANCEL_SUGGESTED`, `CANCEL_WAITING` (a nota ainda está em processamento; o
+cancelamento é pedido quando ela for autorizada), `CANCEL_QUEUED`,
+`CANCEL_REQUESTED`, `ISSUANCE_REJECTED` (o fisco rejeitou a nota, não há o que
+cancelar), `ALREADY_CANCELLED` ou o código da recusa do cancelamento. A linha
+da cobrança ganha `refundAction`: `suggested`, `waiting`, `requested` ou
+`failed`; a do reembolso ganha `failed` quando o cancelamento é recusado, e a
+nota segue válida até alguém cancelá-la pela emissão. Uma sugestão ou espera
+vira `ISSUANCE_REJECTED` se a nota for rejeitada depois.
 
 ### Um pagamento, uma nota
 
