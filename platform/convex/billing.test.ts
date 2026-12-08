@@ -10,6 +10,7 @@ import {
   DEC_10,
   JAN_10,
   WEBHOOK_SECRET,
+  SECRET_KEY,
   s,
   BILLING_ENVIRONMENT,
   useStripeKeys,
@@ -922,7 +923,7 @@ describe("retomada da conferência (#398)", () => {
       attempts: 2,
     });
     // The configuration is fixed: the next conference ends the retries and settles the event.
-    vi.stubEnv("STRIPE_BILLING_SECRET_KEY", "rk_test_synthetic0000");
+    vi.stubEnv("STRIPE_BILLING_SECRET_KEY", SECRET_KEY);
     vi.setSystemTime(Date.now() + 4 * 60_000);
     await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
     expect((await account(f))?.syncRetry).toBeUndefined();

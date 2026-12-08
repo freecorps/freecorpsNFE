@@ -26,10 +26,12 @@ export const BILLING_ENVIRONMENT = {
   secret: "synthetic-billing-only",
   now: OCT,
 };
+/** The synthetic restricted key of the suites; never a real one. */
+export const SECRET_KEY = "rk_test_synthetic0000";
 /** Synthetic Stripe keys around each test of the calling file. */
 export function useStripeKeys() {
   beforeEach(() => {
-    vi.stubEnv("STRIPE_BILLING_SECRET_KEY", "rk_test_synthetic0000");
+    vi.stubEnv("STRIPE_BILLING_SECRET_KEY", SECRET_KEY);
     vi.stubEnv("STRIPE_BILLING_WEBHOOK_SECRET", WEBHOOK_SECRET);
   });
   afterEach(() => vi.unstubAllEnvs());
