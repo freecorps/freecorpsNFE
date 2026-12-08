@@ -39,7 +39,7 @@
   com acesso a todas as empresas pelo papel, sem lista no convite. Convites
   sem empresas seguem válidos e avisam que o acesso depende de uma concessão.
   A lista de convites ganha a coluna **Empresas**.
-- `@freecorps/freecorpsnfe-sdk` 0.2.0 (#149), com o aceite e o recibo em
+- `@freecorps/freecorpsnfe-sdk` 0.2.0 (#149), com o lote para aceite em
   `docs/v1.0/evidence/149/2026-12-08`: cada recurso da API vira uma propriedade do cliente, com um
   método por operação, gerado do contrato por `bun run contracts:generate`
   (`packages/sdk/src/resources.ts`). `client.companies.list({ limit: 20 })`

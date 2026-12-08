@@ -46,6 +46,21 @@ com Node v22.23.4 e Bun 1.4.0.
 Pendente. O mantenedor aceita na #149, no SHA do merge desta PR, `rights` e
 `release-acceptance` deste pacote, versão e hash.
 
+## Publicar
+
+Num checkout limpo do SHA do merge desta PR, com Node v22.23.4 e Bun 1.4.0:
+
+1. `vp install --frozen-lockfile`, depois `bun run packages:build`,
+   `bun run contracts:build`, `bun run sdk:build` e
+   `bun run distribution:prove`. Confira que o SHA-256 do SDK em
+   `.ci-results/83/tarballs.json` é o da tabela acima.
+2. `node scripts/licenses/rights-relation.mjs <fora do repositório>/rights.json`.
+3. Só depois da prova, troque o `codeSha` de `accepted.json` pelo SHA do
+   merge. Editar antes deixa a prova com `dirty: true`, e o script recusa.
+4. `npm login` na conta da organização `freecorps` e
+   `node scripts/distribution/publish-packages.mjs docs/v1.0/evidence/149/2026-12-08/accepted.json --dry-run`;
+   sem erro, o mesmo comando sem `--dry-run`, que pede o código 2FA.
+
 ## Recibo
 
 Pendente da publicação. A PR do recibo grava aqui o `codeSha`, a data, a
