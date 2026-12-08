@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "lockSha256": "e121f598c58878c975f3c64742d87f28a6b743e55fc55c6d5c54224f2b65f24d",
+  "lockSha256": "61909886cc5239c5d71be5fa0e325559189395ee32be486a152c0afc37fffd65",
   "method": "Exact registry manifests matched to every locked tarball integrity, including optional platforms and development tools. License declarations require the review in LICENSING.md; this is not a compatibility verdict.",
   "packages": [
     {
@@ -2519,10 +2519,10 @@
       "direct": []
     },
     {
-      "id": "@react-router/dev@8.5.0",
+      "id": "@react-router/dev@8.5.3",
       "declaredLicense": "MIT",
-      "source": "https://registry.npmjs.org/%40react-router%2Fdev/8.5.0",
-      "integrity": "sha512-SXmL0ym9Wp8Hi0LdXLG6yPaN8V1rUW4PuavvBS9eqpr0hM3PFjiCUT44pRzCj4G9lKEQBeNcj4beOtpN7IxuCg==",
+      "source": "https://registry.npmjs.org/%40react-router%2Fdev/8.5.3",
+      "integrity": "sha512-Xph3iTJjoR/zA09Zek+E437GK5Undj/3NdF6N1Gu7CgMBd+aQJminD5YOURSbPmA0cn2GWGZXbfbMhELF+8QqQ==",
       "repository": "https://github.com/remix-run/react-router",
       "direct": [
         {
@@ -2533,10 +2533,10 @@
       ]
     },
     {
-      "id": "@react-router/node@8.5.0",
+      "id": "@react-router/node@8.5.3",
       "declaredLicense": "MIT",
-      "source": "https://registry.npmjs.org/%40react-router%2Fnode/8.5.0",
-      "integrity": "sha512-9a3a37TW5GAo/J336Uk1tca/X1OxjpseETz/zCHcojtL7oRlFrlFoDt6wSdCtFRCiwlLyHcWY+qwZ+xnb05kSg==",
+      "source": "https://registry.npmjs.org/%40react-router%2Fnode/8.5.3",
+      "integrity": "sha512-QqrRKldHLGzcbbZQVPbLSQHLSGG/G3TbqqtQSiEBgViFQQik9d1BmnM9L95yT1q+bhHhbVlxa3Qovvq2JbF6Pw==",
       "repository": "https://github.com/remix-run/react-router",
       "direct": [
         {
@@ -4339,18 +4339,18 @@
       "direct": []
     },
     {
-      "id": "fast-xml-builder@1.3.1",
+      "id": "fast-xml-builder@1.3.2",
       "declaredLicense": "MIT",
-      "source": "https://registry.npmjs.org/fast-xml-builder/1.3.1",
-      "integrity": "sha512-pIM/1n3ntFXKYrUZwW7QCK0gAW7XY+wzj1YMIV3tLDvPj/V+zTGJK5e3/4WJfwj0qWw2ElNXiTixda/R+3YSug==",
+      "source": "https://registry.npmjs.org/fast-xml-builder/1.3.2",
+      "integrity": "sha512-OX91VSlShLPDgRZV7tk/YQ4l8tT75QziF5Ixg8g4PFbCVPjuTWwN+yQfAxLJ0dufJpprdOd6HlM74Jhd39TcBQ==",
       "repository": "git+https://github.com/NaturalIntelligence/fast-xml-builder.git",
       "direct": []
     },
     {
-      "id": "fast-xml-parser@5.11.2",
+      "id": "fast-xml-parser@5.12.1",
       "declaredLicense": "MIT",
-      "source": "https://registry.npmjs.org/fast-xml-parser/5.11.2",
-      "integrity": "sha512-R9iDuNrQYeQut46cn2r2wHKn4HYzVDvDm5J1wW+koZewykv0yuO2HChTYeZtrULyHIDM9cj9TUXloCsueCQUog==",
+      "source": "https://registry.npmjs.org/fast-xml-parser/5.12.1",
+      "integrity": "sha512-wR8dO/fx+z8C5exuem1e7BKOWvjsuzvjS/tvA/Xu3Z1zQqJGcXrPzXbcAiaMgp2KjreEROcTkmnnisrcmJ2hYQ==",
       "repository": "git+https://github.com/NaturalIntelligence/fast-xml-parser.git",
       "direct": [
         {
@@ -4671,10 +4671,10 @@
       "direct": []
     },
     {
-      "id": "is-unsafe@2.0.2",
+      "id": "is-unsafe@2.0.3",
       "declaredLicense": "MIT",
-      "source": "https://registry.npmjs.org/is-unsafe/2.0.2",
-      "integrity": "sha512-HgbIHPBH0KHHCcjLfGsCvhtPTVxjaAZlXjwdz7/GQC40SjSe4sfQsar8J5VFo8JOSbarkpV0OLG95bbaNd9aAQ==",
+      "source": "https://registry.npmjs.org/is-unsafe/2.0.3",
+      "integrity": "sha512-ZBllczCCO267vgdFb6Tq3pv+LhHaCiGMdr+ZsuL+OopruAg7S+3ZDs1vD0RPC0uSrkjzbraxaGjtX1YBxjPeFQ==",
       "repository": "git+https://github.com/NaturalIntelligence/is-unsafe.git",
       "direct": []
     },
@@ -5580,10 +5580,10 @@
       "direct": []
     },
     {
-      "id": "node-forge@1.4.3",
+      "id": "node-forge@1.4.4",
       "declaredLicense": "(BSD-3-Clause OR GPL-2.0)",
-      "source": "https://registry.npmjs.org/node-forge/1.4.3",
-      "integrity": "sha512-P6wzfh6t70avmV8FrVEAd/36sOPJQ+hkaJVX1Laap9J/77m7M0eyozDvc8SwnDf4P7MP94gwbAAo0rg3YVXT+g==",
+      "source": "https://registry.npmjs.org/node-forge/1.4.4",
+      "integrity": "sha512-T6VRRpF3+czIGcXW/LOeoD7Ej28d8CF1UMEAbJyJRUtYMvyXAgxUPW2kbUibumvV9LiUQAznJOFyeYclzSJMMg==",
       "repository": "git+https://github.com/digitalbazaar/forge.git",
       "direct": [
         {
@@ -6003,10 +6003,10 @@
       "direct": []
     },
     {
-      "id": "react-router@8.5.0",
+      "id": "react-router@8.5.3",
       "declaredLicense": "MIT",
-      "source": "https://registry.npmjs.org/react-router/8.5.0",
-      "integrity": "sha512-9nEd/deifcTJIIcUaNIyQGkyXD0D6QVB9XD2O5GgHpP3xu3U5RXm87YQ8++Wn8JQWgMBM/5+PjWPM/7n7O7WHA==",
+      "source": "https://registry.npmjs.org/react-router/8.5.3",
+      "integrity": "sha512-oPYDMFH4CFeJ8n2dKvKHPAByYQhEikuvUf6OruNMuxgrq2hvZn7jz0cO/IdFW//EH1a/Vcwi84v405B2Q/gxTw==",
       "repository": "https://github.com/remix-run/react-router",
       "direct": [
         {
@@ -6331,6 +6331,14 @@
           "dependency": "shiki"
         }
       ]
+    },
+    {
+      "id": "signal-exit@4.1.0",
+      "declaredLicense": "ISC",
+      "source": "https://registry.npmjs.org/signal-exit/4.1.0",
+      "integrity": "sha512-bzyZ1e88w9O1iNJbKnOlvYTrWPDl46O1bG0D3XInv+9tkPrxrN8jUUTiFlDkkmKWgn1M6CfIA13SuGqOa9Korw==",
+      "repository": "git+https://github.com/tapjs/signal-exit.git",
+      "direct": []
     },
     {
       "id": "sirv@3.0.2",
