@@ -575,15 +575,43 @@ registrada.
 
 ### Webhook ao app consumidor
 
-O aceite da #198 inclui o webhook entregue ao app consumidor. Nenhum webhook
-de emissão chegou ainda a um receptor real
+O webhook entregue ao app consumidor era o último critério da #6 e passou
+para a #388. Nenhum webhook de emissão chegou ainda a um receptor real
 ([ISSUANCE.md](../plataforma/ISSUANCE.md#o-que-não-está-provado)); a
 entrega e o reenvio só foram provados com `document.received` no sandbox
 hospedado (#49).
 
-**Receptor a definir.** Qual app consumidor recebe, com que URL e quem o
-opera é decisão humana pendente, a registrar na #198 antes do passo 5. Sem
-ela, este critério fica aberto.
+**Receptor.** Por decisão do mantenedor (#388), recebe o Worker Cloudflare de
+referência de `examples/cloudflare-webhook-receiver/`, operado pela Freecorps
+na conta Cloudflare dela. Ele confere a assinatura, deduplica por `eventId`
+num D1 e lê a nota pela API; guarda só ids, versões, o estado da nota e um
+contador de efeitos. A publicação vem antes do cadastro (passo 3 abaixo). Os
+comandos rodam da raiz com `bunx wrangler … -c
+examples/cloudflare-webhook-receiver/wrangler.json`.
+
+1. Copie `wrangler.example.json` para `wrangler.json` na mesma pasta (fora do
+   Git), com o domínio HTTPS do receptor em `routes` e o `database_id` de
+   `d1 create freecorpsnfe-webhook-receiver`.
+2. `d1 migrations apply freecorpsnfe-webhook-receiver --remote` e `deploy`.
+   Sem segredos, o Worker já responde 503 a qualquer entrega.
+3. `secret put FREECORPS_API_KEY`: uma chave própria do receptor, do projeto
+   do passo 1 abaixo, em `production`, só com `documents:issue`. A leitura de
+   `GET /v1/issuances/{id}` exige `documents:issue` ou `documents:cancel`, e
+   não há escopo só de leitura. Ela não é a chave de quem emite; revogue-a se
+   o Worker sair do ar.
+4. Depois do cadastro do passo 3 abaixo, `secret put
+   FREECORPS_WEBHOOK_SECRETS` com `[{"version":1,"secret":"whsec_…"}]`, antes
+   do teste sintético. Os segredos entram lidos do terminal, nunca de arquivo
+   no repositório nem de argumento de comando.
+
+Os logs de invocação ficam desligados no `wrangler.example.json`, porque
+guardariam os cabeçalhos com a assinatura; o Worker só registra status e
+código.
+
+O receptor responde 204 com o código no cabeçalho `X-Receiver-Code` (`TEST`,
+`APPLIED`, `DUPLICATE`, `STALE_VERSION`, `IGNORED`), 400 para assinatura ou
+ambiente errados e 503 quando a API falha ou ainda não tem a versão do evento,
+para a plataforma tentar de novo.
 
 1. **Projeto.** A nota sai por API: o que o console pede pertence ao projeto
    do console, que não tem webhooks
@@ -611,7 +639,7 @@ ela, este critério fica aberto.
 5. **Assinatura.** O receptor confere `X-Fnfe-Signature` com `verifyWebhook`
    (`@freecorps/freecorpsnfe-sdk/webhooks`) sobre os bytes originais do corpo, recusa
    qualquer outro resultado e deduplica por `eventId` na mesma transação do
-   efeito, como `examples/webhook-receiver.mjs`
+   efeito, como o Worker de referência
    ([assinatura](../plataforma/WEBHOOKS.md#assinatura-e-verificação)).
 6. **Entrega.** Depois do `authorized`, o histórico do destino
    (`GET /v1/webhook-deliveries?endpointId=…` ou o painel) mostra
@@ -627,6 +655,10 @@ ela, este critério fica aberto.
 URL se ela for privada; da entrega de `issuance.authorized`, `eventId`,
 `deliveryId`, geração e HTTP de cada tentativa, antes e depois do reenvio; e,
 do receptor, eventos únicos e efeitos antes e depois, como na
-evidência da #49.
+evidência da #49. No Worker de referência, a consulta é
+`d1 execute freecorpsnfe-webhook-receiver --remote --command "SELECT e.id, e.resource_version, e.secret_version, (SELECT group_concat(code)
+FROM deliveries d WHERE d.event_id = e.id) AS attempts FROM events e; SELECT
+state, version, effects FROM issuances"`, que devolve só ids, versões e
+códigos.
 Nunca o segredo, o cabeçalho de assinatura nem o corpo devolvido pelo
 receptor.

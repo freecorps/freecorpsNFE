@@ -1,0 +1,22 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "freecorpsnfe-webhook-receiver",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-09-09",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "webhooks.example.invalid", "custom_domain": true }],
+  "vars": {
+    "FREECORPS_BASE_URL": "https://api.nfe.freecorps.com.br",
+    "FREECORPS_ENVIRONMENT": "production"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "freecorpsnfe-webhook-receiver",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } }
+}
