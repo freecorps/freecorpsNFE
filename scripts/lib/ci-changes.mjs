@@ -1,4 +1,5 @@
 import { posix } from "node:path";
+import { testProjects } from "./test-projects.mjs";
 
 /**
  * Classificação da mudança no início do job Validate
@@ -119,6 +120,26 @@ export function validateSkip(value) {
     throw new Error(
       `CI_VALIDATE_SKIP: grupo incompleto: ${partial.map(({ tasks }) => tasks.join(", ")).join("; ")}`,
     );
+  return [...new Set(names)];
+}
+
+/**
+ * `CI_TESTS_FINISHED`, que só o passo que completa as áreas interrompidas
+ * define: as áreas que já gravaram recibo e que `ci:tests` não espera. Ausente,
+ * devolve `null`, e o grafo é o do job; definida, mesmo vazia, as outras áreas
+ * rodam até o fim (vite.config.ts, `runTasks`). Recusa nome que não é área.
+ * @param {string | undefined} value
+ * @returns {string[] | null}
+ */
+export function finishedAreas(value) {
+  if (value === undefined) return null;
+  const names = value
+    .split(",")
+    .map((name) => name.trim())
+    .filter(Boolean);
+  const unknown = names.filter((name) => !testProjects.some((project) => project.name === name));
+  if (unknown.length)
+    throw new Error(`CI_TESTS_FINISHED: área desconhecida: ${unknown.join(", ")}`);
   return [...new Set(names)];
 }
 

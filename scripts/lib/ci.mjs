@@ -138,6 +138,18 @@ const ranOn = (value) =>
     : null;
 
 /**
+ * Áreas que já gravaram recibo neste checkout, aprovado ou reprovado, na ordem
+ * de `testProjects`. `files` é a listagem de `.ci-results/tests`. O Vite Task
+ * encerra com 137 as tarefas ainda em execução quando uma falha, e uma área
+ * encerrada assim não deixa recibo (`ci.mjs test-area` apaga o antigo antes de
+ * rodar): ela é a que falta, não uma das concluídas.
+ * @param {string[]} files
+ */
+export function receiptAreas(files) {
+  return testProjects.map(({ name }) => name).filter((name) => files.includes(`${name}.json`));
+}
+
+/**
  * `tests.json` do grafo: junta os recibos das áreas sob a revisão do checkout.
  * Passa só se toda área de `testProjects` tem recibo aprovado que contou
  * exatamente os arquivos que ela tem agora (`expectedFiles`) e, com `CI=true`,

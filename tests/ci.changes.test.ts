@@ -12,7 +12,7 @@ import {
   validateSkip,
 } from "../scripts/lib/ci-changes.mjs";
 import { findPullRequestTaskCache, TASK_CACHE_ARTIFACT } from "../scripts/lib/ci-task-cache.mjs";
-import { areaFiles } from "../scripts/lib/test-projects.mjs";
+import { areaFiles, testProjects } from "../scripts/lib/test-projects.mjs";
 import config, { runTasks } from "../vite.config";
 
 /**
@@ -253,6 +253,55 @@ it("drops every skipped task from the validate graph, and builds the SDK without
   );
 });
 
+it("collects every receipt but runs only the test areas without one, to the end (#343)", async () => {
+  const areas = (tasks: Record<string, Task>) => tasks["ci:tests"]!.dependsOn;
+  const whole = (await tasksWith([])) as Record<string, Task & { cache?: unknown }>;
+  const every = areas(whole);
+  expect(every).toEqual(
+    expect.arrayContaining(["ci:test:platform", "ci:test:tooling", "ci:test:packages"]),
+  );
+  const interrupted = runTasks([], ["platform", "tooling"]) as Record<
+    string,
+    Task & { cache?: unknown }
+  >;
+  expect(areas(interrupted)).toEqual(
+    every!.filter((task) => !["ci:test:platform", "ci:test:tooling"].includes(task)),
+  );
+  // The collector reads the receipts of the finished areas, so its command is the same.
+  expect(interrupted["ci:tests"]!.command).toBe("node scripts/ci/ci.mjs collect-tests");
+  // A failed area writes its receipt and exits 0, so Vite Task does not kill the
+  // others, and nothing caches it as passed: ci:tests fails the set.
+  for (const { name } of testProjects) {
+    expect(interrupted[`ci:test:${name}`], name).toEqual({
+      command: `node scripts/ci/ci.mjs test-area ${name} --keep-going`,
+      dependsOn: ["ci:packages"],
+      cache: false,
+    });
+    // The job's graph still fails at the area and caches a pass.
+    expect(whole[`ci:test:${name}`]!.command).toBe(`node scripts/ci/ci.mjs test-area ${name}`);
+    expect(whole[`ci:test:${name}`]!.cache).toMatchObject({
+      output: [`.ci-results/tests/${name}.json`],
+    });
+  }
+  // An empty list is the step with no receipt yet: every area runs to the end.
+  const none = runTasks([], []) as Record<string, Task>;
+  expect(areas(none)).toEqual(every);
+  expect(none["ci:test:platform"]!.command).toContain("--keep-going");
+  // With every area finished, ci:tests only collects.
+  const all = testProjects.map(({ name }) => name);
+  expect(areas(runTasks([], all) as Record<string, Task>)).toEqual([]);
+  // A skipped area stays skipped in the affected graph.
+  const affected = runTasks(validateSkip(everyOptional.join(",")), ["platform"]) as Record<
+    string,
+    Task
+  >;
+  expect(areas(affected)).not.toContain("ci:test:packages");
+  expect(areas(affected)).not.toContain("ci:test:platform");
+  expect(affected["ci:tests"]!.command).toBe(
+    "node scripts/ci/ci.mjs collect-tests --skip packages",
+  );
+});
+
 it("uses the task cache only in this workflow's own pull request and push runs", () => {
   const own = {
     GITHUB_REPOSITORY: repository,
@@ -448,6 +497,28 @@ it("issues a tested SHA only after the whole graph, never in documentation or af
   expect(at("Approve the checked revision")).toBeLessThan(
     at("Require successful checks for the same commit"),
   );
+});
+
+it("finishes the test areas a failed graph interrupted, in the same run (#343)", () => {
+  const graph = named("Build, check and test");
+  const finish = named("Finish the test areas the failure interrupted");
+  // Only after the graph failed, never on cancellation, and the job stays failed.
+  expect(expression(finish.if)).toBe("!cancelled()&&steps.graph.outcome=='failure'");
+  expect(finish).not.toHaveProperty("continue-on-error");
+  // Same affected skip list and cache mode as the graph it completes.
+  for (const variable of ["CI_VALIDATE_SKIP", "TASK_CACHE"])
+    expect(finish.env![variable], variable).toBe(graph.env![variable]);
+  expect(finish.run!.trim().split("\n")).toEqual([
+    "CI_TESTS_FINISHED=$(node scripts/ci/ci.mjs finished-areas)",
+    "export CI_TESTS_FINISHED",
+    'echo "Areas with a receipt: ${CI_TESTS_FINISHED:-none}"',
+    "vp run $TASK_CACHE --verbose --log grouped ci:tests",
+  ]);
+  // Right after the graph, before the cache is saved and the report summarized.
+  const at = (name: string) => steps.findIndex((step) => step.name === name);
+  expect(at("Finish the test areas the failure interrupted")).toBe(at("Build, check and test") + 1);
+  for (const later of ["Save the task cache", "Summarize suites and pending coverage"])
+    expect(at("Finish the test areas the failure interrupted"), later).toBeLessThan(at(later));
 });
 
 it("gates every pull request on budget.json against the base it merges into", () => {

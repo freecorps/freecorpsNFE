@@ -5,10 +5,12 @@ import {
   collectTests,
   pendingBudget,
   publicationSha,
+  receiptAreas,
   revision,
   sanitizeReport,
   testEnvironment,
 } from "../scripts/lib/ci.mjs";
+import { finishedAreas } from "../scripts/lib/ci-changes.mjs";
 import { testProjects } from "../scripts/lib/test-projects.mjs";
 
 const head = "a".repeat(40);
@@ -223,6 +225,24 @@ it("reports an area the reduced graph skipped, and never approves the checkout w
   const failed = { ...receipts, platform: { ...passing("platform"), result: "failed", failed: 1 } };
   expect(collectTests(metadata, failed, expected(), {}, ["packages"]).result).toBe("failed");
   expect(() => collectTests(metadata, receipts, expected(), {}, ["nope"])).toThrow("nope");
+});
+it("lists the areas that wrote a receipt, so only the interrupted ones run again (#343)", () => {
+  // An area killed with 137 leaves no receipt; a failed one leaves its own.
+  const [first, second] = areas;
+  expect(receiptAreas([`${second}.json`, "nope.json", `${first}.json`, first!])).toEqual([
+    first,
+    second,
+  ]);
+  expect(receiptAreas([])).toEqual([]);
+  // Unset outside the step that finishes the interrupted areas; set but empty in it.
+  expect(finishedAreas(undefined)).toBeNull();
+  expect(finishedAreas("")).toEqual([]);
+  expect(finishedAreas(` ${second},${first} ,${second}`)).toEqual([second, first]);
+  expect(() => finishedAreas(`${first},nope`)).toThrow("nope");
+  // A failed receipt from the interrupted graph still fails the collected report.
+  const metadata = revision({}, {}, checked);
+  const failed = { ...everyArea(), [first!]: { ...passing(first!), result: "failed", failed: 1 } };
+  expect(collectTests(metadata, failed, expected()).areas[first!]!.result).toBe("failed");
 });
 it("fails an area that skips more tests than its budget under CI, and only there", () => {
   const ci = { CI: "true" };

@@ -3,6 +3,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   writeFileSync,
   appendFileSync,
   rmSync,
@@ -16,6 +17,7 @@ import {
   areaReceipt,
   collectTests,
   pendingBudget,
+  receiptAreas,
   revision,
   sanitizeReport,
   testEnvironment,
@@ -33,7 +35,7 @@ const output = join(root, ".ci-results");
 const areaOutput = join(output, "tests");
 const requestedCommand = process.argv[2];
 const usage =
-  "Usage: ci.mjs identity|test|identity-test|test-area <área>|collect-tests [--skip <área,...>]|summary|approve|gate";
+  "Usage: ci.mjs identity|test|identity-test|test-area <área> [--keep-going]|collect-tests [--skip <área,...>]|finished-areas|summary|approve|gate";
 let release;
 let retainLock = false;
 
@@ -84,6 +86,7 @@ try {
       "identity-test",
       "test-area",
       "collect-tests",
+      "finished-areas",
       "summary",
       "approve",
       "gate",
@@ -149,8 +152,12 @@ try {
       writeFileSync(join(output, "tests.json"), `${JSON.stringify(report, null, 2)}\n`);
       if (report.result !== "passed") process.exitCode = 1;
     } else if (command === "test-area") {
-      const area = process.argv[3];
+      const [area, ...options] = process.argv.slice(3);
       if (!testProjects.some(({ name }) => name === area)) throw new Error(usage);
+      // Só no passo que completa as áreas interrompidas (vite.config.ts): a
+      // reprovação fica no recibo, e ci:tests reprova o conjunto.
+      const keepGoing = options.length === 1 && options[0] === "--keep-going";
+      if (options.length && !keepGoing) throw new Error(usage);
       const receipt = join(areaOutput, `${area}.json`);
       // Um recibo antigo nunca sobrevive a uma execução interrompida.
       rmSync(receipt, { force: true });
@@ -162,7 +169,10 @@ try {
       const report = areaReceipt(raw, root, area, status, process.env);
       mkdirSync(areaOutput, { recursive: true });
       writeFileSync(receipt, `${JSON.stringify(report, null, 2)}\n`);
-      if (report.result !== "passed") process.exitCode = 1;
+      if (report.result !== "passed") {
+        if (keepGoing) console.log(`${area}: ${report.result}; ci:tests reprova o conjunto`);
+        else process.exitCode = 1;
+      }
     } else if (command === "collect-tests") {
       // `--skip a,b`: áreas que o grafo reduzido não executou (vite.config.ts,
       // CI_VALIDATE_SKIP).
@@ -194,6 +204,9 @@ try {
               : ""),
         );
       if (report.result !== "passed") process.exitCode = 1;
+    } else if (command === "finished-areas") {
+      // As áreas com recibo, separadas por vírgula, para CI_TESTS_FINISHED.
+      console.log(receiptAreas(existsSync(areaOutput) ? readdirSync(areaOutput) : []).join(","));
     } else if (command === "approve") {
       const data = JSON.parse(readFileSync(join(output, "revision.json"), "utf8"));
       const report = JSON.parse(readFileSync(join(output, "tests.json"), "utf8"));
