@@ -860,14 +860,19 @@ function DocumentDetail({
           detail.payload.kind === "invoice" &&
           detail.version.originalAvailable &&
           !search.version ? (
+            // Two siblings: each its own key, or React may drop or repeat one of them (#272).
             <Danfe
-              key={detail.summary.id}
+              key={`danfe:${detail.summary.id}`}
               scope={scope}
               documentId={detail.summary.id}
               fiscalKey={detail.summary.key}
             />
           ) : null}
-          <ExportDocument key={detail.summary.id} scope={scope} documentId={detail.summary.id} />
+          <ExportDocument
+            key={`export:${detail.summary.id}`}
+            scope={scope}
+            documentId={detail.summary.id}
+          />
           {canProcess ? (
             <span className="fiscal-record-actions__divider" aria-hidden="true" />
           ) : null}

@@ -703,6 +703,20 @@ describe("NF-e purpose and declared totals in the document data", () => {
     expect(screen.queryByText("Tipo de nota de débito")).toBeNull();
     expect(screen.queryByText("Finalidade inconsistente")).toBeNull();
   });
+  it("offers the DANFE beside the export of the same note, each its own action (#272)", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    state.queries["documents:detail"] = {
+      ...invoice({}),
+      version: { ...detailFixture.version, originalAvailable: true },
+    };
+    render(<Documents org={org} contextKey="test" />);
+    expect(screen.getByRole("button", { name: "Baixar DANFE (PDF)" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Exportar documento e histórico" })).toBeTruthy();
+    // Siblings with one key are unsupported: React may drop or duplicate either on an update.
+    const sameKey = error.mock.calls.filter((call) => String(call[0]).includes("same key"));
+    error.mockRestore();
+    expect(sameKey).toEqual([]);
+  });
   it("shows NT 2026.008 values only when the XML declares them", () => {
     state.queries["documents:detail"] = invoice({ nt2026008: { vProdLiqTot: "22.45" } });
     const item = {
