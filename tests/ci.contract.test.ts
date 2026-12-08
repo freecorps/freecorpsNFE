@@ -234,7 +234,8 @@ it("lists the areas that wrote a receipt, so only the interrupted ones run again
     second,
   ]);
   expect(receiptAreas([])).toEqual([]);
-  expect(finishedAreas(undefined)).toEqual([]);
+  // Unset outside the step that finishes the interrupted areas; set but empty in it.
+  expect(finishedAreas(undefined)).toBeNull();
   expect(finishedAreas("")).toEqual([]);
   expect(finishedAreas(` ${second},${first} ,${second}`)).toEqual([second, first]);
   expect(() => finishedAreas(`${first},nope`)).toThrow("nope");

@@ -89,12 +89,13 @@ const areaCommands = Object.fromEntries(testProjects.map(({ name }) => [name, ar
  * `affected` do job Validate, que passa a lista em CI_VALIDATE_SKIP
  * (scripts/lib/ci-changes.mjs, optionalTasks); vazia, como no ci:local e no
  * ci:prove, o grafo é o inteiro. `finished` são as áreas de testes que já
- * gravaram recibo quando o grafo falhou (CI_TESTS_FINISHED): o passo que
- * completa as áreas interrompidas roda `ci:tests` sem esperá-las. Exportada
+ * gravaram recibo quando o grafo falhou (CI_TESTS_FINISHED), ou `null` fora do
+ * passo que completa as interrompidas. Nesse passo, `ci:tests` não espera as
+ * de `finished`, e as outras rodam até o fim mesmo quando uma reprova. Exportada
  * para tests/ci.changes.test.ts montar o grafo de cada lista sem recarregar a
  * configuração.
  */
-export function runTasks(skipped: string[], finished: string[] = []) {
+export function runTasks(skipped: string[], finished: string[] | null = null) {
   const skippedAreas = testProjects
     .map(({ name }) => name)
     .filter((name) => skipped.includes(`ci:test:${name}`));
@@ -223,18 +224,30 @@ export function runTasks(skipped: string[], finished: string[] = []) {
     // resolvem os pacotes pelo código-fonte e não leem o SDK compilado;
     // esperam ci:packages só porque o teste de fronteiras inspeciona o dist
     // fiscal quando ele existe, e ci:packages o apaga e recria.
+    //
+    // No passo que completa as áreas interrompidas (`finished` não nulo), uma
+    // área reprovada grava o recibo e sai com 0 (`--keep-going`): o Vite Task
+    // encerraria as outras com 137 numa saída diferente de 0, e quem reprova é
+    // ci:tests, que lê o recibo. Sem cache, para que o Vite Task não guarde
+    // como aprovada uma execução que reprovou.
     ...Object.fromEntries(
       testProjects.map(({ name }) => [
         `ci:test:${name}`,
-        {
-          command: `node scripts/ci/ci.mjs test-area ${name}`,
-          dependsOn: ["ci:packages"],
-          cache: {
-            input: [{ auto: true }, ...generated, ...concurrentBuilds, "!.ci-results/**"],
-            output: [`.ci-results/tests/${name}.json`],
-            untrackedEnv: ["VITEST_MAX_WORKERS", "FNFE_VALIDATION_LOCK_TOKEN"],
-          },
-        },
+        finished
+          ? {
+              command: `node scripts/ci/ci.mjs test-area ${name} --keep-going`,
+              dependsOn: ["ci:packages"],
+              cache: false,
+            }
+          : {
+              command: `node scripts/ci/ci.mjs test-area ${name}`,
+              dependsOn: ["ci:packages"],
+              cache: {
+                input: [{ auto: true }, ...generated, ...concurrentBuilds, "!.ci-results/**"],
+                output: [`.ci-results/tests/${name}.json`],
+                untrackedEnv: ["VITEST_MAX_WORKERS", "FNFE_VALIDATION_LOCK_TOKEN"],
+              },
+            },
       ]),
     ),
     // Junta os recibos das áreas em .ci-results/tests.json, sob a revisão de
@@ -249,7 +262,7 @@ export function runTasks(skipped: string[], finished: string[] = []) {
       ].join(" "),
       dependsOn: unlessSkipped(
         testProjects
-          .filter(({ name }) => !finished.includes(name))
+          .filter(({ name }) => !finished?.includes(name))
           .map(({ name }) => `ci:test:${name}`),
       ),
       cache: false,

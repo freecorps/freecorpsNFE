@@ -124,13 +124,16 @@ export function validateSkip(value) {
 }
 
 /**
- * `CI_TESTS_FINISHED`: as áreas que `ci:tests` não espera, porque o recibo delas
- * já existe. Vazia, como fora do passo que completa as áreas interrompidas,
- * `ci:tests` espera todas. Recusa nome que não é área.
+ * `CI_TESTS_FINISHED`, que só o passo que completa as áreas interrompidas
+ * define: as áreas que já gravaram recibo e que `ci:tests` não espera. Ausente,
+ * devolve `null`, e o grafo é o do job; definida, mesmo vazia, as outras áreas
+ * rodam até o fim (vite.config.ts, `runTasks`). Recusa nome que não é área.
  * @param {string | undefined} value
+ * @returns {string[] | null}
  */
 export function finishedAreas(value) {
-  const names = (value ?? "")
+  if (value === undefined) return null;
+  const names = value
     .split(",")
     .map((name) => name.trim())
     .filter(Boolean);

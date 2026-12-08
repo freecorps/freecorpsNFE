@@ -202,13 +202,18 @@ falha rápida, como a de `ci:budget`, esconderia o resultado de
 mesmo modo de cache e com a mesma lista do grafo reduzido, sem as áreas que já
 gravaram recibo, aprovado ou não (`node scripts/ci/ci.mjs finished-areas`, em
 `CI_TESTS_FINISHED`). Das áreas, só as interrompidas executam, depois de
-`ci:packages`, repetido do cache ou, com `--no-cache`, compilado de novo. Uma
-área que falha nesse passo interrompe as outras outra vez, então ele repete
-enquanto uma rodada grava recibo novo e para quando `ci:tests` passa ou quando
-uma rodada não grava nenhum, como com `ci:packages` quebrado. `ci:tests` junta
-todos os recibos, e o resumo do job mostra o resultado de cada área. Uma área
-que falhou mantém o recibo reprovado e não roda de novo. O job já falhou; o
-passo só completa o relatório. Quem grava o recibo é o processo da tarefa, não
+`ci:packages`, repetido do cache ou, com `--no-cache`, compilado de novo. Com
+`CI_TESTS_FINISHED` definida, cada `ci:test:<área>` roda com `--keep-going` e
+sem cache: uma área reprovada grava o recibo e sai com 0, para não interromper
+as outras, e o Vite Task não guarda como aprovada uma execução que reprovou.
+`ci:tests` junta todos os recibos e reprova o conjunto, e o resumo do job mostra
+o resultado de cada área. Uma área que falhou no grafo mantém o recibo
+reprovado e não roda de novo. O job já falhou; o passo só completa o relatório.
+O preço é o cache: nesse passo, uma área nunca repete um resultado aprovado nem
+grava o seu. Uma falha que chega antes do fim de `ci:packages`, como a de
+`ci:secrets` ou `ci:knip`, faz o passo executar todas as áreas, inclusive as que
+o grafo repetiria do cache, e uma nova tentativa do job executa de novo as que
+passaram nele, como faria sem o passo. Quem grava o recibo é o processo da tarefa, não
 o Vitest que ela inicia, então um Vitest que sobreviva ao 137 nunca deixa recibo.
 No Windows ele sobrevive e continua escrevendo no log. No runner Linux, o run
 47861936876 terminou 4 s depois de interromper `ci:test:platform`, que leva

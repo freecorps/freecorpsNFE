@@ -253,18 +253,40 @@ it("drops every skipped task from the validate graph, and builds the SDK without
   );
 });
 
-it("collects every receipt but waits only on the test areas without one (#343)", async () => {
+it("collects every receipt but runs only the test areas without one, to the end (#343)", async () => {
   const areas = (tasks: Record<string, Task>) => tasks["ci:tests"]!.dependsOn;
-  const every = areas(await tasksWith([]));
+  const whole = (await tasksWith([])) as Record<string, Task & { cache?: unknown }>;
+  const every = areas(whole);
   expect(every).toEqual(
     expect.arrayContaining(["ci:test:platform", "ci:test:tooling", "ci:test:packages"]),
   );
-  const interrupted = runTasks([], ["platform", "tooling"]) as Record<string, Task>;
+  const interrupted = runTasks([], ["platform", "tooling"]) as Record<
+    string,
+    Task & { cache?: unknown }
+  >;
   expect(areas(interrupted)).toEqual(
     every!.filter((task) => !["ci:test:platform", "ci:test:tooling"].includes(task)),
   );
   // The collector reads the receipts of the finished areas, so its command is the same.
   expect(interrupted["ci:tests"]!.command).toBe("node scripts/ci/ci.mjs collect-tests");
+  // A failed area writes its receipt and exits 0, so Vite Task does not kill the
+  // others, and nothing caches it as passed: ci:tests fails the set.
+  for (const { name } of testProjects) {
+    expect(interrupted[`ci:test:${name}`], name).toEqual({
+      command: `node scripts/ci/ci.mjs test-area ${name} --keep-going`,
+      dependsOn: ["ci:packages"],
+      cache: false,
+    });
+    // The job's graph still fails at the area and caches a pass.
+    expect(whole[`ci:test:${name}`]!.command).toBe(`node scripts/ci/ci.mjs test-area ${name}`);
+    expect(whole[`ci:test:${name}`]!.cache).toMatchObject({
+      output: [`.ci-results/tests/${name}.json`],
+    });
+  }
+  // An empty list is the step with no receipt yet: every area runs to the end.
+  const none = runTasks([], []) as Record<string, Task>;
+  expect(areas(none)).toEqual(every);
+  expect(none["ci:test:platform"]!.command).toContain("--keep-going");
   // With every area finished, ci:tests only collects.
   const all = testProjects.map(({ name }) => name);
   expect(areas(runTasks([], all) as Record<string, Task>)).toEqual([]);
@@ -278,8 +300,6 @@ it("collects every receipt but waits only on the test areas without one (#343)",
   expect(affected["ci:tests"]!.command).toBe(
     "node scripts/ci/ci.mjs collect-tests --skip packages",
   );
-  // Only ci:tests changes: the areas themselves still wait on ci:packages.
-  expect(interrupted["ci:test:platform"]).toEqual((await tasksWith([]))["ci:test:platform"]);
 });
 
 it("uses the task cache only in this workflow's own pull request and push runs", () => {
@@ -488,22 +508,11 @@ it("finishes the test areas a failed graph interrupted, in the same run (#343)",
   // Same affected skip list and cache mode as the graph it completes.
   for (const variable of ["CI_VALIDATE_SKIP", "TASK_CACHE"])
     expect(finish.env![variable], variable).toBe(graph.env![variable]);
-  // A failed area in a pass interrupts the others again: the step repeats while
-  // a pass adds a receipt, and passes only when ci:tests does.
-  expect(
-    finish
-      .run!.trim()
-      .split("\n")
-      .map((line) => line.trim()),
-  ).toEqual([
-    "previous=start",
-    'while CI_TESTS_FINISHED=$(node scripts/ci/ci.mjs finished-areas) && [ "$CI_TESTS_FINISHED" != "$previous" ]; do',
-    "previous=$CI_TESTS_FINISHED",
+  expect(finish.run!.trim().split("\n")).toEqual([
+    "CI_TESTS_FINISHED=$(node scripts/ci/ci.mjs finished-areas)",
     "export CI_TESTS_FINISHED",
     'echo "Areas with a receipt: ${CI_TESTS_FINISHED:-none}"',
-    "if vp run $TASK_CACHE --verbose --log grouped ci:tests; then exit 0; fi",
-    "done",
-    "exit 1",
+    "vp run $TASK_CACHE --verbose --log grouped ci:tests",
   ]);
   // Right after the graph, before the cache is saved and the report summarized.
   const at = (name: string) => steps.findIndex((step) => step.name === name);
