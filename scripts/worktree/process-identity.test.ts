@@ -123,7 +123,53 @@ it("no prazo, a parada distingue grupo visto com processos de sonda sempre falha
       /ainda possui processos/,
     );
     expect(spawnSync).toHaveBeenCalledTimes(2);
+
+    // Prazo esgotado antes da primeira sonda: ainda assim um erro, não `null`.
+    now.mockReset().mockReturnValueOnce(0).mockReturnValue(10_001);
+    vi.mocked(spawnSync).mockReset();
+    await expect(stopRecordedProcesses({ pids: [missingPid] })).rejects.toThrow(
+      /verificar o grupo/,
+    );
+    expect(spawnSync).not.toHaveBeenCalled();
   } finally {
     now.mockRestore();
+  }
+});
+
+it("grupo vazio com identidade do líder ilegível no prazo preserva o registro", async () => {
+  Object.defineProperty(process, "platform", { value: "darwin" });
+  const { readProcessIdentity, stopRecordedProcesses } =
+    await import("../lib/worktree/process-identity.mjs");
+  // O próprio processo faz o papel do líder vivo; o TERM não chega a ele.
+  const kill = process.kill.bind(process);
+  const signals = vi
+    .spyOn(process, "kill")
+    .mockImplementation((pid, signal) => (signal === "SIGTERM" ? true : kill(pid, signal)));
+  let clock = 0;
+  const now = vi.spyOn(performance, "now").mockImplementation(() => clock);
+  try {
+    vi.mocked(spawnSync).mockReturnValue(response("leader"));
+    const expected = readProcessIdentity(process.pid);
+    let identityReads = 0;
+    vi.mocked(spawnSync)
+      .mockReset()
+      .mockImplementation((_command, args) => {
+        // `ps -g`: grupo lido vazio.
+        if (args?.[0] === "-g") return response("");
+        // `ps -p`: a parada confirma o líder duas vezes antes do TERM; depois
+        // da espera começar, a leitura estoura e consome o prazo inteiro.
+        identityReads += 1;
+        if (identityReads <= 2) return response("leader");
+        clock = 20_000;
+        return timedOut;
+      });
+    await expect(
+      stopRecordedProcesses({ pids: [process.pid], identities: { [process.pid]: expected } }),
+    ).rejects.toThrow(/confirmar se o líder \d+ saiu/);
+    expect(signals).toHaveBeenCalledWith(process.pid, "SIGTERM");
+    expect(identityReads).toBe(3);
+  } finally {
+    now.mockRestore();
+    signals.mockRestore();
   }
 });

@@ -221,13 +221,22 @@ it.skipIf(process.platform === "win32").for(["alive", "exited", "unowned-control
     let leafRecord: { pid: number; identity: string | null } | undefined;
     // Roda mesmo quando o teste esgota o tempo, ao contrário de um `finally`.
     onTestFinished(async () => {
-      owner.kill("SIGTERM");
-      await exited;
-      // Só a folha sintética capturada.
-      if (leafRecord && readProcessIdentity(leafRecord.pid) === leafRecord.identity) {
-        process.kill(leafRecord.pid, "SIGKILL");
+      try {
+        owner.kill("SIGTERM");
+        await exited;
+        // Só a folha sintética capturada, e só com identidade lida.
+        const identity = leafRecord?.identity;
+        if (identity && readProcessIdentity(leafRecord!.pid) === identity) {
+          try {
+            process.kill(leafRecord!.pid, "SIGKILL");
+          } catch (error) {
+            // Saiu entre a leitura da identidade e o sinal.
+            if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+          }
+        }
+      } finally {
+        rmSync(root, { recursive: true, force: true });
       }
-      rmSync(root, { recursive: true, force: true });
     });
     const resource = JSON.parse(await firstLine(owner, signal));
     const pid = owner.pid!;

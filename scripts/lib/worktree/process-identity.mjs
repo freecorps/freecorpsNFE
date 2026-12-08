@@ -154,13 +154,19 @@ async function waitForRecordedGroup(pid, expectedIdentity) {
   // Uma sonda que falha, como um `ps` que passa de 5 s sob carga, não decide
   // nada: repete até o prazo. Só um grupo visto vazio libera o registro. Cada
   // sonda recebe só o tempo que falta, então os 10 s são um teto.
-  let probeError = null;
   let probeSucceeded = false;
+  // Grupo lido vazio, mas a identidade do líder ficou ilegível no prazo.
+  let leaderUnconfirmed = false;
   for (;;) {
     const remaining = Math.floor(deadline - performance.now());
     if (remaining <= 0) {
+      if (!probeSucceeded) fail(`Não consegui verificar o grupo ${pid}; preservando o registro.`);
+      if (leaderUnconfirmed) {
+        fail(
+          `Não consegui confirmar se o líder ${pid} saiu; preservando o registro para verificação manual.`,
+        );
+      }
       // Uma sonda lida que não liberou o registro viu o grupo ou o líder vivos.
-      if (!probeSucceeded) throw probeError;
       fail(
         `O grupo ${pid} ainda possui processos; preservando o registro para verificação manual.`,
       );
@@ -169,14 +175,16 @@ async function waitForRecordedGroup(pid, expectedIdentity) {
     try {
       running = recordedGroupIsRunning(pid, { timeoutMs: remaining });
       probeSucceeded = true;
-    } catch (error) {
-      probeError = error;
+    } catch {
+      // Sonda sem resposta: tenta de novo até o prazo.
     }
+    if (running) leaderUnconfirmed = false;
     if (running === false) {
       if (!expectedIdentity || !processIsRunning(pid)) return;
       // Identidade ilegível no prazo conta como o líder ainda vivo.
       const actual = readProcessIdentity(pid, { deadlineMs: deadline });
       if (actual !== null && actual !== expectedIdentity) return;
+      leaderUnconfirmed = actual === null;
     }
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
