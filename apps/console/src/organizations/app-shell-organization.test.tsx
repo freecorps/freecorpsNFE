@@ -35,6 +35,8 @@ const world = vi.hoisted(() => {
     /** Every `organizations.context` subscription, in order. */
     asked: [] as Array<{ slug: string; contextKey: string }>,
     navigate: vi.fn(),
+    /** What the router's outlet shows below the layout; a heading unless a test sets a page. */
+    page: null as null | (() => React.ReactNode),
   };
 });
 vi.mock("@tanstack/react-router", async () => {
@@ -69,7 +71,12 @@ vi.mock("@tanstack/react-router", async () => {
         </a>
       );
     },
-    Outlet: () => <h1>Página da organização</h1>,
+    Outlet: () => (
+      <>
+        <h1>Página da organização</h1>
+        {world.page?.()}
+      </>
+    ),
     useNavigate: () => world.navigate,
     useParams: () => useWorld().params,
     useMatches: ({ select }: { select: (matches: World["matches"]) => unknown }) =>
@@ -128,6 +135,8 @@ import { useParams } from "@tanstack/react-router";
 import { AppShell } from "./app-shell";
 import { OrganizationLayout } from "./organizations";
 import { prewarmOrganization } from "./organization-prewarm";
+import { useOrganizationScope } from "./organization-scope";
+import { discardDrafts, hasDraft, useFormDraft, type DraftScope } from "../lib/form-drafts";
 
 const context = (slug: string, name: string, role: string) => ({
   id: `org-${slug}`,
@@ -217,6 +226,8 @@ beforeEach(() => {
   });
   world.asked.length = 0;
   world.navigate = vi.fn();
+  world.page = null;
+  discardDrafts();
   localStorage.clear();
   window.scrollTo = vi.fn() as typeof window.scrollTo;
 });
@@ -328,6 +339,59 @@ describe("a organização no shell", () => {
     serve({ connection: { isWebSocketConnected: false, connectionCount: 1 } });
     expect(shown().organization).toBeNull();
     expect(screen.getByText("Reconectando ao servidor…")).toBeTruthy();
+    serve({ connection: { isWebSocketConnected: true, connectionCount: 2 } });
+    expect(shown().organization).toBe("Equipe Ipê");
+    expect(world.asked.at(-1)!.contextKey).not.toBe(first);
+  });
+
+  it("sair pela lista de organizações descarta os rascunhos, mesmo voltando à mesma organização", () => {
+    const address = {
+      street: "Rua A",
+      number: "1",
+      complement: "",
+      district: "Centro",
+      city: "Campinas",
+      state: "SP",
+      postalCode: "13010000",
+    };
+    const scopeOf = (membershipId: string): DraftScope => ({
+      membershipId,
+      membershipVersion: 1,
+      organizationId: "org-equipe",
+      companyId: "c1",
+      accessVersion: "a1",
+    });
+    function CompanyForm() {
+      const { org } = useOrganizationScope();
+      const draft = useFormDraft("company-registration", scopeOf(org.membershipId), {
+        version: 1,
+        values: { name: "Oficina Sintética" as string, address },
+      });
+      return (
+        <button type="button" onClick={() => draft.edit({ ...draft.values, name: "Renovada" })}>
+          Editar
+        </button>
+      );
+    }
+    world.page = () => <CompanyForm />;
+    world.set(route("/app/equipe/companies", "companies"));
+    openConsole();
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+    expect(hasDraft("company-registration", scopeOf("m-equipe"))).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /^Organização atual: Equipe Ipê/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Todas as organizações" }));
+    expect(world.navigate).toHaveBeenCalledWith({ to: "/app" });
+    go("/app");
+    // Same membership on the way back: only leaving could have dropped the draft.
+    go("/app/equipe/companies", "companies");
+    expect(shown().organization).toBe("Equipe Ipê");
+    expect(hasDraft("company-registration", scopeOf("m-equipe"))).toBe(false);
+  });
+
+  it("uma reconexão sem render desconectado no meio também é outra entrada, com outra chave", () => {
+    world.set(route("/app/equipe/documents", "documents"));
+    openConsole();
+    const first = world.asked.at(-1)!.contextKey;
     serve({ connection: { isWebSocketConnected: true, connectionCount: 2 } });
     expect(shown().organization).toBe("Equipe Ipê");
     expect(world.asked.at(-1)!.contextKey).not.toBe(first);
