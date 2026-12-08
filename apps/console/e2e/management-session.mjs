@@ -36,7 +36,7 @@ export function managementSession({ urls, config, site, report, contextKey, visi
     const { exp } = JSON.parse(Buffer.from(user.jwt.split(".")[1], "base64url").toString("utf8"));
     if (exp * 1000 < Date.now() + 20_000) {
       user.jwt = await user.page.evaluate(async () => {
-        const { authClient } = await import("/src/auth.ts");
+        const { authClient } = await import("/src/session/auth.ts");
         return (await authClient.convex.token()).data?.token;
       });
       assert.ok(user.jwt, "Expected a fresh authenticated token");

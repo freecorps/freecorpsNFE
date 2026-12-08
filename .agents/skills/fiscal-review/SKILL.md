@@ -40,7 +40,7 @@ sobre valor fiscal, no backend e no console. Arredondamento tem modo
 explícito; o padrão é `reject`. Operação que falta, como subtração ou divisão,
 entra em `fiscal-core` com teste, não no lugar que a usa. Ausente é `null`,
 nunca `0`, e um total ausente não é derivado de outro campo. Dinheiro no
-console passa por `apps/console/src/format.ts`, que só arredonda para exibir.
+console passa por `apps/console/src/lib/format.ts`, que só arredonda para exibir.
 
 **Identificadores como texto.** Chave de acesso, CNPJ e CPF ficam texto do
 início ao fim e são validados por `validateAccessKey`, `normalizeCnpj` e

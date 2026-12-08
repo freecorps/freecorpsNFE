@@ -94,7 +94,7 @@
       "evidence": [
         "platform/convex/organizations.test.ts",
         "platform/convex/invitationCompanies.test.ts",
-        "apps/console/src/invitation-companies.test.tsx",
+        "apps/console/src/organizations/invitation-companies.test.tsx",
         "platform/convex/lib/accountMail.test.ts",
         "packages/contracts/index.test.ts",
         "apps/console/e2e/organizations.mjs",
@@ -117,7 +117,7 @@
       "status": "delivered",
       "evidence": [
         "platform/convex/keys.test.ts",
-        "apps/console/src/secret-once.test.tsx",
+        "apps/console/src/lib/secret-once.test.tsx",
         "apps/console/e2e/keys.mjs",
         "docs/v1.0/evidence/68/README.md"
       ]
@@ -129,7 +129,7 @@
         "platform/convex/keys.test.ts",
         "platform/convex/publicSurface.test.ts",
         "platform/convex/httpSurface.test.ts",
-        "apps/console/src/secret-once.test.tsx",
+        "apps/console/src/lib/secret-once.test.tsx",
         "apps/console/e2e/keys.mjs",
         "docs/v1.0/evidence/68/README.md"
       ]

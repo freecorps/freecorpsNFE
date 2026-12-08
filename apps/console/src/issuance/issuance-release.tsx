@@ -1,0 +1,283 @@
+import { useState } from "react";
+import { useMutation } from "convex/react";
+import { ConvexError } from "convex/values";
+import type { FunctionReturnType } from "convex/server";
+import type { Id } from "../../../../platform/convex/_generated/dataModel";
+import { api } from "../../../../platform/convex/_generated/api";
+import { ISSUANCE_TERMS_ARCHIVE } from "../../../../platform/convex/lib/issuanceTerms";
+import { TermsText } from "../terms/capture-terms";
+import { formatDateTime, formatIsoDate } from "../lib/format";
+import { ActionFailure } from "../lib/product-components";
+import { Button, Callout, Checkbox, ConfirmDialog } from "../ui";
+
+export type IssuanceReleaseStatus = FunctionReturnType<typeof api.issuanceFiscal.status>;
+
+/**
+ * The issuance terms as archived (ADR 0013): `docs/termos/arquivo/<version>.md` is the only copy
+ * of each text, and the console shows those bytes. The server records the version and the
+ * SHA-256 of its file (`ISSUANCE_TERMS_ARCHIVE`); `issuance-release.test.tsx` fails if a file and
+ * its hash part ways.
+ */
+const files = import.meta.glob<string>("../../../../docs/termos/arquivo/emissao-fiscal-*.md", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
+export const issuanceTerms: Readonly<Record<string, string>> = Object.fromEntries(
+  Object.entries(files).map(([path, text]) => [path.slice(path.lastIndexOf("/") + 1, -3), text]),
+);
+const termsDay = (version: string) => {
+  const since = ISSUANCE_TERMS_ARCHIVE[version]?.since;
+  return since ? formatIsoDate(since) : null;
+};
+
+/** What each refusal of the release means, and what to do. */
+export const issuanceReleaseMessages: Record<string, string> = {
+  SCOPE_DENIED: "Somente Proprietário ou Administrador ativa ou desativa a emissão real.",
+  ISSUANCE_RELEASE_UNAVAILABLE: "A emissão real não está disponível neste site agora.",
+  ISSUANCE_RELEASE_TERMS_REQUIRED:
+    "Os termos da emissão fiscal mudaram. Recarregue a página e leia a versão atual.",
+  ISSUANCE_RELEASE_BLOCKED:
+    "A Freecorps suspendeu a emissão real desta empresa. Fale com o suporte.",
+  ISSUANCE_RELEASE_ALREADY_RELEASED: "A emissão real já está ativa para esta empresa.",
+  ISSUANCE_RELEASE_CERTIFICATE_REQUIRED:
+    "Envie e ative o certificado A1 da própria empresa, com o mesmo CNPJ, antes de ativar.",
+  ISSUANCE_RELEASE_NOT_RELEASED: "A emissão real já está desativada.",
+  ISSUANCE_RELEASE_KEYS_UNBOUNDED:
+    "A organização tem chaves de API demais para revogar de uma vez. Fale com o suporte.",
+  ISSUANCE_DEMONSTRATION_DENIED: "A empresa de demonstração não emite NFS-e.",
+  NFSE_PROFILE_REQUIRED: "Configure o perfil de emissão NFS-e da empresa antes de ativar.",
+  ORGANIZATION_CLOSED: "A organização está encerrada.",
+  RATE_LIMITED: "Muitas tentativas seguidas. Espere um pouco e tente de novo.",
+};
+export const issuanceReleaseText = (code: string) =>
+  issuanceReleaseMessages[code] ?? "Não foi possível concluir. Tente de novo.";
+const errorMessage = (e: unknown) =>
+  issuanceReleaseText(e instanceof ConvexError ? String(e.data?.code) : "");
+
+/** What stays after the issuance is turned off, in every notice that says so. */
+const KEPT =
+  "As notas já emitidas continuam aqui para consulta, e a empresa ainda pode cancelá-las.";
+
+/** The terms the manager accepts, in the version the server asks for. */
+function Terms({ version }: { version: string }) {
+  const text = issuanceTerms[version];
+  if (text === undefined)
+    return (
+      <Callout tone="warning">
+        Esta página não tem o texto da versão {version} dos termos. Recarregue a página para ler os
+        termos antes de ativar.
+      </Callout>
+    );
+  const day = termsDay(version);
+  return (
+    <div className="ui-stack">
+      <TermsText text={text} />
+      {day ? <p className="ui-help">Termos da emissão fiscal de {day}.</p> : null}
+    </div>
+  );
+}
+
+/**
+ * The company's release of the real NFS-e issuance, at the top of Emissões in Produção (ADR
+ * 0013). Off, for an owner or admin, the terms, the fiscal-validity warning and "Ativar emissão
+ * real"; on, one line with since when and who accepted the terms, and "Desativar". Other roles
+ * read the state only. A Freecorps block or the site's general switch shows what still works.
+ */
+export function IssuanceRelease({
+  organizationId,
+  companyId,
+  status,
+}: {
+  organizationId: Id<"organizations">;
+  companyId: Id<"companies">;
+  status: IssuanceReleaseStatus;
+}) {
+  const enable = useMutation(api.issuanceFiscal.enable),
+    disable = useMutation(api.issuanceFiscal.disable);
+  const [accepted, setAccepted] = useState(false),
+    [busy, setBusy] = useState(false),
+    // A new object per refusal: the same message twice still takes the focus again.
+    [failure, setFailure] = useState<{ message: string } | null>(null),
+    [disabling, setDisabling] = useState(false);
+  const termsShown = issuanceTerms[status.terms] !== undefined;
+  // Terms that change while the box is ticked must be accepted again.
+  const [acceptedTerms, setAcceptedTerms] = useState(status.terms);
+  if (acceptedTerms !== status.terms) {
+    setAcceptedTerms(status.terms);
+    setAccepted(false);
+  }
+  async function activate() {
+    setBusy(true);
+    setFailure(null);
+    try {
+      await enable({ organizationId, companyId, terms: status.terms });
+      setAccepted(false);
+    } catch (e) {
+      setFailure({ message: errorMessage(e) });
+    } finally {
+      setBusy(false);
+    }
+  }
+  /** The dialog waits for the server and keeps a refusal inside it. */
+  async function deactivate() {
+    try {
+      await disable({ organizationId, companyId });
+      return "";
+    } catch (e) {
+      return errorMessage(e);
+    }
+  }
+  if (status.blocked)
+    return (
+      <Callout tone="warning" title="Emissão real suspensa pela Freecorps">
+        Nenhuma nota nova é enviada à Sefin Nacional, nem cancelamentos. As notas já emitidas
+        continuam aqui para consulta. Para reativar, fale com o suporte.
+      </Callout>
+    );
+  if (status.state === "cut")
+    return (
+      <Callout tone="warning" title="Emissão real interrompida neste site">
+        A Freecorps interrompeu a emissão real de todas as empresas. Nenhuma nota nova ou
+        cancelamento é enviado; as notas já emitidas continuam aqui para consulta.
+      </Callout>
+    );
+  if (status.state === "released")
+    return (
+      <div className="capture-release">
+        <p className="capture-release__line">
+          <strong>Emissão real ativa</strong>
+          {status.updatedAt !== null ? (
+            <span> desde {formatDateTime(status.updatedAt)}</span>
+          ) : null}
+          {status.canManage ? (
+            <>
+              {" · "}
+              <Button variant="link" onClick={() => setDisabling(true)}>
+                Desativar
+              </Button>
+            </>
+          ) : null}
+        </p>
+        {status.acceptedTerms ? (
+          <p className="ui-help">
+            {termsDay(status.acceptedTerms.version)
+              ? `Termos de ${termsDay(status.acceptedTerms.version)}`
+              : "Termos"}{" "}
+            aceitos
+            {status.acceptedTerms.acceptedBy
+              ? ` por ${status.acceptedTerms.acceptedBy}`
+              : ""} em{" "}
+            {formatDateTime(status.acceptedTerms.acceptedAt)}.
+          </p>
+        ) : null}
+        <ConfirmDialog
+          open={disabling}
+          onOpenChange={setDisabling}
+          title="Desativar a emissão real?"
+          description={`Nenhuma nota nova é emitida em Produção. ${KEPT}`}
+          confirmLabel="Desativar emissão real"
+          busyLabel="Desativando…"
+          settleMs={350}
+          onConfirm={deactivate}
+        />
+      </div>
+    );
+  const off =
+    status.state === "withdrawn" ? (
+      <div className="capture-release">
+        <p className="capture-release__line">
+          <strong>Emissão real desativada</strong>
+        </p>
+        <p className="ui-help">{KEPT}</p>
+      </div>
+    ) : null;
+  if (!status.available)
+    return (
+      off ?? (
+        <Callout tone="info" title="Emissão real indisponível">
+          Este site ainda não oferece a emissão de NFS-e com validade fiscal. No Sandbox, a emissão
+          continua simulada.
+        </Callout>
+      )
+    );
+  if (!status.canManage)
+    return (
+      <div className="ui-stack">
+        {off ?? (
+          <Callout tone="info" title="Emissão real não ativada">
+            Esta empresa ainda não emite NFS-e com validade fiscal.
+          </Callout>
+        )}
+        <p className="ui-help">
+          Somente Proprietário ou Administrador ativa ou desativa a emissão real.
+        </p>
+      </div>
+    );
+  const missing = [
+    status.requirements.declared ? null : "uma empresa declarada (a de demonstração não emite)",
+    status.requirements.certificate
+      ? null
+      : "o certificado A1 da própria empresa, ativo e com o mesmo CNPJ",
+    status.requirements.profile ? null : "o perfil de emissão NFS-e da empresa",
+  ].filter((item): item is string => item !== null);
+  if (missing.length)
+    return (
+      <div className="ui-stack">
+        {off}
+        <Callout tone="info" title="Antes de ativar a emissão real">
+          <p>Falta:</p>
+          <ul>
+            {missing.map((item) => (
+              <li key={item}>{item}.</li>
+            ))}
+          </ul>
+        </Callout>
+      </div>
+    );
+  return (
+    <div className="ui-stack">
+      {off}
+      <form
+        className="ui-form"
+        aria-label="Ativar emissão real"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void activate();
+        }}
+      >
+        <Callout tone="warning" title="Notas com validade fiscal">
+          Com a emissão real ativa, cada nota pedida em Produção é assinada com o certificado A1 da
+          empresa e enviada à Sefin Nacional. Uma nota autorizada vale para o fisco e para o
+          tomador: um erro se corrige cancelando, nos prazos do município. Confira os dados com o
+          contador antes de emitir.
+        </Callout>
+        <Terms version={status.terms} />
+        <Checkbox
+          checked={accepted && termsShown}
+          disabled={!termsShown}
+          onChange={(e) => setAccepted(e.target.checked)}
+          label="Li e aceito os termos da emissão fiscal"
+        />
+        <Callout tone="warning">
+          Ao ativar, as chaves de API de produção desta empresa que podem emitir ou cancelar são
+          revogadas; crie chaves novas depois.
+        </Callout>
+        <div>
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={!accepted || !termsShown}
+            loading={busy}
+            loadingLabel="Ativando…"
+          >
+            Ativar emissão real
+          </Button>
+        </div>
+        <ActionFailure failure={failure}>
+          <Callout tone="danger">{failure?.message}</Callout>
+        </ActionFailure>
+      </form>
+    </div>
+  );
+}

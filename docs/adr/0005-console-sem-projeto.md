@@ -135,7 +135,7 @@ disponíveis a qualquer chave com `documents:read` da empresa.
 
 ## Consequências
 
-- As telas pedem só a empresa (`apps/console/src/company-context.tsx`),
+- As telas pedem só a empresa (`apps/console/src/companies/company-context.tsx`),
   lembrada por organização no `localStorage` (somente o id) e na URL.
 - `projects.list` e `projects.get` nunca devolvem o projeto do console; os
   totais de uso por projeto da REST não o incluem, porque ele não tem chave.

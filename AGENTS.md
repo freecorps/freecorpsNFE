@@ -274,7 +274,7 @@ Convenção, sem verificação, salvo onde o item cita a prova.
   `apps/console/src/ui/tokens.css` e componentes em `apps/console/src/ui/`
   ([frontend.md](docs/desenvolvimento/frontend.md)). Dados vivos vêm das
   assinaturas Convex, não de polling.
-- Datas e dinheiro seguem `apps/console/src/format.ts`; datas fiscais não mudam
+- Datas e dinheiro seguem `apps/console/src/lib/format.ts`; datas fiscais não mudam
   com o fuso do navegador. Decimal e data ISO exibidos vêm de
   `packages/fiscal-core/src/display.ts`, o mesmo do DANFE e do DANFSe.
 - Integrações nas bordas, regras fiscais em helpers testáveis; comentários

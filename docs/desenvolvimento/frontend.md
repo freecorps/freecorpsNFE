@@ -23,10 +23,21 @@ documento cobre a implementação do console.
   orienta, mas a tela sempre trata a rejeição do servidor.
 - O painel usa funções Convex autenticadas; o integrador usa REST e SDK. Ambos
   seguem as mesmas permissões e regras de domínio, sem expor mutation interna.
-- O código é plano: um arquivo por área em `apps/console/src` (`documents.tsx`,
-  `imports.tsx`, `projects.tsx` etc.), sessão em `auth.ts`, formatação em
-  `format.ts` e site público em `site/`. Importe por caminhos relativos e pelos
-  pacotes `@freecorps/*`.
+- O código fica numa pasta por domínio em `apps/console/src` (#144):
+  `session/` (login, conta, sessão e `/console`), `organizations/` (lista,
+  shell e início da organização), `companies/`, `documents/`, `imports/`
+  (importação, recusas e consulta pelo DANFE), `captures/`, `issuance/`
+  (emissão e perfil NFS-e), `terms/` (termos e política), `operations/`,
+  `exports/`, `billing/` (planos, uso e limites), `projects/` (projetos,
+  chaves, concessões e conexão do sistema), `webhooks/`, `stripe/`
+  (integração Stripe do projeto), `lib/` (cliente e cache Convex, ambiente,
+  formatação, erros, rascunhos e componentes de produto), `ui/` (sistema
+  visual), `dev/` (telas só de desenvolvimento) e `site/` (site público). Na
+  raiz ficam só as entradas (`main.tsx`, `console-entry.ts`, `entry.ts`,
+  `routes.tsx`), `console-task.ts`, que o site também importa, e o CSS
+  compartilhado entre domínios (`gestao.css`, `fiscal.css`). Cada teste fica
+  ao lado do arquivo que testa. Importe por caminhos relativos e pelos pacotes
+  `@freecorps/*`.
 - A entrada do console se divide por responsabilidade: `main.tsx` só
   inicializa (CSS, tema, link de convite, token antecipado e render);
   `convex-client.ts` cria o cliente Convex; `routes.tsx` compõe a árvore de
@@ -1032,10 +1043,10 @@ histórico, não como resultados medidos.
 
 ## Testes
 
-- Componentes e fluxos: `apps/console/src/*.test.ts(x)`, projeto `console` do
+- Componentes e fluxos: `apps/console/src/**/*.test.ts(x)`, projeto `console` do
   Vitest (`vp run test:console`), com Testing Library. Cache e consultas
   antecipadas em `query-cache.test.tsx` e `navigation.test.tsx`.
-- Foco, layout e eventos reais: `apps/console/src/*.browser.test.tsx`, projeto
+- Foco, layout e eventos reais: `apps/console/src/**/*.browser.test.tsx`, projeto
   `console-browser` (`vp run test:console-browser`), no Chromium headless, com
   `render` de `apps/console/test/render.tsx`
   ([testes.md](testes.md#jsdom-ou-navegador)).

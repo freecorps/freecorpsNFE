@@ -122,7 +122,7 @@ await withLocalBrowser(root, "operations", async () => {
     const human = async (kind, path, args) => {
       if (Date.now() - jwtAt > 40_000) {
         jwt = await page.evaluate(async () => {
-          const { authClient } = await import("/src/auth.ts");
+          const { authClient } = await import("/src/session/auth.ts");
           return (await authClient.convex.token()).data.token;
         });
         jwtAt = Date.now();

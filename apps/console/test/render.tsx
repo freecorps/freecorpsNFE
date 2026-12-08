@@ -10,18 +10,18 @@ import {
 } from "@tanstack/react-router";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { utils, type LocatorSelectors } from "vite-plus/test/browser";
-import { OrganizationQueryCache } from "../src/convex-query";
+import { OrganizationQueryCache } from "../src/lib/convex-query";
 // Os estilos do console na ordem de src/main.tsx: o teste vê o layout, a visibilidade e o foco
 // que a pessoa vê. As fontes ficam de fora; o navegador desenha com a fonte de reserva.
 import "../src/ui/tokens.css";
 import "../src/ui/ui.css";
-import "../src/app-shell.css";
-import "../src/organization-home.css";
-import "../src/auth-layout.css";
+import "../src/organizations/app-shell.css";
+import "../src/organizations/organization-home.css";
+import "../src/session/auth-layout.css";
 import "../src/ui/patterns.css";
 import "../src/gestao.css";
 import "../src/fiscal.css";
-import "../src/companies.css";
+import "../src/companies/companies.css";
 
 /**
  * Testes de componente do console no navegador (`*.browser.test.tsx`, projeto `console-browser`):

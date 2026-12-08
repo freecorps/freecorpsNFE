@@ -134,7 +134,7 @@ retorno de sucesso ou falha.
 
 ### Conectar meu sistema
 
-O percurso guiado (#512, `apps/console/src/connect-system.tsx`, rota
+O percurso guiado (#512, `apps/console/src/projects/connect-system.tsx`, rota
 `…/developer/connect[/:projectId]`) leva do projeto à primeira chamada sem
 juntar nada no servidor: chama `projects.create`, `projects.grantCompany` e
 `keys.create`, com as mesmas validações, limites e erros das abas. A entrada
@@ -233,7 +233,7 @@ Depois de uma ação da pessoa (criar o projeto, conceder, guardar o segredo,
 gerar outra chave), o foco vai ao título do passo seguinte ou ao primeiro
 campo. Uma mudança que vem de fora, como uma chave que expira ou outra aba,
 só é anunciada numa região discreta, sem mover o foco. O teste
-`apps/console/src/connect-system.test.tsx` cobre esses caminhos, e
+`apps/console/src/projects/connect-system.test.tsx` cobre esses caminhos, e
 `platform/convex/environmentIsolation.test.ts` cobre `projects.grantCandidates`
 (papéis, outra organização, demonstração e empresa declarada, liberação e
 versão de concessão removida).
@@ -251,7 +251,7 @@ Primeiros passos e Empresas e acesso. Seguem os passos (chave, downloads,
 variáveis em PowerShell e Bash, execução), o resultado esperado e a
 recuperação de cada erro. Webhooks ficam como próximo passo, com a verificação
 de `X-Fnfe-Signature` em Node.js sem SDK. O teste
-`apps/console/src/integration-flow.test.tsx` confere que os escopos são os das
+`apps/console/src/projects/integration-flow.test.tsx` confere que os escopos são os das
 rotas que o script chama no OpenAPI, que o guia traz os mesmos comandos e a
 mesma tabela de erros e executa o verificador contra os vetores de
 `packages/contracts/fixtures/webhooks.json`. As capturas em
@@ -349,7 +349,7 @@ da operação nem contorna a revalidação de execução da gestão de operaçõ
 ## Provas de execução
 
 `platform/convex/keys.test.ts` cobre REST e funções diretas, concessões,
-concorrência e tempo. `apps/console/src/secret-once.test.tsx` cobre respostas
+concorrência e tempo. `apps/console/src/lib/secret-once.test.tsx` cobre respostas
 atrasadas. `apps/console/e2e/keys.mjs` exercita UI e HTTP no Convex local.
 Resultados e limitações ficam no recibo da gestão de projetos e chaves.
 

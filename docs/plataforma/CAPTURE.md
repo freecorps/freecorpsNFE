@@ -421,7 +421,7 @@ atenção; **Volume**, com "Documentos recebidos da fonte" e a "Fila na fonte"
 validade e o link para a aba Certificado. Recolhidos em "Detalhes técnicos
 (para o suporte)" ficam os NSU, o código e o id da operação, com botão de
 copiar; um valor ausente aparece em palavras ("Nenhum", "não informado"). O
-texto de cada código vem de `apps/console/src/capture-messages.ts`: motivo e o
+texto de cada código vem de `apps/console/src/captures/capture-messages.ts`: motivo e o
 que fazer, sem cursor, stream ou NSU, para todo código que o servidor deixa
 numa captura e para as recusas das ações. Cada código também diz o que
 resolve a causa (`CaptureAction`), e é isso que escolhe a ação principal:

@@ -3,7 +3,7 @@
  * (#586): the SHA-256 of its archived text, `docs/termos/arquivo/<version>.md`, which is also the
  * text the console shows, and the day it entered the console (Brasília), which starts the notice
  * before it takes effect. A version stays here after a newer one replaces it: the organizations
- * that accepted it still name it. `apps/console/src/terms-of-use.test.tsx` fails if a file and its
+ * that accepted it still name it. `apps/console/src/terms/terms-of-use.test.tsx` fails if a file and its
  * hash part ways.
  *
  * The first version entered the console on 01/11/2026 (#428); 1.1, on 02/11/2026, drops the

@@ -7,7 +7,7 @@ import { createElement, type FC } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { landing } from "../apps/console/src/site/render.tsx";
 import { taskEntryHref } from "../apps/console/src/console-task.ts";
-import { safeRedirect } from "../apps/console/src/session-handoff.ts";
+import { safeRedirect } from "../apps/console/src/session/session-handoff.ts";
 import { developerPlugin, developerSources } from "../apps/console/developer-plugin.ts";
 import {
   indexableHeaders,
@@ -871,7 +871,7 @@ describe("arquivos de /developer/", () => {
       ...readdirSync(content).map((file) => join(content, file)),
       "apps/docs/app/lib/markdown.server.ts",
       ...readdirSync("apps/console/src", { recursive: true, encoding: "utf8" })
-        .filter((file) => /.tsx?$/.test(file))
+        .filter((file) => /\.tsx?$/.test(file))
         .map((file) => join("apps/console/src", file)),
       "packages/sdk/README.md",
     ];

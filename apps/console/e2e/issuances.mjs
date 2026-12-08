@@ -68,7 +68,7 @@ await withLocalBrowser(root, "issuances", async () => {
   let browser, context, page;
   async function token() {
     return `Bearer ${await page.evaluate(async () => {
-      const { authClient } = await import("/src/auth.ts");
+      const { authClient } = await import("/src/session/auth.ts");
       return (await authClient.convex.token()).data?.token;
     })}`;
   }

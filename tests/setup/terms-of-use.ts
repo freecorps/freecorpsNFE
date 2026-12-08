@@ -7,7 +7,7 @@ import { vi } from "vite-plus/test";
  * o relógio, real ou simulado, passasse da vigência da versão publicada. O aceite, o aviso e o
  * corte são provados em `platform/convex/termsOfUse.test.ts` e `platform/convex/termsOfUseNotice.test.ts`, que
  * trocam este módulo pelo próprio, e o arquivo publicado, em
- * `apps/console/src/terms-of-use.test.tsx`.
+ * `apps/console/src/terms/terms-of-use.test.tsx`.
  */
 vi.mock("../../platform/convex/lib/termsOfUseArchive", () => ({
   TERMS_OF_USE_ARCHIVE: {},
