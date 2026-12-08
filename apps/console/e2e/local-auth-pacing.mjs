@@ -50,12 +50,12 @@ export function localAuthPacer(report) {
     // A deliberate 65-second quiet period can occur during a page's authentication.
     context.setDefaultTimeout(90_000);
     await context.route(/\/api\/auth\//, async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      // The public keys have no local budget (#272): the backend fetches them, not the browser.
+      if (path.endsWith("/convex/jwks")) return route.continue();
       const now = Date.now();
       if (now - nextRequestAt > idleMs) counts.clear();
-      const path = new URL(route.request().url()).pathname;
-      const ordinary = /\/(?:convex\/(?:token|jwks)|get-session|sign-out|list-sessions)$/.test(
-        path,
-      );
+      const ordinary = /\/(?:convex\/token|get-session|sign-out|list-sessions)$/.test(path);
       const budget = ordinary ? report.authPacing.defaultBudget : report.authPacing.sensitiveBudget;
       if ((counts.get(path) ?? 0) >= budget) {
         nextRequestAt = Math.max(now, nextRequestAt) + idleMs;

@@ -105,7 +105,7 @@ as chaves públicas que o próprio backend Convex busca, servidor a servidor, pa
 validar cada JWT, sem sessão nem conta. Com elas no orçamento, um minuto de uso
 intenso esgotava as 30 buscas e as funções autenticadas falhavam com
 `InvalidAuthHeader` (#272).
-Cada rota admite 30 chamadas agregadas entre todas as sessões, inclusive
+Cada uma dessas duas rotas admite 30 chamadas agregadas entre todas as sessões, inclusive
 chamadas sem sessão válida. O consumo é atômico e persistido; cabeçalhos de IP,
 cookies e query strings não criam outro orçamento. Excesso retorna 429 com
 `Retry-After` e `X-Retry-After` em segundos até a próxima janela. A atividade
