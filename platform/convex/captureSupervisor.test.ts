@@ -1400,7 +1400,7 @@ describe("texto do alerta (#274)", () => {
     );
     // With a queue or a gap still at the source, the date bounds nothing: older documents wait.
     expect(alertMail(attention("SOURCE_999", stream(false, undefined, false))).text).toContain(
-      "Risco para documentos: Talvez. A captura guarda o ponto em que parou, e nada recebido se perde. A Receita guarda cada documento por 90 dias depois de recebê-lo, e ainda há documentos nela que a captura não recebeu, numa fila ou numa lacuna.",
+      "Risco para documentos: Talvez. A captura guarda o ponto em que parou, e nada recebido se perde. A Receita guarda cada documento por 90 dias depois de recebê-lo, e pode haver documentos nela que a captura ainda não recebeu, numa fila ou numa lacuna.",
     );
     expect(text).toContain("O que fazer: Retome a captura. Se acontecer de novo");
     expect(text).toContain("captura-fiscal.md#captura-em-aten%C3%A7%C3%A3o");

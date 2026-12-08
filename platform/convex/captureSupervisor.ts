@@ -647,7 +647,7 @@ export function alertMail(alert: Infer<typeof mailAlert>) {
   const defaultRisk =
     lastAnswer !== null && stream?.caughtUp
       ? `Ainda não. ${keeps}; a captura estava em dia na última consulta respondida, em ${brasilia(lastAnswer)}, então nenhum documento ainda não recebido sai dela antes de ${brasilia(lastAnswer + 90 * DAY)}.`
-      : `Talvez. ${keeps}, e ainda há documentos nela que a captura não recebeu, numa fila ou numa lacuna. Os mais antigos podem sair antes da retomada: veja a lista.`;
+      : `Talvez. ${keeps}, e pode haver documentos nela que a captura ainda não recebeu, numa fila ou numa lacuna. Os mais antigos podem sair antes da retomada: veja a lista.`;
   let what: string, risk: string, who: string, todo: string, when: string | null, title: string;
   const guide = kindGuide(alert);
   if (guide) {
