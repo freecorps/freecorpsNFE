@@ -22,7 +22,7 @@ export function localSessionRoute(request: Request) {
   return ["/api/auth/get-session", "/api/auth/convex/token"].includes(path) ? path : null;
 }
 /**
- * The public keys the Convex backend fetches, server to server, to validate every JWT (#272).
+ * The public keys the Convex backend fetches, server to server, to validate the JWTs (#272).
  * They name no session or account, so locally they spend no budget, as in production.
  */
 export function localPublicKeys(request: Request) {

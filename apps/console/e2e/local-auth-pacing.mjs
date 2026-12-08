@@ -10,7 +10,7 @@ export function localAuthPacer(report) {
   const counts = new Map();
   report.authTraffic = [];
   report.authPacing = {
-    scope: "all browser auth routes",
+    scope: "browser auth routes except the public keys (convex/jwks)",
     minIntervalMs: 100,
     idleMs,
     defaultBudget: 16,

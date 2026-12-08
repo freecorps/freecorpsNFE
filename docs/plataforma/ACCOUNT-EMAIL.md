@@ -102,14 +102,15 @@ No modo local, somente GET `/api/auth/get-session` e `/api/auth/convex/token`
 usam janelas fixas de 60 segundos, alinhadas ao minuto UTC, no mesmo componente.
 GET `/api/auth/convex/jwks` fica fora de qualquer limite, como em produção: são
 as chaves públicas que o próprio backend Convex busca, servidor a servidor, para
-validar cada JWT, sem sessão nem conta. Com elas no orçamento, um minuto de uso
+validar os JWTs, sem sessão nem conta. Com elas no orçamento, um minuto de uso
 intenso esgotava as 30 buscas e as funções autenticadas falhavam com
 `InvalidAuthHeader` (#272).
-Cada uma dessas duas rotas admite 30 chamadas agregadas entre todas as sessões, inclusive
-chamadas sem sessão válida. O consumo é atômico e persistido; cabeçalhos de IP,
-cookies e query strings não criam outro orçamento. Excesso retorna 429 com
-`Retry-After` e `X-Retry-After` em segundos até a próxima janela. A atividade
-não adia essa janela e o saldo nunca acumula acima de 30.
+Cada uma dessas duas rotas admite 30 chamadas agregadas entre todas as
+sessões, inclusive chamadas sem sessão válida. O consumo é atômico e
+persistido; cabeçalhos de IP, cookies e query strings não criam outro
+orçamento. Excesso retorna 429 com `Retry-After` e `X-Retry-After` em
+segundos até a próxima janela. A atividade não adia essa janela e o saldo
+nunca acumula acima de 30.
 
 Essas leituras, JWKS inclusive, não consomem o contador do Better Auth. As demais
 rotas e métodos locais conservam suas regras anteriores, incluindo login

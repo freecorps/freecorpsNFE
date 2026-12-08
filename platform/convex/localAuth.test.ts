@@ -128,7 +128,7 @@ it.each(sessionRoutes)(
   },
 );
 
-it("serves the public keys to every JWT validation without spending a session budget (#272)", async () => {
+it("serves the public keys the backend validates JWTs with, without spending a session budget (#272)", async () => {
   const t = platformTest();
   const [cookie] = await sessions(t);
   // The Convex backend fetches the keys server to server; a busy minute asks for them often.
