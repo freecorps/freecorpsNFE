@@ -1160,6 +1160,11 @@ contribuidores externos. Ele não faz checkout, build nem execução do código 
 PR, não tem secret e só lê do evento a associação e o tipo do autor e a
 descrição, por `env:`.
 
+O check não é obrigatório no ruleset da `main`, que exige só `Validate` e
+`Public scan`: quem mergeia uma PR externa confere que ele passou. Um run que
+não inicia não aparece como check vermelho, e o
+[alerta de workflow que não inicia](#workflow-que-não-inicia) cobre esse caso.
+
 ### Tamanho da PR e issues sem resposta
 
 O workflow `PR size` (`.github/workflows/pr-size.yml`) deixa em cada PR uma
@@ -1197,6 +1202,39 @@ mantém a issue aberta com a label; reaplicar a label recomeça o prazo. PRs com
 a label ficam de fora. Os dois scripts aceitam `--dry-run`, que só lê e
 mostra o que fariam, com `GITHUB_TOKEN` e `GITHUB_REPOSITORY` no ambiente;
 o de tamanho pede também `PR_NUMBER`.
+
+### Workflow que não inicia
+
+Um run que termina em `startup_failure` não cria job: não aparece como check
+vermelho na PR e não falha nada que seja obrigatório. De 04/12/2026 a
+07/12/2026, `Contribution terms` e `PR size` não iniciaram em nenhuma PR, e
+ninguém percebeu por quatro dias (#347).
+
+O workflow `Startup failure alert` (`.github/workflows/startup-failure-alert.yml`)
+roda todo dia às 08:41 UTC e por `workflow_dispatch`, na `main`, com
+`actions: read` e `issues: write`. Ele lista os runs de qualquer workflow com
+conclusão `startup_failure` desde a última verificação bem-sucedida, com
+janela mínima de 24 horas e máxima de 7 dias, para que um cron atrasado ou
+pulado não deixe intervalo sem olhar
+(`scripts/triage/startup-failure-alert.mjs`). Se houver algum, abre uma issue
+com a label `startup-failure-alert`, atribuída ao dono, com a contagem por
+workflow e branch e o link do último run, ou comenta na que já está aberta.
+Uma verificação sem nenhum fecha a issue. Os runs de PR também contam: um
+workflow novo de uma PR que não inicia gera alerta, e a coluna de branch
+mostra que a `main` não foi afetada. Nome e branch entram como código, sem
+menção nem link. O script aceita `--dry-run`, que só lê e imprime o
+texto do alerta, com `GITHUB_TOKEN` e `GITHUB_REPOSITORY` no ambiente.
+
+Ao receber o alerta, abra o último run no navegador: a página mostra o erro
+que a API resume como "This run likely failed because of a workflow file
+issue". As causas comuns são uma ação fora da lista permitida, uma ação sem SHA
+fixado (o repositório exige `sha_pinning_required`), um YAML inválido ou uma
+mudança na política de Actions da organização, que só o log de auditoria da
+organização mostra.
+
+O alerta não cobre a própria falha: uma política que impeça todo workflow de
+iniciar também impede este, e então o sinal é a ausência dos checks
+obrigatórios `Validate` e `Public scan`, que travam o merge.
 
 ### Varredura pública
 

@@ -52,6 +52,8 @@ contribuições externas, registre o aceite expresso dos [termos de contribuiç�
 pelo titular ou representante autorizado: o check `Contribution terms` só
 passa uma PR de quem não é dono, membro ou colaborador do repositório com a
 frase de aceite de `CONTRIBUICOES.md` na descrição, fora de comentário HTML.
+Ele não é obrigatório no ruleset da `main`: quem mergeia uma contribuição
+externa confere o check verde na PR.
 O modelo de PR traz a frase pronta para copiar. Eles preservam autoria e concedem
 os direitos necessários ao licenciamento comercial. Não presuma aceite por
 abertura de PR nem aplique a concessão retroativamente. Identifique origem,

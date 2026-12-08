@@ -698,6 +698,11 @@ export const findingAllowlist = [
       "Teste do plano de backup com os custodiantes reais",
     ],
     [".github/workflows/offsite-backup.yml", 1, "Pessoa a quem o alerta do backup é atribuído"],
+    [
+      ".github/workflows/startup-failure-alert.yml",
+      1,
+      "Pessoa a quem o alerta de workflow que não iniciou é atribuído",
+    ],
     // A LGPD (art. 41, §1º) exige divulgar a identidade do encarregado.
     [
       "docs/termos/arquivo/politica-de-privacidade-2026-11-01.md",
