@@ -125,6 +125,38 @@ function checkout(
     },
   };
 }
+/** A one-off Checkout with `invoice_creation`: the same payment as `invoicePaid()` (`pi_1`). */
+const invoicedCheckout = (overrides: Record<string, unknown> = {}, id?: string, type?: string) =>
+  checkout(
+    {
+      payment_intent: "pi_1",
+      amount_total: 30000,
+      currency: "cad",
+      invoice: "in_1",
+      invoice_creation: { enabled: true, invoice_data: {} },
+      ...overrides,
+    },
+    id,
+    type,
+  );
+/** `invoice.paid` from API 2025-03-31 on: no `payment_intent`, and webhooks leave out `payments`. */
+const basilInvoicePaid = () => invoicePaid({ payment_intent: undefined });
+/** `invoice_payment.paid`: on recent APIs, the only event that ties `in_1` to `pi_1`. */
+const invoicePaymentPaid = (id = "evt_link_1") => ({
+  id,
+  type: "invoice_payment.paid",
+  livemode: false,
+  created: Math.floor(NOW / 1000),
+  data: {
+    object: {
+      id: "inpay_1",
+      object: "invoice_payment",
+      invoice: "in_1",
+      status: "paid",
+      payment: { type: "payment_intent", payment_intent: "pi_1" },
+    },
+  },
+});
 const refund = (total = true, id = "evt_refund_1") => ({
   id,
   type: "charge.refunded",
@@ -206,6 +238,22 @@ describe("leitura do evento do Stripe", () => {
     expect(readEnvelope(JSON.stringify({ ...invoicePaid(), type: "customer.created" }))).toBeNull();
     expect(readEnvelope("{")).toBe("INVALID");
     expect(readCharge(envelope(refund(false)))).toMatchObject({ reversal: { total: false } });
+  });
+
+  it("marca o checkout que também gera fatura, mesmo antes de a sessão nomeá-la", () => {
+    expect(readCharge(envelope(invoicedCheckout()))).toMatchObject({
+      charge: { kind: "checkout", invoiced: true, paymentIntentId: "pi_1" },
+    });
+    expect(readCharge(envelope(invoicedCheckout({ invoice: null })))).toMatchObject({
+      charge: { invoiced: true },
+    });
+    expect(
+      readCharge(envelope(checkout({ invoice: "in_1", invoice_creation: null }))),
+    ).toMatchObject({ charge: { invoiced: true } });
+    for (const plain of [checkout(), checkout({ invoice_creation: { enabled: false } })]) {
+      const reading = readCharge(envelope(plain));
+      expect(reading.kind === "charge" && "invoiced" in reading.charge).toBe(false);
+    }
   });
 
   it("separa rua e número da linha única do Stripe", () => {
@@ -742,6 +790,95 @@ describe("conexão Stripe", () => {
     await deliver(f, id, checkout({ mode: "subscription" }));
     expect((await events(f)).map((e) => e.code)).toEqual(["CHECKOUT_NOT_PAYMENT"]);
     expect(await issuances(f)).toHaveLength(0);
+  });
+
+  it("checkout com fatura vira uma nota só, em qualquer ordem e sem payment intent na fatura (#390)", async () => {
+    const later = invoicedCheckout({ invoice: null });
+    const orders = [
+      ["checkout primeiro", [invoicedCheckout(), invoicePaid()]],
+      ["fatura primeiro", [invoicePaid(), invoicedCheckout()]],
+      ["checkout, ligação, fatura", [later, invoicePaymentPaid(), basilInvoicePaid()]],
+      ["fatura, ligação, checkout", [basilInvoicePaid(), invoicePaymentPaid(), later]],
+      ["ligação, checkout, fatura", [invoicePaymentPaid(), later, basilInvoicePaid()]],
+      ["fatura sem ligação, checkout", [basilInvoicePaid(), later]],
+    ] as const;
+    for (const [label, sequence] of orders) {
+      const f = await fixture();
+      const id = await connect(f);
+      for (const event of sequence) await deliver(f, id, event);
+      // Paid later by an async method: the session arrives a second time.
+      await deliver(
+        f,
+        id,
+        invoicedCheckout({}, "evt_checkout_async", "checkout.session.async_payment_succeeded"),
+      );
+      const rows = (await events(f)).filter((e) => e.code !== "PAYMENT_LINKED");
+      expect(
+        rows
+          .map((e) => [e.chargeId, e.state, e.code ?? null])
+          .sort((a, b) => String(a).localeCompare(String(b))),
+        label,
+      ).toEqual([
+        ["cs_1", "ignored", "CHECKOUT_INVOICED"],
+        ["cs_1", "ignored", "CHECKOUT_INVOICED"],
+        ["in_1", "issued", null],
+      ]);
+      expect(await issuances(f), label).toHaveLength(1);
+    }
+  });
+
+  it("com as faturas desligadas, o checkout com fatura emite e a fatura não (#390)", async () => {
+    const f = await fixture();
+    const id = await connect(f, { invoices: false });
+    await deliver(f, id, basilInvoicePaid());
+    await deliver(f, id, invoicedCheckout());
+    expect((await events(f)).map((e) => [e.chargeId, e.state, e.code ?? null])).toEqual([
+      ["in_1", "ignored", "TRIGGER_DISABLED"],
+      ["cs_1", "issued", null],
+    ]);
+    expect(await issuances(f)).toHaveLength(1);
+  });
+
+  it("o mesmo payment intent em outra cobrança não gera segunda nota (#390)", async () => {
+    // A session that does not say it creates the invoice, and an invoice that names the payment.
+    for (const [first, second] of [
+      [checkout({ payment_intent: "pi_1" }), invoicePaid()],
+      [invoicePaid(), checkout({ payment_intent: "pi_1" })],
+    ]) {
+      const f = await fixture();
+      const id = await connect(f);
+      await deliver(f, id, first!);
+      await deliver(f, id, second!);
+      const rows = await events(f);
+      expect(rows.map((e) => [e.state, e.code ?? null])).toEqual([
+        ["issued", null],
+        ["ignored", "DUPLICATE_CHARGE"],
+      ]);
+      const [issuance] = await issuances(f);
+      expect(rows[1]!.issuanceId).toBe(issuance!._id);
+      // Another payment still issues.
+      await deliver(f, id, checkout({ id: "cs_2", payment_intent: "pi_2" }, "evt_other"));
+      expect(await issuances(f)).toHaveLength(2);
+    }
+  });
+
+  it("o reembolso de um checkout com fatura acha a nota da fatura (#390)", async () => {
+    const f = await fixture();
+    const id = await connect(f);
+    await deliver(f, id, basilInvoicePaid());
+    await deliver(f, id, invoicedCheckout());
+    await deliver(f, id, invoicePaymentPaid());
+    await deliver(f, id, refund(true));
+    const rows = await events(f);
+    expect(
+      rows.map((e) => [e.stripeEventId, e.state, e.code ?? null, e.refundAction ?? null]),
+    ).toEqual([
+      ["evt_invoice_1", "issued", null, "suggested"],
+      ["evt_checkout_1", "ignored", "CHECKOUT_INVOICED", null],
+      ["evt_link_1", "ignored", "PAYMENT_LINKED", null],
+      ["evt_refund_1", "refund", "CANCEL_SUGGESTED", null],
+    ]);
+    expect(rows[3]!.issuanceId).toBe(rows[0]!.issuanceId);
   });
 
   it("reembolso total só sugere o cancelamento por padrão", async () => {

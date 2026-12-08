@@ -65,7 +65,7 @@ quando um owner ou admin salvar de novo.
 | `domesticActivityCode`, `exportActivityCode` | Atividade do perfil NFS-e de cada mercado; o `cIndOp` vem dela.                                                                                          |
 | `description`                                | Texto da nota. `{itens}`: descrições das linhas da fatura; `{cobranca}`: número da fatura ou id do Stripe; `{periodo}`: competência `MM/AAAA`.           |
 | `issRate`                                    | Alíquota de ISS das notas nacionais de empresa fora do Simples. Nunca vai na exportação.                                                                 |
-| `invoices`, `checkouts`                      | Faturas pagas (assinaturas) e Checkout avulso pago.                                                                                                      |
+| `invoices`, `checkouts`                      | Faturas pagas (assinaturas) e Checkout avulso pago. Checkout que gera fatura emite uma vez só ([Um pagamento, uma nota](#um-pagamento-uma-nota)).        |
 | `foreignWithoutNif`                          | Cliente estrangeiro sem tax id: `hold` segura o evento; `not_required` emite com `nifAbsence` 2.                                                         |
 | `refundPolicy`                               | `notify` marca "cancelamento sugerido"; `cancel` pede o cancelamento sozinha.                                                                            |
 
@@ -136,13 +136,13 @@ segredo ou inexistente; 413 (`EVENT_TOO_LARGE`) para corpo acima de 1 MB
 | `refund`       | Reembolso ou disputa, com o que foi feito (`code`).         |
 
 Códigos de `ignored`: `ZERO_AMOUNT`, `NOT_PAID`, `CHECKOUT_NOT_PAYMENT` (o
-checkout de assinatura gera a nota pela fatura), `OUT_OF_MARKET`,
-`LIVEMODE_MISMATCH`, `TRIGGER_DISABLED`, `DUPLICATE_CHARGE`,
-`CONNECTION_DISABLED`, `EVENT_MALFORMED`, `PAYMENT_LINKED` (o
-`invoice_payment.paid` guardou a ligação fatura → PaymentIntent),
-`PAYMENT_NOT_LINKED` (fatura paga fora do Stripe), `CHARGE_REVERSED` (reembolso total ou
-disputa perdida chegou antes da emissão; liberar a cobrança depois é recusado
-com `STRIPE_CHARGE_REVERSED`).
+checkout de assinatura gera a nota pela fatura), `CHECKOUT_INVOICED` (o
+checkout também gera fatura, que emite), `OUT_OF_MARKET`, `LIVEMODE_MISMATCH`,
+`TRIGGER_DISABLED`, `DUPLICATE_CHARGE`, `CONNECTION_DISABLED`,
+`EVENT_MALFORMED`, `PAYMENT_LINKED` (o `invoice_payment.paid` guardou a ligação
+fatura → PaymentIntent), `PAYMENT_NOT_LINKED` (fatura paga fora do Stripe),
+`CHARGE_REVERSED` (reembolso total ou disputa perdida chegou antes da emissão;
+liberar a cobrança depois é recusado com `STRIPE_CHARGE_REVERSED`).
 
 Códigos de `failed`: `STRIPE_ACTIVITY_MISSING`, `STRIPE_CURRENCY_UNSUPPORTED`,
 `NOT_FOUND` (conexão sem a concessão em dia) e qualquer código da emissão
@@ -153,6 +153,27 @@ Códigos de `refund`: `PARTIAL_REFUND`, `DISPUTE_NOT_LOST`, `NO_ISSUANCE`,
 `CANCEL_SUGGESTED`, `CANCEL_QUEUED`, `CANCEL_REQUESTED` ou o código da recusa
 do cancelamento. A linha da cobrança ganha `refundAction`: `suggested`,
 `requested` ou `failed`.
+
+### Um pagamento, uma nota
+
+Um Checkout avulso com `invoice_creation: { enabled: true }` (ou um Payment Link
+com fatura) chega duas vezes: como `checkout.session.*` (`cs_…`) e como
+`invoice.paid` (`in_…`) da fatura que a sessão criou. Com as faturas ligadas, a
+fatura emite e o checkout fica `ignored` com `CHECKOUT_INVOICED`; com as faturas
+desligadas, o checkout emite e a fatura fica com `TRIGGER_DISABLED`. A decisão
+sai de `invoice_creation` ou `invoice` da própria sessão, então não depende da
+ordem de chegada nem de o `invoice.paid` trazer o PaymentIntent (desde a API
+2025-03-31 ele vem só do `invoice_payment.paid`). Como proteção extra, uma
+cobrança cujo PaymentIntent já está numa linha emitida, na fila, pendente ou com
+falha fica `DUPLICATE_CHARGE`.
+
+Quando o checkout cede a nota, ela depende do `invoice.paid`: o endpoint
+precisa receber esse evento (passo 2 de [Configurar](#configurar)), senão o
+checkout fica `CHECKOUT_INVOICED` e nenhuma nota sai. O tomador vem dos campos
+da fatura (`customer_*`), que o Stripe copia do Customer ao finalizá-la; o
+Checkout precisa gravar endereço e tax ids no Customer (`customer_update` com
+Customer existente), ou o evento fica pendente. Mudar os gatilhos entre a
+chegada do checkout e a da fatura pode deixar o pagamento sem nota ou com duas.
 
 A chave de idempotência da emissão é `stripe:{in_…|cs_…}`, no namespace do
 projeto. Depois de uma rejeição do fisco, "Tentar de novo" usa
@@ -233,5 +254,7 @@ organização desativa as conexões e, ao fim da janela, apaga conexões e event
   leitura ainda aceita `payment_intent` e `payments` das versões antigas.
 - Um reembolso que chegue antes do `invoice_payment.paid` da fatura fica
   `NO_ISSUANCE`; cancele a nota pelo console.
+- Que todo Checkout com `invoice_creation` gera um `invoice.paid` vem da
+  documentação do Stripe, não de um evento real.
 - Um evento perdido (endpoint fora do ar por mais de 3 dias) não é buscado no
   Stripe; reenvie pelo painel do Stripe.

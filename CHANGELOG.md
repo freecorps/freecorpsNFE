@@ -2,6 +2,12 @@
 
 ## Não publicado
 
+- Um Checkout avulso que também gera fatura (`invoice_creation` ou Payment Link
+  com fatura) deixa de emitir duas NFS-e (#390). Com as faturas ligadas na
+  conexão, a nota sai do `invoice.paid` e o checkout fica `ignored` com
+  `CHECKOUT_INVOICED`; com elas desligadas, o checkout emite. A decisão vem da
+  própria sessão, em qualquer ordem de chegada. Duas cobranças com o mesmo
+  PaymentIntent também não emitem duas vezes (`DUPLICATE_CHARGE`).
 - A conexão Stripe fica mais firme em três pontos. O evento registrado já
   agenda a emissão ou o cancelamento na mesma transação, então uma resposta
   perdida ou um reenvio do Stripe não deixam mais a cobrança parada em

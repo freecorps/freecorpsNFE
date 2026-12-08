@@ -198,12 +198,16 @@ export function readCharge(event: StripeEnvelope): ChargeReading {
     if (amount <= 0) return { kind: "ignored", code: "ZERO_AMOUNT" };
     const details = obj(o.customer_details);
     const paymentIntentId = ref(o.payment_intent);
+    // `invoice_creation` is set when the session is created, so it is there whatever the order
+    // of the events; `invoice` may still be empty on a payment that settles later.
+    const invoiced = !!ref(o.invoice) || obj(o.invoice_creation)?.enabled === true;
     return {
       kind: "charge",
       charge: {
         kind: "checkout",
         id,
         ...(paymentIntentId ? { paymentIntentId } : {}),
+        ...(invoiced ? { invoiced: true as const } : {}),
         currency: (str(o.currency, 3) ?? "").toUpperCase(),
         amount: minorToDecimal(amount),
         paidAt: event.created * 1000,
