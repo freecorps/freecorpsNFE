@@ -1407,6 +1407,18 @@ describe("texto do alerta (#274)", () => {
     expect(text).not.toContain("Fim da fila confirmado");
   });
 
+  it("uma recusa da Receita sem texto próprio diz o código e fica com o plantão", () => {
+    const { subject, text } = alertMail(attention("SOURCE_215", stream(false)));
+    expect(subject).toBe(
+      "[Freecorps Fiscal] Captura em atenção: A Receita recusou a consulta (SOURCE_215)",
+    );
+    expect(text).toMatch(/^A Receita recusou a consulta \(código 215\)\./);
+    expect(text).toContain(
+      "Quem age: a Freecorps. O plantão investiga antes de qualquer retomada.",
+    );
+    expect(text).toContain("O que fazer: Siga o runbook abaixo antes de qualquer retomada.");
+  });
+
   it("sem o stream e com código desconhecido, ainda diz o que fazer e não inventa motivo", () => {
     const { subject, text } = alertMail(attention("UNHEARD_OF", null));
     expect(subject).toBe("[Freecorps Fiscal] Captura em atenção (UNHEARD_OF)");

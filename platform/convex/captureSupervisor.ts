@@ -637,8 +637,8 @@ function headline(reason: string) {
  */
 export function alertMail(alert: Infer<typeof mailAlert>) {
   const stream = alert.stream;
-  const window = stream?.nextAllowedAt ?? null;
-  const later = window !== null && window > alert.createdAt;
+  const opensAt = stream?.nextAllowedAt ?? null;
+  const later = opensAt !== null && opensAt > alert.createdAt;
   const lastAnswer = stream?.lastSuccessAt ?? null;
   const keeps =
     "A captura guarda o ponto em que parou, e nada recebido se perde. A Receita guarda cada documento por 90 dias depois de recebê-lo";
@@ -674,18 +674,18 @@ export function alertMail(alert: Infer<typeof mailAlert>) {
         ? "Siga o runbook abaixo antes de qualquer retomada. No console, a empresa lê que deve falar com o suporte."
         : `${shown ?? "Nada."} (É o que a empresa lê no console.)`;
     when =
-      window === null
+      opensAt === null
         ? null
         : message.action === "wait"
           ? later
-            ? `a captura volta a consultar sozinha a partir de ${brasilia(window)}.`
+            ? `a captura volta a consultar sozinha a partir de ${brasilia(opensAt)}.`
             : "a captura já pode consultar."
           : message.action === "resume"
             ? later
-              ? `pode retomar a partir de ${brasilia(window)}, quando termina a espera da Receita.`
+              ? `pode retomar a partir de ${brasilia(opensAt)}, quando termina a espera da Receita.`
               : "já pode retomar."
             : later
-              ? `a Receita aceita a próxima consulta a partir de ${brasilia(window)}.`
+              ? `a Receita aceita a próxima consulta a partir de ${brasilia(opensAt)}.`
               : "a Receita já aceita a próxima consulta.";
     title = `${kindTitle.attention}${known ? `: ${headline(message.reason)}` : ""}`;
   }
