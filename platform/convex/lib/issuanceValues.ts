@@ -1,5 +1,5 @@
 import { v, type Infer } from "convex/values";
-import { exchangeQuote, exchangeRounding } from "./nfseProfileValues";
+import { exchangeRule } from "./nfseProfileValues";
 import { environment } from "./projectValues";
 
 /**
@@ -133,10 +133,7 @@ export const rejectionItem = v.object({ code: v.union(v.string(), v.null()), mes
  * Exchange rule of the profile frozen in the snapshot at acceptance (#369). Snapshots frozen
  * before it carry none and convert by the default (sale, half-up).
  */
-export const frozenExchangeRule = v.object({
-  quote: exchangeQuote,
-  rounding: exchangeRounding,
-});
+export const frozenExchangeRule = exchangeRule;
 export type FrozenExchangeRule = Infer<typeof frozenExchangeRule>;
 export const exchangeFields = v.object({
   currency: v.string(),

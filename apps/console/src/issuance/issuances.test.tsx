@@ -516,7 +516,9 @@ describe("situação e detalhe", () => {
     expect(screen.getAllByText("Em reconciliação").length).toBeGreaterThan(0);
     expect(screen.queryByText("Autorizada")).toBeNull();
     expect(screen.getByText(/não emita de novo/)).toBeTruthy();
-    expect(screen.getByText(/5,432100 BRL por USD \(cotação simulada do sandbox\)/)).toBeTruthy();
+    expect(
+      screen.getByText("5,432100 BRL por USD (cotação simulada do sandbox, venda)"),
+    ).toBeTruthy();
     expect(
       screen.getByText(
         "PTAX de venda do dia útil anterior à data da emissão (05/10/2026), com o valor em reais arredondado ao centavo mais próximo. Congelada no pedido.",
@@ -826,7 +828,7 @@ describe("clareza do formulário", () => {
       screen.getByLabelText("Valor do serviço").getAttribute("aria-describedby")!.split(" ")[1]!,
     )!.textContent;
     expect(help).toContain(
-      "PTAX de compra do dia útil anterior à data da emissão (08/10/2026), com o valor em reais truncado no centavo, regra do perfil de emissão congelada quando o pedido é aceito.",
+      "A nota converte para reais pela PTAX de compra do dia útil anterior à data da emissão (08/10/2026), com o valor em reais truncado no centavo. A regra vem do perfil de emissão e fica congelada no aceite do pedido; a cotação, na primeira tentativa de envio.",
     );
   });
 

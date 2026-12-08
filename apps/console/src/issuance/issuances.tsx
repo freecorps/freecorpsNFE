@@ -1239,7 +1239,7 @@ export function IssuanceDetail({
               ? ([
                   [
                     "PTAX usada",
-                    `${formatDecimal(view.exchange.rate)} BRL por ${view.exchange.currency}${view.exchange.source === "simulated" ? " (cotação simulada do sandbox)" : ` (Banco Central, ${view.exchangeRule?.quote === "purchase" ? "compra" : "venda"})`}`,
+                    `${formatDecimal(view.exchange.rate)} BRL por ${view.exchange.currency}${view.exchange.source === "simulated" ? " (cotação simulada do sandbox" : " (Banco Central"}, ${view.exchangeRule?.quote === "purchase" ? "compra" : "venda"})`,
                   ],
                   ["Data do boletim", formatIsoDate(view.exchange.quoteDate)],
                   [

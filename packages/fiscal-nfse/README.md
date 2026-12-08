@@ -88,7 +88,8 @@ gunzipB64(b64: string): string
 PTAX e conversão:
 
 ```ts
-// side: "sale" (cotacaoVenda) ou "purchase" (cotacaoCompra)
+// side: "sale" (cotacaoVenda) ou "purchase" (cotacaoCompra);
+// fetchPtaxSale e ptaxSaleForIssue, da 0.1.0, seguem como atalhos de venda
 ptaxForReference(currency, referenceDate, side, transport): Promise<PtaxQuote>
 fetchPtax(currency, isoDate, side, transport): Promise<PtaxQuote | null>
 parsePtaxBulletins(body: string, side = "sale"): string | null

@@ -392,12 +392,13 @@ function ProfileForm({
         </div>
       </div>
       <div className="company-form-section">
-        <h3 className="company-form-section__title">Câmbio da exportação</h3>
+        <h3 className="company-form-section__title">Regra de câmbio da exportação</h3>
         <p className="ui-help">
           Vale para serviço faturado em moeda estrangeira: o valor em reais da DPS sai da PTAX do
           Banco Central, do dia útil anterior à data da emissão. Qual regra a receita de exportação
           exige não está confirmado; siga a orientação do contador da empresa. O padrão é a cotação
-          de venda, arredondando ao centavo. Cada pedido congela a regra em vigor quando é aceito.
+          de venda, com o valor arredondado ao centavo mais próximo. Cada pedido congela a regra em
+          vigor quando é aceito.
         </p>
         <div className="company-form-grid">
           {choice("nfse-exchange-quote", "Cotação PTAX", "exchangeQuote", quoteLabels)}
@@ -603,7 +604,7 @@ function ProfileSummary({ profile, municipality }: { profile: Profile; municipal
             value: profile.issuerEmail ?? <span className="ui-help">Não informado</span>,
           },
           {
-            term: "Câmbio da exportação",
+            term: "Regra de câmbio da exportação",
             value: (
               <>
                 {exchangeRuleText(exchangeRuleIn(profile))}.

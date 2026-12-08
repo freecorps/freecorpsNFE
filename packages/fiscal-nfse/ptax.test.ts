@@ -3,11 +3,13 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   convertToBrl,
   fetchPtax,
+  fetchPtaxSale,
   parsePtaxBulletins,
   previousDay,
   ptaxDateParam,
   ptaxForReference,
   ptaxQuoteUrl,
+  ptaxSaleForIssue,
   type NfseTransport,
 } from "./src/index";
 
@@ -152,6 +154,18 @@ describe("boletins", () => {
       side: "purchase",
       rate: "3.986200",
       quoteDate: "2026-08-28",
+    });
+  });
+
+  it("os nomes da 0.1.0 continuam buscando a cotação de venda", async () => {
+    const { transport } = fakeOlinda({ "2026-08-28": cadFixture });
+    await expect(ptaxSaleForIssue("CAD", "2026-08-31", transport)).resolves.toMatchObject({
+      side: "sale",
+      rate: "3.987600",
+    });
+    await expect(fetchPtaxSale("CAD", "2026-08-28", transport)).resolves.toMatchObject({
+      side: "sale",
+      rate: "3.987600",
     });
   });
 

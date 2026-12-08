@@ -464,7 +464,8 @@ mudou. O [ADR 0004](../adr/0004-motor-de-emissao-nfse.md) fixou a conversão
 pela PTAX de venda; ela segue como padrão, e a de compra é uma escolha da
 empresa, não uma revisão da decisão. A data de referência continua sendo a da
 emissão: converter pela data da fatura pede um campo novo no pedido REST e um
-major do contrato, e fica para uma entrega própria.
+major do contrato, e fica para a
+[#381](https://github.com/freecorps/freecorpsNFE/issues/381).
 
 ### `IssuanceView`
 
@@ -1023,7 +1024,7 @@ numa empresa nunca liberada esbarra no acesso (`NOT_FOUND`).
   perfil (cotação de venda ou de compra do dia útil anterior à data da
   emissão, valor arredondado ou truncado) e diz que a cotação fica congelada
   na primeira tentativa de envio. O detalhe mostra a regra congelada no
-  pedido e a PTAX usada, com o lado do boletim.
+  pedido e a PTAX usada, com o lado do boletim, também na cotação simulada.
 - **Descrição.** Obrigatória no servidor (`normalizeIssuanceInput`) e no
   formulário: vai na DPS como descrição do serviço (`xDescServ`). Com uma
   única atividade, vem preenchida com a descrição da atividade no perfil, e a

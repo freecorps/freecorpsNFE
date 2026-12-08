@@ -914,7 +914,7 @@ function DraftForm({
               preview: valuePreview(draft),
               help:
                 draft.market === "export"
-                  ? `Na moeda escolhida, com vírgula para os centavos. Em reais, a nota usa a ${exchangeRuleText(exchangeRule, isCalendarDate(draft.issueDate) ? draft.issueDate : undefined)}, regra do perfil de emissão congelada quando o pedido é aceito. A cotação fica congelada na primeira tentativa de envio.`
+                  ? `Na moeda escolhida, com vírgula para os centavos. A nota converte para reais pela ${exchangeRuleText(exchangeRule, isCalendarDate(draft.issueDate) ? draft.issueDate : undefined)}. A regra vem do perfil de emissão e fica congelada no aceite do pedido; a cotação, na primeira tentativa de envio.`
                   : "Use vírgula para os centavos, como 1500,00.",
             })}
             {showRate &&

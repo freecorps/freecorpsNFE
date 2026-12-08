@@ -77,7 +77,7 @@ function activity(input: NfseActivity, index: number): NfseActivity {
  * The rule as stored: absent when it is the default, so a profile saved before #369 and one that
  * picks the defaults again are the same profile (no new version).
  */
-function exchangeRuleOf(input: ExchangeRule | undefined): ExchangeRule | undefined {
+function storedExchangeRule(input: ExchangeRule | undefined): ExchangeRule | undefined {
   if (!input) return undefined;
   if (
     !["sale", "purchase"].includes(input.quote) ||
@@ -120,7 +120,7 @@ export function normalizeNfseProfile(
   if (!input.activities.length) invalid("ACTIVITIES_REQUIRED");
   if (input.activities.length > MAX_ACTIVITIES) invalid("TOO_MANY_ACTIVITIES");
   const activities = input.activities.map(activity);
-  const exchangeRule = exchangeRuleOf(input.exchangeRule);
+  const exchangeRule = storedExchangeRule(input.exchangeRule);
   const codes = new Set<string>(),
     classifications = new Set<string>();
   activities.forEach((item, index) => {

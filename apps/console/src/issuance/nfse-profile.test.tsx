@@ -587,7 +587,13 @@ describe("rascunho do perfil (#31)", () => {
     state.mutate.mockResolvedValue({ version: 4, changed: true });
     const view = render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
     await editSeries("7");
-    state.profile = { ...saved, version: 3, dpsSeries: "5", opSimpNac: 1 };
+    state.profile = {
+      ...saved,
+      version: 3,
+      dpsSeries: "5",
+      opSimpNac: 1,
+      exchangeRule: { quote: "purchase", rounding: "half-up" },
+    };
     view.rerender(<NfseProfile org={org} company={company(true)} contextKey="k-nova" />);
     const alert = screen.getByRole("alert");
     expect(alert.textContent).toContain(
@@ -602,6 +608,7 @@ describe("rascunho do perfil (#31)", () => {
       expect.arrayContaining([
         expect.stringMatching(/Situação no Simples Nacional.*Não optante.*Optante ME\/EPP/),
         expect.stringMatching(/Série da DPS.*5.*7/),
+        expect.stringMatching(/Cotação PTAX.*Compra.*Venda/),
       ]),
     );
     fireEvent.click(screen.getByRole("button", { name: "Manter minhas alterações" }));

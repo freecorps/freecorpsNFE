@@ -115,9 +115,8 @@ export async function fetchPtax(
 }
 
 /**
- * Taxa para emissão: começa no DIA ANTERIOR à data de referência (a data da
- * emissão ou a da fatura, conforme a regra congelada) e recua até achar
- * boletim.
+ * Taxa para emissão: começa no DIA ANTERIOR à data de referência (a plataforma
+ * passa a data da emissão) e recua até achar boletim, na cotação de `side`.
  */
 export async function ptaxForReference(
   currency: string,
@@ -137,6 +136,13 @@ export async function ptaxForReference(
   );
 }
 
+/** @deprecated Use `fetchPtax(currency, isoDate, "sale", transport)`. Mantida da 0.1.0. */
+export const fetchPtaxSale = (currency: string, isoDate: string, transport: NfseTransport) =>
+  fetchPtax(currency, isoDate, "sale", transport);
+/** @deprecated Use `ptaxForReference(currency, issueDate, "sale", transport)`. Mantida da 0.1.0. */
+export const ptaxSaleForIssue = (currency: string, issueDate: string, transport: NfseTransport) =>
+  ptaxForReference(currency, issueDate, "sale", transport);
+
 /**
  * Converte um valor na moeda original para BRL: produto exato em 2 casas,
  * half-up (padrão) ou truncado. `amount` aceita até 2 casas e `rate` até 6,
@@ -147,6 +153,8 @@ export function convertToBrl(
   rate: string,
   rounding: PtaxRounding = "half-up",
 ): string {
+  // O padrão half-up mantém a assinatura de duas posições da 0.1.0; a
+  // plataforma sempre passa o arredondamento congelado na emissão.
   const scale = (value: string) => value.split(".")[1]?.length ?? 0;
   if (scale(amount) > 2) fail("PTAX_AMOUNT_INVALID", "Valor na moeda original aceita até 2 casas.");
   if (scale(rate) > PTAX_RATE_SCALE)
