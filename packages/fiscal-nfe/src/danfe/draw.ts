@@ -6,11 +6,23 @@ export const PAGE = { width: 595.28, height: 841.89, margin: 14 } as const;
 export const CONTENT_WIDTH = PAGE.width - 2 * PAGE.margin;
 export const INK = rgb(0, 0, 0);
 export const MUTED = rgb(0.3, 0.3, 0.3);
+/** Rótulos dos campos: cinza escuro, para o valor ser o que se lê primeiro. */
+export const LABEL = rgb(0.32, 0.32, 0.32);
+/** Linhas internas das tabelas, mais leves que a moldura. */
+export const RULE = rgb(0.68, 0.68, 0.68);
+/** Fundo do cabeçalho de tabela e das linhas alternadas. */
+export const SHADE = rgb(0.9, 0.9, 0.9);
+export const STRIPE = rgb(0.965, 0.965, 0.965);
 export const ALERT = rgb(0.75, 0.1, 0.1);
+export const ALERT_FILL = rgb(0.99, 0.93, 0.93);
+/** Espessura da moldura dos quadros. */
+export const FRAME = 0.6;
+/** Recuo do texto dentro de um campo. */
+export const PAD = 2.5;
 /** Altura padrão de um campo: rótulo em cima, valor embaixo. */
 export const CELL_HEIGHT = 19;
-export const TITLE_HEIGHT = 9;
-export const LABEL_SIZE = 5;
+export const TITLE_HEIGHT = 10;
+export const LABEL_SIZE = 5.5;
 export const VALUE_SIZE = 7.5;
 /** Menor corpo aceito ao encolher um valor longo para caber no campo. */
 const MIN_SIZE = 4.5;
@@ -144,38 +156,39 @@ export function drawCells(
       width: w,
       height,
       borderColor: INK,
-      borderWidth: 0.5,
+      borderWidth: FRAME,
     });
     // Rótulo longo em campo estreito diminui de corpo para não invadir o vizinho.
     const label = fonts.safe(cell.label);
     const labelSize = Math.min(
       LABEL_SIZE,
-      ((w - 3) / fonts.bold.widthOfTextAtSize(label, 1)) * 0.98,
+      ((w - 2 * PAD) / fonts.bold.widthOfTextAtSize(label, 1)) * 0.98,
     );
     page.drawText(label, {
-      x: left + 1.5,
-      y: top - 6,
+      x: left + PAD,
+      y: top - 6.2,
       size: labelSize,
       font: fonts.bold,
-      color: INK,
+      color: LABEL,
     });
     const font = cell.bold ? fonts.bold : fonts.regular;
     const value = fonts.safe(cell.value);
     let size = VALUE_SIZE;
-    while (size > MIN_SIZE && font.widthOfTextAtSize(value, size) > w - 3) size -= 0.25;
+    const room = w - 2 * PAD;
+    while (size > MIN_SIZE && font.widthOfTextAtSize(value, size) > room) size -= 0.25;
     let lines =
-      font.widthOfTextAtSize(value, size) > w - 3 ? wrap(value, font, size, w - 3) : [value];
+      font.widthOfTextAtSize(value, size) > room ? wrap(value, font, size, room) : [value];
     // Último recurso, fora dos tamanhos máximos do leiaute: duas linhas e reticências.
-    if (lines.length > 2) lines = [lines[0]!, ellipsize(lines[1]!, font, size, w - 3)];
+    if (lines.length > 2) lines = [lines[0]!, ellipsize(lines[1]!, font, size, room)];
     lines.forEach((line, index) => {
       const lineWidth = font.widthOfTextAtSize(line, size);
       const dx =
         cell.align === "right"
-          ? w - 1.5 - lineWidth
+          ? w - PAD - lineWidth
           : cell.align === "center"
             ? (w - lineWidth) / 2
-            : 1.5;
-      const baseline = lines.length > 1 ? top - 11 - index * (size + 0.5) : top - height + 4;
+            : PAD;
+      const baseline = lines.length > 1 ? top - 12.5 - index * (size + 0.5) : top - height + 3.5;
       page.drawText(line, { x: left + dx, y: baseline, size, font, color: INK });
     });
     left += w;
@@ -184,7 +197,7 @@ export function drawCells(
 }
 
 export function drawTitle(page: PDFPage, fonts: Fonts, x: number, top: number, title: string) {
-  page.drawText(fonts.safe(title), { x, y: top - 7, size: 6, font: fonts.bold, color: INK });
+  page.drawText(fonts.safe(title), { x, y: top - 7.8, size: 6.5, font: fonts.bold, color: INK });
   return TITLE_HEIGHT;
 }
 

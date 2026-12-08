@@ -7,7 +7,7 @@ import { originalSource } from "./documentValues";
  * (it brings `pdf-lib` and the XML verifier). The mutations that decide on the cache read this
  * copy; a test pins it to the package, so a generator change fails until it is updated here.
  */
-export const DANFE_VERSION = "4";
+export const DANFE_VERSION = "5";
 /** Printed with the cancellation mark: the platform kept the event, it did not ask the SEFAZ. */
 export const DANFE_ORIGIN =
   "evento de cancelamento preservado na plataforma, sem consulta ao fisco";
