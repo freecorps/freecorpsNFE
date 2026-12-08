@@ -628,12 +628,6 @@ export const findingAllowlist = [
     reason: "Os mesmos XSDs oficiais embutidos no pacote",
   },
   {
-    path: ".agents/skills/break-ui/CATALOG.md",
-    kind: "email-externo",
-    count: 2,
-    reason: "Endereços fictícios do catálogo de entradas hostis",
-  },
-  {
     path: ".agents/skills/break-ui/SKILL.md",
     kind: "email-externo",
     count: 1,
