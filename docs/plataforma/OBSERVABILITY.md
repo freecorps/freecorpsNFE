@@ -242,8 +242,12 @@ criar destino novo de exportação contínua. Cópias pontuais para diagnóstico
 ficam em acesso restrito por até 30 dias, salvo incidente com exceção e data
 de revisão registradas. A [decisão](RETENTION.md#proposta-operacional-de-06102026)
 exige inventariar os destinos já existentes antes de vigorar. Esta seção diz o
-que a aplicação escreve, onde pode chegar e o que conferir; nenhuma
-configuração dos provedores foi consultada para escrevê-la.
+que a aplicação escreve, onde pode chegar, o que já foi conferido e o que falta
+conferir. Só o GitHub Actions tem conferência registrada aqui, de 08/12/2026.
+A de 18 e 19/10, resumida em
+[Retenção](RETENTION.md#proposta-operacional-de-06102026), foi feita no
+repositório hoje arquivado e não tem recibo neste. Os demais destinos estão na
+tabela abaixo ([#129](https://github.com/freecorps/freecorpsNFE/issues/129)).
 
 ### O que a aplicação escreve
 
@@ -258,6 +262,29 @@ e-mail, API key ou PFX. Isso vale para o que o código escreve; os provedores
 acrescentam metadados próprios, como URL, IP do cliente e user agent nos logs
 de invocação do Worker, e erros não tratados do runtime podem trazer stack.
 
+### Destinos conferidos
+
+**GitHub Actions, logs e artefatos.** Conferido em 08/12/2026, com a `main`
+em `afab181`, no repositório `freecorps/freecorpsNFE` (organização no plano
+Free), pela API do GitHub
+(`GET /repos/freecorps/freecorpsNFE/actions/permissions/artifact-and-log-retention`)
+e pelos workflows versionados. Nenhuma configuração foi alterada.
+
+- **Retenção:** 90 dias para logs de runs e artefatos, o máximo que o
+  repositório permite. Os artefatos têm `retention-days` menor nos workflows:
+  30 dias em publicação (`deploy.yml`), backup externo, nos workflows fiscais
+  e no resultado da validação; 14 na evidência de navegador da validação e na
+  varredura pública; 14 ou 7 no CI. O GitHub apaga logs e artefatos ao fim do
+  prazo; um admin pode apagar um run antes. No repositório arquivado, a
+  conferência de 18 e 19/10 tinha reduzido a retenção para 30 dias, e a
+  redução não foi refeita neste. Voltar a 30 dias ou manter 90 é decisão do
+  responsável, pelo passo 3 do roteiro abaixo.
+- **Acesso:** o repositório é público. Qualquer pessoa lê os logs de todos os
+  workflows, inclusive os de publicação e backup, e qualquer conta do GitHub
+  baixa os artefatos enquanto eles existem. Os admins do repositório são os
+  dois membros da organização. O conteúdo fica protegido só pela sanitização
+  da saída e dos recibos e pelo mascaramento de segredos do GitHub.
+
 ### Destinos a conferir
 
 | Destino                                                              | O que pode conter                                                                                                                                                                           | No repositório                                                                                                                                                | Conferir na instalação                                                                                                            |
@@ -268,7 +295,6 @@ de invocação do Worker, e erros não tratados do runtime podem trazer stack.
 | Logpush e Tail Workers da conta e da zona `freecorps.com.br`         | Requisições HTTP com IP, URL e user agent                                                                                                                                                   | Sem `logpush` nem `tail_consumers` na configuração versionada                                                                                                 | Jobs de Logpush da conta e da zona, Tail Workers ligados ao Worker                                                                |
 | Logs HTTP da zona `freecorps.com.br` (Observability → Logs)          | Requisições com IP de origem, host, path e status                                                                                                                                           | Nada configura                                                                                                                                                | Prazo do histórico no painel                                                                                                      |
 | Ember Mail (sobre o Cloudflare Email Sending)                        | Destinatário, remetente e status de cada e-mail de conta e alerta; nas quatro caixas, o conteúdo das conversas (mensagens, originais `.eml`, anexos e notas internas), bounces e supressões | Chave e remetente fora do repositório, conforme [e-mail de contas](ACCOUNT-EMAIL.md); guarda das caixas de 1.826 dias ([caixas](../operacao/email.md#caixas)) | Quem lê cada caixa (`GET /inbox/members`; os admins leem todas), a guarda configurada por caixa e o histórico de envio do projeto |
-| GitHub Actions: logs e artefatos                                     | Saída de CI, publicação e backup; recibos sanitizados                                                                                                                                       | `retention-days` de 14 ou 30 nos artefatos dos workflows                                                                                                      | Retenção de logs do repositório (Settings → Actions) e quem lê os logs dos workflows de publicação e backup                       |
 | Runners antigos: Blacksmith (até 09/11/2026) e VPS `freecorps-linux` | Diretório de trabalho e logs do agente de runner                                                                                                                                            | Nenhum job atual usa esses runners                                                                                                                            | Limpeza do diretório de trabalho e rotação dos logs do agente no VPS                                                              |
 | Cópias de diagnóstico                                                | Trechos de log exportados por uma pessoa                                                                                                                                                    | Nenhuma                                                                                                                                                       | Registro no registro restrito com data de descarte em até 30 dias                                                                 |
 
