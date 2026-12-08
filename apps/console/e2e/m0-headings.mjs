@@ -1,5 +1,5 @@
 // Headings the M0 journey (m0.mjs) waits for on the published console. The console's own tests
-// render the pages with these names (src/diagnostics.test.tsx, src/navigation.test.tsx), so a page that changes its heading
+// render the pages with these names (src/session/diagnostics.test.tsx, src/navigation.test.tsx), so a page that changes its heading
 // fails there, before a deploy validation spends its run waiting for a heading that is gone.
 
 /** `/console/diagnostico`: the data for platform operators, a restricted notice for anyone else. */

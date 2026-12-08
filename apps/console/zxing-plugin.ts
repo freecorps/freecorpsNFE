@@ -1,7 +1,7 @@
 import type { Plugin } from "vite";
 
 // Why this exists: zxing-wasm, the barcode reader of the DANFE lookup (#296), loads its
-// WebAssembly from the jsDelivr CDN unless told otherwise. src/danfe-photo.ts always tells it
+// WebAssembly from the jsDelivr CDN unless told otherwise. src/imports/danfe-photo.ts always tells it
 // otherwise (the console's own /assets/ copy), so the default is dead code, but its URL would
 // still ship in the chunk, and one missed override would send the browser to a third party the
 // CSP refuses and the privacy promise excludes. The rewrite replaces only that default with an
