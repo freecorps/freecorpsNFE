@@ -649,7 +649,19 @@ async function recordEvent(
     };
     if (charge.kind === "invoice" ? !connection.config.invoices : !connection.config.checkouts)
       return ignore("TRIGGER_DISABLED", keys);
-    const first = earlier.find((e) => e.state !== "ignored" && e.state !== "refund");
+    // A Checkout that creates an invoice is one payment arriving twice (`cs_…`, then `in_…`).
+    // With invoices on, the invoice issues; deciding from the session alone keeps the order of
+    // the events, and whether the PaymentIntent link came yet, out of it.
+    if (charge.kind === "checkout" && charge.invoiced && connection.config.invoices)
+      return ignore("CHECKOUT_INVOICED", keys);
+    const live = (rows: Doc<"stripeEvents">[]) =>
+      rows.find((e) => e.state !== "ignored" && e.state !== "refund");
+    // The same payment under another id, when both sides already name its PaymentIntent.
+    const first =
+      live(earlier) ??
+      (charge.paymentIntentId
+        ? live(await chargeRowsOf(ctx, connection._id, charge.paymentIntentId))
+        : undefined);
     if (first)
       return ignore("DUPLICATE_CHARGE", {
         chargeId: charge.id,

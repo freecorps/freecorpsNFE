@@ -85,6 +85,11 @@ export const stripeCharge = v.object({
   /** Invoice number shown to the customer, when Stripe gave one. */
   reference: v.optional(v.string()),
   paymentIntentId: v.optional(v.string()),
+  /**
+   * Checkout only: the session also creates an invoice (`invoice_creation`), so the same payment
+   * arrives again as `invoice.paid`.
+   */
+  invoiced: v.optional(v.literal(true)),
   /** ISO 4217, upper case. */
   currency: v.string(),
   /** Exact decimal text with 2 places, from Stripe's minor units. */
