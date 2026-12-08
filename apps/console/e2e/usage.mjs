@@ -88,8 +88,15 @@ export async function usageJourney({
     await page.evaluate(
       () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
     );
+    // An endless animation (the progress of a held upload) never finishes: waiting for it would
+    // outlast the console's 30 s idle limit for the upload, which then gives up on it.
     await page.evaluate(() =>
-      Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => {}))),
+      Promise.all(
+        document
+          .getAnimations()
+          .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity)
+          .map((animation) => animation.finished.catch(() => {})),
+      ),
     );
   }
   const measure = () =>
@@ -147,17 +154,37 @@ export async function usageJourney({
   assert.equal(split.environments.production.find((r) => r.metric === "imports").committed, 0);
   assert.equal(split.environments.sandbox.find((r) => r.metric === "captures").committed, 0);
   assert.equal(split.environments.sandbox.find((r) => r.metric === "imports").reserved, 1);
-  const sandboxTab = page.getByRole("tab", { name: /^Sandbox/ });
-  await sandboxTab.focus();
+  // The page shows the environment chosen in the sidebar (ADR 0007), which offers Produção only to
+  // an organization with a company released before. The local proof marks the journey's own
+  // demonstration company as released and withdrawn, a state the product never stores (the
+  // release refuses demonstration companies, ISSUANCE_DEMONSTRATION_DENIED); the deployment's
+  // fiscal switches stay off.
+  await rpc(
+    "mutation",
+    "testing/usageProof:offerProduction",
+    { organizationId: scope.organizationId, companyId: scope.companyId },
+    true,
+  );
+  const switcher = page.getByRole("radiogroup", { name: "Ambiente do console", exact: true });
+  const sandboxOption = switcher.getByRole("radio", { name: "Sandbox", exact: true });
+  const productionOption = switcher.getByRole("radio", { name: "Produção", exact: true });
+  await sandboxOption.focus();
   await page.keyboard.press("ArrowRight");
-  const productionTab = page.getByRole("tab", { name: /^Produção/ });
-  assert.equal(await productionTab.getAttribute("aria-selected"), "true");
+  await switcher.getByRole("radio", { name: "Produção", exact: true, checked: true }).waitFor();
   await page.getByText("Limite atingido em Produção. Novas operações", { exact: false }).waitFor();
   await page.locator(".gestao-metric__value", { hasText: "512 KiB" }).waitFor();
   await both("usage-production");
-  await productionTab.focus();
+  await productionOption.focus();
   await page.keyboard.press("ArrowLeft");
+  await switcher.getByRole("radio", { name: "Sandbox", exact: true, checked: true }).waitFor();
   await page.getByText("Limite atingido em Sandbox. Novas operações", { exact: false }).waitFor();
+  // Back in Sandbox, nothing of Produção's balance remains on the page.
+  await page
+    .getByText("Limite atingido em Produção. Novas operações", { exact: false })
+    .waitFor({ state: "detached" });
+  await page
+    .locator(".gestao-metric__value", { hasText: "512 KiB" })
+    .waitFor({ state: "detached" });
   await page.goto(`${site}/app/${slug}/imports?company=${scope.companyId}`);
   await page
     .getByLabel("Arraste os XMLs aqui ou escolha os arquivos")
@@ -180,7 +207,7 @@ export async function usageJourney({
     "usage:assignPlan",
     {
       ...plan,
-      limits: { ...plan.limits, imports: 8 },
+      limits: { ...plan.limits, imports: plan.limits.imports + 2 },
       startsAt: Date.now() - 60000,
       expectedVersion: 1,
     },

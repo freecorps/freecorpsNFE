@@ -47,6 +47,59 @@ export const record = internalMutation({
   },
 });
 
+/** Actor of the synthetic issuance row below; never a member's nor Freecorps's. */
+const PROOF_ACTOR = "native-proof";
+
+/**
+ * Offers Produção in the console's selector to one synthetic organization (`deployment.environments`),
+ * for the browser journey to switch the usage page through the sidebar (#271): the organization's
+ * demonstration company gets an issuance row "released before and withdrawn", without an
+ * `issuanceGateEvents` row (`eventId` absent, actor `native-proof`). The product never stores
+ * this state: `issuanceFiscal.enable` refuses a demonstration company
+ * (`ISSUANCE_DEMONSTRATION_DENIED`). On the local profile the issuance switch is always off
+ * (`issuanceFiscal` exists only on the installation), so the company reads as `cut` and nothing
+ * can issue, cancel or reconcile; the deployment's switches stay as they are. Only this helper's
+ * own eventless row counts as already offered; any other row of the company is refused. Local
+ * proof only.
+ */
+export const offerProduction = internalMutation({
+  args: { organizationId: v.id("organizations"), companyId: v.id("companies") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    requireLocalProof();
+    const company = await ctx.db.get("companies", args.companyId);
+    if (company?.organizationId !== args.organizationId)
+      throw new Error("Synthetic company outside the organization");
+    if (company.kind !== "demonstration") throw new Error("Demonstration company only");
+    const gate = await ctx.db
+      .query("issuanceGates")
+      .withIndex("by_companyId", (q) => q.eq("companyId", args.companyId))
+      .unique();
+    if (gate) {
+      const offered =
+        gate.eventId === undefined &&
+        gate.actor === PROOF_ACTOR &&
+        !gate.production &&
+        gate.releasedBefore === true &&
+        !gate.blocked;
+      if (!offered) throw new Error("Company has a release of its own");
+      return null;
+    }
+    await ctx.db.insert("issuanceGates", {
+      organizationId: args.organizationId,
+      companyId: args.companyId,
+      production: false,
+      releasedBefore: true,
+      blocked: false,
+      actor: PROOF_ACTOR,
+      reason: "Jornada sintética de uso por ambiente",
+      version: 1,
+      updatedAt: Date.now(),
+    });
+    return null;
+  },
+});
+
 /** Synthetic metadata only. Never a fiscal import or a measurement of XML processing throughput. */
 export const seed = internalMutation({
   args: {

@@ -161,7 +161,10 @@ export const issuanceTables = {
    * which stops both and keeps the company from releasing again until Freecorps unblocks it.
    * `actor` is `member:<membershipId>` or the generic `operator:freecorps`: logins stay in the
    * history. The fields after `eventId` are absent only on rows of the retired separate
-   * deployment (ADR 0004 §8), which never existed in production.
+   * deployment (ADR 0004 §8), which never existed in production. The one other eventless row is
+   * the local proof's (`testing/usageProof.offerProduction`, local profile only): a demonstration
+   * company withdrawn and never in production, actor `native-proof`, a state the product never
+   * stores since the release refuses demonstration companies.
    */
   issuanceGates: defineTable({
     organizationId: v.id("organizations"),
