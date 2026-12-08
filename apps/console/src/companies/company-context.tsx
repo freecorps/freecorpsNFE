@@ -154,6 +154,20 @@ export function useCompanyChoice(org: Organization, contextKey: string, selected
   return { companies, candidate, company: candidate ? company : null, fromUrl, loading };
 }
 export type CompanyChoice = ReturnType<typeof useCompanyChoice>;
+/**
+ * The company whose screen `CompanyContext` renders (its `children`), or `null` while it shows
+ * something else: the choice, the wait for the deployment, or a role that cannot read. A screen
+ * that titles itself by what its children read derives it from here.
+ */
+export function openCompany(
+  choice: CompanyChoice,
+  deployment: { confirmed: boolean },
+  need: "company" | "read" = "read",
+) {
+  const current = choice.company ?? null;
+  if (!current || !deployment.confirmed || (need === "read" && !current.canRead)) return null;
+  return current;
+}
 
 type CompanyContextProps = {
   org: Organization;
@@ -199,6 +213,7 @@ function CompanyPicker({
   const current = company ?? null;
   const deployment = useDeployment();
   const manager = org.capabilities.manageOrganization;
+  const open = openCompany(choice, deployment, need);
   return (
     <>
       {picker ? (
@@ -304,8 +319,8 @@ function CompanyPicker({
             webhooks).
           </p>
         </Callout>
-      ) : current && deployment.confirmed ? (
-        children(current, companyScope(org.id, current.id, deployment.environment))
+      ) : open ? (
+        children(open, companyScope(org.id, open.id, deployment.environment))
       ) : null}
     </>
   );
