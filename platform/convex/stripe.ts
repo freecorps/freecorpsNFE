@@ -68,6 +68,8 @@ function view(c: Doc<"stripeConnections">): Infer<typeof connectionView> {
     lastEventAt: c.lastEventAt ?? null,
     lastFailureAt: c.lastFailureAt ?? null,
     lastFailureCode: c.lastFailureCode ?? null,
+    // Invoices arrive without the PaymentIntent and the endpoint never sent the link (#393).
+    paymentLinkMissing: c.config.invoices && !!c.unlinkedInvoiceAt && !c.paymentLinkAt,
     version: c.version,
     createdAt: c.createdAt,
   };
@@ -624,6 +626,26 @@ async function recordEvent(
           charge: { ...e.charge, paymentIntentId: r.paymentIntentId },
           updatedAt: now,
         });
+    // The endpoint sends the link: the console stops asking for it.
+    if (!connection.paymentLinkAt)
+      await ctx.db.patch("stripeConnections", connection._id, { paymentLinkAt: now });
+    // A full refund or lost dispute that came before the link found no NFS-e: settle it now.
+    // One settles the charge; a second one (refund and lost dispute) stays `NO_ISSUANCE`.
+    const waiting = (await chargeRowsOf(ctx, connection._id, r.paymentIntentId)).find(
+      (e) => e.state === "refund" && e.code === "NO_ISSUANCE" && e.reversal?.total === true,
+    );
+    if (waiting?.reversal) {
+      const write = async (code: string, extra: Partial<Doc<"stripeEvents">> = {}) => {
+        await ctx.db.patch("stripeEvents", waiting._id, { ...extra, code, updatedAt: now });
+        return waiting._id;
+      };
+      const settled = await settleReversal(ctx, connection, waiting.reversal, now, write);
+      if (settled.next)
+        await ctx.scheduler.runAfter(0, internal.stripe.processEvent, {
+          eventId: settled.eventId,
+          step: settled.next,
+        });
+    }
     return ignore("PAYMENT_LINKED", {
       chargeId: r.invoiceId,
       paymentIntentId: r.paymentIntentId,
@@ -667,6 +689,15 @@ async function recordEvent(
         chargeId: charge.id,
         ...(first.issuanceId ? { issuanceId: first.issuanceId } : {}),
       });
+    // An invoice with no PaymentIntent and no `invoice_payment.paid` so far: the endpoint likely
+    // lacks that event, and refunds would never find the NFS-e. Noted once, for the console.
+    if (
+      charge.kind === "invoice" &&
+      !charge.paymentIntentId &&
+      !connection.paymentLinkAt &&
+      !connection.unlinkedInvoiceAt
+    )
+      await ctx.db.patch("stripeConnections", connection._id, { unlinkedInvoiceAt: now });
     return {
       eventId: await ctx.db.insert("stripeEvents", { ...base, ...keys, state: "queued" }),
       next: "issue" as const,
@@ -687,21 +718,33 @@ async function recordEvent(
       eventId: await refundRow(reversal.kind === "refund" ? "PARTIAL_REFUND" : "DISPUTE_NOT_LOST"),
       next: null,
     };
-  const charged = reversal.paymentIntentId
-    ? (await chargeRowsOf(ctx, connection._id, reversal.paymentIntentId)).find(
-        (e) => e.state === "issued" && e.issuanceId,
-      )
-    : undefined;
+  return settleReversal(ctx, connection, reversal, now, refundRow);
+}
+
+/**
+ * What a full refund or lost dispute does: cancel or suggest cancelling the NFS-e, stop a charge
+ * not issued yet, or say there is no NFS-e. `write` records the reversal row with its code (a new
+ * row, or the waiting one when the link to the invoice arrives later) and returns its id.
+ */
+async function settleReversal(
+  ctx: MutationCtx,
+  connection: Doc<"stripeConnections">,
+  reversal: Doc<"stripeEvents">["reversal"] & {},
+  now: number,
+  write: (code: string, extra?: Partial<Doc<"stripeEvents">>) => Promise<Id<"stripeEvents">>,
+): Promise<{ eventId: Id<"stripeEvents">; next: "cancel" | null }> {
+  const rows = reversal.paymentIntentId
+    ? await chargeRowsOf(ctx, connection._id, reversal.paymentIntentId)
+    : [];
+  const charged = rows.find((e) => e.state === "issued" && e.issuanceId);
   if (!charged) {
     // The charge may still be held (missing data, refused, or on its way): it must never
     // become an NFS-e. `issueEvent` checks the same reversal, so a later release stops too.
-    const held = reversal.paymentIntentId
-      ? (await chargeRowsOf(ctx, connection._id, reversal.paymentIntentId)).filter(
-          (e) => e.state === "pending_data" || e.state === "failed" || e.state === "queued",
-        )
-      : [];
-    if (!held.length) return { eventId: await refundRow("NO_ISSUANCE"), next: null };
-    const eventId = await refundRow("ISSUANCE_STOPPED", { chargeId: held[0]!.chargeId });
+    const held = rows.filter(
+      (e) => e.state === "pending_data" || e.state === "failed" || e.state === "queued",
+    );
+    if (!held.length) return { eventId: await write("NO_ISSUANCE"), next: null };
+    const eventId = await write("ISSUANCE_STOPPED", { chargeId: held[0]!.chargeId });
     for (const e of held)
       await ctx.db.patch("stripeEvents", e._id, {
         state: "ignored",
@@ -714,7 +757,7 @@ async function recordEvent(
   }
   const link = { chargeId: charged.chargeId, issuanceId: charged.issuanceId };
   if (connection.config.refundPolicy === "notify") {
-    const eventId = await refundRow("CANCEL_SUGGESTED", link);
+    const eventId = await write("CANCEL_SUGGESTED", link);
     await ctx.db.patch("stripeEvents", charged._id, {
       refundAction: "suggested",
       refundEventId: eventId,
@@ -722,9 +765,9 @@ async function recordEvent(
     });
     return { eventId, next: null };
   }
-  const eventId = await refundRow("CANCEL_QUEUED", link);
+  const eventId = await write("CANCEL_QUEUED", link);
   await ctx.db.patch("stripeEvents", charged._id, { refundEventId: eventId, updatedAt: now });
-  return { eventId, next: "cancel" as const };
+  return { eventId, next: "cancel" };
 }
 
 /** Rows of the connection that share the PaymentIntent: the charge and its reversals. */
