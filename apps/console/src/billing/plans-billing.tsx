@@ -188,6 +188,20 @@ export function Billing({ org, data }: { org: Organization; data: BillingOvervie
    */
   const replaces = (tier: PaidTier) =>
     !!current && !data.plan?.annual && monthly[current] <= monthly[tier];
+  /** The renewal goes back up to the tier of the card monthly in force, with no charge now. */
+  const restores = (tier: PaidTier) =>
+    !!current &&
+    !data.plan?.annual &&
+    !!renewal &&
+    monthly[renewal] < monthly[tier] &&
+    monthly[tier] <= monthly[current];
+  const restoring =
+    pending?.kind === "renewal" &&
+    pending.change !== "cancel" &&
+    pending.change !== "resume" &&
+    restores(pending.change)
+      ? pending.change
+      : null;
 
   async function confirm() {
     if (!pending) return "";
@@ -389,7 +403,14 @@ export function Billing({ org, data }: { org: Organization; data: BillingOvervie
                   Mudar para {tierNames[tier]}
                 </Button>
               );
-            if (renewal && monthly[tier] < monthly[renewal] && renewing)
+            // Below the renewal, or back up to the monthly plan in force, already paid: that
+            // undoes a downgrade scheduled for the renewal.
+            if (
+              renewal &&
+              tier !== renewal &&
+              renewing &&
+              (monthly[tier] < monthly[renewal] || restores(tier))
+            )
               return (
                 <Button
                   key={tier}
@@ -489,7 +510,9 @@ export function Billing({ org, data }: { org: Organization; data: BillingOvervie
                     ? live?.annual
                       ? "A assinatura volta a renovar pelo anual no fim do período."
                       : "A assinatura volta a renovar todo mês, no dia e horário da contratação."
-                    : "Vale a partir da próxima renovação, se o uso atual couber no plano. O mês pago não muda."
+                    : restoring
+                      ? `Desfaz a troca agendada: a próxima renovação volta a ser como ${tierNames[restoring]}, por ${price(monthly[restoring])}. Nada é cobrado agora, e o mês pago não muda.`
+                      : "Vale a partir da próxima renovação, se o uso atual couber no plano. O mês pago não muda."
         }
         confirmLabel={pending?.kind === "checkout" ? "Ir para o Stripe" : "Confirmar"}
         busyLabel="Aguarde…"
