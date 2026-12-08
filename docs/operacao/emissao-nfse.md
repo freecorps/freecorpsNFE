@@ -175,6 +175,18 @@ VALIDADE JURÍDICA" no cabeçalho) e cancele pelo console com o motivo `9`
 fechar a janela: depois dela, o cancelamento é recusado com
 `ISSUANCE_TRANSPORT_CHANGED`.
 
+Com a janela ainda aberta, a consulta da DPS pelo Id, a mesma da
+reconciliação, pode ser exercida só com leitura sobre qualquer nota da empresa
+autorizada ou cancelada pela Sefin restrita, inclusive de janelas anteriores
+([verificação da nota autorizada](../plataforma/ISSUANCE.md#verificação-da-nota-autorizada)):
+
+```sh
+bunx convex run issuanceProbe:verifyIssued '{"organizationId":"<organizationId>","companyId":"<companyId>","issuanceId":"<issuanceId>","operator":"<login GitHub>","reason":"Fase 3: consulta da DPS existente na Sefin restrita"}'
+```
+
+Esperado: `dps.outcome` `found` com a chave gravada, `nfse.dpsMatches`
+verdadeiro e `single` verdadeiro. Não assina, não envia nem altera a emissão.
+
 ### 6. Evidência
 
 A execução de 09/10/2026 está em

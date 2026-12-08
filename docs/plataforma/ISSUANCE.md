@@ -1183,19 +1183,27 @@ fonte: `httpStatus`, `aderenteAmbienteNacional`, `aderenteEmissorNacional`,
 ### Verificação da nota autorizada
 
 `internal.issuanceProbe.verifyIssued` confere, só com leitura, uma emissão
-autorizada (ou cancelada) em `production`: consulta a DPS pelo Id
-(`GET sefin.nfse.gov.br/SefinNacional/dps/{Id}`) e baixa a NFS-e pela chave
-gravada (`GET .../nfse/{chave}`), com o A1 da empresa e o mesmo transporte só
-`GET` do probe. `single` é verdadeiro quando a Sefin responde para o Id a chave
+autorizada (ou cancelada) pela Sefin Nacional: consulta a DPS pelo Id
+(`GET {sefin}/SefinNacional/dps/{Id}`) e baixa a NFS-e pela chave gravada
+(`GET .../nfse/{chave}`), com o A1 da empresa e o mesmo transporte só `GET` do
+probe, na Sefin que autorizou a nota: `sefin.nfse.gov.br` para uma emissão de
+`production` e `sefin.producaorestrita.nfse.gov.br` para uma de `sandbox` que
+saiu pela produção restrita. Na produção restrita, a consulta da DPS pelo Id é
+a mesma que a reconciliação faz depois de um resultado incerto (#244). `single` é verdadeiro quando a Sefin responde para o Id a chave
 gravada e a NFS-e dessa chave traz o `infDPS` com o mesmo Id: é a evidência de
 "uma única NFS-e para o Id" da fase 4. Não assina, não envia nem altera a
 emissão.
 
-Exige o site e a empresa com a emissão liberada, ou retirada depois de
-liberada, sem bloqueio nem corte (`ISSUANCE_PROBE_DISABLED` fora disso);
-emissão de outra empresa responde `NOT_FOUND`, e emissão que não esteja
-autorizada ou cancelada em `production`, para `producao` e `sefin-nacional`,
-com chave, responde `ISSUANCE_NOT_AUTHORIZED`. Argumentos: `organizationId`,
+Para uma emissão de `production`, exige o site e a empresa com a emissão
+liberada, ou retirada depois de liberada, sem bloqueio nem corte; para uma de
+`sandbox`, a janela da fase 3 aberta para a empresa
+(`FNFE_NFSE_SANDBOX_TRANSPORT=producao-restrita` e a empresa em
+`FNFE_NFSE_RESTRICTED_COMPANIES`), como o probe. Fora disso,
+`ISSUANCE_PROBE_DISABLED`. Emissão de outra empresa responde `NOT_FOUND`, e
+emissão que não esteja autorizada ou cancelada pela `sefin-nacional`, com
+chave, em `production` com `producao` ou em `sandbox` com
+`producao-restrita`, responde `ISSUANCE_NOT_AUTHORIZED`; a emissão simulada
+nunca é lida. Argumentos: `organizationId`,
 `companyId`, `issuanceId`, `operator`, `reason`. Resultado: `dpsId`,
 `accessKey`, `dps` (`outcome`, `httpStatus`, a chave respondida,
 `transportError`), `nfse` (`outcome`, `httpStatus`, `dpsMatches`,

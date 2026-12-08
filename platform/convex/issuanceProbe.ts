@@ -37,8 +37,10 @@ import { responseDiagnostic } from "./lib/operationValues";
  * without that JSON is `CONSULT_INCONCLUSIVE`, with `diagnostic`, the criterion the issuance uses.
  * Municipal parameters come back parsed and bounded (`PARAMETER_BODY_LIMIT`), never logged.
  *
- * `verifyIssued`, after an authorization in production: the DPS by its Id and the NFS-e by the
- * recorded key, to record whether a single NFS-e answers for the Id.
+ * `verifyIssued`, after an authorization by the Sefin Nacional: the DPS by its Id and the NFS-e by
+ * the recorded key, in the world that authorized it (production, or the restricted production of
+ * a sandbox issuance under the same policy as `verify`), to record whether a single NFS-e answers
+ * for the Id. In the restricted production it is the consultation the reconciliation makes.
  *
  * Every run, allowed or refused, goes to the Freecorps probe history (`issuanceProbeEvents`,
  * with the GitHub login); the customer's certificate audit gets `nfse-probe` or, in production,
@@ -266,6 +268,11 @@ export function parameterPaths(
 export const PRODUCTION_PROBE_HOSTS: readonly string[] = [SEFIN_HOSTS.producao, ADN_HOSTS.producao];
 function productionHost(host: string) {
   if (!PRODUCTION_PROBE_HOSTS.includes(host)) throw new ConvexError({ code: "PROBE_HOST_DENIED" });
+  return host;
+}
+/** The restricted verification reads only the Sefin of the restricted production. */
+function restrictedSefinHost(host: string) {
+  if (host !== SEFIN_HOSTS.producaoRestrita) throw new ConvexError({ code: "PROBE_HOST_DENIED" });
   return host;
 }
 const scopeOf = (args: {
@@ -497,7 +504,7 @@ const verifyIssuedResult = v.object({
   issuanceId: v.id("issuances"),
   dpsId: v.string(),
   accessKey: v.string(),
-  /** DPS consultation by Id in the Sefin of production. */
+  /** DPS consultation by Id in the Sefin that authorized the issuance. */
   dps: v.object({
     outcome: v.string(),
     httpStatus: v.union(v.number(), v.null()),
@@ -523,12 +530,14 @@ const verifyIssuedResult = v.object({
 });
 
 /**
- * Read-only verification of an issuance authorized in production (#198): consults the DPS by its
- * Id and downloads the NFS-e by the recorded access key, both GETs to the Sefin Nacional of
- * production, and records whether a single NFS-e answers for the Id. Only on the fiscal
- * production deployment, for a company in the list; it never signs, submits or changes the
- * issuance. A consultation of the ADN of production by access key is not made: its path could
- * not be confirmed in the official documentation, which opens only with a client certificate.
+ * Read-only verification of an issuance authorized by the Sefin Nacional (#198, #244): consults the
+ * DPS by its Id and downloads the NFS-e by the recorded access key, both GETs to the Sefin that
+ * authorized it, and records whether a single NFS-e answers for the Id. A `production` issuance is
+ * read in the Sefin of production, under the production rule; a `sandbox` issuance of the
+ * restricted production, in the Sefin of the restricted production, only while the company is in
+ * the sandbox window. It never signs, submits or changes the issuance. A consultation of the ADN
+ * of production by access key is not made: its path could not be confirmed in the official
+ * documentation, which opens only with a client certificate.
  */
 export const verifyIssued = internalAction({
   args: {
@@ -549,8 +558,9 @@ export const verifyIssued = internalAction({
     if ("denied" in answer) throw new ConvexError({ code: answer.denied });
     const granted = answer;
     const cert = granted.certificate;
-    if (granted.environment !== "producao" || !granted.issuance || !cert.envelope)
+    if (!granted.issuance || !cert.envelope)
       throw new ConvexError({ code: "ISSUANCE_PROBE_DISABLED" });
+    const environment = granted.environment;
     const { dpsId, accessKey } = granted.issuance;
     let material: ReturnType<typeof decryptCertificate> | undefined;
     let result: "success" | "failed" = "failed";
@@ -562,8 +572,11 @@ export const verifyIssued = internalAction({
         { ...cert, id: cert._id },
         cert.envelope,
       );
-      const target = { id: "sefin-nacional" as const, environment: "producao" as const };
-      const host = productionHost(resolveEndpoint(target).host);
+      const target = { id: "sefin-nacional" as const, environment };
+      const host =
+        environment === "producao"
+          ? productionHost(resolveEndpoint(target).host)
+          : restrictedSefinHost(resolveEndpoint(target).host);
       const dpsRead = probeTransport(`https://${host}`, material);
       const found = await nacional.consultByDps(dpsId, { transport: dpsRead.transport, target });
       reads.push({ target: "sefin-dps", host, outcome: found.kind, httpStatus: found.httpStatus });
