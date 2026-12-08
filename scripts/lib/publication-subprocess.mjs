@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { apiKeyPattern, privateKeyPattern, serviceTokenPattern } from "./credentials.mjs";
 
 export const TAIL_LINES = 40;
+export const MIN_SECRET_LENGTH = 8;
 const kinds = new Set(["exit", "signal", "timeout", "output-limit", "spawn"]);
 const scriptPattern = /^[A-Za-z0-9_./-]{1,200}$/;
 const signalPattern = /^SIG[A-Z0-9]{1,12}$/;
@@ -23,7 +24,8 @@ const convexKeyLike = /\b(?:prod|dev|preview|project)(?::[A-Za-z0-9_-]+)*\|[^\s"
 export function redactProviderOutput(text, secrets = []) {
   let result = String(text);
   for (const secret of secrets)
-    if (typeof secret === "string" && secret.length >= 4)
+    // A short value (a flag such as `true`) is not a credential and would shred the output.
+    if (typeof secret === "string" && secret.length >= MIN_SECRET_LENGTH)
       result = result.split(secret).join("[redigido]");
   result = result.replace(convexKeyLike, "[redigido]");
   for (const pattern of [serviceTokenPattern, apiKeyPattern])
@@ -125,7 +127,7 @@ export function runPublicationSubprocess(
     maxBuffer: 20 * 1024 * 1024,
     timeout,
   });
-  if (result.status === 0) return;
+  if (result.status === 0 && !result.error) return;
   const { failure, log: text } = subprocessFailure(script, result, secrets);
   log(text);
   const error = new Error(`Publication subprocess failed: ${script}; ${JSON.stringify(failure)}`);

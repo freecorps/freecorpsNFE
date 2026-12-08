@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   TAIL_LINES,
+  redactProviderOutput,
   runPublicationSubprocess,
   subprocessFailure,
   subprocessFailureDetails,
@@ -67,6 +68,11 @@ describe("runPublicationSubprocess", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+
+  it("não mascara valor curto, que não é credencial", () => {
+    expect(redactProviderOutput("deploy true ok", ["true", "", undefined])).toBe("deploy true ok");
+    expect(redactProviderOutput(`x=${jobSecret}`, [jobSecret])).toBe("x=[redigido]");
   });
 
   it("não imprime nada quando o provedor termina bem", () => {
