@@ -495,13 +495,18 @@ function useTask(org: Organization) {
   const fromUrl = parseTask(search.tarefa);
   const [stored, setStored] = useState(() => rememberedTask(org.slug));
   const task = chosenTask(org.role, fromUrl, stored);
-  // A task that arrived by the URL (a guide, the landing) is also the choice to return to.
+  // A task that arrived by the URL (a guide, the landing) is also the choice to return to:
+  // back to the Início without `?tarefa=`, in the same page, the task stays.
+  const urlTask = fromUrl === task ? fromUrl : undefined;
+  const arrival = urlTask && `${org.slug}:${urlTask}`;
+  const [seenArrival, setSeenArrival] = useState<string>();
+  if (arrival !== seenArrival) {
+    setSeenArrival(arrival);
+    if (urlTask) setStored(urlTask);
+  }
   useEffect(() => {
-    if (!fromUrl || fromUrl !== task) return;
-    rememberTask(org.slug, fromUrl);
-    // Back to the Início without `?tarefa=`, in the same page, the task stays.
-    setStored(fromUrl);
-  }, [org.slug, fromUrl, task]);
+    if (urlTask) rememberTask(org.slug, urlTask);
+  }, [org.slug, urlTask]);
   function choose(next: ConsoleTask) {
     rememberTask(org.slug, next);
     setStored(next);
