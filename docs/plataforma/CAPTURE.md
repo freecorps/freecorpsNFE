@@ -133,9 +133,6 @@ fatia não termina:
   e os arquivos ficam. O watchdog repete a operação, que retoma do `saved` do
   lote; as posições já gravadas só apagam o arquivo repetido.
 
-`captureProcessing.envelope`, um envelope por transação, continua por uma
-versão como fatia de um, para uma ação do código anterior em andamento
-terminar o lote; sai numa PR seguinte.
 Resumo, XML e evento conservam bytes e origem `distribution-xml`.
 Deduplicação e webhooks reutilizam consulta de documentos e entrega de webhooks.
 

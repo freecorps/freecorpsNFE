@@ -135,17 +135,13 @@ export async function deliver(
 ) {
   const e = parseDistribution(bytes, "sandbox").envelopes[position]!;
   const storageId = await f.t.run((ctx) => ctx.storage.store(new Blob([Uint8Array.from(e.xml)])));
-  const saved = await f.t.mutation(internal.captureProcessing.envelope, {
+  const result = await f.t.mutation(internal.captureProcessing.envelopes, {
     ...token,
     batchId,
-    position,
-    nsu: e.nsu,
-    schema: e.schema,
-    sha256: e.sha256,
-    size: e.xml.length,
-    storageId,
+    from: position,
+    items: [{ nsu: e.nsu, schema: e.schema, sha256: e.sha256, size: e.xml.length, storageId }],
   });
-  return { saved, storageId };
+  return { saved: result.stop === null, storageId };
 }
 export async function describeBatch(
   f: Awaited<ReturnType<typeof fixture>>,

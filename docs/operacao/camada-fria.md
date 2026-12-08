@@ -175,9 +175,7 @@ acontecia antes das fatias:
 
 Repetir uma fatia já vinculada não grava nada além de apagar a intenção
 repetida: a linha que já aponta para o mesmo objeto, com o mesmo SHA-256 e o
-mesmo tamanho, conta como vinculada. `coldTier.intend`, `attach` e
-`attachOriginal` ficam por uma versão como fatias de um objeto, para a action
-do código anterior que ainda estiver movendo uma nota na publicação.
+mesmo tamanho, conta como vinculada.
 
 Uma organização com nota em `moving` não recebe aviso nem é congelada pela
 ADR 0009 (`ARCHIVE_COLD_TIER_MOVING`). Com notas só `cold`, ela é arquivada

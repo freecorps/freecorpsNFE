@@ -326,31 +326,24 @@ it("resumes a partially persisted batch without leaking or duplicating the first
   const storageId = await f.t.run((ctx) =>
     ctx.storage.store(new Blob([Uint8Array.from(e.xml)], { type: "application/xml" })),
   );
-  await f.t.mutation(internal.captureProcessing.envelope, {
+  const item = { nsu: e.nsu, schema: e.schema, sha256: e.sha256, storageId, size: e.xml.length };
+  await f.t.mutation(internal.captureProcessing.envelopes, {
     ...old,
     batchId,
-    position: 0,
-    nsu: e.nsu,
-    schema: e.schema,
-    sha256: e.sha256,
-    storageId,
-    size: e.xml.length,
+    from: 0,
+    items: [item],
   });
   await expireAndRerun(f, old);
   expect((await f.command()).checkpoint).toBe(nsu(2));
   expect(await f.t.run((ctx) => ctx.db.query("documentArtifacts").collect())).toHaveLength(2);
   expect(
-    await f.t.mutation(internal.captureProcessing.envelope, {
+    await f.t.mutation(internal.captureProcessing.envelopes, {
       ...old,
       batchId,
-      position: 0,
-      nsu: e.nsu,
-      schema: e.schema,
-      sha256: e.sha256,
-      storageId,
-      size: e.xml.length,
+      from: 0,
+      items: [item],
     }),
-  ).toBe(false);
+  ).toEqual({ saved: 0, stop: "changed" });
 });
 
 const twoEnvelopes = () =>
