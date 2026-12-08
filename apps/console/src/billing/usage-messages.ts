@@ -1,7 +1,7 @@
 import { ConvexError } from "convex/values";
 
 /**
- * Orientação para cota e vigência, sem React: códigos, textos e público. A tela Uso e limites é
+ * Orientação para cota e vigência, sem React: códigos, textos e público. A tela Uso e plano é
  * só de proprietários e administradores (`capabilities.manageOrganization`); quem não a vê
  * recebe a instrução de falar com um gestor, em vez de procurar uma página que não existe para o
  * seu papel. Sem o papel, a mensagem neutra serve aos dois públicos. O aviso com o link fica em
@@ -23,11 +23,11 @@ const terms =
   "A organização ainda não aceitou os termos de uso em vigor e não cria operações novas. A leitura e a exportação autorizadas continuam disponíveis. Um proprietário aceita os termos no aviso no topo da organização.";
 const messages: Record<UsageAudience | "unknown", Record<string, string>> = {
   manager: {
-    QUOTA_EXCEEDED: `${quota} Confira o consumo em Gestão e integração › Uso e limites e peça a revisão do plano à Freecorps.`,
-    PLAN_INACTIVE: `${inactive} Confira a vigência em Gestão e integração › Uso e limites e peça a revisão do plano à Freecorps.`,
+    QUOTA_EXCEEDED: `${quota} Confira o consumo em Organização › Uso e plano e peça a revisão do plano à Freecorps.`,
+    PLAN_INACTIVE: `${inactive} Confira a vigência em Organização › Uso e plano e peça a revisão do plano à Freecorps.`,
     CAPACITY_INVENTORY_REQUIRED: inventory,
     TERMS_OF_USE_REQUIRED: terms,
-    PLAN_REQUIRED: `${required} Confira o plano em Gestão e integração › Uso e limites e solicite-o à Freecorps.`,
+    PLAN_REQUIRED: `${required} Confira o plano em Organização › Uso e plano e solicite-o à Freecorps.`,
   },
   member: {
     QUOTA_EXCEEDED: `${quota} Fale com um gestor da organização (proprietário ou administrador) para revisar o plano.`,
@@ -37,11 +37,11 @@ const messages: Record<UsageAudience | "unknown", Record<string, string>> = {
     PLAN_REQUIRED: `${required} Fale com um gestor da organização (proprietário ou administrador) para solicitar o plano.`,
   },
   unknown: {
-    QUOTA_EXCEEDED: `${quota} Proprietários e administradores acompanham o consumo em Uso e limites; se você não é gestor, fale com um deles para revisar o plano.`,
-    PLAN_INACTIVE: `${inactive} Proprietários e administradores acompanham a vigência em Uso e limites; se você não é gestor, fale com um deles para revisar o plano.`,
+    QUOTA_EXCEEDED: `${quota} Proprietários e administradores acompanham o consumo em Uso e plano; se você não é gestor, fale com um deles para revisar o plano.`,
+    PLAN_INACTIVE: `${inactive} Proprietários e administradores acompanham a vigência em Uso e plano; se você não é gestor, fale com um deles para revisar o plano.`,
     CAPACITY_INVENTORY_REQUIRED: inventory,
     TERMS_OF_USE_REQUIRED: terms,
-    PLAN_REQUIRED: `${required} Proprietários e administradores acompanham o plano em Uso e limites; se você não é gestor, fale com um deles para solicitá-lo.`,
+    PLAN_REQUIRED: `${required} Proprietários e administradores acompanham o plano em Uso e plano; se você não é gestor, fale com um deles para solicitá-lo.`,
   },
 };
 /** Público da orientação a partir das capacidades do contexto da organização. */

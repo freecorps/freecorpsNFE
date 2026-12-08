@@ -202,7 +202,9 @@ function shown() {
 }
 function currentItem() {
   const nav = screen.queryByRole("navigation", { name: "Navegação da organização" });
-  return nav ? nav.querySelector('[aria-current="page"]')?.textContent?.trim() : null;
+  return nav
+    ? nav.querySelector('[aria-current="page"] .app-nav__text')?.textContent?.trim()
+    : null;
 }
 /** What the shell showed after every DOM change, to catch a single wrong frame. */
 function watchShell() {

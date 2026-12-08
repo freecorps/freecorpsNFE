@@ -1,15 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useQuery } from "../lib/convex-query";
 import type { FunctionReturnType } from "convex/server";
 import { membershipRoleLabels } from "@freecorps/contracts/organizations";
 import { api } from "../../../../platform/convex/_generated/api";
-import { formatDate, formatDateTime } from "../lib/format";
-import {
-  UNEXPLAINED_STOP,
-  integrationTodo,
-  stopMessage,
-} from "../../../../platform/convex/lib/captureMessages";
 import {
   chosenTask,
   parseTask,
@@ -18,127 +12,30 @@ import {
   roleTasks,
   stepAction,
   summaryTask,
-  taskCompany,
-  taskDestinations,
   taskLabels,
   type ConsoleTask,
   type Destination,
-  type TaskDestination,
 } from "../console-task";
 import type { Organization } from "./organizations";
 import { HomeRecent } from "./home-recent";
-import { Button, buttonClass } from "../ui/button";
+import { clock, pendingTarget, type Pending } from "./pending-items";
+import { pendingText } from "./pending-text";
+import { buttonClass } from "../ui/button";
 import { RadioCard } from "../ui/choice";
 import { Icon } from "../ui/icons";
 import { Disclosure } from "../ui/disclosure";
 import { Card, Page, PageHeader, SkeletonBlock, StatusBadge } from "../ui/layout";
 
 type Summary = FunctionReturnType<typeof api.consoleHome.summary>;
-type Pending = Summary["pending"][number];
 
-/**
- * The month and the clock come from the browser: the query does not read the time. The hour is
- * rounded so the subscription stays the same while the page is open.
- */
-function clock() {
-  const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
-  return {
-    monthStart,
-    asOf: Math.max(monthStart, Math.floor(now.getTime() / 3_600_000) * 3_600_000),
-  };
-}
 const monthName = (ms: number) =>
   new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric" }).format(ms);
 
-const pendingText: Record<
-  Pending["kind"],
-  (item: Pending) => { title: string; note: string; action: string }
-> = {
-  "issuance-rejected": (item) => ({
-    title: "Emissão rejeitada",
-    note: `${item.companyName} · ${formatDateTime(item.at)}. Confira o motivo antes de emitir de novo.`,
-    action: "Ver rejeição",
-  }),
-  "issuance-reconciling": (item) => ({
-    title: "Emissão em reconciliação",
-    note: `${item.companyName} · a resposta do fisco não chegou. A plataforma consulta antes de reenviar; não emita de novo.`,
-    action: "Acompanhar",
-  }),
-  "issuance-paused": (item) => ({
-    title: "Emissão pausada",
-    note: `${item.companyName} · as tentativas foram suspensas. Um administrador retoma em Operação e suporte.`,
-    action: "Ver emissão",
-  }),
-  "certificate-expiring": (item) => ({
-    title: "Certificado vencendo",
-    note: `${item.companyName} · o certificado A1 vence em ${formatDate(item.at)}. Envie o novo antes dessa data.`,
-    action: "Abrir empresa",
-  }),
-  "certificate-expired": (item) => ({
-    title: "Certificado vencido",
-    note: `${item.companyName} · venceu em ${formatDate(item.at)}. Sem certificado válido, a empresa não emite.`,
-    action: "Abrir empresa",
-  }),
-  "import-failed": (item) => ({
-    title: "Importação com falha",
-    note: `${item.companyName} · ${formatDateTime(item.at)}. Há XML recusado ou processamento com falha ou pausado; confira o resultado por arquivo.`,
-    action: "Ver importação",
-  }),
-  "capture-attention": (item) => {
-    const known = stopMessage(item, true);
-    // On an integration's capture the resume is the integration's (#607); the rest of what to
-    // do, with the technical details, is in the capture.
-    const todo = item.origin
-      ? integrationTodo(known ?? UNEXPLAINED_STOP, item.origin, "Confira o que fazer na captura.")
-      : null;
-    return {
-      title: "Captura fiscal (Produção) em atenção",
-      // The reason, as the capture panel says it (#432); what to do is there, one click away.
-      note: `${item.companyName} · ${known?.reason ?? "a captura parou e não consulta a Receita até alguém agir."} ${todo ?? "Confira o que fazer na captura."}`,
-      action: "Abrir captura",
-    };
-  },
-  "capture-quiet": (item) => ({
-    title: "Captura fiscal (Produção) sem consulta",
-    note: `${item.companyName} · sem consulta respondida desde ${formatDate(item.at)}. A Receita pode suspender a distribuição de NF-e do CNPJ depois de 60 dias sem consulta.`,
-    action: "Abrir captura",
-  }),
-};
-
 const actionClass = buttonClass({ size: "sm" });
 function PendingLink({ org, item }: { org: Organization; item: Pending }) {
-  const params = { organizationSlug: org.slug };
   const text = pendingText[item.kind](item);
-  if (item.kind.startsWith("issuance"))
-    return (
-      <Link
-        className={actionClass}
-        to="/app/$organizationSlug/issuances"
-        params={params}
-        search={{ company: item.companyId, issuance: item.recordId ?? undefined }}
-      >
-        {text.action} <span aria-hidden="true">→</span>
-      </Link>
-    );
-  if (item.kind === "import-failed")
-    return (
-      <Link
-        className={actionClass}
-        to="/app/$organizationSlug/imports"
-        params={params}
-        search={{ company: item.companyId, batch: item.recordId ?? undefined }}
-      >
-        {text.action} <span aria-hidden="true">→</span>
-      </Link>
-    );
   return (
-    <Link
-      className={actionClass}
-      to="/app/$organizationSlug/companies/$companyId"
-      params={{ ...params, companyId: item.companyId }}
-      search={{ aba: item.kind.startsWith("capture") ? "captura" : "certificado" }}
-    >
+    <Link className={actionClass} {...pendingTarget(org, item)}>
       {text.action} <span aria-hidden="true">→</span>
     </Link>
   );
@@ -232,49 +129,10 @@ function stepCopy(task: ConsoleTask, key: Step["key"]): StepCopy {
   }
 }
 
-/** After a complete task, what the member does next with it. */
-function nextLink(org: Organization, task: ConsoleTask, summary: Summary): LinkTo | null {
-  const params = { organizationSlug: org.slug };
-  const company = taskCompany(summary, task) ?? undefined;
-  if (task === "importar")
-    return {
-      to: "/app/$organizationSlug/documents",
-      params,
-      search: { company },
-      label: "Ver os documentos",
-    };
-  if (task === "emitir")
-    return {
-      to: "/app/$organizationSlug/issuances",
-      params,
-      search: { company },
-      label: "Ver as emissões",
-    };
-  if (task === "capturar")
-    return company
-      ? {
-          to: "/app/$organizationSlug/companies/$companyId",
-          params: { ...params, companyId: company },
-          search: { aba: "captura" },
-          label: "Acompanhar a captura",
-        }
-      : null;
-  return taskDestinations(org, summary).integrar;
-}
-
 function DestinationLink({ to: { label, ...link }, className }: { to: LinkTo; className: string }) {
   return (
     <Link className={className} {...link}>
       {label} <span aria-hidden="true">→</span>
-    </Link>
-  );
-}
-
-function TaskAction({ to: { label, icon, ...link } }: { to: TaskDestination }) {
-  return (
-    <Link className={buttonClass({ variant: "primary" })} {...link}>
-      <Icon name={icon} />
-      {label}
     </Link>
   );
 }
@@ -328,50 +186,31 @@ function TaskReadiness({
   task: ConsoleTask;
   onChoose: (task: ConsoleTask) => void;
 }) {
-  const choices = roleTasks(org.role).filter((item) => summary.tasks[summaryTask[item]]);
+  // A finished task leaves the Início (#510 · the work it led to is what the page shows now), so
+  // the chooser offers only the tasks still open: choosing one never hides the card.
+  const choices = roleTasks(org.role).filter((item) => {
+    const state = summary.tasks[summaryTask[item]];
+    return state && (item === task || !state.complete);
+  });
   const value = summary.tasks[summaryTask[task]];
-  // A finished task folds to one line, for whoever already works here; "Trocar de tarefa"
-  // brings the choice back, it stays open while the person looks at the others, and "Fechar"
-  // folds it again on a finished task. Focus follows: to the chosen task, back to the button.
-  const [choosing, setChoosing] = useState(false);
-  const chooser = useRef<HTMLDivElement>(null),
-    reopen = useRef<HTMLButtonElement>(null),
-    toggled = useRef(false);
-  useEffect(() => {
-    if (!toggled.current) return;
-    if (choosing) chooser.current?.querySelector<HTMLInputElement>("input:checked")?.focus();
-    else reopen.current?.focus();
-  }, [choosing]);
-  const toggle = (open: boolean) => {
-    toggled.current = true;
-    setChoosing(open);
-  };
-  if (!value) return null;
+  if (!value || value.complete) return null;
   const demo = summary.tasks.import?.demonstrationCompanyId ?? null;
   // A done `permission` says nothing: the member can.
   const steps = value.steps.filter((step) => !(step.key === "permission" && step.state === "done"));
-  const done = value.complete ? nextLink(org, task, summary) : null;
-  const compact = value.complete && !choosing;
-  const list = <StepList org={org} task={task} steps={steps} demo={demo} />;
   return (
     <Card
       title="Sua tarefa"
       description={
-        compact
-          ? undefined
-          : choices.length > 1
-            ? "O que você quer fazer? Cada tarefa mostra as etapas que faltam e quem pode fazer cada uma."
-            : "Seu papel trabalha pelas integrações: projetos, chaves de API e webhooks. Os documentos e as emissões ficam com os demais papéis."
+        choices.length > 1
+          ? "O que você quer fazer? Cada tarefa mostra as etapas que faltam e quem pode fazer cada uma."
+          : org.role === "developer"
+            ? "Seu papel trabalha pelas integrações: projetos, chaves de API e webhooks. Os documentos e as emissões ficam com os demais papéis."
+            : undefined
       }
     >
-      <div className={compact ? "home-task home-task--compact" : "home-task"}>
-        {choices.length > 1 && !compact ? (
-          <div
-            ref={chooser}
-            className="ui-choice-group home-task__choices"
-            role="radiogroup"
-            aria-label="Tarefa"
-          >
+      <div className="home-task">
+        {choices.length > 1 ? (
+          <div className="ui-choice-group home-task__choices" role="radiogroup" aria-label="Tarefa">
             {choices.map((item) => (
               <RadioCard
                 key={item}
@@ -390,45 +229,25 @@ function TaskReadiness({
             {/* The badge sits next to the heading, outside it: its name is the task's alone. */}
             <div className="home-item__title">
               <h3>{taskLabels[task]}</h3>
-              <StatusBadge tone={value.complete ? "success" : "neutral"}>
-                {taskStatus(value)}
-              </StatusBadge>
+              <StatusBadge tone="neutral">{taskStatus(value)}</StatusBadge>
             </div>
             {task === "emitir" && (
               <p className="home-item__note">
                 Sandbox simulado: a emissão não vai ao fisco e não tem validade fiscal.
               </p>
             )}
-            {value.complete && (
-              <p className="home-item__note">
-                Tarefa concluída. {done && <DestinationLink className="ui-link" to={done} />}
-              </p>
-            )}
-            {summary.companies.truncated && !value.complete && (
+            {summary.companies.truncated && (
               <p className="home-item__note">
                 Etapas calculadas sobre as 10 primeiras empresas que você acessa; uma empresa fora
                 delas pode já ter cumprido uma etapa.
               </p>
             )}
           </div>
-          {compact && choices.length > 1 ? (
-            <Button ref={reopen} size="sm" onClick={() => toggle(true)}>
-              Trocar de tarefa
-            </Button>
-          ) : choosing && value.complete ? (
-            <Button size="sm" variant="ghost" icon="close" onClick={() => toggle(false)}>
-              Fechar
-            </Button>
-          ) : null}
         </div>
         {value.steps.every((step) => step.state === "unavailable") ? (
           <p className="home-item__note">{unavailableNote[task]}</p>
-        ) : value.complete ? (
-          <Disclosure summary="Ver as etapas" className="home-quiet">
-            {list}
-          </Disclosure>
         ) : (
-          list
+          <StepList org={org} task={task} steps={steps} demo={demo} />
         )}
       </div>
     </Card>
@@ -525,55 +344,80 @@ function useTask(org: Organization) {
   return [task, choose] as const;
 }
 
-function Count({
-  label,
-  value,
-  partial,
-  tone,
-}: {
+type CountProps = {
   label: string;
   value: number;
   partial: boolean;
   /** A count that asks for attention when above zero. */
   tone?: "danger";
-}) {
+};
+const countClass = ({ value, tone }: CountProps) =>
+  value === 0 ? "is-zero" : tone ? `is-${tone}` : undefined;
+function CountValue({ value, partial }: CountProps) {
   return (
-    <div className={value === 0 ? "is-zero" : tone ? `is-${tone}` : undefined}>
-      <dt>{label}</dt>
+    <>
+      {value}
+      {partial && value > 0 ? <span className="ui-visually-hidden"> ou mais</span> : null}
+      {partial && value > 0 ? <span aria-hidden="true">+</span> : null}
+    </>
+  );
+}
+
+/** The panel's number: large, with its name below. */
+function Count(props: CountProps) {
+  return (
+    <div className={countClass(props)}>
+      <dt>{props.label}</dt>
       <dd>
-        {value}
-        {partial && value > 0 ? <span className="ui-visually-hidden"> ou mais</span> : null}
-        {partial && value > 0 ? <span aria-hidden="true">+</span> : null}
+        <CountValue {...props} />
       </dd>
     </div>
   );
 }
 
-/** What needs someone now, first; when nothing does, one line says so. */
+/** A detail of the panel: one line, the name and the number on the same baseline. */
+function Fact(props: CountProps) {
+  return (
+    <div className={countClass(props)}>
+      <dt>{props.label}</dt>
+      <dd>
+        <CountValue {...props} />
+      </dd>
+    </div>
+  );
+}
+
+const urgentPending = (item: Pending) =>
+  item.kind.startsWith("certificate") || item.kind.startsWith("capture");
+
+/**
+ * What needs someone now, first. Certificates and captures stop the work, so they carry the
+ * warning mark; the month's issuances and imports, the neutral one. When nothing does, one slim
+ * line says so, with what was checked one click away.
+ */
 function Pendings({ org, pending }: { org: Organization; pending: Pending[] }) {
   if (!pending.length)
     return (
-      <Card label="Pendências">
-        <div className="home-clear">
-          <span className="home-clear__icon" aria-hidden="true">
-            <Icon name="check" />
-          </span>
-          <div>
-            <h2 className="home-item__title">Tudo em dia</h2>
-            <p className="home-item__note">Nenhuma pendência nas empresas que você acessa.</p>
-          </div>
-          <Disclosure summary="O que conferimos" className="home-quiet">
-            <p className="home-item__note">
-              Nenhuma emissão rejeitada ou em reconciliação neste mês, nenhuma importação com falha,
-              nenhuma captura fiscal (Produção) parada e nenhum certificado vencendo nos próximos 30
-              dias.
-            </p>
-          </Disclosure>
+      <Card label="Pendências" className="home-clear">
+        <span className="home-mark home-mark--success" aria-hidden="true">
+          <Icon name="check" />
+        </span>
+        <div className="home-clear__text">
+          <h2 className="home-item__title">Tudo em dia</h2>
+          <p className="home-item__note">Nenhuma pendência nas empresas que você acessa.</p>
         </div>
+        <Disclosure summary="O que conferimos" className="home-quiet home-clear__details">
+          <p className="home-item__note">
+            Nenhuma emissão rejeitada ou em reconciliação neste mês, nenhuma importação com falha,
+            nenhuma captura fiscal (Produção) parada e nenhum certificado vencendo nos próximos 30
+            dias.
+          </p>
+        </Disclosure>
       </Card>
     );
   return (
     <Card
+      flush
       title="Pendências"
       description={
         pending.length === 1
@@ -584,8 +428,15 @@ function Pendings({ org, pending }: { org: Organization; pending: Pending[] }) {
       <ul className="home-pending">
         {pending.map((item) => {
           const text = pendingText[item.kind](item);
+          const urgent = urgentPending(item);
           return (
             <li key={`${item.kind}:${item.companyId}:${item.recordId ?? ""}`}>
+              <span
+                className={urgent ? "home-mark home-mark--warning" : "home-mark"}
+                aria-hidden="true"
+              >
+                <Icon name={urgent ? "warning" : "info"} />
+              </span>
               <div>
                 <p className="home-item__title">{text.title}</p>
                 <p className="home-item__note">{text.note}</p>
@@ -600,7 +451,10 @@ function Pendings({ org, pending }: { org: Organization; pending: Pending[] }) {
 }
 
 type Month = NonNullable<Summary["month"]>;
-/** The month in three groups (issuances, documents, imports), each with the way to its list. */
+/**
+ * The month in three panels of the same size: documents, issuances and imports. Each has one
+ * number that answers its question, the details below it and the way to its list.
+ */
 function MonthCounts({
   org,
   month,
@@ -615,65 +469,72 @@ function MonthCounts({
   const params = { organizationSlug: org.slug };
   const partial = month.partial;
   return (
-    <Card
-      flush
-      title="Neste mês"
-      description={`${monthName(monthStart)}, ${
-        companies === 1 ? "na empresa que você acessa" : `nas ${companies} empresas que você acessa`
-      }.`}
-    >
+    <section className="ui-section" aria-labelledby="home-month-title">
+      <div className="ui-section__header">
+        <div>
+          <h2 id="home-month-title" className="ui-section__title">
+            Neste mês
+          </h2>
+          <p className="ui-section__description">
+            {`${monthName(monthStart)}, ${
+              companies === 1
+                ? "na empresa que você acessa"
+                : `nas ${companies} empresas que você acessa`
+            }.`}
+          </p>
+        </div>
+      </div>
       <div className="home-month">
-        <section className="home-month__group" aria-labelledby="home-month-issuances">
-          <div className="home-month__head">
-            <h3 id="home-month-issuances">Emissões NFS-e</h3>
-            <Link className="ui-link" to="/app/$organizationSlug/issuances" params={params}>
-              Ver emissões <span aria-hidden="true">→</span>
-            </Link>
-          </div>
-          <dl className="home-stats">
-            <Count label="Autorizadas" value={month.issuances.authorized} partial={partial} />
-            <Count label="Em processamento" value={month.issuances.processing} partial={partial} />
-            <Count
-              label="Rejeitadas"
-              value={month.issuances.rejected}
-              partial={partial}
-              tone="danger"
-            />
-            <Count label="Canceladas" value={month.issuances.cancelled} partial={partial} />
-          </dl>
-        </section>
-        <section className="home-month__group" aria-labelledby="home-month-documents">
-          <div className="home-month__head">
-            <h3 id="home-month-documents">Documentos</h3>
-            <Link className="ui-link" to="/app/$organizationSlug/documents" params={params}>
-              Ver documentos <span aria-hidden="true">→</span>
-            </Link>
-          </div>
-          <dl className="home-stats">
+        <section className="ui-card home-kpi" aria-labelledby="home-month-documents">
+          <h3 id="home-month-documents" className="home-kpi__title">
+            <Icon name="document" /> Documentos
+          </h3>
+          <dl className="home-kpi__main">
             <Count
               label={month.production ? "Documentos recebidos no sandbox" : "Documentos recebidos"}
               value={month.received}
               partial={partial}
             />
-            {month.production ? (
-              <Count
-                label="Documentos recebidos em Produção"
+          </dl>
+          {month.production ? (
+            <dl className="home-kpi__facts">
+              <Fact
+                label="Recebidos em Produção"
                 value={month.production.received}
                 partial={partial}
               />
-            ) : null}
-          </dl>
+            </dl>
+          ) : null}
+          <Link className="home-kpi__link" to="/app/$organizationSlug/documents" params={params}>
+            Ver documentos <span aria-hidden="true">→</span>
+          </Link>
         </section>
-        <section className="home-month__group" aria-labelledby="home-month-imports">
-          <div className="home-month__head">
-            <h3 id="home-month-imports">Importações</h3>
-            {org.capabilities.operateDocuments ? (
-              <Link className="ui-link" to="/app/$organizationSlug/imports" params={params}>
-                Importar XML <span aria-hidden="true">→</span>
-              </Link>
-            ) : null}
-          </div>
-          <dl className="home-stats">
+        <section className="ui-card home-kpi" aria-labelledby="home-month-issuances">
+          <h3 id="home-month-issuances" className="home-kpi__title">
+            <Icon name="receipt" /> Emissões NFS-e
+          </h3>
+          <dl className="home-kpi__main">
+            <Count label="Autorizadas" value={month.issuances.authorized} partial={partial} />
+          </dl>
+          <dl className="home-kpi__facts">
+            <Fact label="Em processamento" value={month.issuances.processing} partial={partial} />
+            <Fact
+              label="Rejeitadas"
+              value={month.issuances.rejected}
+              partial={partial}
+              tone="danger"
+            />
+            <Fact label="Canceladas" value={month.issuances.cancelled} partial={partial} />
+          </dl>
+          <Link className="home-kpi__link" to="/app/$organizationSlug/issuances" params={params}>
+            Ver emissões <span aria-hidden="true">→</span>
+          </Link>
+        </section>
+        <section className="ui-card home-kpi" aria-labelledby="home-month-imports">
+          <h3 id="home-month-imports" className="home-kpi__title">
+            <Icon name="upload" /> Importações
+          </h3>
+          <dl className="home-kpi__main">
             <Count
               label="Importações com falha"
               value={month.failedImports}
@@ -681,6 +542,11 @@ function MonthCounts({
               tone="danger"
             />
           </dl>
+          {org.capabilities.operateDocuments ? (
+            <Link className="home-kpi__link" to="/app/$organizationSlug/imports" params={params}>
+              Importar XML <span aria-hidden="true">→</span>
+            </Link>
+          ) : null}
         </section>
       </div>
       {partial && (
@@ -689,7 +555,49 @@ function MonthCounts({
           de cada uma. A lista de cada tela tem o total.
         </p>
       )}
-    </Card>
+    </section>
+  );
+}
+
+/**
+ * The order of the Início answers three questions, in this order: does anything need me (the
+ * pending items, or one line saying no), how is the month, and what arrived last. A task still
+ * in progress comes right after the pending items, because it is the next thing to do; a
+ * finished one leaves the page.
+ */
+function HomeSections({
+  org,
+  contextKey,
+  summary,
+  task,
+  onChoose,
+  monthStart,
+}: {
+  org: Organization;
+  contextKey: string;
+  summary: Summary;
+  task: ConsoleTask;
+  onChoose: (task: ConsoleTask) => void;
+  monthStart: number;
+}) {
+  // The fiscal overview needs a company and a role that reads it (the developer's has none).
+  const month = summary.companies.count > 0 ? summary.month : null;
+  return (
+    <>
+      {month ? <Pendings org={org} pending={summary.pending} /> : null}
+      <TaskReadiness org={org} summary={summary} task={task} onChoose={onChoose} />
+      {month ? (
+        <>
+          <MonthCounts
+            org={org}
+            month={month}
+            monthStart={monthStart}
+            companies={summary.companies.count}
+          />
+          <HomeRecent org={org} contextKey={contextKey} environment={summary.environment} />
+        </>
+      ) : null}
+    </>
   );
 }
 
@@ -701,59 +609,25 @@ export function OrganizationStart({ org, contextKey }: { org: Organization; cont
     asOf,
     contextKey,
   });
-  const params = { organizationSlug: org.slug };
+  // No action in the header: the task's next step, below, is the action, said once.
   const [task, choose] = useTask(org);
-  // The header's action follows the task; with the summary, it points to the task's company.
-  const primary = taskDestinations(org, summary)[task];
-  // The fiscal overview needs a company and a role that reads it (the developer's has none).
-  const fiscal = !!summary?.month && summary.companies.count > 0;
   return (
     <Page>
-      <PageHeader
-        title="Início"
-        description={`${org.name} · seu papel: ${membershipRoleLabels[org.role].toLowerCase()}.`}
-        actions={primary ? <TaskAction to={primary} /> : undefined}
-      />
+      <PageHeader title="Início" description={`${org.name} · ${membershipRoleLabels[org.role]}`} />
       {summary === undefined ? (
         <Card>
           <SkeletonBlock label="Carregando o resumo…" lines={4} />
         </Card>
       ) : (
-        <>
-          {/* What needs someone now goes before everything; the task guides the rest. */}
-          {fiscal && summary.pending.length ? (
-            <Pendings org={org} pending={summary.pending} />
-          ) : null}
-          <TaskReadiness org={org} summary={summary} task={task} onChoose={choose} />
-          {!fiscal || !summary.month ? null : (
-            <>
-              {summary.pending.length ? null : <Pendings org={org} pending={[]} />}
-              <MonthCounts
-                org={org}
-                month={summary.month}
-                monthStart={monthStart}
-                companies={summary.companies.count}
-              />
-              <HomeRecent org={org} contextKey={contextKey} environment={summary.environment} />
-            </>
-          )}
-        </>
+        <HomeSections
+          org={org}
+          contextKey={contextKey}
+          summary={summary}
+          task={task}
+          onChoose={choose}
+          monthStart={monthStart}
+        />
       )}
-      <div className="home-footer">
-        <p>
-          {org.memberCount}{" "}
-          {org.memberCount === 1 ? "membro nesta organização." : "membros nesta organização."}
-        </p>
-        {org.capabilities.manageMembers && (
-          <Link
-            className="ui-link"
-            to="/app/$organizationSlug/settings/$section"
-            params={{ ...params, section: "members" }}
-          >
-            Gerenciar membros
-          </Link>
-        )}
-      </div>
     </Page>
   );
 }

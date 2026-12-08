@@ -50,7 +50,7 @@ Com os bytes entregues, o processamento continua no servidor e a tela acompanha 
 | <Ui>Nota já importada antes; nada foi duplicado</Ui> | Os mesmos bytes já estavam na empresa. Nada muda e não há o que fazer.                                                                                                                                                                                                       |
 | <Ui>Importado com ressalva</Ui>                      | Outro XML completo da mesma nota já existia. Os dois originais ficam guardados e a versão publicada não muda. Compare os dois em <Ui>Arquivos e histórico</Ui>, no documento. A versão já publicada continua publicada; importar ou reprocessar o outro XML não a substitui. |
 | <Ui>XML recusado</Ui>                                | O arquivo foi lido e guardado, mas não virou documento. A linha diz o motivo em português e traz o <Ui>Código para suporte</Ui>, que vai no [pedido de ajuda](/docs/ajuda#pedir-ajuda). Veja [quando um XML é recusado](#recusado).                                          |
-| <Ui>Falha no processamento</Ui>                      | O servidor não concluiu. A linha diz o motivo; quando é cota ou vigência do plano, aponta <Ui>Uso e limites</Ui>, que quem administra a organização acompanha.                                                                                                               |
+| <Ui>Falha no processamento</Ui>                      | O servidor não concluiu. A linha diz o motivo; quando é cota ou vigência do plano, aponta <Ui>Uso e plano</Ui>, que quem administra a organização acompanha.                                                                                                                 |
 | <Ui>Processamento pausado</Ui>                       | O processamento parou e pode continuar: a linha oferece <Ui>Retomar processamento de</Ui> com o nome do arquivo.                                                                                                                                                             |
 
 Importar prova que o XML foi lido e preservado. Não prova que a nota foi autorizada pelo fisco: a situação fiscal mostrada vem do que está no arquivo.
@@ -106,7 +106,7 @@ Se a linha disser que o acesso mudou, seu papel ou o acesso da empresa foi alter
 ## Limites [#limites]
 
 - Até 20 arquivos por importação e 2 MiB por arquivo. ZIP não é aceito.
-- Cada arquivo confirmado conta no uso do plano do ambiente da importação, em arquivos e bytes, inclusive o do exemplo, os recusados e os já importados antes. Quem administra a organização acompanha o saldo em <Ui>Uso e limites</Ui>.
+- Cada arquivo confirmado conta no uso do plano do ambiente da importação, em arquivos e bytes, inclusive o do exemplo, os recusados e os já importados antes. Quem administra a organização acompanha o saldo em <Ui>Uso e plano</Ui>.
 - Só NF-e modelo 55. A importação de lotes NFS-e ABRASF foi retirada: um lote ABRASF é recusado com `XML_NAMESPACE_UNSUPPORTED`. As NFS-e importadas antes continuam em <Ui>Documentos</Ui> só para leitura, com consulta, download e exportação. A NFS-e nacional e outros leiautes municipais não fazem parte da importação.
 
 ## Próximos passos [#proximos]

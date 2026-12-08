@@ -282,26 +282,52 @@ describe("passagem em memória entre as telas de conta", () => {
 });
 
 describe("menu da organização por papel", () => {
-  const items = () => screen.getAllByRole("link").map((link) => link.textContent?.trim() ?? "");
+  // The name the screen reader hears: the shortcut beside it is aria-hidden.
+  const items = () =>
+    screen
+      .getAllByRole("link")
+      .map((link) => link.querySelector(".app-nav__text")?.textContent?.trim() ?? "");
   it("o developer não vê as telas fiscais que o papel não usa", () => {
     render(<OrganizationNavigation org={org("developer")} current="overview" />);
-    expect(items()).toEqual(["Início", "Empresas", "Municípios e NCM", "Projetos e chaves"]);
+    // Integrations are the developer's work, so they come up with it.
+    expect(items()).toEqual([
+      "Início",
+      "Empresas",
+      "Integrações",
+      "Consultar DANFE",
+      "Municípios e NCM",
+    ]);
   });
   it("a leitura vê documentos, emissões e exportações, sem importar", () => {
     render(<OrganizationNavigation org={org("viewer")} current="overview" />);
     expect(items()).toEqual([
       "Início",
       "Documentos",
-      "Emissão NFS-e",
-      "Exportações",
+      "Emissões NFS-e",
       "Empresas",
+      "Consultar DANFE",
       "Municípios e NCM",
+      "Exportações",
     ]);
   });
   it("o operador importa; o proprietário vê também a gestão", () => {
     render(<OrganizationNavigation org={org("owner")} current="onboarding" />);
-    expect(items()).toContain("Importar XML");
-    expect(items()).toContain("Membros");
+    // The day's work first, the lookups, then what is set once in a while.
+    expect(items()).toEqual([
+      "Início",
+      "Documentos",
+      "Importar XML",
+      "Emissões NFS-e",
+      "Empresas",
+      "Consultar DANFE",
+      "Municípios e NCM",
+      "Integrações",
+      "Membros",
+      "Uso e plano",
+      "Exportações",
+      "Operação e suporte",
+      "Configurações",
+    ]);
     expect(items()).not.toContain("Primeiros passos");
     expect(screen.getByRole("link", { name: "Início" }).getAttribute("aria-current")).toBe("page");
   });
@@ -400,9 +426,7 @@ describe("Início", () => {
     expect(
       screen.getByText("Documentos recebidos no sandbox").nextElementSibling?.textContent,
     ).toBe("7");
-    expect(
-      screen.getByText("Documentos recebidos em Produção").nextElementSibling?.textContent,
-    ).toBe("3");
+    expect(screen.getByText("Recebidos em Produção").nextElementSibling?.textContent).toBe("3");
   });
   it("diz que a Freecorps pausou a captura quando o servidor marca o corte (#601)", () => {
     const item = {
@@ -566,9 +590,9 @@ describe("Início", () => {
       .getByText(/nenhum certificado vencendo/)
       .closest("details")!;
     expect(details.open).toBe(false);
-    // The task comes first when nothing is pending.
+    // The status comes first even when nothing is pending: one line, then the task.
     const task = screen.getByRole("region", { name: "Sua tarefa" });
-    expect(task.compareDocumentPosition(pending) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(pending.compareDocumentPosition(task) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
   it("agrupa o mês por emissões, documentos e importações, cada grupo com sua lista", () => {
     state.queries["consoleHome:summary"] = summary;
@@ -588,28 +612,23 @@ describe("Início", () => {
     // The shortcuts repeated the menu; the recent records took their place.
     expect(screen.queryByRole("heading", { name: "Atalhos" })).toBeNull();
   });
-  it("dobra a tarefa concluída em uma linha e volta à escolha em Trocar de tarefa", () => {
-    state.queries["consoleHome:summary"] = {
-      ...summary,
-      tasks: homeTasks({
-        import: {
-          ...homeTask(true, ["company", "done", "demo"], ["document", "done", "demo"]),
-          demonstrationCompanyId: "demo",
-        },
-      }),
+  it("tira do Início a tarefa concluída e a oferece só enquanto falta algo", () => {
+    const done = {
+      ...homeTask(true, ["company", "done", "demo"], ["document", "done", "demo"]),
+      demonstrationCompanyId: "demo",
     };
+    state.queries["consoleHome:summary"] = { ...summary, tasks: homeTasks({ import: done }) };
     render(<OrganizationStart org={org("owner")} contextKey="k" />);
-    expect(screen.queryByRole("radiogroup")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Trocar de tarefa" }));
+    expect(screen.queryByRole("region", { name: "Sua tarefa" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Pendências" })).toBeTruthy();
+    cleanup();
+    // With another task chosen, the finished one is not among the choices: picking it would
+    // take the card away.
+    state.search = { tarefa: "emitir" };
+    render(<OrganizationStart org={org("owner")} contextKey="k" />);
     const chooser = screen.getByRole("radiogroup", { name: "Tarefa" });
-    expect(document.activeElement).toBe(
-      within(chooser).getByRole("radio", { name: /Importar XML/ }),
-    );
-    expect(screen.queryByRole("button", { name: "Trocar de tarefa" })).toBeNull();
-    // "Fechar" folds it again and gives the focus back to the button that opened it.
-    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
-    expect(screen.queryByRole("radiogroup")).toBeNull();
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Trocar de tarefa" }));
+    expect(within(chooser).queryByRole("radio", { name: /Importar XML/ })).toBeNull();
+    expect(within(chooser).getByRole("radio", { name: /Emitir NFS-e/ })).toBeTruthy();
   });
   it("mostra os documentos e as importações mais recentes da empresa lembrada", () => {
     localStorage.setItem("fnfe:console-company:org", "c1");
@@ -692,10 +711,9 @@ describe("Início", () => {
     render(<OrganizationStart org={org("developer")} contextKey="k" />);
     expect(screen.queryByText("Neste mês")).toBeNull();
     expect(screen.queryByRole("link", { name: /Documentos/ })).toBeNull();
-    // Only its task: no chooser, the integration steps and the header's action.
+    // Only its task: no chooser, the integration steps.
     expect(screen.queryByRole("radiogroup")).toBeNull();
     expect(screen.getByText(/Seu papel trabalha pelas integrações/)).toBeTruthy();
-    expect(headerAction()?.textContent).toBe("Abrir integrações");
     expect(screen.getByRole("link", { name: /Criar o projeto/ }).getAttribute("href")).toBe(
       "/app/equipe/developer/projects",
     );
@@ -751,8 +769,6 @@ function stepState(title: string) {
 function stepItem(title: string) {
   return screen.getByText(title).closest("li")!;
 }
-const headerAction = () =>
-  document.querySelector(".ui-page-header a.ui-button--primary") as HTMLAnchorElement | null;
 const storedTask = () => localStorage.getItem("fnfe:console-task:equipe");
 
 describe("Início por tarefa (#510)", () => {
@@ -780,8 +796,6 @@ describe("Início por tarefa (#510)", () => {
     render(<OrganizationStart org={org("owner")} contextKey="k" />);
     expect(screen.getByRole("radiogroup", { name: "Tarefa" })).toBeTruthy();
     expect(checked()).toBe("importar");
-    expect(headerAction()?.textContent).toBe("Importar XML");
-    expect(headerAction()?.getAttribute("href")).toBe("/app/equipe/imports?company=demo");
     // No certificate, profile or project on the way to the first import.
     expect(screen.queryByText("Enviar o certificado A1")).toBeNull();
     expect(screen.queryByText("Criar o projeto de integração")).toBeNull();
@@ -806,7 +820,6 @@ describe("Início por tarefa (#510)", () => {
     };
     render(<OrganizationStart org={org("developer")} contextKey="k" />);
     // A stored task the role does not work on is ignored.
-    expect(headerAction()?.textContent).toBe("Abrir integrações");
     expect(screen.getByRole("heading", { name: /Integrar meu sistema/ })).toBeTruthy();
     cleanup();
     localStorage.clear();
@@ -822,8 +835,6 @@ describe("Início por tarefa (#510)", () => {
     localStorage.setItem("fnfe:console-task:equipe", "capturar");
     render(<OrganizationStart org={org("owner")} contextKey="k" />);
     expect(checked()).toBe("capturar");
-    expect(headerAction()?.textContent).toBe("Abrir captura");
-    expect(headerAction()?.getAttribute("href")).toBe("/app/equipe/companies/c1?aba=captura");
     expect(stepState("Enviar o certificado A1")).toBe("Próxima etapa");
     expect(screen.getByRole("link", { name: /Enviar o certificado/ }).getAttribute("href")).toBe(
       "/app/equipe/companies/c1?aba=certificado",
@@ -843,9 +854,6 @@ describe("Início por tarefa (#510)", () => {
     render(<OrganizationStart org={org("owner")} contextKey="k" />);
     expect(checked()).toBe("emitir");
     expect(storedTask()).toBe("emitir");
-    // Without the profile, an issuance would be refused: the header follows the next step.
-    expect(headerAction()?.textContent).toBe("Enviar o certificado");
-    expect(headerAction()?.getAttribute("href")).toBe("/app/equipe/companies/c1?aba=certificado");
     expect(screen.queryByText("Nova emissão simulada")).toBeNull();
     expect(screen.getByText(/Sandbox simulado: a emissão não vai ao fisco/)).toBeTruthy();
     // Certificate and profile wait for nobody else: both are links, the first is the next one.
@@ -867,7 +875,7 @@ describe("Início por tarefa (#510)", () => {
   // Trocar de tarefa, com o endereço que o router de verdade guarda, roda no navegador
   // (console-shell.browser.test.tsx).
 
-  it("diz ao leitor quem pode importar, sem ação no cabeçalho", () => {
+  it("diz ao leitor quem pode importar", () => {
     state.queries["consoleHome:summary"] = {
       ...summary,
       tasks: homeTasks({
@@ -883,7 +891,6 @@ describe("Início por tarefa (#510)", () => {
       }),
     };
     render(<OrganizationStart org={org("viewer")} contextKey="k" />);
-    expect(headerAction()).toBeNull();
     // Nothing of it is the viewer's to do: no count of steps, in the chooser or the heading.
     expect(screen.getByRole("radio", { name: /Importar XML/ }).closest("label")?.textContent).toBe(
       "Importar XMLDepende de outro papel",
@@ -924,8 +931,6 @@ describe("Início por tarefa (#510)", () => {
     );
     expect(stepState("Importar o primeiro XML")).toBe("Aguardando");
     expect(screen.queryByRole("link", { name: /primeiros passos/ })).toBeNull();
-    // Without a company there is nothing it could import: no header action.
-    expect(headerAction()).toBeNull();
   });
 
   it("leva o gestor sem empresa aos primeiros passos", () => {
@@ -947,11 +952,6 @@ describe("Início por tarefa (#510)", () => {
     expect(stepItem("Escolher a empresa").querySelector("a")?.getAttribute("href")).toBe(
       "/app/equipe/onboarding",
     );
-    // The header leads to the next step, not to an import screen without a company.
-    expect([headerAction()?.textContent, headerAction()?.getAttribute("href")]).toEqual([
-      "Abrir os primeiros passos",
-      "/app/equipe/onboarding",
-    ]);
   });
 
   it("não oferece nova emissão a quem só tem a empresa de demonstração", () => {
@@ -968,10 +968,6 @@ describe("Início por tarefa (#510)", () => {
       }),
     };
     render(<OrganizationStart org={org("owner")} contextKey="k" />);
-    expect([headerAction()?.textContent, headerAction()?.getAttribute("href")]).toEqual([
-      "Cadastrar a empresa",
-      "/app/equipe/companies",
-    ]);
     expect(screen.queryByText("Nova emissão simulada")).toBeNull();
     // The simulated sandbox stays said next to the task.
     expect(screen.getByText(/Sandbox simulado: a emissão não vai ao fisco/)).toBeTruthy();
@@ -992,10 +988,6 @@ describe("Início por tarefa (#510)", () => {
       }),
     };
     render(<OrganizationStart org={org("owner")} contextKey="k" />);
-    expect([headerAction()?.textContent, headerAction()?.getAttribute("href")]).toEqual([
-      "Configurar o perfil",
-      "/app/equipe/companies/c1?aba=fiscal",
-    ]);
     expect(screen.queryByText("Nova emissão simulada")).toBeNull();
     cleanup();
     // The operator issues but does not configure the profile: nothing it could open now.
@@ -1012,7 +1004,6 @@ describe("Início por tarefa (#510)", () => {
       }),
     };
     render(<OrganizationStart org={org("operator")} contextKey="k" />);
-    expect(headerAction()).toBeNull();
     expect(screen.getByRole("radio", { name: /Emitir NFS-e/ }).closest("label")?.textContent).toBe(
       "Emitir NFS-e (simulada)Depende de outro papel",
     );
@@ -1190,71 +1181,16 @@ describe("Início por tarefa (#510)", () => {
     render(<OrganizationStart org={org("owner")} contextKey="k" />);
     expect(screen.getByText("A captura de NF-e não está disponível neste ambiente.")).toBeTruthy();
     expect(document.querySelector(".home-steps")).toBeNull();
-    // Nothing to open where the deployment does not offer the task.
-    expect(headerAction()).toBeNull();
     expect(screen.getByRole("radio", { name: /Capturar NF-e/ }).closest("label")?.textContent).toBe(
       "Capturar NF-eIndisponível neste ambiente",
     );
   });
 
-  it("mostra a tarefa concluída com o próximo passo útil", () => {
-    state.queries["consoleHome:summary"] = {
-      ...summary,
-      tasks: homeTasks({
-        import: {
-          ...homeTask(
-            true,
-            ["company", "done", "demo"],
-            ["permission", "done"],
-            ["document", "done", "demo"],
-          ),
-          demonstrationCompanyId: "demo",
-        },
-      }),
-    };
-    render(<OrganizationStart org={org("owner")} contextKey="k" />);
-    // The heading is the task's name alone; its badge stands beside it.
-    const heading = screen.getByRole("heading", { name: "Importar XML" });
-    expect(heading.textContent).toBe("Importar XML");
-    expect(heading.nextElementSibling?.textContent).toBe("Concluída");
-    expect(screen.getByText(/Tarefa concluída\./)).toBeTruthy();
-    expect(screen.getByRole("link", { name: /Ver os documentos/ }).getAttribute("href")).toBe(
-      "/app/equipe/documents?company=demo",
-    );
-    expect(screen.queryByText("Próxima etapa")).toBeNull();
-    // The steps stay one click away, collapsed.
-    const details = stepItem("Importar o primeiro XML").closest("details")!;
-    expect(details.open).toBe(false);
-    expect(details.querySelector("summary")?.textContent).toBe("Ver as etapas");
-  });
-
-  it("muda a ação do cabeçalho com a tarefa e a esconde de quem não age nela", () => {
-    const expected = {
-      importar: ["Importar XML", "/app/equipe/imports?company=demo"],
-      emitir: ["Nova emissão simulada", "/app/equipe/issuances?company=c1&view=new"],
-      capturar: ["Abrir captura", "/app/equipe/companies/c1?aba=captura"],
-      integrar: ["Abrir integrações", "/app/equipe/developer/projects"],
-    };
-    // With the profile saved, the issuance is one click away.
-    state.queries["consoleHome:summary"] = {
-      ...summary,
-      tasks: homeTasks({
-        issue: homeTask(
-          false,
-          ["company", "done", "c1"],
-          ["permission", "done"],
-          ["certificate", "todo", "c1"],
-          ["profile", "done", "c1"],
-        ),
-      }),
-    };
-    for (const [tarefa, [label, href]] of Object.entries(expected)) {
+  it("não repete no cabeçalho a ação que a tarefa já oferece", () => {
+    for (const tarefa of ["importar", "emitir", "capturar", "integrar"]) {
       state.search = { tarefa };
       render(<OrganizationStart org={org("owner")} contextKey="k" />);
-      expect([headerAction()?.textContent, headerAction()?.getAttribute("href")]).toEqual([
-        label,
-        href,
-      ]);
+      expect(document.querySelector(".ui-page-header__actions")).toBeNull();
       cleanup();
     }
     // The operator neither manages integrations nor sees an action for them.
@@ -1270,17 +1206,10 @@ describe("Início por tarefa (#510)", () => {
       }),
     };
     render(<OrganizationStart org={org("operator")} contextKey="k" />);
-    expect(headerAction()).toBeNull();
+    expect(screen.queryByRole("link", { name: /Criar o projeto/ })).toBeNull();
     expect(stepItem("Criar o projeto de integração").textContent).toContain(
       "Proprietário, Administrador ou Desenvolvedor cria a integração.",
     );
-  });
-
-  it("não mostra ação no cabeçalho enquanto o resumo carrega", () => {
-    delete state.queries["consoleHome:summary"];
-    render(<OrganizationStart org={org("owner")} contextKey="k" />);
-    expect(screen.getByText("Carregando o resumo…")).toBeTruthy();
-    expect(headerAction()).toBeNull();
   });
 });
 

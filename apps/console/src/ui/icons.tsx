@@ -141,6 +141,30 @@ const paths = {
       <path d="m1.75 8 6.25 3.25L14.25 8M1.75 11 8 14.25 14.25 11" />
     </>
   ),
+  sidebar: (
+    <>
+      <rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.5" />
+      <path d="M6 2.75v10.5M3.75 5.5h.5M3.75 7.75h.5" />
+    </>
+  ),
+  keyboard: (
+    <>
+      <rect x="1.25" y="3.75" width="13.5" height="8.5" rx="1.5" />
+      <path d="M4 6.5h.01M6.67 6.5h.01M9.33 6.5h.01M12 6.5h.01M4 9.5h.01M12 9.5h.01M6.25 9.5h3.5" />
+    </>
+  ),
+  bell: (
+    <>
+      <path d="M4 6.5a4 4 0 0 1 8 0c0 3.25 1.25 4.75 1.75 5.25H2.25C2.75 11.25 4 9.75 4 6.5Z" />
+      <path d="M6.5 13.75a1.6 1.6 0 0 0 3 0" />
+    </>
+  ),
+  clock: (
+    <>
+      <circle cx="8" cy="8" r="6.25" />
+      <path d="M8 4.75V8l2.25 1.5" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof paths;

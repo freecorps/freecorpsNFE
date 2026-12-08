@@ -13,7 +13,7 @@ export function Reprocess({
   scope,
   documentId,
 }: {
-  /** Who reads a quota or plan refusal: managers get the link to Uso e limites. */
+  /** Who reads a quota or plan refusal: managers get the link to Uso e plano. */
   org: UsageOrg;
   scope: Omit<FunctionArgs<typeof api.documents.reprocess>, "documentId" | "key">;
   documentId: string;

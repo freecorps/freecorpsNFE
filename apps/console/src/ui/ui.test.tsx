@@ -404,6 +404,14 @@ describe("CommandPalette", () => {
     expect(filterCommands(commands, "nfse nova").map((c) => c.id)).toEqual(["2"]);
     expect(filterCommands(commands, "  ")).toHaveLength(3);
   });
+  it("põe antes quem começa pelo que foi digitado, sem desfazer a ordem do resto", () => {
+    const list: Command[] = [
+      { id: "a", label: "Importar XML", group: "Ações", keywords: "documentos", run },
+      { id: "b", label: "Exportar documentos", group: "Ações", run },
+      { id: "c", label: "Documentos", group: "Ir para", run },
+    ];
+    expect(filterCommands(list, "doc").map((c) => c.id)).toEqual(["c", "b", "a"]);
+  });
   it("escolhe com as setas, executa com Enter e devolve o foco ao fechar", () => {
     function Harness() {
       const [open, setOpen] = useState(false);

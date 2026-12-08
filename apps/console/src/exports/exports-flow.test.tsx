@@ -163,12 +163,12 @@ it("quem não pode exportar a organização vê a explicação de quem pode", ()
 it("mensagem de cota muda pelo papel: gestor recebe o link, os demais falam com um gestor", () => {
   const quota = new ConvexError({ code: "QUOTA_EXCEEDED" });
   // The manager is sent to the page; the member never is, since the page is not theirs.
-  expect(usageErrorMessage(quota, "manager")).toMatch(/Gestão e integração › Uso e limites/);
+  expect(usageErrorMessage(quota, "manager")).toMatch(/Organização › Uso e plano/);
   expect(usageErrorMessage(quota, "member")).toMatch(/Fale com um gestor da organização/);
-  expect(usageErrorMessage(quota, "member")).not.toMatch(/Uso e limites/);
+  expect(usageErrorMessage(quota, "member")).not.toMatch(/Uso e plano/);
   expect(usageErrorMessage(new ConvexError({ code: "OUTRO" }), "manager")).toBeUndefined();
   const { rerender } = render(<UsageErrorNotice error={quota} org={org(true)} />);
-  expect(screen.getByRole("link", { name: "Abrir Uso e limites" }).getAttribute("href")).toBe(
+  expect(screen.getByRole("link", { name: "Abrir Uso e plano" }).getAttribute("href")).toBe(
     "/app/equipe/usage",
   );
   rerender(<UsageErrorNotice error={quota} org={org(false)} />);

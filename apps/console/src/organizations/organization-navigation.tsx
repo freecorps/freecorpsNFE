@@ -8,31 +8,44 @@ export type Destination = {
   key: string;
   label: string;
   icon: IconName;
-  group: "Trabalho fiscal" | "Cadastro" | "Organização" | null;
+  group: "Consultas" | "Organização" | null;
   to: string;
   params: Record<string, string>;
+  /** Tecla depois de `G` que abre o destino ("G D" leva a Documentos). */
+  shortcut: string;
   /** Termos extras para a busca da paleta. */
   keywords?: string;
   current: (view: CurrentView) => boolean;
 };
 
 /**
- * Destinos da organização, por papel. Só aparece o que o papel usa; o servidor continua negando
- * o resto (esconder o item é orientação, não proteção). O developer trabalha pelas integrações e
- * não lê documentos, importações, emissões ou exportações no console (ADR 0005); importar exige
- * um papel que opera documentos. Exportações ficam para quem lê documentos: quem lê uma nota
- * pode exportá-la. A organização já foi autorizada pelo contexto que protege o conteúdo.
- * A lateral e a paleta de comandos usam esta mesma lista.
+ * Destinos da organização, por papel, na ordem do uso diário:
+ *
+ * 1. O trabalho, sem rótulo: Início (as pendências), Documentos (onde tudo chega: importação,
+ *    captura e emissão), Importar XML, Emissões NFS-e e Empresas (certificado e captura, que
+ *    param o trabalho quando vencem).
+ * 2. Consultas, para qualquer membro: o DANFE e as tabelas de municípios e NCM. Nenhuma lê dado
+ *    fiscal da organização (#296).
+ * 3. Organização, o que se ajusta de vez em quando: integrações, membros, uso, exportação
+ *    completa, suporte e configurações.
+ *
+ * Só aparece o que o papel usa; o servidor continua negando o resto (esconder o item é
+ * orientação, não proteção). O developer trabalha pelas integrações e não lê documentos,
+ * importações, emissões ou exportações no console (ADR 0005), então para ele Integrações sobe
+ * para o trabalho. Importar exige um papel que opera documentos. Exportações ficam para quem lê
+ * documentos: quem lê uma nota pode exportá-la. A lateral e a paleta usam esta mesma lista.
  */
 export function organizationDestinations(org: Organization): Destination[] {
   const params = { organizationSlug: org.slug };
+  const { capabilities } = org;
   const is =
     (...views: string[]) =>
     (view: CurrentView) =>
       views.includes(view);
-  const list: Destination[] = [
+  const work: Destination[] = [
     {
       key: "overview",
+      shortcut: "i",
       label: "Início",
       icon: "home",
       group: null,
@@ -43,133 +56,176 @@ export function organizationDestinations(org: Organization): Destination[] {
       current: is("overview", "onboarding"),
     },
   ];
-  if (org.capabilities.readDocuments) {
-    list.push(
-      {
-        key: "documents",
-        label: "Documentos",
-        icon: "document",
-        group: "Trabalho fiscal",
-        to: "/app/$organizationSlug/documents",
-        params,
-        keywords: "notas nfe nf-e xml",
-        // The DANFE lookup belongs to Importar XML; without it, to Documentos.
-        current: org.capabilities.operateDocuments ? is("documents") : is("documents", "danfe"),
-      },
-      {
-        key: "issuances",
-        label: "Emissão NFS-e",
-        icon: "receipt",
-        group: "Trabalho fiscal",
-        to: "/app/$organizationSlug/issuances",
-        params,
-        keywords: "nfse emitir notas serviço",
-        current: is("issuances"),
-      },
-    );
-    if (org.capabilities.operateDocuments)
-      list.push({
+  if (capabilities.readDocuments) {
+    work.push({
+      key: "documents",
+      shortcut: "d",
+      label: "Documentos",
+      icon: "document",
+      group: null,
+      to: "/app/$organizationSlug/documents",
+      params,
+      keywords: "notas nfe nf-e nfs-e xml recebidas capturadas",
+      current: is("documents"),
+    });
+    if (capabilities.operateDocuments)
+      work.push({
         key: "imports",
+        shortcut: "x",
         label: "Importar XML",
         icon: "upload",
-        group: "Trabalho fiscal",
+        group: null,
         to: "/app/$organizationSlug/imports",
         params,
-        keywords: "enviar arquivos lote",
-        current: is("imports", "danfe"),
+        keywords: "enviar arquivos lote importações",
+        current: is("imports"),
       });
-    list.push({
-      key: "exports",
-      label: "Exportações",
-      icon: "download",
-      group: "Trabalho fiscal",
-      to: "/app/$organizationSlug/exports",
+    work.push({
+      key: "issuances",
+      shortcut: "e",
+      label: "Emissões NFS-e",
+      icon: "receipt",
+      group: null,
+      to: "/app/$organizationSlug/issuances",
       params,
-      keywords: "baixar pacote",
-      current: is("exports"),
+      keywords: "nfse emitir notas serviço dps",
+      current: is("issuances"),
     });
   }
-  list.push(
+  work.push({
+    key: "companies",
+    shortcut: "c",
+    label: "Empresas",
+    icon: "building",
+    group: null,
+    to: "/app/$organizationSlug/companies",
+    params,
+    keywords: "cnpj certificado a1 captura perfil",
+    current: is("companies"),
+  });
+  const integrations: Destination | null = capabilities.manageIntegrations
+    ? {
+        key: "developer",
+        shortcut: "k",
+        label: "Integrações",
+        icon: "code",
+        group: capabilities.readDocuments ? "Organização" : null,
+        to: "/app/$organizationSlug/developer/$developerSection",
+        params: { ...params, developerSection: "projects" },
+        keywords: "api projetos chaves webhooks stripe desenvolvedor",
+        current: is("developer"),
+      }
+    : null;
+  if (integrations && !integrations.group) work.push(integrations);
+
+  const lookups: Destination[] = [
     {
-      key: "companies",
-      label: "Empresas",
-      icon: "building",
-      group: "Cadastro",
-      to: "/app/$organizationSlug/companies",
+      key: "danfe",
+      shortcut: "f",
+      label: "Consultar DANFE",
+      icon: "search",
+      group: "Consultas",
+      to: "/app/$organizationSlug/imports/danfe",
       params,
-      keywords: "cnpj certificado perfil",
-      current: is("companies"),
+      keywords: "chave de acesso portal nf-e código de barras foto",
+      current: is("danfe"),
     },
     {
       key: "references",
+      shortcut: "r",
       label: "Municípios e NCM",
       icon: "book",
-      group: "Cadastro",
+      group: "Consultas",
       to: "/app/$organizationSlug/references",
       params,
-      keywords: "ibge tabelas referências",
+      keywords: "ibge tabelas referências códigos",
       current: is("references"),
     },
-  );
-  if (org.capabilities.manageIntegrations)
-    list.push({
-      key: "developer",
-      label: "Projetos e chaves",
-      icon: "code",
-      group: "Organização",
-      to: "/app/$organizationSlug/developer/$developerSection",
-      params: { ...params, developerSection: "projects" },
-      keywords: "api chaves webhooks integrações desenvolvedor",
-      current: is("developer"),
-    });
-  if (org.capabilities.manageMembers)
-    list.push({
+  ];
+
+  const organization: Destination[] = [];
+  if (integrations?.group) organization.push(integrations);
+  if (capabilities.manageMembers)
+    organization.push({
       key: "members",
+      shortcut: "m",
       label: "Membros",
       icon: "users",
       group: "Organização",
       to: "/app/$organizationSlug/settings/$section",
       params: { ...params, section: "members" },
-      keywords: "convites pessoas papéis equipe",
+      keywords: "convites convidar pessoas papéis equipe",
       current: is("settings:members"),
     });
-  if (org.capabilities.manageOrganization)
-    list.push(
-      {
-        key: "usage",
-        label: "Uso e limites",
-        icon: "gauge",
-        group: "Organização",
-        to: "/app/$organizationSlug/usage",
-        params,
-        keywords: "consumo cota plano",
-        current: is("usage"),
-      },
+  if (capabilities.manageOrganization)
+    organization.push({
+      key: "usage",
+      shortcut: "u",
+      label: "Uso e plano",
+      icon: "gauge",
+      group: "Organização",
+      to: "/app/$organizationSlug/usage",
+      params,
+      keywords: "consumo cota limites plano assinatura cobrança",
+      current: is("usage"),
+    });
+  if (capabilities.readDocuments)
+    organization.push({
+      key: "exports",
+      shortcut: "b",
+      label: "Exportações",
+      icon: "download",
+      group: "Organização",
+      to: "/app/$organizationSlug/exports",
+      params,
+      keywords: "baixar pacote backup todos os documentos",
+      current: is("exports"),
+    });
+  if (capabilities.manageOrganization)
+    organization.push(
       {
         key: "operations",
+        shortcut: "s",
         label: "Operação e suporte",
         icon: "lifebuoy",
         group: "Organização",
         to: "/app/$organizationSlug/operations",
         params,
-        keywords: "auditoria referência monitor",
+        keywords: "auditoria referência monitor alertas ocorrência",
         current: is("operations"),
       },
       {
         key: "settings",
+        shortcut: "o",
         label: "Configurações",
         icon: "settings",
         group: "Organização",
         to: "/app/$organizationSlug/settings/$section",
         params: { ...params, section: "organization" },
-        keywords: "nome encerrar",
+        keywords: "nome encerrar organização",
         current: is("settings:organization"),
       },
     );
-  return list;
+  return [...work, ...lookups, ...organization];
 }
 
-/** Lateral da organização: Início e os grupos Trabalho fiscal, Cadastro e Organização. */
+/**
+ * O atalho do item, que aparece ao passar o mouse ou focar. Decorativo: o leitor de tela já
+ * ouve o nome do destino, e a lista completa dos atalhos está no diálogo do `?`.
+ */
+export function ShortcutHint({ keys }: { keys: string[] }) {
+  return (
+    <span className="app-nav__keys" aria-hidden="true">
+      {keys.map((key) => (
+        <kbd key={key} className="ui-kbd">
+          {key.toLocaleUpperCase("pt-BR")}
+        </kbd>
+      ))}
+    </span>
+  );
+}
+
+/** Lateral da organização: o trabalho do dia, sem rótulo, e os grupos Consultas e Organização. */
 export function OrganizationNavigation({
   org,
   current,
@@ -201,7 +257,8 @@ export function OrganizationNavigation({
               onClick={onNavigate}
             >
               <Icon name={item.icon} />
-              {item.label}
+              <span className="app-nav__text">{item.label}</span>
+              <ShortcutHint keys={["G", item.shortcut]} />
             </Link>
           ))}
         </div>

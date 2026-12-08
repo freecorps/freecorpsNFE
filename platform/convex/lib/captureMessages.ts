@@ -10,7 +10,7 @@
  * What solves the cause (#432), which picks the panel's main action:
  * - `resume`: "Retomar captura" does;
  * - `certificate`: sending or activating the A1, in Certificado;
- * - `usage`: the plan or its quota, in Uso e limites;
+ * - `usage`: the plan or its quota, in Uso e plano;
  * - `transfer`: a transfer code from the organization that has the capture;
  * - `release`: turning the fiscal capture on again, above;
  * - `support`: only the Freecorps can fix it;

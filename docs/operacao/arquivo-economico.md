@@ -554,7 +554,7 @@ importação, captura e emissão; os dados fiscais vão para a guarda fria
 cifrada; a consulta passa a ser por exportação assistida; a reativação não é
 imediata), que a captura de NF-e para e a Receita pode não ter mais parte
 dos documentos na volta, e a ação: "Manter ativa" no console, no Gratuito,
-ou renovar em Uso e limites, na seção Cobrança, no plano pago.
+ou renovar em Uso e plano, na seção Cobrança, no plano pago.
 
 O aviso termina antes do congelamento de dois jeitos, sempre com o run de
 volta a `hot`, `version` nova e `noticeEnded`:

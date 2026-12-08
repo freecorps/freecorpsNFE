@@ -2,7 +2,6 @@ import type { FunctionReturnType } from "convex/server";
 import type { MembershipRole } from "@freecorps/contracts/organizations";
 import type { api } from "../../../platform/convex/_generated/api";
 import type { Organization } from "./organizations/organizations";
-import type { IconName } from "./ui/icons";
 
 /**
  * The task the Início guides (#510): a closed list, with the URL value in Portuguese. The choice
@@ -111,17 +110,6 @@ export type Destination =
       to: "/app/$organizationSlug/developer/$developerSection";
       params: Params & { developerSection: "projects" };
     };
-export type TaskDestination = Destination & { label: string; icon: IconName };
-
-/**
- * The company a task is about: the first one a step names (for importing, the company with a
- * document, else the demonstration one, else the first).
- */
-export function taskCompany(summary: Summary | undefined, task: ConsoleTask) {
-  const value = summary?.tasks[summaryTask[task]];
-  return value?.steps.find((step) => step.companyId)?.companyId ?? null;
-}
-
 type Step = NonNullable<Summary["tasks"][keyof Summary["tasks"]]>["steps"][number];
 export type StepAction = Destination & { label: string };
 /** Where a step the member can take now is done; `demo` is the demonstration company. */
@@ -168,87 +156,4 @@ export function stepAction(
     key: () => integrations("Criar a chave"),
   };
   return actions[step.key]();
-}
-
-/**
- * The header's action for each task; `null` when the role does not act on it, while the summary
- * loads and where the deployment does not offer the task. Until the task has its company (and,
- * for issuing, its NFS-e profile), the action is the next step's (or none): the task's own
- * screen could not succeed without it.
- */
-const prerequisites: Record<ConsoleTask, readonly Step["key"][]> = {
-  importar: ["company"],
-  // Without the profile, the issuance would be refused: the header never offers it.
-  emitir: ["company", "profile"],
-  capturar: ["company"],
-  integrar: [],
-};
-export function taskDestinations(
-  org: Organization,
-  summary: Summary | undefined,
-): Record<ConsoleTask, TaskDestination | null> {
-  const none: Record<ConsoleTask, null> = {
-    importar: null,
-    emitir: null,
-    capturar: null,
-    integrar: null,
-  };
-  if (!summary) return none;
-  const params = { organizationSlug: org.slug };
-  const company = (task: ConsoleTask) => taskCompany(summary, task) ?? undefined;
-  const captureCompany = company("capturar");
-  const destinations: Record<ConsoleTask, TaskDestination | null> = {
-    importar: org.capabilities.operateDocuments
-      ? {
-          to: "/app/$organizationSlug/imports",
-          params,
-          search: { company: company("importar") },
-          label: "Importar XML",
-          icon: "upload",
-        }
-      : null,
-    emitir: org.capabilities.operateDocuments
-      ? {
-          to: "/app/$organizationSlug/issuances",
-          params,
-          search: { company: company("emitir"), view: "new" },
-          label: "Nova emissão simulada",
-          icon: "plus",
-        }
-      : null,
-    capturar: !org.capabilities.readDocuments
-      ? null
-      : captureCompany
-        ? {
-            to: "/app/$organizationSlug/companies/$companyId",
-            params: { ...params, companyId: captureCompany },
-            search: { aba: "captura" },
-            label: "Abrir captura",
-            icon: "inbox",
-          }
-        : { to: "/app/$organizationSlug/companies", params, label: "Abrir captura", icon: "inbox" },
-    integrar: org.capabilities.manageIntegrations
-      ? {
-          to: "/app/$organizationSlug/developer/$developerSection",
-          params: { ...params, developerSection: "projects" },
-          label: "Abrir integrações",
-          icon: "code",
-        }
-      : null,
-  };
-  const demo = summary.tasks.import?.demonstrationCompanyId ?? null;
-  for (const task of consoleTasks) {
-    const value = summary.tasks[summaryTask[task]];
-    if (!destinations[task] || !value) continue;
-    if (value.steps.every((step) => step.state === "unavailable")) destinations[task] = null;
-    else if (
-      !value.complete &&
-      value.steps.some((s) => prerequisites[task].includes(s.key) && s.state !== "done")
-    ) {
-      const next = value.steps.find((step) => step.state === "todo");
-      const action = next ? stepAction(org, task, next, demo) : null;
-      destinations[task] = action && { ...action, icon: "building" };
-    }
-  }
-  return destinations;
 }

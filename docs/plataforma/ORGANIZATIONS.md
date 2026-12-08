@@ -221,7 +221,7 @@ novos. Tudo isso fica atrás de `FNFE_COLD_ARCHIVE`, desligado no hospedado.
   `runId` ou nenhum aviso, `ARCHIVE_NOTICE_NOT_FOUND`; o aviso de plano pago,
   `PLAN_RENEWAL_REQUIRED`; o arquivamento em curso, `ORGANIZATION_ARCHIVING`.
   Repetir depois de encerrado não faz nada.
-- **Plano pago.** O aviso aponta Uso e limites, na seção Cobrança. Renovar,
+- **Plano pago.** O aviso aponta Uso e plano, na seção Cobrança. Renovar,
   ou ativar qualquer plano, encerra o aviso na mesma transação.
 
 ## Organização arquivada

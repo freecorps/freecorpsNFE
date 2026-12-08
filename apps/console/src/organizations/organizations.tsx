@@ -641,12 +641,17 @@ function Members({ org, contextKey }: { org: Organization; contextKey: string })
       header: "Pessoa",
       primary: true,
       cell: (member) => (
-        <span className="gestao-cell">
-          <span>
-            {member.name}
-            {member.id === org.membershipId ? " (você)" : ""}
+        <span className="gestao-person">
+          <span className="gestao-person__avatar" aria-hidden="true">
+            {member.name.trim().charAt(0).toUpperCase() || "?"}
           </span>
-          <span className="gestao-meta">{member.email}</span>
+          <span className="gestao-cell">
+            <span>
+              {member.name}
+              {member.id === org.membershipId ? " (você)" : ""}
+            </span>
+            <span className="gestao-meta">{member.email}</span>
+          </span>
         </span>
       ),
     },
@@ -690,7 +695,7 @@ function Members({ org, contextKey }: { org: Organization; contextKey: string })
     <Page>
       <PageHeader
         title="Membros"
-        description="Cada pessoa tem um papel. A equipe precisa manter pelo menos um proprietário."
+        description="Quem acessa a organização, com qual papel, e os convites em aberto. A equipe precisa manter pelo menos um proprietário."
       />
       <div ref={list} tabIndex={-1}>
         <Card title="Pessoas com acesso" flush>
@@ -793,6 +798,7 @@ function InvitationForm({
   return (
     <Card
       title="Convidar uma pessoa"
+      className="ui-card--split"
       description="O convite vale por 72 horas. O e-mail só será enviado quando você confirmar abaixo. Ele traz um link que abre o convite no painel e o código, para quem preferir colar."
     >
       <form className="ui-form" onSubmit={submit} aria-busy={busy}>
@@ -1023,41 +1029,43 @@ function Settings({ org, contextKey }: { org: Organization; contextKey: string }
     <Page>
       <PageHeader
         title="Configurações"
-        description="Nome, histórico de acesso e encerramento da organização."
+        description="O nome, o que mudou no acesso e o encerramento da organização."
       />
-      <Card title="Organização">
+      <Card
+        title="Nome"
+        description="Aparece no menu, nos convites e nos e-mails da organização."
+        className="ui-card--split"
+      >
         <form className="ui-form" onSubmit={submit} aria-busy={busy}>
-          <FormField
-            id="settings-name"
-            label="Nome da organização"
-            help={
-              <>
-                Endereço permanente: <span className="ui-mono">/app/{org.slug}</span>
-              </>
-            }
-          >
-            <Input
-              {...controlProps("settings-name", undefined, true)}
-              key={org.name}
-              name="name"
-              defaultValue={org.name}
-              minLength={2}
-              maxLength={80}
-              required
-              disabled={busy}
-            />
-          </FormField>
-          <Feedback error={error} message={message} />
-          <div>
-            <Button type="submit" variant="primary" loading={busy} loadingLabel="Salvando…">
-              Salvar configurações
-            </Button>
+          <div className="gestao-inline-form">
+            <FormField id="settings-name" label="Nome da organização">
+              <Input
+                {...controlProps("settings-name", undefined, true)}
+                key={org.name}
+                name="name"
+                defaultValue={org.name}
+                minLength={2}
+                maxLength={80}
+                required
+                disabled={busy}
+              />
+            </FormField>
+            <div className="ui-actions">
+              <Button type="submit" variant="primary" loading={busy} loadingLabel="Salvando…">
+                Salvar nome
+              </Button>
+            </div>
           </div>
+          {/* Below the row, so the button lines up with the field. */}
+          <p id="settings-name-help" className="ui-help">
+            Endereço permanente: <span className="ui-mono">/app/{org.slug}</span>
+          </p>
+          <Feedback error={error} message={message} />
         </form>
       </Card>
       <Card
-        title="Atividade da organização"
-        description="Registro das alterações de acesso e da organização."
+        title="Atividade"
+        description="As alterações de acesso e da organização, da mais recente à mais antiga."
         flush
       >
         {status === "LoadingFirstPage" ? (
@@ -1119,10 +1127,17 @@ function CloseOrganization({ org }: { org: Organization }) {
   return (
     <Card
       title="Encerrar organização"
-      className="gestao-danger"
-      description="O encerramento desativa na hora as operações, os projetos, as chaves de API, os webhooks e os convites. Durante 30 dias, proprietários e administradores podem exportar os dados. Em seguida, cadastro, membros, certificados, chaves e integrações são excluídos em até 7 dias. Documentos fiscais, operações e registros de cobrança continuam guardados pelos prazos legais."
+      className="gestao-danger ui-card--split"
+      description="Desativa as operações na hora e abre 30 dias para exportar os dados."
     >
       <form className="ui-form" onSubmit={submit} aria-busy={busy}>
+        <p className="gestao-help">
+          O encerramento desativa na hora as operações, os projetos, as chaves de API, os webhooks e
+          os convites. Durante 30 dias, proprietários e administradores podem exportar os dados. Em
+          seguida, cadastro, membros, certificados, chaves e integrações são excluídos em até 7
+          dias. Documentos fiscais, operações e registros de cobrança continuam guardados pelos
+          prazos legais.
+        </p>
         <FormField
           id="close-confirmation"
           label={

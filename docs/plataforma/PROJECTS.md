@@ -155,7 +155,7 @@ não abre uma assinatura por empresa.
    segredo ou escolha fica na URL ou no armazenamento do navegador. A mesma
    referência com o mesmo nome reabre o projeto (`reused`), e o painel avisa
    uma vez que ele foi reaberto; outro nome dá `PROJECT_CONFLICT`. Limite de
-   criação e falta de vaga no plano aparecem com o aviso de Uso e limites.
+   criação e falta de vaga no plano aparecem com o aviso de Uso e plano.
 2. **Empresas e permissões.** Ambiente, um preset de permissões e as
    empresas. Numa instalação de Produção, o ambiente é só Produção. No
    Sandbox hospedado, Produção só fica disponível quando alguma empresa a

@@ -20,13 +20,7 @@ import { importFileOutcome, needsAttention } from "./lib/importOutcome";
 import { MAX_IMPORT_FILES } from "./lib/importValues";
 import { transportModeFor } from "./lib/issuanceCore";
 import { nfseProfileOf } from "./lib/nfseProfile";
-import {
-  originOf,
-  READ_ROLES,
-  recordOrigin,
-  WRITE_ROLES,
-  type RecordOrigin,
-} from "./lib/operationAccess";
+import { originOf, READ_ROLES, recordOrigin, WRITE_ROLES } from "./lib/operationAccess";
 import { deny, requireMembership } from "./lib/organizationAccess";
 import { notesQuotaStop, planFor } from "./lib/usageCore";
 import { noteLimit } from "./lib/usageValues";
@@ -68,6 +62,30 @@ const pendingKind = v.union(
   v.literal("capture-quiet"),
 );
 type PendingKind = Infer<typeof pendingKind>;
+/** One item that asks for action, the same in the Início and in the console's bell. */
+const pendingItemValue = v.object({
+  kind: pendingKind,
+  companyId: v.id("companies"),
+  companyName: v.string(),
+  /** Issuance, import or capture stream id for the direct link; `null` for a certificate. */
+  recordId: v.union(v.string(), v.null()),
+  at: v.number(),
+  /** Why a production capture is in attention, so the Início says it (#432). */
+  code: v.optional(v.string()),
+  /** The attention came from the Freecorps cut by variable, now over (#601, `stoppedByCut`). */
+  freecorpsCut: v.optional(v.boolean()),
+  /** Its `SOURCE_589` found nothing after the checkpoint, as `captures.get` says it (#274). */
+  sourceEnd: v.optional(v.boolean()),
+  /** The plan caps the capture by new notes, and its `QUOTA_EXCEEDED` is that limit (ADR 0010), as `captures.get` says them. */
+  countsNotes: v.optional(v.boolean()),
+  notesQuota: v.optional(v.boolean()),
+  /**
+   * Who activated a capture in attention, as the capture panel says it (`captures.get`): on an
+   * integration's capture, the Início says the integration resumes (#607).
+   */
+  origin: v.optional(recordOrigin),
+});
+type PendingItem = Infer<typeof pendingItemValue>;
 const summaryValue = v.object({
   environment: v.union(v.literal("sandbox"), v.literal("production")),
   /** Companies the member reaches, up to the limit. */
@@ -92,30 +110,7 @@ const summaryValue = v.object({
       partial: v.boolean(),
     }),
   ),
-  pending: v.array(
-    v.object({
-      kind: pendingKind,
-      companyId: v.id("companies"),
-      companyName: v.string(),
-      /** Issuance, import or capture stream id for the direct link; `null` for a certificate. */
-      recordId: v.union(v.string(), v.null()),
-      at: v.number(),
-      /** Why a production capture is in attention, so the Início says it (#432). */
-      code: v.optional(v.string()),
-      /** The attention came from the Freecorps cut by variable, now over (#601, `stoppedByCut`). */
-      freecorpsCut: v.optional(v.boolean()),
-      /** Its `SOURCE_589` found nothing after the checkpoint, as `captures.get` says it (#274). */
-      sourceEnd: v.optional(v.boolean()),
-      /** The plan caps the capture by new notes, and its `QUOTA_EXCEEDED` is that limit (ADR 0010), as `captures.get` says them. */
-      countsNotes: v.optional(v.boolean()),
-      notesQuota: v.optional(v.boolean()),
-      /**
-       * Who activated a capture in attention, as the capture panel says it (`captures.get`): on an
-       * integration's capture, the Início says the integration resumes (#607).
-       */
-      origin: v.optional(recordOrigin),
-    }),
-  ),
+  pending: v.array(pendingItemValue),
   /** Readiness by task (#510), in `lib/consoleTasks.ts`. */
   tasks: tasksValue,
 });
@@ -192,13 +187,7 @@ export const summary = query({
   handler: async (ctx, { organizationId, monthStart, asOf }) => {
     requirePlatformEnvironment();
     const { membership } = await requireMembership(ctx, organizationId);
-    if (
-      !Number.isFinite(monthStart) ||
-      !Number.isFinite(asOf) ||
-      monthStart > asOf ||
-      asOf - monthStart > MAX_MONTH
-    )
-      return deny("INVALID_REQUEST");
+    if (!validClock(monthStart, asOf)) return deny("INVALID_REQUEST");
     const environment = baseEnvironment();
     const { companies, truncated } = await reachableCompanies(ctx, membership);
     const integrationFacts = await integrationState(ctx, membership, asOf);
@@ -235,55 +224,21 @@ export const summary = query({
       partial = truncated;
     let production = false,
       productionReceived = 0;
-    const pending: Array<{
-      kind: PendingKind;
-      companyId: Doc<"companies">["_id"];
-      companyName: string;
-      recordId: string | null;
-      at: number;
-      code?: string;
-      freecorpsCut?: boolean;
-      sourceEnd?: boolean;
-      countsNotes?: boolean;
-      notesQuota?: boolean;
-      origin?: RecordOrigin;
-    }> = [];
+    const pending: PendingItem[] = [];
 
     for (const company of companies) {
       const at = { companyId: company._id, companyName: company.name };
 
-      const monthIssuances = await ctx.db
-        .query("issuances")
-        .withIndex("by_organizationId_and_companyId_and_environment_and_createdAt", (q) =>
-          q
-            .eq("organizationId", organizationId)
-            .eq("companyId", company._id)
-            .eq("environment", environment)
-            .gte("createdAt", monthStart),
-        )
-        .order("desc")
-        .take(MAX_ROWS + 1);
-      if (monthIssuances.length > MAX_ROWS) partial = true;
-      for (const issuance of monthIssuances.slice(0, MAX_ROWS)) {
-        issuances[issuance.state] += 1;
-        if (issuance.state === "rejected")
-          pending.push({
-            ...at,
-            kind: "issuance-rejected",
-            recordId: issuance._id,
-            at: issuance.updatedAt,
-          });
-        else if (issuance.state === "processing") {
-          const operation = await ctx.db.get("operations", issuance.operationId);
-          if (operation?.state === "reconciling" || operation?.state === "paused")
-            pending.push({
-              ...at,
-              kind: operation.state === "paused" ? "issuance-paused" : "issuance-reconciling",
-              recordId: issuance._id,
-              at: issuance.updatedAt,
-            });
-        }
-      }
+      const month = await monthIssuancesOf(
+        ctx,
+        organizationId,
+        company._id,
+        environment,
+        monthStart,
+      );
+      if (month.partial) partial = true;
+      for (const issuance of month.rows) issuances[issuance.state] += 1;
+      pending.push(...(await issuancePending(ctx, month.rows, at)));
 
       const documents = await ctx.db
         .query("fiscalDocuments")
@@ -299,38 +254,17 @@ export const summary = query({
             document.organizationId === organizationId && document.direction !== "emitted",
         ).length;
 
-      const imports = await ctx.db
-        .query("imports")
-        .withIndex("by_organizationId_and_companyId_and_environment", (q) =>
-          q
-            .eq("organizationId", organizationId)
-            .eq("companyId", company._id)
-            .eq("environment", environment),
-        )
-        .order("desc")
-        .take(MAX_IMPORTS + 1);
-      const monthImports = imports.filter((batch) => batch.createdAt >= monthStart);
-      if (monthImports.length > MAX_IMPORTS) partial = true;
-      for (const batch of monthImports.slice(0, MAX_IMPORTS)) {
-        const files = await ctx.db
-          .query("importFiles")
-          .withIndex("by_importId", (q) => q.eq("importId", batch._id))
-          .take(MAX_IMPORT_FILES);
-        let failed = false;
-        for (const file of files) {
-          // The document's result, not the processing's: a succeeded processing can end with a
-          // refused XML (#507). One such file marks the batch once; the others change nothing
-          // (#285).
-          if (needsAttention(importFileOutcome(await importFileState(ctx, file)))) {
-            failed = true;
-            break;
-          }
-        }
-        if (failed) {
-          failedImports += 1;
-          pending.push({ ...at, kind: "import-failed", recordId: batch._id, at: batch.createdAt });
-        }
-      }
+      const failed = await failedImportsOf(
+        ctx,
+        organizationId,
+        company._id,
+        environment,
+        monthStart,
+        at,
+      );
+      if (failed.partial) partial = true;
+      failedImports += failed.items.length;
+      pending.push(...failed.items);
 
       // Any document of the base environment, not only this month's: the import task asks for a
       // first one. This month's, already read, answer first; a demonstration company only counts
@@ -387,47 +321,15 @@ export const summary = query({
         // Only while released: a withdrawn capture is the company's decision, not a pending item.
         if ((await captureReleaseState(ctx, company)) === "released") {
           released = true;
-          const stream = await ctx.db
-            .query("captureStreams")
-            .withIndex("by_companyId_environment", (q) =>
-              q.eq("companyId", company._id).eq("environment", "production"),
-            )
-            .first();
-          const lastQuery = stream ? (stream.lastSuccessAt ?? stream.createdAt) : 0;
-          started = stream?.organizationId === organizationId && stream.state !== "paused";
-          if (stream?.organizationId === organizationId && stream.state === "attention")
-            pending.push({
-              ...at,
-              kind: "capture-attention",
-              recordId: stream._id,
-              at: stream.lastAttemptAt ?? lastQuery,
-              ...(stream.code ? { code: stream.code } : {}),
-              ...(stoppedByCut(stream) ? { freecorpsCut: true } : {}),
-              ...(stream.code === "SOURCE_589" && sourceEnd(stream, await currentBatch(ctx, stream))
-                ? { sourceEnd: true }
-                : {}),
-              ...(noteLimit(await planFor(ctx, organizationId), "captures", "production") !== null
-                ? { countsNotes: true }
-                : {}),
-              ...((await notesQuotaStop(ctx, stream, stream.code)) ? { notesQuota: true } : {}),
-              origin: await originOf(ctx, stream),
-            });
-          else if (stream?.organizationId === organizationId && asOf - lastQuery >= CAPTURE_QUIET)
-            pending.push({ ...at, kind: "capture-quiet", recordId: stream._id, at: lastQuery });
+          const capture = await capturePending(ctx, organizationId, company._id, asOf, at);
+          started = capture.started;
+          if (capture.item) pending.push(capture.item);
         }
       }
 
       if (company.kind === "declared") {
-        const head = await certificateHead(ctx, company._id);
-        const certificate = head?.activeId ? await ctx.db.get("certificates", head.activeId) : null;
-        const notAfter =
-          certificate?.state === "active" && certificate.companyId === company._id
-            ? (certificate.metadata?.notAfter ?? null)
-            : null;
-        if (notAfter !== null && notAfter <= asOf)
-          pending.push({ ...at, kind: "certificate-expired", recordId: null, at: notAfter });
-        else if (notAfter !== null && notAfter - asOf <= EXPIRY_WINDOW)
-          pending.push({ ...at, kind: "certificate-expiring", recordId: null, at: notAfter });
+        const { certificate, item } = await certificatePending(ctx, company._id, asOf, at);
+        if (item) pending.push(item);
         const profile = await nfseProfileOf(ctx, company._id);
         facts.declared.push({
           companyId: company._id,
@@ -453,12 +355,248 @@ export const summary = query({
         failedImports,
         partial,
       },
-      // Certificates and captures first (they stop issuing and capturing), then the newest
-      // issuances and imports.
-      pending: pending
-        .sort((a, b) => (urgent(a.kind) === urgent(b.kind) ? b.at - a.at : urgent(a.kind) ? -1 : 1))
-        .slice(0, MAX_PENDING),
+      pending: sortPending(pending).slice(0, MAX_PENDING),
       tasks: consoleTasks(facts),
+    };
+  },
+});
+
+type CompanyAt = { companyId: Doc<"companies">["_id"]; companyName: string };
+type BaseEnvironment = "sandbox" | "production";
+
+/** Certificates and captures first (they stop issuing and capturing), then the newest work. */
+const sortPending = (items: PendingItem[]) =>
+  items.sort((a, b) => (urgent(a.kind) === urgent(b.kind) ? b.at - a.at : urgent(a.kind) ? -1 : 1));
+
+/** The month's newest issuances of a company, up to MAX_ROWS. */
+async function monthIssuancesOf(
+  ctx: QueryCtx,
+  organizationId: Doc<"organizations">["_id"],
+  companyId: Doc<"companies">["_id"],
+  environment: BaseEnvironment,
+  monthStart: number,
+) {
+  const rows = await ctx.db
+    .query("issuances")
+    .withIndex("by_organizationId_and_companyId_and_environment_and_createdAt", (q) =>
+      q
+        .eq("organizationId", organizationId)
+        .eq("companyId", companyId)
+        .eq("environment", environment)
+        .gte("createdAt", monthStart),
+    )
+    .order("desc")
+    .take(MAX_ROWS + 1);
+  return { rows: rows.slice(0, MAX_ROWS), partial: rows.length > MAX_ROWS };
+}
+
+/** Rejected issuances, and the ones whose operation is reconciling or paused. */
+async function issuancePending(ctx: QueryCtx, rows: Doc<"issuances">[], at: CompanyAt) {
+  const items: PendingItem[] = [];
+  for (const issuance of rows) {
+    if (issuance.state === "rejected")
+      items.push({
+        ...at,
+        kind: "issuance-rejected",
+        recordId: issuance._id,
+        at: issuance.updatedAt,
+      });
+    else if (issuance.state === "processing") {
+      const operation = await ctx.db.get("operations", issuance.operationId);
+      if (operation?.state === "reconciling" || operation?.state === "paused")
+        items.push({
+          ...at,
+          kind: operation.state === "paused" ? "issuance-paused" : "issuance-reconciling",
+          recordId: issuance._id,
+          at: issuance.updatedAt,
+        });
+    }
+  }
+  return items;
+}
+
+/** The month's import batches with a file that needs attention, newest MAX_IMPORTS. */
+async function failedImportsOf(
+  ctx: QueryCtx,
+  organizationId: Doc<"organizations">["_id"],
+  companyId: Doc<"companies">["_id"],
+  environment: BaseEnvironment,
+  monthStart: number,
+  at: CompanyAt,
+) {
+  const imports = await ctx.db
+    .query("imports")
+    .withIndex("by_organizationId_and_companyId_and_environment", (q) =>
+      q
+        .eq("organizationId", organizationId)
+        .eq("companyId", companyId)
+        .eq("environment", environment),
+    )
+    .order("desc")
+    .take(MAX_IMPORTS + 1);
+  const monthImports = imports.filter((batch) => batch.createdAt >= monthStart);
+  const items: PendingItem[] = [];
+  for (const batch of monthImports.slice(0, MAX_IMPORTS)) {
+    const files = await ctx.db
+      .query("importFiles")
+      .withIndex("by_importId", (q) => q.eq("importId", batch._id))
+      .take(MAX_IMPORT_FILES);
+    for (const file of files) {
+      // The document's result, not the processing's: a succeeded processing can end with a
+      // refused XML (#507). One such file marks the batch once; the others change nothing
+      // (#285).
+      if (needsAttention(importFileOutcome(await importFileState(ctx, file)))) {
+        items.push({ ...at, kind: "import-failed", recordId: batch._id, at: batch.createdAt });
+        break;
+      }
+    }
+  }
+  return { items, partial: monthImports.length > MAX_IMPORTS };
+}
+
+/**
+ * The production capture of a company whose capture is released: in attention, or without an
+ * answered query for CAPTURE_QUIET. `started` says whether it runs, for the capture task.
+ */
+async function capturePending(
+  ctx: QueryCtx,
+  organizationId: Doc<"organizations">["_id"],
+  companyId: Doc<"companies">["_id"],
+  asOf: number,
+  at: CompanyAt,
+): Promise<{ started: boolean; item: PendingItem | null }> {
+  const stream = await ctx.db
+    .query("captureStreams")
+    .withIndex("by_companyId_environment", (q) =>
+      q.eq("companyId", companyId).eq("environment", "production"),
+    )
+    .first();
+  const lastQuery = stream ? (stream.lastSuccessAt ?? stream.createdAt) : 0;
+  const own = stream?.organizationId === organizationId;
+  const started = own && stream.state !== "paused";
+  if (own && stream.state === "attention")
+    return {
+      started,
+      item: {
+        ...at,
+        kind: "capture-attention",
+        recordId: stream._id,
+        at: stream.lastAttemptAt ?? lastQuery,
+        ...(stream.code ? { code: stream.code } : {}),
+        ...(stoppedByCut(stream) ? { freecorpsCut: true } : {}),
+        ...(stream.code === "SOURCE_589" && sourceEnd(stream, await currentBatch(ctx, stream))
+          ? { sourceEnd: true }
+          : {}),
+        ...(noteLimit(await planFor(ctx, organizationId), "captures", "production") !== null
+          ? { countsNotes: true }
+          : {}),
+        ...((await notesQuotaStop(ctx, stream, stream.code)) ? { notesQuota: true } : {}),
+        origin: await originOf(ctx, stream),
+      },
+    };
+  if (own && asOf - lastQuery >= CAPTURE_QUIET)
+    return {
+      started,
+      item: { ...at, kind: "capture-quiet", recordId: stream._id, at: lastQuery },
+    };
+  return { started, item: null };
+}
+
+/** The active A1 of a declared company, and whether it expired or expires within 30 days. */
+async function certificatePending(
+  ctx: QueryCtx,
+  companyId: Doc<"companies">["_id"],
+  asOf: number,
+  at: CompanyAt,
+) {
+  const head = await certificateHead(ctx, companyId);
+  const certificate = head?.activeId ? await ctx.db.get("certificates", head.activeId) : null;
+  const notAfter =
+    certificate?.state === "active" && certificate.companyId === companyId
+      ? (certificate.metadata?.notAfter ?? null)
+      : null;
+  const item: PendingItem | null =
+    notAfter !== null && notAfter <= asOf
+      ? { ...at, kind: "certificate-expired", recordId: null, at: notAfter }
+      : notAfter !== null && notAfter - asOf <= EXPIRY_WINDOW
+        ? { ...at, kind: "certificate-expiring", recordId: null, at: notAfter }
+        : null;
+  return { certificate, item };
+}
+
+/** A clock the queries accept: the month start before `asOf`, at most a month apart. */
+const validClock = (monthStart: number, asOf: number) =>
+  Number.isFinite(monthStart) &&
+  Number.isFinite(asOf) &&
+  monthStart <= asOf &&
+  asOf - monthStart <= MAX_MONTH;
+
+/**
+ * What asks for action, for the bell of the console shell: the same items and order as the
+ * Início's `pending`, without the month's counts, the documents and the task readiness. It reads
+ * no fiscal document, so a new note does not run it again; it changes when an issuance, an import,
+ * a capture or a certificate does. `total` counts every item found, `pending` keeps the first
+ * MAX_PENDING; `partial` says a company, issuance or import limit was reached.
+ */
+export const alerts = query({
+  args: {
+    organizationId: v.id("organizations"),
+    monthStart: v.number(),
+    asOf: v.number(),
+    contextKey: v.string(),
+  },
+  returns: v.object({
+    pending: v.array(pendingItemValue),
+    total: v.number(),
+    partial: v.boolean(),
+  }),
+  handler: async (ctx, { organizationId, monthStart, asOf }) => {
+    requirePlatformEnvironment();
+    const { membership } = await requireMembership(ctx, organizationId);
+    if (!validClock(monthStart, asOf)) return deny("INVALID_REQUEST");
+    if (!READ_ROLES.includes(membership.role)) return { pending: [], total: 0, partial: false };
+    const environment = baseEnvironment() as BaseEnvironment;
+    const { companies, truncated } = await reachableCompanies(ctx, membership);
+    let partial = truncated;
+    const pending: PendingItem[] = [];
+    for (const company of companies) {
+      const at = { companyId: company._id, companyName: company.name };
+      const month = await monthIssuancesOf(
+        ctx,
+        organizationId,
+        company._id,
+        environment,
+        monthStart,
+      );
+      if (month.partial) partial = true;
+      pending.push(...(await issuancePending(ctx, month.rows, at)));
+      const failed = await failedImportsOf(
+        ctx,
+        organizationId,
+        company._id,
+        environment,
+        monthStart,
+        at,
+      );
+      if (failed.partial) partial = true;
+      pending.push(...failed.items);
+      if (
+        environment !== "production" &&
+        (await environmentServed(ctx, company, "production", "documents:read")) &&
+        (await captureReleaseState(ctx, company)) === "released"
+      ) {
+        const capture = await capturePending(ctx, organizationId, company._id, asOf, at);
+        if (capture.item) pending.push(capture.item);
+      }
+      if (company.kind === "declared") {
+        const { item } = await certificatePending(ctx, company._id, asOf, at);
+        if (item) pending.push(item);
+      }
+    }
+    return {
+      pending: sortPending(pending).slice(0, MAX_PENDING),
+      total: pending.length,
+      partial,
     };
   },
 });

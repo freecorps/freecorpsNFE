@@ -462,7 +462,7 @@ it("as páginas assinam as primeiras consultas com os mesmos argumentos que os l
   await screen.findByRole("heading", { level: 1, name: "Empresas" }, { timeout: 5000 });
   await go("/app/equipe/companies/c1");
   await go("/app/equipe/usage");
-  await screen.findByRole("heading", { level: 1, name: "Uso e limites" });
+  await screen.findByRole("heading", { level: 1, name: "Uso e plano" });
   await go("/app/equipe/operations");
   await screen.findByRole("heading", { level: 1, name: "Operação e suporte" });
   // What each page sent to the client, exactly as serialized: the Convex client tells

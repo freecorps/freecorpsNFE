@@ -136,7 +136,7 @@ it("navegar entre páginas da organização mantém o shell, o seletor e o conte
   expect(state.contexts).toBe(1);
 
   for (const [path, heading, item] of [
-    ["/app/equipe/issuances", "Emissão de NFS-e", "Emissão NFS-e"],
+    ["/app/equipe/issuances", "Emissão de NFS-e", "Emissões NFS-e"],
     ["/app/equipe/imports?company=c1", "Importar XML", "Importar XML"],
     ["/app/equipe/documents?company=c1&status=cancelled", "Documentos fiscais", "Documentos"],
     ["/app/equipe/settings/members", "Membros", "Membros"],

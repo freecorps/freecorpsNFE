@@ -50,20 +50,20 @@ Esta cobrança é da própria Freecorps, com conta, chave e endpoint próprios.
 
 ## Peças
 
-| Peça                                                                             | Onde                                                                      |
-| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| Tabelas `billingAccounts`, `billingCheckouts`, `billingGrants` e `billingEvents` | `platform/convex/lib/billingSchema.ts`                                    |
-| Cliente da API, leitura de fatura e assinatura, regra de concessão (puro)        | `platform/convex/lib/billingStripe.ts`                                    |
-| Aplicação de fatura paga ao plano ou ao termo anual                              | `platform/convex/lib/billingCore.ts`                                      |
-| Console, reconciliação e eventos                                                 | `platform/convex/billing.ts`                                              |
-| Endpoint `POST /v1/billing/stripe/events`                                        | `platform/convex/billingRest.ts`                                          |
-| Tela                                                                             | Uso e limites, `apps/console/src/billing/plans.tsx` e `plans-billing.tsx` |
-| Checkout mensal e anual por cartão                                               | `platform/convex/billing.ts` (`checkout`, `prepareCheckout`)              |
-| Início do anual, na hora ou agendado                                             | `platform/convex/lib/planCore.ts` (`startTerm`)                           |
-| Início do anual agendado                                                         | `platform/convex/plans.ts` (`activateScheduledTerm`)                      |
-| Prazo, reembolso e upgrade do anual (puro)                                       | `platform/convex/lib/annualTerms.ts`                                      |
-| Termo anual: gravação e consulta do termo em vigor                               | `platform/convex/lib/planTerms.ts`                                        |
-| Upgrade do anual: termo a elevar, preço e concessão                              | `platform/convex/lib/planTerms.ts`, `lib/planCore.ts`                     |
+| Peça                                                                             | Onde                                                                    |
+| -------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Tabelas `billingAccounts`, `billingCheckouts`, `billingGrants` e `billingEvents` | `platform/convex/lib/billingSchema.ts`                                  |
+| Cliente da API, leitura de fatura e assinatura, regra de concessão (puro)        | `platform/convex/lib/billingStripe.ts`                                  |
+| Aplicação de fatura paga ao plano ou ao termo anual                              | `platform/convex/lib/billingCore.ts`                                    |
+| Console, reconciliação e eventos                                                 | `platform/convex/billing.ts`                                            |
+| Endpoint `POST /v1/billing/stripe/events`                                        | `platform/convex/billingRest.ts`                                        |
+| Tela                                                                             | Uso e plano, `apps/console/src/billing/plans.tsx` e `plans-billing.tsx` |
+| Checkout mensal e anual por cartão                                               | `platform/convex/billing.ts` (`checkout`, `prepareCheckout`)            |
+| Início do anual, na hora ou agendado                                             | `platform/convex/lib/planCore.ts` (`startTerm`)                         |
+| Início do anual agendado                                                         | `platform/convex/plans.ts` (`activateScheduledTerm`)                    |
+| Prazo, reembolso e upgrade do anual (puro)                                       | `platform/convex/lib/annualTerms.ts`                                    |
+| Termo anual: gravação e consulta do termo em vigor                               | `platform/convex/lib/planTerms.ts`                                      |
+| Upgrade do anual: termo a elevar, preço e concessão                              | `platform/convex/lib/planTerms.ts`, `lib/planCore.ts`                   |
 
 ## O servidor manda
 
@@ -1034,7 +1034,7 @@ da âncora confere o preço da assinatura no Stripe depois da reconciliação.
 
 ### Tela do anual no console
 
-Fica em Uso e limites (`apps/console/src/billing/plans.tsx` e `plans-billing.tsx`),
+Fica em Uso e plano (`apps/console/src/billing/plans.tsx` e `plans-billing.tsx`),
 só para owner e admin, como o resto da cobrança. O console mostra o que o
 servidor calcula: `plans:overview` traz `annualEnabled`, o `annualCents` de
 cada tier pago (só com o anual à venda), `checkout` (há Checkout aberto) e

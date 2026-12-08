@@ -1456,7 +1456,7 @@ describe("ligações e últimas consultas (#433)", () => {
     expect(group.textContent).toContain("Carregando as últimas consultas…");
     expect(group.querySelector("[role='status'], [aria-live]")).toBeNull();
   });
-  it("o consumo leva a Uso e limites só para quem administra", () => {
+  it("o consumo leva a Uso e plano só para quem administra", () => {
     production();
     state.queries["captures:history:production"] = history;
     render(
@@ -1471,13 +1471,11 @@ describe("ligações e últimas consultas (#433)", () => {
         companyId={"company" as never}
       />,
     );
-    expect(
-      within(card()).getByRole("link", { name: "Ver o consumo em Uso e limites" }),
-    ).toBeTruthy();
+    expect(within(card()).getByRole("link", { name: "Ver o consumo em Uso e plano" })).toBeTruthy();
     cleanup();
     production();
     state.queries["captures:history:production"] = history;
     render(<Captures org={org} companyId={"company" as never} />);
-    expect(screen.queryByRole("link", { name: "Ver o consumo em Uso e limites" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Ver o consumo em Uso e plano" })).toBeNull();
   });
 });

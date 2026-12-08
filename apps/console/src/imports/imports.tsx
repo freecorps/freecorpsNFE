@@ -426,7 +426,7 @@ export function ImportFlow({
   organizationSlug: string;
   /** The demonstration company: its synthetic example can be imported in one step. */
   demonstration?: boolean;
-  /** Who reads the quota notice: managers get the link to Uso e limites, the others a manager. */
+  /** Who reads the quota notice: managers get the link to Uso e plano, the others a manager. */
   org?: UsageOrg;
 }) {
   const convex = useConvex();

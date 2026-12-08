@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { FunctionReturnType } from "convex/server";
 import { useQuery } from "../lib/convex-query";
 import { api } from "../../../../platform/convex/_generated/api";
@@ -8,20 +8,12 @@ import { formatUtcInstant } from "../lib/format";
 import { environmentNames, type ProductEnvironment } from "../lib/deployment";
 import { useProductEnvironment } from "../lib/product-environment";
 import { FormField, Select } from "../ui/form";
-import { Icon } from "../ui/icons";
+import { Icon, type IconName } from "../ui/icons";
 import { counted, formatBytes, usedPercent } from "./usage-format";
 import { planEnded, planLimit } from "../../../../platform/convex/lib/usageValues";
 import { Plans } from "./plans";
 import { PlanBilling } from "./plans-billing";
-import {
-  Callout,
-  Card,
-  DescriptionList,
-  Page,
-  PageHeader,
-  SkeletonBlock,
-  StatusBadge,
-} from "../ui/layout";
+import { Callout, Page, PageHeader, SkeletonBlock, StatusBadge } from "../ui/layout";
 
 /** Título, explicação em linguagem de usuário e o critério técnico de contagem, em detalhe. */
 const descriptions: Record<string, [string, string, string]> = {
@@ -146,9 +138,8 @@ export function Usage({ org, contextKey }: { org: Organization; contextKey: stri
   if (follow !== null) setAsOf(follow);
   const header = (
     <PageHeader
-      eyebrow="Consumo da organização"
-      title="Uso e limites"
-      description="Acompanhe o que foi aceito e o que está reservado para operações em andamento, em cada ambiente."
+      title="Uso e plano"
+      description="Quanto a organização usou no período, o que está reservado e o plano que a limita."
       actions={
         <div className="gestao-period">
           <FormField id="usage-period" label="Período de consumo, em UTC">
@@ -188,19 +179,6 @@ export function Usage({ org, contextKey }: { org: Organization; contextKey: stri
       (row) => row.updatedAt ?? 0,
     ),
   );
-  const aggregation = {
-    term: "Última agregação",
-    value: updated ? (
-      <>
-        {date(updated)}
-        <span className="gestao-dl-note">
-          Totais atualizados pelas operações confirmadas no servidor.
-        </span>
-      </>
-    ) : (
-      "Ainda não há consumo registrado neste período."
-    ),
-  };
   // The environment chosen in the shell; a limit reached in the other one is still said here.
   const other = environments.find((value) => value !== environment)!;
   return (
@@ -212,87 +190,133 @@ export function Usage({ org, contextKey }: { org: Organization; contextKey: stri
           disponíveis.
         </Callout>
       ) : null}
-      <Card
-        title={plan?.name ?? "Medição sem plano definido"}
-        description="Confira a vigência e os limites do plano atual da organização."
-        actions={
-          <StatusBadge tone={!plan ? "neutral" : inactive ? "danger" : "success"}>
-            {!plan ? "Em medição" : inactive ? "Fora da vigência" : "Plano vigente"}
-          </StatusBadge>
-        }
-      >
-        <DescriptionList
-          items={
-            plan
-              ? [
-                  {
-                    term: "Vigência",
-                    value:
-                      plan.endsAt === null
-                        ? `Sem vencimento, a partir de ${date(plan.startsAt)}. As cotas renovam a cada mês, em UTC.`
-                        : `${date(plan.startsAt)} até ${date(plan.endsAt)}`,
-                  },
-                  { term: "Concorrência", value: integer.format(plan.concurrency) },
-                  aggregation,
-                ]
-              : [
-                  {
-                    term: "Cotas",
-                    value: `Esta organização está em medição, sem cotas comerciais configuradas. ${captureNeedsPlan}`,
-                  },
-                  aggregation,
-                ]
-          }
-        />
-      </Card>
-      <Plans org={org} contextKey={contextKey} />
-      <PlanBilling org={org} contextKey={contextKey} />
-      <section className="ui-section" aria-labelledby="usage-units">
+      <section className="ui-section" aria-labelledby="usage-plans">
         <div className="ui-section__header">
-          <h2 id="usage-units" className="ui-section__title">
-            Unidades medidas
+          <h2 id="usage-plans" className="ui-section__title">
+            Plano e cobrança
           </h2>
-          <p className="ui-section__description">Consumo confirmado e reservado no período.</p>
+          <p className="ui-section__description">
+            O plano atual, como a organização paga por ele e os planos à venda.
+          </p>
         </div>
+        <PlanSummary plan={plan} inactive={inactive} updated={updated} />
+        <PlanBilling org={org} contextKey={contextKey} />
+        <Plans org={org} contextKey={contextKey} />
+      </section>
+      <section className="ui-card ui-card--flush usage-units" aria-labelledby="usage-units">
+        <header className="ui-card__header">
+          <div>
+            <h2 id="usage-units" className="ui-card__title">
+              Consumo no período
+            </h2>
+            <p className="ui-card__description">
+              {byNotes(plan, environment)
+                ? notesLead
+                : lead[environment][plan ? "plan" : "metering"]}
+            </p>
+          </div>
+        </header>
         {reached(plan, other, data.environments[other]) ? (
-          <Callout tone="warning" role="status">
+          <p className="usage-other" role="status">
+            <Icon name="warning" />
             Limite atingido em {environmentNames[other]}. Troque o ambiente na lateral para ver o
             consumo de lá.
-          </Callout>
+          </p>
         ) : null}
-        <Metrics environment={environment} plan={plan} rows={data.environments[environment]} />
+        <div className="usage-rows">
+          {data.environments[environment].map((row) => (
+            <Metric key={row.metric} environment={environment} plan={plan} row={row} />
+          ))}
+        </div>
+        <p className="usage-note">
+          Os valores são unidades de uso, não uma fatura. A medição começa com esta funcionalidade e
+          não reconstitui operações anteriores. Reservas pertencem ao período em que foram aceitas,
+          mesmo quando a conclusão ocorre no mês seguinte.
+        </p>
       </section>
-      <Callout tone="info">
-        Os valores são unidades de uso, não uma fatura. A medição começa com esta funcionalidade e
-        não reconstitui operações anteriores. Reservas pertencem ao período em que foram aceitas,
-        mesmo quando a conclusão ocorre no mês seguinte.
-      </Callout>
     </Page>
   );
 }
-/** The usage of the environment chosen in the shell. */
-function Metrics({
-  environment,
+
+/**
+ * The plan in one card: its name and state on the first line, then three facts side by side
+ * (term, concurrency, last aggregation). Without a plan, a sentence says what that means.
+ */
+function PlanSummary({
   plan,
-  rows,
+  inactive,
+  updated,
 }: {
-  environment: ProductEnvironment;
   plan: Overview["plan"];
-  rows: Row[];
+  inactive: boolean;
+  updated: number;
 }) {
+  const facts: { term: string; value: ReactNode; note?: string }[] = [];
+  if (plan)
+    facts.push(
+      {
+        term: "Vigência",
+        value:
+          plan.endsAt === null
+            ? `Sem vencimento, a partir de ${date(plan.startsAt)}. As cotas renovam a cada mês, em UTC.`
+            : `${date(plan.startsAt)} até ${date(plan.endsAt)}`,
+      },
+      { term: "Concorrência", value: integer.format(plan.concurrency) },
+    );
+  facts.push(
+    updated
+      ? {
+          term: "Última agregação",
+          value: date(updated),
+          note: "Totais atualizados pelas operações confirmadas no servidor.",
+        }
+      : { term: "Última agregação", value: "Ainda não há consumo registrado neste período." },
+  );
   return (
-    <>
-      <p className="gestao-panel-lead">
-        {byNotes(plan, environment) ? notesLead : lead[environment][plan ? "plan" : "metering"]}
-      </p>
-      <div className="gestao-metrics">
-        {rows.map((row) => (
-          <Metric key={row.metric} environment={environment} plan={plan} row={row} />
-        ))}
+    <section className="ui-card usage-plan" aria-labelledby="usage-plan">
+      <div className="usage-plan__head">
+        <span className="usage-plan__mark" aria-hidden="true">
+          <Icon name="gauge" />
+        </span>
+        <div className="usage-plan__name">
+          <p className="usage-plan__eyebrow">Plano atual</p>
+          <h3 id="usage-plan">{plan?.name ?? "Medição sem plano definido"}</h3>
+        </div>
+        <StatusBadge tone={!plan ? "neutral" : inactive ? "danger" : "success"}>
+          {!plan ? "Em medição" : inactive ? "Fora da vigência" : "Plano vigente"}
+        </StatusBadge>
       </div>
-    </>
+      {plan ? null : (
+        <p className="usage-plan__note">
+          Esta organização está em medição, sem cotas comerciais configuradas. {captureNeedsPlan}
+        </p>
+      )}
+      <dl className="usage-plan__facts">
+        {facts.map((fact) => (
+          <div key={fact.term} className="usage-fact">
+            <dt>{fact.term}</dt>
+            <dd>
+              {fact.value}
+              {fact.note ? <span className="usage-fact__note">{fact.note}</span> : null}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }
+
+/** The mark of each unit, so the rows are told apart before their names are read. */
+const metricIcons: Record<string, IconName> = {
+  imports: "upload",
+  documents: "document",
+  captures: "download",
+  registry: "search",
+  bytes: "layers",
+  deliveries: "code",
+  attempts: "clock",
+  issuances: "receipt",
+};
 /**
  * A production capture queries the Receita only under a plan with finite `captures` and `bytes`
  * quotas, the free tier included (#429): "sem cota" there never means a capture without limit.
@@ -314,6 +338,11 @@ const lead: Record<ProductEnvironment, { plan: string; metering: string }> = {
     metering: `Medição de Produção. ${captureNeedsPlan} O consumo do Sandbox é medido à parte.`,
   },
 };
+/**
+ * One unit in one row: the name and what is reserved on the left, the bar in the middle and the
+ * number on the right. What the unit counts stays one click away, in "Como conta"; a reached
+ * limit or a capture without quota is said under the row, in the warning colour.
+ */
 function Metric({
   environment,
   plan,
@@ -341,60 +370,83 @@ function Metric({
   const split = bytes
     ? `${formatBytes(row.committed)} confirmados e ${formatBytes(row.reserved)} reservados`
     : `${counted(row.committed, "confirmado", "confirmados")} e ${counted(row.reserved, "reservado", "reservados")}`;
+  const stopped = limit === null && !inNotes && captureQuota(environment, row.metric);
+  const [about, setAbout] = useState(false);
   return (
-    <article className="gestao-metric" aria-labelledby={id}>
-      <h3 id={id} className="gestao-metric__label">
-        {title}
-      </h3>
+    <article
+      className="gestao-metric"
+      aria-labelledby={id}
+      data-state={full ? "full" : share >= 80 ? "warning" : undefined}
+    >
+      <span className="gestao-metric__icon" aria-hidden="true">
+        <Icon name={metricIcons[row.metric] ?? "gauge"} />
+      </span>
+      <div className="gestao-metric__name">
+        <h3 id={id} className="gestao-metric__label">
+          {title}
+        </h3>
+        <p className="gestao-meta">{row.reserved ? split : "Nada reservado"}</p>
+      </div>
+      <div className="gestao-metric__bar">
+        {limit !== null ? (
+          <div
+            className="gestao-meter"
+            data-state={full ? "full" : share >= 80 ? "warning" : undefined}
+          >
+            <span className="gestao-meter__track" aria-hidden="true">
+              {share > 0 ? (
+                <span className="gestao-meter__fill" style={{ width: `${share}%` }} />
+              ) : null}
+            </span>
+            <span>{share}% usado</span>
+          </div>
+        ) : null}
+      </div>
       <p className="gestao-metric__value">
         {amount(used)}
         <span>
           {limit !== null ? `de ${amount(limit)}` : inNotes ? "na cota de notas" : "sem cota"}
         </span>
       </p>
-      {limit !== null ? (
-        <div
-          className="gestao-meter"
-          data-state={full ? "full" : share >= 80 ? "warning" : undefined}
-        >
-          <span className="gestao-meter__track" aria-hidden="true">
-            {share > 0 ? (
-              <span className="gestao-meter__fill" style={{ width: `${share}%` }} />
-            ) : null}
-          </span>
-          <span>{share}% usado</span>
-        </div>
-      ) : null}
-      <p className="gestao-meta">{row.reserved ? split : "Nada reservado"}</p>
-      {inNotes ? (
-        <p className="gestao-meta">
-          Em Produção, este plano limita as notas novas, não{" "}
-          {row.metric === "imports" ? "os arquivos importados" : "as consultas"}.
-        </p>
-      ) : null}
-      {limit === null && !inNotes && captureQuota(environment, row.metric) ? (
-        <p className="gestao-meta">
-          Sem esta cota no plano, novas consultas de captura de NF-e em Produção ficam paradas.
-        </p>
-      ) : null}
-      {full ? (
-        <Callout tone="warning" role="status">
-          Limite atingido em {environmentNames[environment]}. Novas operações deste ambiente que
-          consomem esta unidade aguardam disponibilidade ou revisão do plano. O outro ambiente segue
-          com o próprio saldo.
-        </Callout>
-      ) : null}
-      <p className="gestao-help">{plain}</p>
-      <details className="gestao-details gestao-details--plain">
-        <summary>
-          Critério técnico
-          <Icon name="chevronDown" />
-        </summary>
-        <p className="gestao-help">
+      <button
+        type="button"
+        className="gestao-metric__toggle"
+        aria-expanded={about}
+        aria-controls={`${id}-about`}
+        onClick={() => setAbout((open) => !open)}
+      >
+        Como conta
+        <Icon name="chevronDown" />
+      </button>
+      <div id={`${id}-about`} className="gestao-metric__about" hidden={!about}>
+        <p>{plain}</p>
+        <p>
           {technical} Unidade <code>{row.metric}</code>.
           {bytes ? ` ${exactBytes(row, limit)}` : null}
         </p>
-      </details>
+      </div>
+      {inNotes || stopped || full ? (
+        <div className="gestao-metric__notes">
+          {inNotes ? (
+            <p className="gestao-meta">
+              Em Produção, este plano limita as notas novas, não{" "}
+              {row.metric === "imports" ? "os arquivos importados" : "as consultas"}.
+            </p>
+          ) : null}
+          {stopped ? (
+            <p className="gestao-metric__warning">
+              Sem esta cota no plano, novas consultas de captura de NF-e em Produção ficam paradas.
+            </p>
+          ) : null}
+          {full ? (
+            <p className="gestao-metric__warning" role="status">
+              Limite atingido em {environmentNames[environment]}. Novas operações deste ambiente que
+              consomem esta unidade aguardam disponibilidade ou revisão do plano. O outro ambiente
+              segue com o próprio saldo.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
     </article>
   );
 }

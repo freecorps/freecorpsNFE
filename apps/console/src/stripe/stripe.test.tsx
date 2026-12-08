@@ -423,8 +423,8 @@ describe("eventos recebidos", () => {
     expect(notice.querySelector("code")?.textContent).toBe("PLAN_INACTIVE");
     const link = within(notice as HTMLElement).queryByRole("link");
     if (manager) {
-      expect(notice.textContent).toMatch(/Gestão e integração › Uso e limites/);
-      expect(link?.textContent).toBe("Abrir Uso e limites");
+      expect(notice.textContent).toMatch(/Organização › Uso e plano/);
+      expect(link?.textContent).toBe("Abrir Uso e plano");
       expect(link?.getAttribute("href")).toBe("/app/equipe/usage");
     } else {
       expect(notice.textContent).toMatch(/Fale com um gestor da organização/);

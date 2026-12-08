@@ -11,7 +11,7 @@ import {
 } from "./usage-messages";
 
 // The texts and codes live in `usage-messages.ts`, without React; this module adds the notice
-// with the link to Uso e limites.
+// with the link to Uso e plano.
 export {
   isUsageCode,
   notesQuotaReason,
@@ -25,7 +25,7 @@ export {
 } from "./usage-messages";
 /**
  * A orientação de cota sem moldura, para caber no aviso de cada tela: o texto pelo papel e,
- * para o gestor, o link para Uso e limites. Sem `org`, o texto neutro e nenhum link. Não
+ * para o gestor, o link para Uso e plano. Sem `org`, o texto neutro e nenhum link. Não
  * renderiza nada para outros códigos. `reason` vem antes, quando a recusa diz qual limite foi
  * (a cota de notas, `notesQuotaReason`).
  */
@@ -52,7 +52,7 @@ export function UsageGuidance({
             to="/app/$organizationSlug/usage"
             params={{ organizationSlug: org.slug }}
           >
-            Abrir Uso e limites
+            Abrir Uso e plano
           </Link>
         </>
       ) : null}

@@ -26,7 +26,7 @@ function failure(error: unknown) {
   if (code === "ARCHIVE_NOTICE_NOT_FOUND")
     return "Este aviso já terminou. Recarregue a página para ver a situação atual.";
   if (code === "PLAN_RENEWAL_REQUIRED")
-    return "Este aviso é de plano pago. Renove o plano em Uso e limites, na seção Cobrança.";
+    return "Este aviso é de plano pago. Renove o plano em Uso e plano, na seção Cobrança.";
   if (code === "ORGANIZATION_ARCHIVING" || code === "ORGANIZATION_ARCHIVED")
     return "O arquivamento já começou. Fale com o suporte para reativar a organização.";
   return "Não foi possível concluir. Confira sua conexão e tente novamente.";
@@ -35,7 +35,7 @@ function failure(error: unknown) {
 /**
  * The archive notice of an open organization (ADR 0009, §1), for every member while it is
  * pending: the day it may be archived, what archiving does and the one action that avoids it.
- * Owners and admins keep a Free organization active here or renew a paid plan in Uso e limites;
+ * Owners and admins keep a Free organization active here or renew a paid plan in Uso e plano;
  * the server decides who can.
  */
 export function ArchiveNotice({
@@ -78,7 +78,7 @@ export function ArchivedCallout({ standing }: { standing: Standing }) {
         <p>
           Continuam disponíveis os membros e convites, as chaves de API, os certificados, as
           conexões e os webhooks, para revogar ou desligar
-          {archived ? ", e o plano em Uso e limites" : ""}.
+          {archived ? ", e o plano em Uso e plano" : ""}.
         </p>
         <p>
           {restoring
@@ -153,7 +153,7 @@ export function ArchiveNoticeCallout({
           {standing.canAct
             ? free
               ? "Manter ativa cancela o aviso, e o prazo de 90 dias recomeça."
-              : "Renovar o plano em Uso e limites, na seção Cobrança, cancela o aviso."
+              : "Renovar o plano em Uso e plano, na seção Cobrança, cancela o aviso."
             : "Um proprietário ou administrador pode evitar o arquivamento."}
         </p>
         {error && (

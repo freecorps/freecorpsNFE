@@ -220,7 +220,7 @@ describe("continuidade da captura em Produção", () => {
       });
       return f;
     }
-    /** New notes of the month in Production, as Uso e limites shows them. */
+    /** New notes of the month in Production, as Uso e plano shows them. */
     async function notes(f: Fixture) {
       const owner = await person(f.t, f.scope.organizationId, "owner");
       const view = await owner.query(api.usage.overview, {

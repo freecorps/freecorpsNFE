@@ -11,18 +11,70 @@ export type Command = {
   /** Outros termos que encontram o comando ("nfse", "xml"). */
   keywords?: string;
   hint?: string;
+  /** Atalho de teclado que faz o mesmo fora da paleta (`["G", "D"]`). */
+  shortcut?: string[];
   run: () => void;
 };
+
+/** Quantos comandos usados por último a paleta lembra neste navegador. */
+const RECENT_LIMIT = 4;
+const RECENT_KEY = "freecorps:palette:recent";
+function readRecent(): string[] {
+  try {
+    const value: unknown = JSON.parse(globalThis.localStorage?.getItem(RECENT_KEY) ?? "[]");
+    return Array.isArray(value)
+      ? value.filter((id): id is string => typeof id === "string").slice(0, RECENT_LIMIT)
+      : [];
+  } catch {
+    return [];
+  }
+}
+function rememberRecent(id: string) {
+  try {
+    const next = [id, ...readRecent().filter((item) => item !== id)].slice(0, RECENT_LIMIT);
+    globalThis.localStorage?.setItem(RECENT_KEY, JSON.stringify(next));
+  } catch {
+    // Sem armazenamento (navegação privada, cota): a paleta só não lembra.
+  }
+}
+
+/**
+ * A busca vazia abre com os comandos usados por último, num grupo próprio no topo e fora dos
+ * grupos de origem, para cada item aparecer uma vez. Só entram os que ainda existem aqui: o
+ * papel ou a organização podem ter mudado desde então.
+ */
+function withRecent(commands: Command[], recent: string[]): Command[] {
+  const byId = new Map(commands.map((command) => [command.id, command]));
+  const first = recent.flatMap((id) => {
+    const command = byId.get(id);
+    return command ? [{ ...command, group: "Recentes" }] : [];
+  });
+  if (!first.length) return commands;
+  const taken = new Set(first.map((command) => command.id));
+  return [...first, ...commands.filter((command) => !taken.has(command.id))];
+}
 
 const normalize = (text: string) =>
   text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLocaleLowerCase("pt-BR");
 export function filterCommands(commands: Command[], query: string) {
   const terms = normalize(query).split(/\s+/).filter(Boolean);
   if (!terms.length) return commands;
-  return commands.filter((command) => {
-    const text = normalize(`${command.label} ${command.group} ${command.keywords ?? ""}`);
-    return terms.every((term) => text.includes(term));
-  });
+  // Quem começa pelo que foi digitado vem antes: "doc" acha Documentos antes de "Importar XML
+  // (documentos)". A ordem original desempata, então os grupos continuam juntos.
+  const rank = (command: Command) => {
+    const label = normalize(command.label);
+    if (label.startsWith(terms[0]!)) return 0;
+    if (label.split(/[\s·:-]+/).some((word) => word.startsWith(terms[0]!))) return 1;
+    return 2;
+  };
+  return commands
+    .filter((command) => {
+      const text = normalize(`${command.label} ${command.group} ${command.keywords ?? ""}`);
+      return terms.every((term) => text.includes(term));
+    })
+    .map((command, index) => ({ command, index, rank: rank(command) }))
+    .sort((a, b) => a.rank - b.rank || a.index - b.index)
+    .map(({ command }) => command);
 }
 
 /**
@@ -49,7 +101,11 @@ function Palette({ onClose, commands }: { onClose: () => void; commands: Command
   const opener = useRef<Element | null>(null);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
-  const results = useMemo(() => filterCommands(commands, query), [commands, query]);
+  const [recent] = useState(readRecent);
+  const results = useMemo(
+    () => (query.trim() ? filterCommands(commands, query) : withRecent(commands, recent)),
+    [commands, query, recent],
+  );
   const groups = useMemo(() => {
     const map = new Map<string, Array<{ command: Command; index: number }>>();
     results.forEach((command, index) => {
@@ -74,6 +130,7 @@ function Palette({ onClose, commands }: { onClose: () => void; commands: Command
   const current = Math.min(active, Math.max(results.length - 1, 0));
   function run(command: Command | undefined) {
     if (!command) return;
+    rememberRecent(command.id);
     onClose();
     command.run();
   }
@@ -162,6 +219,15 @@ function Palette({ onClose, commands }: { onClose: () => void; commands: Command
                     {command.icon && <Icon name={command.icon} />}
                     <span>{command.label}</span>
                     {command.hint && <span className="ui-palette__hint">{command.hint}</span>}
+                    {command.shortcut && (
+                      <span className="ui-palette__keys" aria-hidden="true">
+                        {command.shortcut.map((key) => (
+                          <kbd key={key} className="ui-kbd">
+                            {key}
+                          </kbd>
+                        ))}
+                      </span>
+                    )}
                   </div>
                 ))}
               </div>

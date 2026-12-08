@@ -232,7 +232,7 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
     <PageHeader
       eyebrow={`Operação · ${environmentNames[environment]}`}
       title="Operação e suporte"
-      description="Investigue uma ocorrência, acompanhe alertas e consulte a trilha de ações."
+      description="Investigue uma ocorrência, acompanhe os alertas e consulte a trilha de ações."
     />
   );
   if (overview === undefined)
@@ -249,6 +249,7 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
       {header}
       <Card
         title="Investigar uma ocorrência"
+        className="ui-card--split"
         description="Cole a referência de uma solicitação, operação ou evento, ou abra pelo link de outra tela. Compartilhe apenas a referência com o suporte."
       >
         <form
@@ -285,192 +286,195 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
       {reference ? (
         <Investigation key={reference} org={org} contextKey={contextKey} reference={reference} />
       ) : null}
-      <Card
-        title="Monitoramento e alertas"
-        description="Até 20 escopos por organização. Avaliação a cada minuto enquanto o monitor estiver ativo."
-        actions={
-          <Button variant="primary" icon="plus" onClick={() => setEditing("new")}>
-            Configurar monitoramento
-          </Button>
-        }
-      >
-        <div className="gestao-stack">
-          {removeError ? (
-            <Callout tone="danger" role="alert">
-              {removeError}
-            </Callout>
-          ) : null}
-          {editing ? (
-            <MonitorForm
-              key={editing === "new" ? "new" : `${editing._id}:${editing.generation}`}
-              org={org}
-              contextKey={contextKey}
-              existing={editing === "new" ? undefined : editing}
-              defaults={overview.defaults}
-              onClose={() => setEditing(null)}
-            />
-          ) : null}
-          {!overview.monitors.length ? (
-            <EmptyState
-              icon="gauge"
-              headingLevel={3}
-              title="Nenhum monitor configurado."
-              description="Escolha a empresa, o projeto e o responsável."
-            />
-          ) : null}
-          {overview.monitors.map((m) => (
-            <Card
-              key={m._id}
-              flat
-              headingLevel={3}
-              title={monitorName(m)}
-              description={
-                <>
-                  Projeto: {names.project(m.projectId) ?? "projeto sem nome disponível"} ·
-                  Responsável: {names.actor(m.ownerMembershipId)} · Última avaliação:{" "}
-                  {m.checkedAt ? formatDateTime(m.checkedAt) : "aguardando"}
-                </>
-              }
-              actions={
-                <>
-                  <StatusBadge tone={m.enabled ? "success" : "neutral"}>
-                    {m.enabled ? "Monitor ativo" : "Monitor pausado"}
-                  </StatusBadge>
-                  <Button size="sm" onClick={() => setEditing(m)}>
-                    Editar monitor
-                  </Button>
-                  {!m.enabled ? (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={async () => {
-                        setRemoveError("");
-                        try {
-                          await remove({
-                            organizationId: org.id,
-                            monitorId: m._id,
-                            expectedGeneration: m.generation,
-                          });
-                        } catch (e) {
-                          setRemoveError(failure(e));
-                        }
-                      }}
-                    >
-                      Remover monitor pausado
-                    </Button>
-                  ) : null}
-                </>
-              }
-            >
-              <div className="ui-stack">
-                {!m.enabled && m.stopped ? <MonitorStopped stopped={m.stopped} /> : null}
-                <dl className="gestao-stats">
-                  {m.metrics.map((sample) => (
-                    <div key={sample.kind}>
-                      <dt>{labels[sample.kind]}</dt>
-                      <dd>
-                        {sample.value === null
-                          ? "Sem medição"
-                          : sample.kind === "lease" || sample.kind === "source"
-                            ? `${sample.capped ? "≥ " : ""}${sample.value}`
-                            : sample.kind === "certificate"
-                              ? `${Math.ceil(sample.value / DAY)} dias`
-                              : `${Math.floor(sample.value / 60_000)} min`}
-                        {sample.sources ? (
-                          <small>
-                            {sample.sources
-                              .map((s) => `${s.source}: ${s.capped ? "≥" : ""}${s.count}`)
-                              .join(" · ")}
-                          </small>
-                        ) : null}
-                        {sample.capped ? (
-                          <small>Observação limitada; não comprova recuperação.</small>
-                        ) : null}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-                {overview.alerts
-                  .filter((a) => a.monitorId === m._id)
-                  .map((a) => (
-                    <Callout key={a._id} tone="warning">
-                      <h4 className="gestao-callout-heading">
-                        {labels[a.kind]} · {monitorName(m)}
-                      </h4>
-                      <p>
-                        Aberto em {formatDateTime(a.openedAt)}. {guidance[a.kind]}
-                      </p>
-                      <div className="ui-actions">
-                        <InvestigateLink org={org} reference={a.target} />
-                        <Link
-                          className="ui-link"
-                          to="/app/$organizationSlug/companies/$companyId"
-                          params={{ organizationSlug: org.slug, companyId: m.companyId }}
-                        >
-                          Abrir empresa, certificado e captura
-                        </Link>
-                        <Link
-                          className="ui-link"
-                          to="/app/$organizationSlug/developer/$developerSection/$projectId"
-                          params={{
-                            organizationSlug: org.slug,
-                            developerSection: "webhooks",
-                            projectId: m.projectId,
-                          }}
-                        >
-                          Abrir projeto e webhooks
-                        </Link>
-                      </div>
-                      <Copy text={a.target} />
-                    </Callout>
-                  ))}
-                <details className="gestao-details gestao-details--plain">
-                  <summary>
-                    Referências para suporte
-                    <Icon name="chevronDown" />
-                  </summary>
-                  <p className="gestao-meta">
-                    Monitor <code>{m._id}</code> · Empresa <code>{m.companyId}</code> · Projeto{" "}
-                    <code>{m.projectId}</code> · Responsável <code>{m.ownerMembershipId}</code>
-                  </p>
-                </details>
-              </div>
-            </Card>
-          ))}
-        </div>
-      </Card>
-      <Card title="Notificações no painel" flush>
-        {overview.notifications.length ? (
-          <ul className="gestao-list">
-            {overview.notifications.map((n) => {
-              const monitor = overview.monitors.find((m) => m._id === n.monitorId);
-              const alert = overview.alerts.find((a) => a._id === n.alertId);
-              return (
-                <li key={n._id}>
-                  <p className="gestao-row__title">
-                    <StatusBadge tone={n.transition === "open" ? "warning" : "success"}>
-                      {n.transition === "open" ? "Alerta aberto" : "Alerta recuperado"}
+      {/* Side by side while both are short; stacked while the monitor form is open. */}
+      <div className={editing ? "ops-pair ops-pair--stack" : "ops-pair"}>
+        <Card
+          title="Monitoramento e alertas"
+          description="Até 20 escopos por organização. Avaliação a cada minuto enquanto o monitor estiver ativo."
+          actions={
+            <Button variant="primary" icon="plus" onClick={() => setEditing("new")}>
+              Configurar monitoramento
+            </Button>
+          }
+        >
+          <div className="gestao-stack">
+            {removeError ? (
+              <Callout tone="danger" role="alert">
+                {removeError}
+              </Callout>
+            ) : null}
+            {editing ? (
+              <MonitorForm
+                key={editing === "new" ? "new" : `${editing._id}:${editing.generation}`}
+                org={org}
+                contextKey={contextKey}
+                existing={editing === "new" ? undefined : editing}
+                defaults={overview.defaults}
+                onClose={() => setEditing(null)}
+              />
+            ) : null}
+            {!overview.monitors.length ? (
+              <EmptyState
+                icon="gauge"
+                headingLevel={3}
+                title="Nenhum monitor configurado."
+                description="Escolha a empresa, o projeto e o responsável."
+              />
+            ) : null}
+            {overview.monitors.map((m) => (
+              <Card
+                key={m._id}
+                flat
+                headingLevel={3}
+                title={monitorName(m)}
+                description={
+                  <>
+                    Projeto: {names.project(m.projectId) ?? "projeto sem nome disponível"} ·
+                    Responsável: {names.actor(m.ownerMembershipId)} · Última avaliação:{" "}
+                    {m.checkedAt ? formatDateTime(m.checkedAt) : "aguardando"}
+                  </>
+                }
+                actions={
+                  <>
+                    <StatusBadge tone={m.enabled ? "success" : "neutral"}>
+                      {m.enabled ? "Monitor ativo" : "Monitor pausado"}
                     </StatusBadge>
-                    {alert ? labels[alert.kind] : null}
-                  </p>
-                  <p className="gestao-meta">
-                    <span className="gestao-time">{formatDateTime(n.createdAt)}</span> ·{" "}
-                    {monitor ? monitorName(monitor) : "monitor removido"} · alerta{" "}
-                    <code>{n.alertId}</code>
-                  </p>
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <EmptyState
-            icon="inbox"
-            headingLevel={3}
-            title="Nenhuma notificação."
-            description="A abertura e a recuperação dos alertas aparecem aqui."
-          />
-        )}
-      </Card>
+                    <Button size="sm" onClick={() => setEditing(m)}>
+                      Editar monitor
+                    </Button>
+                    {!m.enabled ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={async () => {
+                          setRemoveError("");
+                          try {
+                            await remove({
+                              organizationId: org.id,
+                              monitorId: m._id,
+                              expectedGeneration: m.generation,
+                            });
+                          } catch (e) {
+                            setRemoveError(failure(e));
+                          }
+                        }}
+                      >
+                        Remover monitor pausado
+                      </Button>
+                    ) : null}
+                  </>
+                }
+              >
+                <div className="ui-stack">
+                  {!m.enabled && m.stopped ? <MonitorStopped stopped={m.stopped} /> : null}
+                  <dl className="gestao-stats">
+                    {m.metrics.map((sample) => (
+                      <div key={sample.kind}>
+                        <dt>{labels[sample.kind]}</dt>
+                        <dd>
+                          {sample.value === null
+                            ? "Sem medição"
+                            : sample.kind === "lease" || sample.kind === "source"
+                              ? `${sample.capped ? "≥ " : ""}${sample.value}`
+                              : sample.kind === "certificate"
+                                ? `${Math.ceil(sample.value / DAY)} dias`
+                                : `${Math.floor(sample.value / 60_000)} min`}
+                          {sample.sources ? (
+                            <small>
+                              {sample.sources
+                                .map((s) => `${s.source}: ${s.capped ? "≥" : ""}${s.count}`)
+                                .join(" · ")}
+                            </small>
+                          ) : null}
+                          {sample.capped ? (
+                            <small>Observação limitada; não comprova recuperação.</small>
+                          ) : null}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                  {overview.alerts
+                    .filter((a) => a.monitorId === m._id)
+                    .map((a) => (
+                      <Callout key={a._id} tone="warning">
+                        <h4 className="gestao-callout-heading">
+                          {labels[a.kind]} · {monitorName(m)}
+                        </h4>
+                        <p>
+                          Aberto em {formatDateTime(a.openedAt)}. {guidance[a.kind]}
+                        </p>
+                        <div className="ui-actions">
+                          <InvestigateLink org={org} reference={a.target} />
+                          <Link
+                            className="ui-link"
+                            to="/app/$organizationSlug/companies/$companyId"
+                            params={{ organizationSlug: org.slug, companyId: m.companyId }}
+                          >
+                            Abrir empresa, certificado e captura
+                          </Link>
+                          <Link
+                            className="ui-link"
+                            to="/app/$organizationSlug/developer/$developerSection/$projectId"
+                            params={{
+                              organizationSlug: org.slug,
+                              developerSection: "webhooks",
+                              projectId: m.projectId,
+                            }}
+                          >
+                            Abrir projeto e webhooks
+                          </Link>
+                        </div>
+                        <Copy text={a.target} />
+                      </Callout>
+                    ))}
+                  <details className="gestao-details gestao-details--plain">
+                    <summary>
+                      Referências para suporte
+                      <Icon name="chevronDown" />
+                    </summary>
+                    <p className="gestao-meta">
+                      Monitor <code>{m._id}</code> · Empresa <code>{m.companyId}</code> · Projeto{" "}
+                      <code>{m.projectId}</code> · Responsável <code>{m.ownerMembershipId}</code>
+                    </p>
+                  </details>
+                </div>
+              </Card>
+            ))}
+          </div>
+        </Card>
+        <Card title="Notificações no painel" flush>
+          {overview.notifications.length ? (
+            <ul className="gestao-list">
+              {overview.notifications.map((n) => {
+                const monitor = overview.monitors.find((m) => m._id === n.monitorId);
+                const alert = overview.alerts.find((a) => a._id === n.alertId);
+                return (
+                  <li key={n._id}>
+                    <p className="gestao-row__title">
+                      <StatusBadge tone={n.transition === "open" ? "warning" : "success"}>
+                        {n.transition === "open" ? "Alerta aberto" : "Alerta recuperado"}
+                      </StatusBadge>
+                      {alert ? labels[alert.kind] : null}
+                    </p>
+                    <p className="gestao-meta">
+                      <span className="gestao-time">{formatDateTime(n.createdAt)}</span> ·{" "}
+                      {monitor ? monitorName(monitor) : "monitor removido"} · alerta{" "}
+                      <code>{n.alertId}</code>
+                    </p>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <EmptyState
+              icon="inbox"
+              headingLevel={3}
+              title="Nenhuma notificação."
+              description="A abertura e a recuperação dos alertas aparecem aqui."
+            />
+          )}
+        </Card>
+      </div>
       <Audit org={org} contextKey={contextKey} audit={audit} />
     </Page>
   );
@@ -645,59 +649,85 @@ function AuditRows({
     projectIds: rows.flatMap((r) => (r.projectId ? [r.projectId] : [])),
   });
   return (
-    <ul className="gestao-list">
-      {groupAuditRows(rows).map(({ first, last, count }) => {
-        const reference = last.requestId ?? last.operationId ?? last.eventId ?? last.target;
-        const company = last.companyId ? names.company(last.companyId) : undefined;
-        const project = last.projectId ? names.project(last.projectId) : undefined;
-        return (
-          <li key={first._id}>
-            <div className="gestao-row">
-              <strong className="gestao-row__title">{actionLabel(last.action)}</strong>
-              <span className="gestao-meta gestao-time">
-                {count > 1
-                  ? `${count} vezes, de ${formatDateTime(Math.min(first.createdAt, last.createdAt))} a ${formatDateTime(Math.max(first.createdAt, last.createdAt))}`
-                  : formatDateTime(last.createdAt)}
-              </span>
-            </div>
-            <p className="gestao-meta">
-              Por {names.actor(last.actor)}
-              {company ? <> · Empresa: {company}</> : null}
-              {project ? <> · Projeto: {project}</> : null}
-              {last.environment === "production" ? (
-                <> · Ambiente: {environmentNames.production}</>
-              ) : null}
-              {last.code && last.action !== `operation.${last.code}` ? (
-                <> · {codeLabel(last.code)}</>
-              ) : null}
-              {last.status ? <> · HTTP {last.status}</> : null}
-            </p>
-            <div className="ui-actions">
-              {reference !== current ? <InvestigateLink org={org} reference={reference} /> : null}
-            </div>
-            <details className="gestao-details gestao-details--plain">
-              <summary>
-                Detalhes técnicos
-                <Icon name="chevronDown" />
-              </summary>
-              <div className="ui-stack">
-                <p className="gestao-meta">
-                  Ação <code>{last.action}</code> · Ator <code>{last.actor}</code>
-                  {last.code ? (
-                    <>
-                      {" "}
-                      · Código <code>{last.code}</code>
-                    </>
-                  ) : null}
-                  {count > 1 ? <> · {count} registros agrupados</> : null}
-                </p>
-                <Copy text={reference} />
-              </div>
-            </details>
-          </li>
-        );
-      })}
+    <ul className="gestao-list ops-audit">
+      {groupAuditRows(rows).map((group) => (
+        <AuditItem key={group.first._id} org={org} group={group} names={names} current={current} />
+      ))}
     </ul>
+  );
+}
+/**
+ * One record of the trail in two lines: what happened and when, then who and where. The way to
+ * investigate it and its technical details sit at the end of the second line; the details open
+ * under the record.
+ */
+function AuditItem({
+  org,
+  group: { first, last, count },
+  names,
+  current,
+}: {
+  org: Organization;
+  group: AuditGroup;
+  names: Names;
+  current?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const reference = last.requestId ?? last.operationId ?? last.eventId ?? last.target;
+  const company = last.companyId ? names.company(last.companyId) : undefined;
+  const project = last.projectId ? names.project(last.projectId) : undefined;
+  const detailsId = `audit-${first._id}`;
+  return (
+    <li>
+      <div className="ops-audit__head">
+        <strong className="gestao-row__title">{actionLabel(last.action)}</strong>
+        <span className="gestao-meta gestao-time">
+          {count > 1
+            ? `${count} vezes, de ${formatDateTime(Math.min(first.createdAt, last.createdAt))} a ${formatDateTime(Math.max(first.createdAt, last.createdAt))}`
+            : formatDateTime(last.createdAt)}
+        </span>
+      </div>
+      <div className="ops-audit__line">
+        <p className="gestao-meta">
+          Por {names.actor(last.actor)}
+          {company ? <> · Empresa: {company}</> : null}
+          {project ? <> · Projeto: {project}</> : null}
+          {last.environment === "production" ? (
+            <> · Ambiente: {environmentNames.production}</>
+          ) : null}
+          {last.code && last.action !== `operation.${last.code}` ? (
+            <> · {codeLabel(last.code)}</>
+          ) : null}
+          {last.status ? <> · HTTP {last.status}</> : null}
+        </p>
+        <div className="ops-audit__actions">
+          {reference !== current ? <InvestigateLink org={org} reference={reference} /> : null}
+          <button
+            type="button"
+            className="ops-audit__toggle"
+            aria-expanded={open}
+            aria-controls={detailsId}
+            onClick={() => setOpen((value) => !value)}
+          >
+            Detalhes técnicos
+            <Icon name="chevronDown" />
+          </button>
+        </div>
+      </div>
+      <div id={detailsId} className="ops-audit__details ui-stack" hidden={!open}>
+        <p className="gestao-meta">
+          Ação <code>{last.action}</code> · Ator <code>{last.actor}</code>
+          {last.code ? (
+            <>
+              {" "}
+              · Código <code>{last.code}</code>
+            </>
+          ) : null}
+          {count > 1 ? <> · {count} registros agrupados</> : null}
+        </p>
+        <Copy text={reference} />
+      </div>
+    </li>
   );
 }
 /**
@@ -731,7 +761,7 @@ function Audit({
     >
       <div className="gestao-body">
         <form
-          className="gestao-inline-form"
+          className="gestao-inline-form ops-filters"
           aria-label="Filtros da auditoria"
           onSubmit={(e) => {
             e.preventDefault();
