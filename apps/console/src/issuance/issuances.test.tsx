@@ -1028,6 +1028,30 @@ describe("fluxo do detalhe e do formulário", () => {
     expect(screen.getByRole("button", { name: "Copiar referência" })).toBeTruthy();
   });
 
+  it.each([
+    ["aceita", { state: "processing", operationState: "running" }],
+    ["autorizada", { state: "authorized", nfseNumber: "42", accessKey: "1".repeat(50) }],
+    ["rejeitada", { state: "rejected", operationState: "succeeded" }],
+    ["cancelada", { state: "cancelled", nfseNumber: "42", accessKey: "1".repeat(50) }],
+  ])("mostra e copia o id da emissão %s", async (_label, change) => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    state.queries["issuanceConsole:detail"] = {
+      issuance: { ...view, ...change },
+      snapshot,
+      events: [],
+      canCancel: false,
+    };
+    render(<IssuanceDetail scope={scope} issuanceId="i1" />);
+    const identity = document.getElementById("issuance-identity-section") as HTMLElement;
+    const row = within(identity).getByText("Id da emissão").nextElementSibling as HTMLElement;
+    expect(within(row).getByText("i1").tagName).toBe("CODE");
+    await act(async () => {
+      fireEvent.click(within(row).getByRole("button", { name: "Copiar id" }));
+    });
+    expect(writeText).toHaveBeenCalledWith("i1");
+  });
+
   it("resume tomador, datas e valor no topo e põe o DANFSe ao lado", () => {
     state.queries["issuanceConsole:detail"] = {
       issuance: {

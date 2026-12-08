@@ -1129,6 +1129,13 @@ export function IssuanceDetail({
       <Section id="issuance-identity-section" title="Identificação">
         <DescriptionList
           items={items([
+            [
+              "Id da emissão",
+              <span className="fiscal-key">
+                <code>{view.id}</code>
+                <CopyButton value={view.id} label="Copiar id" />
+              </span>,
+            ],
             ["Número da NFS-e", view.nfseNumber ?? nfsePending(view.state)],
             ["DPS", `Série ${view.series}, número ${view.number}`],
             ["Identificador da DPS", <code className="ui-mono">{view.dpsId}</code>],
