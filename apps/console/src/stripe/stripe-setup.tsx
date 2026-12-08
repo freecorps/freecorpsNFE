@@ -28,6 +28,7 @@ export const stripeEventTypes = [
   "checkout.session.async_payment_succeeded",
   "charge.refunded",
   "charge.dispute.closed",
+  "invoice_payment.paid",
 ] as const;
 
 export function stripeWebhookUrl(connectionId: string, origin = apiOrigin()) {

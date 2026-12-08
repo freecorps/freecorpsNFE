@@ -11,6 +11,8 @@ export const STRIPE_EVENT_TYPES = [
   "checkout.session.async_payment_succeeded",
   "charge.refunded",
   "charge.dispute.closed",
+  // Since API 2025-03-31 `invoice.paid` no longer names the PaymentIntent; this event links them.
+  "invoice_payment.paid",
 ] as const;
 export type StripeEventType = (typeof STRIPE_EVENT_TYPES)[number];
 export const MAX_CONNECTIONS = 5;
