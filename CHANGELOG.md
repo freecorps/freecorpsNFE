@@ -2,6 +2,14 @@
 
 ## Não publicado
 
+- O DANFE ficou mais legível: rótulos em cinza e um pouco maiores, valores com
+  respiro dentro dos campos, itens em corpo 6,5 com cabeçalho sombreado,
+  linhas alternadas e divisórias claras, coluna CST/CFOP sem quebra do CFOP e
+  a tabela de itens descendo até os dados adicionais. As marcas de situação
+  (cancelada, denegada, sem valor fiscal) saem numa faixa com fundo e moldura
+  vermelhos. Os quadros e campos da NT 2026.010 não mudam;
+  `DANFE_GENERATOR_VERSION` passa a `"5"`, então os PDFs em cache são
+  refeitos no próximo pedido.
 - A conexão Stripe cuida dos endpoints sem `invoice_payment.paid` (#393). Quando
   faturas chegam sem o pagamento ligado e o endpoint nunca mandou o evento, o
   guia da conexão no console avisa para selecioná-lo no Stripe

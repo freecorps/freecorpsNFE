@@ -35,7 +35,7 @@ a mesma versão do `fiscal-nfse`.
 
 A função é pura e determinística. O mesmo XML e os mesmos eventos produzem os
 mesmos bytes: o PDF não tem data de criação nem produtor, e o gerador não
-consulta o relógio. `DANFE_GENERATOR_VERSION` (hoje `"4"`) muda sempre que o
+consulta o relógio. `DANFE_GENERATOR_VERSION` (hoje `"5"`) muda sempre que o
 mesmo conjunto de entradas passar a produzir outro PDF. A chave de cache da
 entrega combina essa versão com o hash do XML, dos eventos e da origem.
 

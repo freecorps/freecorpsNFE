@@ -4,15 +4,21 @@ import {
   formatRate,
   splitIsoDateTime,
 } from "@freecorps/fiscal-core";
-import { PDFDocument, StandardFonts, degrees, rgb, type PDFPage } from "pdf-lib";
+import { PDFDocument, StandardFonts, degrees, type PDFPage } from "pdf-lib";
 import { fail } from "../xml.js";
 import {
   ALERT,
+  ALERT_FILL,
   CELL_HEIGHT,
   CONTENT_WIDTH,
+  FRAME,
   INK,
+  LABEL,
   MUTED,
   PAGE,
+  RULE,
+  SHADE,
+  STRIPE,
   TITLE_HEIGHT,
   drawBarcode,
   drawCells,
@@ -38,20 +44,24 @@ import { readNfeForDanfe, type DanfeData, type DanfeEvidence, type DanfeItem } f
  * Versão do leiaute e das regras deste gerador. Muda sempre que o mesmo XML e as mesmas
  * evidências passarem a produzir outro PDF; serve de chave de cache para quem guarda o arquivo.
  */
-export const DANFE_GENERATOR_VERSION = "4";
+export const DANFE_GENERATOR_VERSION = "5";
 
 const X = PAGE.margin;
 const TOP = PAGE.height - PAGE.margin;
 const FOOTER = PAGE.margin + 8;
 const ADDITIONAL_HEIGHT = 84;
-const ITEM_SIZE = 6;
-const ITEM_LINE = 7;
-const TABLE_HEADER = 11;
+const ITEM_SIZE = 6.5;
+const ITEM_LINE = 7.5;
+/** Recuo do texto nas colunas da tabela de itens. */
+const ITEM_PAD = 2;
+const TABLE_HEADER = 12;
 /** Título "DADOS DOS PRODUTOS / SERVIÇOS": 2 pt de folga e a linha do título. */
 const ITEMS_TITLE = 2 + TITLE_HEIGHT;
 /** Folga e título de cada seção de continuação. */
 const TITLE_GAP = 4 + TITLE_HEIGHT;
 const TEXT_LINE = 7.5;
+/** Recuo do texto dentro da faixa de situação. */
+const BANNER_PAD = 5;
 /** Menor área de itens aceita numa folha, em linhas de item. */
 const MIN_ITEM_LINES = 3;
 /** Linhas de duplicatas (três por linha) e de volumes na folha 1; o resto vai para a continuação. */
@@ -84,8 +94,8 @@ const TP_EMIS: Record<string, string> = {
 
 /** Colunas do quadro de produtos no modelo retrato da NT 2026.010 (larguras em pontos). */
 const COLUMNS: Array<{ title: string; width: number; align: "left" | "right" }> = [
-  { title: "DESCRIÇÃO DO PRODUTO / SERVIÇO", width: 172, align: "left" },
-  { title: "CST / CFOP", width: 36, align: "left" },
+  { title: "DESCRIÇÃO DO PRODUTO / SERVIÇO", width: 165, align: "left" },
+  { title: "CST / CFOP", width: 43, align: "left" },
   { title: "QTD / UN", width: 48, align: "right" },
   { title: "VLR UNIT", width: 52, align: "right" },
   { title: "VLR TOTAL", width: 50, align: "right" },
@@ -154,7 +164,7 @@ type Row = string[][];
 
 function itemRow(item: DanfeItem, fonts: Fonts): Row {
   const fit = (text: string, column: number) =>
-    wrap(fonts.safe(text), fonts.regular, ITEM_SIZE, COLUMNS[column]!.width - 3);
+    wrap(fonts.safe(text), fonts.regular, ITEM_SIZE, COLUMNS[column]!.width - 2 * ITEM_PAD);
   const row: Row = plainCells(item).map((texts, c) => texts.flatMap((text) => fit(text, c)));
   const tax: Row = [[], [], []];
   for (const slot of taxSlots(item)) {
@@ -165,7 +175,7 @@ function itemRow(item: DanfeItem, fonts: Fonts): Row {
   return [...row, ...tax];
 }
 
-const rowHeight = (row: Row) => Math.max(...row.map((lines) => lines.length)) * ITEM_LINE + 3;
+const rowHeight = (row: Row) => Math.max(...row.map((lines) => lines.length)) * ITEM_LINE + 4;
 
 /** Texto das marcas de situação, impresso em todas as folhas. */
 function banners(data: DanfeData): string[] {
@@ -307,14 +317,16 @@ export async function renderDanfe(
   const regular = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const fonts: Fonts = { regular, bold, safe: encoder(regular) };
-  const marks = banners(data).flatMap((line) => wrap(fonts.safe(line), bold, 7, CONTENT_WIDTH - 4));
-  const bannerHeight = marks.length ? marks.length * 8.5 + 3 : 0;
+  const marks = banners(data).flatMap((line) =>
+    wrap(fonts.safe(line), bold, 7, CONTENT_WIDTH - 2 * BANNER_PAD),
+  );
+  const bannerHeight = marks.length ? marks.length * 8.5 + 9 : 0;
 
   const rows = data.items.map((item) => itemRow(item, fonts));
   const additionalLines = additionalText(data)
     .split("\n")
     .flatMap((paragraph) => wrap(fonts.safe(paragraph), regular, 6.5, CONTENT_WIDTH * 0.7 - 4));
-  const firstCapacity = Math.floor((ADDITIONAL_HEIGHT - 9 - 8) / TEXT_LINE);
+  const firstCapacity = Math.floor((ADDITIONAL_HEIGHT - TITLE_HEIGHT - 8) / TEXT_LINE);
   const duplicates = duplicateRows(data);
   const volumes = volumeRows(data);
   const split = {
@@ -357,7 +369,7 @@ export async function renderDanfe(
     firstBlocksBottom - ITEMS_TITLE - TABLE_HEADER - (FOOTER + ADDITIONAL_HEIGHT + 4);
   const nextItemsArea = nextBlocksBottom - ITEMS_TITLE - TABLE_HEADER - (FOOTER + 4);
   const nextFlowArea = nextBlocksBottom - (FOOTER + 4);
-  if (Math.min(firstArea, nextItemsArea) < MIN_ITEM_LINES * ITEM_LINE + 3) overflow();
+  if (Math.min(firstArea, nextItemsArea) < MIN_ITEM_LINES * ITEM_LINE + 4) overflow();
 
   type Segment = { flow: Flow; units: Array<string | Cell[]> };
   const pages: Array<{ rows: Row[]; segments: Segment[] }> = [{ rows: [], segments: [] }];
@@ -378,7 +390,7 @@ export async function renderDanfe(
         fresh = false;
         break;
       }
-      const fit = Math.floor((room - 3) / ITEM_LINE);
+      const fit = Math.floor((room - 4) / ITEM_LINE);
       if (fit < MIN_ITEM_LINES || height <= nextItemsArea) {
         if (fresh && fit < MIN_ITEM_LINES) overflow();
         newPage(nextItemsArea);
@@ -418,9 +430,9 @@ export async function renderDanfe(
         : drawHeaderBlocks(page, fonts, draw, TOP, sheet, total);
     const areaBottom = sheet === 1 ? FOOTER + ADDITIONAL_HEIGHT + 4 : FOOTER + 4;
     let y = blocksBottom;
-    const mark = watermark(data);
-    if (mark) drawWatermark(page, fonts, mark, (blocksBottom + areaBottom) / 2);
-    if (plan.rows.length || sheet === 1) y = drawItems(page, fonts, y, plan.rows);
+    // Sem seção depois dos itens, a tabela desce até o fim da área útil, como no formulário.
+    if (plan.rows.length || sheet === 1)
+      y = drawItems(page, fonts, y, plan.rows, plan.segments.length ? null : areaBottom);
     for (const segment of plan.segments) {
       y -= 4;
       y -= drawTitle(page, fonts, X, y, segment.flow.title);
@@ -436,11 +448,11 @@ export async function renderDanfe(
         width: CONTENT_WIDTH,
         height,
         borderColor: INK,
-        borderWidth: 0.5,
+        borderWidth: FRAME,
       });
       (segment.units as string[]).forEach((line, i) =>
         page.drawText(line, {
-          x: X + 2,
+          x: X + 2.5,
           y: y - 7 - i * TEXT_LINE,
           size: 6.5,
           font: regular,
@@ -449,6 +461,9 @@ export async function renderDanfe(
       );
       y -= height;
     }
+    // Por último na área útil: os fundos da tabela de itens não podem cobrir a marca.
+    const mark = watermark(data);
+    if (mark) drawWatermark(page, fonts, mark, (blocksBottom + areaBottom) / 2);
     if (sheet === 1)
       drawAdditional(
         page,
@@ -482,29 +497,46 @@ function drawWatermark(page: PDFPage, fonts: Fonts, text: string, centerY: numbe
   });
 }
 
-function drawItems(page: PDFPage, fonts: Fonts, top: number, rows: Row[]) {
+/**
+ * Tabela de itens: cabeçalho sombreado, linhas alternadas e divisórias claras. Com `bottom`, a
+ * moldura e as colunas descem até essa altura mesmo sem itens que a preencham.
+ */
+function drawItems(
+  page: PDFPage,
+  fonts: Fonts,
+  top: number,
+  rows: Row[],
+  bottom: number | null = null,
+) {
   let y = top - 2;
   y -= drawTitle(page, fonts, X, y, "DADOS DOS PRODUTOS / SERVIÇOS");
   const tableTop = y;
+  page.drawRectangle({
+    x: X,
+    y: y - TABLE_HEADER,
+    width: CONTENT_WIDTH,
+    height: TABLE_HEADER,
+    color: SHADE,
+  });
   let x = X;
   for (const column of COLUMNS) {
-    page.drawText(fonts.safe(column.title), {
-      x: x + 1.5,
-      y: y - 6,
-      size: 5,
+    const title = fonts.safe(column.title);
+    const width = textWidth(title, fonts.bold, 5.5);
+    page.drawText(title, {
+      x: column.align === "right" ? x + column.width - ITEM_PAD - width : x + ITEM_PAD,
+      y: y - 8,
+      size: 5.5,
       font: fonts.bold,
       color: INK,
     });
     x += column.width;
   }
   y -= TABLE_HEADER;
-  page.drawLine({
-    start: { x: X, y },
-    end: { x: X + CONTENT_WIDTH, y },
-    thickness: 0.5,
-    color: INK,
-  });
-  for (const row of rows) {
+  const headerBottom = y;
+  rows.forEach((row, index) => {
+    const height = rowHeight(row);
+    if (index % 2 === 1)
+      page.drawRectangle({ x: X, y: y - height, width: CONTENT_WIDTH, height, color: STRIPE });
     x = X;
     row.forEach((lines, c) => {
       const column = COLUMNS[c]!;
@@ -512,8 +544,8 @@ function drawItems(page: PDFPage, fonts: Fonts, top: number, rows: Row[]) {
         if (!line) return;
         const width = textWidth(line, fonts.regular, ITEM_SIZE);
         page.drawText(line, {
-          x: column.align === "right" ? x + column.width - 1.5 - width : x + 1.5,
-          y: y - 6.5 - i * ITEM_LINE,
+          x: column.align === "right" ? x + column.width - ITEM_PAD - width : x + ITEM_PAD,
+          y: y - 8 - i * ITEM_LINE,
           size: ITEM_SIZE,
           font: fonts.regular,
           color: INK,
@@ -521,35 +553,48 @@ function drawItems(page: PDFPage, fonts: Fonts, top: number, rows: Row[]) {
       });
       x += column.width;
     });
-    y -= rowHeight(row);
-    page.drawLine({
-      start: { x: X, y },
-      end: { x: X + CONTENT_WIDTH, y },
-      thickness: 0.3,
-      color: rgb(0.6, 0.6, 0.6),
-    });
-  }
-  page.drawRectangle({
-    x: X,
-    y,
-    width: CONTENT_WIDTH,
-    height: tableTop - y,
-    borderColor: INK,
-    borderWidth: 0.5,
+    y -= height;
+    if (index < rows.length - 1 || bottom !== null)
+      page.drawLine({
+        start: { x: X, y },
+        end: { x: X + CONTENT_WIDTH, y },
+        thickness: 0.3,
+        color: RULE,
+      });
   });
+  const frameBottom = bottom !== null && bottom < y ? bottom : y;
   x = X;
   for (const column of COLUMNS.slice(0, -1)) {
     x += column.width;
-    page.drawLine({ start: { x, y: tableTop }, end: { x, y }, thickness: 0.5, color: INK });
+    page.drawLine({
+      start: { x, y: tableTop },
+      end: { x, y: frameBottom },
+      thickness: 0.3,
+      color: RULE,
+    });
   }
+  page.drawLine({
+    start: { x: X, y: headerBottom },
+    end: { x: X + CONTENT_WIDTH, y: headerBottom },
+    thickness: FRAME,
+    color: INK,
+  });
+  page.drawRectangle({
+    x: X,
+    y: frameBottom,
+    width: CONTENT_WIDTH,
+    height: tableTop - frameBottom,
+    borderColor: INK,
+    borderWidth: FRAME,
+  });
   return y;
 }
 
 function drawAdditional(page: PDFPage, fonts: Fonts, lines: string[], continues: boolean) {
   const top = FOOTER + ADDITIONAL_HEIGHT;
   drawTitle(page, fonts, X, top, "DADOS ADICIONAIS");
-  const boxTop = top - 9;
-  const height = ADDITIONAL_HEIGHT - 9;
+  const boxTop = top - TITLE_HEIGHT;
+  const height = ADDITIONAL_HEIGHT - TITLE_HEIGHT;
   const left = CONTENT_WIDTH * 0.7;
   drawCells(
     page,
@@ -565,8 +610,8 @@ function drawAdditional(page: PDFPage, fonts: Fonts, lines: string[], continues:
   );
   lines.forEach((line, i) =>
     page.drawText(line, {
-      x: X + 2,
-      y: boxTop - 13 - i * TEXT_LINE,
+      x: X + 2.5,
+      y: boxTop - 14 - i * TEXT_LINE,
       size: 6.5,
       font: fonts.regular,
       color: INK,
@@ -607,7 +652,7 @@ function drawHeaderBlocks(
   const midW = CONTENT_WIDTH * 0.19;
   const rightW = CONTENT_WIDTH - leftW - midW;
   const box = (x: number, w: number, h = height, y = top) =>
-    page.drawRectangle({ x, y: y - h, width: w, height: h, borderColor: INK, borderWidth: 0.5 });
+    page.drawRectangle({ x, y: y - h, width: w, height: h, borderColor: INK, borderWidth: FRAME });
   const text = (value: string, x: number, y: number, size: number, font = regular, color = INK) =>
     page.drawText(value, { x, y, size, font, color });
   const centered = (value: string, x: number, w: number, y: number, size: number, font = regular) =>
@@ -615,7 +660,7 @@ function drawHeaderBlocks(
 
   // Emitente
   box(X, leftW);
-  text(safe("IDENTIFICAÇÃO DO EMITENTE"), X + 2, top - 7, 5, bold);
+  text(safe("IDENTIFICAÇÃO DO EMITENTE"), X + 2.5, top - 7.5, 5.5, bold, LABEL);
   let y = top - 22;
   // Nome em até três linhas e endereço no espaço que sobra no quadro, diminuindo o corpo antes
   // de cortar; o que ainda não couber termina em "…".
@@ -681,7 +726,7 @@ function drawHeaderBlocks(
   box(rx, rightW, 42);
   drawBarcode(page, data.key, rx + 4, top - 38, rightW - 8, 32);
   box(rx, rightW, 22, top - 42);
-  text("CHAVE DE ACESSO", rx + 2, top - 48, 5, bold);
+  text("CHAVE DE ACESSO", rx + 2.5, top - 48.5, 5.5, bold, LABEL);
   centered(formatKey(data.key), rx, rightW, top - 60, 8, bold);
   box(rx, rightW, 48, top - 64);
   wrap(
@@ -695,7 +740,17 @@ function drawHeaderBlocks(
 
   y = top - height;
   if (marks.length) {
-    marks.forEach((line, i) => text(line, X + 2, y - 8 - i * 8.5, 7, bold, ALERT));
+    // Faixa de situação: fundo claro e moldura na cor do alerta, para não passar despercebida.
+    page.drawRectangle({
+      x: X,
+      y: y - bannerHeight + 2,
+      width: CONTENT_WIDTH,
+      height: bannerHeight - 4,
+      color: ALERT_FILL,
+      borderColor: ALERT,
+      borderWidth: 1,
+    });
+    marks.forEach((line, i) => text(line, X + BANNER_PAD, y - 10.5 - i * 8.5, 7, bold, ALERT));
     y -= bannerHeight;
   }
   const protocol = protocolText(data);
@@ -741,7 +796,7 @@ function drawFirstPageBlocks(
     width: stubW,
     height: 22,
     borderColor: INK,
-    borderWidth: 0.5,
+    borderWidth: FRAME,
   });
   wrap(
     safe(
@@ -777,7 +832,7 @@ function drawFirstPageBlocks(
     width: sw,
     height: 44,
     borderColor: INK,
-    borderWidth: 0.5,
+    borderWidth: FRAME,
   });
   const center = (value: string, y: number, size: number) =>
     page.drawText(value, {
