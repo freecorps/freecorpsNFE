@@ -23,10 +23,13 @@ apenas se houver alternativas plausíveis que mudem a revisão.
   merge-base. Inspecione `git diff <merge-base-sha> <head-sha>` e a lista de
   commits entre esses pontos.
 - **Trabalho sem commit:** confira `git status --short`, `git diff` e
-  `git diff --cached`; leia também os arquivos novos relevantes. Um diff de
+  `git diff --cached`; liste os arquivos novos com
+  `git ls-files --others --exclude-standard` e leia os relevantes. Um diff de
   commits vazio não encerra esta revisão.
-- **Branch com trabalho local incluído no pedido:** examine o diff da branch
-  e as alterações locais, identificando de qual parte veio cada achado.
+- **Branch com trabalho local incluído no pedido:** `git diff --merge-base
+  <base>` mostra numa vista os commits e as alterações rastreadas desde o
+  merge-base; some os arquivos novos. Identifique de qual parte veio cada
+  achado.
 
 Confirme que as referências resolvem e que há mudanças no escopo. Preserve
 arquivos locais e o índice. Se a árvore mudar durante a análise, releia os
@@ -35,7 +38,9 @@ trechos afetados antes de concluir.
 ## 2. Reunir as fontes dos dois eixos
 
 **Padrões:** leia `AGENTS.md`, as instruções aplicáveis aos caminhos alterados
-e os documentos que elas apontam. Confira ADRs pertinentes. Para código
+e os documentos que elas apontam. Procure os demais arquivos que dizem como o
+código deve ser escrito; `CONTRIBUTING.md` e os guias de
+`docs/desenvolvimento/` pertinentes entram na lista. Confira ADRs pertinentes. Para código
 Convex, leia primeiro as guidelines indicadas pelo projeto e use
 [convex-reviewer](../convex-reviewer/SKILL.md) quando a revisão envolver suas
 funções. Não crie um arquivo de padrões para poder revisar.
@@ -51,8 +56,8 @@ definir esse resultado, registre a limitação e continue o eixo de padrões.
 Faça duas passagens separadas, uma por eixo. Uma revisão pequena pode ser
 concluída diretamente; delegue quando a independência das frentes ou o volume
 da mudança agregar valor e a sessão permitir. Nesse caso, use subagentes em
-leitura, sem arquivos de saída compartilhados, com ferramentas e modelos
-disponíveis na sessão. Cada revisor recebe as referências fixadas, a lista
+leitura, cada um com contexto novo e sem arquivos de saída compartilhados,
+com ferramentas e modelos disponíveis na sessão. Cada revisor recebe as referências fixadas, a lista
 de arquivos, acesso aos trechos locais incluídos e as fontes do seu eixo.
 Na execução direta, registre cada eixo separadamente antes de consolidar;
 na delegada, um eixo não recebe os achados do outro antes de terminar.

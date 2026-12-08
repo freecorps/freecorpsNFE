@@ -64,7 +64,8 @@ a partir delas, sem duplicar tickets.
 ## Conteúdo de cada ticket
 
 - **Título:** curto e descritivo em pt-BR.
-- **Origem:** especificação ou decisão que justifica a entrega.
+- **Origem:** especificação ou decisão que justifica a entrega. Com issue
+  pai, o título dela seguido da referência, para o leitor não precisar abri-la.
 - **O que entregar:** comportamento observável e limites da fatia.
 - **Critérios de aceite:** condições verificáveis, incluindo erro ou recusa
   quando aplicáveis.
