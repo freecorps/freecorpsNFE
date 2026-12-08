@@ -71,8 +71,8 @@ export const stripeTables = {
      */
     attempt: v.optional(v.number()),
     /**
-     * On the charge row: what a full refund or lost dispute did to its NFS-e (`waiting` while the
-     * issuance is still processing). On the refund row, only `failed`: the cancellation was refused.
+     * On the charge row: what a full refund or lost dispute did to its NFS-e (`waiting`: automatic
+     * cancellation of an issuance still processing). On the refund row, only `failed`.
      */
     refundAction: v.optional(stripeRefundAction),
     refundEventId: v.optional(v.id("stripeEvents")),

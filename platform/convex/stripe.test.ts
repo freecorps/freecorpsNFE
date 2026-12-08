@@ -1107,6 +1107,21 @@ describe("conexão Stripe", () => {
     expect(rows.find((e) => e.stripeEventId === "evt_invoice_1")!.refundAction).toBe("requested");
     const op = await f.t.run((ctx) => ctx.db.get("operations", cancellation!.operationId));
     expect(op!.sourceStripeConnectionId).toBe(id);
+    // A lost dispute after the cancellation was registered finds nothing left to cancel.
+    await drive(f.t, cancellation!.operationId);
+    expect((await issuances(f))[0]!.state).toBe("cancelled");
+    await deliver(f, id, {
+      ...refund(true, "evt_dispute_1"),
+      type: "charge.dispute.closed",
+      data: { object: { id: "dp_1", object: "dispute", status: "lost", payment_intent: "pi_1" } },
+    });
+    const after = await events(f);
+    expect(after.find((e) => e.stripeEventId === "evt_dispute_1")!.code).toBe("ALREADY_CANCELLED");
+    expect(after.find((e) => e.stripeEventId === "evt_invoice_1")).toMatchObject({
+      refundAction: "requested",
+      refundEventId: rows.find((e) => e.stripeEventId === "evt_refund_1")!._id,
+    });
+    expect(await f.t.run((ctx) => ctx.db.query("issuanceCancellations").collect())).toHaveLength(1);
   });
 
   it("reembolso antes da autorização espera a nota e pede o cancelamento quando ela é autorizada (#391)", async () => {

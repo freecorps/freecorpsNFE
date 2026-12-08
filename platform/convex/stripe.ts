@@ -764,6 +764,8 @@ async function settleReversal(
   const issuance = await ctx.db.get("issuances", charged.issuanceId!);
   const code = reversalCode(connection.config.refundPolicy, issuance?.state);
   const eventId = await write(code, link);
+  // A second reversal of a note already cancelled keeps the mark of the first one.
+  if (code === "ALREADY_CANCELLED" && charged.refundEventId) return { eventId, next: null };
   await ctx.db.patch("stripeEvents", charged._id, {
     refundAction: refundActionOf(code),
     refundEventId: eventId,
@@ -909,7 +911,7 @@ export const cancelEvent = internalMutation({
     const code = reversalCode("cancel", issuance?.state);
     if (code !== "CANCEL_QUEUED") {
       await ctx.db.patch("stripeEvents", event._id, { code, updatedAt: now });
-      if (charged)
+      if (charged && code !== "ALREADY_CANCELLED")
         await ctx.db.patch("stripeEvents", charged._id, {
           refundAction: refundActionOf(code),
           updatedAt: now,
