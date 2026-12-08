@@ -1,0 +1,280 @@
+/* The first task (#33): the hero's note, the short demo, the status tags that
+   qualify each capability, what each path needs, the two ways in and the
+   quieter group of what is not the first task. Status reads by its text and
+   shape first: a lit dot for what is available, a dashed border for what is
+   simulated, a hollow ring for what is planned. Phosphor stays on what is live. */
+
+.hero-note {
+  max-width: 44ch;
+  color: var(--muted-hi);
+  font-size: 15px;
+}
+
+/* Status tags */
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  justify-self: start;
+  width: fit-content;
+  padding: 3px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  color: var(--muted-hi);
+  font: 500 12px/1.4 var(--font-mono);
+  white-space: nowrap;
+}
+.status::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+}
+.status-available {
+  border-color: rgba(212, 243, 110, 0.45);
+  background: var(--glow-dim);
+  color: var(--glow);
+}
+.status-available::before {
+  background: currentColor;
+  box-shadow: 0 0 8px rgba(212, 243, 110, 0.55);
+}
+.status-simulated {
+  border-style: dashed;
+}
+.status-simulated::before {
+  border-style: dashed;
+}
+.status-planned {
+  color: var(--faint);
+  border-color: var(--line);
+}
+.status-readonly::before {
+  border-radius: 2px;
+}
+
+/* Demo: three numbered steps, the way the console labels them. */
+.demo {
+  max-width: var(--max);
+  margin: 0 auto;
+  padding: 120px var(--pad) 100px;
+}
+.demo-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: 48px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.demo-steps li {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--night-2);
+}
+.demo-n {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--glow);
+  color: var(--glow-ink);
+  font: 600 13px/1 var(--font-mono);
+}
+.demo-steps h3 {
+  font-size: 22px;
+  letter-spacing: -0.03em;
+}
+.demo-steps p {
+  color: var(--muted);
+  font-size: 15.5px;
+  line-height: 1.55;
+}
+.demo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 26px;
+  margin-top: 32px;
+}
+
+/* Coverage: what each path needs, below the map. */
+.needs {
+  display: grid;
+  gap: 28px;
+  max-width: var(--max);
+  margin: 72px auto 0;
+  padding-top: 44px;
+  border-top: 1px solid var(--line);
+}
+.needs-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+.needs-head h3 {
+  font-size: clamp(24px, 2.4vw, 30px);
+  letter-spacing: -0.03em;
+}
+.needs-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 14px;
+  margin: 0;
+}
+.needs-list div {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgba(9, 16, 13, 0.82);
+}
+.needs-list dt {
+  display: grid;
+  gap: 10px;
+  color: var(--text);
+  font-weight: 600;
+  font-size: 17px;
+  letter-spacing: -0.01em;
+}
+.needs-list dt .status {
+  order: -1;
+}
+.needs-list dd {
+  margin: 0;
+  color: var(--muted-hi);
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+/* Two ways in: panel and API, equal weight, ghost buttons. */
+.paths {
+  max-width: var(--max);
+  margin: 0 auto;
+  padding: 120px var(--pad) 0;
+}
+.paths-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 48px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.path {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  padding: 28px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--night-2);
+}
+.path h3 {
+  font-size: 26px;
+  letter-spacing: -0.03em;
+}
+.path p {
+  max-width: 48ch;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1.55;
+}
+.path-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 22px;
+  margin-top: 8px;
+}
+
+/* What is not the first task: one quiet head, then the sections at a smaller
+   scale. The illustrations stay; only the volume goes down. */
+.later {
+  border-top: 1px solid var(--line);
+  background: var(--night-2);
+}
+.later-head {
+  display: grid;
+  gap: 16px;
+  max-width: var(--max);
+  margin: 0 auto;
+  padding: 96px var(--pad) 24px;
+}
+.later-head > p:not(.eyebrow) {
+  max-width: 62ch;
+  color: var(--muted);
+  font-size: 17px;
+}
+.later .eyebrow {
+  color: var(--muted-hi);
+}
+.later h2 {
+  font-size: clamp(28px, 3vw, 40px);
+}
+/* The group's sections (Stripe, own installation) title in h3, at a section
+   heading's shape but a smaller scale. */
+.later .later-title {
+  font-size: clamp(26px, 2.6vw, 34px);
+  line-height: 1.08;
+  letter-spacing: -0.04em;
+}
+.later-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  font-size: 14.5px;
+}
+.later-nav a {
+  color: var(--muted-hi);
+}
+.later .stripe {
+  padding-block: 72px;
+  border-block: 0;
+}
+.later .stripe-figure {
+  max-width: 440px;
+}
+/* The timeline starts at the section's edge: keep "#reforma" clear of the sticky header. */
+.later-reform {
+  scroll-margin-top: 66px;
+  padding: 0 var(--pad) 24px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 700px;
+}
+.later-reform .reform {
+  margin-top: 0;
+}
+.later .infra {
+  padding-block: 72px 100px;
+}
+
+@media (max-width: 1024px) {
+  .demo-steps,
+  .paths-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 640px) {
+  .demo,
+  .paths {
+    padding-top: 88px;
+  }
+  .later h2 {
+    font-size: 28px;
+  }
+  .later-head {
+    padding-top: 72px;
+  }
+}

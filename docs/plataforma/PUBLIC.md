@@ -31,11 +31,12 @@ marca perde a palavra "fiscal" para os dois caberem); o rodapé repete
 um item "Entrar" no menu lateral
 (antes e depois).
 
-"Criar conta" e "Começar no sandbox" levam a
+"Criar conta", "Experimentar com dados fictícios" e "Começar pelo painel" levam a
 `/signup?redirect=%2Fconsole%3Ftarefa%3Dimportar` (#510), montado por
 `taskEntryHref` em `apps/console/src/console-task.ts`: depois do cadastro e da
 verificação (ou direto, com a sessão aberta), o console abre o Início com a
-tarefa "Importar XML". O endereço de entrada de cada tarefa
+tarefa "Importar XML". "Começar pela API" leva a `taskEntryHref("integrar")`,
+que abre o Início em "Integrar meu sistema" (#33). O endereço de entrada de cada tarefa
 (`importar`, `emitir`, `capturar`, `integrar`) é permanente depois de
 publicado e usa só o `?redirect=` que o login já tinha; nunca leva id de
 organização ou empresa. `scripts/console/prove-public-site.mjs` aceita as telas do
@@ -251,6 +252,19 @@ cobre o índice de busca. A política continua única no arquivo, o que o ajuste
 de `connect-src` da instalação hospedada exige. A política não libera o beacon
 do Web Analytics da Cloudflare, cuja injeção está desligada na zona
 ([deploy-producao.md](../operacao/deploy-producao.md#web-analytics-da-cloudflare)).
+
+A página inicial segue a primeira tarefa (#33, decisão do mantenedor de
+reorganizar sem capturas de antes e depois): o resultado disponível em
+linguagem comum, sem contrato de API; uma demonstração curta em três passos,
+com os rótulos do console, dados fictícios e sem certificado, e o XML de
+exemplo para baixar; como funciona; cobertura com o que cada caminho pede e o
+estado ao lado de cada capacidade (disponível, simulada, prevista, só
+consulta), incluindo que a captura depende da oferta da Freecorps no ambiente
+e de um plano atribuído e que parte das NF-e capturadas chega só como resumo; e os
+dois caminhos de começar, painel ou API. Stripe, Reforma Tributária e
+instalação própria ficam depois, num grupo "Em construção e outros caminhos"
+(`#em-construcao`) em escala menor, com as ilustrações preservadas e acesso
+pela cobertura e pelo rodapé. A reorganização não mediu conversão.
 
 A página inicial anuncia só capacidades demonstradas, com a cobertura aceita
 da [tabela de promessas](#promessas-e-evidências) (decisão do responsável em

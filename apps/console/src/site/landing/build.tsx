@@ -1,4 +1,6 @@
 import { city, rack, terminal } from "./figures/index.ts";
+import { taskEntryHref } from "../../console-task.ts";
+import { Reform } from "./reform.tsx";
 import { Arrow, GitHubMark, Iso, repository, sandboxEntry } from "./shell.tsx";
 
 // A tiny build-time highlighter: comments, strings and a handful of keywords.
@@ -94,6 +96,55 @@ export async function POST(request: Request) {
 }`,
   },
 ];
+
+// The two ways in (#33): the panel for whoever operates the notes, the API for whoever integrates.
+// Each enters by the signup with its own task (taskEntryHref), so the console opens on that work.
+const paths = [
+  {
+    id: "painel",
+    title: "Pelo painel",
+    body: "Para quem cuida das notas. Importe XML, consulte itens e valores e baixe o original, sem escrever código.",
+    cta: "Começar pelo painel",
+    href: sandboxEntry,
+    guide: { href: "/docs/importar-pelo-painel", label: "Importar XML pelo painel" },
+  },
+  {
+    id: "api",
+    title: "Pela API",
+    body: "Para quem integra um sistema. Crie um projeto e a chave no painel e faça a primeira chamada com curl ou com o SDK TypeScript.",
+    cta: "Começar pela API",
+    href: taskEntryHref("integrar"),
+    guide: { href: "/docs/primeira-chamada", label: "Primeira chamada" },
+  },
+];
+
+export function Paths() {
+  return (
+    <section className="paths" id="caminhos" aria-labelledby="paths-title">
+      <div className="section-head">
+        <h2 id="paths-title">Comece pelo painel ou pela API.</h2>
+        <p>Os dois caminhos usam a mesma conta e o mesmo sandbox, sem certificado.</p>
+      </div>
+      <ul className="paths-list">
+        {paths.map((path) => (
+          <li key={path.id} className="path">
+            <h3>{path.title}</h3>
+            <p>{path.body}</p>
+            <div className="path-actions">
+              <a className="btn btn-ghost" href={path.href}>
+                {path.cta}
+                <Arrow />
+              </a>
+              <a className="link" href={path.guide.href}>
+                {path.guide.label}
+              </a>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 export function Developers() {
   return (
@@ -206,7 +257,9 @@ export function Stripe() {
     <section className="stripe" id="stripe" aria-labelledby="stripe-title">
       <div className="stripe-inner" data-stripe="">
         <p className="eyebrow">Em construção</p>
-        <h2 id="stripe-title">Cobrou no Stripe? A nota vem junto, no sandbox.</h2>
+        <h3 id="stripe-title" className="later-title">
+          Cobrou no Stripe? A nota vem junto, no sandbox.
+        </h3>
         <p>
           A conexão Stripe pede uma NFS-e para cada invoice.paid e, se você quiser, o cancelamento
           no reembolso. Hoje só no sandbox, com transporte simulado e nota sem validade fiscal.
@@ -240,7 +293,9 @@ export function Infrastructure() {
     <section className="infra" id="infra" aria-labelledby="infra-title">
       <div className="infra-grid">
         <div className="infra-copy">
-          <h2 id="infra-title">Código disponível. Repositório público.</h2>
+          <h3 id="infra-title" className="later-title">
+            Código disponível. Repositório público.
+          </h3>
           <p>
             Hoje a plataforma roda na nuvem da Freecorps. A instalação própria com Docker foi
             ensaiada e parte de um clone do repositório, sob a Licença Freecorps 1.0.
@@ -259,7 +314,7 @@ export function Infrastructure() {
       </div>
       <div className="infra-compare">
         <article>
-          <h3>Na nuvem da Freecorps</h3>
+          <h4>Na nuvem da Freecorps</h4>
           <ul>
             <li>Sandbox sem certificado</li>
             <li>Importação, consulta e webhooks pela API e pelo SDK</li>
@@ -268,7 +323,7 @@ export function Infrastructure() {
           </ul>
         </article>
         <article>
-          <h3>Na sua infraestrutura</h3>
+          <h4>Na sua infraestrutura</h4>
           <ul>
             <li>Ensaio Docker com versões fixadas por digest</li>
             <li>Cofre A1 com AES-256-GCM e chave sua</li>
@@ -276,7 +331,7 @@ export function Infrastructure() {
           </ul>
         </article>
         <article className="license">
-          <h3>Licença de Código Disponível Freecorps 1.0</h3>
+          <h4>Licença de Código Disponível Freecorps 1.0</h4>
           <p className="license-ok">Pode</p>
           <ul>
             <li>Usar internamente, sem limite de documentos</li>
@@ -350,10 +405,10 @@ export function Closing() {
       <div className="closing-inner">
         <h2 id="closing-title">Importe o primeiro XML hoje.</h2>
         <p>
-          O sandbox não pede certificado. A emissão com validade fiscal ainda está em construção.
+          Com dados fictícios e sem certificado. A emissão com validade fiscal está em construção.
         </p>
         <a className="btn btn-primary btn-lg" href={sandboxEntry}>
-          Começar no sandbox
+          Experimentar com dados fictícios
           <Arrow />
         </a>
       </div>
@@ -362,6 +417,37 @@ export function Closing() {
         className="closing-figure"
         label="Um bairro de prédios isométricos com andares acesos."
       />
+    </section>
+  );
+}
+
+// Secondary access to what is not the first task (#33): the Stripe connection and the issuance
+// stay simulated, the tax reform is not calculated and the own installation runs outside the
+// Freecorps cloud. The sections keep their illustrations, after the main path and at a quieter
+// scale; the coverage section and the footer link here. Their headings are h3 under the group's
+// h2, so the outline nests them under "Em construção".
+export function Later() {
+  return (
+    <section className="later" id="em-construcao" aria-labelledby="later-title">
+      <div className="later-head">
+        <p className="eyebrow">Fora da primeira tarefa</p>
+        <h2 id="later-title">Em construção e outros caminhos.</h2>
+        <p>
+          A conexão Stripe emite só no sandbox, sem validade fiscal. A Reforma Tributária ainda não
+          é calculada. A instalação própria roda fora da nuvem da Freecorps e foi ensaiada com
+          Docker.
+        </p>
+        <nav className="later-nav" aria-label="Em construção e outros caminhos">
+          <a href="#stripe">Stripe no sandbox</a>
+          <a href="#reforma">Reforma Tributária</a>
+          <a href="#infra">Instalação própria e licença</a>
+        </nav>
+      </div>
+      <Stripe />
+      <section className="later-reform" id="reforma" aria-labelledby="reform-title">
+        <Reform />
+      </section>
+      <Infrastructure />
     </section>
   );
 }
