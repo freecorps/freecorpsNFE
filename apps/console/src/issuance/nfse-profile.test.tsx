@@ -258,7 +258,7 @@ it("valida as regras do servidor em todos os campos de uma vez", () => {
       exchangeQuote: "sale" as const,
       // A recovered draft with a value the selects never offer.
       exchangeRounding: "half-even" as never,
-      exchangeReference: "issue" as const,
+      exchangeReference: "payment" as never,
       activities: [
         {
           code: "a",
@@ -283,7 +283,9 @@ it("valida as regras do servidor em todos os campos de uma vez", () => {
     "nfse-email": expect.stringContaining("e-mail"),
     "nfse-series": expect.stringContaining("não pode ser zero"),
     "nfse-campinas-series": expect.stringContaining("10001"),
-    "nfse-exchange-quote": expect.stringContaining("regra de câmbio"),
+    // Each invalid choice points at its own field.
+    "nfse-exchange-rounding": expect.stringContaining("regra de câmbio"),
+    "nfse-exchange-reference": expect.stringContaining("regra de câmbio"),
     "nfse-activity-0-cTribNac": expect.stringContaining("começar pelo item"),
     "nfse-activity-0-ibsCst": "A classificação IBS/CBS exige os três campos.",
   });

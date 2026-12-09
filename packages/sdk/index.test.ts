@@ -642,14 +642,15 @@ it("sends the invoice date of an export and reads its frozen exchange rule (#381
     code: "ISSUANCE_INVOICE_DATE_REQUIRED",
     field: "invoiceDate",
   });
-  // The date is text in AAAA-MM-DD; a number never reaches the wire.
+  // The date is text in AAAA-MM-DD: the client's strict request schema refuses a number before
+  // any fetch (status 0), so the two mocked answers are the only requests sent.
   await expect(
     sdk.call(
       "createIssuance",
       { ...exportInput, body: { ...exportInput.body, invoiceDate: 20260930 as never } },
       { idempotencyKey: "exportacao-3" },
     ),
-  ).rejects.toMatchObject({ code: "INVALID_REQUEST" });
+  ).rejects.toMatchObject({ status: 0, code: "INVALID_REQUEST" });
   expect(send).toHaveBeenCalledTimes(2);
 });
 it("exposes the url field of a refused webhook destination (#314)", async () => {
