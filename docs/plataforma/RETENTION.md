@@ -38,22 +38,22 @@ abaixo. O primeiro acesso do substituto ainda não foi comprovado. O aviso
 específico CNPJ acompanha esta entrega; a revisão geral de D06 permanece
 separada do aviso dessa funcionalidade.
 
-| Classe e finalidade                                                                       | Prazo e destino implementados                                                                                                                                                                                                                                                                                                       | Fonte                                                                                                        |
-| ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Auditoria HTTP, diagnóstico de requisições                                                | 30 dias desde a gravação, com remoção por organização. Apenas campos permitidos; sem corpo, headers ou XML.                                                                                                                                                                                                                         | `platform/convex/lib/operationalAudit.ts`                                                                    |
-| Projeção operacional, investigação e suporte                                              | 365 dias desde a gravação. A remoção da projeção não apaga a auditoria original do domínio.                                                                                                                                                                                                                                         | `platform/convex/lib/operationalAudit.ts`                                                                    |
-| Notificações no painel                                                                    | 30 dias desde a criação. O prazo não define o ciclo de vida do alerta atual.                                                                                                                                                                                                                                                        | `platform/convex/observability.ts`                                                                           |
-| Amostras de falha por fonte                                                               | 7 dias; o monitor consulta uma janela de uma hora.                                                                                                                                                                                                                                                                                  | `platform/convex/lib/operationCore.ts`                                                                       |
-| Recibos REST de consultas de empresas                                                     | Até 00:00 UTC do dia da chamada mais 31 dias. Compactação e remoção na mesma transação, preservando contagem e primeira/última data por organização, projeto, ambiente e rota.                                                                                                                                                      | `platform/convex/lib/apiUsageRetention.ts`, [consumo](USAGE.md#retenção)                                     |
-| Totais REST, eventos comerciais de uso, reservas e planos                                 | Sem TTL enquanto a organização existe. Preservam reconciliação, totais e identidade comercial; não apagar chaves idempotentes para liberar cota. Após o encerramento, mesma guarda dos documentos.                                                                                                                                  | [Consumo](USAGE.md#retenção), [guarda](#guarda-implementada-d01)                                             |
-| Cache cadastral CNPJ                                                                      | Validade de 24 horas para encontrado e uma hora para ausente; retenção de até 30 dias desde o resultado bem-sucedido. Erro não renova a retenção anterior. Durante uma chamada, o expurgo pode conservar só a reserva até terminar a lease.                                                                                         | `platform/convex/lib/registryValues.ts`, `platform/convex/registryStore.ts`                                  |
-| Cadastro confirmado e seu histórico                                                       | Conservados com a empresa; não são apagados pelo expurgo do cache.                                                                                                                                                                                                                                                                  | [Consulta cadastral](REGISTRY.md#confirmação)                                                                |
-| XML NF-e/NFS-e, lotes, versões, identidade fiscal, tentativas e auditorias originais      | Sem exclusão enquanto a organização existe. Após o encerramento, [guarda até 31/12 do quinto ano seguinte ao encerramento](#guarda-implementada-d01), salvo retenção legal; depois, expurgo.                                                                                                                                        | [Documentos](DOCUMENTS.md), [observabilidade](OBSERVABILITY.md#retenção-e-revisão-antes-da-operação-pública) |
-| Certificados e senhas                                                                     | Ciclo de vida próprio do cofre. Revogação não remove cópias em backups; versões mestras continuam necessárias enquanto houver envelopes ou backups dependentes.                                                                                                                                                                     | [Certificados](CERTIFICATES.md#chaves-auditoria-e-recuperação)                                               |
-| Organização, cadastro, membros, convites, credenciais, certificados, chaves e integrações | Excluídos pelo [encerramento da organização](#encerramento-implementado-d01): 30 dias de exportação e expurgo em lotes, com prazo de 7 dias. Contas de usuário e sessões são globais e não saem com a organização; saem quando o titular [exclui a conta](RIGHTS.md#exclusão-de-conta).                                             | `platform/convex/organizationClosure.ts`, [Organizações](ORGANIZATIONS.md#encerramento)                      |
-| Dados do atendimento a direitos                                                           | Registro restrito fora do produto, conforme D02. Cinco anos a partir do encerramento do pedido.                                                                                                                                                                                                                                     | [Atendimento a direitos](RIGHTS.md)                                                                          |
-| Logs de runtime, logs do Worker e destinos de exportação                                  | Retenção efetiva depende de configuração e provedor; não é o TTL de `operationalAudit`. Configuração da instalação pública não conferida nesta revisão.                                                                                                                                                                             | [Observabilidade](OBSERVABILITY.md), documentação dos provedores                                             |
-| Backups e exportações administrativas                                                     | Cópia externa cifrada a cada 12 horas, retida por 14 dias em R2, [configurada em 08/10](../operacao/backup.md); custódia do substituto e do mantenedor desde 19/10 (#248); ensaio de perda do host pendente. Expurgo do banco vivo não apaga snapshots anteriores. Desde 22/10, as cópias têm NF-e reais da captura fiscal no site. | [Backup externo](../operacao/backup.md), [Restauração](../operacao/restauracao.md)                           |
+| Classe e finalidade                                                                       | Prazo e destino implementados                                                                                                                                                                                                                                                                                                                                                                           | Fonte                                                                                                        |
+| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Auditoria HTTP, diagnóstico de requisições                                                | 30 dias desde a gravação, com remoção por organização. Apenas campos permitidos; sem corpo, headers ou XML.                                                                                                                                                                                                                                                                                             | `platform/convex/lib/operationalAudit.ts`                                                                    |
+| Projeção operacional, investigação e suporte                                              | 365 dias desde a gravação. A remoção da projeção não apaga a auditoria original do domínio.                                                                                                                                                                                                                                                                                                             | `platform/convex/lib/operationalAudit.ts`                                                                    |
+| Notificações no painel                                                                    | 30 dias desde a criação. O prazo não define o ciclo de vida do alerta atual.                                                                                                                                                                                                                                                                                                                            | `platform/convex/observability.ts`                                                                           |
+| Amostras de falha por fonte                                                               | 7 dias; o monitor consulta uma janela de uma hora.                                                                                                                                                                                                                                                                                                                                                      | `platform/convex/lib/operationCore.ts`                                                                       |
+| Recibos REST de consultas de empresas                                                     | Até 00:00 UTC do dia da chamada mais 31 dias. Compactação e remoção na mesma transação, preservando contagem e primeira/última data por organização, projeto, ambiente e rota.                                                                                                                                                                                                                          | `platform/convex/lib/apiUsageRetention.ts`, [consumo](USAGE.md#retenção)                                     |
+| Totais REST, eventos comerciais de uso, reservas e planos                                 | Sem TTL enquanto a organização existe. Preservam reconciliação, totais e identidade comercial; não apagar chaves idempotentes para liberar cota. Após o encerramento, mesma guarda dos documentos.                                                                                                                                                                                                      | [Consumo](USAGE.md#retenção), [guarda](#guarda-implementada-d01)                                             |
+| Cache cadastral CNPJ                                                                      | Validade de 24 horas para encontrado e uma hora para ausente; retenção de até 30 dias desde o resultado bem-sucedido. Erro não renova a retenção anterior. Durante uma chamada, o expurgo pode conservar só a reserva até terminar a lease.                                                                                                                                                             | `platform/convex/lib/registryValues.ts`, `platform/convex/registryStore.ts`                                  |
+| Cadastro confirmado e seu histórico                                                       | Conservados com a empresa; não são apagados pelo expurgo do cache.                                                                                                                                                                                                                                                                                                                                      | [Consulta cadastral](REGISTRY.md#confirmação)                                                                |
+| XML NF-e/NFS-e, lotes, versões, identidade fiscal, tentativas e auditorias originais      | Sem exclusão enquanto a organização existe. Encerramento pedido desde 08/01/2027: saem logo depois do expurgo da organização, salvo retenção legal ([sem guarda](#encerramento-sem-guarda-adr-0014)). Pedido antes: [guarda até 31/12 do quinto ano seguinte ao encerramento](#guarda-implementada-d01), salvo retenção legal, até o [expurgo dos encerrados sob D01](#expurgo-dos-encerrados-sob-d01). | [Documentos](DOCUMENTS.md), [observabilidade](OBSERVABILITY.md#retenção-e-revisão-antes-da-operação-pública) |
+| Certificados e senhas                                                                     | Ciclo de vida próprio do cofre. Revogação não remove cópias em backups; versões mestras continuam necessárias enquanto houver envelopes ou backups dependentes.                                                                                                                                                                                                                                         | [Certificados](CERTIFICATES.md#chaves-auditoria-e-recuperação)                                               |
+| Organização, cadastro, membros, convites, credenciais, certificados, chaves e integrações | Excluídos pelo [encerramento da organização](#encerramento-implementado-d01): 30 dias de exportação e expurgo em lotes, com prazo de 7 dias. Contas de usuário e sessões são globais e não saem com a organização; saem quando o titular [exclui a conta](RIGHTS.md#exclusão-de-conta).                                                                                                                 | `platform/convex/organizationClosure.ts`, [Organizações](ORGANIZATIONS.md#encerramento)                      |
+| Dados do atendimento a direitos                                                           | Registro restrito fora do produto, conforme D02. Cinco anos a partir do encerramento do pedido.                                                                                                                                                                                                                                                                                                         | [Atendimento a direitos](RIGHTS.md)                                                                          |
+| Logs de runtime, logs do Worker e destinos de exportação                                  | Retenção efetiva depende de configuração e provedor; não é o TTL de `operationalAudit`. Configuração da instalação pública não conferida nesta revisão.                                                                                                                                                                                                                                                 | [Observabilidade](OBSERVABILITY.md), documentação dos provedores                                             |
+| Backups e exportações administrativas                                                     | Cópia externa cifrada a cada 12 horas, retida por 14 dias em R2, [configurada em 08/10](../operacao/backup.md); custódia do substituto e do mantenedor desde 19/10 (#248); ensaio de perda do host pendente. Expurgo do banco vivo não apaga snapshots anteriores. Desde 22/10, as cópias têm NF-e reais da captura fiscal no site.                                                                     | [Backup externo](../operacao/backup.md), [Restauração](../operacao/restauracao.md)                           |
 
 O expurgo da telemetria usa até 50 registros por classe por transação e
 continua pelo scheduler. Prazo vencido torna o registro elegível; uma falha ou
@@ -303,10 +303,12 @@ implementação. Não constituem parecer jurídico nem comprovam aplicação.
 > ficam guardados só enquanto a organização está ativa, e o encerramento os
 > apaga ao fim da janela de exportação, também para quem já encerrou. As
 > classes da própria Freecorps (comercial, `decision`, acesso e atendimento)
-> mantêm os prazos abaixo. Até a implementação e os termos 1.5 serem
-> publicados ([#492](https://github.com/freecorps/freecorpsNFE/issues/492)),
-> o código segue esta seção, salvo o Gratuito parado e a inadimplência, que já
-> encerram sem a guarda ([sem guarda](#encerramento-sem-guarda-adr-0014)).
+> mantêm os prazos abaixo. Desde a #499, todo encerramento pedido a partir
+> de 08/01/2027, vigência dos termos 1.5, é
+> [sem guarda](#encerramento-sem-guarda-adr-0014). Esta seção vale para o
+> encerramento pedido antes dessa data, até o
+> [expurgo dos encerrados sob D01](#expurgo-dos-encerrados-sob-d01), que só
+> roda com o "vai" do mantenedor.
 
 O contribuinte, cliente da Freecorps, é quem tem a obrigação de guardar os
 documentos fiscais. A Freecorps atua como operadora. A conservação após o
@@ -385,7 +387,9 @@ Quando ninguém consegue entrar para encerrar (sobras sintéticas de teste de
 carga, organizações de teste), a Freecorps usa a função interna
 `organizationClosure:closeByOperator`, só pelo CLI do Convex, com
 `organizationId`, `actor` (login do GitHub) e `reason` (10 a 500
-caracteres). Ela segue o mesmo fluxo, janelas e expurgo de D01, grava
+caracteres). Ela segue o mesmo fluxo, janelas e expurgo do encerramento
+pelo owner, inclusive o [sem guarda](#encerramento-sem-guarda-adr-0014) desde
+08/01/2027, grava
 `requestedBy` como `operator:<login>`, registra na auditoria da organização
 `operator:freecorps` e no log `organization.closure-by-operator` com o motivo,
 que só fica nesse log e na issue ou PR do pedido. Recusa com `PAID_PLAN` a
@@ -428,7 +432,9 @@ importações, versões e itens, operações, tentativas, auditoria das operaç�
 dos certificados, idempotência, captura, uso, planos, recibos REST e seus
 totais, e registros de acesso. Cada classe segue a guarda da tabela acima,
 aplicada conforme a [guarda implementada](#guarda-implementada-d01), salvo
-numa [organização sem Produção](#organização-sem-produção-decidido-em-27102026). Contas
+numa [organização sem Produção](#organização-sem-produção-decidido-em-27102026)
+e no [encerramento sem guarda](#encerramento-sem-guarda-adr-0014), que desde
+08/01/2027 é o de todo encerramento novo. Contas
 de usuário e sessões são globais; a pessoa pode participar de outras
 organizações.
 
@@ -452,8 +458,12 @@ Depois de um restore, antes de liberar o acesso:
 3. `retentionRecovery:inspect`, página a página, precisa terminar com
    `missing` igual a zero.
 4. Para cada decisão do registro restrito, `organizationClosure:reapply` com
-   `organizationId` e `requestedAt` originais e `withoutGuard: true` quando a
-   decisão o traz ([encerramento sem guarda](#encerramento-sem-guarda-adr-0014)). Prazo vencido expurga na hora;
+   `organizationId`, `requestedAt` e `exportUntil` originais e
+   `withoutGuard: true` quando a decisão o traz
+   ([encerramento sem guarda](#encerramento-sem-guarda-adr-0014)). Sem
+   `exportUntil`, a janela é a do tipo da decisão antes da #499: nenhuma sem
+   guarda, 30 dias no D01; um `exportUntil` antes do pedido ou depois dos 30
+   dias recusa com `CLOSURE_EXPORT_UNTIL_INVALID`. Prazo vencido expurga na hora;
    repetir não muda nada. A inadimplência ainda aberta no snapshot não é
    reagendada por `retentionRecovery`: `delinquency:overdue` lista as vencidas,
    e o operador roda `delinquency:check` com a `generation` atual de cada uma.
@@ -713,21 +723,34 @@ remoção antecipada da organização só com Sandbox continua provada só no
 ### Encerramento sem guarda (ADR 0014)
 
 Pela [ADR 0014, §4](../adr/0014-guarda-so-com-a-conta-ativa.md#4-encerramento-sem-guarda-dos-documentos-fiscais),
-o encerramento no fim de uma janela de exportação que já correu apaga os
-documentos fiscais, sem a guarda D01. O primeiro caminho que o usa é o
-[Gratuito parado](ORGANIZATIONS.md#gratuito-parado) (#498); a
+o encerramento apaga os documentos fiscais ao fim da janela de exportação,
+sem a guarda D01. Dois caminhos chegam ao fim de uma janela que já correu e
+encerram sem janela nova: o
+[Gratuito parado](ORGANIZATIONS.md#gratuito-parado) (#498) e a
 [inadimplência](ORGANIZATIONS.md#inadimplência) (#497), no 70º dia depois do
-vencimento de um plano pago, usa o mesmo.
+vencimento de um plano pago. Desde 08/01/2027, vigência dos termos de uso 1.5
+(§9) e da política de privacidade 1.2 (§§5-6), os outros três também
+encerram sem guarda e mantêm os 30 dias para exportar: o pedido do
+Proprietário no console, o da Freecorps pelo operador
+(`organizationClosure:closeByOperator`) e o da organização só com Sandbox
+(#499). A data de corte é `UNGUARDED_CLOSURE_FROM`, em
+`platform/convex/lib/unguardedClosure.ts`, e vale pelo instante do pedido: um
+encerramento pedido antes dela continua no D01 até o
+[expurgo dos encerrados sob D01](#expurgo-dos-encerrados-sob-d01).
 
-- **Marca.** O encerramento grava `withoutGuard: true` no registro e
-  `exportUntil` igual a `requestedAt`: o expurgo começa na hora, com os
-  mesmos lotes do D01, e `purgeBy` fica 7 dias depois do pedido.
+- **Marca.** O encerramento grava `withoutGuard: true` no registro. No
+  Gratuito parado e na inadimplência, `exportUntil` é o próprio `requestedAt`
+  e o expurgo começa na hora; nos outros três, `exportUntil` fica 30 dias
+  depois do pedido, como no D01. `purgeBy` fica 7 dias depois de
+  `exportUntil`, e o expurgo usa os mesmos lotes do D01.
 - **Documentos fiscais.** Depois do expurgo, a primeira verificação da guarda
   remove só a classe `fiscal` e seus arquivos, com Produção ou não: notas,
   originais, importações, captura, emissões, operações com tentativas e
-  auditoria, e a auditoria do certificado. Não há decisão `sandboxOnly` a
-  conferir. Cada lote registra `organization.unguarded-purged` no log, e a
-  contagem soma em `expired`.
+  auditoria, e a auditoria do certificado. Numa organização que nunca teve
+  Produção, a remoção é a mais larga da
+  [organização sem Produção](#organização-sem-produção-decidido-em-27102026),
+  como no D01: só planos, pagamentos e capacidade ficam. Cada lote registra
+  `organization.unguarded-purged` no log, e a contagem soma em `expired`.
 - **O que fica.** A classe `commercial` é registro da própria Freecorps
   (ADR 0014, §4) e fica até o prazo nominal da guarda, quando sai como no
   D01: planos, pagamentos, capacidade, consumo e totais, recibos e
@@ -746,7 +769,11 @@ vencimento de um plano pago, usa o mesmo.
   `organizationClosure:reapply` o recebe de volta, para que um restore
   reaplique a mesma decisão.
 - **Arquivo econômico.** Um encerramento sem guarda nunca vai ao pacote frio
-  (`ARCHIVE_CLOSURE_NOT_ELIGIBLE`).
+  (`ARCHIVE_CLOSURE_NOT_ELIGIBLE`). A organização que já tem um run de
+  arquivo frio, de antes da ADR 0014, não perde as linhas quentes da classe
+  `fiscal` antes do prazo: o pacote no R2 guarda as notas fora do banco e
+  espera uma decisão própria, como no
+  [expurgo dos encerrados sob D01](#expurgo-dos-encerrados-sob-d01).
 - **Restore.** O ensaio D05 (`scripts/backup/prove-closure-restore.mjs`)
   encerra, depois do snapshot, uma organização no D01 e outra sem guarda,
   ambas com cópia de Produção, e reaplica as duas decisões do registro no
@@ -758,8 +785,26 @@ vencimento de um plano pago, usa o mesmo.
   reaplicação não muda nada. Rodou em 09/12/2026, em dois worktrees locais,
   com dados sintéticos; o recibo fica em `.ci-results/d05/`, fora do Git.
 
-Os encerramentos pedidos pelo Proprietário, pelo operador e pela organização
-só com Sandbox continuam no D01 até a #499.
+### Expurgo dos encerrados sob D01
+
+A ADR 0014, §5 aplica a regra também aos encerramentos pedidos antes de
+08/01/2027, que estão sob a guarda D01. `legacyClosures:unguard` marca cada
+um `withoutGuard`, em páginas de 50 que continuam sozinhas pelo scheduler.
+O encerrado já expurgado tem a guarda verificada na hora, e a classe `fiscal`
+sai pelos lotes acima; o que ainda está na janela de exportação a mantém
+inteira, e a classe `fiscal` sai logo depois do expurgo dele. Ficam a classe
+`commercial`, a `decision`, os registros de acesso e os pedidos de titulares,
+cada um no próprio prazo; uma retenção legal ativa segura tudo.
+
+Fica de fora, e é contado à parte, o encerramento com guarda já vencida
+(`expired`) e o que tem run de arquivo frio (`archived`): o pacote no R2
+guarda as notas fora do banco e espera uma decisão própria. Repetir não marca
+nada de novo. Antes de 08/01/2027 a função recusa com
+`LEGACY_UNGUARD_NOT_IN_EFFECT`. `legacyClosures:summary` devolve, página a
+página, só contagens e prazos. Nada chama essas funções sozinho: o expurgo só
+roda com o "vai" do mantenedor, pelo
+[runbook](../operacao/expurgo-encerrados.md). A prova é
+`platform/convex/closureUnguarded.test.ts`, com `convex-test`.
 
 ### Histórico da liberação da captura fiscal
 

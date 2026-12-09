@@ -235,7 +235,7 @@ export const check = internalMutation({
       organizationId: row.organizationId,
       requestedBy: DELINQUENCY_CLOSURE_REQUESTER,
       actor: FREECORPS_OPERATOR,
-      withoutGuard: true,
+      exportWindowRan: true,
     });
     await end(ctx, row, { state: "closed", closureId: closure.closureId });
     return null;

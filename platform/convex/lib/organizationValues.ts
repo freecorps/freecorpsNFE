@@ -44,6 +44,8 @@ export const closureSummary = v.object({
   requestedAt: v.number(),
   exportUntil: v.number(),
   purgeBy: v.number(),
+  /** ADR 0014, §4: the fiscal documents leave with the organization, with no D01 guard. */
+  withoutGuard: v.boolean(),
 });
 export const auditAction = v.union(
   v.literal("organization.created"),

@@ -192,14 +192,21 @@ depois do vencimento, a que deixou de pagar o plano
 
 A exportação fica disponível por 30 dias. Depois, cadastro, membros,
 convites, certificados, chaves, integrações e a própria organização são
-excluídos em até 7 dias; documentos fiscais, operações e registros de cobrança
-continuam guardados até 31/12 do quinto ano seguinte ao encerramento, salvo
-retenção legal, e então saem. Uma organização que nunca teve dados de
-Produção perde os dados fiscais logo depois do expurgo
+excluídos em até 7 dias. Desde 08/01/2027, vigência dos termos de uso 1.5,
+os documentos fiscais saem logo depois, sem a guarda D01; ficam só os
+registros comerciais e de cobrança, a classe `decision`, os registros de
+acesso e os pedidos de titulares
+([sem guarda](RETENTION.md#encerramento-sem-guarda-adr-0014), #499). O
+console diz qual das regras vale antes e depois do pedido. No encerramento
+pedido antes dessa data (D01), documentos fiscais, operações e registros de
+cobrança continuam guardados até 31/12 do quinto ano seguinte ao
+encerramento, salvo retenção legal, até o
+[expurgo dos encerrados sob D01](RETENTION.md#expurgo-dos-encerrados-sob-d01).
+Uma organização que nunca teve dados de Produção perde os dados fiscais logo
+depois do expurgo
 ([organização sem Produção](RETENTION.md#organização-sem-produção-decidido-em-27102026)),
-e a encerrada por inadimplência ou pelo Gratuito parado não tem janela nova
-nem guarda: o expurgo e a remoção dos dados fiscais começam no encerramento
-([sem guarda](RETENTION.md#encerramento-sem-guarda-adr-0014)). Classes, prazos, recuperação após restore e
+e a encerrada por inadimplência ou pelo Gratuito parado não tem janela nova:
+o expurgo e a remoção dos dados fiscais começam no encerramento. Classes, prazos, recuperação após restore e
 prova estão em [Retenção](RETENTION.md#encerramento-implementado-d01). Não há
 reabertura pelo console.
 

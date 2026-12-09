@@ -25,5 +25,6 @@ export function summarizeClosure(closure: Doc<"organizationClosures">) {
     requestedAt: closure.requestedAt,
     exportUntil: closure.exportUntil,
     purgeBy: closure.purgeBy,
+    withoutGuard: closure.withoutGuard === true,
   };
 }

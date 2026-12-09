@@ -23,6 +23,8 @@ import {
 /** Closing an organization: who may close it, what the purge removes and keeps, and the deadlines. */
 beforeEach(() => {
   vi.useFakeTimers();
+  // D01: a closure requested before the terms of use 1.5 (#499), whatever today's date.
+  vi.setSystemTime(Date.UTC(2026, 11, 1, 12));
   for (const [key, value] of Object.entries({
     APP_ENV: "development",
     PRODUCT_ENV: "sandbox",

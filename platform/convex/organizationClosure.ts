@@ -15,6 +15,7 @@ import { planEnded } from "./lib/usageValues";
 import { cardBilling } from "./lib/billingCore";
 import { activeTerm } from "./lib/planTerms";
 import { archiveStatus } from "./lib/coldArchiveCore";
+import { UNGUARDED_CLOSURE_FROM } from "./lib/unguardedClosure";
 
 // Rows removed per transaction. Each batch continues through the scheduler until nothing is left.
 const BATCH = 200;
@@ -31,15 +32,13 @@ export async function startClosure(
     organizationId: Id<"organizations">;
     requestedAt: number;
     requestedBy: string;
-    /**
-     * ADR 0014, §4: the export window already ran before the closure (the Free idle for 12
-     * months, the 70th day of delinquency), so the purge starts now and the fiscal data leaves
-     * with no D01 guard.
-     */
+    /** End of the export window: the purge waits for it. */
+    exportUntil: number;
+    /** ADR 0014, §4: the fiscal data leaves right after the purge, with no D01 guard. */
     withoutGuard?: true;
   },
 ) {
-  const exportUntil = args.requestedAt + (args.withoutGuard ? 0 : EXPORT_WINDOW);
+  const exportUntil = args.exportUntil;
   const id = await ctx.db.insert("organizationClosures", {
     organizationId: args.organizationId,
     state: "closing",
@@ -90,9 +89,14 @@ export async function armPurge(
 /**
  * The closure request every path shares: the owner in the console, the operator and Freecorps
  * after an idle notice (`sandboxClosure.close`) or on the 70th day of delinquency
- * (`delinquency.check`). Starts D01 now, or the closure without guard of
- * ADR 0014, §4 (`withoutGuard`), and records `organization.closure-requested` with `actor` in the
+ * (`delinquency.check`). Records `organization.closure-requested` with `actor` in the
  * organization's audit. The caller checks who may close and that no closure exists yet.
+ *
+ * From `UNGUARDED_CLOSURE_FROM` on, every closure is the one without guard of ADR 0014, §4
+ * (`withoutGuard`, #499): the owner's, the operator's and the Sandbox one keep their 30 days to
+ * export, then the fiscal data leaves too. Before it, they start D01. `exportWindowRan`: the
+ * window already ran before the closure (the Free idle for 12 months, the 70th day of
+ * delinquency), so the purge starts now.
  */
 export async function requestClosure(
   ctx: MutationCtx,
@@ -100,14 +104,17 @@ export async function requestClosure(
     organizationId: Id<"organizations">;
     requestedBy: string;
     actor: string;
-    withoutGuard?: true;
+    exportWindowRan?: true;
   },
 ) {
+  const requestedAt = Date.now();
+  const withoutGuard = args.exportWindowRan || requestedAt >= UNGUARDED_CLOSURE_FROM;
   const id = await startClosure(ctx, {
     organizationId: args.organizationId,
-    requestedAt: Date.now(),
+    requestedAt,
     requestedBy: args.requestedBy,
-    ...(args.withoutGuard ? { withoutGuard: true as const } : {}),
+    exportUntil: requestedAt + (args.exportWindowRan ? 0 : EXPORT_WINDOW),
+    ...(withoutGuard ? { withoutGuard: true as const } : {}),
   });
   await audit(ctx, {
     organizationId: args.organizationId,
@@ -257,7 +264,7 @@ async function operatorClosureRefusal(ctx: MutationCtx, organizationId: Id<"orga
 }
 
 /**
- * D01 started by Freecorps for an organization nobody can log into (synthetic load-test leftovers,
+ * The closure started by Freecorps for an organization nobody can log into (synthetic load-test leftovers,
  * test organizations). Same closure, windows, revocation and purge as `close`. It refuses the
  * organizations `operatorClosureRefusal` names, and only those: it is a safety net against
  * closing the wrong id, not proof that an organization has no customer behind it.
@@ -912,22 +919,35 @@ export const decisions = internalQuery({
 /**
  * D05: reapplies a closure decision kept outside the restored snapshot. The original dates are
  * preserved, so an expired window purges at once. Running it again changes nothing.
+ * `exportUntil` comes from the register: a closure without guard may keep its 30 days (#499).
+ * Without it, the window is the one of the decision's kind before #499: none without guard,
+ * 30 days under D01.
  */
 export const reapply = internalMutation({
   args: {
     organizationId: v.id("organizations"),
     requestedAt: v.number(),
+    exportUntil: v.optional(v.number()),
     withoutGuard: v.optional(v.literal(true)),
   },
   returns: v.union(closureState, v.literal("absent")),
   handler: async (ctx, args) => {
+    const { exportUntil: decided, ...decision } = args;
+    if (
+      decided !== undefined &&
+      (decided < args.requestedAt || decided > args.requestedAt + EXPORT_WINDOW)
+    )
+      throw new Error("CLOSURE_EXPORT_UNTIL_INVALID");
+    const windowOf = (withoutGuard: boolean) =>
+      decided ?? args.requestedAt + (withoutGuard ? 0 : EXPORT_WINDOW);
     const closure = await closureOf(ctx, args.organizationId);
     if (closure) {
       // The earlier request wins its dates; a later local request cannot extend its deadline.
       // Either side without guard leaves the closure without guard: the stricter removal holds.
       if (closure.state !== "purged" && closure.requestedAt > args.requestedAt) {
         const withoutGuard = args.withoutGuard === true || closure.withoutGuard === true;
-        const exportUntil = args.requestedAt + (withoutGuard ? 0 : EXPORT_WINDOW);
+        // The decision's own window, never past the local deadline.
+        const exportUntil = Math.min(windowOf(args.withoutGuard === true), closure.exportUntil);
         await ctx.db.patch("organizationClosures", closure._id, {
           requestedAt: args.requestedAt,
           exportUntil,
@@ -936,19 +956,26 @@ export const reapply = internalMutation({
         });
         await armPurge(ctx, closure._id, closure.generation + 1, exportUntil);
       } else if (args.withoutGuard && !closure.withoutGuard && closure.expiredAt === undefined) {
-        // The restored row kept its window; the decision has none. It only ever shortens it.
-        const exportUntil = Math.min(closure.exportUntil, args.requestedAt);
+        // The restored row kept its window; the decision may have a shorter one. It only ever
+        // shortens it.
+        const exportUntil = Math.min(closure.exportUntil, windowOf(true));
         const sooner = closure.state !== "purged" && exportUntil < closure.exportUntil;
         await ctx.db.patch("organizationClosures", closure._id, {
           withoutGuard: true,
           ...(sooner ? { exportUntil, purgeBy: exportUntil + PURGE_WINDOW } : {}),
         });
         if (sooner) await armPurge(ctx, closure._id, closure.generation + 1, exportUntil);
+        // Already purged: the guard checks now, as `legacyClosures:unguard` does.
+        if (closure.state === "purged") await armGuard(ctx, closure, Date.now());
       }
       return closure.state;
     }
     if (!(await ctx.db.get("organizations", args.organizationId))) return "absent";
-    await startClosure(ctx, { ...args, requestedBy: "restore" });
+    await startClosure(ctx, {
+      ...decision,
+      requestedBy: "restore",
+      exportUntil: windowOf(args.withoutGuard === true),
+    });
     return "closing";
   },
 });

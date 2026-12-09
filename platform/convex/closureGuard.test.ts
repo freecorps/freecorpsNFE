@@ -23,6 +23,8 @@ import {
 /** The fiscal guard keeps the conserved classes of a closed organization until its deadline. */
 beforeEach(() => {
   vi.useFakeTimers();
+  // D01: a closure requested before the terms of use 1.5 (#499), whatever today's date.
+  vi.setSystemTime(Date.UTC(2026, 11, 1, 12));
   for (const [key, value] of Object.entries({
     APP_ENV: "development",
     PRODUCT_ENV: "sandbox",
