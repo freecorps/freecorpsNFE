@@ -34,7 +34,10 @@
         "apps/console/wrangler.json"
       ],
       "applicableWhen": "always",
-      "last": null
+      "last": {
+        "path": "docs/v1.0/evidence/d03-provider-logs/2026-12-09/inventory.json",
+        "sha256": "5c0f51fa64f80989e3bb624e72d453b74f150b0c45b563eb1d7e88a7dd2303e1"
+      }
     },
     {
       "id": "nfse-producao-restrita",

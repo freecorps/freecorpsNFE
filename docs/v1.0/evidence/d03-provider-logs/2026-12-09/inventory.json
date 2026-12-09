@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "receipt": "d03-provider-logs",
+  "provedAt": "2026-12-09T17:40:00Z",
+  "codeSha": "3c6593a7b6d38cf76a37f4cdfb8000744edc2103",
+  "result": "passed",
+  "recordedBy": "mantenedor, com o agente",
+  "target": {
+    "convexDeployment": "prod:elated-possum-295",
+    "worker": "freecorpsnfe-backoffice",
+    "zone": "freecorps.com.br",
+    "repository": "freecorps/freecorpsNFE"
+  },
+  "method": "painéis da Cloudflare, do Convex e do Ember Mail pelo mantenedor; API do GitHub e wrangler pelo agente; só leitura, exceto a retenção do Actions",
+  "destinations": [
+    { "destination": "convex-function-logs", "exists": true, "plan": "Professional", "retention": "histórico curto nativo, sem prazo publicado", "access": "2 membros do time" },
+    { "destination": "convex-log-streams", "exists": false },
+    { "destination": "workers-logs-backoffice", "exists": false, "plan": "Workers Paid", "detail": "Logs, Traces, Issues, Exports e Logpush do Worker desligados" },
+    { "destination": "workers-logs-webhook-receiver", "exists": true, "retention": "7 dias (Workers Paid)", "detail": "invocation_logs false pela configuração publicada; painel não aberto" },
+    { "destination": "logpush-account", "exists": false, "detail": "nenhum job, 0 GB no mês" },
+    { "destination": "logpush-zone", "exists": false, "detail": "não assinado" },
+    { "destination": "tail-workers", "exists": false },
+    { "destination": "zone-http-logs", "exists": true, "plan": "zona Free, assinatura Observability da conta", "retention": "30 dias", "access": "2 Super Admin da conta" },
+    { "destination": "worker-privacy-mail", "exists": false, "detail": "Worker removido da conta" },
+    { "destination": "ember-mail", "exists": true, "retention": "1826 dias para encerradas e spam, configuração de criação", "access": "só o mantenedor" },
+    { "destination": "github-actions", "exists": true, "retention": "30 dias (alterado de 90 em 2026-12-09)", "access": "repositório público" },
+    { "destination": "vps-runner", "exists": false, "detail": "limpeza de 2026-10-21; host não reaberto nesta conferência; 0 runners próprios no repositório" },
+    { "destination": "blacksmith", "exists": false, "detail": "nenhum workflow usa; app ainda instalado na organização" },
+    { "destination": "diagnostic-copies", "exists": false, "detail": "nenhuma aberta" }
+  ],
+  "exceptions": [],
+  "changes": ["retenção de logs e artefatos do GitHub Actions de 90 para 30 dias"]
+}
