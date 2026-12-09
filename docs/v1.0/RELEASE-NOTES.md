@@ -325,7 +325,9 @@ transicao-legado.md.
 Estas notas não declaram licença. O estado vigente de cada artefato está em
 [LICENSING.md](../../LICENSING.md) e na
 [avaliação por artefato](../licenses/DISTRIBUTION.md). sdk, fiscal-core,
-fiscal-nfe e fiscal-nfse estão no npm desde 01/11/2026 (#83). Contracts continua privado.
+fiscal-nfe e fiscal-nfse estão no npm desde 01/11/2026 (#83); a 0.2.0 do SDK
+saiu em 08/12/2026 (#149, [notas](releases/freecorpsnfe-sdk-0.2.0.md)).
+Contracts continua privado.
 O código está no repositório público https://github.com/freecorps/freecorpsNFE
 desde 03/11/2026 (#267), sem o histórico anterior.
 

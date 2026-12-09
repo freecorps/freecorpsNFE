@@ -122,24 +122,24 @@ Jornadas no navegador seguem [navegador.md](desenvolvimento/navegador.md).
 
 ### 6. Publicar e operar
 
-| Tarefa                                   | Procedimento                                                                                       |
-| ---------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Produção (push na `main`)                | [deploy-producao.md](operacao/deploy-producao.md)                                                  |
-| Ambiente de validação                    | [deploy-validacao.md](operacao/deploy-validacao.md) e [validacao.md](operacao/validacao.md)        |
-| Emissão NFS-e: restrita e fiscal         | [emissao-nfse.md](operacao/emissao-nfse.md)                                                        |
-| Captura fiscal no site: ligar e desligar | [captura-fiscal.md](operacao/captura-fiscal.md)                                                    |
-| Backup e restauração                     | [backup.md](operacao/backup.md) e [restauracao.md](operacao/restauracao.md)                        |
-| Provas periódicas: dono, prazo e recibo  | [recibos.md](operacao/recibos.md)                                                                  |
-| Arquivo econômico e reativação           | [arquivo-economico.md](operacao/arquivo-economico.md)                                              |
-| Compactação dos documentos (registro)    | [compactacao-documentos.md](operacao/compactacao-documentos.md)                                    |
-| Camada fria dos documentos (ADR 0010)    | [camada-fria.md](operacao/camada-fria.md)                                                          |
-| Instalação própria                       | [instalacao-propria.md](operacao/instalacao-propria.md)                                            |
-| Release, licenças e distribuição         | [release.md](operacao/release.md) e [LICENSING.md](../LICENSING.md)                                |
-| Minutas sobre SDK MIT e Freecorps 1.0    | Análise preparatória e recomendações aos sócios                                                    |
-| Fontes IBGE, NCM e OpenCNPJ              | [Fundamento, atribuição e limites](licenses/DATA-SOURCES.md)                                       |
-| Dados pessoais na consulta CNPJ          | [Avaliação de legítimo interesse](licenses/CNPJ-LEGITIMATE-INTEREST.md)                            |
-| Evidências e seu armazenamento           | [EVIDENCE.md](v1.0/EVIDENCE.md) e [EVIDENCE-STORAGE.md](v1.0/EVIDENCE-STORAGE.md)                  |
-| Divulgação por entrega e piloto          | [LAUNCH.md](v1.0/LAUNCH.md), [RELEASE-NOTES.md](v1.0/RELEASE-NOTES.md) e [PILOT.md](v1.0/PILOT.md) |
+| Tarefa                                   | Procedimento                                                                                                                    |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Produção (push na `main`)                | [deploy-producao.md](operacao/deploy-producao.md)                                                                               |
+| Ambiente de validação                    | [deploy-validacao.md](operacao/deploy-validacao.md) e [validacao.md](operacao/validacao.md)                                     |
+| Emissão NFS-e: restrita e fiscal         | [emissao-nfse.md](operacao/emissao-nfse.md)                                                                                     |
+| Captura fiscal no site: ligar e desligar | [captura-fiscal.md](operacao/captura-fiscal.md)                                                                                 |
+| Backup e restauração                     | [backup.md](operacao/backup.md) e [restauracao.md](operacao/restauracao.md)                                                     |
+| Provas periódicas: dono, prazo e recibo  | [recibos.md](operacao/recibos.md)                                                                                               |
+| Arquivo econômico e reativação           | [arquivo-economico.md](operacao/arquivo-economico.md)                                                                           |
+| Compactação dos documentos (registro)    | [compactacao-documentos.md](operacao/compactacao-documentos.md)                                                                 |
+| Camada fria dos documentos (ADR 0010)    | [camada-fria.md](operacao/camada-fria.md)                                                                                       |
+| Instalação própria                       | [instalacao-propria.md](operacao/instalacao-propria.md)                                                                         |
+| Release, licenças e distribuição         | [release.md](operacao/release.md) e [LICENSING.md](../LICENSING.md)                                                             |
+| Minutas sobre SDK MIT e Freecorps 1.0    | Análise preparatória e recomendações aos sócios                                                                                 |
+| Fontes IBGE, NCM e OpenCNPJ              | [Fundamento, atribuição e limites](licenses/DATA-SOURCES.md)                                                                    |
+| Dados pessoais na consulta CNPJ          | [Avaliação de legítimo interesse](licenses/CNPJ-LEGITIMATE-INTEREST.md)                                                         |
+| Evidências e seu armazenamento           | [EVIDENCE.md](v1.0/EVIDENCE.md) e [EVIDENCE-STORAGE.md](v1.0/EVIDENCE-STORAGE.md)                                               |
+| Divulgação por entrega e piloto          | [LAUNCH.md](v1.0/LAUNCH.md), [RELEASE-NOTES.md](v1.0/RELEASE-NOTES.md), [releases/](v1.0/releases/) e [PILOT.md](v1.0/PILOT.md) |
 
 ## Histórico e legado
 
