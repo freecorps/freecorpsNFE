@@ -89,6 +89,21 @@ describe("Aviso do Gratuito parado (ADR 0014, §3)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Manter ativa" }));
     await waitFor(() => expect(keepActive).toHaveBeenCalledWith({ organizationId, noticeId }));
   });
+
+  it.each([
+    ["ACCESS_DENIED", "Só um proprietário ou administrador mantém a organização ativa."],
+    ["UNKNOWN_CODE", "Não foi possível concluir. Confira sua conexão e tente novamente."],
+  ])("mostra a recusa %s do servidor sem sugerir sucesso", async (code, text) => {
+    keepActive.mockRejectedValue(new ConvexError({ code }));
+    render(
+      <SandboxClosureCallout
+        organizationId={organizationId}
+        standing={sandbox(true, "free_idle")}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Manter ativa" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(text);
+  });
 });
 
 describe("Organização em custódia fria (ADR 0009, §3)", () => {

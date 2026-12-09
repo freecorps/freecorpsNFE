@@ -517,7 +517,7 @@ export function sandboxClosureMail(notice: {
       ? [
           `A organização ${notice.organization}, no plano Gratuito, está há 12 meses sem atividade na Freecorps Fiscal. A partir de ${date}, a Freecorps vai encerrá-la.`,
           "",
-          `Até lá, você tem ${FREE_IDLE_EXPORT_DAYS} dias para exportar os XMLs e os demais dados. No encerramento, a organização e os dados dela, inclusive os documentos fiscais, são apagados, sem novo prazo para exportar. A guarda das notas exigida em lei é obrigação do emitente e do destinatário. A conta de cada pessoa continua.`,
+          `Você tem até ${date}, ${FREE_IDLE_EXPORT_DAYS} dias contados deste aviso, para exportar os XMLs e os demais dados. No encerramento, a organização e os dados dela, inclusive os documentos fiscais, são apagados, sem novo prazo para exportar. A guarda das notas exigida em lei é obrigação do emitente e do destinatário. A conta de cada pessoa continua.`,
         ]
       : [
           `A organização ${notice.organization} não tem documento com validade fiscal e está há ${SANDBOX_IDLE_DAYS} dias sem atividade na Freecorps Fiscal. A partir de ${date}, a Freecorps vai encerrá-la.`,

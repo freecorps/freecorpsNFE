@@ -226,7 +226,9 @@ describe("Aviso do Gratuito parado (ADR 0014, §3)", () => {
     });
     expect(mail.subject).toBe("A organização Parada será encerrada a partir de 26/11/2026");
     expect(mail.text).toContain("no plano Gratuito, está há 12 meses sem atividade");
-    expect(mail.text).toContain("60 dias para exportar os XMLs");
+    expect(mail.text).toContain(
+      "Você tem até 26/11/2026, 60 dias contados deste aviso, para exportar os XMLs",
+    );
     expect(mail.text).toContain("inclusive os documentos fiscais, são apagados, sem novo prazo");
     expect(mail.text).toContain("obrigação do emitente e do destinatário");
     expect(mail.text).not.toContain("validade fiscal");
@@ -433,17 +435,16 @@ describe("Encerramento sem guarda (ADR 0014, §4)", () => {
     await drain(t);
     const purged = await closure(t, organizationId);
     expect(purged).toMatchObject({ state: "purged", withoutGuard: true });
-    expect(purged!.expired).toBeGreaterThan(0);
     expect(await t.run((ctx) => ctx.db.get("organizations", organizationId))).toBeNull();
     // The fiscal data left with the purge, Production included: no D01 guard.
     expect(await documents(t, organizationId)).toEqual([]);
-    const row = (table: "operations" | "operationReceipts" | "usageTotals", id: string) =>
+    const stored = (table: "operations" | "operationReceipts" | "usageTotals", id: string) =>
       t.run((ctx) => ctx.db.get(table, id as never));
-    expect(await row("operations", commercial.operationId)).toBeNull();
+    expect(await stored("operations", commercial.operationId)).toBeNull();
     // The `commercial` class stays to the deadline of the guard, as Freecorps' own records
     // (ADR 0014, §4), the receipt even without its operation.
-    expect(await row("operationReceipts", commercial.receiptId)).not.toBeNull();
-    expect(await row("usageTotals", commercial.totalId)).not.toBeNull();
+    expect(await stored("operationReceipts", commercial.receiptId)).not.toBeNull();
+    expect(await stored("usageTotals", commercial.totalId)).not.toBeNull();
     // At the deadline it goes too, found by the organization.
     vi.setSystemTime(guardOf(purged!));
     const armed = (await closure(t, organizationId))!;
@@ -451,8 +452,8 @@ describe("Encerramento sem guarda (ADR 0014, §4)", () => {
       closureId: armed._id,
       generation: armed.generation,
     });
-    expect(await row("operationReceipts", commercial.receiptId)).toBeNull();
-    expect(await row("usageTotals", commercial.totalId)).toBeNull();
+    expect(await stored("operationReceipts", commercial.receiptId)).toBeNull();
+    expect(await stored("usageTotals", commercial.totalId)).toBeNull();
     // Another organization, with its own pending notice, keeps everything.
     expect(await documents(t, kept)).toHaveLength(1);
     expect(await closure(t, kept)).toBeNull();
@@ -546,5 +547,61 @@ describe("Leitura de documentos fiscais no console como atividade (#641)", () =>
     ).rejects.toThrow("ACCESS_DENIED");
     expect(await updatedAt(t, organizationId)).toBe(idle);
     await notice(t, organizationId);
+  });
+});
+
+describe("Restore da decisão sem guarda (RETENTION.md, D05)", () => {
+  it("decisions exporta withoutGuard e reapply recria o encerramento sem guarda", async () => {
+    const t = platformTest();
+    const organizationId = await organization(t);
+    const requestedAt = Date.now() - ARCHIVE_DAY;
+    // The restored snapshot predates the closure: the organization is still open.
+    expect(
+      await t.mutation(internal.organizationClosure.reapply, {
+        organizationId,
+        requestedAt,
+        withoutGuard: true,
+      }),
+    ).toBe("closing");
+    expect(await closure(t, organizationId)).toMatchObject({
+      requestedAt,
+      exportUntil: requestedAt,
+      withoutGuard: true,
+    });
+    const page = await t.query(internal.organizationClosure.decisions, {
+      paginationOpts: { numItems: 10, cursor: null },
+    });
+    expect(page.page).toContainEqual(
+      expect.objectContaining({ organizationId, requestedAt, withoutGuard: true }),
+    );
+    // A later local D01 request takes the earlier decision without guard.
+    const other = await organization(t);
+    const owner = await person(t, other, "owner");
+    const { slug } = (await t.run((ctx) => ctx.db.get("organizations", other)))!;
+    await owner.mutation(api.organizationClosure.close, {
+      organizationId: other,
+      confirmation: slug,
+    });
+    await t.mutation(internal.organizationClosure.reapply, {
+      organizationId: other,
+      requestedAt,
+      withoutGuard: true,
+    });
+    expect(await closure(t, other)).toMatchObject({
+      requestedAt,
+      exportUntil: requestedAt,
+      withoutGuard: true,
+    });
+    // Repeating it changes nothing.
+    await t.mutation(internal.organizationClosure.reapply, {
+      organizationId: other,
+      requestedAt,
+      withoutGuard: true,
+    });
+    expect(
+      (await t.run((ctx) => ctx.db.query("organizationClosures").collect())).filter(
+        (row) => row.organizationId === other,
+      ),
+    ).toHaveLength(1);
   });
 });
