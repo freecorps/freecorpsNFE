@@ -207,6 +207,26 @@ describe("distribuição pública estática", () => {
     }
   });
 
+  // #422: the reform timeline has its own indexable guide; the landing section summarizes it and
+  // links there. Neither promises the calculation of any tax.
+  it("leva o resumo da Reforma Tributária ao guia próprio, sem prometer cálculo", () => {
+    const section = parse(landing()).querySelector("#reforma");
+    expect(section?.querySelector("a[href='/docs/reforma-tributaria']")).not.toBeNull();
+    const guide = guides["reforma-tributaria"];
+    expect(guide).toMatch(/^title: .*cronograma.*IBS e CBS/im);
+    expect(guide).toMatch(/não calcula IBS, CBS, ICMS, ISS/);
+    // What is left of ICMS and ISS, one row per year of the transition (ADCT art. 128).
+    for (const [year, left] of [
+      ["2029", "90%"],
+      ["2030", "80%"],
+      ["2031", "70%"],
+      ["2032", "60%"],
+    ])
+      expect(guide).toMatch(new RegExp(`^\\| ${year} +\\| ${left} +\\|`, "m"));
+    for (const text of [guide, section?.textContent ?? ""])
+      expect(text).not.toMatch(/\b(calculamos|calcula automaticamente|cálculo automático)\b/i);
+  });
+
   // #4: on a 390px phone, axe found four scroll regions out of the keyboard's reach
   // (scrollable-region-focusable). The four stations scroll sideways where the browser lacks
   // scroll-driven animations, so the track is a named tab stop; the proof lines wrap instead.
