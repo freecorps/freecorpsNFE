@@ -89,6 +89,15 @@ do endereço do cliente decide: `BR` é nacional, os demais são exportação.
 
 ISS retido não vem do Stripe: a conexão emite sempre sem retenção.
 
+O valor da nota é o que foi pago: `amount_paid` na fatura e `amount_total` no
+Checkout. O saldo de crédito do cliente aplicado à fatura fica fora da nota, e
+uma fatura toda coberta por crédito não gera nota (`ZERO_AMOUNT`). Crédito de
+ajuste manual funciona como desconto; crédito de downgrade ou de nota de
+crédito do Stripe vem de cobrança que já teve nota pelo valor cheio, e emitir
+pelo total da fatura tributaria esse valor duas vezes. O valor é lido na
+unidade mínima de cada moeda (centésimos, unidade inteira ou milésimos, conforme
+a moeda no Stripe), nunca dividido por 100 às cegas (#397).
+
 ### 5. Reembolso é decisão do cliente
 
 `charge.refunded` com reembolso total e `charge.dispute.closed` com disputa

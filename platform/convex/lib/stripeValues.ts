@@ -93,7 +93,7 @@ export const stripeCharge = v.object({
   invoiced: v.optional(v.literal(true)),
   /** ISO 4217, upper case. */
   currency: v.string(),
-  /** Exact decimal text with 2 places, from Stripe's minor units. */
+  /** Exact decimal text in the currency's unit, from Stripe's minor units (#397). */
   amount: v.string(),
   paidAt: v.number(),
   /**
@@ -118,7 +118,7 @@ export const stripeReversal = v.object({
    */
   total: v.boolean(),
   /**
-   * Dispute only: the disputed amount, exact decimal text with 2 places, and its ISO 4217 code in
+   * Dispute only: the disputed amount, exact decimal text in the currency's unit, and its ISO 4217 code in
    * upper case. A lost dispute settles the charge only when it covers the whole amount (#392).
    * Absent on disputes recorded before.
    */

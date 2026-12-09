@@ -419,6 +419,23 @@ describe("eventos recebidos", () => {
     expect(screen.getAllByRole("button", { name: "Tentar de novo" })).toHaveLength(1);
   });
 
+  it("explica a conexão sem a concessão em dia e mostra valores fora de duas casas (#397)", () => {
+    page([
+      { ...pending, id: "ev4", state: "failed", code: "NOT_FOUND", missing: [] },
+      {
+        ...pending,
+        id: "ev5",
+        state: "failed",
+        code: "STRIPE_CURRENCY_UNSUPPORTED",
+        missing: [],
+        charge: { ...pending.charge!, currency: "JPY", amount: "1000" },
+      },
+    ]);
+    expect(screen.getByText(/A conexão perdeu a autorização/)).toBeTruthy();
+    expect(screen.queryByText(/indisponível para o seu acesso/)).toBeNull();
+    expect(screen.getByText(/JPY 1\.000(?!,)/)).toBeTruthy();
+  });
+
   // The issuance refused by the plan (`PLAN_INACTIVE` from `operations.reserve`) fails the event
   // with the code; the row explains it by role.
   it.each([

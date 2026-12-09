@@ -242,7 +242,41 @@ describe("leitura do evento do Stripe", () => {
       ),
     );
     expect(basil).toMatchObject({ charge: { paymentIntentId: "pi_9" } });
-    expect([1, 99, 100, 123456].map(minorToDecimal)).toEqual(["0.01", "0.99", "1.00", "1234.56"]);
+    expect([1, 99, 100, 123456].map((m) => minorToDecimal(m, "BRL"))).toEqual([
+      "0.01",
+      "0.99",
+      "1.00",
+      "1234.56",
+    ]);
+  });
+
+  it("grava o valor na unidade da moeda, sem dividir por 100 toda moeda (#397)", () => {
+    expect(minorToDecimal(1000, "JPY")).toBe("1000");
+    expect(minorToDecimal(1000, "jpy")).toBe("1000");
+    expect(minorToDecimal(1500, "KWD")).toBe("1.500");
+    expect(minorToDecimal(5, "BHD")).toBe("0.005");
+    // ISK, HUF, TWD and UGX stay in hundredths on the Stripe API.
+    expect(minorToDecimal(100000, "ISK")).toBe("1000.00");
+    expect(minorToDecimal(500, "UGX")).toBe("5.00");
+    expect(readCharge(envelope(checkout({ currency: "jpy", amount_total: 1000 })))).toMatchObject({
+      charge: { currency: "JPY", amount: "1000" },
+    });
+    expect(
+      readCharge(envelope(invoicePaid({ currency: "kwd", amount_paid: 12345 }))),
+    ).toMatchObject({ charge: { currency: "KWD", amount: "12.345" } });
+  });
+
+  it("emite fatura pelo que foi pago: o saldo de crédito aplicado fica fora da nota (#397)", () => {
+    // 300.00 CAD, 100.00 covered by the customer's credit balance.
+    expect(
+      readCharge(
+        envelope(invoicePaid({ total: 30000, starting_balance: -10000, amount_paid: 20000 })),
+      ),
+    ).toMatchObject({ charge: { amount: "200.00" } });
+    // Covered by credit alone: nothing was paid, no note.
+    expect(
+      readCharge(envelope(invoicePaid({ total: 30000, starting_balance: -30000, amount_paid: 0 }))),
+    ).toEqual({ kind: "ignored", code: "ZERO_AMOUNT" });
   });
 
   it("ignora o que não é cobrança paga", () => {
@@ -1051,6 +1085,8 @@ describe("conexão Stripe", () => {
     expect((await events(f))[2]).toMatchObject({
       state: "failed",
       code: "STRIPE_CURRENCY_UNSUPPORTED",
+      // 5000 JPY, not 50.00: the yen has no minor unit (#397).
+      charge: { currency: "JPY", amount: "5000" },
     });
     const third = refund(true, "evt_refund_3");
     await deliver(f, id, {
