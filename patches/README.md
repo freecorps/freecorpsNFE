@@ -73,12 +73,19 @@ query ou mutation, a gravação abre a própria transação e espera a trava. S�
 testes usam o pacote; o runtime do Convex não muda.
 `platform/convex/convexTestStorage.test.ts` segura a trava com uma mutation
 enquanto uma action guarda um arquivo e falha sem o patch com o mesmo erro do
-CI. A 0.0.67, a mais recente em 03/11/2026, ainda tem o defeito. A correção,
-com um teste que a reproduz, foi proposta em
+CI. A correção foi proposta em
 [convex/convex-test#189](https://github.com/convex/convex-test/pull/189)
-(#142). Remover o patch quando uma versão publicada trouxer essa correção ou
-outra que decida pelo contexto de quem grava, depois de rodar esse teste sem
-ele.
+(#142), que o mantenedor fechou porque a 0.0.69 publicou outra equivalente:
+`writeToDatabase` pergunta se o próprio contexto está numa transação.
+
+Em 09/12/2026 (#450), a 0.0.76 sem o patch passou nesse teste, mas quebrou 99
+testes de 37 arquivos de `vp run test:platform`. Desde a 0.0.69, toda versão
+com a correção também fixa `Date.now()` no início de cada transação e não deixa
+esse tempo ficar atrás do último commit, como o Convex real. Com o relógio
+falso congelado, cada commit avança 1 ms; um teste que volta o relógio com
+`vi.setSystemTime` vê o tempo do commit anterior. O patch fica na 0.0.60 até
+os testes da plataforma avançarem o relógio entre commits sem voltá-lo e sem
+fixar o milissegundo exato; essa migração retira o patch na mesma PR.
 
 ## Revisão a cada atualização
 
@@ -94,10 +101,10 @@ data, o rate-limiter deixou de ser patch: o código, com as mudanças, foi para
 [packages/convex-rate-limiter](../packages/convex-rate-limiter/README.md),
 que também guarda as regras de mudança e rollback dos contadores.
 
-| Pacote                    | Por que permanece                                                                                            | Próxima revisão                                            | Prova antes de retirar ou portar                                                                                                                   |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@convex-dev/better-auth` | Tipos do cliente React sem `never`, token do provider por sessão e índice `rateLimit.lastRequest` da limpeza | Migração para Better Auth 1.7 com o componente 0.13.0      | `bun run build`, testes de autenticação (incluindo `apps/console/src/session/auth.test.tsx`) e a consulta de limpeza de OBSERVABILITY.md sem aviso |
-| `convex-test`             | O arquivo guardado por uma action entra na transação de outra função concorrente                             | Versão publicada com convex/convex-test#189 ou equivalente | `platform/convex/convexTestStorage.test.ts` sem o patch e `vp run test:platform`                                                                   |
+| Pacote                    | Por que permanece                                                                                            | Próxima revisão                                                 | Prova antes de retirar ou portar                                                                                                                   |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@convex-dev/better-auth` | Tipos do cliente React sem `never`, token do provider por sessão e índice `rateLimit.lastRequest` da limpeza | Migração para Better Auth 1.7 com o componente 0.13.0           | `bun run build`, testes de autenticação (incluindo `apps/console/src/session/auth.test.tsx`) e a consulta de limpeza de OBSERVABILITY.md sem aviso |
+| `convex-test`             | O arquivo guardado por uma action entra na transação de outra função concorrente                             | Testes da plataforma no relógio por transação da 0.0.69+ (#450) | `platform/convex/convexTestStorage.test.ts` sem o patch e `vp run test:platform`                                                                   |
 
 Ao retirar o patch do Better Auth, confira que o índice `lastRequest` continua
 no schema publicado: a rotina de limpeza o consulta, e ele nunca pode sumir
