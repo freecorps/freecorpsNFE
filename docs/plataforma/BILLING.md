@@ -1528,7 +1528,7 @@ CLI 1.56.1, a API `2025-03-31.basil` e o cartão de teste `pm_card_visa`. As
 - o mensal de 31/01 renovou em 28/02, 31/03 e 30/04/2027, e o de 31/03 em
   30/04, 31/05 e 30/06/2027;
 - a troca para o Grande anual em 15/05/2027 não cobrou nem creditou nada e
-  manteve `current_period_end` em 31/01/2028. A renovação desse dia saiu a
+  manteve `current_period_end` em 31/01/2028. A renovação de 31/01/2028 saiu a
   499000 centavos;
 - todas as linhas começam e terminam às 10:00:07 UTC, e os três relógios
   foram apagados no fim.
