@@ -26,7 +26,8 @@ afirmação e as decisões ficam em `docs/v1.0/`:
 | `termos-de-uso-2026-11-02`           | 02/11/2026 (#142)                                     | `3d0ebb439785d879900f7822b6d7bfa2480737ea0acdf8824db6498f85ba5984` | Substituída em 04/11/2026 |
 | `termos-de-uso-2026-11-04`           | 04/11/2026 (ADR 0012)                                 | `41a617856f796a8d6219d04eb4a5260effc3eb59669d6146c483ca7f2f130748` | Substituída em 05/11/2026 |
 | `termos-de-uso-2026-11-05`           | 05/11/2026 (#169)                                     | `6454cb58aab5a4608b3971ca3d564ebc13132d4cf7aca1cca14ef638ca15f726` | Substituída em 09/11/2026 |
-| `termos-de-uso-2026-11-09`           | 09/11/2026                                            | `5e724f85a52c0cdf3fcbfcdd29699c0e94f42007a70b0ea8ec355a67242ba64b` | Atual                     |
+| `termos-de-uso-2026-11-09`           | 09/11/2026                                            | `5e724f85a52c0cdf3fcbfcdd29699c0e94f42007a70b0ea8ec355a67242ba64b` | Substituída em 09/12/2026 |
+| `termos-de-uso-2026-12-09`           | 09/12/2026 (ADR 0014)                                 | `946859d2724954bed57289e5db0f52a321c6611761c6acb6a37eaf8d8276fa33` | Atual                     |
 | `politica-de-privacidade-2026-11-01` | 01/11/2026 (#428)                                     | `02742f6e09412c1120dfde651216ce4c4c9c601a63fd453aaf3109dd04a3a899` | Substituída em 09/11/2026 |
 | `politica-de-privacidade-2026-11-09` | 09/11/2026                                            | `73bafea7430910be042f4afa890eb02cbfab3450fd4fa30018487b67065050c5` | Atual                     |
 
@@ -191,6 +192,25 @@ resto do texto é o da 1.3. O item 7 promete aviso de 30 dias antes de trocar
 um suboperador; o mantenedor decidiu em 09/11/2026 fazer a troca de imediato
 porque o serviço não tem clientes, só organizações da própria Freecorps. As
 organizações existentes aceitam a 1.4 até 09/12/2026, meia-noite de Brasília.
+
+A versão 1.5, `termos-de-uso-2026-12-09`, entra no console em 09/12/2026. Ela
+traz a guarda só com a conta ativa da
+[ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md) (#495): a seção 4 diz
+que a guarda exigida por lei é do emitente e do destinatário, pelo prazo da
+legislação aplicável, com o CTN, art. 173, como exemplo; a falha de pagamento
+da seção 5A bloqueia entradas e operações novas no vencimento, mantém leitura
+e exportação até o 70º dia e então encerra a organização; a seção 8 separa a
+suspensão da falta de pagamento; a seção 9 guarda o XML e o PDF por 5 anos da
+emissão só enquanto a organização está ativa, apaga os documentos fiscais ao
+fim da janela de exportação, encerra o Gratuito parado por 12 meses depois de
+aviso e 60 dias e tira o arquivamento com custódia fria; e os itens 1 e 11 da
+cláusula de operadora deixam a guarda depois do encerramento. O resto do texto
+é o da 1.4. O mantenedor aprovou o texto na PR. As organizações existentes
+aceitam a 1.5 até 08/01/2027, meia-noite de Brasília. Até o código da
+[#492](https://github.com/freecorps/freecorpsNFE/issues/492) ser publicado,
+a plataforma faz menos do que o texto permite: nada é encerrado por
+inadimplência nem por inatividade do Gratuito, e o encerramento ainda guarda
+os documentos fiscais.
 
 Cada versão é um arquivo `arquivo/termos-de-uso-AAAA-MM-DD.md`, imutável, no
 subconjunto aceito pelo console, e o servidor guarda a versão, o SHA-256 e a
