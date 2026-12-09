@@ -626,8 +626,11 @@ revisão.
 | Importação de XML  | "importar xml nfe", "leitor de xml nfe"            | `/`                      |
 | Captura            | "baixar xml nfe pelo cnpj"                         | `/docs/captura-nfe`      |
 
-Negativos da campanha: "emitir nf-e", "emissor de nf-e", "nota fiscal de
-produto", "nfc-e", "gratuito", "grátis", "emissor gratuito", "sefaz login",
+Negativos da campanha: as variantes de emissão de NF-e, com e sem hífen e
+"de" ("emitir nf-e", "emitir nfe", "emissão nf-e", "emissão nfe", "emissão de
+nf-e", "emissão de nfe", "emissor nf-e", "emissor nfe", "emissor de nf-e",
+"emissor de nfe", "gerar nf-e", "gerar nfe"), que a correspondência de frase
+de "api nfe" alcançaria; e "nota fiscal de produto", "nfc-e", "gratuito", "grátis", "emissor gratuito", "sefaz login",
 "nota fiscal paulista", "segunda via", "cpf", "consulta nfe", "consultar nota
 fiscal", "cancelar nota", "danfe online", "mei", "microempreendedor",
 "sebrae", "receita federal", "prefeitura" e os nomes de outros órgãos
@@ -654,7 +657,7 @@ NF-e ou NFC-e, cálculo tributário, SLA ou disponibilidade geral da captura. No
 grupo de NFS-e, a descrição diz que a emissão real vale para a empresa que a
 ativa, pela Sefin Nacional. Títulos de partida, até 30 caracteres:
 
-- "API de NF-e para seu software"
+- "API para importar NF-e", sem "API de NF-e", que sugere emissão
 - "Importe XML de NF-e pela API"
 - "SDK TypeScript e webhooks"
 - "NFS-e pela Sefin Nacional", só no grupo de NFS-e
