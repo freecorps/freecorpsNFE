@@ -738,6 +738,7 @@ describe("distribuição pública estática", () => {
       const headers = published.get("_headers")!;
       expect(headers).toContain("/*\n  X-Robots-Tag: noindex");
       expect(headers).toContain("\n/\n  ! X-Robots-Tag\n");
+      expect(headers).toContain("\n/index.html\n  ! X-Robots-Tag\n");
       expect(headers).toContain("\n/docs/*\n  ! X-Robots-Tag\n");
       expect(headers).not.toContain("/docs/contrato");
       expect(headers).not.toContain("/console\n  !");
@@ -792,7 +793,7 @@ describe("distribuição pública estática", () => {
       return value;
     };
     const noindex = "noindex, nofollow, noarchive";
-    for (const path of ["/", "/docs/", "/docs/guia-7", "/docs/api/op-499"])
+    for (const path of ["/", "/index.html", "/docs/", "/docs/guia-7", "/docs/api/op-499"])
       expect(robots(many, path), path).toBeUndefined();
     for (const path of [
       "/docs/404",

@@ -141,7 +141,9 @@ export function indexableHeaders(headers: string, docsFiles: string[]) {
     throw new Error(`Guias que ficariam com noindex: ${shadowed.join(", ")}`);
   return (
     headers +
-    ["/", "/docs/*"].map((path) => `\n${path}\n  ! X-Robots-Tag\n`).join("") +
+    // The landing goes by "/" and by its file, "/index.html": on the deployed Worker (#4) the
+    // exact "/" rule left the root with `noindex`, while `wrangler dev` applied it.
+    ["/", "/index.html", "/docs/*"].map((path) => `\n${path}\n  ! X-Robots-Tag\n`).join("") +
     hidden.map((path) => `\n${path}\n  X-Robots-Tag: ${noindex}\n`).join("")
   );
 }
