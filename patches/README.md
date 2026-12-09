@@ -127,7 +127,17 @@ cache fecha as assinaturas ociosas e as mostradas sem timer pendente, e a
 mudança de membership, a revogação, a saída, a reconexão e a troca de
 organização fecham as da organização na hora. Se a biblioteca passar a
 oferecer encerramento público do cache, troque o acesso interno por ele com os
-mesmos testes. A 0.1.134, a mais recente em 09/11/2026, ainda não oferece; o
-pedido ao `convex-helpers` está redigido na
-[#142](https://github.com/freecorps/freecorpsNFE/issues/142#issuecomment-6752925926),
-para o mantenedor abrir.
+mesmos testes.
+
+O pedido upstream é a
+[convex-helpers#1072](https://github.com/convex/convex-helpers/pull/1072),
+que fecha as assinaturas quando o `ConvexQueryCacheProvider` desmonta, aberta em
+09/11/2026 a partir do texto da
+[#142](https://github.com/freecorps/freecorpsNFE/issues/142#issuecomment-6752925926).
+Em 09/12/2026 ela seguia aberta, sem revisão do mantenedor, e a 0.1.139, a mais
+recente, ainda não oferecia o encerramento. Decisão
+([#451](https://github.com/freecorps/freecorpsNFE/issues/451)): o console
+mantém o acesso interno, protegido pela versão exata e pelos testes acima. A
+cada atualização do `convex-helpers`, confira a PR e o `provider` publicado;
+quando uma versão trouxer o encerramento público, troque `DropOnUnmount` por
+ele. Se a PR for fechada sem merge, registre aqui a resposta.
