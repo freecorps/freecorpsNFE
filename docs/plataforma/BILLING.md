@@ -24,16 +24,17 @@ mutations `plans:requestPaid`, `plans:cancelRequest`, `plans:confirmPayment`,
 produção e a validação não tinham nenhum pedido Pix nem termo anual. As
 regras de Pix das ADRs 0010 e 0012 ficam nelas só como registro da decisão.
 
-**O catálogo continua desligado.** A cobrança por cartão existe no código e nos
-testes, mas toda contratação passa por `requirePlanAdmissions`: sem
-`platformPlanSettings.enabled` e janela de admissão aberta, nada é vendido.
+**O catálogo e o anual estão ligados na produção desde 09/12/2026**
+([Ativação em produção](#ativação-em-produção-em-09122026)). Toda contratação
+passa por `requirePlanAdmissions`: sem `platformPlanSettings.enabled` e janela
+de admissão aberta, nada é vendido.
 Mensal e anual foram exercitados numa conta Stripe de teste, conforme a
 matriz de assinaturas, ainda com a renovação no dia 1. Em 09/12/2026, a
 matriz do período por aniversário rodou com relógios de teste no sandbox
 ([Parte A](#parte-a-executada-em-09122026)), e a jornada do console até o
 backend rodou na validação
 ([Parte B](#parte-b-executada-em-09122026)).
-Não houve cobrança real nem configuração de cobrança no deployment.
+Até a ativação, não houve cobrança real.
 A viabilidade dos planos foi aprovada com o fechamento da #34, em 03/11/2026.
 Ligar a oferta continua sujeito aos termos e às provas da modalidade na issue
 da entrega, conforme a [ADR 0011](../adr/0011-entregas-graduais.md): a prova
@@ -259,12 +260,11 @@ cartão é cobrado e começa na contratação, sem âncora no dia 1, e cada fatu
 anual concede só um ano exato da âncora da assinatura, que o termo guarda
 como a da cadeia ([Checkout anual](#checkout-anual)). A seção 5A dos
 [termos de uso 1.2](../termos/arquivo/termos-de-uso-2026-11-04.md), no
-console desde 04/11/2026, descreve este modelo, só por cartão. O catálogo e o
-anual continuam desligados até a
+console desde 04/11/2026, descreve este modelo, só por cartão. A
 [prova hospedada da #35](#prova-hospedada-e-ativação-do-anual-35), reescrita
-para este modelo e ainda não executada; as provas já feitas no Stripe de
-teste, com renovação ancorada no dia 1, precisam ser refeitas
-([Prova do mensal](#prova-do-mensal-no-stripe-de-teste-668)).
+para este modelo, rodou em 09/12/2026, e o catálogo e o anual foram ligados
+na produção no mesmo dia
+([Ativação em produção](#ativação-em-produção-em-09122026)).
 
 ## Janela de admissão
 
@@ -281,7 +281,7 @@ decidiu em 29/10/2026 na #549. Antes, a renovação depois da janela ficava
 O anual dá 12 meses pelo preço de 10
 ([ADR 0010](../adr/0010-guarda-em-camadas-e-custo-dos-planos.md), decisões 4.2
 e 9). O [Checkout anual](#checkout-anual) do cartão o vende, só com o
-interruptor ligado, que segue desligado. Uma fatura anual paga vira termo
+interruptor ligado, que está ligado na produção desde 09/12/2026. Uma fatura anual paga vira termo
 ([Fatura anual do cartão](#fatura-anual-do-cartão)). O
 [upgrade](#upgrade-do-anual) do Intermediário anual para o Grande anual
 também é pelo cartão. A [rescisão](#rescisão-do-anual), com o
@@ -302,7 +302,7 @@ com o interruptor ligado.
   `plans:configure`, e uma chamada com a versão anterior recebe
   `OPERATION_CONFLICT`. `plans:configure` preserva o campo. A fase E da
   ADR (#642), a viabilidade, foi aprovada com o fechamento da #34; o anual
-  só é ligado depois da prova da #35.
+  foi ligado na produção em 09/12/2026, depois da prova da #35.
 - **Cálculo.** `platform/convex/lib/annualTerms.ts`, puro, em centavos
   inteiros e instantes UTC em ms. O termo pode começar em qualquer instante
   e termina no aniversário: o mesmo dia e horário 12 meses depois
@@ -1458,17 +1458,23 @@ a combinação original.
 Sem prova, dependendo de validação operacional:
 
 - Entrega dos webhooks ao backend de produção e concessão observada pelo
-  console conectado na conta `live`. Na validação, as duas foram provadas pela
+  console conectado na conta `live`. A conta e o endpoint de produção foram
+  configurados e conferidos em 09/12/2026, mas nenhuma compra real passou por
+  eles ainda. Na validação, as duas foram provadas pela
   [Parte B](#parte-b-executada-em-09122026).
 - A matriz de assinaturas
   comprovou no sandbox as faturas anuais e seus upgrades, inclusive datas,
   valores e metadados, cancelamentos, reembolsos e a configuração corrigida
   do portal, todos com a âncora no dia 1; com o anual cobrado na
   contratação (fatia 2b), as datas e as faturas do anual foram provadas de
-  novo pela [Parte A](#parte-a-executada-em-09122026). Ainda faltam os itens
-  operacionais da conta `live` listados em [Checkout anual](#checkout-anual),
-  [Upgrade do anual](#upgrade-do-anual) e [Rescisão](#rescisão-do-anual).
-- Smart Retries, portal e e-mails do Stripe dependem da configuração da conta.
+  novo pela [Parte A](#parte-a-executada-em-09122026). Os itens listados em
+  [Checkout anual](#checkout-anual), [Upgrade do anual](#upgrade-do-anual) e
+  [Rescisão](#rescisão-do-anual) foram conferidos só no sandbox, como pede
+  cada lista, e não na conta `live`: na ativação de 09/12/2026 nenhuma compra
+  real foi feita, então nenhum deles foi observado com dinheiro real.
+- Smart Retries, Pix desligado e e-mails do Stripe foram configurados no
+  painel da conta `live` pelo mantenedor em 09/12/2026, sem demonstração. O
+  portal foi conferido pelo `check-billing-stripe`.
 - Tarifas, repasse e Invoicing precisam ser conferidos na conta.
 
 ### Prova hospedada e ativação do anual (#35)
@@ -1650,3 +1656,48 @@ segredos no deployment de produção, o catálogo ligado e
 `plans:configureAnnual` com `enabled: true` e evidência que cite a prova.
 Depois, conferir no console conectado que o anual aparece à venda. Os limites
 da matriz continuam valendo: 3DS, disputas, Smart Retries e e-mails não foram demonstrados.
+
+#### Ativação em produção em 09/12/2026
+
+Feita pelo mantenedor e registrada na
+[#35](https://github.com/freecorps/freecorpsNFE/issues/35), na ordem acima:
+
+1. **Conta `live`.** Criados pela API, com uma chave de configuração já
+   revogada:
+   - os produtos "Freecorps NFE Intermediário" e "Freecorps NFE Grande";
+   - os quatro preços com as lookup keys do catálogo;
+   - o endpoint `https://api.nfe.freecorps.com.br/v1/billing/stripe/events`,
+     na API `2025-03-31.basil`, com os eventos de `BILLING_EVENTS`;
+   - o portal padrão, só com cartão e faturas.
+
+   O mantenedor configurou no painel Smart Retries, Pix desligado e os
+   e-mails. `check-billing-stripe.mjs` passou com a chave `live`, sem
+   `--endpoint`, nos preços, no endpoint e no portal.
+
+2. **Segredos.** `STRIPE_BILLING_SECRET_KEY` recebeu uma chave restrita
+   própria do deployment, com as permissões de [Configuração](#configuração).
+   A chave lê preços, faturas, cobranças, clientes, assinaturas, sessões de
+   Checkout e o portal, e recebe 403 em webhook endpoints e saldo.
+   `STRIPE_BILLING_WEBHOOK_SECRET` ficou gravado no deployment de produção.
+   Depois disso, um `POST` sem assinatura no endpoint passou de 404 a 400.
+3. **Catálogo.** `plans:configure` foi chamado com `enabled: true`, sem
+   aporte de custódia
+   ([ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md)):
+
+   | Campo              | Valor                            |
+   | ------------------ | -------------------------------- |
+   | `filesBytes`       | 24 GiB                           |
+   | `databaseBytes`    | 2 GiB                            |
+   | `freeMonthlyCents` | R$ 170 por mês                   |
+   | `admissionsUntil`  | 09/03/2027, 23:59:59 em Brasília |
+
+   A janela foi dimensionada para cerca de 10 Gratuitos, 5 Intermediários e
+   2 Grandes, e é revista no fim dela.
+
+4. **Anual.** `plans:configureAnnual` foi chamado com `enabled: true`, e
+   `platformPlanSettings` ficou na versão 2.
+5. **Console.** O console de produção passou a mostrar o seletor
+   mensal/anual e as ações "Assinar Intermediário anual no cartão" e "Assinar
+   Grande anual no cartão".
+
+Nenhuma compra real foi feita na ativação.

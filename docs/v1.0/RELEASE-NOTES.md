@@ -322,8 +322,9 @@ linhas de auditoria sem lote, o painel deixa de mostrar a fila da fonte
 
 - Consumo por organização e por ambiente, com plano assistido e limites
   explícitos. A captura em produção exige plano vigente com cotas finitas,
-  inclusive no Gratuito (#429). O catálogo segue desligado até a conclusão da
-  #549 e, enquanto isso, a atribuição é assistida.
+  inclusive no Gratuito (#429). O catálogo, com o mensal e o
+  anual no cartão, foi ligado na produção em 09/12/2026 (#35); antes disso, a
+  atribuição era assistida.
 - Instalação própria em Docker com roteiro testado em ensaio isolado, e
   restore em volume novo. Não certifica alta disponibilidade.
 - Landing e guias públicos estáticos, gerados no build e derivados do
