@@ -26,8 +26,9 @@ piloto, em 22/10/2026.
 
 A emissão de NFS-e na Sefin Nacional tem validade fiscal para a empresa que
 ativa a emissão real no console; no sandbox, o transporte é simulado e a nota
-sai sem validade fiscal. A única nota de produção até agora foi uma
-exportação de teste, autorizada e cancelada em 08/12/2026 (#6). Emissão de
+sai sem validade fiscal. As notas de produção até agora são duas exportações
+de teste, autorizadas e canceladas: a de 08/12/2026, pedida pelo console
+(#6), e a de 09/12/2026, pela API REST (#388). Emissão de
 NF-e, NFC-e e outros modelos e cálculo tributário não fazem parte da oferta.
 
 O SDK e as bibliotecas fiscais estão no npm desde 01/11/2026 (o SDK na 0.2.0

@@ -279,10 +279,13 @@ linhas de auditoria sem lote, o painel deixa de mostrar a fila da fonte
 - Emissão e cancelamento de NFS-e na Sefin Nacional. Em produção, com
   validade fiscal, para a empresa que ativa a emissão real no console
   ([ADR 0013](../adr/0013-emissao-fiscal-no-site.md)); no sandbox, com
-  transporte simulado e nota sem validade fiscal. A única nota de produção
-  até agora foi uma exportação de teste, pedida pelo painel, autorizada e
-  cancelada em 08/12/2026 (#6). Nota doméstica, com NIF, de outro município
-  ou pedida pela API ainda não tem prova em produção.
+  transporte simulado e nota sem validade fiscal. As notas de produção até
+  agora são duas exportações de teste do Simples de Campinas, autorizadas e
+  canceladas pela Sefin Nacional: a de 08/12/2026, pedida pelo console (#6),
+  e a de 09/12/2026, pedida pela REST hospedada, com os webhooks
+  `issuance.authorized` e `issuance.cancelled` entregues ao receptor de
+  referência (#388). Nota doméstica, com NIF ou de outro município ainda não
+  tem prova em produção.
 
 ### Captura de NF-e
 
