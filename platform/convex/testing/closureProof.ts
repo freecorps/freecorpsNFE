@@ -7,6 +7,7 @@ import { armRetention } from "../lib/operationalRetention";
 import { arm as armAccess } from "../accessRecords";
 import { startClosure } from "../organizationClosure";
 import { retentionClass } from "../lib/retentionClasses";
+import { EXPORT_WINDOW } from "../lib/organizationClosure";
 
 /** D05 proof. Only synthetic organizations created by `prove-closure-restore` can be changed. */
 const PREFIX = "closure05-";
@@ -264,7 +265,11 @@ export const closeNow = internalMutation({
   returns: v.id("organizationClosures"),
   handler: async (ctx, args) => {
     await proofOrganization(ctx, args.organizationId);
-    return startClosure(ctx, { ...args, requestedBy: "proof:closure05" });
+    return startClosure(ctx, {
+      ...args,
+      requestedBy: "proof:closure05",
+      exportUntil: args.requestedAt + (args.withoutGuard ? 0 : EXPORT_WINDOW),
+    });
   },
 });
 

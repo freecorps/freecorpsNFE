@@ -62,6 +62,7 @@ import {
   type OrganizationEntry,
 } from "./organization-entry";
 import { useNow } from "../lib/product-components";
+import { UNGUARDED_CLOSURE_FROM } from "../../../../platform/convex/lib/unguardedClosure";
 import { TermsOfUseAcceptance, TermsOfUseNotice } from "../terms/terms-of-use";
 import {
   AcceptedCompanies,
@@ -499,6 +500,11 @@ export function OrganizationSettingsRoute() {
     />
   );
 }
+/** What leaves after the window: D01 keeps the fiscal documents; without guard, they go too. */
+const guardedPurge =
+  "Depois desse prazo, cadastro, membros, certificados, chaves e integrações são excluídos em até 7 dias. Documentos fiscais, operações e registros de cobrança continuam guardados pelos prazos legais.";
+const unguardedPurge =
+  "Depois desse prazo, a organização e os dados dela, inclusive os documentos fiscais, são excluídos em até 7 dias. A guarda das notas exigida em lei é obrigação do emitente e do destinatário. A Freecorps conserva os registros comerciais, de cobrança e de acesso pelos prazos da política de privacidade.";
 /** D01: after closing, only the export stays open until the window ends. */
 function ClosureNotice({
   org,
@@ -540,9 +546,7 @@ function ClosureNotice({
               ? `Exporte os dados da organização até ${formatDateTime(closure.exportUntil)}.`
               : `Proprietários e administradores podem exportar os dados até ${formatDateTime(closure.exportUntil)}.`
             : "O prazo de exportação terminou."}{" "}
-          Depois desse prazo, cadastro, membros, certificados, chaves e integrações são excluídos em
-          até 7 dias. Documentos fiscais, operações e registros de cobrança continuam guardados
-          pelos prazos legais.
+          {closure.withoutGuard ? unguardedPurge : guardedPurge}
         </p>
       </Callout>
     </div>
@@ -1109,6 +1113,8 @@ function Settings({ org, contextKey }: { org: Organization; contextKey: string }
 }
 function CloseOrganization({ org }: { org: Organization }) {
   const close = useMutation(api.organizationClosure.close);
+  // The terms of use 1.5 turn the closure into the one without guard (#499) while the page is open.
+  const unguarded = useNow(UNGUARDED_CLOSURE_FROM) >= UNGUARDED_CLOSURE_FROM;
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -1133,10 +1139,10 @@ function CloseOrganization({ org }: { org: Organization }) {
       <form className="ui-form" onSubmit={submit} aria-busy={busy}>
         <p className="gestao-help">
           O encerramento desativa na hora as operações, os projetos, as chaves de API, os webhooks e
-          os convites. Durante 30 dias, proprietários e administradores podem exportar os dados. Em
-          seguida, cadastro, membros, certificados, chaves e integrações são excluídos em até 7
-          dias. Documentos fiscais, operações e registros de cobrança continuam guardados pelos
-          prazos legais.
+          os convites. Durante 30 dias, proprietários e administradores podem exportar os dados.{" "}
+          {unguarded
+            ? "Em seguida, a organização e os dados dela, inclusive os documentos fiscais, são excluídos em até 7 dias: exporte antes os XMLs que precisar guardar. A guarda das notas exigida em lei é obrigação do emitente e do destinatário. A Freecorps conserva os registros comerciais, de cobrança e de acesso pelos prazos da política de privacidade."
+            : "Em seguida, cadastro, membros, certificados, chaves e integrações são excluídos em até 7 dias. Documentos fiscais, operações e registros de cobrança continuam guardados pelos prazos legais."}
         </p>
         <FormField
           id="close-confirmation"

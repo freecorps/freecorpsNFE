@@ -64,7 +64,7 @@ export async function armGuard(
   });
 }
 
-async function activeHolds(ctx: QueryCtx, organizationId: Id<"organizations">) {
+export async function activeHolds(ctx: QueryCtx, organizationId: Id<"organizations">) {
   const holds: Doc<"retentionHolds">[] = [];
   for await (const hold of ctx.db
     .query("retentionHolds")
@@ -817,8 +817,8 @@ export async function sandboxOnly(ctx: QueryCtx, organizationId: Id<"organizatio
 /**
  * One batch of the early removal, as a subtransaction of the guard check: the guarded set of a
  * purged organization that never had Production, with no active hold, as at the deadline, except
- * plans, payments and capacity; or, for a closure without guard (ADR 0014, §4), only its
- * `fiscal` class. Anything else removes nothing. A closure purged before 27/10/2026 has no decision
+ * plans, payments and capacity; or, for a closure without guard (ADR 0014, §4) that had
+ * Production, only its `fiscal` class. Anything else removes nothing. A closure purged before 27/10/2026 has no decision
  * yet: it is taken here, once.
  */
 export const early = internalMutation({
@@ -830,43 +830,41 @@ export const early = internalMutation({
     if (!closure || closure.state !== "purged" || closure.expiredAt !== undefined) return idle;
     const organizationId = closure.organizationId;
     if (await ctx.db.get("organizations", organizationId)) return idle;
-    if (closure.withoutGuard) {
-      // No fiscal data of it is guarded, Production or not: only an active hold keeps it. The
-      // `commercial` class stays to the deadline, as Freecorps' own records.
-      if ((await activeHolds(ctx, organizationId)).length) return idle;
-      const budget = { left: BATCH };
-      const done = await expireBatch(ctx, organizationId, budget, "fiscal");
-      return { done, removed: BATCH - budget.left };
-    }
     let only = closure.sandboxOnly;
     if (only === undefined) {
       only = await sandboxOnly(ctx, organizationId);
       await ctx.db.patch("organizationClosures", closure._id, { sandboxOnly: only });
     }
-    if (!only) return idle;
-    // A cold archive started after the decision moves rows away, and a decision taken before
-    // #108 did not read the notes' own `tpAmb`, nor one taken before the mark of refused originals
-    // (`realOriginal`) read those: stop, once, and leave the rest to the deadline.
-    // Nothing writes notes of a purged organization, so a decision of today passes every batch.
-    const archived = await ctx.db
-      .query("coldArchiveRuns")
-      .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
-      .first();
-    const real = !archived && (await realDocument(ctx, organizationId));
-    if (archived || real) {
-      await ctx.db.patch("organizationClosures", closure._id, { sandboxOnly: false });
-      console.warn(
-        JSON.stringify({
-          type: "organization.sandbox-purge-stopped",
-          organizationId,
-          reason: archived ? "cold-archive" : "fiscal-document",
-        }),
-      );
-      return idle;
+    if (only) {
+      // A cold archive started after the decision moves rows away, and a decision taken before
+      // #108 did not read the notes' own `tpAmb`, nor one taken before the mark of refused
+      // originals (`realOriginal`) read those: stop, once, and leave the rest to the deadline.
+      // Nothing writes notes of a purged organization, so a decision of today passes every batch.
+      const archived = await ctx.db
+        .query("coldArchiveRuns")
+        .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
+        .first();
+      const real = !archived && (await realDocument(ctx, organizationId));
+      if (archived || real) {
+        await ctx.db.patch("organizationClosures", closure._id, { sandboxOnly: false });
+        console.warn(
+          JSON.stringify({
+            type: "organization.sandbox-purge-stopped",
+            organizationId,
+            reason: archived ? "cold-archive" : "fiscal-document",
+          }),
+        );
+        only = false;
+      }
     }
+    // Without guard, no fiscal data is guarded, Production or not; the `commercial` class stays
+    // to the deadline, as Freecorps' own records. An organization that never had Production
+    // loses the wider Sandbox set either way (decision of 27/10/2026).
+    if (!only && !closure.withoutGuard) return idle;
+    // Only an active hold keeps it.
     if ((await activeHolds(ctx, organizationId)).length) return idle;
     const budget = { left: BATCH };
-    const done = await expireBatch(ctx, organizationId, budget, "sandbox");
+    const done = await expireBatch(ctx, organizationId, budget, only ? "sandbox" : "fiscal");
     return { done, removed: BATCH - budget.left };
   },
 });

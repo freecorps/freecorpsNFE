@@ -306,7 +306,12 @@ describe("organização encerrada", () => {
       name: "Equipe",
       role: "owner",
       membershipVersion: 1,
-      closure: { state: "closing", requestedAt: now - 86_400_000, exportUntil: now + 1_000 },
+      closure: {
+        state: "closing",
+        requestedAt: now - 86_400_000,
+        exportUntil: now + 1_000,
+        withoutGuard: false,
+      },
       termsOfUse: null,
       capabilities: {
         manageMembers: true,
@@ -329,5 +334,79 @@ describe("organização encerrada", () => {
     });
     expect(screen.queryByRole("link", { name: "Exportar dados" })).toBeNull();
     expect(screen.getByText(/O prazo de exportação terminou\./)).toBeTruthy();
+  });
+
+  it("diz o que sai depois do prazo: documentos fiscais guardados no D01 ou apagados sem guarda (#499)", () => {
+    const now = Date.UTC(2027, 0, 20, 12);
+    const owner = (withoutGuard: boolean) => ({
+      id: "org",
+      slug: "equipe",
+      name: "Equipe",
+      role: "owner",
+      membershipVersion: 1,
+      closure: {
+        state: "closing",
+        requestedAt: now - 86_400_000,
+        exportUntil: now + 86_400_000,
+        withoutGuard,
+      },
+      termsOfUse: null,
+      capabilities: { manageMembers: true, manageOrganization: true, readDocuments: true },
+    });
+    const notice = (withoutGuard: boolean) => {
+      vi.useFakeTimers();
+      vi.setSystemTime(now);
+      state.params = { organizationSlug: "equipe" };
+      state.context = owner(withoutGuard);
+      render(
+        <OpenedEntry>
+          <OrganizationFrame view="overview">
+            <p>Início</p>
+          </OrganizationFrame>
+        </OpenedEntry>,
+      );
+    };
+    notice(false);
+    expect(screen.getByText(/continuam guardados pelos prazos legais/)).toBeTruthy();
+    expect(screen.queryByText(/inclusive os documentos fiscais/)).toBeNull();
+    cleanup();
+    notice(true);
+    expect(screen.getByText(/inclusive os documentos fiscais, são excluídos/)).toBeTruthy();
+    expect(screen.getByText(/obrigação do emitente e do destinatário/)).toBeTruthy();
+    expect(screen.queryByText(/continuam guardados/)).toBeNull();
+  });
+});
+
+describe("encerrar organização (#499)", () => {
+  it("a partir de 08/01/2027 avisa que os documentos fiscais saem com a organização, com a página aberta", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.parse("2027-01-08T00:00:00-03:00") - 1_000);
+    state.params = { organizationSlug: "equipe", section: "organization" };
+    state.context = {
+      id: "org",
+      slug: "equipe",
+      name: "Equipe",
+      role: "owner",
+      membershipVersion: 1,
+      closure: null,
+      termsOfUse: null,
+      capabilities: { manageMembers: true, manageOrganization: true, manageIntegrations: true },
+    };
+    render(
+      <OpenedEntry>
+        <OrganizationFrame view="settings">
+          <OrganizationSettingsRoute />
+        </OrganizationFrame>
+      </OpenedEntry>,
+    );
+    expect(screen.getByText(/continuam guardados pelos prazos legais/)).toBeTruthy();
+    act(() => {
+      vi.advanceTimersByTime(2_000);
+    });
+    expect(
+      screen.getByText(/inclusive os documentos fiscais, são excluídos em até 7 dias/),
+    ).toBeTruthy();
+    expect(screen.getByText(/Durante 30 dias, proprietários e administradores/)).toBeTruthy();
+    expect(screen.queryByText(/continuam guardados/)).toBeNull();
   });
 });

@@ -454,6 +454,7 @@ try {
         await call(destination, "mutation", "organizationClosure:reapply", {
           organizationId: decision.organizationId,
           requestedAt: decision.requestedAt,
+          exportUntil: decision.exportUntil,
           ...(decision.withoutGuard ? { withoutGuard: true } : {}),
         }),
       );

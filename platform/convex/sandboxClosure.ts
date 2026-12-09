@@ -39,7 +39,8 @@ import { brasiliaDate } from "./termsOfUseNotice";
  *
  * - `sandbox` (ADR 0009, decision 2 of 29/10/2026): one that only ever had Sandbox, by the
  *   closure's own criterion (`sandboxOnly`), idle for 90 days, gets 30 days of notice. Then
- *   Freecorps closes it through the usual closure (D01), whose early purge removes its Sandbox
+ *   Freecorps closes it through the usual closure (D01 before 08/01/2027, without guard from
+ *   then on, `requestClosure`), whose early purge removes its Sandbox
  *   data (`fiscalGuard:early`).
  * - `free_idle` (ADR 0014, §3; terms of use 1.5, section 9): one on Free with Production, idle for
  *   12 months, gets 60 days to export. Then Freecorps closes it without a new window and without
@@ -230,7 +231,7 @@ export const close = internalMutation({
       organizationId: notice.organizationId,
       actor: FREECORPS_OPERATOR,
       ...(kind === "free_idle"
-        ? { requestedBy: FREE_IDLE_CLOSURE_REQUESTER, withoutGuard: true as const }
+        ? { requestedBy: FREE_IDLE_CLOSURE_REQUESTER, exportWindowRan: true as const }
         : { requestedBy: SANDBOX_CLOSURE_REQUESTER }),
     });
     await ctx.db.patch("sandboxClosureNotices", notice._id, {

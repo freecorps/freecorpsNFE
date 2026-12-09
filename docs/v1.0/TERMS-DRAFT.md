@@ -184,6 +184,7 @@ revisão jurídica, o texto da versão 1.5. O resto do texto é o da 1.4.
 
 A regra vale também para quem encerrou sob a D01 (ADR 0014, §5); o expurgo
 dessas organizações espera o "vai" do dono
-([#499](https://github.com/freecorps/freecorpsNFE/issues/499)). A publicação
+([#499](https://github.com/freecorps/freecorpsNFE/issues/499);
+[runbook](../operacao/expurgo-encerrados.md)). A publicação
 segue a seção 11: aviso por e-mail e no console, e 30 dias para o aceite, até
 08/01/2027.
