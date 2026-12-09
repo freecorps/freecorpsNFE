@@ -14,7 +14,27 @@ function connectSources(config) {
 
 export function installationHeaders(source, config) {
   assert.equal([...source.matchAll(/connect-src\s+[^;]+;/g)].length, 1);
-  return source.replace(/connect-src\s+[^;]+;/, `connect-src ${connectSources(config).join(" ")};`);
+  const headers = source.replace(
+    /connect-src\s+[^;]+;/,
+    `connect-src ${connectSources(config).join(" ")};`,
+  );
+  return apiNoindex(headers, config);
+}
+
+// The REST host answers from the same Worker, and the asset layer serves real files before it
+// (deploy/selfhost/worker.ts), so the landing and the guides also exist there. An indexable build
+// (`! X-Robots-Tag`, apps/console/site-plugin.ts) lets them go only on the console's address: a
+// last rule for the API host, after the detaches, puts `noindex` back on every file of that host
+// (#4). One rule per pattern: a repeated path made `wrangler dev` apply neither. The candidate
+// without origin keeps `noindex` from `/*` and needs no rule.
+function apiNoindex(headers, config) {
+  if (config.api === undefined || !headers.includes("! X-Robots-Tag")) return headers;
+  const noindex = /^ {2}X-Robots-Tag: (.+)$/m.exec(headers)?.[1];
+  assert.ok(noindex, "Hosted headers without X-Robots-Tag on /*");
+  const result = `${headers}\n${installationOrigin(config.api)}/*\n  X-Robots-Tag: ${noindex}\n`;
+  const rules = result.split("\n").filter((line) => /^\S/.test(line) && !line.startsWith("#"));
+  assert.ok(rules.length <= 100, "Cloudflare takes at most 100 header rules");
+  return result;
 }
 
 export function verifyInstallationPolicy(policy, config) {

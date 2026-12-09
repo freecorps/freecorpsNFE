@@ -412,6 +412,19 @@ cita o endereço de suporte e entrou na `main` depois do ensaio da caixa em
 
 ## Indexação e publicação
 
+O site hospedado, `https://nfe.freecorps.com.br`, é indexável por decisão do
+mantenedor de 09/12/2026 (#4). O `Deploy production` compila o console com
+`PUBLIC_SITE_ORIGIN` igual ao endereço `frontend` aprovado do plano
+(`hostedBuildEnvironment` em `scripts/lib/platform-release.mjs`), e uma origem
+vinda do runner não chega ao build. O host da API,
+`https://api.nfe.freecorps.com.br`, é servido pelo mesmo Worker e também
+responde a landing e os guias, mas continua `noindex`: no build indexável,
+`installationHeaders` (`scripts/lib/installation-headers.mjs`) põe uma última
+regra no `_headers` que devolve o `X-Robots-Tag` a todo arquivo desse host. O
+console de validação nunca recebe origem. O `selfhost.mjs build-hosted` de uma
+instalação própria só recebe se o operador definir `PUBLIC_SITE_ORIGIN` no
+ambiente do build.
+
 Por padrão o candidato conserva `noindex`, `robots.txt` bloqueado e ausência
 de sitemap. Para preparar o artefato indexável depois do aceite, o responsável
 define `PUBLIC_SITE_ORIGIN` como a origem HTTPS final, sem barra final,

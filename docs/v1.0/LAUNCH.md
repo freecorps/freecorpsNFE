@@ -186,9 +186,13 @@ ou casos de piloto sem autorização de divulgação e dados publicáveis.
 - [x] Conferir instalação dos exatos bytes aceitos e os recibos de publicação.
       A prova pelo registry de 01/11/2026 instalou do npm os bytes aceitos
       (recibo).
-- [ ] Gerar o build com `PUBLIC_SITE_ORIGIN` somente após a autorização e
-      verificar URLs, headers, canonical e sitemap no destino final; testar
+- [x] Gerar o build com `PUBLIC_SITE_ORIGIN` somente após a autorização.
+      Autorizado pelo mantenedor em 09/12/2026 (#4): o `Deploy production`
+      compila com a origem `https://nfe.freecorps.com.br`
+      ([PUBLIC](../plataforma/PUBLIC.md#indexação-e-publicação)).
+- [ ] Verificar URLs, headers, canonical e sitemap no destino final; testar
       acesso ao painel, cadastro quando habilitado e recuperação de conta.
+      O registro da conferência depois do deploy fica na #4.
 - [x] Atualizar os links que apontavam para o GitHub privado. Em 03/11/2026
       o repositório passou a público, e guias e landing deixaram de marcá-lo
       como privado ([PUBLIC.md](../plataforma/PUBLIC.md#promessas-e-evidências)).

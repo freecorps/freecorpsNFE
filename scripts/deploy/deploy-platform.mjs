@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import {
   releaseTarget,
+  hostedBuildEnvironment,
   releaseEnvironment,
   bootstrapPreconditions,
   releasePreconditions,
@@ -134,7 +135,11 @@ const published = await (operation === "bootstrap" ? bootstrapRevision : publish
         : undefined,
     build: async () => {
       run("scripts/build/build-fiscal-packages.mjs", []);
-      run("scripts/selfhost.mjs", ["build-hosted", hostedConfig]);
+      run(
+        "scripts/selfhost.mjs",
+        ["build-hosted", hostedConfig],
+        hostedBuildEnvironment(baseEnv, target),
+      );
       run("node_modules/wrangler/bin/wrangler.js", [
         "deploy",
         "--config",

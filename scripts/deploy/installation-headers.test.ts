@@ -55,3 +55,30 @@ it("includes the public REST address when the installation has one", () => {
     installationHeaders(source, { ...withApi, api: "https://*.freecorps.com.br" }),
   ).toThrow();
 });
+
+it("puts noindex back on the REST host when the build is indexable (#4)", () => {
+  const withApi = { ...target, api: "https://api.nfe.freecorps.com.br" };
+  // The indexable build detaches the `noindex` of `/*` from the landing and the guides.
+  const indexable = `${source}\n/\n  ! X-Robots-Tag\n\n/docs/*\n  ! X-Robots-Tag\n`;
+  const noindex = /^ {2}X-Robots-Tag: (.+)$/m.exec(source)?.[1];
+  expect(noindex).toBe("noindex, nofollow, noarchive");
+  const generated = installationHeaders(indexable, withApi);
+  // The API host rule comes last, after the detaches, so it wins on every file of that host.
+  expect(
+    generated.trimEnd().endsWith(`https://api.nfe.freecorps.com.br/*\n  X-Robots-Tag: ${noindex}`),
+  ).toBe(true);
+  expect(generated.match(/https:\/\/api\.nfe\.freecorps\.com\.br\/\*/g)).toHaveLength(1);
+  // Without an API host, or without the opt-in, nothing is added.
+  expect(installationHeaders(indexable, target).replace(/connect-src [^;]+;/, "")).toBe(
+    indexable.replace(/connect-src [^;]+;/, ""),
+  );
+  expect(installationHeaders(source, withApi)).not.toContain("https://api.nfe.freecorps.com.br/*");
+  // An API address outside the exact-origin rule is refused, as in the CSP.
+  expect(() =>
+    installationHeaders(indexable, { ...withApi, api: "https://api.nfe.freecorps.com.br/x" }),
+  ).toThrow();
+  // Past the Cloudflare budget of 100 rules, the build stops instead of dropping rules.
+  const crowded =
+    indexable + Array.from({ length: 100 }, (_, i) => `\n/r${i}\n  X-A: b\n`).join("");
+  expect(() => installationHeaders(crowded, withApi)).toThrow("at most 100 header rules");
+});
