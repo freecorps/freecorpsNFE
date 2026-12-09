@@ -92,11 +92,13 @@ export function ProductEnvironmentProvider({
   );
   // Keyed by organization: another organization reads its own choice.
   const [choices, setChoices] = useState<Record<string, ProductEnvironment>>({});
-  // Keyed by organization too: another organization never inherits an open notice.
+  // Keyed by organization too: leaving the organization drops the notice, so
+  // coming back to it does not reopen a switch already past.
   const [announced, setAnnounced] = useState<{
     organizationId: string;
     environment: ProductEnvironment;
   } | null>(null);
+  if (announced && announced.organizationId !== organizationId) setAnnounced(null);
   const chosen = organizationId ? (choices[organizationId] ?? stored(organizationId)) : null;
   const offered: readonly ProductEnvironment[] | null = !organizationId
     ? [deployment.environment]
@@ -126,9 +128,7 @@ export function ProductEnvironmentProvider({
     <ProductEnvironmentContext.Provider value={value}>
       {children}
       <EnvironmentSwitchNotice
-        environment={
-          announced && announced.organizationId === organizationId ? announced.environment : null
-        }
+        environment={announced?.environment ?? null}
         onClose={() => setAnnounced(null)}
       />
     </ProductEnvironmentContext.Provider>
