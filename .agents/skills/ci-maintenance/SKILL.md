@@ -47,7 +47,9 @@ locais indicam convenções, mas não substituem a semântica da plataforma:
 
 Execute os verificadores existentes para os caminhos alterados e os checks
 finais do `AGENTS.md`. Inspecione o diff completo e confira os chamadores.
-Separe resultados locais do comportamento que só foi observado no GitHub.
+Separe resultados locais do comportamento que só foi observado no GitHub:
+a prova local não basta, e a mudança segue a regra de mudança de CI de
+[Como você trabalha](../../../AGENTS.md#como-você-trabalha).
 
 Se um runner não iniciar ou houver limite de uso, registre o bloqueio.
 Não transforme ausência de execução em aprovação ou falha do código.

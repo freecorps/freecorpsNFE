@@ -45,7 +45,7 @@ each task, because it can change between PRs.
 2. **Brief an implementer subagent.** It knows only what you write, so include:
    - goal and why;
    - files/packages in scope and what is out of scope;
-   - the ADRs, contracts and `AGENTS.md` sections that apply;
+   - the ADRs, contracts and `AGENTS.md` sections that apply, always including "Como você trabalha";
    - the skills it must load (from [.agents/README.md](../../README.md)), and
      `platform/convex/_generated/ai/guidelines.md` for any Convex code;
    - acceptance criteria, including the paths from "Cubra todos os caminhos" in `AGENTS.md` that apply;
@@ -146,7 +146,8 @@ ships. "Looks fine" is not a review.
 
 ## Stop and ask the dev
 
-Ask one concise question with your recommendation, then keep working on anything not blocked by it.
+Ask one concise question with your recommendation, then keep working on anything not blocked by it (partial delivery
+in `AGENTS.md` › "Como você trabalha").
 
 - Any Convex command that publishes functions, changes variables or writes outside the local worktree deployment;
   any Cloudflare resource (Workers, DNS, secrets) beyond local development.
