@@ -29,7 +29,8 @@ afirmação e as decisões ficam em `docs/v1.0/`:
 | `termos-de-uso-2026-11-09`           | 09/11/2026                                            | `5e724f85a52c0cdf3fcbfcdd29699c0e94f42007a70b0ea8ec355a67242ba64b` | Substituída em 09/12/2026 |
 | `termos-de-uso-2026-12-09`           | 09/12/2026 (ADR 0014)                                 | `946859d2724954bed57289e5db0f52a321c6611761c6acb6a37eaf8d8276fa33` | Atual                     |
 | `politica-de-privacidade-2026-11-01` | 01/11/2026 (#428)                                     | `02742f6e09412c1120dfde651216ce4c4c9c601a63fd453aaf3109dd04a3a899` | Substituída em 09/11/2026 |
-| `politica-de-privacidade-2026-11-09` | 09/11/2026                                            | `73bafea7430910be042f4afa890eb02cbfab3450fd4fa30018487b67065050c5` | Atual                     |
+| `politica-de-privacidade-2026-11-09` | 09/11/2026                                            | `73bafea7430910be042f4afa890eb02cbfab3450fd4fa30018487b67065050c5` | Substituída em 09/12/2026 |
+| `politica-de-privacidade-2026-12-09` | 09/12/2026 (ADR 0014)                                 | `02e8ad2ef6b5cae2a8b88be51686197a26040f043e18c733c6e0ae377bbc2824` | Atual                     |
 
 O texto de `captura-fiscal-2026-10-22` é o mesmo desde que entrou no console.
 O histórico do Git mostra uma única mudança no componente, em 23/10/2026
@@ -266,7 +267,14 @@ condições dos termos. A primeira versão, `politica-de-privacidade-2026-11-01`
 vale desde 01/11/2026 (#428). A 1.1, `politica-de-privacidade-2026-11-09`,
 vale desde 09/11/2026: o GitHub passa a executar os jobs, inclusive o backup,
 no lugar da Blacksmith, que continua listada só pelos logs dos jobs que
-executou. Sem clientes, o mantenedor dispensou o aviso de 30 dias da seção 9. Uma versão nova que mude o tratamento exige o
+executou. Sem clientes, o mantenedor dispensou o aviso de 30 dias da seção 9. A 1.2,
+`politica-de-privacidade-2026-12-09`, foi publicada em 09/12/2026 e vale a
+partir de 08/01/2027, com os termos de uso 1.5
+([ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md), #505): os documentos
+fiscais ficam guardados só enquanto a organização está ativa e são excluídos
+no fim do prazo para exportar (30 dias no encerramento, 70 dias do vencimento
+na falta de pagamento, 60 dias do aviso no Gratuito sem atividade); depois do
+encerramento ficam só os registros da própria Freecorps. Uma versão nova que mude o tratamento exige o
 aviso de 30 dias da seção 9, por e-mail e no console; o aviso automático da
 seção 11 dos termos não cobre a política, e esse aviso é feito à parte.
 
