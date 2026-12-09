@@ -326,6 +326,13 @@ describe("POST /v1/issuances", () => {
       code: "ISSUANCE_FIELD_INVALID",
       field: "taker.address.complement",
     });
+    // Beyond the generous edge size, the schema refuses it before the domain.
+    const huge = await f.call("/v1/issuances", {
+      method: "POST",
+      key: "complemento-enorme",
+      body: body(f, withComplement("a".repeat(321))),
+    });
+    expect(await errorCode(huge)).toBe("400:INVALID_REQUEST");
     expect(await f.t.run((ctx) => ctx.db.query("dpsSequences").collect())).toEqual([]);
     const accepted = await issue(f, "complemento", withComplement("Sala 12"));
     await drive(f.t, accepted.issuance.operationId);

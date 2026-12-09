@@ -432,9 +432,11 @@ tipo do XSD (`TSBairro`) aceita qualquer texto de 1 a 60 caracteres, sem
 espaço nas pontas.
 
 O complemento (`taker.address.complement`) é opcional nos dois mercados e vai
-em `xCpl`, entre `nro` e `xBairro` (#473). Acima de 156 caracteres responde
+em `xCpl`, entre `nro` e `xBairro` (#473). De 157 a 320 caracteres responde
 `ISSUANCE_FIELD_INVALID` com `field` `taker.address.complement`, antes de
-reservar número; em branco, conta como ausente. Sem ele, o pedido normalizado,
+reservar número; acima de 320, a borda REST responde `INVALID_REQUEST`, como
+nos demais campos de texto, cujo limite na borda é folgado. Em branco, conta
+como ausente. Sem ele, o pedido normalizado,
 a comparação da chave de idempotência e a DPS ficam como antes do campo.
 
 Regras de ISS, conferidas com o perfil: não optante (`opSimpNac` 1) informa a
