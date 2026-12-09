@@ -52,7 +52,8 @@ aceite e recibo da publicação na #149. A tag `freecorpsnfe-sdk-v0.2.0` e a
 saíram em 09/12/2026, pelo passo 7 de
 [release.md](../operacao/release.md#publicar-um-lote-aceito), com a
 autorização do mantenedor na #4. O texto abaixo cita o que está no npm, no ar
-e na release. Canal e data do anúncio são do mantenedor.
+e na release. Em 09/12/2026 o mantenedor decidiu que a release do GitHub é o anúncio; o
+texto fica para outro canal que ele escolher.
 
 > Saiu a 0.2.0 do SDK TypeScript do Freecorps Fiscal.
 >
@@ -181,8 +182,10 @@ ou casos de piloto sem autorização de divulgação e dados publicáveis.
       recibo sanitizado. Ensaiado em 20/10/2026 no ambiente hospedado; o
       Bloco 3 ficou limitado à ausência de captura
       (recibo).
-- [ ] Registrar na issue da entrega o aceite e a autorização do mantenedor para
+- [x] Registrar na issue da entrega o aceite e a autorização do mantenedor para
       site, indexação, pacotes, tag, release notes e anúncio selecionados.
+      Registrado na #4 em 09/12/2026: tag e release do SDK 0.2.0, indexação
+      do site e a release do GitHub como anúncio.
 - [x] Conferir instalação dos exatos bytes aceitos e os recibos de publicação.
       A prova pelo registry de 01/11/2026 instalou do npm os bytes aceitos
       (recibo).
@@ -190,14 +193,18 @@ ou casos de piloto sem autorização de divulgação e dados publicáveis.
       Autorizado pelo mantenedor em 09/12/2026 (#4): o `Deploy production`
       compila com a origem `https://nfe.freecorps.com.br`
       ([PUBLIC](../plataforma/PUBLIC.md#indexação-e-publicação)).
-- [ ] Verificar URLs, headers, canonical e sitemap no destino final; testar
+- [x] Verificar URLs, headers, canonical e sitemap no destino final; testar
       acesso ao painel, cadastro quando habilitado e recuperação de conta.
-      O registro da conferência depois do deploy fica na #4.
+      Conferido em 09/12/2026 no deploy de `dec519c` (#513), com registro na
+      #4: `/` e `/docs/*` sem `noindex`, canonical e sitemap na origem
+      pública, painel, cadastro e recuperação de conta respondendo, e o host da
+      API com `noindex`.
 - [x] Atualizar os links que apontavam para o GitHub privado. Em 03/11/2026
       o repositório passou a público, e guias e landing deixaram de marcá-lo
       como privado ([PUBLIC.md](../plataforma/PUBLIC.md#promessas-e-evidências)).
-- [ ] Registrar na issue da entrega e na #85 o escopo divulgado, SHA, ambiente,
+- [x] Registrar na issue da entrega e na #85 o escopo divulgado, SHA, ambiente,
       recibos, limites e pendências. O merge não comprova publicação ou habilitação.
+      A #85 ficou no repositório arquivado; o registro de 09/12/2026 está na #4.
 
 Nenhuma caixa é concluída apenas pela existência deste documento. O fluxo
 operacional detalhado permanece em [release.md](../operacao/release.md).
