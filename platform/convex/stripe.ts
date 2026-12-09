@@ -187,6 +187,26 @@ export const listConnections = query({
   },
 });
 
+/**
+ * A production connection on the site only turns on with the company's issuance released now (ADR
+ * 0013): one created or reactivated while withdrawn or blocked would start issuing at the next
+ * release. Called after the access check, so only whoever manages the connection learns the state.
+ */
+async function requireIssuanceReleased(
+  ctx: MutationCtx,
+  scope: { organizationId: Id<"organizations">; companyId: Id<"companies">; environment: string },
+) {
+  if (
+    scope.environment === "production" &&
+    baseEnvironment() === "sandbox" &&
+    (await issuanceReleaseState(ctx, {
+      _id: scope.companyId,
+      organizationId: scope.organizationId,
+    })) !== "released"
+  )
+    deny("ISSUANCE_PRODUCTION_DISABLED");
+}
+
 export const createConnection = mutation({
   args: { ...scopeFields, name: v.string(), config: stripeConnectionConfig },
   returns: connectionView,
@@ -199,17 +219,7 @@ export const createConnection = mutation({
     };
     // Access first: whoever lacks it learns nothing about the configuration rules.
     const { user, project, grant } = await manageAccess(ctx, scope, args.config);
-    // A new production connection on the site needs the company's issuance released now (ADR
-    // 0013): one created while withdrawn or blocked would start issuing at the next release.
-    if (
-      args.environment === "production" &&
-      baseEnvironment() === "sandbox" &&
-      (await issuanceReleaseState(ctx, {
-        _id: args.companyId,
-        organizationId: args.organizationId,
-      })) !== "released"
-    )
-      deny("ISSUANCE_PRODUCTION_DISABLED");
+    await requireIssuanceReleased(ctx, scope);
     const fields = await validateConfig(ctx, args.companyId, args.name, args.config);
     await limitOrganizationAction(ctx, "stripe-connection", args.projectId);
     const current = await ctx.db
@@ -294,7 +304,16 @@ export const updateConnection = mutation({
     // Access first: whoever lacks it learns nothing about the configuration rules.
     const { user, project, grant } = await manageAccess(ctx, connection, args.config);
     const fields = await validateConfig(ctx, connection.companyId, args.name, args.config);
+    // A stale draft is a conflict first: `on` describes a connection its author has not seen.
     if (connection.version !== args.expectedVersion) deny("STRIPE_CONNECTION_CHANGED");
+    // Reactivating is turning on again: same rule as creating. A connection is off when `active`
+    // is false or when its pinned epochs no longer match (`connectionAccess`); saving re-pins them,
+    // so both count. Saving one that is still on is an edit, not refused while withdrawn.
+    const on =
+      connection.active &&
+      connection.projectEpoch === project.accessEpoch &&
+      connection.grantEpoch === grant.accessEpoch;
+    if (args.active && !on) await requireIssuanceReleased(ctx, connection);
     // Saving re-pins the grant in force: whoever saves vouches for the connection again.
     await ctx.db.patch("stripeConnections", connection._id, {
       ...fields,

@@ -1521,7 +1521,57 @@ describe("conexão Stripe", () => {
       data: { code: "ISSUANCE_PRODUCTION_DISABLED" },
     });
     await release(true);
-    expect((await create()).environment).toBe("production");
+    const created = await create();
+    expect(created.environment).toBe("production");
+
+    // Reactivating is turning on again: the same refusal as creating (#394).
+    const save = (version: number, active: boolean, who = f.owner) =>
+      who.mutation(api.stripe.updateConnection, {
+        connectionId: created.id,
+        expectedVersion: version,
+        name: "Loja em produção",
+        config: config(),
+        active,
+      });
+    await release(false);
+    // On, it stays on: an edit while withdrawn is not a reactivation.
+    expect((await save(1, true)).active).toBe(true);
+    expect((await save(2, false)).active).toBe(false);
+    // Whoever cannot manage the connection does not learn the release state.
+    const developer = await person(f.t, f.scope.organizationId, "developer");
+    expect(await code(save(3, true, developer))).toBe("ACCESS_DENIED");
+    // A stale draft is a conflict, not a release refusal.
+    expect(await code(save(2, true))).toBe("STRIPE_CONNECTION_CHANGED");
+    await expect(save(3, true)).rejects.toMatchObject({
+      data: { code: "ISSUANCE_PRODUCTION_DISABLED" },
+    });
+    expect(await f.t.run((ctx) => ctx.db.get("stripeConnections", created.id))).toMatchObject({
+      active: false,
+      version: 3,
+    });
+    await release(true);
+    expect((await save(3, true)).active).toBe(true);
+
+    // Stopped by a new grant epoch, saving turns it on again: the same refusal.
+    const grantEpoch = () =>
+      f.t.run(async (ctx) => {
+        const grant = (await ctx.db
+          .query("projectCompanies")
+          .withIndex("by_projectId_and_companyId", (q) =>
+            q.eq("projectId", f.scope.projectId).eq("companyId", f.scope.companyId),
+          )
+          .unique())!;
+        await ctx.db.patch("projectCompanies", grant._id, {
+          accessEpoch: grant.accessEpoch + 1,
+        });
+      });
+    await release(false);
+    await grantEpoch();
+    await expect(save(4, true)).rejects.toMatchObject({
+      data: { code: "ISSUANCE_PRODUCTION_DISABLED" },
+    });
+    await release(true);
+    expect((await save(4, true)).active).toBe(true);
   });
 
   it("em produção, só aceita evento livemode", async () => {
