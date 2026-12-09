@@ -152,6 +152,19 @@ export function dpsInputOf(snapshot: FrozenSnapshot, brlAmount: string | null): 
       ...(cPaisResult ? { cPaisResult } : {}),
       tpRetISSQN: snapshot.iss.withheld ? 2 : 1,
       ...(snapshot.iss.rate !== undefined ? { pAliq: snapshot.iss.rate } : {}),
+      // `tribFed/piscofins` only with the CST and retention type the frozen activity carries
+      // (#370): no base, rate, amount nor federal retention. A snapshot frozen before that, or an
+      // activity without it, keeps the DPS without `tribFed`.
+      ...(snapshot.activity.pisCofins
+        ? {
+            piscofins: {
+              cst: snapshot.activity.pisCofins.cst,
+              ...(snapshot.activity.pisCofins.tpRetPisCofins !== undefined
+                ? { tpRetPisCofins: snapshot.activity.pisCofins.tpRetPisCofins }
+                : {}),
+            },
+          }
+        : {}),
       vTotTribFed: approx ? approxTaxAmount(vServ, approx.federal) : "0.00",
       vTotTribEst: approx ? approxTaxAmount(vServ, approx.state) : "0.00",
       vTotTribMun: snapshot.iss.amount ?? "0.00",

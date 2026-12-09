@@ -35,6 +35,7 @@ import QRCode from "qrcode";
 import { NFSE_NS } from "./dps.js";
 import { fail } from "./errors.js";
 import { breakLines } from "./lineBreak.js";
+import { PIS_COFINS_RETENTION } from "./pisCofins.js";
 
 /** Origem do documento quando não é produção. */
 export type DanfseMark = "simulated" | "restricted";
@@ -225,18 +226,7 @@ const RETENCAO_ISSQN: Record<string, string> = {
   "2": "Retido pelo Tomador",
   "3": "Retido pelo Intermediário",
 };
-const RETENCAO_PIS_COFINS: Record<string, string> = {
-  "0": "PIS/COFINS/CSLL Não Retidos",
-  "1": "PIS/COFINS Retidos",
-  "2": "PIS/COFINS Não Retidos",
-  "3": "PIS/COFINS/CSLL Retidos",
-  "4": "PIS/COFINS Retidos, CSLL Não Retido",
-  "5": "PIS Retido, COFINS/CSLL Não Retido",
-  "6": "COFINS Retido, PIS/CSLL Não Retido",
-  "7": "PIS Não Retido, COFINS/CSLL Retidos",
-  "8": "PIS/COFINS Não Retidos, CSLL Retido",
-  "9": "COFINS Não Retido, PIS/CSLL Retidos",
-};
+const RETENCAO_PIS_COFINS = PIS_COFINS_RETENTION;
 
 /** Descrição da opção; código fora da tabela aparece como veio, ausente vira `-`. */
 const describe = (table: Record<string, string>, code: string | null) =>

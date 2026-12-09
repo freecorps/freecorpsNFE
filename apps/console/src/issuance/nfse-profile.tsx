@@ -21,6 +21,8 @@ import {
   emptyActivity,
   fieldOrder,
   ibsCbsNote,
+  pisCofinsFields,
+  pisCofinsText,
   profileError,
   profileErrorField,
   regimeLabels,
@@ -129,6 +131,15 @@ function profileDifferences(theirs: Draft, mine: Draft) {
         const show = (value: string) => (value ? "Sim" : "Não");
         return {
           field: `Atividade ${index + 1}: ${activityOptionLabels[key as ActivityOption]}`,
+          theirs: show(theirs),
+          mine: show(mine),
+        };
+      }
+      if (key === "pisCofinsCst" || key === "pisCofinsRetention") {
+        const options = new Map(pisCofinsFields[key].options);
+        const show = (value: string) => options.get(value) ?? (value || "Não informado");
+        return {
+          field: `Atividade ${index + 1}: ${pisCofinsFields[key].label}`,
           theirs: show(theirs),
           mine: show(mine),
         };
@@ -596,6 +607,32 @@ function ProfileForm({
                   </Fragment>
                 );
               })}
+              {(["pisCofinsCst", "pisCofinsRetention"] as const).map((key) => {
+                const id = activityId(index, key);
+                const item = pisCofinsFields[key];
+                const help =
+                  key === "pisCofinsCst"
+                    ? "Com o CST, a DPS leva o grupo de PIS/COFINS só com ele e o tipo de retenção, sem bases nem valores. Confirme com a contabilidade."
+                    : "Só os tipos sem retenção federal. Exige o CST.";
+                return (
+                  <div key={key} data-span={key === "pisCofinsCst" ? 4 : 2}>
+                    <FormField id={id} label={item.label} optional error={errors[id]} help={help}>
+                      <Select
+                        {...controlProps(id, errors[id], help)}
+                        value={activity[key]}
+                        onChange={(e) => setActivity(index, key, e.target.value)}
+                      >
+                        <option value="">{item.empty}</option>
+                        {item.options.map(([value, text]) => (
+                          <option key={value} value={value}>
+                            {text}
+                          </option>
+                        ))}
+                      </Select>
+                    </FormField>
+                  </div>
+                );
+              })}
               <fieldset
                 className="fiscal-subfieldset"
                 aria-describedby={`nfse-activity-${index}-export-help`}
@@ -843,6 +880,12 @@ function ProfileSummary({ profile, municipality }: { profile: Profile; municipal
                 <p className="company-row__meta">
                   Tributos aproximados: federais {formatRate(activity.approxTaxRates.federal)} ·
                   estaduais {formatRate(activity.approxTaxRates.state)}
+                </p>
+              )}
+              {activity.pisCofins && (
+                <p className="company-row__meta">
+                  PIS/COFINS:{" "}
+                  {pisCofinsText(activity.pisCofins.cst, activity.pisCofins.tpRetPisCofins ?? "")}
                 </p>
               )}
               {activity.description && <p className="ui-help">{activity.description}</p>}

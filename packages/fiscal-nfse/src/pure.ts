@@ -41,4 +41,5 @@ export {
   type TaxRegime,
   type UnsupportedEmitter,
 } from "./route.js";
+export { PIS_COFINS_CST, PIS_COFINS_RETENTION, PIS_COFINS_UNWITHHELD } from "./pisCofins.js";
 export type { NfseEnvironment, NfseTarget, NfseTargetId } from "./targets.js";

@@ -20,6 +20,7 @@ import { normalizeCnpj } from "@freecorps/fiscal-core";
 import { isCalendarDate } from "./dates.js";
 import { fail } from "./errors.js";
 import { fixed, money } from "./decimal.js";
+import { PIS_COFINS_CST, PIS_COFINS_RETENTION } from "./pisCofins.js";
 import { el, opt, type XmlNode } from "./xml.js";
 
 export const NFSE_NS = "http://www.sped.fazenda.gov.br/nfse";
@@ -175,6 +176,12 @@ export interface DpsInput {
     // % ISS em texto; TSDec1V2: até 2 casas (nacional omite no Simples, E0625).
     // A DPS 1.01 não tem cLocIncid: o local de incidência é calculado pelo fisco.
     pAliq?: string;
+    /**
+     * Grupo `tribFed/piscofins` só com o CST e, opcional, o tipo de retenção (`TSTipoCST` e
+     * `TSTipoRetPISCofins`); sem bases, alíquotas, valores nem retenções federais. Ausente, a
+     * DPS sai sem `tribFed`.
+     */
+    piscofins?: { cst: string; tpRetPisCofins?: string };
     vTotTribFed: string;
     vTotTribEst: string;
     vTotTribMun: string;
@@ -329,6 +336,13 @@ export function assembleDps(input: DpsInput): BuiltXml {
     fail("DPS_FIELD_INVALID", "Informe cLocPrestacao ou cPaisPrestacao, um só (TCLocPrest).");
   if (s.cPaisPrestacao !== undefined && !/^[A-Z]{2}$/.test(s.cPaisPrestacao))
     fail("DPS_FIELD_INVALID", "serv.cPaisPrestacao deve ser código ISO de 2 letras.");
+  if (v.piscofins && !Object.hasOwn(PIS_COFINS_CST, v.piscofins.cst))
+    fail("DPS_FIELD_INVALID", "valores.piscofins.cst fora da tabela de CST do PIS/COFINS.");
+  if (
+    v.piscofins?.tpRetPisCofins !== undefined &&
+    !Object.hasOwn(PIS_COFINS_RETENTION, v.piscofins.tpRetPisCofins)
+  )
+    fail("DPS_FIELD_INVALID", "valores.piscofins.tpRetPisCofins fora da tabela de retenção.");
   if (isTomaExterior(input.toma) && !s.comExt)
     fail("DPS_EXPORT_COMEXT", "Tomador no exterior exige o grupo comExt.");
   if (input.subst?.cMotivo === "99" && !input.subst.xMotivo)
@@ -425,6 +439,14 @@ export function assembleDps(input: DpsInput): BuiltXml {
             // validava o XSD; o endpoint atual valida (L9999).
             v.pAliq === undefined ? undefined : el("pAliq", fixed(v.pAliq, 2, "valores.pAliq")),
           ]),
+          // TCInfoTributacao: tribFed fica entre tribMun e totTrib.
+          v.piscofins &&
+            el("tribFed", [
+              el("piscofins", [
+                el("CST", v.piscofins.cst),
+                opt("tpRetPisCofins", v.piscofins.tpRetPisCofins),
+              ]),
+            ]),
           el("totTrib", [
             el("vTotTrib", [
               el("vTotTribFed", money(v.vTotTribFed, "valores.vTotTribFed")),

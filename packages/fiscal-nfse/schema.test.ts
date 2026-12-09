@@ -13,6 +13,9 @@ import {
   COM_EXT_DEFAULTS,
   DPS_LAYOUTS,
   NfseError,
+  PIS_COFINS_CST,
+  PIS_COFINS_RETENTION,
+  PIS_COFINS_UNWITHHELD,
   buildCancelEvent,
   buildDps,
   nacional,
@@ -206,6 +209,14 @@ describe("DPS no XSD oficial", () => {
       ...exportInput,
       toma: { ...(exportInput.toma as TomaExterior), xCpl: "Suite 400" },
     },
+    "tribFed com CST e tipo de retenção, nacional": {
+      ...nationalInput,
+      valores: { ...nationalInput.valores, piscofins: { cst: "00", tpRetPisCofins: "2" } },
+    },
+    "tribFed só com CST, exportação": {
+      ...exportInput,
+      valores: { ...exportInput.valores, piscofins: { cst: "99" } },
+    },
   };
 
   for (const [name, input] of Object.entries(fixtures))
@@ -228,6 +239,46 @@ describe("DPS no XSD oficial", () => {
       expect(validateDpsXml(built.xml).valid).toBe(false);
       expect(validateDpsXml(buildDps(input).xml, NT009).valid).toBe(false);
     });
+
+  it("as tabelas de CST e de retenção do PIS/COFINS são as enumerações dos dois XSD", () => {
+    const enumeration = (layout: string, type: string) => {
+      const xsd = (catalog as Record<string, string>)[`${layout}/tiposSimples_v1.01.xsd`]!;
+      const start = xsd.indexOf(`<xs:simpleType name="${type}"`);
+      const block = xsd.slice(start, xsd.indexOf("</xs:simpleType>", start));
+      return [...block.matchAll(/<xs:enumeration value="([^"]*)"/g)].map((m) => m[1]!);
+    };
+    // Integer-like keys ("49") come before "00" in `Object.keys`: compare as sorted sets.
+    const sorted = (codes: string[]) => [...codes].sort((a, b) => a.localeCompare(b));
+    for (const layout of DPS_LAYOUTS) {
+      expect(sorted(Object.keys(PIS_COFINS_CST)), layout).toEqual(
+        sorted(enumeration(layout, "TSTipoCST")),
+      );
+      expect(sorted(Object.keys(PIS_COFINS_RETENTION)), layout).toEqual(
+        sorted(enumeration(layout, "TSTipoRetPISCofins")),
+      );
+    }
+    for (const code of PIS_COFINS_UNWITHHELD)
+      expect(PIS_COFINS_RETENTION[code]).toMatch(/^PIS\/COFINS(\/CSLL)? Não Retidos$/);
+  });
+
+  it("tribFed fica entre tribMun e totTrib, só com CST e tipo de retenção", () => {
+    const { xml } = buildDps({
+      ...nationalInput,
+      valores: { ...nationalInput.valores, piscofins: { cst: "00", tpRetPisCofins: "0" } },
+    });
+    expect(xml).toContain(
+      "</tribMun><tribFed><piscofins><CST>00</CST><tpRetPisCofins>0</tpRetPisCofins></piscofins></tribFed><totTrib>",
+    );
+    expect(buildDps(nationalInput).xml).not.toContain("<tribFed>");
+  });
+
+  it("CST ou tipo de retenção fora das tabelas é recusado antes do XSD", () => {
+    for (const piscofins of [{ cst: "10" }, { cst: "0" }, { cst: "00", tpRetPisCofins: "10" }])
+      expect(
+        () => buildDps({ ...nationalInput, valores: { ...nationalInput.valores, piscofins } }),
+        JSON.stringify(piscofins),
+      ).toThrow(expect.objectContaining({ code: "DPS_FIELD_INVALID" }));
+  });
 
   it("o leiaute de produção na produção restrita reproduz a recusa E1235 de 02/11/2026", () => {
     const result = validateDpsXml(buildDps(nationalInput).xml, NT009);

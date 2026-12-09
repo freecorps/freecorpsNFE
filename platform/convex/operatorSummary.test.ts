@@ -83,6 +83,17 @@ describe("operatorSummary.companyFiscal", () => {
     ]);
   });
 
+  it("devolve o PIS/COFINS da atividade, que vai ao tribFed da DPS", async () => {
+    stub(loopback);
+    const pisCofins = { cst: "00", tpRetPisCofins: "2" };
+    const f = await fixture({ profile: { activities: [{ ...softwareLicense, pisCofins }] } });
+    const result = await f.t.query(internal.operatorSummary.companyFiscal, {
+      organizationId: f.scope.organizationId,
+      companyId: f.scope.companyId,
+    });
+    expect(result.profile!.activities[0]).toMatchObject({ pisCofins });
+  });
+
   it("acha a empresa pelo CNPJ e nunca devolve envelope, CNPJ, endereço, IM ou e-mail", async () => {
     const f = await company();
     const [byId, byCnpj] = [await f.summary(), await f.summary({ cnpj: SYNTHETIC_ISSUER_CNPJ })];

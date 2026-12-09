@@ -512,6 +512,92 @@ describe("tributos aproximados pelo percentual da atividade", () => {
 });
 
 /**
+ * PIS/COFINS of the activity (`tribFed/piscofins`, #477): only the CST and the retention type,
+ * as the accountant's export note of 08/12/2026 (CST 00, no retention). Codes are synthetic.
+ */
+describe("tribFed com CST e tipo de retenção do PIS/COFINS, pela atividade", () => {
+  const withPisCofins = { ...softwareLicense, pisCofins: { cst: "00", tpRetPisCofins: "2" } };
+  const TRIB_FED =
+    "</tribMun><tribFed><piscofins><CST>00</CST><tpRetPisCofins>2</tpRetPisCofins></piscofins></tribFed><totTrib>";
+  const snapshotOf = (f: Fixture, id: string) =>
+    f.t.run(async (ctx) => {
+      const row = await ctx.db.get("issuances", id as Id<"issuances">);
+      return JSON.parse(row!.snapshot) as FrozenSnapshot;
+    });
+  async function dpsOf(f: Fixture, key: string, input: IssuanceInput) {
+    const accepted = await request(f, key, input);
+    await drive(f.t, accepted.issuance.operationId);
+    const done = await view(f, accepted.issuance.id);
+    expect(done.state).toBe("authorized");
+    const [dps] = await xmlOf(f.t, done.id, "dps");
+    return { id: done.id, dps: dps!, brl: done.serviceBrl ?? done.exchange!.brlAmount };
+  }
+
+  it("leva o grupo na nacional e na exportação, nos XSD da restrita e de produção", async () => {
+    const f = await fixture(platformTest(), { profile: { activities: [withPisCofins] } });
+    for (const [key, input] of [
+      ["nacional", domestic()],
+      ["exportacao", exported()],
+    ] as const) {
+      const { id, dps, brl } = await dpsOf(f, key, input);
+      expect(dps, key).toContain(TRIB_FED);
+      // Only the two elements: no base, rate, amount nor federal retention.
+      expect(dps, key).not.toMatch(/vBCPisCofins|pAliqPis|vPis|vCofins|vRetCP|vRetIRRF|vRetCSLL/);
+      expect(validateDpsXml(dps, PRODREST), key).toEqual({ valid: true });
+      const production = buildDps(dpsInputOf({ ...(await snapshotOf(f, id)), tpAmb: 1 }, brl));
+      expect(production.xml, key).toContain(TRIB_FED);
+      expect(validateDpsXml(production.xml), key).toEqual({ valid: true });
+    }
+  });
+
+  it("o canal de Campinas também o recebe, no XSD de produção, antes do IBSCBS", async () => {
+    const f = await fixture(platformTest(), {
+      profile: campinasProfile({
+        activities: [
+          {
+            ...withPisCofins,
+            cTribMun: "001",
+            ibsCbs: { cIndOp: "100501", cst: "000", cClassTrib: "000001" },
+          },
+        ],
+      }),
+    });
+    const accepted = await request(f, "ima", domestic({ taker: campinasTaker, issRate: "2" }));
+    await drive(f.t, accepted.issuance.operationId);
+    const done = await view(f, accepted.issuance.id);
+    expect(done.target).toBe("campinas-adn");
+    const [dps] = await xmlOf(f.t, done.id, "dps");
+    expect(dps).toContain(TRIB_FED);
+    expect(dps!.indexOf("<tribFed>")).toBeLessThan(dps!.indexOf("<IBSCBS>"));
+    expect(validateDpsXml(dps!)).toEqual({ valid: true });
+  });
+
+  it("sem tipo de retenção, o grupo leva só o CST", async () => {
+    const f = await fixture(platformTest(), {
+      profile: { activities: [{ ...softwareLicense, pisCofins: { cst: "00" } }] },
+    });
+    const { dps } = await dpsOf(f, "so-cst", exported());
+    expect(dps).toContain("<tribFed><piscofins><CST>00</CST></piscofins></tribFed>");
+    expect(validateDpsXml(dps, PRODREST)).toEqual({ valid: true });
+  });
+
+  it("sem CST, ou aceita antes dele, a DPS sai sem tribFed", async () => {
+    const f = await fixture(platformTest(), { profile: { activities: [softwareLicense] } });
+    expect((await dpsOf(f, "sem-cst", domestic())).dps).not.toContain("<tribFed>");
+    // Accepted without it, built after the profile gained it: the frozen activity rules.
+    const accepted = await request(f, "congelada", exported());
+    await f.t.run(async (ctx) => {
+      const profile = await ctx.db.query("nfseProfiles").first();
+      await ctx.db.patch("nfseProfiles", profile!._id, { activities: [withPisCofins] });
+    });
+    await drive(f.t, accepted.issuance.operationId);
+    const [frozen] = await xmlOf(f.t, accepted.issuance.id as Id<"issuances">, "dps");
+    expect(frozen).not.toContain("<tribFed>");
+    expect(validateDpsXml(frozen!, PRODREST)).toEqual({ valid: true });
+  });
+});
+
+/**
  * Address complement of the taker (`xCpl`, #473): a request field, national and abroad. The
  * complement is synthetic; nothing here reaches a tax authority.
  */

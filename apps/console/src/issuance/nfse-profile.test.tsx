@@ -290,6 +290,31 @@ it("valida as regras do servidor em todos os campos de uma vez", () => {
           ...COM_EXT_DEFAULT_CODES,
           // Only the produção restrita layout knows 5; the select never offers it.
           mdPrestacao: "5",
+          // A recovered draft: retention without the CST.
+          pisCofinsCst: "",
+          pisCofinsRetention: "2",
+          description: "",
+        },
+        {
+          code: "b",
+          label: "B",
+          cnae: "6202300",
+          lc116Item: "01.05",
+          cTribNac: "010501",
+          nbs: "",
+          cTribMun: "",
+          cTribMunAtSefin: "",
+          ibsCIndOp: "",
+          ibsCst: "",
+          ibsCClassTrib: "",
+          cPaisPrestacaoFromTaker: "",
+          cPaisResultOmitted: "",
+          approxTaxFederal: "",
+          approxTaxState: "",
+          ...COM_EXT_DEFAULT_CODES,
+          // Codes the selects never offer: outside the XSD table, and a withheld type.
+          pisCofinsCst: "10",
+          pisCofinsRetention: "1",
           description: "",
         },
       ],
@@ -307,6 +332,9 @@ it("valida as regras do servidor em todos os campos de uma vez", () => {
     "nfse-activity-0-cTribNac": expect.stringContaining("começar pelo item"),
     "nfse-activity-0-ibsCst": "A classificação IBS/CBS exige os três campos.",
     "nfse-activity-0-mdPrestacao": expect.stringContaining("comExt"),
+    "nfse-activity-0-pisCofinsCst": expect.stringContaining("para informar o tipo de retenção"),
+    "nfse-activity-1-pisCofinsCst": expect.stringContaining("tabela da NFS-e nacional"),
+    "nfse-activity-1-pisCofinsRetention": expect.stringContaining("não retidos"),
   });
 });
 
@@ -474,6 +502,42 @@ it("envia os tributos aproximados com vírgula como ponto, o vazio como zero, e 
   };
   render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
   expect(screen.getByText(/Tributos aproximados: federais 3,45% · estaduais 0,00%/)).toBeTruthy();
+});
+
+it("envia o PIS/COFINS só com o CST, oferece só retenções sem retenção e o resumo mostra", async () => {
+  state.profile = saved;
+  state.mutate.mockResolvedValueOnce({ version: 3, changed: true });
+  const { unmount } = render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
+  await openForm("Editar perfil");
+  const cst = screen.getByLabelText("PIS/COFINS: CST (opcional)") as HTMLSelectElement;
+  const retention = screen.getByLabelText(
+    "PIS/COFINS: tipo de retenção (opcional)",
+  ) as HTMLSelectElement;
+  expect(cst.value).toBe("");
+  // Every CST of the XSD, plus "não informar"; only the two types without retention.
+  expect(cst.options).toHaveLength(35);
+  // In code order: "00" first, though integer-like keys come first in the table object.
+  expect([...cst.options].slice(0, 3).map((o) => o.value)).toEqual(["", "00", "01"]);
+  expect(cst.options[cst.options.length - 1]!.value).toBe("99");
+  expect([...retention.options].map((o) => o.value)).toEqual(["", "0", "2"]);
+  fireEvent.change(retention, { target: { value: "2" } });
+  // Retention without the CST: the form points to the CST and sends nothing.
+  await submit(/Salvar perfil/);
+  expect(state.mutate).not.toHaveBeenCalled();
+  expect(document.getElementById("nfse-activity-0-pisCofinsCst-error")!.textContent).toContain(
+    "para informar o tipo de retenção",
+  );
+  fireEvent.change(cst, { target: { value: "00" } });
+  await submit(/Salvar perfil/);
+  const args = state.mutate.mock.calls[0]![1] as { activities: Array<Record<string, unknown>> };
+  expect(args.activities[0]!.pisCofins).toEqual({ cst: "00", tpRetPisCofins: "2" });
+  unmount();
+  state.profile = {
+    ...saved,
+    activities: [{ ...saved.activities[0]!, pisCofins: { cst: "00", tpRetPisCofins: "2" } }],
+  };
+  render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
+  expect(screen.getByText("PIS/COFINS: CST 00 · PIS/COFINS Não Retidos")).toBeTruthy();
 });
 
 it("a nota do IBS/CBS sai da tabela do servidor, por regime e data", () => {
@@ -769,6 +833,32 @@ describe("rascunho do perfil (#31)", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByText("Recuperamos as alterações que você ainda não salvou.")).toBeNull();
     expect(saveButton().disabled).toBe(false);
+  });
+
+  it("o conflito mostra o PIS/COFINS da atividade pelo texto da opção", async () => {
+    state.profile = saved;
+    const view = render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
+    await openForm("Editar perfil");
+    fireEvent.change(screen.getByLabelText("PIS/COFINS: CST (opcional)"), {
+      target: { value: "99" },
+    });
+    state.profile = {
+      ...saved,
+      version: 3,
+      activities: [{ ...saved.activities[0]!, pisCofins: { cst: "00", tpRetPisCofins: "0" } }],
+    };
+    view.rerender(<NfseProfile org={org} company={company(true)} contextKey="k-nova" />);
+    const rows = within(screen.getByRole("alert"))
+      .getAllByRole("row")
+      .map((row) => row.textContent);
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/Atividade 1: PIS\/COFINS: CST.*00 · Nenhum.*99 · Outras operações/),
+        expect.stringMatching(
+          /Atividade 1: PIS\/COFINS: tipo de retenção.*0 · PIS\/COFINS\/CSLL Não Retidos.*Não informado/,
+        ),
+      ]),
+    );
   });
 
   it("descartar as minhas mostra a versão salva por outra sessão", async () => {
