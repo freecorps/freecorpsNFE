@@ -27,6 +27,7 @@ export function dpsInputOf(snapshot: FrozenSnapshot, brlAmount: string | null): 
           cep: t.address.postalCode,
           xLgr: t.address.street,
           nro: t.address.number,
+          ...(t.address.complement ? { xCpl: t.address.complement } : {}),
           xBairro: t.address.district,
           ...(t.email ? { email: t.email } : {}),
         }
@@ -42,6 +43,7 @@ export function dpsInputOf(snapshot: FrozenSnapshot, brlAmount: string | null): 
           xEstProvReg: t.address.state,
           xLgr: t.address.street,
           nro: t.address.number,
+          ...(t.address.complement ? { xCpl: t.address.complement } : {}),
           xBairro: t.address.district,
           ...(t.email ? { email: t.email } : {}),
         };

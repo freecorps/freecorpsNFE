@@ -71,6 +71,7 @@ export type Draft = {
     postalCode: string;
     street: string;
     number: string;
+    complement: string;
     district: string;
   };
   foreign: {
@@ -86,6 +87,7 @@ export type Draft = {
     state: string;
     street: string;
     number: string;
+    complement: string;
     district: string;
   };
 };
@@ -114,6 +116,7 @@ export function emptyDraft(now = Date.now()): Draft {
       postalCode: "",
       street: "",
       number: "",
+      complement: "",
       district: "",
     },
     foreign: {
@@ -128,6 +131,7 @@ export function emptyDraft(now = Date.now()): Draft {
       state: "",
       street: "",
       number: "",
+      complement: "",
       district: "",
     },
   };
@@ -245,6 +249,7 @@ export function validateDraft(
       errors["taker.address.postalCode"] = "Informe o CEP com 8 dígitos.";
     text("taker.address.street", t.street, 255);
     text("taker.address.number", t.number, 60);
+    text("taker.address.complement", t.complement, 156, false);
     text("taker.address.district", t.district, 60);
     if (draft.issWithheld && takerDocumentType(t.document) !== "CNPJ")
       errors.issWithheld = "A retenção do ISS exige tomador com CNPJ.";
@@ -278,6 +283,7 @@ export function validateDraft(
     text("taker.address.state", t.state, 60);
     text("taker.address.street", t.street, 255);
     text("taker.address.number", t.number, 60);
+    text("taker.address.complement", t.complement, 156, false);
     text("taker.address.district", t.district, 60);
   }
   return errors;
@@ -310,6 +316,7 @@ export function inputOf(draft: Draft, profile: RateProfile): Input {
           postalCode: stripPunctuation(t.postalCode),
           street: clean(t.street),
           number: clean(t.number),
+          ...(clean(t.complement) ? { complement: clean(t.complement) } : {}),
           district: clean(t.district),
         },
       },
@@ -325,6 +332,7 @@ export function inputOf(draft: Draft, profile: RateProfile): Input {
     state: clean(t.state),
     street: clean(t.street),
     number: clean(t.number),
+    ...(clean(t.complement) ? { complement: clean(t.complement) } : {}),
     district: clean(t.district),
   };
   return {
@@ -441,6 +449,7 @@ export function fieldTargets(draft: Draft): Array<[field: string, id: string, la
           ["taker.address.postalCode", "taker-postal", "CEP"],
           ["taker.address.street", "taker-street", "Logradouro"],
           ["taker.address.number", "taker-number", "Número"],
+          ["taker.address.complement", "taker-complement", "Complemento"],
           ["taker.address.district", "taker-district", "Bairro"],
         ]
       : [
@@ -454,6 +463,7 @@ export function fieldTargets(draft: Draft): Array<[field: string, id: string, la
           ["taker.address.state", "taker-state", "Estado, província ou região"],
           ["taker.address.street", "taker-street", "Logradouro"],
           ["taker.address.number", "taker-number", "Número"],
+          ["taker.address.complement", "taker-complement", "Complemento"],
           ["taker.address.district", "taker-district", "Bairro"],
         ];
   return [
@@ -513,6 +523,7 @@ export function takerDraft(taker: Taker): Pick<Draft, "national" | "foreign"> {
         postalCode: taker.address.postalCode,
         street: taker.address.street,
         number: taker.address.number,
+        complement: taker.address.complement ?? "",
         district: taker.address.district,
       },
     };
@@ -530,6 +541,7 @@ export function takerDraft(taker: Taker): Pick<Draft, "national" | "foreign"> {
       state: taker.address.state ?? "",
       street: taker.address.street ?? "",
       number: taker.address.number ?? "",
+      complement: taker.address.complement ?? "",
       district: taker.address.district ?? "",
     },
   };

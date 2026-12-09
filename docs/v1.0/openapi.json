@@ -3757,6 +3757,11 @@
                                 "type": "string",
                                 "maxLength": 128
                               },
+                              "complement": {
+                                "description": "Complemento do endereço, até 156 caracteres.",
+                                "type": "string",
+                                "maxLength": 320
+                              },
                               "district": {
                                 "type": "string",
                                 "maxLength": 128
@@ -3832,6 +3837,11 @@
                                 "type": "string",
                                 "maxLength": 128,
                                 "description": "Número, até 60 caracteres."
+                              },
+                              "complement": {
+                                "description": "Complemento do endereço, até 156 caracteres.",
+                                "type": "string",
+                                "maxLength": 320
                               },
                               "district": {
                                 "type": "string",
@@ -13649,6 +13659,11 @@
                             "type": "string",
                             "maxLength": 128
                           },
+                          "complement": {
+                            "description": "Complemento do endereço, até 156 caracteres.",
+                            "type": "string",
+                            "maxLength": 320
+                          },
                           "district": {
                             "type": "string",
                             "maxLength": 128
@@ -13724,6 +13739,11 @@
                             "type": "string",
                             "maxLength": 128,
                             "description": "Número, até 60 caracteres."
+                          },
+                          "complement": {
+                            "description": "Complemento do endereço, até 156 caracteres.",
+                            "type": "string",
+                            "maxLength": 320
                           },
                           "district": {
                             "type": "string",

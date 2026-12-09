@@ -356,6 +356,77 @@ describe("cTribMun na Sefin Nacional, pela atividade", () => {
   });
 });
 
+/**
+ * Address complement of the taker (`xCpl`, #473): a request field, national and abroad. The
+ * complement is synthetic; nothing here reaches a tax authority.
+ */
+describe("complemento do endereço do tomador (xCpl)", () => {
+  const withComplement = (input: IssuanceInput, complement: string | undefined): IssuanceInput =>
+    ({
+      ...input,
+      taker: { ...input.taker, address: { ...input.taker.address, complement } },
+    }) as IssuanceInput;
+  const snapshotOf = (f: Fixture, id: string) =>
+    f.t.run(async (ctx) => {
+      const row = await ctx.db.get("issuances", id as Id<"issuances">);
+      return JSON.parse(row!.snapshot) as FrozenSnapshot;
+    });
+
+  it("leva o xCpl entre nro e xBairro, na nacional e na exportação, nos XSD da restrita e de produção", async () => {
+    const f = await fixture();
+    for (const [key, input, expected] of [
+      ["nacional", withComplement(domestic(), " Sala 12 "), "Sala 12"],
+      ["exportacao", withComplement(exported(), "Suite 400"), "Suite 400"],
+    ] as const) {
+      const accepted = await request(f, key, input);
+      await drive(f.t, accepted.issuance.operationId);
+      const done = await view(f, accepted.issuance.id);
+      expect(done.state, key).toBe("authorized");
+      const [dps] = await xmlOf(f.t, done.id, "dps");
+      expect(dps, key).toMatch(new RegExp(`</nro><xCpl>${expected}</xCpl><xBairro>`));
+      expect(validateDpsXml(dps!, PRODREST), key).toEqual({ valid: true });
+      const brl = done.serviceBrl ?? done.exchange!.brlAmount;
+      const production = buildDps(dpsInputOf({ ...(await snapshotOf(f, done.id)), tpAmb: 1 }, brl));
+      expect(production.xml, key).toContain(`<xCpl>${expected}</xCpl>`);
+      expect(validateDpsXml(production.xml), key).toEqual({ valid: true });
+      // The same key with the same request is the same issuance.
+      expect((await request(f, key, input)).reused, key).toBe(true);
+    }
+  });
+
+  it("sem complemento, ou em branco, o snapshot e a DPS saem como antes", async () => {
+    const f = await fixture();
+    for (const [key, input] of [
+      ["sem", domestic()],
+      ["branco", withComplement(domestic(), "   ")],
+      ["exterior", exported()],
+    ] as const) {
+      const accepted = await request(f, key, input);
+      expect(JSON.stringify((await snapshotOf(f, accepted.issuance.id)).taker), key).not.toContain(
+        "complement",
+      );
+      await drive(f.t, accepted.issuance.operationId);
+      const [dps] = await xmlOf(f.t, accepted.issuance.id as Id<"issuances">, "dps");
+      expect(dps, key).not.toContain("<xCpl>");
+    }
+  });
+
+  it("recusa complemento acima de 156 caracteres antes de reservar número", async () => {
+    const f = await fixture();
+    for (const input of [domestic(), exported()]) {
+      await expect(
+        request(f, crypto.randomUUID(), withComplement(input, "a".repeat(157))),
+      ).rejects.toMatchObject({
+        data: { code: "ISSUANCE_FIELD_INVALID", field: "taker.address.complement" },
+      });
+    }
+    expect(await f.t.run((ctx) => ctx.db.query("issuances").collect())).toEqual([]);
+    expect(await f.t.run((ctx) => ctx.db.query("dpsSequences").collect())).toEqual([]);
+    const fits = await request(f, "cabe", withComplement(domestic(), "a".repeat(156)));
+    expect(fits.reused).toBe(false);
+  });
+});
+
 describe("endereço do tomador no exterior", () => {
   const foreignTaker = () =>
     exported().taker as Extract<IssuanceInput["taker"], { kind: "foreign" }>;

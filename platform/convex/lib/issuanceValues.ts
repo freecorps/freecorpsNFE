@@ -65,6 +65,8 @@ const nationalTaker = v.object({
     postalCode: v.string(),
     street: v.string(),
     number: v.string(),
+    /** Address complement (`xCpl`), up to 156 characters. */
+    complement: v.optional(v.string()),
     district: v.string(),
   }),
 });
@@ -88,6 +90,8 @@ const foreignTaker = v.object({
     state: v.optional(v.string()),
     street: v.optional(v.string()),
     number: v.optional(v.string()),
+    /** Address complement (`xCpl`), up to 156 characters. */
+    complement: v.optional(v.string()),
     district: v.optional(v.string()),
   }),
 });

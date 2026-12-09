@@ -701,6 +701,13 @@ function DraftForm({
                   },
                 )}
                 {input(
+                  "taker-complement",
+                  "taker.address.complement",
+                  n.complement,
+                  (v) => setTaker("national", "complement", v),
+                  { label: "Complemento (opcional)", max: 156 },
+                )}
+                {input(
                   "taker-district",
                   "taker.address.district",
                   n.district,
@@ -866,6 +873,13 @@ function DraftForm({
                       max: 60,
                       required: true,
                     },
+                  )}
+                  {input(
+                    "taker-complement",
+                    "taker.address.complement",
+                    f.complement,
+                    (v) => setTaker("foreign", "complement", v),
+                    { label: "Complemento (opcional)", max: 156 },
                   )}
                   {input(
                     "taker-district",

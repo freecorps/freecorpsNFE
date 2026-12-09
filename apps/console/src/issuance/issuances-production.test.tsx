@@ -69,6 +69,7 @@ const national: Draft["national"] = {
   postalCode: "01001-000",
   street: "Praça da Sé",
   number: "100",
+  complement: "",
   district: "Sé",
 };
 

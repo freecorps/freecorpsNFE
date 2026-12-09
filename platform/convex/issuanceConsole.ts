@@ -224,10 +224,11 @@ function takerInput(taker: IssuanceSnapshot["taker"]): Infer<typeof issuanceTake
         postalCode: taker.address.postalCode,
         street: taker.address.street,
         number: taker.address.number,
+        ...(taker.address.complement ? { complement: taker.address.complement } : {}),
         district: taker.address.district,
       },
     };
-  const { country, city, postalCode, state, street, number, district } = taker.address;
+  const { country, city, postalCode, state, street, number, complement, district } = taker.address;
   return {
     kind: "foreign",
     ...(taker.nif ? { nif: taker.nif } : {}),
@@ -241,6 +242,7 @@ function takerInput(taker: IssuanceSnapshot["taker"]): Infer<typeof issuanceTake
       ...(state ? { state } : {}),
       ...(street ? { street } : {}),
       ...(number ? { number } : {}),
+      ...(complement ? { complement } : {}),
       ...(district ? { district } : {}),
     },
   };
@@ -322,6 +324,7 @@ const takerView = v.union(
       postalCode: v.string(),
       street: v.string(),
       number: v.string(),
+      complement: v.union(v.string(), v.null()),
       district: v.string(),
     }),
   }),
@@ -338,6 +341,7 @@ const takerView = v.union(
       state: v.union(v.string(), v.null()),
       street: v.union(v.string(), v.null()),
       number: v.union(v.string(), v.null()),
+      complement: v.union(v.string(), v.null()),
       district: v.union(v.string(), v.null()),
     }),
   }),
@@ -418,7 +422,7 @@ export const detail = query({
                 document: taker.document,
                 name: taker.name,
                 email: taker.email ?? null,
-                address: taker.address,
+                address: { ...taker.address, complement: taker.address.complement ?? null },
               }
             : {
                 kind: "foreign" as const,
@@ -433,6 +437,7 @@ export const detail = query({
                   state: taker.address.state ?? null,
                   street: taker.address.street ?? null,
                   number: taker.address.number ?? null,
+                  complement: taker.address.complement ?? null,
                   district: taker.address.district ?? null,
                 },
               },

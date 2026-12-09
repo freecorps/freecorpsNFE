@@ -309,6 +309,42 @@ describe("POST /v1/issuances", () => {
     }));
     expect(left).toEqual({ issuances: [], sequences: [] });
   });
+
+  it("leva o complemento do tomador à DPS e recusa o longo demais com o campo (#473)", async () => {
+    const f = await fixture();
+    const taker = body(f).taker;
+    const withComplement = (complement: string) => ({
+      taker: { ...taker, address: { ...taker.address, complement } },
+    });
+    const long = await f.call("/v1/issuances", {
+      method: "POST",
+      key: "complemento-longo",
+      body: body(f, withComplement("a".repeat(157))),
+    });
+    expect(long.status).toBe(400);
+    expect((await json(long)).error).toMatchObject({
+      code: "ISSUANCE_FIELD_INVALID",
+      field: "taker.address.complement",
+    });
+    // Beyond the generous edge size, the schema refuses it before the domain.
+    const huge = await f.call("/v1/issuances", {
+      method: "POST",
+      key: "complemento-enorme",
+      body: body(f, withComplement("a".repeat(321))),
+    });
+    expect(await errorCode(huge)).toBe("400:INVALID_REQUEST");
+    expect(await f.t.run((ctx) => ctx.db.query("dpsSequences").collect())).toEqual([]);
+    const accepted = await issue(f, "complemento", withComplement("Sala 12"));
+    await drive(f.t, accepted.issuance.operationId);
+    const view = routes.getIssuance.output.parse(
+      await (await get(f, accepted.issuance.id)).json(),
+    ).data;
+    const dps = view.artifacts.find((a) => a.kind === "dps")!;
+    const xml = await (
+      await f.call(`/v1/issuances/${view.id}/artifacts/${dps.id}?companyId=${f.scope.companyId}`)
+    ).text();
+    expect(xml).toContain("<nro>100</nro><xCpl>Sala 12</xCpl><xBairro>Sé</xBairro>");
+  });
 });
 
 describe("data da fatura na exportação (#381)", () => {

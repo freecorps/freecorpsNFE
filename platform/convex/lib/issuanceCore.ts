@@ -306,6 +306,16 @@ function money(value: string, field: string) {
   return quantize(decimal(result), 2, "reject");
 }
 
+/**
+ * Address complement of the taker (`xCpl`, TSComplementoEndereco: 1 to 156 characters, #473).
+ * Optional and absent from the normalized request when blank, so a request without it keeps the
+ * bytes (and the idempotency comparison) it had before the field existed.
+ */
+function complementOf(value: string | undefined) {
+  const complement = optionalText(value, 156, "taker.address.complement");
+  return complement ? { complement } : {};
+}
+
 export type NormalizedRequest = ReturnType<typeof normalizeIssuanceInput>;
 export function normalizeIssuanceInput(input: IssuanceInput) {
   const activityCode = text(input.activityCode, 40, "activityCode");
@@ -338,6 +348,7 @@ export function normalizeIssuanceInput(input: IssuanceInput) {
           postalCode: string;
           street: string;
           number: string;
+          complement?: string;
           district: string;
         };
       }
@@ -354,6 +365,7 @@ export function normalizeIssuanceInput(input: IssuanceInput) {
           state: string;
           street: string;
           number: string;
+          complement?: string;
           district: string;
         };
       };
@@ -378,6 +390,7 @@ export function normalizeIssuanceInput(input: IssuanceInput) {
         postalCode,
         street: text(t.address.street, 255, "taker.address.street"),
         number: text(t.address.number, 60, "taker.address.number"),
+        ...complementOf(t.address.complement),
         district: text(t.address.district, 60, "taker.address.district"),
       },
     };
@@ -398,6 +411,7 @@ export function normalizeIssuanceInput(input: IssuanceInput) {
       state: text(t.address.state, 60, "taker.address.state"),
       street: text(t.address.street, 255, "taker.address.street"),
       number: text(t.address.number, 60, "taker.address.number"),
+      ...complementOf(t.address.complement),
       district: text(t.address.district, 60, "taker.address.district"),
     };
     taker = {
