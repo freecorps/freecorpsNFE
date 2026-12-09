@@ -38,7 +38,7 @@ O próprio catálogo frio pesa. `coldArchiveEntries` guarda uma entrada por
 registro e arquivo arquivados. No exemplo de 100 mil registros e 5 mil
 arquivos, são 35.421.356 bytes quentes; com o backup recorrente de um bucket,
 custam R$ 647,47 em 72 meses
-([Catálogo quente por 72 meses](../plataforma/PLATFORM-COSTS.md#catálogo-quente-por-72-meses)).
+([Catálogo quente por 72 meses](https://github.com/freecorps/freecorpsNFE/blob/ba4a29268826c19b9693ce877e788c8150398fde/docs/plataforma/PLATFORM-COSTS.md#catálogo-quente-por-72-meses)).
 É a mesma ordem da guarda quente que o arquivo deveria evitar.
 
 A #549 listou três caminhos: aporte maior, revisão de preço ou estoque, e
@@ -438,7 +438,7 @@ O aporte de cada organização passa a financiar este caminho: pacote frio,
 que já inclui uma reidratação, mais um mês de transição quente e a linha do
 run quente por 72 meses. O modelo publica o cenário
 `openOrganizationColdCustody`; a memória está em
-[PLATFORM-COSTS.md](../plataforma/PLATFORM-COSTS.md#custódia-fria-de-organizações-abertas).
+[PLATFORM-COSTS.md](https://github.com/freecorps/freecorpsNFE/blob/ba4a29268826c19b9693ce877e788c8150398fde/docs/plataforma/PLATFORM-COSTS.md#custódia-fria-de-organizações-abertas).
 
 | R$ por organização, 72 meses, arredondado ao centavo | Gratuito | Intermediário |   Grande |
 | ---------------------------------------------------- | -------: | ------------: | -------: |
