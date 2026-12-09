@@ -517,9 +517,14 @@ describe("shell do console", () => {
     renderShell(<h1>Página</h1>);
     expect(screen.queryByRole("dialog")).toBeNull();
     const group = screen.getByRole("radiogroup", { name: "Ambiente do console" });
-    fireEvent.click(within(group).getByRole("radio", { name: "Produção" }));
+    const radio = within(group).getByRole("radio", { name: "Produção" });
+    radio.focus();
+    fireEvent.click(radio);
     const production = screen.getByRole("dialog", { name: "Você está agora em Produção" });
     expect(production.textContent).toContain("com validade fiscal");
+    expect(document.activeElement).toBe(
+      within(production).getByRole("button", { name: "Entendi" }),
+    );
     // The rest of a double click that opened it does not dismiss it before it is read.
     const backdrop = production.parentElement!;
     fireEvent.mouseDown(backdrop, { detail: 2 });
@@ -528,6 +533,8 @@ describe("shell do console", () => {
     vi.setSystemTime(new Date("2026-03-02T12:00:01Z"));
     fireEvent.click(within(production).getByRole("button", { name: "Entendi" }));
     expect(screen.queryByRole("dialog")).toBeNull();
+    // Closing gives the focus back to the selector that opened it.
+    expect(document.activeElement).toBe(radio);
     fireEvent.click(within(group).getByRole("radio", { name: "Sandbox" }));
     const sandbox = screen.getByRole("dialog", { name: "Você está agora no Sandbox" });
     fireEvent.keyDown(sandbox, { key: "Escape" });
