@@ -479,7 +479,8 @@ try {
     );
     const fiscalTables = unguardedTables.filter((table) => classes[table] === "fiscal");
     // The capacity inventory follows the stored files: a removed original takes its row and stock.
-    const FOLLOW_FILES = ["capacityFiles", "capacityTotals"];
+    // Same for the bytes counted per database row (`capacityRecords`, keyed `<table>:<id>`).
+    const FOLLOW_FILES = ["capacityFiles", "capacityRecords", "capacityTotals"];
     const commercialTables = unguardedTables.filter(
       (table) =>
         classes[table] === "commercial" &&
@@ -515,6 +516,22 @@ try {
       stable(trackedBefore.filter((row) => files.has(row.storageId))),
       "capacityFiles",
     );
+    const alive = new Set(
+      Object.entries(after.rows).flatMap(([table, rows]) =>
+        rows.map((row) => `${table}:${row._id}`),
+      ),
+    );
+    const recordsBefore = rowsOf(before, "capacityRecords", U);
+    const releasedRecords = recordsBefore.filter((row) => !alive.has(row.key));
+    assert.ok(
+      releasedRecords.some((row) => classes[row.key.split(":")[0]] === "fiscal"),
+      "The dataset needs counted fiscal rows without guard",
+    );
+    assert.equal(
+      stable(rowsOf(after, "capacityRecords", U)),
+      stable(recordsBefore.filter((row) => alive.has(row.key))),
+      "capacityRecords",
+    );
     const totalOf = (inv, period, metric) =>
       rowsOf(inv, "capacityTotals", U).find(
         (row) => row.period === period && row.metric === metric,
@@ -529,7 +546,10 @@ try {
           .filter((file) => (file.kind ?? "original") === kind)
           .reduce((n, file) => n + file.size, 0);
         assert.equal(now.committed, row.committed - freed, `capacityTotals ${row.metric}`);
-      } else assert.ok(now.committed <= row.committed, `capacityTotals ${row.metric}`);
+      } else if (row.metric === "databaseBytes") {
+        const freed = releasedRecords.reduce((n, record) => n + record.size, 0);
+        assert.equal(now.committed, row.committed - freed, "capacityTotals databaseBytes");
+      } else assert.equal(stable(now), stable(row), `capacityTotals ${row.metric}`);
     }
     const totals = (inv, org) =>
       rowsOf(inv, "apiUsageTotals", org).reduce((n, row) => n + row.count, 0) +
@@ -600,6 +620,7 @@ try {
         fiscalFilesRemoved: unguardedFiles.length,
         commercialKept: commercialTables,
         capacityFilesReleased: released.length,
+        capacityRecordsReleased: releasedRecords.length,
       },
       retention: {
         expiredTelemetryRemoved: true,
