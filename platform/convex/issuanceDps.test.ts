@@ -357,6 +357,89 @@ describe("cTribMun na Sefin Nacional, pela atividade", () => {
 });
 
 /**
+ * Export options of the activity (#474): the taker's country as the place of supply and no
+ * `cPaisResult`, as the accountant's note authorized on 29/11/2026. Nothing here reaches a tax
+ * authority.
+ */
+describe("local da prestação e cPaisResult na exportação, pela atividade", () => {
+  const options = { cPaisPrestacaoFromTaker: true, cPaisResultOmitted: true };
+  const configured = { ...softwareLicense, ...options };
+  const COUNTRY = "<locPrest><cPaisPrestacao>US</cPaisPrestacao></locPrest>";
+  const MUNICIPALITY = /<locPrest><cLocPrestacao>\d{7}<\/cLocPrestacao><\/locPrest>/;
+  const snapshotOf = (f: Fixture, id: string) =>
+    f.t.run(async (ctx) => {
+      const row = await ctx.db.get("issuances", id as Id<"issuances">);
+      return JSON.parse(row!.snapshot) as FrozenSnapshot;
+    });
+  async function dpsOf(f: Fixture, key: string, input: IssuanceInput) {
+    const accepted = await request(f, key, input);
+    await drive(f.t, accepted.issuance.operationId);
+    const done = await view(f, accepted.issuance.id);
+    expect(done.state, key).toBe("authorized");
+    const [dps] = await xmlOf(f.t, done.id, "dps");
+    return { id: done.id, dps: dps!, brl: done.serviceBrl ?? done.exchange!.brlAmount };
+  }
+
+  it("a exportação leva o país do tomador e omite cPaisResult, nos XSD da restrita e de produção", async () => {
+    const f = await fixture(platformTest(), { profile: { activities: [configured] } });
+    const { id, dps, brl } = await dpsOf(f, "exportacao", exported());
+    expect(dps).toContain(COUNTRY);
+    expect(dps).not.toContain("<cLocPrestacao>");
+    expect(dps).toContain("<tribISSQN>3</tribISSQN><tpRetISSQN>1</tpRetISSQN>");
+    expect(dps).not.toContain("<cPaisResult>");
+    expect(validateDpsXml(dps, PRODREST)).toEqual({ valid: true });
+    // The production layout, from the same frozen snapshot: `buildDps` refuses it off the XSD.
+    const production = buildDps(dpsInputOf({ ...(await snapshotOf(f, id)), tpAmb: 1 }, brl));
+    expect(production.xml).toContain(COUNTRY);
+    expect(production.xml).not.toContain("<cPaisResult>");
+    expect(validateDpsXml(production.xml)).toEqual({ valid: true });
+  });
+
+  it("cada opção vale sozinha", async () => {
+    const only = (option: keyof typeof options) =>
+      fixture(platformTest(), {
+        profile: { activities: [{ ...softwareLicense, [option]: true }] },
+      });
+    const place = await dpsOf(await only("cPaisPrestacaoFromTaker"), "local", exported());
+    expect(place.dps).toContain(COUNTRY);
+    expect(place.dps).toContain("<tribISSQN>3</tribISSQN><cPaisResult>US</cPaisResult>");
+    expect(validateDpsXml(place.dps, PRODREST)).toEqual({ valid: true });
+    const result = await dpsOf(await only("cPaisResultOmitted"), "resultado", exported());
+    expect(result.dps).toMatch(MUNICIPALITY);
+    expect(result.dps).not.toContain("<cPaisResult>");
+    expect(validateDpsXml(result.dps, PRODREST)).toEqual({ valid: true });
+  });
+
+  it("a nacional ignora as opções", async () => {
+    const f = await fixture(platformTest(), { profile: { activities: [configured] } });
+    const { dps } = await dpsOf(f, "nacional", domestic());
+    expect(dps).toMatch(MUNICIPALITY);
+    expect(dps).toContain("<tribISSQN>1</tribISSQN>");
+  });
+
+  it("sem as opções, ou aceita antes delas, a exportação sai com o município e cPaisResult", async () => {
+    const f = await fixture(platformTest(), { profile: { activities: [softwareLicense] } });
+    const plain = await dpsOf(f, "sem-opcoes", exported());
+    // Accepted without the options, built after the profile turned them on: the frozen activity.
+    const accepted = await request(f, "congelada", exported({ description: "Outra licença" }));
+    await f.t.run(async (ctx) => {
+      const profile = await ctx.db.query("nfseProfiles").first();
+      await ctx.db.patch("nfseProfiles", profile!._id, { activities: [configured] });
+    });
+    await drive(f.t, accepted.issuance.operationId);
+    const [frozen] = await xmlOf(f.t, accepted.issuance.id as Id<"issuances">, "dps");
+    for (const [key, dps] of [
+      ["sem-opcoes", plain.dps],
+      ["congelada", frozen!],
+    ] as const) {
+      expect(dps, key).toMatch(MUNICIPALITY);
+      expect(dps, key).toContain("<tribISSQN>3</tribISSQN><cPaisResult>US</cPaisResult>");
+      expect(validateDpsXml(dps, PRODREST), key).toEqual({ valid: true });
+    }
+  });
+});
+
+/**
  * Address complement of the taker (`xCpl`, #473): a request field, national and abroad. The
  * complement is synthetic; nothing here reaches a tax authority.
  */

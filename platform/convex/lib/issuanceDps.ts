@@ -53,6 +53,13 @@ export function dpsInputOf(snapshot: FrozenSnapshot, brlAmount: string | null): 
   const tpMoeda = BACEN_CURRENCY[snapshot.amount.currency];
   if (exported && !tpMoeda) throw new Error("ISSUANCE_CURRENCY_UNSUPPORTED");
   const municipality = snapshot.profile.municipalityCode;
+  // Export options of the frozen activity (#474), both optional in the two XSD and both in the
+  // accountant's note authorized on 29/11/2026: the taker's country as the place of supply, and
+  // no `cPaisResult`. The domestic DPS ignores them; a snapshot frozen before them keeps the
+  // provider's municipality and sends `cPaisResult`.
+  const foreign = exported && t.kind === "foreign" ? t.address.country : undefined;
+  const cPaisPrestacao = snapshot.activity.cPaisPrestacaoFromTaker ? foreign : undefined;
+  const cPaisResult = snapshot.activity.cPaisResultOmitted ? undefined : foreign;
   // Campinas (IMA) validates the national XSD 1.01: `cTribMun` follows `cTribNac`. The Sefin
   // Nacional gets `cTribMun` only when the frozen activity asks for it (`cTribMunAtSefin`, #370;
   // optional in the XSD, and in the accountant's export note of 08/12/2026); a snapshot frozen
@@ -108,7 +115,7 @@ export function dpsInputOf(snapshot: FrozenSnapshot, brlAmount: string | null): 
     },
     toma,
     serv: {
-      cLocPrestacao: municipality,
+      ...(cPaisPrestacao ? { cPaisPrestacao } : { cLocPrestacao: municipality }),
       cTribNac: snapshot.activity.cTribNac,
       ...(cTribMun ? { cTribMun } : {}),
       xDescServ: snapshot.description,
@@ -126,7 +133,7 @@ export function dpsInputOf(snapshot: FrozenSnapshot, brlAmount: string | null): 
     valores: {
       vServ,
       tribISSQN: exported ? 3 : 1,
-      ...(exported && t.kind === "foreign" ? { cPaisResult: t.address.country } : {}),
+      ...(cPaisResult ? { cPaisResult } : {}),
       tpRetISSQN: snapshot.iss.withheld ? 2 : 1,
       ...(snapshot.iss.rate !== undefined ? { pAliq: snapshot.iss.rate } : {}),
       vTotTribFed: "0.00",

@@ -36,6 +36,8 @@ const nfseActivity = [
   "nbs",
   "cTribMun",
   "cTribMunAtSefin",
+  "cPaisPrestacaoFromTaker",
+  "cPaisResultOmitted",
   "ibsCIndOp",
   "ibsCst",
   "ibsCClassTrib",

@@ -269,6 +269,8 @@ it("valida as regras do servidor em todos os campos de uma vez", () => {
           nbs: "",
           cTribMun: "",
           cTribMunAtSefin: "",
+          cPaisPrestacaoFromTaker: "",
+          cPaisResultOmitted: "",
           ibsCIndOp: "100501",
           ibsCst: "",
           ibsCClassTrib: "000001",
@@ -387,6 +389,48 @@ it("envia o cTribMun à Sefin só marcado e com o código, e o resumo diz isso",
   };
   render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
   expect(screen.getByText(/Tributação municipal 001, também na Sefin Nacional/)).toBeTruthy();
+});
+
+it("as opções de exportação saem desmarcadas, vão só marcadas e o resumo as mostra", async () => {
+  state.profile = saved;
+  state.mutate.mockResolvedValue({ version: 3, changed: true });
+  const { unmount } = render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
+  await openForm("Editar perfil");
+  const group = screen.getByRole("group", { name: "Só na exportação" });
+  const place = within(group).getByLabelText(/Local da prestação no país do tomador/);
+  const result = within(group).getByLabelText(/Omitir o país do resultado/);
+  expect((place as HTMLInputElement).checked).toBe(false);
+  expect((result as HTMLInputElement).checked).toBe(false);
+  // Unchecked, the activity goes without them, like a profile saved before #474.
+  await submit(/Salvar perfil/);
+  const plain = state.mutate.mock.calls[0]![1] as { activities: Array<Record<string, unknown>> };
+  expect(plain.activities[0]).not.toHaveProperty("cPaisPrestacaoFromTaker");
+  expect(plain.activities[0]).not.toHaveProperty("cPaisResultOmitted");
+  unmount();
+  state.mutate.mockClear();
+  const again = render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
+  await openForm("Editar perfil");
+  fireEvent.click(screen.getByLabelText(/Local da prestação no país do tomador/));
+  fireEvent.click(screen.getByLabelText(/Omitir o país do resultado/));
+  await submit(/Salvar perfil/);
+  const args = state.mutate.mock.calls[0]![1] as { activities: Array<Record<string, unknown>> };
+  expect(args.activities[0]).toMatchObject({
+    cPaisPrestacaoFromTaker: true,
+    cPaisResultOmitted: true,
+  });
+  again.unmount();
+  state.profile = {
+    ...saved,
+    activities: [
+      { ...saved.activities[0]!, cPaisPrestacaoFromTaker: true, cPaisResultOmitted: true },
+    ],
+  };
+  render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
+  expect(
+    screen.getByText(
+      "Na exportação: local da prestação no país do tomador · sem país do resultado",
+    ),
+  ).toBeTruthy();
 });
 
 it("a nota do IBS/CBS sai da tabela do servidor, por regime e data", () => {

@@ -478,7 +478,10 @@ publicado à parte nem cadastrado de novo. O contrato está em
    ([divergências](../v1.0/evidence/6/2026-12-08/README.md#o-que-diverge)).
    Desde a #369, a cotação de compra e o truncamento são escolha do perfil
    NFS-e ([regra de câmbio](../plataforma/ISSUANCE.md#regra-de-câmbio)), e
-   desde a #381 também a data da fatura como referência da PTAX.
+   desde a #381 também a data da fatura como referência da PTAX. Desde a
+   #474, o local da prestação no país do tomador e a omissão do
+   `cPaisResult` são opções da atividade, desligadas por padrão
+   ([campos configuráveis](../plataforma/ISSUANCE.md#campos-configuráveis-da-dps)).
    Cada divergência pede a resposta do contador antes da primeira nota;
 4. a tela de liberação do console, com os termos e o aviso de validade
    fiscal, e a emissão guiada pelo seletor de ambiente (feita na fase 3 da

@@ -9,6 +9,8 @@ import { ErrorBoundary } from "../lib/route-errors";
 import {
   CTRIBMUN_AT_SEFIN_LABEL,
   MAX_ACTIVITIES,
+  activityOptionLabels,
+  type ActivityOption,
   activityFields,
   activityId,
   apuracaoLabels,
@@ -101,10 +103,10 @@ function profileDifferences(theirs: Draft, mine: Draft) {
   return draftDifferences("nfse-profile", theirs, mine).map(({ path, theirs, mine }) => {
     if (path.length === 3) {
       const [, index, key] = path;
-      if (key === "cTribMunAtSefin") {
+      if (key in activityOptionLabels) {
         const show = (value: string) => (value ? "Sim" : "Não");
         return {
-          field: `Atividade ${index + 1}: ${CTRIBMUN_AT_SEFIN_LABEL}`,
+          field: `Atividade ${index + 1}: ${activityOptionLabels[key as ActivityOption]}`,
           theirs: show(theirs),
           mine: show(mine),
         };
@@ -498,6 +500,34 @@ function ProfileForm({
                   </Fragment>
                 );
               })}
+              <fieldset
+                className="fiscal-subfieldset"
+                aria-describedby={`nfse-activity-${index}-export-help`}
+              >
+                <legend className="fiscal-sublegend">Só na exportação</legend>
+                <p id={`nfse-activity-${index}-export-help`} className="ui-help">
+                  Valem para os pedidos de exportação desta atividade; a emissão nacional ignora as
+                  duas. Confirme com a contabilidade antes de marcar.
+                </p>
+                <Checkbox
+                  id={activityId(index, "cPaisPrestacaoFromTaker")}
+                  checked={activity.cPaisPrestacaoFromTaker === "yes"}
+                  onChange={(e) =>
+                    setActivity(index, "cPaisPrestacaoFromTaker", e.target.checked ? "yes" : "")
+                  }
+                  label={activityOptionLabels.cPaisPrestacaoFromTaker}
+                  help="Sem esta opção, o local da prestação é o município do prestador."
+                />
+                <Checkbox
+                  id={activityId(index, "cPaisResultOmitted")}
+                  checked={activity.cPaisResultOmitted === "yes"}
+                  onChange={(e) =>
+                    setActivity(index, "cPaisResultOmitted", e.target.checked ? "yes" : "")
+                  }
+                  label={activityOptionLabels.cPaisResultOmitted}
+                  help="Sem esta opção, a DPS informa o país do tomador como o país onde o resultado do serviço se verifica."
+                />
+              </fieldset>
               <div>
                 <FormField
                   id={activityId(index, "description")}
@@ -679,6 +709,17 @@ function ProfileSummary({ profile, municipality }: { profile: Profile; municipal
                 {activity.cTribMun &&
                   ` · Tributação municipal ${activity.cTribMun}${activity.cTribMunAtSefin ? ", também na Sefin Nacional" : ""}`}
               </p>
+              {(activity.cPaisPrestacaoFromTaker || activity.cPaisResultOmitted) && (
+                <p className="company-row__meta">
+                  Na exportação:{" "}
+                  {[
+                    activity.cPaisPrestacaoFromTaker && "local da prestação no país do tomador",
+                    activity.cPaisResultOmitted && "sem país do resultado",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              )}
               {activity.ibsCbs && (
                 <p className="company-row__meta">
                   IBS/CBS: operação {activity.ibsCbs.cIndOp} · CST {activity.ibsCbs.cst} ·
