@@ -861,6 +861,17 @@ export const early = internalMutation({
     // to the deadline, as Freecorps' own records. An organization that never had Production
     // loses the wider Sandbox set either way (decision of 27/10/2026).
     if (!only && !closure.withoutGuard) return idle;
+    // A cold package keeps the notes outside the database (ADR 0009): removing only the hot rows
+    // would not remove them. As in `legacyClosures:unguard`, it waits for a decision of its own;
+    // the deadline still ends the guard.
+    if (
+      !only &&
+      (await ctx.db
+        .query("coldArchiveRuns")
+        .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
+        .first())
+    )
+      return idle;
     // Only an active hold keeps it.
     if ((await activeHolds(ctx, organizationId)).length) return idle;
     const budget = { left: BATCH };

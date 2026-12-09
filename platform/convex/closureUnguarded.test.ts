@@ -189,6 +189,46 @@ describe("Encerramento a partir de 08/01/2027", () => {
     });
   });
 
+  it("sem guarda, uma organização com run de arquivo frio não perde as linhas quentes antes do prazo", async () => {
+    vi.setSystemTime(UNGUARDED_CLOSURE_FROM);
+    const { f, owner } = await productionOrganization();
+    // A run left from the open-organization custody of ADR 0009.
+    await f.t.run((ctx) =>
+      ctx.db.insert("coldArchiveRuns", {
+        organizationId: f.scope.organizationId,
+        key: "synthetic-unguarded-run",
+        reason: "free_inactive",
+        state: "archived",
+        version: 4,
+        noticeAt: Date.now() - 40 * DAY,
+        eligibleAt: Date.now() - 10 * DAY,
+        retainUntil: Date.now() + 365 * 4 * DAY,
+        createdAt: Date.now() - 40 * DAY,
+        updatedAt: Date.now(),
+        phase: 0,
+        cursor: null,
+        rows: 0,
+        files: 0,
+        bytes: 0,
+        digest: "",
+        manifest: "{}",
+        manifestSha256: "0".repeat(64),
+      }),
+    );
+    const closure = await ownerClose(f, owner);
+    expect(closure.withoutGuard).toBe(true);
+    const before = await snapshot(f);
+    await at(f, closure.exportUntil + 1);
+    await settleNow(f);
+    expect((await closureOf(f))!).toMatchObject({ state: "purged", sandboxOnly: false });
+    const purged = (await closureOf(f))!;
+    expect(await f.t.mutation(internal.fiscalGuard.early, { closureId: purged._id })).toEqual({
+      done: true,
+      removed: 0,
+    });
+    expect(fiscal(survivors(before, await snapshot(f)))).toEqual(present(before, "fiscal"));
+  });
+
   it("restore: reapply devolve a janela do registro e recusa uma fora dos 30 dias", async () => {
     vi.setSystemTime(UNGUARDED_CLOSURE_FROM);
     const f = await fixture();

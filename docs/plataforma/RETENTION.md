@@ -769,7 +769,11 @@ encerramento pedido antes dela continua no D01 até o
   `organizationClosure:reapply` o recebe de volta, para que um restore
   reaplique a mesma decisão.
 - **Arquivo econômico.** Um encerramento sem guarda nunca vai ao pacote frio
-  (`ARCHIVE_CLOSURE_NOT_ELIGIBLE`).
+  (`ARCHIVE_CLOSURE_NOT_ELIGIBLE`). A organização que já tem um run de
+  arquivo frio, de antes da ADR 0014, não perde as linhas quentes da classe
+  `fiscal` antes do prazo: o pacote no R2 guarda as notas fora do banco e
+  espera uma decisão própria, como no
+  [expurgo dos encerrados sob D01](#expurgo-dos-encerrados-sob-d01).
 - **Restore.** O ensaio D05 (`scripts/backup/prove-closure-restore.mjs`)
   encerra, depois do snapshot, uma organização no D01 e outra sem guarda,
   ambas com cópia de Produção, e reaplica as duas decisões do registro no
