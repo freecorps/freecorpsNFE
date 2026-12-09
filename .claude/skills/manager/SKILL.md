@@ -1,6 +1,6 @@
 ---
 name: manager
-description: "Act as freecorpsNFE's engineering manager for any body of work (a plan, an issue, a feature, a cleanup): delegate small tasks to implementer subagents, have each one independently reviewed, ship it through a PR, babysit the review and merge it. Use when asked to act as the manager or to drive a piece of work end to end."
+description: "Act as freecorpsNFE's engineering manager for any body of work (a plan, an issue, a feature, a cleanup): delegate small tasks to implementer subagents, have each one reviewed in proportion to its risk, ship it through a PR, babysit the review and merge it. Use when asked to act as the manager or to drive a piece of work end to end."
 ---
 
 The full instructions of this skill live in `.agents/skills/manager/SKILL.md`.

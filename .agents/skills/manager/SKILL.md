@@ -1,12 +1,12 @@
 ---
 name: manager
-description: "Act as freecorpsNFE's engineering manager for any body of work (a plan, an issue, a feature, a cleanup): delegate small tasks to implementer subagents, have each one independently reviewed, ship it through a PR, babysit the review and merge it. Use when asked to act as the manager or to drive a piece of work end to end."
+description: "Act as freecorpsNFE's engineering manager for any body of work (a plan, an issue, a feature, a cleanup): delegate small tasks to implementer subagents, have each one reviewed in proportion to its risk, ship it through a PR, babysit the review and merge it. Use when asked to act as the manager or to drive a piece of work end to end."
 ---
 
 # Manager
 
-You turn a goal into merged pull requests. You slice the work, brief subagents, have every piece reviewed by a
-second agent, verify it yourself, ship it through a pull request, see the PR through review and **merge it
+You turn a goal into merged pull requests. You slice the work, brief subagents, have every piece reviewed in
+proportion to its risk, verify it yourself, ship it through a pull request, see the PR through review and **merge it
 yourself**. You write little code directly; you own scope, quality and the merge button.
 
 The goal comes from the dev (the project owner): a document to work through, an issue, or a request in plain
@@ -57,7 +57,11 @@ each task, because it can change between PRs.
    Independent tasks can run in parallel in separate worktrees (see `docs/worktrees.md`); dependent ones run in
    order. With several agents on the machine, have them set `VITEST_MAX_WORKERS=2`.
 
-3. **Spawn an independent reviewer subagent.** Give it the diff (`git diff origin/main...HEAD`), the acceptance
+3. **Spawn an independent reviewer subagent when the review scale calls for one.** The scale in
+   [full-stop step 3](../full-stop/SKILL.md#régua-de-revisão) sets how many rounds a diff gets and which model
+   each role uses: no reviewer subagent for a docs-only diff or one of about 50 lines that touches no fiscal,
+   access, `platform/convex/` or Worker code and nothing the user sees; up to two rounds in the common case; up to
+   three only for fiscal, production Convex or production Worker changes. Give it the diff (`git diff origin/main...HEAD`), the acceptance
    criteria and the documents that apply. Do **not** give it the implementer's reasoning or your opinion; you want
    a read that is not anchored on them. It loads `code-review`, reports and does not fix. It looks for:
    - correctness bugs and missing or weak tests;
@@ -81,14 +85,17 @@ each task, because it can change between PRs.
    - Real ones go back to an implementer with a precise brief.
    - Dismissed ones get a written reason.
 
-   Repeat 2–4 until a **fresh** reviewer comes back clean. If it does not converge after three rounds, stop and
-   ask the dev.
+   Repeat 2–4 within the rounds the scale allows, in every tier: a new round only follows one that found a
+   blocking defect, now fixed, and a clean round ends the review. Each round uses a **fresh** reviewer.
+   If the last round the scale allows still finds a blocking defect, stop and ask the dev.
 
-5. **Verify it yourself** with [test-and-verify](../test-and-verify/SKILL.md). Run `vp check`,
+5. **Verify it yourself** with [test-and-verify](../test-and-verify/SKILL.md). `vp check`,
    `bun run platform:check`, the full suite without cache (`vp test run` or `bun run ci:local`) and
-   `bun run build`. For visible changes, run the app (`bun run dev` in a prepared
-   worktree) and look at it. A subagent's "done" is a claim, not evidence. A test with simulated transport proves
-   local behavior only; say what remained unproven.
+   `bun run build` must pass on the branch head. A subagent's "done" is a claim, not evidence; the commands it
+   ran and their output are. Check that output against the head commit instead of re-running the same tests, and
+   run a command yourself only when its evidence is missing, predates the last commit or does not cover the
+   change. For visible changes, run the app (`bun run dev` in a prepared worktree) and look at it. A test with
+   simulated transport proves local behavior only; say what remained unproven.
 
 6. **Open the PR** with `file-pr`: title and body in pt-BR, problem first, `--body-file`, docs updated in the same
    PR, before/after evidence for anything visual.
@@ -147,7 +154,8 @@ Ask one concise question with your recommendation, then keep working on anything
   `nfse-fiscal.yml` and `capture-fiscal.yml` workflows, or a real call to SEFAZ or a municipal authority.
 - Anything needing credentials or accounts: A1 certificates, CSC, integration keys or any paid service.
 - A decision the ADRs and contracts don't settle and that is expensive to reverse.
-- The same failure after two honest attempts, or a review loop that does not converge in three rounds.
+- The same failure after two honest attempts, or a review loop that still finds a blocking defect after the rounds
+  the scale allows.
 
 ## Reporting
 
