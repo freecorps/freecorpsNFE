@@ -11,15 +11,16 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { needsPullRequestProof } from "../lib/worktree/merged.mjs";
-import { mergedPullRequest } from "../lib/worktree/squash.mjs";
+import { createPullRequestProver } from "../lib/worktree/squash.mjs";
 
 type GhResult = { status: number | null; stdout: string; error?: Error };
-const prMergeada = mergedPullRequest as (
-  branch: string,
-  baseBranch: string,
+type RunGh = (command: string, args: string[], options: { cwd: string }) => GhResult;
+const criarProva = createPullRequestProver as (
   cwd: string,
-  runGh: (command: string, args: string[], options: { cwd: string }) => GhResult,
-) => number | null;
+  runGh: RunGh,
+) => (branch: string, baseBranch: string) => number | null;
+const prMergeada = (branch: string, baseBranch: string, cwd: string, runGh: RunGh) =>
+  criarProva(cwd, runGh)(branch, baseBranch);
 const precisaPerguntar = needsPullRequestProof as (facts: {
   structural: boolean;
   running: boolean;
@@ -129,6 +130,35 @@ describe("mergedPullRequest", () => {
         cwd: repo,
       },
     ]);
+  });
+
+  // Um `gh` pendurado custaria o prazo inteiro em cada candidato do prune.
+  it("depois da primeira falha do gh, não pergunta de novo na mesma varredura", () => {
+    commit("trabalho");
+    let chamadas = 0;
+    const pendurado = () => {
+      chamadas += 1;
+      return { status: null, stdout: "", error: new Error("ETIMEDOUT") };
+    };
+    const prova = criarProva(repo, pendurado);
+    expect([prova("feat/x", "main"), prova("feat/y", "main"), prova("feat/z", "main")]).toEqual([
+      null,
+      null,
+      null,
+    ]);
+    expect(chamadas).toBe(1);
+  });
+
+  it("continua perguntando enquanto o gh responde", () => {
+    commit("trabalho");
+    let chamadas = 0;
+    const prova = criarProva(repo, () => {
+      chamadas += 1;
+      return { status: 0, stdout: "[]" };
+    });
+    prova("feat/x", "main");
+    prova("feat/y", "main");
+    expect(chamadas).toBe(2);
   });
 
   it("não prova nada sem PR mergeada", () => {

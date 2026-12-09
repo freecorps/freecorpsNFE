@@ -35,7 +35,7 @@ import {
 import { assertLegacySeedProfile } from "./sync.mjs";
 import { assertPrivateDirectories, operationIsRunning, withOperation } from "./operation.mjs";
 import { cleanup } from "./session.mjs";
-import { mergedPullRequest } from "./squash.mjs";
+import { createPullRequestProver } from "./squash.mjs";
 import { assertLinkedWorktree, devIsRunning } from "./state.mjs";
 
 function branchExists(branch, cwd) {
@@ -477,6 +477,7 @@ export async function prune(options = {}) {
   const { base, baseBranch, tracking } = remoteState(options);
 
   console.log(`Comparando com ${base}.`);
+  const mergedPullRequest = createPullRequestProver(currentRoot);
 
   const kept = [];
   const pruned = [];
@@ -510,7 +511,7 @@ export async function prune(options = {}) {
         dirty,
         merged,
         mergedPullRequest: needsPullRequestProof({ structural, running, dirty, merged })
-          ? mergedPullRequest(entry.branch, baseBranch, currentRoot)
+          ? mergedPullRequest(entry.branch, baseBranch)
           : null,
         upstream: track?.upstream ?? null,
         gone: track?.gone ?? false,
@@ -620,7 +621,7 @@ export async function finish(options = {}) {
         dirty,
         merged,
       })
-        ? mergedPullRequest(branch, baseBranch, currentRoot)
+        ? createPullRequestProver(currentRoot)(branch, baseBranch)
         : null,
       upstream: track?.upstream ?? null,
       gone: track?.gone ?? false,
