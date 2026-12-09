@@ -423,7 +423,11 @@ responde a landing e os guias, mas continua `noindex`: no build indexável,
 regra no `_headers` que devolve o `X-Robots-Tag` a todo arquivo desse host. O
 console de validação nunca recebe origem. O `selfhost.mjs build-hosted` de uma
 instalação própria só recebe se o operador definir `PUBLIC_SITE_ORIGIN` no
-ambiente do build.
+ambiente do build. No primeiro deploy indexável, a regra exata `/` não tirou
+o `noindex` da raiz no Worker publicado, embora o `wrangler dev` a aplicasse;
+a regra `/index.html`, o arquivo que a raiz serve, entrou ao lado dela como
+hipótese da causa. O teste confere só o texto do `_headers`; a prova é o
+`X-Robots-Tag` de `/` respondido pelo Worker publicado.
 
 Por padrão o candidato conserva `noindex`, `robots.txt` bloqueado e ausência
 de sitemap. Para preparar o artefato indexável depois do aceite, o responsável
@@ -448,8 +452,8 @@ antes de publicar a validação.
 
 A origem gera canonical, sitemap e exceções de `X-Robots-Tag` somente para
 páginas públicas. As exceções não crescem com os guias, porque a Cloudflare
-aceita no máximo 100 regras no `_headers` (#285): `/` e `/docs/*` perdem o
-`noindex`, e uma regra para `/docs/404` e uma por extensão que não é `.html`
+aceita no máximo 100 regras no `_headers` (#285): `/`, `/index.html` e
+`/docs/*` perdem o `noindex`, e uma regra para `/docs/404` e uma por extensão que não é `.html`
 sob `/docs` (`/docs/*.js`, `/docs/*.md` e as demais) o devolvem. O build
 deriva as extensões dos arquivos da documentação e recusa arquivo sem
 extensão em `docs/` e guia cujo endereço uma dessas regras alcançaria. Rotas de painel, login e arquivos não entram no sitemap.
