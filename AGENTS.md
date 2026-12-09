@@ -107,6 +107,27 @@ atualize o documento na mesma PR. Código que contraria uma decisão de
 escopo do dev prevalecem sobre convenções importadas. Você trabalha na máquina
 do dev: preserve processos, servidores, setup do editor e alterações locais.
 
+## Como você trabalha
+
+- **Idioma.** Escreva em pt-BR do começo ao fim da tarefa: respostas,
+  relatórios, briefs e retornos de subagente, mesmo quando a skill ou a
+  ferramenta está em inglês.
+- **Edição.** Crie e altere arquivos com a ferramenta de edição. Conteúdo com
+  aspas, crases ou `$` quebra no escape de heredoc e `echo`; o shell fica para
+  comandos.
+- **Mudança de CI.** Workflow do GitHub Actions alterado só está provado depois
+  de rodar no próprio CI, no caminho de sucesso e no de falha, com o tempo do
+  job contra o `timeout-minutes`. Use um commit descartável na branch quando o
+  caminho de falha não ocorre sozinho, e reverta-o antes do merge
+  ([ci-maintenance](.agents/skills/ci-maintenance/SKILL.md)).
+- **Entrega parcial.** Quando um passo depende de pessoa (acesso que você não
+  tem, decisão do dev, painel externo), entregue o que não depende dela e
+  liste o resto: o que falta, quem faz e onde. A issue inteira que depende de
+  pessoa segue o [full-stop](.agents/skills/full-stop/SKILL.md#issue-que-depende-de-pessoa).
+- **Configuração e documentação.** Mudança de configuração, inclusive a pedida
+  depois do merge, sai na mesma PR que corrige os documentos que citam o valor
+  antigo; procure-o com `git grep` antes do commit.
+
 ## Glossário
 
 - **Você** é o agente; **o dev** são os mantenedores da Freecorps.

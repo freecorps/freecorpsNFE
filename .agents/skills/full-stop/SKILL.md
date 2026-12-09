@@ -69,7 +69,8 @@ Uma preocupação por PR; se a descrição precisa de "também", divida. Inclua
 na mesma mudança os testes do comportamento alterado, o caso negado e o
 isolamento entre organizações, projetos e empresas quando houver acesso, e a
 documentação descritiva que o código altera. Percorra "Cubra todos os
-caminhos" do `AGENTS.md`.
+caminhos" e siga "[Como você trabalha](../../../AGENTS.md#como-você-trabalha)"
+do `AGENTS.md`.
 
 ## 3. Revise o próprio diff
 
@@ -152,7 +153,8 @@ Um subagente termina com a linha:
 
 ## Pare e pergunte
 
-Uma pergunta concisa com recomendação, seguindo no que não depende dela:
+Uma pergunta concisa com recomendação, seguindo no que não depende dela
+([entrega parcial](../../../AGENTS.md#como-você-trabalha)):
 
 - comando Convex que publica funções, altera variáveis ou escreve fora do
   deployment local do worktree; recurso Cloudflare além do desenvolvimento;
