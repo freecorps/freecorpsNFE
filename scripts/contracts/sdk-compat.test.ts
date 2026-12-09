@@ -25,13 +25,15 @@ const previous = Object.fromEntries(
 // A fixture is the published copy with edits, served in memory at a path that does not exist,
 // inside packages/sdk so that "zod" resolves as it does for the real copy.
 // `changeBefore` edits the published side too, for shapes the real 0.2.0 does not have.
+// `base` serves the fixture elsewhere.
 function fixture(
   change: (files: Map<string, string>) => void,
   changeBefore?: (files: Map<string, string>) => void,
+  base = resolve(root, "packages/sdk/published"),
 ) {
   const overlay = new Map<string, string>();
   const side = (name: string, edit: (files: Map<string, string>) => void) => {
-    const directory = resolve(root, "packages/sdk/published", name);
+    const directory = join(base, name);
     const files = new Map(
       declarationFiles(copy).map(({ path, bytes }) => [path, Buffer.from(bytes).toString("utf8")]),
     );
@@ -90,6 +92,17 @@ describe("SDK compatibility gate against the published version (#135)", () => {
       tarballSha256: "c64ea3910e629f6592d56d8eeb942abefe2c16e9c9f1271fec2b7b7157cfc2bb",
       accepted: "docs/v1.0/evidence/149/2026-12-08/accepted.json",
     });
+  });
+
+  // The first comparison of the process parses lib.dom and zod and checks the published copy (#345).
+  // This case pays for it and stops at the compile error, before comparing; the cases after it
+  // reuse that work and pay only their own comparison.
+  it("refuses declarations that do not compile instead of reading them as any", () => {
+    expect(() =>
+      fixture((files) =>
+        edit(files, contractWebhooks, "    eventId: string;\n", "    eventId: Unknown;\n"),
+      ),
+    ).toThrow("Declaração com erro");
   });
 
   // The current tree against the record runs in `ci:sdk` (bun run sdk:compat), without cache.
@@ -226,13 +239,17 @@ describe("SDK compatibility gate against the published version (#135)", () => {
     });
   });
 
-  it("treats a removed optional field as a break and a new optional field as additive", () => {
+  // Each case below runs one comparison, so that none of them nears the timeout (#345).
+  it("treats a removed optional field as a break", () => {
     const removed = fixture((files) => edit(files, index, "    timeoutMs?: number;\n", ""));
     expect(breaks(removed.changes)).toContainEqual({
       subject: ". ClientOptions",
       change: "breaking",
       detail: "campo timeoutMs removido",
     });
+  });
+
+  it("treats a new optional field as additive", () => {
     const added = fixture((files) =>
       edit(
         files,
@@ -285,7 +302,7 @@ describe("SDK compatibility gate against the published version (#135)", () => {
     );
   });
 
-  it("refuses wider or nullable outputs and lost index signature fields", () => {
+  it("refuses a wider output", () => {
     const widened = fixture((files) =>
       edit(
         files,
@@ -295,10 +312,16 @@ describe("SDK compatibility gate against the published version (#135)", () => {
       ),
     );
     expect(subjects(widened.changes, ["breaking"])).toContain(". WebhookEnvelope");
+  });
+
+  it("refuses a nullable output", () => {
     const nullable = fixture((files) =>
       edit(files, contractWebhooks, "    eventId: string;\n", "    eventId: string | null;\n"),
     );
     expect(subjects(nullable.changes, ["breaking"])).toContain(". WebhookEnvelope");
+  });
+
+  it("refuses fields lost behind an index signature", () => {
     const record = (shape: string) => (files: Map<string, string>) =>
       edit(
         files,
@@ -314,18 +337,26 @@ describe("SDK compatibility gate against the published version (#135)", () => {
     });
   });
 
-  it("refuses an input object widened to unknown, but lets an output narrow to null", () => {
-    const shape = (before: string, after: string) =>
-      fixture(
-        (files) => edit(files, index, "    apiKey: string;\n", `    apiKey: string;\n${after}`),
-        (files) => edit(files, index, "    apiKey: string;\n", `    apiKey: string;\n${before}`),
-      );
-    const input = shape("    proxy?: { host: string };\n", "    proxy?: unknown;\n");
+  it("refuses an input object widened to unknown", () => {
+    const input = fixture(
+      (files) =>
+        edit(files, index, "    apiKey: string;\n", "    apiKey: string;\n    proxy?: unknown;\n"),
+      (files) =>
+        edit(
+          files,
+          index,
+          "    apiKey: string;\n",
+          "    apiKey: string;\n    proxy?: { host: string };\n",
+        ),
+    );
     expect(breaks(input.changes)).toContainEqual({
       subject: ". ClientOptions",
       change: "breaking",
       detail: "campo proxy.host removido",
     });
+  });
+
+  it("lets an output narrow to null", () => {
     const output = fixture(
       (files) =>
         edit(
@@ -369,12 +400,12 @@ describe("SDK compatibility gate against the published version (#135)", () => {
     expect(subjects(result.changes, ["breaking"])).toContain(". FreecorpsClient.upload");
   });
 
-  it("refuses declarations that do not compile instead of reading them as any", () => {
-    expect(() =>
-      fixture((files) =>
-        edit(files, contractWebhooks, "    eventId: string;\n", "    eventId: Unknown;\n"),
-      ),
-    ).toThrow("Declaração com erro");
+  // A copy checked once passes elsewhere only while its imports reach the same files: served
+  // outside packages/sdk, "zod" no longer resolves, and the copy must fail again.
+  it("checks again an identical copy whose imports resolve differently elsewhere", () => {
+    expect(() => fixture(() => {}, undefined, resolve(root, "sdk-compat-fixture"))).toThrow(
+      /Declaração com erro: .*'zod'/,
+    );
   });
 
   // Comparisons in one process skip a file already compiled with the same imports (#345): a change

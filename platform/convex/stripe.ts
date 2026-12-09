@@ -539,6 +539,9 @@ export const webhookTarget = internalQuery({
   },
 });
 
+/** How stale `lastEventAt` may get before an event writes it again (#396). */
+const LAST_EVENT_PRECISION_MS = 60_000;
+
 /** Last signature failure, shown in the setup guide. At most one write per minute. */
 export const noteFailure = internalMutation({
   args: { connectionId: v.id("stripeConnections"), code: v.string() },
@@ -611,7 +614,12 @@ async function recordEvent(
     .unique();
   if (seen) return { eventId: seen._id, next: null };
   const now = Date.now();
-  await ctx.db.patch("stripeConnections", connection._id, { lastEventAt: now });
+  // Renewals arrive together at the turn of the month: writing the connection on every event would
+  // make them conflict on one document and invalidate `listConnections` each time. The guide only
+  // needs the minute, and a failure newer than the last event must still be overtaken at once.
+  const lastEventAt = connection.lastEventAt ?? 0;
+  if (lastEventAt <= now - LAST_EVENT_PRECISION_MS || (connection.lastFailureAt ?? 0) > lastEventAt)
+    await ctx.db.patch("stripeConnections", connection._id, { lastEventAt: now });
   const base = {
     organizationId: connection.organizationId,
     projectId: connection.projectId,

@@ -44,6 +44,9 @@ export const route = httpAction(async (ctx, request) => {
     Math.floor(Date.now() / 1000),
   );
   if (signature !== "ok") {
+    // Stripe always signs, so a call without a usable header is someone else's noise (the id is in
+    // the URL), not a wrong secret: it is refused without touching the guide (#395).
+    if (signature === "SIGNATURE_MISSING") return answer(400, signature);
     await ctx.runMutation(internal.stripe.noteFailure, {
       connectionId: target.id,
       code: signature,

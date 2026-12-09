@@ -70,7 +70,9 @@ export function githubClient({ token, repository, request = fetch }) {
     async post(path, body) {
       const response = await call("POST", path, body);
       if (!response.ok) throw failure("POST", path, response);
-      return response.json();
+      // Algumas ações (reexecutar um run) respondem 201 sem corpo.
+      const text = await response.text();
+      return text ? JSON.parse(text) : null;
     },
     /** @param {string} path @param {unknown} body */
     async patch(path, body) {

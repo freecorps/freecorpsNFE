@@ -651,6 +651,51 @@ describe("conexão Stripe", () => {
     expect(unknown.status).toBe(404);
   });
 
+  it("chamada sem assinatura é recusada sem pôr o guia em erro (#395)", async () => {
+    const f = await fixture();
+    const id = await connect(f);
+    expect((await deliver(f, id, invoicePaid())).status).toBe(200);
+    // Third-party noise at the connection's URL: no header, and a header without a signature.
+    for (const header of ["", "t=1"])
+      expect(await deliver(f, id, invoicePaid({}, "evt_noise"), header)).toEqual({
+        status: 400,
+        body: { code: "SIGNATURE_MISSING" },
+      });
+    const [listed] = await f.owner.query(api.stripe.listConnections, {
+      organizationId: f.where.organizationId,
+      projectId: f.where.projectId,
+    });
+    expect(listed).toMatchObject({ lastFailureAt: null, lastFailureCode: null });
+    expect(listed!.lastEventAt).not.toBeNull();
+    expect(await events(f)).toHaveLength(1);
+  });
+
+  it("grava o último evento no máximo uma vez por minuto, mas logo depois de uma falha (#396)", async () => {
+    const f = await fixture();
+    const id = await connect(f);
+    const lastEventAt = async () =>
+      (await f.t.run((ctx) => ctx.db.get("stripeConnections", id)))!.lastEventAt;
+    const at = async (offset: number, eventId: string) => {
+      vi.setSystemTime(NOW + offset);
+      expect((await deliver(f, id, invoicePaid({}, eventId))).status).toBe(200);
+    };
+    await at(0, "evt_a");
+    expect(await lastEventAt()).toBe(NOW);
+    // A burst inside the minute leaves the connection untouched.
+    await at(30_000, "evt_b");
+    expect(await lastEventAt()).toBe(NOW);
+    // A failure newer than the saved event is overtaken by the next event at once.
+    vi.setSystemTime(NOW + 40_000);
+    expect((await deliver(f, id, invoicePaid({}, "evt_bad"), sign("{}"))).status).toBe(400);
+    await at(45_000, "evt_c");
+    expect(await lastEventAt()).toBe(NOW + 45_000);
+    await at(90_000, "evt_d");
+    expect(await lastEventAt()).toBe(NOW + 45_000);
+    await at(105_000, "evt_e");
+    expect(await lastEventAt()).toBe(NOW + 105_000);
+    expect(await events(f)).toHaveLength(5);
+  });
+
   it("recusa assinatura de outra conexão, vencida ou ausente sem gravar evento nem emitir (#134)", async () => {
     const f = await fixture();
     const id = await connect(f);

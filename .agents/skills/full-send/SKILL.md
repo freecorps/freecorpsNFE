@@ -93,8 +93,12 @@ PR que resolve só parte da issue não a fecha; comente o que entrou e aponte a
 issue de continuação aberta no passo 5 do full-stop. Issue que depende de
 pessoa não chega ao merge: o full-stop para no comentário com as perguntas.
 
-Depois, `bun run worktree:finish` no worktree concluído, se for um worktree
-do projeto.
+Depois, `bun run worktree:finish` no worktree concluído. Vale para qualquer
+worktree linked, inclusive o criado pelo T3 Code, pelo Codex ou por
+`git worktree add`; só o checkout principal fica de fora, e o comando recusa
+sozinho. Tarefa que termina sem PR (só verificação, issue já resolvida)
+também roda o `finish`: sem commits próprios nem alteração, ele conclui na
+hora. Se recusar, relate o motivo em vez de apagar o worktree à mão.
 
 ## 5. Relate
 

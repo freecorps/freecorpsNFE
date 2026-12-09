@@ -58,8 +58,12 @@ Passos no console (Projeto → Stripe):
 3. Copiar o "Signing secret" (`whsec_…`) do endpoint e colar no console. O
    segredo fica cifrado (`FNFE_WEBHOOK_MASTER_KEY`, contexto `stripe:{id}`) e
    não volta a aparecer.
-4. Enviar um evento de teste. A tela mostra o último evento recebido e a última
-   falha de assinatura.
+4. Enviar um evento de teste. A tela mostra o último evento recebido, com
+   precisão de um minuto, e a última falha de assinatura. A conexão só regrava
+   o horário do último evento depois de um minuto ou quando há falha mais
+   recente, para que eventos simultâneos não disputem o mesmo documento (#396).
+   Chamada sem `Stripe-Signature`, ou com o cabeçalho malformado, recebe 400 e
+   não entra no guia: o Stripe sempre assina, então ela vem de terceiros.
 
 Salvar a conexão grava as épocas do projeto e da concessão em vigor. Revogar a
 concessão ou desativar o projeto para a conexão; conceder de novo só a reativa

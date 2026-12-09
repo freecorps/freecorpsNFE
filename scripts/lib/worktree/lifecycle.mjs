@@ -3,7 +3,7 @@
  * worktrees nascem. São os comandos que rodam de qualquer checkout.
  */
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 import { worktreeConvexPorts } from "../worktree-local.ts";
@@ -16,7 +16,13 @@ import {
   unsetConfiguredWorktreesDir,
   WORKTREES_DIR_KEY,
 } from "./location.mjs";
-import { classifyPruneCandidate, needsPullRequestProof, parseBranchTracking } from "./merged.mjs";
+import {
+  classifyPruneCandidate,
+  finishedMarkerContent,
+  finishedMarkerCovers,
+  needsPullRequestProof,
+  parseBranchTracking,
+} from "./merged.mjs";
 import {
   bunExecutable,
   currentRoot,
@@ -407,8 +413,30 @@ function worktreeIsDirty(root) {
  */
 const FRESH_WORKTREE_MS = 7 * 24 * 60 * 60 * 1000;
 
-/** O arquivo `.git` de um worktree linked nasce com ele. */
-function worktreeIsFresh(root, now = Date.now()) {
+/**
+ * Marca que o `finish` deixa no git dir do worktree (fora da árvore, então não
+ * o suja): o dono declarou encerrada a tarefa daquela branch, e o `prune` de
+ * outro checkout deixa de tratá-lo como recém-criado.
+ */
+function finishedMarker(root) {
+  const gitDir = tryGit(["rev-parse", "--absolute-git-dir"], { cwd: root });
+  return gitDir.ok && gitDir.stdout ? join(gitDir.stdout, "freecorps-finished") : null;
+}
+
+/**
+ * O arquivo `.git` de um worktree linked nasce com ele. A marca do `finish` só
+ * vale para a branch concluída: se o checkout for reaproveitado em outra
+ * branch, o prazo volta a proteger a tarefa nova.
+ */
+function worktreeIsFresh(root, branch, now = Date.now()) {
+  const marker = finishedMarker(root);
+  if (marker && existsSync(marker)) {
+    try {
+      if (finishedMarkerCovers(readFileSync(marker, "utf8"), branch)) return false;
+    } catch {
+      // Marca ilegível não prova nada; segue o prazo.
+    }
+  }
   try {
     return now - statSync(join(root, ".git")).mtimeMs < FRESH_WORKTREE_MS;
   } catch {
@@ -515,7 +543,7 @@ export async function prune(options = {}) {
           : null,
         upstream: track?.upstream ?? null,
         gone: track?.gone ?? false,
-        fresh: structural ? false : worktreeIsFresh(entry.path),
+        fresh: structural ? false : worktreeIsFresh(entry.path, entry.branch),
       },
       { base },
     );
@@ -625,7 +653,11 @@ export async function finish(options = {}) {
         : null,
       upstream: track?.upstream ?? null,
       gone: track?.gone ?? false,
-      fresh: worktreeIsFresh(currentRoot),
+      // O prazo de tarefa recém-criada protege o worktree de outra sessão no
+      // `prune`. Aqui quem pede é o próprio dono declarando a tarefa encerrada,
+      // como numa verificação que terminou sem commit; sem alteração e sem
+      // commit fora da base, não há nada a perder.
+      fresh: false,
     },
     { base },
   );
@@ -633,6 +665,15 @@ export async function finish(options = {}) {
     fail(`Não concluí ${branch}: ${verdict.reason}. Termine o merge ou commite antes.`);
   }
   console.log(`${branch} ${verdict.reason}.`);
+  // A marca é metadado do `prune`; não gravá-la não pode impedir a limpeza.
+  try {
+    const marker = finishedMarker(currentRoot);
+    if (marker) writeFileSync(marker, finishedMarkerContent(branch, new Date()));
+  } catch {
+    console.log(
+      "Não gravei a marca freecorps-finished; o prune trata o worktree como recém-criado.",
+    );
+  }
   await cleanup({ root: currentRoot });
   releasePort(currentRoot, currentRoot);
   console.log("Processos parados e portas liberadas.");

@@ -1,6 +1,7 @@
 name: Deploy validation
 
-# Manual only: publishes the top of main. Production publishes main on push
+# Manual only: publishes the main revision dispatched, while it is still on main
+# and not older than the published one. Production publishes main on push
 # through deploy.yml; a push never writes to validation.
 on:
   workflow_dispatch:

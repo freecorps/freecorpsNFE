@@ -41,10 +41,86 @@ export async function requireRehearsalWindow(token, request = fetch, env = proce
     );
 }
 
-// Printed when main moved during CI; the run exits non-zero without having written anything.
-export function obsoleteMessage(testedSha, currentMain) {
-  const head = /^[0-9a-f]{40}$/.test(currentMain ?? "") ? currentMain : "unknown";
-  return `Obsolete revision: tested ${testedSha}, but main is now at ${head}. Nothing was published; dispatch again on the current main.`;
+// The SHA validation serves, read before any write from the backend's /health: the backend is
+// written first, so after a partial publication it is newer than the Worker, whose /build.json
+// would let an older revision through. A /health that does not answer refuses; in validation
+// its 503 means a misconfigured environment, which the preflight already refuses. Lenient on
+// the body, only `sha`: a backend that answers without one (deployed by hand, without
+// buildInfo) is unknown, null. The strict comparison stays in the backend step and the smoke.
+/**
+ * @param {string} siteUrl
+ * @param {typeof fetch} [request]
+ * @returns {Promise<string | null>}
+ */
+export async function publishedRevision(siteUrl, request = fetch) {
+  let body;
+  try {
+    const response = await request(`${siteUrl}/health`, {
+      redirect: "error",
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!response.ok) throw new Error("not ok");
+    body = await response.json();
+  } catch {
+    throw new Error("Cannot read the revision validation serves");
+  }
+  const sha = body?.sha;
+  return SHA.test(sha ?? "") ? sha : null;
+}
+
+// Whether the tested revision may be published (#383). It must still be on main, but not
+// necessarily its top: main moves every few minutes, faster than CI plus publication. It must
+// not be older than what validation already serves, so a run queued behind a newer one does
+// not roll validation back. GitHub's compare base...head says "ahead" when head contains base.
+/**
+ * @param {string} sha
+ * @param {{ token: string | undefined, published?: string | null, request?: typeof fetch,
+ *   env?: Record<string, string | undefined> }} options
+ * @returns {Promise<{ eligible: true } | { eligible: false, reason: "not-main" | "superseded",
+ *   published?: string }>}
+ */
+export async function revisionEligibility(
+  sha,
+  { token, published = null, request = fetch, env = process.env },
+) {
+  if (!SHA.test(sha)) throw new Error("Invalid tested revision");
+  const base = `https://api.github.com/repos/${projectRepository(env)}`;
+  const options = {
+    headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" },
+    redirect: "error",
+    signal: AbortSignal.timeout(30_000),
+  };
+  const compare = async (from, to, failure) => {
+    const response = await request(`${base}/compare/${from}...${to}?per_page=1`, options);
+    // A published SHA GitHub does not know (an old operator rehearsal) cannot be a newer main.
+    if (response.status === 404 && from !== sha) return "unknown";
+    if (!response.ok) throw new Error(failure);
+    return (await response.json()).status;
+  };
+  const toMain = await compare(sha, "main", "Cannot compare the tested revision with main");
+  if (toMain !== "identical" && toMain !== "ahead") return { eligible: false, reason: "not-main" };
+  if (SHA.test(published ?? "") && published !== sha) {
+    // "behind": the tested revision is an ancestor of the published one.
+    const fromPublished = await compare(
+      published,
+      sha,
+      "Cannot compare the tested revision with the published one",
+    );
+    if (fromPublished === "behind") return { eligible: false, reason: "superseded", published };
+  }
+  return { eligible: true };
+}
+
+// Printed when the tested revision cannot be published; the run exits non-zero without writing.
+/**
+ * @param {string} testedSha
+ * @param {{ eligible?: boolean, reason?: string, published?: string } | null} refusal
+ */
+export function obsoleteMessage(testedSha, refusal) {
+  const published = /^[0-9a-f]{40}$/.test(refusal?.published ?? "") ? refusal.published : "unknown";
+  return refusal?.reason === "superseded"
+    ? `Obsolete revision: tested ${testedSha}, but validation already serves the newer ${published}. Nothing was published.`
+    : `Obsolete revision: tested ${testedSha} is no longer on main. Nothing was published; dispatch again on the current main.`;
 }
 
 export function checkPublication(env, checkedSha) {

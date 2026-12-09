@@ -23,6 +23,8 @@ import {
 import { formatEnvFile, parseEnv } from "../lib/worktree/env-file.mjs";
 import {
   classifyPruneCandidate,
+  finishedMarkerContent,
+  finishedMarkerCovers,
   parseBranchTracking,
   parseMergedPullRequests,
 } from "../lib/worktree/merged.mjs";
@@ -523,5 +525,27 @@ describe("classifyPruneCandidate", () => {
   it("usa a base recebida no motivo, em vez de fixar origin/main", () => {
     const verdict = classificar({ ...candidato, merged: true }, { base: "upstream/producao" });
     expect(verdict.reason).toBe("já está em upstream/producao");
+  });
+});
+
+const conteudoDaMarca = finishedMarkerContent as (branch: string, finishedAt: Date) => string;
+const marcaCobre = finishedMarkerCovers as (content: string, branch: string | null) => boolean;
+
+describe("marca freecorps-finished", () => {
+  const concluidoEm = new Date("2026-12-09T12:00:00.000Z");
+
+  it("vale para a branch que o finish concluiu", () => {
+    expect(marcaCobre(conteudoDaMarca("t3/issue-347", concluidoEm), "t3/issue-347")).toBe(true);
+  });
+
+  // O checkout reaproveitado para outra tarefa volta a ter o prazo de sete dias.
+  it("não vale depois que o worktree muda de branch", () => {
+    expect(marcaCobre(conteudoDaMarca("t3/issue-347", concluidoEm), "t3/issue-400")).toBe(false);
+  });
+
+  it("não vale para worktree destacado nem para marca ilegível ou antiga", () => {
+    expect(marcaCobre(conteudoDaMarca("t3/issue-347", concluidoEm), null)).toBe(false);
+    expect(marcaCobre("2026-12-09T12:00:00.000Z\n", "t3/issue-347")).toBe(false);
+    expect(marcaCobre("{", "t3/issue-347")).toBe(false);
   });
 });
