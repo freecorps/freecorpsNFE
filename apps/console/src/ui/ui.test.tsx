@@ -78,7 +78,7 @@ function DialogHarness({ onConfirm }: { onConfirm: () => Promise<string> }) {
 }
 
 describe("NoticeDialog", () => {
-  it("prende o resto da página atrás e devolve o foco ao fechar", () => {
+  it("prende o resto da página atrás, só fecha no botão e devolve o foco", () => {
     const root = document.createElement("div");
     root.id = "root";
     document.body.append(root);
@@ -98,7 +98,11 @@ describe("NoticeDialog", () => {
     const dialog = screen.getByRole("dialog", { name: "Aviso" });
     expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Entendi" }));
     expect(root.hasAttribute("inert")).toBe(true);
+    // Neither a click outside nor Esc dismisses it.
+    fireEvent.mouseDown(dialog.parentElement!);
     fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(screen.getByRole("dialog")).toBe(dialog);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Entendi" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(root.hasAttribute("inert")).toBe(false);
     expect(document.activeElement).toBe(opener);
