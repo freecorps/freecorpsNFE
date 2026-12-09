@@ -737,8 +737,9 @@ describe("distribuição pública estática", () => {
       expect(sitemap).not.toMatch(/login|console|prototipo|signup|assets/);
       const headers = published.get("_headers")!;
       expect(headers).toContain("/*\n  X-Robots-Tag: noindex");
-      expect(headers).toContain("\n/\n  ! X-Robots-Tag\n");
-      expect(headers).toContain("\n/index.html\n  ! X-Robots-Tag\n");
+      // The root goes by its absolute address: an exact "/" rule left the published root with noindex.
+      expect(headers).toContain("\nhttps://fiscal.example/\n  ! X-Robots-Tag\n");
+      expect(headers).not.toContain("\n/\n");
       expect(headers).toContain("\n/docs/*\n  ! X-Robots-Tag\n");
       expect(headers).not.toContain("/docs/contrato");
       expect(headers).not.toContain("/console\n  !");
@@ -754,7 +755,9 @@ describe("distribuição pública estática", () => {
 
   it("libera a indexação dos guias com regras fixas, dentro do limite do Cloudflare", () => {
     const base = readFileSync("apps/console/public/_headers", "utf8");
-    const paths = (headers: string) => headers.split("\n").filter((line) => line.startsWith("/"));
+    const paths = (headers: string) =>
+      headers.split("\n").filter((line) => line.startsWith("/") || line.startsWith("https://"));
+    const origin = "https://fiscal.example";
     const rules = (headers: string) => paths(headers).length;
     const build = (guides: number) => [
       "docs/index.html",
@@ -770,8 +773,8 @@ describe("distribuição pública estática", () => {
         `docs/api/op-${i}.data`,
       ]).flat(),
     ];
-    const few = indexableHeaders(base, build(2));
-    const many = indexableHeaders(base, build(500));
+    const few = indexableHeaders(base, build(2), origin);
+    const many = indexableHeaders(base, build(500), origin);
     expect(rules(many)).toBe(rules(few));
     expect(rules(many)).toBeLessThanOrEqual(100);
     // With a repeated path the asset layer applied neither rule in `wrangler dev`.
@@ -784,7 +787,8 @@ describe("distribuição pública estática", () => {
       for (const block of headers.split(/\n(?=\S)/)) {
         const [rule = "", ...lines] = block.split("\n");
         const pattern = rule.split("*").map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-        if (!new RegExp(`^${pattern.join(".*")}$`).test(path)) continue;
+        const subject = rule.startsWith("https://") ? origin + path : path;
+        if (!new RegExp(`^${pattern.join(".*")}$`).test(subject)) continue;
         for (const line of lines.map((text) => text.trim()))
           if (line === "! X-Robots-Tag") value = undefined;
           else if (line.startsWith("X-Robots-Tag: "))
@@ -793,7 +797,7 @@ describe("distribuição pública estática", () => {
       return value;
     };
     const noindex = "noindex, nofollow, noarchive";
-    for (const path of ["/", "/index.html", "/docs/", "/docs/guia-7", "/docs/api/op-499"])
+    for (const path of ["/", "/docs/", "/docs/guia-7", "/docs/api/op-499"])
       expect(robots(many, path), path).toBeUndefined();
     for (const path of [
       "/docs/404",
@@ -809,12 +813,14 @@ describe("distribuição pública estática", () => {
     ])
       expect(robots(many, path), path).toBe(noindex);
     // A file with no extension under /docs would fall under `/docs/*` with no rule to hide it.
-    expect(() => indexableHeaders(base, [...build(1), "docs/LICENSE"])).toThrow(/sem extensão/);
+    expect(() => indexableHeaders(base, [...build(1), "docs/LICENSE"], origin)).toThrow(
+      /sem extensão/,
+    );
     // A guide whose address a hiding rule matches would quietly keep noindex.
-    expect(() => indexableHeaders(base, [...build(1), "docs/sdk/node.js.html"])).toThrow(
+    expect(() => indexableHeaders(base, [...build(1), "docs/sdk/node.js.html"], origin)).toThrow(
       /docs\/sdk\/node\.js/,
     );
-    expect(() => indexableHeaders("/*\n  Cache-Control: no-store\n", build(1))).toThrow(
+    expect(() => indexableHeaders("/*\n  Cache-Control: no-store\n", build(1), origin)).toThrow(
       /sem X-Robots-Tag/,
     );
   });
