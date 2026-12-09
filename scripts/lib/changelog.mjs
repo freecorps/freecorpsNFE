@@ -63,10 +63,9 @@ export function newestFirst(fragments) {
  * @param {{ name: string, text: string }[]} fragments
  */
 export function collectChangelog(changelog, fragments) {
-  const present = new Set(listEntries(changelog));
   const pending = fragments
-    .map(({ name, text }) => fragmentEntries(name, text))
-    .filter((entries) => !listEntries(entries).every((entry) => present.has(entry)));
+    .filter((fragment) => !alreadyCollected(changelog, fragment))
+    .map(({ name, text }) => fragmentEntries(name, text));
   if (!pending.length) return changelog;
   const lines = changelog.split("\n");
   const heading = lines.indexOf(UNRELEASED_HEADING);
@@ -80,6 +79,16 @@ export function collectChangelog(changelog, fragments) {
   // A seção vazia, seguida da próxima, ganha a linha em branco que a separa dela.
   const tail = after[0]?.startsWith("## ") ? ["", ...after] : after;
   return [...before, ...entries.split("\n"), ...tail].join("\n");
+}
+
+/**
+ * O fragmento já está no CHANGELOG.md: cada entrada dele aparece inteira lá.
+ * @param {string} changelog
+ * @param {{ name: string, text: string }} fragment
+ */
+export function alreadyCollected(changelog, { name, text }) {
+  const present = new Set(listEntries(changelog));
+  return listEntries(fragmentEntries(name, text)).every((entry) => present.has(entry));
 }
 
 /**
@@ -116,7 +125,9 @@ export function addedAt(root, path) {
 
 /**
  * Traz os fragmentos de `<root>/changes/` para o CHANGELOG.md e os apaga só
- * depois de gravá-lo. Devolve os nomes trazidos, do mais novo ao mais antigo.
+ * depois de gravá-lo. Devolve, do mais novo ao mais antigo, os nomes que
+ * entraram (`added`) e os que já estavam no arquivo e só foram apagados
+ * (`present`), como depois de uma coleta que falhou ao apagar.
  * @param {string} root
  */
 export function collectFragments(root) {
@@ -130,9 +141,14 @@ export function collectFragments(root) {
   const fragments = newestFirst(
     read.map((fragment) => ({ ...fragment, at: addedAt(root, `${CHANGES_DIR}/${fragment.name}`) })),
   );
-  if (!fragments.length) return [];
   const file = join(root, "CHANGELOG.md");
-  writeFileSync(file, collectChangelog(readFileSync(file, "utf8"), fragments));
+  const changelog = readFileSync(file, "utf8");
+  const present = fragments.filter((fragment) => alreadyCollected(changelog, fragment));
+  if (fragments.length > present.length)
+    writeFileSync(file, collectChangelog(changelog, fragments));
   for (const { name } of fragments) rmSync(join(root, CHANGES_DIR, name));
-  return fragments.map(({ name }) => name);
+  return {
+    added: fragments.filter((fragment) => !present.includes(fragment)).map(({ name }) => name),
+    present: present.map(({ name }) => name),
+  };
 }

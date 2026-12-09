@@ -13,9 +13,15 @@ import { CHANGES_DIR, collectFragments } from "../lib/changelog.mjs";
 import { repoRoot } from "../lib/repo-root.mjs";
 
 function collect() {
-  const names = collectFragments(repoRoot);
-  if (!names.length) console.log(`${CHANGES_DIR}/ não tem fragmentos; nada a trazer`);
-  else console.log(`CHANGELOG.md: ${names.length} fragmento(s) trazido(s) de ${CHANGES_DIR}/`);
+  const { added, present } = collectFragments(repoRoot);
+  if (!added.length && !present.length)
+    console.log(`${CHANGES_DIR}/ não tem fragmentos; nada a trazer`);
+  if (added.length)
+    console.log(`CHANGELOG.md: ${added.length} fragmento(s) trazido(s) de ${CHANGES_DIR}/`);
+  if (present.length)
+    console.log(
+      `${CHANGES_DIR}/: ${present.length} fragmento(s) já estavam no CHANGELOG.md e só foram apagados: ${present.join(", ")}`,
+    );
 }
 
 try {

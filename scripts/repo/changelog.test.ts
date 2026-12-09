@@ -167,7 +167,10 @@ describe("changelog:collect num repositório", () => {
     add(root, "sem-commit.md", "- Sem commit.\n");
     writeFileSync(join(root, "changes/.DS_Store"), "x");
 
-    expect(collectFragments(root)).toEqual(["sem-commit.md", "novo.md", "antigo.md"]);
+    expect(collectFragments(root)).toEqual({
+      added: ["sem-commit.md", "novo.md", "antigo.md"],
+      present: [],
+    });
     expect(readFileSync(join(root, "CHANGELOG.md"), "utf8")).toContain(
       "- Sem commit.\n- Novo.\n- Antigo, revisto.\n- Entrada antiga,",
     );
@@ -175,7 +178,14 @@ describe("changelog:collect num repositório", () => {
       expect(existsSync(join(root, "changes", name)), name).toBe(false);
     expect(existsSync(join(root, "changes/README.md"))).toBe(true);
     expect(existsSync(join(root, "changes/.DS_Store"))).toBe(true);
-    expect(collectFragments(root)).toEqual([]);
+    expect(collectFragments(root)).toEqual({ added: [], present: [] });
+
+    // Uma coleta que gravou e não apagou: na seguinte, o fragmento só sai da pasta.
+    add(root, "novo.md", "- Novo.\n");
+    const before = readFileSync(join(root, "CHANGELOG.md"), "utf8");
+    expect(collectFragments(root)).toEqual({ added: [], present: ["novo.md"] });
+    expect(readFileSync(join(root, "CHANGELOG.md"), "utf8")).toBe(before);
+    expect(existsSync(join(root, "changes/novo.md"))).toBe(false);
   });
 
   it("recusa um fragmento inválido sem gravar nem apagar nada", () => {
