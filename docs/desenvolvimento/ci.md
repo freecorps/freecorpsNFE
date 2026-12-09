@@ -1269,7 +1269,8 @@ com a annotation de runner perdido ("lost communication with the server" ou
 termina sem passo reprovado, com "exceeded the maximum execution time", e não
 volta: pode ser um teste travado. Sem annotation conhecida, também não. Falha em `Build, check and test` ou em qualquer
 outro passo nunca é repetida, nem um run que um push mais novo da mesma
-branch, no mesmo repositório de origem, substituiu. A segunda tentativa não volta a disparar o reenvio: uma
+branch, no mesmo repositório de origem, substituiu; quando a consulta não
+encontra o próprio run nem um mais novo, o reenvio também não acontece. A segunda tentativa não volta a disparar o reenvio: uma
 falha que se repete fica vermelha para alguém olhar.
 `Install locked dependencies` também falha com lockfile desatualizado; o
 reenvio gasta uma tentativa e reprova de novo.

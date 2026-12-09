@@ -99,11 +99,13 @@ export async function retryInfrastructureFailure({
     return done(`terminou como ${run.conclusion ?? run.status}; nada a fazer`);
   if (run.run_attempt !== 1) return done(`tentativa ${run.run_attempt}; só a primeira é reenviada`);
   // Um push mais novo na mesma branch já tem o próprio run; o antigo não volta, e reenviá-lo
-  // cancelaria o novo pelo grupo de concorrência da PR. Sem filtro `branch` na consulta, porque a
-  // branch de uma PR de fork não é deste repositório: a branch e o repositório de origem são
-  // comparados aqui, e forks com branch de mesmo nome não se substituem.
+  // cancelaria o novo pelo grupo de concorrência da PR. A consulta filtra pela branch, e a branch
+  // e o repositório de origem são comparados aqui, para que forks com branch de mesmo nome não
+  // se substituam. A lista vem do mais novo ao mais antigo: o primeiro run da mesma origem é o
+  // mais novo, e sem nenhum (janela esgotada, filtro que não alcança a branch de um fork) o
+  // reenvio não acontece, porque não dá para saber se há um run mais novo.
   const latest = await client.get(
-    `/actions/workflows/${run.workflow_id}/runs?event=${encodeURIComponent(run.event)}&per_page=100`,
+    `/actions/workflows/${run.workflow_id}/runs?branch=${encodeURIComponent(run.head_branch ?? "")}&event=${encodeURIComponent(run.event)}&per_page=100`,
   );
   const origin = run.head_repository?.full_name;
   const newest = latest.workflow_runs?.find(
@@ -112,8 +114,9 @@ export async function retryInfrastructureFailure({
     ) =>
       candidate.head_branch === run.head_branch && candidate.head_repository?.full_name === origin,
   )?.id;
-  if (newest !== undefined && newest !== runId)
-    return done(`substituído pelo run ${newest}; nada a fazer`);
+  if (newest === undefined)
+    return done("run fora da janela consultada; sem saber se há um mais novo, não reenvia");
+  if (newest !== runId) return done(`substituído pelo run ${newest}; nada a fazer`);
   /** @type {{ jobs: Job[] }} */
   const { jobs } = await client.get(`/actions/runs/${runId}/attempts/1/jobs?per_page=100`);
   /** @type {Record<number, string[]>} */

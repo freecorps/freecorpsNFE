@@ -152,7 +152,9 @@ function fakeRepository(run: Run, jobs: Job[], newest = run.id, annotations: str
         workflow_runs: [
           { id: 99, head_branch: run.head_branch, head_repository: { full_name: "outro/fork" } },
           { id: 98, head_branch: "outra", head_repository: run.head_repository },
-          { id: newest, head_branch: run.head_branch, head_repository: run.head_repository },
+          ...(newest
+            ? [{ id: newest, head_branch: run.head_branch, head_repository: run.head_repository }]
+            : []),
         ],
       });
     }
@@ -191,6 +193,7 @@ describe("retryInfrastructureFailure", () => {
     expect(result.retried).toBe(true);
     expect(repo.calls).toContain("POST /actions/runs/77/rerun-failed-jobs");
     expect(Object.fromEntries(repo.queries[0]!)).toEqual({
+      branch: "feature/x&y",
       event: "pull_request",
       per_page: "100",
     });
@@ -226,6 +229,8 @@ describe("retryInfrastructureFailure", () => {
     ["segunda tentativa", { ...failed, run_attempt: 2 }, [validate("Install pinned age")], 77],
     ["run substituído por push novo", failed, [validate("Install pinned age")], 78],
     ["job que estourou o prazo", failed, [interrupted()], 77],
+    // Nenhum run da mesma origem na janela: não dá para saber se há um mais novo.
+    ["run fora da janela", failed, [validate("Install pinned age")], 0],
     ["outro workflow", { ...failed, path: ".github/workflows/x.yml" }, [], 77],
     ["run cancelado", { ...failed, conclusion: "cancelled" }, [], 77],
   ] as const)("não reenvia: %s", async (_case, run, jobs, newest) => {
