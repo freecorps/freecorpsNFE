@@ -3,6 +3,7 @@ import { emptyDraft, validateDraft, type Draft } from "./issuance-draft";
 import { validateProfile } from "./nfse-profile-draft";
 import {
   amountCases,
+  approxTaxRateCases,
   calendarDateCases,
   competenceCases,
   cpfCases,
@@ -102,6 +103,8 @@ describe("o formulário do perfil NFS-e aplica as regras compartilhadas", () => 
         cTribMunAtSefin: "" as const,
         cPaisPrestacaoFromTaker: "" as const,
         cPaisResultOmitted: "" as const,
+        approxTaxFederal: "",
+        approxTaxState: "",
         ibsCIndOp: "",
         ibsCst: "",
         ibsCClassTrib: "",
@@ -137,5 +140,17 @@ describe("o formulário do perfil NFS-e aplica as regras compartilhadas", () => 
         expect(
           validateProfile({ ...profile, municipalityCode }, "SP")["nfse-municipality"],
         ).toMatch(/código IBGE/);
+  });
+  it("percentual de tributos aproximados; em branco é zero e a vírgula vale ponto", () => {
+    for (const [value, rate] of approxTaxRateCases) {
+      // The form reads blank as zero and the comma as the dot, the cases where it parts from the
+      // server's table.
+      const valid = rate !== null || value === "" || value === "3,45";
+      for (const key of ["approxTaxFederal", "approxTaxState"] as const)
+        expect([
+          value,
+          `nfse-activity-0-${key}` in validateProfile(withActivity({ [key]: value }), "SP"),
+        ]).toEqual([value, !valid]);
+    }
   });
 });

@@ -271,6 +271,8 @@ it("valida as regras do servidor em todos os campos de uma vez", () => {
           cTribMunAtSefin: "",
           cPaisPrestacaoFromTaker: "",
           cPaisResultOmitted: "",
+          approxTaxFederal: "",
+          approxTaxState: "",
           ibsCIndOp: "100501",
           ibsCst: "",
           ibsCClassTrib: "000001",
@@ -431,6 +433,32 @@ it("as opções de exportação saem desmarcadas, vão só marcadas e o resumo a
       "Na exportação: local da prestação no país do tomador · sem país do resultado",
     ),
   ).toBeTruthy();
+});
+
+it("envia os tributos aproximados com vírgula como ponto, o vazio como zero, e o resumo os mostra", async () => {
+  state.profile = saved;
+  state.mutate.mockResolvedValueOnce({ version: 3, changed: true });
+  const { unmount } = render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
+  await openForm("Editar perfil");
+  const federal = screen.getByLabelText("Tributos federais aproximados, em % (opcional)");
+  expect(federal.getAttribute("inputmode")).toBe("decimal");
+  fireEvent.change(federal, { target: { value: "100,5" } });
+  await submit(/Salvar perfil/);
+  expect(state.mutate).not.toHaveBeenCalled();
+  expect(document.getElementById("nfse-activity-0-approxTaxFederal-error")!.textContent).toContain(
+    "de 0 a 100",
+  );
+  fireEvent.change(federal, { target: { value: "3,45" } });
+  await submit(/Salvar perfil/);
+  const args = state.mutate.mock.calls[0]![1] as { activities: Array<Record<string, unknown>> };
+  expect(args.activities[0]).toMatchObject({ approxTaxRates: { federal: "3.45", state: "0" } });
+  unmount();
+  state.profile = {
+    ...saved,
+    activities: [{ ...saved.activities[0]!, approxTaxRates: { federal: "3.45", state: "0.00" } }],
+  };
+  render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
+  expect(screen.getByText(/Tributos aproximados: federais 3,45% · estaduais 0,00%/)).toBeTruthy();
 });
 
 it("a nota do IBS/CBS sai da tabela do servidor, por regime e data", () => {

@@ -64,6 +64,7 @@ const summary = v.object({
           cPaisPrestacaoFromTaker: v.optional(v.boolean()),
           cPaisResultOmitted: v.optional(v.boolean()),
           ibsCbs: v.optional(ibsCbsClassification),
+          approxTaxRates: v.optional(v.object({ federal: v.string(), state: v.string() })),
         }),
       ),
     }),
@@ -146,6 +147,7 @@ export const companyFiscal = internalQuery({
           ...(a.cPaisPrestacaoFromTaker ? { cPaisPrestacaoFromTaker: true } : {}),
           ...(a.cPaisResultOmitted ? { cPaisResultOmitted: true } : {}),
           ...(a.ibsCbs ? { ibsCbs: a.ibsCbs } : {}),
+          ...(a.approxTaxRates ? { approxTaxRates: a.approxTaxRates } : {}),
         })),
       },
       sequences: sequences.map((row) => {

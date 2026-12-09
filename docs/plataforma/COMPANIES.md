@@ -144,7 +144,12 @@ marcada e recusada sem o código, com `CTRIBMUN_REQUIRED`), duas opções que
 valem só na exportação e ficam gravadas só quando marcadas (local da prestação
 no país do tomador, `cPaisPrestacaoFromTaker`, e DPS sem `cPaisResult`,
 `cPaisResultOmitted`; o formulário as agrupa em "Só na exportação"), classificação IBS/CBS
-opcional e descrição padrão opcional (até 1000 caracteres). Duas atividades
+opcional, percentuais opcionais de tributos aproximados federais e estaduais
+(`approxTaxRates`, Lei 12.741: de 0 a 100 com até duas casas, gravados com
+duas casas e só quando um deles passa de zero; fora disso, recusados com
+`INVALID_APPROX_TAX_FEDERAL` ou `INVALID_APPROX_TAX_STATE`; o console aceita
+vírgula e lê o campo em branco como zero) e descrição padrão opcional (até
+1000 caracteres). Duas atividades
 com a mesma classificação (CNAE, item, `cTribNac`, NBS e `cTribMun`) também
 são recusadas. O erro indica o código e a posição da atividade.
 

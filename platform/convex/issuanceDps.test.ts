@@ -11,7 +11,7 @@ import type { IssuanceInput } from "./lib/issuanceValues";
 // Same source module the platform resolves under test (vite.config.ts aliases the
 // workspace packages to src), so the XSD catalog is registered once.
 import { buildDps, validateDpsXml } from "../../packages/fiscal-nfse/src/index";
-import { dpsInputOf, type FrozenSnapshot } from "./lib/issuanceDps";
+import { approxTaxAmount, dpsInputOf, type FrozenSnapshot } from "./lib/issuanceDps";
 import {
   PRODREST,
   fixture,
@@ -436,6 +436,77 @@ describe("local da prestação e cPaisResult na exportação, pela atividade", (
       expect(dps, key).toContain("<tribISSQN>3</tribISSQN><cPaisResult>US</cPaisResult>");
       expect(validateDpsXml(dps, PRODREST), key).toEqual({ valid: true });
     }
+  });
+});
+
+/**
+ * Approximate taxes (Lei 12.741, #476): federal and state percentages of the activity, turned
+ * into `vTotTribFed` and `vTotTribEst` over `vServ`. The percentages are synthetic.
+ */
+describe("tributos aproximados pelo percentual da atividade", () => {
+  const withRates = { ...softwareLicense, approxTaxRates: { federal: "3.45", state: "1.10" } };
+  const snapshotOf = (f: Fixture, id: string) =>
+    f.t.run(async (ctx) => {
+      const row = await ctx.db.get("issuances", id as Id<"issuances">);
+      return JSON.parse(row!.snapshot) as FrozenSnapshot;
+    });
+  const totals = (fed: string, est: string, mun: string) =>
+    `<vTotTrib><vTotTribFed>${fed}</vTotTribFed><vTotTribEst>${est}</vTotTribEst><vTotTribMun>${mun}</vTotTribMun></vTotTrib>`;
+
+  it("calcula o valor sobre vServ em decimal exato, arredondando o centavo para cima no meio", () => {
+    expect(approxTaxAmount("1000.00", "3.45")).toBe("34.50");
+    expect(approxTaxAmount("1000.00", "0.00")).toBe("0.00");
+    expect(approxTaxAmount("1000.00", "100.00")).toBe("1000.00");
+    expect(approxTaxAmount("150.50", "3.00")).toBe("4.52"); // 4.515
+    expect(approxTaxAmount("150.10", "3.00")).toBe("4.50"); // 4.503
+    expect(approxTaxAmount("0.10", "3.00")).toBe("0.00"); // 0.003
+    // The largest service value stays exact to the cent, where a float would not.
+    expect(approxTaxAmount("9999999999999.99", "99.99")).toBe("9998999999999.99");
+  });
+
+  it("leva os valores à DPS, na nacional e na exportação, nos XSD da restrita e de produção", async () => {
+    const f = await fixture(platformTest(), { profile: { activities: [withRates] } });
+    for (const [key, input] of [
+      ["nacional", domestic()],
+      ["exportacao", exported()],
+    ] as const) {
+      const accepted = await request(f, key, input);
+      await drive(f.t, accepted.issuance.operationId);
+      const done = await view(f, accepted.issuance.id);
+      expect(done.state, key).toBe("authorized");
+      const brl = done.serviceBrl ?? done.exchange!.brlAmount;
+      const expected = totals(
+        approxTaxAmount(brl, "3.45"),
+        approxTaxAmount(brl, "1.10"),
+        key === "nacional" ? "25.00" : "0.00",
+      );
+      // The national note of 1000: 3.45% and 1.10% of it.
+      if (key === "nacional") expect(expected).toBe(totals("34.50", "11.00", "25.00"));
+      const [dps] = await xmlOf(f.t, done.id, "dps");
+      expect(dps, key).toContain(expected);
+      expect(validateDpsXml(dps!, PRODREST), key).toEqual({ valid: true });
+      const production = buildDps(dpsInputOf({ ...(await snapshotOf(f, done.id)), tpAmb: 1 }, brl));
+      expect(production.xml, key).toContain(expected);
+      expect(validateDpsXml(production.xml), key).toEqual({ valid: true });
+    }
+  });
+
+  it("sem percentuais, ou aceita antes deles, a DPS sai com 0.00 como antes", async () => {
+    const f = await fixture();
+    const accepted = await request(f, "sem", domestic());
+    await drive(f.t, accepted.issuance.operationId);
+    const [plain] = await xmlOf(f.t, accepted.issuance.id as Id<"issuances">, "dps");
+    expect(plain).toContain(totals("0.00", "0.00", "25.00"));
+    // Accepted without the percentages, built after the profile gained them: the frozen activity.
+    const frozen = await request(f, "congelada", exported());
+    await f.t.run(async (ctx) => {
+      const profile = await ctx.db.query("nfseProfiles").first();
+      await ctx.db.patch("nfseProfiles", profile!._id, { activities: [withRates] });
+    });
+    await drive(f.t, frozen.issuance.operationId);
+    const [dps] = await xmlOf(f.t, frozen.issuance.id as Id<"issuances">, "dps");
+    expect(dps).toContain(totals("0.00", "0.00", "0.00"));
+    expect(validateDpsXml(dps!, PRODREST)).toEqual({ valid: true });
   });
 });
 

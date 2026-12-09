@@ -70,6 +70,13 @@ export const nfseActivity = v.object({
    * Conjunto RFB/CGIBS 4/2026 makes the group mandatory, and the Campinas validator always does.
    */
   ibsCbs: v.optional(ibsCbsClassification),
+  /**
+   * Approximate federal and state tax percentages of the service (Lei 12.741/2012, #476), as
+   * decimal text from 0 to 100 with two places. The DPS writes `vTotTribFed` and `vTotTribEst`
+   * as these percentages of `vServ`. Stored only when one of them is above zero; absent, both
+   * go as 0.00.
+   */
+  approxTaxRates: v.optional(v.object({ federal: v.string(), state: v.string() })),
   description: v.optional(v.string()),
 });
 /**

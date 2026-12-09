@@ -4,6 +4,7 @@ import { ISSUANCE_TERMS_VERSION } from "./lib/issuanceTerms";
 import {
   SYNTHETIC_ISSUER_CNPJ,
   person,
+  softwareLicense,
   usePlatformEnvironment,
 } from "../../tests/helpers/platform";
 import { NOW, fixture, stub } from "../../tests/helpers/issuanceProduction";
@@ -37,7 +38,11 @@ const loopback = {
 async function company() {
   stub(loopback);
   const f = await fixture({
-    profile: { municipalRegistration: "998877", issuerEmail: "fiscal@prestador.example" },
+    profile: {
+      municipalRegistration: "998877",
+      issuerEmail: "fiscal@prestador.example",
+      activities: [{ ...softwareLicense, approxTaxRates: { federal: "3.45", state: "0.00" } }],
+    },
   });
   const ids = { organizationId: f.scope.organizationId, companyId: f.scope.companyId };
   const summary = (args: Record<string, unknown> = ids) =>
@@ -72,7 +77,10 @@ describe("operatorSummary.companyFiscal", () => {
       hasMunicipalRegistration: true,
       hasIssuerEmail: true,
     });
-    expect(result.profile!.activities.length).toBeGreaterThan(0);
+    // The activity's approximate tax percentages (#476) pass the return validator.
+    expect(result.profile!.activities).toEqual([
+      expect.objectContaining({ approxTaxRates: { federal: "3.45", state: "0.00" } }),
+    ]);
   });
 
   it("acha a empresa pelo CNPJ e nunca devolve envelope, CNPJ, endereço, IM ou e-mail", async () => {

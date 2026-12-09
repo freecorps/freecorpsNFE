@@ -663,12 +663,13 @@ continua o de antes, e o snapshot congelado no aceite guarda a atividade
 inteira: uma emissão aceita antes de uma opção existir, ou antes de a empresa
 marcá-la, monta a mesma DPS.
 
-| Campo                                 | Onde se configura                               | Padrão                        |
-| ------------------------------------- | ----------------------------------------------- | ----------------------------- |
-| `cTribMun` na Sefin Nacional          | Atividade do perfil (`cTribMunAtSefin`)         | Só o canal de Campinas recebe |
-| `xCpl` do tomador                     | Pedido (`taker.address.complement`)             | Ausente                       |
-| Local da prestação no país do tomador | Atividade do perfil (`cPaisPrestacaoFromTaker`) | Município do prestador        |
-| `cPaisResult` omitido                 | Atividade do perfil (`cPaisResultOmitted`)      | Enviado com o país do tomador |
+| Campo                                               | Onde se configura                                   | Padrão                        |
+| --------------------------------------------------- | --------------------------------------------------- | ----------------------------- |
+| `cTribMun` na Sefin Nacional                        | Atividade do perfil (`cTribMunAtSefin`)             | Só o canal de Campinas recebe |
+| `xCpl` do tomador                                   | Pedido (`taker.address.complement`)                 | Ausente                       |
+| Local da prestação no país do tomador               | Atividade do perfil (`cPaisPrestacaoFromTaker`)     | Município do prestador        |
+| `cPaisResult` omitido                               | Atividade do perfil (`cPaisResultOmitted`)          | Enviado com o país do tomador |
+| Tributos aproximados (`vTotTribFed`, `vTotTribEst`) | Atividade do perfil (`approxTaxRates`, percentuais) | 0.00                          |
 
 A nota de exportação do contador comparada em 08/12/2026
 ([evidência](../v1.0/evidence/6/2026-12-08/README.md#o-que-diverge)) leva
@@ -692,10 +693,21 @@ elas chegou a ele, e a nota do contador saiu pela Sefin. Se a omissão do `cPais
 nessa nota é a regra ou acaso ainda depende da confirmação da contabilidade;
 por isso a opção começa desligada.
 
-Seguem fixos, até a PR do grupo deles: tributos aproximados (`vTotTribFed` e
-`vTotTribEst` 0.00, sem `tribFed`), local da prestação na nacional (sempre o
-município do prestador), `tribISSQN` 1 na nacional e o grupo `comExt` com
-`COM_EXT_DEFAULTS`.
+Os tributos aproximados da Lei 12.741/2012 (#476) saem dos percentuais
+federal e estadual da atividade: `vTotTribFed` e `vTotTribEst` são o
+percentual de `vServ` (em reais, depois do câmbio na exportação), exato e
+arredondado em 2 casas half-up, a regra do ISS. Valem na nacional e na
+exportação, nos dois canais (Sefin Nacional e Campinas), no grupo
+`vTotTrib`, ao lado de `vTotTribMun`; a plataforma não envia `pTotTrib`,
+`pTotTribSN` nem `indTotTrib`. Sem percentuais, os dois saem 0.00, como
+antes. A nota de exportação do contador de 29/11/2026 traz `vTotTribFed` de
+cerca de 3%; o percentual de cada serviço é da contabilidade (tabela do IBPT,
+por exemplo). A DPS com valores diferentes de zero passa nos dois XSD, mas
+não foi enviada à Sefin nem à IMA por esta plataforma.
+
+Seguem fixos, até a PR do grupo deles: `tribFed` ausente, local da prestação
+na nacional (sempre o município do prestador), `tribISSQN` 1 na nacional e o
+grupo `comExt` com `COM_EXT_DEFAULTS`.
 
 ## Canal de Campinas
 

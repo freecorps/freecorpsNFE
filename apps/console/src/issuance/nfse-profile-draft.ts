@@ -2,6 +2,7 @@ import { ConvexError } from "convex/values";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import type { api } from "../../../../platform/convex/_generated/api";
 import {
+  approxTaxRate,
   cTribNacMatchesItem,
   campinasSeries,
   stripPunctuation as digits,
@@ -16,6 +17,7 @@ import { IBSCBS_RULES } from "../../../../packages/fiscal-nfse/src/ibsCbs";
 import type { TaxRegime } from "../../../../packages/fiscal-nfse/src/route";
 import type { FieldErrors } from "../lib/field";
 import { exchangeRuleIn, type ExchangeRule, type FullExchangeRule } from "./exchange-rule";
+import { decimalText } from "./issuance-draft";
 
 // Draft of the NFS-e issuance profile: labels, conversion from and to the saved profile, the
 // client-side validation and the mapping of server rejections to fields. No React here.
@@ -39,6 +41,9 @@ export type Activity = {
   ibsCIndOp: string;
   ibsCst: string;
   ibsCClassTrib: string;
+  /** Approximate tax percentages (Lei 12.741), as typed: "3,45". Blank is zero. */
+  approxTaxFederal: string;
+  approxTaxState: string;
   description: string;
 };
 export type Draft = {
@@ -89,6 +94,10 @@ export const profileMessages: Record<string, string> = {
   INVALID_CAMPINAS_DPS_SERIES:
     "A série de Campinas precisa estar entre 10001 e 49999, a faixa de integração da Prefeitura.",
   INVALID_CTRIBMUN: "O código de tributação municipal tem três dígitos, como 001.",
+  INVALID_APPROX_TAX_FEDERAL:
+    "O percentual de tributos federais vai de 0 a 100, com até duas casas decimais, como 3,45.",
+  INVALID_APPROX_TAX_STATE:
+    "O percentual de tributos estaduais vai de 0 a 100, com até duas casas decimais, como 3,45.",
   CTRIBMUN_REQUIRED:
     "Informe o código de tributação municipal para enviá-lo também à Sefin Nacional.",
   INVALID_EXCHANGE_RULE: "Escolha a cotação e o arredondamento da regra de câmbio.",
@@ -139,9 +148,14 @@ export const emptyActivity: Activity = {
   ibsCIndOp: "",
   ibsCst: "",
   ibsCClassTrib: "",
+  approxTaxFederal: "",
+  approxTaxState: "",
   description: "",
 };
 const yes = (option: boolean | undefined) => (option ? ("yes" as const) : ("" as const));
+/** A stored percentage as the form shows it: "3.45" → "3,45"; zero or absent is blank. */
+const typedRate = (rate: string | undefined) =>
+  !rate || rate === "0.00" ? "" : rate.replace(".", ",");
 export function draftOf(profile: Profile | null): Draft {
   return {
     municipalRegistration: profile?.municipalRegistration ?? "",
@@ -156,7 +170,14 @@ export function draftOf(profile: Profile | null): Draft {
     exchangeRounding: exchangeRuleIn(profile).rounding,
     exchangeReference: exchangeRuleIn(profile).reference,
     activities: profile?.activities.map(
-      ({ ibsCbs, cTribMunAtSefin, cPaisPrestacaoFromTaker, cPaisResultOmitted, ...a }) => ({
+      ({
+        ibsCbs,
+        cTribMunAtSefin,
+        cPaisPrestacaoFromTaker,
+        cPaisResultOmitted,
+        approxTaxRates,
+        ...a
+      }) => ({
         ...a,
         nbs: a.nbs ?? "",
         cTribMun: a.cTribMun ?? "",
@@ -166,6 +187,8 @@ export function draftOf(profile: Profile | null): Draft {
         ibsCIndOp: ibsCbs?.cIndOp ?? "",
         ibsCst: ibsCbs?.cst ?? "",
         ibsCClassTrib: ibsCbs?.cClassTrib ?? "",
+        approxTaxFederal: typedRate(approxTaxRates?.federal),
+        approxTaxState: typedRate(approxTaxRates?.state),
         description: a.description ?? "",
       }),
     ) ?? [{ ...emptyActivity }],
@@ -199,6 +222,8 @@ export function argsOf(draft: Draft) {
         ibsCIndOp,
         ibsCst,
         ibsCClassTrib,
+        approxTaxFederal,
+        approxTaxState,
         description,
         ...activity
       }) => ({
@@ -213,6 +238,15 @@ export function argsOf(draft: Draft) {
         ...(ibsCIndOp.trim() || ibsCst.trim() || ibsCClassTrib.trim()
           ? { ibsCbs: { cIndOp: ibsCIndOp, cst: ibsCst, cClassTrib: ibsCClassTrib } }
           : {}),
+        // Either percentage sends both, a blank one as zero; the server drops the pair at zero.
+        ...(approxTaxFederal.trim() || approxTaxState.trim()
+          ? {
+              approxTaxRates: {
+                federal: decimalText(approxTaxFederal) || "0",
+                state: decimalText(approxTaxState) || "0",
+              },
+            }
+          : {}),
         ...(description.trim() ? { description } : {}),
       }),
     ),
@@ -225,6 +259,8 @@ export const activityFields: Array<{
   help?: string;
   max: number;
   numeric?: boolean;
+  /** Decimal number with a comma: the phone keyboard needs it, unlike the codes. */
+  decimal?: boolean;
   optional?: boolean;
 }> = [
   {
@@ -287,6 +323,24 @@ export const activityFields: Array<{
     help: "Seis dígitos (Anexo VI da NT 005/2025), como 000001.",
     max: 6,
     numeric: true,
+    optional: true,
+  },
+  {
+    key: "approxTaxFederal",
+    label: "Tributos federais aproximados, em % (opcional)",
+    help: "Lei 12.741: o percentual vira valor sobre o serviço em cada nota. Em branco, 0.",
+    max: 6,
+    numeric: true,
+    decimal: true,
+    optional: true,
+  },
+  {
+    key: "approxTaxState",
+    label: "Tributos estaduais aproximados, em % (opcional)",
+    help: "Lei 12.741: o percentual vira valor sobre o serviço em cada nota. Em branco, 0.",
+    max: 6,
+    numeric: true,
+    decimal: true,
     optional: true,
   },
 ];
@@ -451,6 +505,13 @@ export function validateProfile(draft: Draft, companyState: string): FieldErrors
       if (!/^\d{6}$/.test(ibs[2]!))
         set("ibsCClassTrib", ibs[2] ? "A classificação tributária tem seis dígitos." : missing);
     }
+    for (const [key, code] of [
+      ["approxTaxFederal", "INVALID_APPROX_TAX_FEDERAL"],
+      ["approxTaxState", "INVALID_APPROX_TAX_STATE"],
+    ] as const) {
+      const rate = decimalText(activity[key]);
+      if (rate && !approxTaxRate(rate)) set(key, profileMessages[code]!);
+    }
     if (activity.description.trim().length > 1000)
       set("description", profileMessages.INVALID_ACTIVITY_DESCRIPTION!);
   });
@@ -477,6 +538,8 @@ const activityTargets: Record<string, keyof Activity> = {
   INVALID_CTRIBMUN: "cTribMun",
   CTRIBMUN_REQUIRED: "cTribMun",
   INVALID_IBSCBS: "ibsCIndOp",
+  INVALID_APPROX_TAX_FEDERAL: "approxTaxFederal",
+  INVALID_APPROX_TAX_STATE: "approxTaxState",
   INVALID_ACTIVITY_DESCRIPTION: "description",
   DUPLICATE_ACTIVITY: "code",
 };
