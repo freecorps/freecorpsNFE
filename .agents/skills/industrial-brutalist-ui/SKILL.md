@@ -1,6 +1,6 @@
 ---
 name: industrial-brutalist-ui
-description: "Classic style skill, opt-in: it runs only when called by name. A hard mechanical look with Swiss type, rigid grids, extreme scale contrast and utilitarian colour."
+description: "Classic style skill, opt-in: it runs only when called by name. A hard mechanical look with Swiss type, rigid grids, extreme scale contrast and utilitarian colour. For a direction inferred from the brief, use design-taste-frontend."
 disable-model-invocation: true
 ---
 

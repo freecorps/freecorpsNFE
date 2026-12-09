@@ -1,6 +1,6 @@
 ---
 name: high-end-visual-design
-description: "Classic style skill, opt-in: it runs only when called by name. A calm, polished look with soft contrast, generous whitespace and spring motion."
+description: "Classic style skill, opt-in: it runs only when called by name. A calm, polished look with soft contrast, generous whitespace and spring motion. For a direction inferred from the brief, use design-taste-frontend."
 disable-model-invocation: true
 ---
 

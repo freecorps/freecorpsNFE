@@ -1,6 +1,6 @@
 ---
 name: full-send
-description: "Levar uma mudança do pedido até a PR mergeada e publicada, conferindo o deploy depois do merge."
+description: "Só por invocação do dev: levar uma mudança até a PR mergeada e publicada, conferindo o deploy. Para parar antes do merge, use full-stop."
 disable-model-invocation: true
 ---
 
