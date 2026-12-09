@@ -193,5 +193,11 @@ it("a ajuda de Produção diz o que cada liberação da empresa abre ali (#479)"
   expect(both).toContain("acompanha a captura, emite e cancela NFS-e");
   expect(both).toContain("A importação continua só no Sandbox.");
   // Enquanto o motivo carrega, a ajuda não nega nenhuma das duas liberações.
-  expect(help()).not.toMatch(/não está ativa/);
+  expect(help()).toBe(
+    "A empresa liberou Produção pela Captura fiscal ou pela emissão real. A importação continua só no Sandbox.",
+  );
+  // Carregada sem nenhuma liberação (retirada entre as assinaturas), não afirma uma liberação.
+  expect(help({ capture: false, issuance: false })).toBe(
+    "A empresa não tem agora liberação que abra Produção. A importação continua só no Sandbox.",
+  );
 });
