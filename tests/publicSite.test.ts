@@ -21,6 +21,7 @@ import { contractData } from "../apps/docs/app/lib/contract.server.ts";
 import { baseOptions } from "../apps/docs/app/lib/layout.tsx";
 import { apiSlug } from "../apps/docs/app/lib/openapi.ts";
 import { publicErrorStatus } from "../packages/contracts/src/external.ts";
+import { validateAccessKey } from "../packages/fiscal-core/src/accessKey.ts";
 import { webhookEvents } from "../packages/contracts/src/webhooks.ts";
 // The project already uses jsdom at runtime; this test needs only its document surface.
 const { JSDOM }: { JSDOM: new (html: string) => { window: { document: Document } } } =
@@ -578,6 +579,44 @@ describe("distribuição pública estática", () => {
     // Only the help page names the support address; the other guides link to it.
     for (const [name, source] of Object.entries(guides))
       if (name !== "ajuda") expect(source, name).not.toContain("suporte@");
+  });
+
+  // One explanation per term people search before looking for a tool (#424): each page has its own
+  // title and description, sits in its own navigation group, uses the synthetic example note and
+  // leads to a page of the product.
+  it("explica os termos pesquisados com exemplo fictício e caminho para o produto", () => {
+    const terms = ["chave-de-acesso", "danfe", "xml-nfe-modelo-55", "nfe-e-nfse"];
+    const meta = JSON.parse(readFileSync(join(content, "meta.json"), "utf8")).pages as string[];
+    const group = meta.indexOf("---Termos fiscais---");
+    expect(group).toBeGreaterThan(-1);
+    const demo = readFileSync("apps/console/public/examples/nfe-demonstracao.xml", "utf8");
+    const demoKey = /<infNFe Id="NFe([0-9A-Z]{44})"/.exec(demo)![1]!;
+    expect(validateAccessKey(demoKey).ok).toBe(true);
+    const product = /\]\(\/docs\/(importar-pelo-painel|consultar-danfe|captura-nfe|emitir-nfse)\b/;
+    for (const term of terms) {
+      expect(term in guides, term).toBe(true);
+      const source = guides[term]!;
+      expect(meta.indexOf(term), term).toBeGreaterThan(group);
+      expect(source, term).toMatch(/^title: .{10,70}$/m);
+      expect(source, term).toMatch(/^description: .{80,}$/m);
+      expect(source, term).toContain(`href="${taskEntryHref("importar")}"`);
+      expect(source, term).toMatch(product);
+      // Every access key a term page shows is the example note's, with a valid check digit.
+      for (const [key] of source.matchAll(/(?:[0-9A-Z]{4} ){10}[0-9A-Z]{4}|[0-9A-Z]{44}/g))
+        expect(key.replaceAll(" ", ""), term).toBe(demoKey);
+      for (const other of terms)
+        if (other !== term) expect(source, `${term} → ${other}`).toContain(`](/docs/${other})`);
+    }
+    // The example is shown in groups of four, as on the DANFE.
+    expect(guides["chave-de-acesso"]).toContain(demoKey.match(/.{4}/g)!.join(" "));
+    // Search results show title and description: no two guides share either.
+    for (const field of ["title", "description"]) {
+      const values = Object.values(guides).map(
+        (source) => new RegExp(`^${field}: (.+)$`, "m").exec(source)?.[1],
+      );
+      expect(new Set(values).size, field).toBe(values.length);
+    }
+    expect(guides["consultar-danfe"]).toContain("](/docs/chave-de-acesso)");
   });
 
   // remark-llms copies MDX text as is, so a formatter's {" "} would leak into the .md and llms files.

@@ -1,0 +1,64 @@
+---
+title: O que é o XML da NF-e modelo 55
+description: O XML é a própria NF-e modelo 55, assinada pelo emitente e autorizada pela Sefaz. Veja como o arquivo se organiza, a diferença entre nota, nota com protocolo, resumo e evento, e o que a plataforma faz com ele.
+---
+
+A NF-e modelo 55 é um arquivo XML. Ele segue o leiaute 4.00 do Manual de Orientação do Contribuinte, é assinado com o certificado digital do emitente e só vale como nota depois que a Sefaz o autoriza. O DANFE, o PDF e o espelho no sistema de gestão são representações; o XML é o documento fiscal que se guarda e se escritura.
+
+"Modelo 55" separa a NF-e, usada na venda e na movimentação de mercadorias, da NFC-e, o modelo 65, que é o cupom do varejo. Os dois são XML parecidos, com regras diferentes.
+
+## Como o arquivo se organiza [#estrutura]
+
+Um trecho resumido do XML de exemplo da plataforma, uma nota fictícia de homologação, sem a assinatura e sem vários campos obrigatórios:
+
+```xml
+<NFe xmlns="http://www.portalfiscal.inf.br/nfe">
+  <infNFe Id="NFe35260912ABC34501DE35550010000000691123456788" versao="4.00">
+    <ide><cUF>35</cUF><mod>55</mod><serie>1</serie><nNF>69</nNF><tpAmb>2</tpAmb></ide>
+    <emit><CNPJ>12ABC34501DE35</CNPJ><xNome>EMITENTE SINTETICO</xNome></emit>
+    <det nItem="1">
+      <prod><xProd>PRODUTO SINTETICO</xProd><NCM>21069090</NCM><CFOP>5102</CFOP>
+        <qCom>2.0000</qCom><vUnCom>12.3456789012</vUnCom><vProd>24.69</vProd></prod>
+    </det>
+    <total><ICMSTot><vNF>24.69</vNF></ICMSTot></total>
+  </infNFe>
+</NFe>
+```
+
+| Grupo                      | O que traz                                                                                   |
+| -------------------------- | -------------------------------------------------------------------------------------------- |
+| `infNFe`                   | A nota inteira. O atributo `Id` é `NFe` seguido da [chave de acesso](/docs/chave-de-acesso)  |
+| `ide`                      | Identificação: UF, modelo, série, número, data, ambiente (`tpAmb` 1 produção, 2 homologação) |
+| `emit` e `dest`            | Emitente e destinatário, com CNPJ ou CPF, inscrição estadual e endereço                      |
+| `det`                      | Um grupo por item, com produto, NCM, CFOP, quantidades, valores e impostos                   |
+| `total`                    | Totais da nota, como produtos, ICMS, IPI e o valor total `vNF`                               |
+| `transp`, `pag`, `infAdic` | Transporte, pagamento e informações adicionais                                               |
+| `Signature`                | Assinatura digital do emitente sobre `infNFe`                                                |
+
+Os valores são texto decimal. `vUnCom` aceita até dez casas e `vProd` tem duas: no exemplo, 2 × 12,3456789012 vira 24,69 no item. A soma dos `vProd` dos itens precisa fechar exatamente com o `vProd` do total.
+
+## Nota, nota com protocolo, resumo e evento [#tipos]
+
+| Arquivo            | Raiz            | O que é                                                                                         |
+| ------------------ | --------------- | ----------------------------------------------------------------------------------------------- |
+| Nota assinada      | `NFe`           | A nota como saiu do emitente, ainda sem a resposta da Sefaz                                     |
+| Nota com protocolo | `nfeProc`       | A nota mais o protocolo de autorização (`protNFe`). É o arquivo que o destinatário deve receber |
+| Resumo             | `resNFe`        | Dados principais de uma nota destinada, entregues pela distribuição DF-e antes do XML completo  |
+| Evento             | `procEventoNFe` | Cancelamento, carta de correção ou manifestação, ligado à nota pela chave                       |
+
+Só a nota com protocolo autorizado prova que a Sefaz aceitou a nota. Um XML editado depois de assinado perde a assinatura válida, mesmo que pareça igual.
+
+## O que a plataforma faz com o XML [#na-plataforma]
+
+- **Importa.** Pelo painel ou pela API, você envia o XML (nota completa, resumo ou evento) e recebe um documento normalizado, com itens, eventos e valores em decimal exato ([Importar XML pelo painel](/docs/importar-pelo-painel)). No serviço hospedado, a importação roda no ambiente de teste.
+- **Guarda o original.** O arquivo fica byte a byte como chegou, com <Ui>Baixar original</Ui> no documento. Importar o mesmo arquivo de novo não cria outra nota.
+- **Recusa o que não é NF-e 55.** NFC-e, CT-e, MDF-e e NFS-e são recusados com o motivo, e um XML cuja chave não confere com o conteúdo, com `IDENTITY_INVALID` ([quando um XML é recusado](/docs/importar-pelo-painel#recusado)).
+- **Recebe do fisco.** A [captura de NF-e](/docs/captura-nfe) busca as notas destinadas ao CNPJ da empresa pela distribuição DF-e, em produção, para a empresa que a ativa. Parte delas chega só como resumo.
+
+Para ver o exemplo virar documento, <a href="/signup?redirect=%2Fconsole%3Ftarefa%3Dimportar">crie uma conta</a> e importe-o na empresa de demonstração, sem certificado. O arquivo completo também está para baixar: <a href="/examples/nfe-demonstracao.xml" download>nfe-demonstracao.xml</a>.
+
+## Termos relacionados [#relacionados]
+
+- [Chave de acesso](/docs/chave-de-acesso), que identifica a nota dentro do XML.
+- [DANFE](/docs/danfe), a representação impressa do XML.
+- [NF-e e NFS-e](/docs/nfe-e-nfse), o XML de mercadoria e o de serviço.

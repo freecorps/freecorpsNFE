@@ -1,0 +1,40 @@
+---
+title: O que é o DANFE
+description: O DANFE é a representação impressa da NF-e, não a nota. Veja o que ele mostra, por que o XML vale mais que o papel e como a plataforma gera o DANFE de uma NF-e importada e consulta a nota pela chave impressa.
+---
+
+DANFE quer dizer Documento Auxiliar da Nota Fiscal Eletrônica. É a versão em papel, ou em PDF, de uma NF-e modelo 55: acompanha a mercadoria no transporte e serve para quem recebe conferir a nota. O DANFE não é a nota. A NF-e é o XML assinado pelo emitente e autorizado pela Sefaz; o DANFE só o representa.
+
+Por isso, quem precisa guardar a nota, escriturar ou provar a operação guarda o XML. Um DANFE pode ser impresso de novo a qualquer momento a partir do XML; o caminho inverso não existe.
+
+## O que o DANFE mostra [#conteudo]
+
+- **A chave de acesso**, em números e em código de barras, perto do topo. É o que liga o papel à nota registrada na Sefaz ([O que é a chave de acesso](/docs/chave-de-acesso)).
+- **O protocolo de autorização**, com número e data. Sem protocolo, o documento não prova que a nota foi autorizada.
+- **Emitente, destinatário, itens, impostos, transporte e totais**, lidos do XML.
+- **Avisos de situação**, como homologação ("sem valor fiscal"), contingência ou cancelamento, quando o XML e os eventos os indicam.
+
+Com o DANFE em mãos, dá para consultar o resumo da nota no Portal Nacional da NF-e pela chave impressa. A consulta mostra se a nota existe e a situação dela na Sefaz, mas não entrega o XML sem certificado digital.
+
+## DANFE, DANFE NFC-e e DANFSe [#variantes]
+
+| Documento   | Representa                    | Como se confere                                   |
+| ----------- | ----------------------------- | ------------------------------------------------- |
+| DANFE       | NF-e modelo 55, de mercadoria | Chave de acesso de 44 posições e código de barras |
+| DANFE NFC-e | NFC-e modelo 65, o cupom      | QR code, que abre a consulta da Sefaz do estado   |
+| DANFSe      | NFS-e nacional, de serviço    | Chave de acesso da NFS-e, de 50 posições          |
+
+A [diferença entre NF-e e NFS-e](/docs/nfe-e-nfse) explica por que uma nota de serviço tem outro documento auxiliar.
+
+## Onde o DANFE aparece na plataforma [#na-plataforma]
+
+- **Gerado do XML importado.** Numa NF-e modelo 55 completa, o documento oferece <Ui>Baixar DANFE (PDF)</Ui>, e a API o entrega pela rota do DANFE ([Importar XML pela API](/docs/importar-xml#ler)). O PDF é gerado do XML guardado e dos cancelamentos registrados; o original não muda. Uma nota sem autorização comprovada sai com a marca "SEM VALOR FISCAL", nunca como autorizada.
+- **Só o DANFE, sem o XML.** [Consultar NF-e pelo DANFE](/docs/consultar-danfe) lê a chave digitada ou o código de barras de uma foto, confere o dígito e abre a consulta no Portal da NF-e. Nada é importado.
+- **NFS-e emitida.** A emissão de NFS-e entrega o XML e o DANFSe da nota ([Emitir NFS-e](/docs/emitir-nfse#arquivos)).
+
+O XML de exemplo da plataforma é uma nota de homologação sem protocolo: o DANFE dele sai marcado "SEM VALOR FISCAL", como deve. Para ver, <a href="/signup?redirect=%2Fconsole%3Ftarefa%3Dimportar">crie uma conta</a>, importe o exemplo na empresa de demonstração e baixe o PDF no documento.
+
+## Termos relacionados [#relacionados]
+
+- [Chave de acesso](/docs/chave-de-acesso), impressa no DANFE.
+- [XML da NF-e modelo 55](/docs/xml-nfe-modelo-55), o documento que o DANFE representa.
