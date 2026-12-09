@@ -16,7 +16,7 @@ import {
   unsetConfiguredWorktreesDir,
   WORKTREES_DIR_KEY,
 } from "./location.mjs";
-import { classifyPruneCandidate, parseBranchTracking } from "./merged.mjs";
+import { classifyPruneCandidate, needsPullRequestProof, parseBranchTracking } from "./merged.mjs";
 import {
   bunExecutable,
   currentRoot,
@@ -35,6 +35,7 @@ import {
 import { assertLegacySeedProfile } from "./sync.mjs";
 import { assertPrivateDirectories, operationIsRunning, withOperation } from "./operation.mjs";
 import { cleanup } from "./session.mjs";
+import { createPullRequestProver } from "./squash.mjs";
 import { assertLinkedWorktree, devIsRunning } from "./state.mjs";
 
 function branchExists(branch, cwd) {
@@ -476,6 +477,7 @@ export async function prune(options = {}) {
   const { base, baseBranch, tracking } = remoteState(options);
 
   console.log(`Comparando com ${base}.`);
+  const mergedPullRequest = createPullRequestProver(currentRoot);
 
   const kept = [];
   const pruned = [];
@@ -493,6 +495,11 @@ export async function prune(options = {}) {
     // colhidos para quem ainda pode ser removido; as recusas estruturais
     // decidem sozinhas.
     const structural = isCurrent || entry.detached || !entry.branch || isBaseBranch;
+    const running = structural
+      ? false
+      : devIsRunning(worktreePaths(entry.path)) || operationIsRunning(worktreePaths(entry.path));
+    const dirty = structural ? false : worktreeIsDirty(entry.path);
+    const merged = structural ? false : branchIsMerged(entry.branch, base, currentRoot);
     const verdict = classifyPruneCandidate(
       {
         branch: entry.branch,
@@ -500,12 +507,12 @@ export async function prune(options = {}) {
         isMain: false,
         isCurrent,
         isBaseBranch,
-        running: structural
-          ? false
-          : devIsRunning(worktreePaths(entry.path)) ||
-            operationIsRunning(worktreePaths(entry.path)),
-        dirty: structural ? false : worktreeIsDirty(entry.path),
-        merged: structural ? false : branchIsMerged(entry.branch, base, currentRoot),
+        running,
+        dirty,
+        merged,
+        mergedPullRequest: needsPullRequestProof({ structural, running, dirty, merged })
+          ? mergedPullRequest(entry.branch, baseBranch)
+          : null,
         upstream: track?.upstream ?? null,
         gone: track?.gone ?? false,
         fresh: structural ? false : worktreeIsFresh(entry.path),
@@ -593,6 +600,9 @@ export async function finish(options = {}) {
   if (!head.ok || !head.stdout) fail("O worktree está destacado; não há branch para concluir.");
   const branch = head.stdout;
   const track = tracking.get(branch);
+  const isBaseBranch = branch === baseBranch;
+  const dirty = worktreeIsDirty(currentRoot);
+  const merged = branchIsMerged(branch, base, currentRoot);
   const verdict = classifyPruneCandidate(
     {
       branch,
@@ -601,10 +611,18 @@ export async function finish(options = {}) {
       // O próprio worktree é julgado como o prune julgaria os outros: a branch
       // base e uma tarefa recém-criada, sem commits, não são trabalho concluído.
       isCurrent: false,
-      isBaseBranch: branch === baseBranch,
+      isBaseBranch,
       running: false,
-      dirty: worktreeIsDirty(currentRoot),
-      merged: branchIsMerged(branch, base, currentRoot),
+      dirty,
+      merged,
+      mergedPullRequest: needsPullRequestProof({
+        structural: isBaseBranch,
+        running: false,
+        dirty,
+        merged,
+      })
+        ? createPullRequestProver(currentRoot)(branch, baseBranch)
+        : null,
       upstream: track?.upstream ?? null,
       gone: track?.gone ?? false,
       fresh: worktreeIsFresh(currentRoot),

@@ -12,6 +12,12 @@
  * de squash; um que trata o segundo como prova apaga commit que ninguém
  * integrou.
  *
+ * O squash tem uma prova própria, que mora no GitHub e não no git: a PR da
+ * branch mergeada na base, com o commit local contido no head que ela levou.
+ * O commit que chegou à base é outro, mas o conteúdo é o que a PR mostrou. Sem
+ * ela, um repositório que não apaga a branch remota no merge deixaria todo
+ * squash sem prova nem indício, e o `finish` nunca concluiria.
+ *
  * Daí a assimetria que `canDeleteBranch` carrega: os dois sinais tiram o
  * worktree — que é ambiente, e se recria a partir da branch —, mas só a prova
  * tira a branch. No caso do indício, o worktree pesado sai (deployment do
@@ -45,6 +51,39 @@ export function parseBranchTracking(output) {
     });
   }
   return branches;
+}
+
+/**
+ * Lê a saída de `gh pr list --json number,headRefOid` e devolve as PRs com
+ * número e SHA válidos, na ordem recebida. Saída que não é JSON vira lista
+ * vazia: sem `gh`, sem login ou sem rede, o squash fica sem prova, e o
+ * veredito cai nos outros sinais.
+ */
+export function parseMergedPullRequests(output) {
+  let parsed;
+  try {
+    parsed = JSON.parse(String(output));
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(parsed)) return [];
+  return parsed.filter(
+    (pr) =>
+      pr !== null &&
+      typeof pr === "object" &&
+      Number.isSafeInteger(pr.number) &&
+      typeof pr.headRefOid === "string" &&
+      /^[0-9a-f]{40}$/.test(pr.headRefOid),
+  );
+}
+
+/**
+ * Só vale perguntar ao GitHub por quem o git não provou e nenhuma recusa já
+ * decidiu: a consulta é a mais cara, e para um worktree sujo ou rodando a
+ * resposta não mudaria o veredito.
+ */
+export function needsPullRequestProof({ structural, running, dirty, merged }) {
+  return !structural && !running && !dirty && !merged;
 }
 
 /**
@@ -89,6 +128,13 @@ export function classifyPruneCandidate(facts, options = {}) {
   }
   if (facts.merged) {
     return { prune: true, canDeleteBranch: true, reason: `já está em ${base}` };
+  }
+  if (facts.mergedPullRequest) {
+    return {
+      prune: true,
+      canDeleteBranch: true,
+      reason: `entrou em ${base} pela PR #${facts.mergedPullRequest}, mergeada com este commit`,
+    };
   }
   if (facts.gone) {
     const upstream = facts.upstream ? ` ${facts.upstream}` : "";
