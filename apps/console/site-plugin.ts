@@ -143,6 +143,8 @@ export function indexableHeaders(headers: string, docsFiles: string[]) {
     headers +
     // The landing goes by "/" and by its file, "/index.html": on the deployed Worker (#4) the
     // exact "/" rule left the root with `noindex`, while `wrangler dev` applied it.
+    // That the deployed asset layer matches the served file is a hypothesis; the proof is the
+    // header of "/" on the published Worker, not the tests here.
     ["/", "/index.html", "/docs/*"].map((path) => `\n${path}\n  ! X-Robots-Tag\n`).join("") +
     hidden.map((path) => `\n${path}\n  X-Robots-Tag: ${noindex}\n`).join("")
   );

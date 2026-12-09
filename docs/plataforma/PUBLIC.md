@@ -425,8 +425,9 @@ console de validação nunca recebe origem. O `selfhost.mjs build-hosted` de uma
 instalação própria só recebe se o operador definir `PUBLIC_SITE_ORIGIN` no
 ambiente do build. No primeiro deploy indexável, a regra exata `/` não tirou
 o `noindex` da raiz no Worker publicado, embora o `wrangler dev` a aplicasse;
-por isso a regra `/index.html`, o arquivo que a raiz serve, entrou ao lado
-dela.
+a regra `/index.html`, o arquivo que a raiz serve, entrou ao lado dela como
+hipótese da causa. O teste confere só o texto do `_headers`; a prova é o
+`X-Robots-Tag` de `/` respondido pelo Worker publicado.
 
 Por padrão o candidato conserva `noindex`, `robots.txt` bloqueado e ausência
 de sitemap. Para preparar o artefato indexável depois do aceite, o responsável
