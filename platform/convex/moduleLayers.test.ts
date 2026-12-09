@@ -175,7 +175,7 @@ const domains: [name: string, modules: string[]][] = [
   // Provas locais e de validação.
   ["proofs", ["testing/*", "validation", "xml"]],
   // Composição do app: schema, rotas HTTP, crons e componentes.
-  ["app", ["convex.config", "crons", "http", "schema"]],
+  ["app", ["convex.config", "crons", "http", "migrations", "schema"]],
 ];
 
 /**

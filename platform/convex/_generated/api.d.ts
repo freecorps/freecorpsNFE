@@ -208,6 +208,7 @@ import type * as lib_webhookSecrets from "../lib/webhookSecrets.js";
 import type * as lib_webhookUrl from "../lib/webhookUrl.js";
 import type * as lib_webhookValues from "../lib/webhookValues.js";
 import type * as mail from "../mail.js";
+import type * as migrations from "../migrations.js";
 import type * as nfseProfiles from "../nfseProfiles.js";
 import type * as observability from "../observability.js";
 import type * as onboarding from "../onboarding.js";
@@ -478,6 +479,7 @@ declare const fullApi: ApiFromModules<{
   "lib/webhookUrl": typeof lib_webhookUrl;
   "lib/webhookValues": typeof lib_webhookValues;
   mail: typeof mail;
+  migrations: typeof migrations;
   nfseProfiles: typeof nfseProfiles;
   observability: typeof observability;
   onboarding: typeof onboarding;
@@ -578,4 +580,5 @@ export declare const components: {
   issuancePool: import("@convex-dev/workpool/_generated/component.js").ComponentApi<"issuancePool">;
   contentPool: import("@convex-dev/workpool/_generated/component.js").ComponentApi<"contentPool">;
   documentListingCount: import("@convex-dev/aggregate/_generated/component.js").ComponentApi<"documentListingCount">;
+  migrations: import("@convex-dev/migrations/_generated/component.js").ComponentApi<"migrations">;
 };

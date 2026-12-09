@@ -27,7 +27,9 @@ fria de organizações abertas, com reidratação sob IDs novos
 aporte maior, revisão de preço ou estoque e reserva mensal de margem. A
 custódia está implementada e desligada, sem prova operacional completa
 ([consolidação na #549](https://github.com/freecorps/freecorpsNFE-arquivo/issues/549#issuecomment-6530738648)).
-O catálogo continua desligado.
+O catálogo continua desligado. Em 09/12/2026, a
+[ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md) trocou essa custódia
+pela guarda só enquanto a organização está ativa, sem aporte.
 
 Em 29/10/2026, o mantenedor decidiu levar o Intermediário a 5 empresas
 e criar o plano anual com dois meses grátis (R$ 1.490 e R$ 4.990, por cartão
@@ -165,7 +167,7 @@ Exports temporários exigem capacidade própria e reserva do pico de geração.
 
 As antigas expansões de R$ 39/GiB e R$ 129/256 MiB não integram este catálogo.
 Ampliação de estoque, banco ou tráfego exige orçamento Personalizado, avaliação
-de capacidade e aporte da Freecorps antes da admissão. Não há excedente automático.
+de capacidade antes da admissão. Não há excedente automático.
 
 ## Contratação, mudanças e cancelamento
 
@@ -224,85 +226,39 @@ Revisão contratual continua necessária para a oferta, inclusive renovação,
 cancelamento e eventual reajuste. O catálogo aprovado não altera por si só
 os termos publicados ou os prazos de retenção.
 
-## Custódia e subsídio antes da admissão
+## Subsídio antes da admissão
 
-> A [ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md), §7, retirou o
-> aporte de custódia por organização em 09/12/2026: a admissão não reserva nem
-> orça custódia. A tabela e o texto desta seção registram a proposta original;
-> os custos sem o aporte são refeitos na #501.
+A [ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md), §7, retirou em
+09/12/2026 o aporte de custódia por organização (R$ 60, R$ 108 e R$ 280): a
+admissão não reserva nem orça custódia, e a Freecorps guarda os documentos
+só enquanto a organização está ativa. A conta sem o aporte está na
+[memória de custos](PLATFORM-COSTS.md#memória-de-preço-dos-planos-pagos).
 
-| Aporte da Freecorps por organização                   |  Gratuito | Intermediário |       Grande |
-| ----------------------------------------------------- | --------: | ------------: | -----------: |
-| Caixa separado antes da admissão                      |     R$ 60 |        R$ 108 |       R$ 280 |
-| Amortização econômica em 12 meses                     |  R$ 5/mês |      R$ 9/mês | R$ 23,33/mês |
-| Custo operacional mensal em estresse, sem amortização | R$ 16,80* |      R$ 87,70 |    R$ 296,93 |
+| Custo operacional mensal |  Gratuito | Intermediário |    Grande |
+| ------------------------ | --------: | ------------: | --------: |
+| Na base                  |  R$ 14,83 |      R$ 78,94 | R$ 268,00 |
+| Em estresse              | R$ 16,80* |      R$ 87,70 | R$ 296,93 |
 
-O Gratuito separa R$ 50 para custódia e R$ 10 para transição, além de subsídio
-recorrente de R$ 17,00 no catálogo. *O custo exato em estresse é
-R$ 16,8030583304. A reserva foi arredondada para cima e o assert compara
-o valor sem arredondamento. Essa cobertura ainda depende das hipóteses do modelo.
-
-Amortizar descreve o custo distribuído por 12 meses na análise. Não parcela o
-aporte, não presume 12 mensalidades, não cria fidelidade e não libera caixa
-reservado. Todo o dinheiro precisa existir antes de admitir a organização.
-O cancelamento no primeiro mês deixa R$ 69,05 sem cobertura pela receita no
-Intermediário e R$ 152,78 no Grande, após operação em estresse e alocação do
-aporte inteiro. A Freecorps assume esse risco. Não financiar custódia com
-conversão, renovação ou consultoria futura.
-
-Esses aportes dependem de provar e ativar a custódia fria já implementada.
-O modelo conserva `openOrganizationRetention` com o custo de manter
-o estoque completo e o déficit do aporte, sem presumir encerramento futuro.
-O horizonte de 72 meses e duas cópias é uma hipótese de orçamento, sem prazo
-novo de exclusão. Guarda adicional, conta aberta indefinidamente e recuperações
-repetidas exigem revisão anual e recomposição. No caminho quente modelado,
-manter 72 meses o estoque sem novas operações custa aproximadamente R$ 660,55,
-R$ 1.282,65 e R$ 5.009,12 só de infraestrutura. O aporte não cobre esse caminho.
-
-O caminho decidido em 28/10/2026 é a custódia fria de contas abertas, com
-reidratação sob IDs novos e catálogo compactado no R2
-([ADR 0009](../adr/0009-custodia-fria-de-organizacoes-abertas.md)). No cenário
-`openOrganizationColdCustody`, pacote frio com uma reidratação, transição de
-um mês e a linha do run quente por 72 meses somam R$ 44,10, R$ 107,70 e
-R$ 278,73, valores arredondados ao centavo. O aporte cobre esse total com
-folga de R$ 15,90, R$ 0,30 e R$ 1,27, mas só na aritmética: o resultado vale
-para organizações dentro dos limites do executor (100 mil registros fiscais,
-256 MiB de JSON e 2 GiB de arquivos), que o Grande cheio e, com linhas
-pequenas, qualquer plano pode passar. Exclui também as linhas `closure` e
-`commercial` que continuam quentes durante a custódia. A folga do
-Intermediário dificilmente absorve essas linhas. Também ficam fora as
-exportações assistidas durante o arquivo e o rearquivamento depois de uma
-reativação. Organizações abertas que só usaram Sandbox podem ser encerradas
-após 90 dias sem atividade e aviso de 30 dias, se continuarem elegíveis e não
-pedirem para manter a conta ativa. O fluxo está implementado, com expurgo
-antecipado conforme [RETENTION.md](RETENTION.md), mas depende do operador e
-do gate `FNFE_COLD_ARCHIVE`, que permanece desligado. Até sua ativação,
-a inatividade por si só não encerra a organização nem elimina seu estoque
-quente. Sem compactar
-o catálogo, o déficit volta a cerca de R$ 632, R$ 647 e R$ 646. Nos planos
-pagos, desde a decisão de 29/10/2026, a janela sem receita até o congelamento
-é um mês, o do aviso, que o aporte financia: a falta de R$ 17,52 no
-Intermediário e R$ 68,30 no Grande, com os dois meses de antes, deu lugar às
-folgas de R$ 0,30 e R$ 1,27
-([ADR 0009](../adr/0009-custodia-fria-de-organizacoes-abertas.md#decisões-de-29102026)).
-Esses números são aritmética de planejamento; a custódia implementada segue
-desligada e sem custo operacional medido
-([memória](PLATFORM-COSTS.md#custódia-fria-de-organizações-abertas)).
+O Gratuito segue subsidiado, com R$ 17,00 por mês no catálogo. *O custo
+exato em estresse é R$ 16,8030583304. A reserva foi arredondada para cima e o
+assert compara o valor sem arredondamento. Essa cobertura ainda depende das
+hipóteses do modelo. Nos pagos, a mensalidade cobre o custo do mês desde o
+primeiro: não há caixa a separar antes da admissão nem exposição de
+cancelamento no primeiro mês além da operação daquele mês.
 
 O subsídio pode usar até 10% da margem positiva efetivamente recebida após
 custos e provisões, sem contar a mesma reserva duas vezes. No modelo de um
-bucket, cinco Intermediários na base ou seis no estresse cobrem R$ 17,00/mês;
+bucket, quatro Intermediários na base ou cinco no estresse cobrem R$ 17,00/mês;
 dois Grandes cobrem esse valor em ambos. São razões aritméticas condicionais,
-sem financiar o aporte inicial de R$ 60 nem vagas ilimitadas. Sem verba
-previamente alocada, novas adesões são zero. Preservar 30% de folga operacional
-e limitar vagas pelo menor orçamento de caixa, estoque, banco, tráfego e backup.
+sem financiar vagas ilimitadas. Sem verba previamente alocada, novas adesões
+são zero. Preservar 30% de folga operacional e limitar vagas pelo menor
+orçamento de caixa, estoque, banco, tráfego e backup.
 
 ## Personalizado por orçamento
 
 Sem preço mínimo público, implantação obrigatória ou capacidade-base implícita.
 Cada proposta fixa limites, suporte, retenção aplicável e capacidade financiada.
-O custo inclui infraestrutura, rateio, contingência, suporte e amortização do
-aporte integral da empresa. Como referência interna, com deduções hipotéticas
+O custo inclui infraestrutura, rateio, contingência e suporte. Como referência interna, com deduções hipotéticas
 de 15%, calcular `máximo(custo_base / 0,60, custo_estresse / 0,65)` para buscar
 25% e 20% de margem. Isso não é piso público nem lucro garantido. Consultoria
 opcional a R$ 180/h fica separada da operação necessária para entregar o plano.
@@ -331,9 +287,11 @@ ocupados. O pacote frio de até 2 GiB tem outro limite
 e não resolve essa restrição. A prova real usou 993 bytes de arquivos;
 capacidade integral e tempo de recuperação do Grande continuam sem prova.
 
-Antes de ligar o catálogo, exigir restauração real integral, custódia fria
-provada sem reduzir guarda, custo e margem medidos e fundos reais
-configurados e conciliados. Também conferir inventário das contas existentes,
+Antes de ligar o catálogo, exigir restauração real integral, custo e margem
+medidos e os quatro valores de
+[PLATFORM-COSTS.md](PLATFORM-COSTS.md#condições-para-habilitar-o-catálogo)
+configurados: estoque de arquivos, estoque de banco, subsídio mensal do
+Gratuito e janela de admissão. Também conferir inventário das contas existentes,
 controle das entradas e permissões, limites globais e prevenção de múltiplas
 contas gratuitas. Ausência de plano precisa recusar admissão quando a política
 estiver habilitada. Metas de suporte dependem de capacidade de atendimento.

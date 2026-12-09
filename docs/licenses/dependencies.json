@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "lockSha256": "61909886cc5239c5d71be5fa0e325559189395ee32be486a152c0afc37fffd65",
+  "lockSha256": "dde670bf5b73250445d478bcbd02e210d7821c7d6ff8a8f0e740304a56f9e7c3",
   "method": "Exact registry manifests matched to every locked tarball integrity, including optional platforms and development tools. License declarations require the review in LICENSING.md; this is not a compatibility verdict.",
   "packages": [
     {
@@ -429,6 +429,20 @@
           "workspace": "platform",
           "kind": "dependencies",
           "dependency": "@convex-dev/better-auth"
+        }
+      ]
+    },
+    {
+      "id": "@convex-dev/migrations@0.3.9",
+      "declaredLicense": "Apache-2.0",
+      "source": "https://registry.npmjs.org/%40convex-dev%2Fmigrations/0.3.9",
+      "integrity": "sha512-fU+S9FeF7Zb0ley8GHd4L7GgSY8/qFCsSoq64qKiPXp3bgCKf6fDOehlB3c6b3SU3wCtTTroQJStXiSvRVDmOQ==",
+      "repository": "git+https://github.com/convex/migrations.git",
+      "direct": [
+        {
+          "workspace": "platform",
+          "kind": "dependencies",
+          "dependency": "@convex-dev/migrations"
         }
       ]
     },

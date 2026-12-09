@@ -425,6 +425,15 @@ console de validação nunca recebe origem. O `selfhost.mjs build-hosted` de uma
 instalação própria só recebe se o operador definir `PUBLIC_SITE_ORIGIN` no
 ambiente do build.
 
+A raiz sai do `noindex` por uma regra absoluta, na origem pública
+(`https://nfe.freecorps.com.br/` com `! X-Robots-Tag`). Com a regra exata `/`,
+o Worker publicado e o `wrangler dev` 4.172.1 mantiveram o `noindex` da raiz,
+como se ela rodasse antes de `/*`; o 4.152.0 do projeto a aplicava. A regra
+`/index.html`, tentada antes, também não resolveu, porque a borda casa o
+caminho pedido. No `wrangler dev` das duas versões, a regra absoluta tirou o
+`noindex` da raiz, e o host da API seguiu `noindex`. O teste confere o texto do `_headers`; a prova
+de cada deploy é o `X-Robots-Tag` de `/` no Worker publicado.
+
 Por padrão o candidato conserva `noindex`, `robots.txt` bloqueado e ausência
 de sitemap. Para preparar o artefato indexável depois do aceite, o responsável
 define `PUBLIC_SITE_ORIGIN` como a origem HTTPS final, sem barra final,
@@ -448,8 +457,8 @@ antes de publicar a validação.
 
 A origem gera canonical, sitemap e exceções de `X-Robots-Tag` somente para
 páginas públicas. As exceções não crescem com os guias, porque a Cloudflare
-aceita no máximo 100 regras no `_headers` (#285): `/` e `/docs/*` perdem o
-`noindex`, e uma regra para `/docs/404` e uma por extensão que não é `.html`
+aceita no máximo 100 regras no `_headers` (#285): a raiz, pela origem
+pública, e `/docs/*` perdem o `noindex`, e uma regra para `/docs/404` e uma por extensão que não é `.html`
 sob `/docs` (`/docs/*.js`, `/docs/*.md` e as demais) o devolvem. O build
 deriva as extensões dos arquivos da documentação e recusa arquivo sem
 extensão em `docs/` e guia cujo endereço uma dessas regras alcançaria. Rotas de painel, login e arquivos não entram no sitemap.

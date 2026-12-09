@@ -887,7 +887,7 @@ arquivos, `rehydratedRows` e o hash do manifesto, sem nenhum dado fiscal.
 
 O destino tem o pacote em JSONL do Convex e os originais. Esse conteúdo não
 sai da Freecorps: o cliente recebe a exportação assistida, abaixo. Cada
-restauração custa uma execução isolada que o aporte não financia.
+restauração custa uma execução isolada, fora do orçamento dos planos.
 
 ### Exportação assistida
 

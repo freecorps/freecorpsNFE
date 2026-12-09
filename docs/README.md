@@ -131,6 +131,7 @@ Jornadas no navegador seguem [navegador.md](desenvolvimento/navegador.md).
 | Backup e restauração                     | [backup.md](operacao/backup.md) e [restauracao.md](operacao/restauracao.md)                                                     |
 | Provas periódicas: dono, prazo e recibo  | [recibos.md](operacao/recibos.md)                                                                                               |
 | Arquivo econômico e reativação           | [arquivo-economico.md](operacao/arquivo-economico.md)                                                                           |
+| Migrações de dados                       | [migracoes.md](operacao/migracoes.md)                                                                                           |
 | Compactação dos documentos (registro)    | [compactacao-documentos.md](operacao/compactacao-documentos.md)                                                                 |
 | Camada fria dos documentos (ADR 0010)    | [camada-fria.md](operacao/camada-fria.md)                                                                                       |
 | Instalação própria                       | [instalacao-propria.md](operacao/instalacao-propria.md)                                                                         |
