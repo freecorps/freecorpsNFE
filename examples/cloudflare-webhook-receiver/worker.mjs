@@ -115,18 +115,6 @@ export function createReceiver({ db, secrets, client, environment, now = Date.no
   };
 }
 
-/**
- * The SDK calls fetch as a method of the client and with `redirect: "error"`; Workers refuse both
- * (another `this` is an illegal invocation, and only "follow" and "manual" exist at the edge).
- * "manual" plus refusing every 3xx keeps the SDK rule: a redirect never carries the API key, and the
- * SDK reports the refusal as NETWORK_ERROR, as it does for "error".
- */
-async function workersFetch(input, init) {
-  const response = await fetch(input, { ...init, redirect: "manual" });
-  if (response.status >= 300 && response.status < 400) throw new TypeError("Redirect refused");
-  return response;
-}
-
 function receiverFor(env) {
   const environment = env.FREECORPS_ENVIRONMENT;
   if (environment !== "sandbox" && environment !== "production")
@@ -143,7 +131,6 @@ function receiverFor(env) {
       // The platform retries the delivery after a 503; retrying here only holds the request open.
       maxRetries: 0,
       timeoutMs: 10_000,
-      fetch: workersFetch,
     }),
   });
 }

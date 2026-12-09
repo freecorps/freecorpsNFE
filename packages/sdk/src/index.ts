@@ -131,7 +131,7 @@ export interface FreecorpsClient extends Resources {}
 export class FreecorpsClient {
   private readonly origin: string;
   private readonly settings: ClientOptions;
-  private readonly send: typeof fetch;
+  private readonly send: (input: URL, init: RequestInit) => Promise<Response>;
   constructor(options: ClientOptions) {
     const url = new URL(options.baseUrl);
     if (
@@ -155,8 +155,26 @@ export class FreecorpsClient {
       throw new Error("Timeout ou limite de retentativas inválido.");
     this.origin = url.origin;
     this.settings = { ...options };
-    this.send = options.fetch ?? globalThis.fetch;
+    // Called as a plain function, never as a method of the client: Cloudflare Workers refuse
+    // fetch with another `this` ("illegal invocation"). The default is read at call time.
+    const custom = options.fetch;
+    this.send = custom
+      ? (input, init) => custom(input, init)
+      : (input, init) => globalThis.fetch(input, init);
     Object.assign(this, resources(this));
+  }
+  /**
+   * A redirect never carries the API key elsewhere. `redirect: "manual"` is the mode every runtime
+   * accepts (Workers reject "error"); any 3xx, or the browser's opaque redirect, fails as a network
+   * error before its destination is requested.
+   */
+  private async fetchWithoutRedirect(url: URL, init: RequestInit): Promise<Response> {
+    const response = await this.send(url, { ...init, redirect: "manual" });
+    if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new TypeError("Redirecionamento recusado.");
+    }
+    return response;
   }
   async call<K extends RouteName>(
     name: K,
@@ -192,12 +210,11 @@ export class FreecorpsClient {
     for (let attempt = 0; ; attempt++) {
       let response: Response;
       try {
-        response = await this.send(url, {
+        response = await this.fetchWithoutRedirect(url, {
           method: route.method,
           headers,
           body,
           signal,
-          redirect: "error",
         });
       } catch {
         if (signal.aborted)
@@ -268,7 +285,7 @@ export class FreecorpsClient {
     const signal = callerSignal ? AbortSignal.any([timeout, callerSignal]) : timeout;
     let response: Response | undefined;
     try {
-      response = await this.send(url, { ...init, signal, redirect: "error" });
+      response = await this.fetchWithoutRedirect(url, { ...init, signal });
       return await consume(response);
     } catch (error) {
       if (error instanceof FreecorpsError) throw error;

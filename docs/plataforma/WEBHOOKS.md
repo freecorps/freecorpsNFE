@@ -171,9 +171,10 @@ Efeitos em outros sistemas exigem sua própria transação/outbox ou idempotênc
 
 `examples/cloudflare-webhook-receiver/` faz o mesmo para os eventos
 `issuance.*` num Worker Cloudflare com D1, em que um `batch` grava evento e
-efeito juntos, e lê a nota por `GET /v1/issuances/{id}` antes de aplicar. No
-Workers, o `fetch` passado ao SDK troca `redirect: "error"`, que o runtime
-recusa, por `"manual"` e recusa qualquer 3xx. Publicação e evidência estão em
+efeito juntos, e lê a nota por `GET /v1/issuances/{id}` antes de aplicar. Ele
+usa o `fetch` padrão: desde a 0.3.0, ainda não publicada, o SDK roda no
+Workers sem adaptador; com a 0.2.0 do npm, passe o `fetch` de
+[SDK.md](../v1.0/SDK.md#chamar-a-api-pelo-sdk). Publicação e evidência estão em
 [emissao-nfse.md](../operacao/emissao-nfse.md#webhook-ao-app-consumidor).
 
 ## Destinos, permissões e segredos

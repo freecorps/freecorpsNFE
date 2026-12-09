@@ -273,12 +273,12 @@ describe("Worker do receptor", () => {
     FREECORPS_WEBHOOK_SECRETS: JSON.stringify(secrets),
   });
 
-  // workerd refuses fetch called with another `this` and `redirect: "error"`, both of which the
-  // SDK uses; this stub refuses them the same way, so a regression fails here and not at the edge.
+  // workerd refuses fetch called with another `this` and any redirect mode but "follow" or
+  // "manual"; the worker passes no adapter, so the SDK itself must call fetch as the edge accepts.
   const edgeFetch = (respond: (request: Request) => Response, requests: Request[] = []) =>
     vi.fn(function (this: unknown, input: RequestInfo | URL, init?: RequestInit) {
       if (this !== undefined && this !== globalThis) throw new TypeError("Illegal invocation");
-      if (init?.redirect === "error")
+      if (init?.redirect !== undefined && init.redirect !== "follow" && init.redirect !== "manual")
         throw new TypeError('Invalid redirect value, must be one of "follow" or "manual"');
       const request = new Request(input, init);
       requests.push(request);

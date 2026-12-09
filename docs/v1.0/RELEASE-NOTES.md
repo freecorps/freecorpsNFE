@@ -72,7 +72,8 @@ complemento do endereço do tomador ([SDK.md](SDK.md)). O SDK 0.2.0 embute o
 estrangeira, inclusive nas anteriores ao 9.0.0, e os objetos de resposta são
 estritos, a 0.2.0 recusa com `INVALID_RESPONSE` essas emissões e a página da
 lista de emissões que traz uma delas. A emissão em reais e as demais
-rotas continuam legíveis. A 0.3.0, que embute o 9.0.0, não foi publicada.
+rotas continuam legíveis. A 0.3.0, que embute o 9.0.0, não foi publicada;
+ela também roda no Cloudflare Workers sem `fetch` adaptado (#472).
 
 **Campos fiscais da NF-e.** `declaredTotals.vNF` e `declaredTotals.vNFTot`
 trazem os dois totais como declarados; `vNFTot` ausente é `null`, nunca
