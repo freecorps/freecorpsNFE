@@ -17,6 +17,17 @@ nem ação no fisco.
 
 ## 1. Enquadre
 
+Quando a tarefa vem de uma issue, confira antes se ela já foi resolvida:
+
+```bash
+gh issue view <n> --json state,title,body,comments
+gh pr list --state all --search "<n>" --json number,title,state,body
+```
+
+Issue fechada, ou PR mergeada que a resolve, encerra a tarefa: pare e relate
+o que encontrou, sem refazer. PR aberta da mesma issue é trabalho a retomar ou
+a perguntar ao dev, não a duplicar.
+
 Escreva em uma ou duas frases o que muda e a lista do que é "pronto". Leia
 as seções do `AGENTS.md` e os contratos, ADRs e skills do domínio tocado.
 Ambiguidade cara vai ao dev como uma pergunta com sua recomendação; a barata,
@@ -60,8 +71,9 @@ verificação. Ele entra no corpo da PR e no relatório final.
 ## 5. Abra a PR
 
 Commit com mensagem em pt-BR por arquivo (`git commit -F`), push e PR com
-[file-pr](../file-pr/SKILL.md). Quando o host T3 oferecer
-`link_pull_request`, vincule a PR logo depois de criá-la.
+[file-pr](../file-pr/SKILL.md). A PR que resolve a issue inteira traz
+`Closes #<n>` no corpo; o GitHub não reconhece "Fecha #<n>". Quando o host T3
+oferecer `link_pull_request`, vincule a PR logo depois de criá-la.
 
 ## 6. Acompanhe
 

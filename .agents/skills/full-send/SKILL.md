@@ -46,12 +46,18 @@ repetir.
 
 ## 3. Confira a publicação
 
-Encontre o run de `Deploy production` do commit de merge e acompanhe até o
-fim:
+Encontre o run de `Deploy production` do commit de merge e acompanhe em
+primeiro plano, com prazo de 20 minutos (o timeout da chamada):
 
 ```bash
 gh run list --workflow deploy.yml --commit <sha do merge> --json databaseId,status,conclusion,url
+gh run watch <id> --exit-status
 ```
+
+Nunca termine a vez esperando o deploy, um monitor ou outro evento em segundo
+plano: a notificação pode não voltar, e a tarefa fica sem relatório. Se o
+prazo acabar com o run em andamento, siga para o passo 4 e relate o run, o
+passo em que está e o que ficou sem conferir.
 
 Um merge que só toca `undeployedPaths` termina com recibo
 `state: "unchanged"`: é o resultado esperado, não falha. Quando houve
@@ -64,11 +70,30 @@ e registre o que viu no bloco de [test-and-verify](../test-and-verify/SKILL.md).
 Deploy vermelho é incidente: reporte ao dev no mesmo turno, com o run e o
 passo que falhou. Revert, reexecução ou correção dependem do dev.
 
+## 4. Confira a issue
+
+Quando a PR resolve a issue inteira, confira que ela fechou:
+
+```bash
+gh issue view <n> --json state
+```
+
+Se continua aberta (o corpo não trazia `Closes #<n>`, por exemplo), feche-a
+com um comentário que aponta a PR:
+
+```bash
+gh issue close <n> --comment "Resolvida por #<pr>."
+```
+
+PR que resolve só parte da issue não a fecha; comente o que entrou e o que
+falta.
+
 Depois, `bun run worktree:finish` no worktree concluído, se for um worktree
 do projeto.
 
-## 4. Relate
+## 5. Relate
 
-O relatório do full-stop, mais: SHA do merge, run de deploy e conclusão, o que
-foi conferido no ar e o que não foi, e se tocou caminho de
-`.github/CODEOWNERS`.
+A tarefa sempre termina com este relatório, também quando o deploy ainda
+roda ou falhou. O relatório do full-stop, mais: SHA do merge, run de deploy e
+conclusão (ou o estado em que estava), o que foi conferido no ar e o que não
+foi, o estado da issue e se tocou caminho de `.github/CODEOWNERS`.
