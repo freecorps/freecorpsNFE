@@ -58,11 +58,13 @@ A interface da referência é um chunk à parte, que as páginas de guia não
 baixam. A busca é estática:
 o build grava `/docs/search.json` e o navegador busca localmente, sem servidor.
 
-Os guias seguem quatro grupos na navegação: Começar (visão geral, primeira
+Os guias seguem cinco grupos na navegação: Começar (visão geral, primeira
 chamada, conceitos, ajuda e condições de acesso), Guias (importação pelo
-painel, importação pela API, webhooks, emissão NFS-e, captura),
-Referência (contrato, referência da API, SDK, agentes de IA) e Produto (instalação, licenças,
-privacidade da consulta CNPJ). A página inicial começa pela escolha da tarefa
+painel, consulta pelo DANFE, importação pela API, webhooks, emissão NFS-e,
+captura), Referência (contrato, referência da API, SDK, agentes de IA), Termos
+fiscais (chave de acesso, DANFE, XML da NF-e modelo 55, diferença entre NF-e e
+NFS-e) e Produto (instalação, licenças, privacidade da consulta CNPJ).
+A página inicial começa pela escolha da tarefa
 (#515): importar XML pelo painel, integrar pela API, capturar NF-e ou
 emitir NFS-e, com os ambientes separados; a tabela de
 cobertura e as regras da API vêm depois. `importar-pelo-painel` é o guia de
@@ -78,6 +80,17 @@ dona: limites gerais e erros em `contrato`, assinatura e entrega em
 `webhooks`, disponibilidade do XML em `importar-xml`. Rótulos do painel
 (botões, abas, menus) entram como `<Ui>Rótulo</Ui>`, desenhados como as
 pílulas do próprio painel.
+
+Os termos fiscais (#424) atendem quem pesquisa o conceito antes de procurar
+uma ferramenta. Cada página é uma explicação, não um tutorial: definição,
+exemplo com a nota sintética de `/examples/nfe-demonstracao.xml` (a mesma
+chave, com dígito válido), onde o termo aparece na plataforma e o link de
+criar conta com a tarefa `importar`, além de um guia do produto. Elas entram
+no sitemap e na indexação como os demais guias. O teste `explica os termos
+pesquisados com exemplo fictício e caminho para o produto` de
+`tests/publicSite.test.ts` confere o grupo, título, descrição, os links e que
+toda chave mostrada é a do XML de exemplo; as regras de cópia dos guias
+(travessão, emissão de NF-e, captura) valem para elas.
 
 Os guias também saem em Markdown para agentes de IA: `/docs/llms.txt`
 (índice), `/docs/llms-full.txt` (todos os guias) e `/docs/<página>.md`.

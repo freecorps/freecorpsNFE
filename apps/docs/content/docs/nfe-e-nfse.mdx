@@ -1,0 +1,37 @@
+---
+title: Diferença entre NF-e e NFS-e
+description: NF-e é a nota de mercadoria, autorizada pela Sefaz do estado; NFS-e é a nota de serviço, ligada ao ISS do município. Veja o que muda no arquivo, na chave e no documento auxiliar, e o que a plataforma faz com cada uma.
+---
+
+A NF-e, modelo 55, registra a venda ou a movimentação de mercadorias. Ela segue o leiaute nacional, é autorizada pela Sefaz do estado do emitente e carrega os impostos estaduais e federais da mercadoria, como ICMS e IPI. A NFS-e registra a prestação de serviços e serve ao ISS, imposto do município onde o serviço é tributado.
+
+Uma empresa que vende produtos e presta serviços lida com as duas, e elas não se substituem: cada operação vai na nota do tipo dela.
+
+## Lado a lado [#comparacao]
+
+|                    | NF-e (modelo 55)                | NFS-e nacional                                   |
+| ------------------ | ------------------------------- | ------------------------------------------------ |
+| Registra           | Mercadorias                     | Serviços                                         |
+| Imposto principal  | ICMS, do estado                 | ISS, do município                                |
+| Quem autoriza      | Sefaz do estado do emitente     | Sefin Nacional ou o sistema do próprio município |
+| Arquivo            | XML do leiaute nacional da NF-e | XML do padrão nacional, gerado de uma DPS        |
+| Chave de acesso    | 44 posições                     | 50 posições                                      |
+| Documento auxiliar | [DANFE](/docs/danfe)            | DANFSe                                           |
+
+Na NFS-e nacional, o prestador envia uma DPS (Declaração de Prestação de Serviço), e a nota é o documento que o fisco devolve a partir dela. Antes do padrão nacional, cada município definia o próprio leiaute de NFS-e; o ABRASF foi o modelo mais adotado.
+
+## O que a plataforma faz com cada uma [#na-plataforma]
+
+| Nota           | Na plataforma                                                                                                                                                                                                                                                          |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| NF-e modelo 55 | Lê a nota que já existe: importação do XML no ambiente de teste, [captura](/docs/captura-nfe) das notas destinadas à empresa, em produção, para a empresa que a ativa, DANFE gerado do XML e [consulta pelo DANFE](/docs/consultar-danfe). A plataforma não gera NF-e. |
+| NFS-e nacional | [Emitir NFS-e](/docs/emitir-nfse): simulada no ambiente de teste e na Sefin Nacional em produção, para a empresa que ativa a emissão real, com XML e DANFSe para baixar.                                                                                               |
+| NFS-e ABRASF   | Lotes importados até 02/11/2026 ficam disponíveis só para leitura. A importação desse leiaute foi retirada.                                                                                                                                                            |
+
+Para começar pela NF-e, <a href="/signup?redirect=%2Fconsole%3Ftarefa%3Dimportar">crie uma conta</a> e importe o XML de exemplo na empresa de demonstração, sem certificado.
+
+## Termos relacionados [#relacionados]
+
+- [XML da NF-e modelo 55](/docs/xml-nfe-modelo-55), o arquivo da nota de mercadoria.
+- [Chave de acesso](/docs/chave-de-acesso), o identificador de 44 posições da NF-e.
+- [DANFE](/docs/danfe), e por que a NFS-e tem o DANFSe no lugar dele.

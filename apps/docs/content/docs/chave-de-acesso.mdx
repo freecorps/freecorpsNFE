@@ -1,0 +1,50 @@
+---
+title: O que é a chave de acesso da NF-e
+description: A chave de acesso é o código de 44 posições que identifica uma NF-e. Veja o que cada parte diz, como o dígito verificador é calculado e onde a chave aparece no DANFE, no XML e na plataforma.
+---
+
+A chave de acesso é o identificador único de uma NF-e. Ela tem 44 posições, é montada por quem emite a nota a partir dos dados da própria nota e vai em três lugares: no XML, como atributo `Id` da nota; no protocolo de autorização da Sefaz; e no DANFE, em números e em código de barras. Com a chave, qualquer pessoa consulta o resumo da nota no Portal Nacional da NF-e.
+
+A chave não é segredo nem prova de que a nota existe. Ela descreve a nota; quem confirma que a nota foi autorizada é a Sefaz.
+
+## O que cada parte diz [#partes]
+
+Um exemplo fictício, com dígito válido, a mesma chave do XML de exemplo da plataforma:
+
+```text
+3526 0912 ABC3 4501 DE35 5500 1000 0000 6911 2345 6788
+```
+
+| Posições | No exemplo       | Significado                                                            |
+| -------- | ---------------- | ---------------------------------------------------------------------- |
+| 1 e 2    | `35`             | Código IBGE da UF do emitente (35 é São Paulo)                         |
+| 3 a 6    | `2609`           | Ano e mês da emissão (setembro de 2026)                                |
+| 7 a 20   | `12ABC34501DE35` | CNPJ do emitente, ou CPF precedido de três zeros                       |
+| 21 e 22  | `55`             | Modelo do documento (55 é NF-e; 65 é NFC-e)                            |
+| 23 a 25  | `001`            | Série                                                                  |
+| 26 a 34  | `000000069`      | Número da nota                                                         |
+| 35       | `1`              | Tipo de emissão (1 é normal; os outros valores indicam contingência)   |
+| 36 a 43  | `12345678`       | Código numérico que o emitente sorteia para a chave não ser adivinhada |
+| 44       | `8`              | Dígito verificador, calculado das 43 posições anteriores               |
+
+O CNPJ do exemplo tem letras: com o CNPJ alfanumérico da Receita Federal, a Nota Técnica Conjunta 2025.001 passou a aceitar letras nas 12 primeiras posições do CNPJ na chave, que o carrega como ele é. Fora das posições 7 a 18, a chave só tem números.
+
+## O dígito verificador [#digito]
+
+O último caractere confere os outros 43 pelo módulo 11. Cada caractere vira um número (o código ASCII menos 48, o que mantém os algarismos e faz `A` valer 17), e os números são multiplicados por pesos de 2 a 9, da direita para a esquerda, recomeçando em 2 depois do 9. O resto da soma por 11 dá o dígito: resto 0 ou 1 vira dígito 0; os outros restos viram 11 menos o resto.
+
+O dígito pega um caractere trocado e a maioria das inversões ao copiar a chave, como um `O` no lugar de zero; um grupo pulado aparece antes, pelo tamanho. Um dígito que confere não prova que a nota exista ou tenha sido autorizada.
+
+## Onde a chave aparece na plataforma [#na-plataforma]
+
+- **[Consultar NF-e pelo DANFE](/docs/consultar-danfe).** Digite a chave ou leia o código de barras de uma foto: o painel confere o dígito, mostra o que a chave diz e abre a consulta no Portal da NF-e, sem importar nada.
+- **No documento importado.** A nota mostra a chave em grupos de quatro, com <Ui>Copiar chave</Ui>. A importação confere que a chave do arquivo corresponde ao conteúdo e recusa com `IDENTITY_INVALID` um XML cuja chave não confere com o conteúdo, sinal de arquivo alterado ([Importar XML pelo painel](/docs/importar-pelo-painel#recusado)).
+- **Sem duplicar.** A chave faz parte da identidade do documento: importar de novo o mesmo XML na mesma empresa não cria outra nota ([Conceitos](/docs/conceitos#documento)).
+
+Para ver a chave do exemplo numa nota, <a href="/signup?redirect=%2Fconsole%3Ftarefa%3Dimportar">crie uma conta</a> e importe o XML de exemplo na empresa de demonstração, sem certificado.
+
+## Termos relacionados [#relacionados]
+
+- [DANFE](/docs/danfe), onde a chave vai impressa.
+- [XML da NF-e modelo 55](/docs/xml-nfe-modelo-55), onde a chave nasce.
+- [NF-e e NFS-e](/docs/nfe-e-nfse): a NFS-e nacional tem outra chave, de 50 posições.
