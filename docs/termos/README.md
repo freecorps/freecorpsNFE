@@ -274,7 +274,9 @@ partir de 08/01/2027, com os termos de uso 1.5
 fiscais ficam guardados só enquanto a organização está ativa e são excluídos
 no fim do prazo para exportar (30 dias no encerramento, 70 dias do vencimento
 na falta de pagamento, 60 dias do aviso no Gratuito sem atividade); depois do
-encerramento ficam só os registros da própria Freecorps. Uma versão nova que mude o tratamento exige o
+encerramento ficam só os registros da própria Freecorps. Como na 1.1, sem
+clientes, o mantenedor dispensou o aviso de 30 dias da seção 9 em
+09/12/2026; a vigência segue a dos termos 1.5. Uma versão nova que mude o tratamento exige o
 aviso de 30 dias da seção 9, por e-mail e no console; o aviso automático da
 seção 11 dos termos não cobre a política, e esse aviso é feito à parte.
 
