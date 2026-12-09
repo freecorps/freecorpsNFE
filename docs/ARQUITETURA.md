@@ -10,9 +10,10 @@ arquitetura-legado.md.
 A aplicação atual usa `apps/console` e `platform/convex`. A
 transição substituiu o serviço de emissão no mesmo
 endereço, com banco vazio e novas contas Better Auth. O código legado saiu do
-repositório na #345 e fica no histórico do Git. A emissão NFS-e da plataforma existe em sandbox,
-pela API REST (`/v1/issuances`), SDK e webhooks, com transporte simulado e sem
-validade fiscal; produção fica atrás de um gate por empresa, desligado (veja
+repositório na #345 e fica no histórico do Git. A emissão NFS-e da plataforma usa
+a API REST (`/v1/issuances`), o SDK, o console e webhooks: no sandbox, com
+transporte simulado e sem validade fiscal; em produção, na Sefin Nacional, para
+a empresa que ativa a emissão real no console (veja
 [ISSUANCE.md](plataforma/ISSUANCE.md)). Propostas e capacidades futuras ficam no
 plano da 1.0 e na seção [Decisões em aberto e expansões](#decisões-em-aberto-e-expansões); o que existe e seus limites, na [matriz de aceite](v1.0/ACCEPTANCE.md#capacidades-e-limites).
 
@@ -131,12 +132,12 @@ objetivo, restrição e condição de conclusão.
 | Chave mestra ou KMS          | Envelope com secret versionado conforme [ADR](adr/0003-cofre-de-certificados-da-plataforma.md). KMS foi adiado; adoção futura exige necessidade e recuperação comprovadas.                                |
 | Marca e distribuição         | Nome comercial Freecorps Fiscal, decidido em 18/10/2026. Plataforma/motor usam Freecorps 1.0 e cliente MIT; condições de distribuição estão em [LICENSING.md](../LICENSING.md).                           |
 
-| Expansão                                           | Condição de entrada                                                                                                                                                               |
-| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| NFC-e, CT-e, MDF-e, NFS-e recebidas e novas fontes | A plataforma importa NF-e 55; a importação ABRASF saiu em 02/11/2026. Definir contrato e prova por modelo/fonte/ambiente; código legado não equivale a suporte novo.              |
-| Emissão com validade fiscal e cálculo tributário   | A emissão NFS-e existe só em sandbox ([ISSUANCE.md](plataforma/ISSUANCE.md)). Produção exige gate por empresa, homologação e provas fiscais; cálculo tributário fica fora da 1.0. |
-| PDF fiscal e novos documentos                      | Definir fonte, modelo e fidelidade; download exige geração comprovada.                                                                                                            |
-| Provedores e tabelas adicionais                    | Revisar licença, atualização, custo e indisponibilidade antes da integração.                                                                                                      |
-| PostgreSQL ou separação de API/worker              | Exigir necessidade medida; Convex e Bun Workspaces permanecem na arquitetura atual.                                                                                               |
-| Testkit, playground ou UI compartilhada            | Adoção concreta deve justificar manutenção.                                                                                                                                       |
-| Checkout automático, SSO e administração avançada  | Após organizações, concessões e contratação assistida.                                                                                                                            |
+| Expansão                                           | Condição de entrada                                                                                                                                                                                                                    |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| NFC-e, CT-e, MDF-e, NFS-e recebidas e novas fontes | A plataforma importa NF-e 55; a importação ABRASF saiu em 02/11/2026. Definir contrato e prova por modelo/fonte/ambiente; código legado não equivale a suporte novo.                                                                   |
+| Emissão com validade fiscal e cálculo tributário   | A emissão NFS-e tem validade fiscal em produção, por empresa que ativa a emissão real, desde 08/12/2026 ([ISSUANCE.md](plataforma/ISSUANCE.md)). Outros modelos exigem contrato e prova próprios; cálculo tributário fica fora da 1.0. |
+| PDF fiscal e novos documentos                      | Definir fonte, modelo e fidelidade; download exige geração comprovada.                                                                                                                                                                 |
+| Provedores e tabelas adicionais                    | Revisar licença, atualização, custo e indisponibilidade antes da integração.                                                                                                                                                           |
+| PostgreSQL ou separação de API/worker              | Exigir necessidade medida; Convex e Bun Workspaces permanecem na arquitetura atual.                                                                                                                                                    |
+| Testkit, playground ou UI compartilhada            | Adoção concreta deve justificar manutenção.                                                                                                                                                                                            |
+| Checkout automático, SSO e administração avançada  | Após organizações, concessões e contratação assistida.                                                                                                                                                                                 |

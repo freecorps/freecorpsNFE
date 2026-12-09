@@ -1,22 +1,39 @@
 ---
-title: Emitir NFS-e no sandbox
-description: Peça uma emissão, acompanhe o estado, baixe o XML e o DANFSe e cancele. No sandbox o transporte é simulado e a nota sai sem validade fiscal.
+title: Emitir NFS-e
+description: Peça uma emissão, acompanhe o estado, baixe o XML e o DANFSe e cancele. Ensaie no sandbox, com o fisco simulado, e emita em produção na Sefin Nacional depois de ativar a emissão real da empresa.
 contract: true
 ---
 
-<Callout type="warn" title="Sem validade fiscal">
+<Callout type="warn" title="Sandbox simula, produção vale">
   No sandbox, um provedor simulado responde no lugar do fisco. A nota traz "sem validade fiscal" e
-  serve para ensaiar a integração. A emissão em produção está desligada.
+  serve para ensaiar a integração. Em produção, a nota é assinada com o certificado A1 da empresa,
+  vai à Sefin Nacional e vale para o fisco e para o tomador: um erro se corrige cancelando, nos
+  prazos do município. Confira os dados com o contador antes da primeira nota.
 </Callout>
 
 ## Antes de começar [#requisitos]
 
 1. **Uma empresa declarada.** A empresa de demonstração não emite. Cadastre a sua em <Ui>Empresas</Ui>.
 2. **O perfil de emissão.** Na empresa, preencha o <Ui>Perfil de emissão</Ui>: município, regime no Simples Nacional, série da DPS e pelo menos uma atividade com CNAE, item da LC 116 e código de tributação nacional. Salvar o perfil não emite nada.
-3. **A concessão.** Um `owner` ou `admin` concede ao projeto `documents:issue` para emitir e `documents:cancel` para cancelar, em sandbox.
-4. **A chave.** Gere uma chave do projeto com esses escopos.
+3. **A concessão.** Um `owner` ou `admin` concede ao projeto `documents:issue` para emitir e `documents:cancel` para cancelar, em sandbox. Produção entra na concessão só depois da ativação da emissão real ([Emitir em produção](#producao)).
+4. **A chave.** Gere uma chave do projeto com esses escopos, no mesmo ambiente.
 
-Pelo painel, quem tem papel `owner`, `admin` ou `operator` emite em <Ui>Emissão NFS-e</Ui> → <Ui>Nova emissão</Ui>, sem chave.
+Pelo painel, quem tem papel `owner`, `admin` ou `operator` emite em <Ui>Emissões NFS-e</Ui> → <Ui>Nova emissão</Ui>, sem chave.
+
+## Emitir em produção [#producao]
+
+A emissão em `production` existe para a empresa que ativa a emissão real. Antes disso, toda chave de `production` recebe `NOT_FOUND` nas rotas de emissão daquela empresa.
+
+1. Na empresa, envie o certificado A1 dela, ativo e com o mesmo CNPJ, e preencha o perfil de emissão. A empresa de demonstração não emite.
+2. Um `owner` ou `admin` escolhe <Ui>Produção</Ui> no seletor de ambiente da lateral, abre <Ui>Emissões NFS-e</Ui>, lê e aceita os termos da emissão fiscal e clica em <Ui>Ativar emissão real</Ui>.
+3. Ativar revoga as chaves de API de `production` que alcançam a empresa com `documents:issue` ou `documents:cancel`; as chaves da captura continuam. Depois da ativação, inclua `production` na concessão do projeto, com `documents:issue` e `documents:cancel`, e gere uma chave nova.
+4. Peça a emissão como abaixo, com a chave de `production` e `X-Environment: production`.
+
+Em `production`, o pedido também é recusado antes de reservar número quando a descrição traz o marcador `[simular:` (`ISSUANCE_FIELD_INVALID`, `field` `description`), quando o motivo do cancelamento o traz (`CANCEL_REASON_INVALID`) e quando o município resolve para um canal sem autorização vista em produção (`NFSE_ROUTE_UNSUPPORTED`). A exportação do Simples Nacional com competência a partir de 01/01/2027 também recebe `NFSE_ROUTE_UNSUPPORTED`, até haver classificação oficial do IBS e da CBS para ela.
+
+O que já foi provado em produção: em 08/12/2026, uma NFS-e de teste de exportação do Simples Nacional de Campinas, com tomador sem NIF, pedida pelo painel, foi autorizada pela Sefin Nacional e cancelada. Nota doméstica, com NIF, de outro município ou pedida pela API ainda não tem prova em produção.
+
+Quem administra também desativa a emissão real no mesmo lugar. Desativada, nenhuma nota nova sai e o pedido recebe `ISSUANCE_PRODUCTION_DISABLED`; as notas já emitidas continuam legíveis e canceláveis.
 
 ## Pedir a emissão [#pedir]
 

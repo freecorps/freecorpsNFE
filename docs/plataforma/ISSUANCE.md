@@ -14,12 +14,13 @@ próprio site, para a empresa que a [liberou no console](#liberação-da-emissã
 > [!WARNING]
 > Os testes usam o provedor simulado do sandbox ou um transporte substituído,
 > com dados e certificado sintéticos, e não comprovam autorização no fisco. A
-> única prova real é a fase 3, em produção restrita, pelo
-> [runbook](../operacao/emissao-nfse.md): em
-> 09/10/2026, uma nota doméstica de teste foi autorizada e cancelada na
-> homologação da IMA de Campinas, sem validade fiscal
-> (evidência). Exportação e Sefin Nacional seguem
-> sem autorização vista ([O que não está provado](#o-que-não-está-provado)).
+> prova real vem das notas de teste pelo
+> [runbook](../operacao/emissao-nfse.md): em 09/10/2026, uma nota doméstica
+> autorizada e cancelada na homologação da IMA de Campinas; em 02/11 e
+> 16/11/2026, exportações autorizadas e canceladas na Sefin Nacional de
+> produção restrita; em 08/12/2026, a primeira NFS-e de produção, uma
+> exportação de teste autorizada e cancelada pela Sefin Nacional (#6). O resto
+> está em [O que não está provado](#o-que-não-está-provado).
 
 ## Ambientes e transporte
 
@@ -1564,10 +1565,16 @@ a reconciliação e a retomada da operação incerta, a PTAX real do BCB, os
 parâmetros municipais e a adesão no ADN restrito e de produção e o DANFSe
 gerado de uma NFS-e real. O que segue continua sem prova real:
 
-- A produção: nenhuma nota real saiu dela. Os testes cobrem a liberação, o
-  cofre, o transporte para `sefin.nfse.gov.br` com `tpAmb` 1, a reconciliação
-  depois de um timeout e os casos negados com o perfil do site, A1 sintético
-  e a Sefin substituída.
+- A produção além de uma nota: em 08/12/2026, uma NFS-e de teste de
+  exportação do Simples de Campinas, com tomador sem NIF, foi autorizada pela
+  Sefin Nacional de produção pelo site, achada única pelo `verify_issued` e
+  cancelada (#6). Ela foi pedida pelo console: nenhuma emissão de produção
+  passou pela REST ou pelo SDK. Nenhuma nota doméstica, com NIF ou de outro
+  município saiu em produção, e nenhuma operação real passou pela
+  reconciliação depois de um timeout; os testes cobrem esses casos com A1
+  sintético e a Sefin substituída. Também ficam sem prova a entrega do
+  webhook a um app consumidor (#388) e a leitura do evento de cancelamento
+  por outra consulta (#387).
 - Exportação na IMA: a DPS de exportação passa no XSD e volta com E0187, com
   ou sem NIF. Ela atende à regra 234, mas o `cIndOp` 100501 contraria o
   Anexo VII v1.03.00 para adquirente no exterior; a causa não foi
@@ -1575,7 +1582,8 @@ gerado de uma NFS-e real. O que segue continua sem prova real:
   exportação foi autorizada. A exportação de não optante pelo `campinas-adn`,
   que continua nesse canal depois de 01/11 (C2 a C4), não tem prova e
   provavelmente volta com o mesmo E0187.
-- Sefin Nacional de produção: nenhuma DPS foi a ela. Na produção restrita, a
+- Sefin Nacional de produção: só a DPS de teste de 08/12/2026 foi a ela, no
+  pacote v1.01-20260209. Na produção restrita, a
   primeira DPS (02/11/2026, série 2 nº 100000) voltou com E1235 porque seguia
   o pacote de produção v1.01-20260209; com o leiaute da NT 009
   ([XSD oficial antes de assinar](#transmissão-e-reconciliação)), a seguinte

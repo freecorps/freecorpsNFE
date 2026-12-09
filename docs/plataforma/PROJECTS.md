@@ -102,11 +102,12 @@ deployment (`PRODUCT_ENV`; `sandbox` no site). Os ambientes que uma concessão
 ou chave nova pode nomear para cada empresa vêm de
 `projects.offeredEnvironments` e do campo `offeredEnvironments` de
 `projects.companies`: o ambiente base e, no site, `production` enquanto a
-captura fiscal da empresa estiver liberada
-([liberação fiscal](CAPTURE.md#liberação-fiscal-no-site)). Ali, a chave de
-produção lê empresa e documentos capturados, consulta e controla a captura e
-gerencia webhooks; importação, emissão, referências e CNPJ continuam só no
-sandbox. Na concessão, o painel mostra o ambiente não oferecido como
+captura fiscal ([liberação fiscal](CAPTURE.md#liberação-fiscal-no-site)) ou a
+emissão real ([liberação da emissão](ISSUANCE.md#liberação-da-emissão-real))
+da empresa estiver liberada. Ali, com a captura, a chave de produção lê
+empresa e documentos capturados, consulta e controla a captura e gerencia
+webhooks; com a emissão, emite, cancela e lê as NFS-e e gerencia webhooks.
+Importação, referências e CNPJ continuam só no sandbox. Na concessão, o painel mostra o ambiente não oferecido como
 "indisponível neste ambiente da plataforma" e não o deixa marcar, e
 `projects.grantCompany` recusa com `ENVIRONMENT_DENIED` um ambiente novo na
 concessão que `environmentOffered` não oferece para a empresa (#493). O

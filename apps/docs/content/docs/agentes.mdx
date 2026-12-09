@@ -45,7 +45,9 @@ Regras:
   o parse, deduplique por eventId e ignore resource.version mais antiga.
 - A chave de API e o segredo do webhook ficam em variáveis de ambiente ou
   cofre, nunca no código, em logs ou em testes.
-- No sandbox a emissão de NFS-e é simulada e sem validade fiscal.
+- No sandbox a emissão de NFS-e é simulada e sem validade fiscal; em
+  production ela vai à Sefin Nacional e vale para o fisco. Nunca teste em
+  production.
 ```
 
 ## O que revisar no código gerado [#revisar]

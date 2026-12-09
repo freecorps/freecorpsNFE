@@ -1271,7 +1271,7 @@ valores para a #549.
 
 A fatura e o recibo do Stripe **não são NFS-e**. A nota da mensalidade da
 Freecorps sai pelo processo fiscal próprio da empresa, fora desta integração;
-a emissão da plataforma está só em sandbox e não é usada para isso.
+a emissão da plataforma não é usada para isso.
 
 ## Retenção
 
