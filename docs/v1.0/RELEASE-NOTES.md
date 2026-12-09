@@ -21,7 +21,9 @@ originais e entrega documentos normalizados pelo painel, pela API REST
 `/v1` e pelo SDK TypeScript, com notificações por webhook assinado. No site
 hospedado, a empresa que ativa a captura fiscal no console recebe as NF-e
 emitidas contra o CNPJ dela pela distribuição DF-e da Receita.
-**Emissão com validade fiscal e cálculo tributário não fazem parte da oferta disponível.**
+A emissão de NFS-e na Sefin Nacional tem validade fiscal para a empresa que
+ativa a emissão real no console; no sandbox, a nota é simulada.
+**Emissão de NF-e, NFC-e e outros modelos e cálculo tributário não fazem parte da oferta disponível.**
 
 ## Desde o rascunho de 22/10/2026
 
@@ -108,7 +110,9 @@ evento desses já aceito marca a divergência de processamento na situação.
 **Produção para a empresa com captura fiscal.** No site, o ambiente
 `production` existe só para a empresa que ativou a captura fiscal no
 console, e atende captura, documentos capturados, exportação e webhooks.
-Importação e emissão continuam só no sandbox. Ativar a captura revoga as
+Importação continua só no sandbox. A emissão de NFS-e em produção veio
+depois, em 08/12/2026, e abre `production` também para a empresa que ativa a
+emissão real ([ADR 0013](../adr/0013-emissao-fiscal-no-site.md)). Ativar a captura revoga as
 chaves de produção que já alcançavam a empresa: gere chaves novas depois.
 Uma chave ou uma concessão de projeto em produção para empresa sem a ativação
 recebe `ENVIRONMENT_DENIED`. `GET /v1/capabilities` com chave de produção
@@ -272,8 +276,16 @@ linhas de auditoria sem lote, o painel deixa de mostrar a fila da fonte
   `eventId`.
 - Consultas auxiliares: municípios IBGE, NCM vigente na coleta e consulta
   cadastral de CNPJ por provedor público, sem indicar regularidade fiscal.
-- Emissão e cancelamento de NFS-e só no sandbox, com transporte simulado e
-  nota sem validade fiscal.
+- Emissão e cancelamento de NFS-e na Sefin Nacional. Em produção, com
+  validade fiscal, para a empresa que ativa a emissão real no console
+  ([ADR 0013](../adr/0013-emissao-fiscal-no-site.md)); no sandbox, com
+  transporte simulado e nota sem validade fiscal. As notas de produção até
+  agora são duas exportações de teste do Simples de Campinas, autorizadas e
+  canceladas pela Sefin Nacional: a de 08/12/2026, pedida pelo console (#6),
+  e a de 09/12/2026, pedida pela REST hospedada, com os webhooks
+  `issuance.authorized` e `issuance.cancelled` entregues ao receptor de
+  referência (#388). Nota doméstica, com NIF ou de outro município ainda não
+  tem prova em produção.
 
 ### Captura de NF-e
 
@@ -307,9 +319,9 @@ linhas de auditoria sem lote, o painel deixa de mostrar a fila da fonte
 
 ## Fora da oferta disponível
 
-Emissão com validade fiscal de qualquer modelo, cálculo ou conferência
-tributária, captura de NFS-e, NFS-e nacional e outros leiautes municipais,
-NFC-e, CT-e e outros modelos, manifestação do destinatário, XML completo
+Emissão de NF-e, NFC-e e de qualquer modelo além da NFS-e na Sefin Nacional,
+emissão pelas prefeituras, cálculo ou conferência tributária, captura de NFS-e,
+importação de NFS-e nacional e de outros leiautes municipais, manifestação do destinatário, XML completo
 garantido, histórico ilimitado, SLA, checkout automático e SSO.
 
 ## Quem usava o serviço anterior
