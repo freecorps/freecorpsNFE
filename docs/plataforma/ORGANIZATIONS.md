@@ -15,19 +15,19 @@ já vencidas exigem novo login; a mudança de prazo não as reativa.
 
 ## Matriz do recorte B02/F01
 
-| Operação                                               | Owner | Admin | Developer | Operator | Viewer |
-| ------------------------------------------------------ | ----- | ----- | --------- | -------- | ------ |
-| Ver contexto próprio e trocar organização              | Sim   | Sim   | Sim       | Sim      | Sim    |
-| Ver membros, convites e atividade                      | Sim   | Sim   | Não       | Não      | Não    |
-| Alterar nome da organização                            | Sim   | Sim   | Não       | Não      | Não    |
-| Convidar/alterar/remover developer, operator ou viewer | Sim   | Sim   | Não       | Não      | Não    |
-| Convidar/alterar/remover admin ou owner                | Sim   | Não   | Não       | Não      | Não    |
-| Remover ou rebaixar o último owner                     | Não   | Não   | Não       | Não      | Não    |
-| Ampliar o próprio papel                                | Não   | Não   | Não       | Não      | Não    |
-| Encerrar a organização                                 | Sim   | Não   | Não       | Não      | Não    |
-| Aceitar os termos de uso                               | Sim   | Não   | Não       | Não      | Não    |
-| Manter ativa no aviso de arquivamento (Gratuito)       | Sim   | Sim   | Não       | Não      | Não    |
-| Exportar a organização durante o encerramento          | Sim   | Sim   | Não       | Não      | Não    |
+| Operação                                                           | Owner | Admin | Developer | Operator | Viewer |
+| ------------------------------------------------------------------ | ----- | ----- | --------- | -------- | ------ |
+| Ver contexto próprio e trocar organização                          | Sim   | Sim   | Sim       | Sim      | Sim    |
+| Ver membros, convites e atividade                                  | Sim   | Sim   | Não       | Não      | Não    |
+| Alterar nome da organização                                        | Sim   | Sim   | Não       | Não      | Não    |
+| Convidar/alterar/remover developer, operator ou viewer             | Sim   | Sim   | Não       | Não      | Não    |
+| Convidar/alterar/remover admin ou owner                            | Sim   | Não   | Não       | Não      | Não    |
+| Remover ou rebaixar o último owner                                 | Não   | Não   | Não       | Não      | Não    |
+| Ampliar o próprio papel                                            | Não   | Não   | Não       | Não      | Não    |
+| Encerrar a organização                                             | Sim   | Não   | Não       | Não      | Não    |
+| Aceitar os termos de uso                                           | Sim   | Não   | Não       | Não      | Não    |
+| Manter ativa no aviso de encerramento (Sandbox ou Gratuito parado) | Sim   | Sim   | Não       | Não      | Não    |
+| Exportar a organização durante o encerramento                      | Sim   | Sim   | Não       | Não      | Não    |
 
 Criar uma organização exige conta verificada e concede owner ao criador. O
 papel que a pessoa possui em outra organização não interfere nessa criação.
