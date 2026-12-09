@@ -115,8 +115,8 @@ async function fixture(options: { certificateDays?: number } = {}) {
         fingerprint: "c".repeat(64),
         subject: "CN=Empresa sintética",
         cnpj: CNPJ,
-        notBefore: Date.now() - DAY,
-        notAfter: Date.now() + (options.certificateDays ?? 365) * DAY,
+        notBefore: T0 - DAY,
+        notAfter: T0 + (options.certificateDays ?? 365) * DAY,
       },
       envelope: {
         format: 1,
@@ -304,14 +304,16 @@ describe("agenda do supervisor", () => {
     // The internal view arms only what is missing.
     expect((await f.t.mutation(internal.captureSupervisor.survey, {})).armed).toBe(0);
     expect(await f.jobs("check")).toHaveLength(1);
+    // An hour later, past the setup's commits: the check runs at this exact instant.
+    f.at(T0 + HOUR);
     await f.check();
     const next = (await f.supervision())!;
     expect(next.generation).toBe(2);
-    expect(next.checkedAt).toBe(T0);
+    expect(next.checkedAt).toBe(T0 + HOUR);
     const scheduled = (await f.t.run((ctx) =>
       ctx.db.system.get("_scheduled_functions", next.scheduledId!),
     ))!;
-    expect(scheduled.scheduledTime).toBe(T0 + 6 * HOUR);
+    expect(scheduled.scheduledTime).toBe(T0 + 7 * HOUR);
     // The run of generation 1, delivered again, finds generation 2 and does nothing.
     await f.t.mutation(internal.captureSupervisor.check, {
       companyId: f.scope.companyId,
@@ -1213,6 +1215,8 @@ describe("monitores de empresa retirada", () => {
     await f.withdraw();
     const generation = (await f.t.run((ctx) => ctx.db.get("operationalMonitors", monitorId)))!
       .generation;
+    // Past the earlier commits, so the evaluation stops the monitor at this exact instant.
+    f.at(Date.now() + 1);
     await f.t.mutation(internal.observability.evaluate, { monitorId, generation });
     const overview = await f.owner.query(api.observability.overview, {
       organizationId: f.scope.organizationId,

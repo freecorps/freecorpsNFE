@@ -244,7 +244,8 @@ it("refuses an open organization: no new notice, and an old run never freezes (A
     }),
   ).rejects.toThrow("ARCHIVE_OPEN_ORGANIZATION");
   await f.t.run((ctx) => assertOrganizationHot(ctx, f.scope.organizationId));
-  vi.advanceTimersByTime(30 * ARCHIVE_DAY);
+  // The end of the notice, as the run recorded it in its own transaction.
+  vi.setSystemTime((await f.state())!.eligibleAt);
   await expect(f.t.mutation(internal.coldArchive.freeze, f.fence)).rejects.toThrow(
     "ARCHIVE_OPEN_ORGANIZATION",
   );
@@ -321,7 +322,8 @@ it("holds, expired proof and stale fence conserve originals", async () => {
   await expect(
     f.t.mutation(internal.coldArchive.removeHotBatch, { ...f.fence, version: 2, kind: "file" }),
   ).rejects.toThrow("ARCHIVE_STALE_FENCE");
-  vi.advanceTimersByTime(ARCHIVE_DAY + 1);
+  // One day after the proof, as the run recorded it in its own transaction.
+  vi.setSystemTime((await f.state())!.verifiedAt! + ARCHIVE_DAY + 1);
   await expect(
     f.t.mutation(internal.coldArchive.removeHotBatch, { ...f.fence, kind: "file" }),
   ).rejects.toThrow("ARCHIVE_PROOF_EXPIRED");
@@ -457,6 +459,8 @@ it("legacy verification checks original IDs and invalidates inventory without al
     JSON.parse(await f.t.query(internal.coldArchive.restoreRemaining, { ...f.fence, cursor: null }))
       .missing,
   ).toEqual([]);
+  // A millisecond of its own: the earlier commits never push this transaction's clock past it.
+  vi.advanceTimersByTime(1);
   const result = JSON.parse(
     await f.t.mutation(internal.coldArchive.verifyRestoredBatch, { ...f.fence, cursor: null }),
   );
@@ -810,6 +814,8 @@ it("compacts the catalogue only after the verified manifest is recorded on an ar
   await expect(
     f.t.query(internal.coldArchive.entries, { runId: f.runId, cursor: null }),
   ).rejects.toThrow("ARCHIVE_CATALOG_COMPACTED");
+  // A millisecond of its own: the earlier commits never push this transaction's clock past it.
+  vi.advanceTimersByTime(1);
   expect(await f.t.mutation(internal.coldArchive.compactCatalogBatch, f.fence)).toBe(true);
   expect(await hotEntries(f)).toEqual([]);
   expect((await f.state())?.catalog).toMatchObject({

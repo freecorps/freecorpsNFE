@@ -94,7 +94,7 @@
     "@vitest/browser-playwright": "5.1.0",
     "babel-plugin-react-compiler": "1.0.0",
     "convex": "1.49.0",
-    "convex-test": "0.0.60",
+    "convex-test": "0.0.76",
     "fast-xml-parser": "5.12.1",
     "jsdom": "30.1.3",
     "jsqr": "1.4.0",
@@ -127,7 +127,6 @@
     }
   },
   "patchedDependencies": {
-    "@convex-dev/better-auth@0.12.5": "patches/@convex-dev%2Fbetter-auth@0.12.5.patch",
-    "convex-test@0.0.60": "patches/convex-test@0.0.60.patch"
+    "@convex-dev/better-auth@0.12.5": "patches/@convex-dev%2Fbetter-auth@0.12.5.patch"
   }
 }

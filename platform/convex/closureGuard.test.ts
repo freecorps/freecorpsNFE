@@ -18,6 +18,7 @@ import {
   type Twin,
   twin,
   production,
+  tick,
 } from "../../tests/helpers/closure";
 
 /** The fiscal guard keeps the conserved classes of a closed organization until its deadline. */
@@ -138,7 +139,7 @@ it("guarda as classes conservadas até o fim do prazo, respeita a retenção leg
         organizationId: ghost,
         reference: "x",
         responsible: "y",
-        reviewAt: guardUntil,
+        reviewAt: guardUntil + 30 * DAY,
       }),
     ),
   ).toBe("NOT_FOUND");
@@ -176,13 +177,13 @@ it("guarda as classes conservadas até o fim do prazo, respeita a retenção leg
   expect(
     await code(f.t.mutation(internal.fiscalGuard.release, { organizationId, reference: "outro" })),
   ).toBe("NOT_FOUND");
+  const releasedAt = tick();
   expect(
     await f.t.mutation(internal.fiscalGuard.release, {
       organizationId,
       reference: "fiscalizacao-2032-01",
     }),
   ).toEqual({ active: 0 });
-  const releasedAt = Date.now();
   await settle(f);
   closure = (await closureOf(f))!;
   expect(closure.expiredAt).toBeDefined();
@@ -289,7 +290,12 @@ it("guarda as classes conservadas até o fim do prazo, respeita a retenção leg
   ).toBe("absent");
 });
 
-it("conserva a decisão até o fim da guarda mais um ano e só depois do expurgo fiscal", async () => {
+/**
+ * An organization closed and purged, with released holds of its own (more than one batch) and of
+ * another organization. Each scenario starts here: time only moves forward in convex-test, as in
+ * Convex, so a check far in the future cannot come before the fiscal purge of the same run.
+ */
+async function decisionScenario() {
   const f = await fixture(),
     owner = await actor(f);
   const organizationId = f.scope.organizationId;
@@ -300,20 +306,26 @@ it("conserva a decisão até o fim da guarda mais um ano e só depois do expurgo
   });
   await settle(f);
   await at(f, closed.exportUntil + 1);
-  let closure = (await closureOf(f))!;
+  const closure = (await closureOf(f))!;
   const guardUntil = fiscalGuardUntil(closure.requestedAt);
   const decisionUntil = decisionGuardUntil(guardUntil);
   expect(decisionUntil).toBe(Date.UTC(2033, 0, 1) + 3 * 3_600_000);
+  /** `forget` as its own job runs it, the first transaction at `time`. */
   const run = async (time: number) => {
-    vi.setSystemTime(time);
     const current = (await closureOf(f))!;
+    vi.setSystemTime(time);
     await f.t.mutation(internal.fiscalGuard.forget, {
       closureId: current._id,
       generation: current.generation,
     });
   };
-
-  // Released holds of both organizations, more than one batch of this one.
+  /** The fiscal purge at its exact deadline, and the batches that follow it. */
+  const expire = async () => {
+    const generation = (await closureOf(f))!.generation;
+    vi.setSystemTime(guardUntil);
+    await f.t.mutation(internal.fiscalGuard.expire, { closureId: closure._id, generation });
+    await settleNow(f);
+  };
   await f.t.run(async (ctx) => {
     for (let i = 0; i < 450; i++)
       await ctx.db.insert("retentionHolds", {
@@ -344,32 +356,32 @@ it("conserva a decisão até o fim da guarda mais um ano e só depois do expurgo
       };
     });
   const theirs = (await holds()).theirs;
+  return {
+    f,
+    organizationId,
+    other,
+    closure,
+    guardUntil,
+    decisionUntil,
+    run,
+    expire,
+    holds,
+    theirs,
+  };
+}
 
-  // Before the fiscal purge ends, nothing of the decision goes, however late it is.
+it("antes do expurgo fiscal, nada da decisão sai, por mais tarde que seja", async () => {
+  const { f, closure, decisionUntil, run, holds, theirs } = await decisionScenario();
   await run(decisionUntil + 365 * DAY);
   expect(await closureOf(f)).toEqual(closure);
   expect(await holds()).toEqual({ mine: 450, named: 450, theirs });
+});
 
-  // The fiscal purge at its exact deadline; the references go in batches right after it.
-  vi.setSystemTime(guardUntil);
-  await f.t.mutation(internal.fiscalGuard.expire, {
-    closureId: closure._id,
-    generation: (await closureOf(f))!.generation,
-  });
-  await settleNow(f);
-  closure = (await closureOf(f))!;
-  expect(closure.expiredAt).toBeDefined();
-  expect(closure.decisionUntil).toBe(decisionUntil);
-  expect(await holds()).toEqual({ mine: 450, named: 0, theirs });
-  // The next check is scheduled, at most a week ahead.
-  const job = await f.t.run((ctx) =>
-    ctx.db.system.get("_scheduled_functions", closure.scheduledId!),
-  );
-  expect(job?.name).toContain("forget");
-  expect(job?.scheduledTime).toBe(guardUntil + 7 * DAY);
-
-  // A hold still active (a restore, or a row out of the expected path) keeps everything.
-  const active = await f.t.run((ctx) =>
+it("uma retenção ainda ativa no prazo da decisão segura tudo", async () => {
+  const { f, organizationId, decisionUntil, run, expire, holds } = await decisionScenario();
+  await expire();
+  // A restore, or a row out of the expected path.
+  await f.t.run((ctx) =>
     ctx.db.insert("retentionHolds", {
       organizationId,
       reference: "fiscalizacao-tardia",
@@ -381,7 +393,39 @@ it("conserva a decisão até o fim da guarda mais um ano e só depois do expurgo
   await run(decisionUntil);
   expect(await closureOf(f)).not.toBeNull();
   expect((await holds()).mine).toBe(451);
-  vi.setSystemTime(decisionUntil - 1);
+});
+
+it("conserva a decisão até o fim da guarda mais um ano e só depois do expurgo fiscal", async () => {
+  const { f, organizationId, other, guardUntil, decisionUntil, run, expire, holds, theirs } =
+    await decisionScenario();
+
+  // The fiscal purge at its exact deadline; the references go in batches right after it.
+  await expire();
+  const closure = (await closureOf(f))!;
+  expect(closure.expiredAt).toBeDefined();
+  expect(closure.decisionUntil).toBe(decisionUntil);
+  expect(await holds()).toEqual({ mine: 450, named: 0, theirs });
+  // The next check is scheduled a week after the last batch, which ran right after the deadline.
+  const job = await f.t.run((ctx) =>
+    ctx.db.system.get("_scheduled_functions", closure.scheduledId!),
+  );
+  expect(job?.name).toContain("forget");
+  expect(job!._creationTime).toBeGreaterThanOrEqual(guardUntil);
+  // In the same pass as the deadline (each batch moves a few ms), not in a later check.
+  expect(job!._creationTime).toBeLessThan(guardUntil + 1000);
+  expect(job?.scheduledTime).toBe(Math.floor(job!._creationTime) + 7 * DAY);
+
+  // A hold released before the deadline no longer keeps anything.
+  const active = await f.t.run((ctx) =>
+    ctx.db.insert("retentionHolds", {
+      organizationId,
+      reference: "fiscalizacao-tardia",
+      responsible: "operacao-sintetica",
+      reviewAt: decisionUntil + DAY,
+      createdAt: Date.now(),
+    }),
+  );
+  vi.setSystemTime(decisionUntil - 2);
   expect(
     await f.t.mutation(internal.fiscalGuard.release, {
       organizationId,
@@ -389,7 +433,7 @@ it("conserva a decisão até o fim da guarda mais um ano e só depois do expurgo
     }),
   ).toEqual({ active: 0 });
   expect((await f.t.run((ctx) => ctx.db.get("retentionHolds", active)))?.releasedAt).toBe(
-    decisionUntil - 1,
+    decisionUntil - 2,
   );
 
   // One instant before the deadline nothing goes; at the deadline, batch by batch, all of it.

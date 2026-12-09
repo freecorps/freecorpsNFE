@@ -188,6 +188,8 @@ describe("continuidade da captura em Produção", () => {
 
   it("cota restabelecida por novo plano: a captura volta sem esperar o período", async () => {
     const { f, streamId } = await exhausted();
+    // Past the earlier commits, so the plan changes at this exact millisecond.
+    vi.setSystemTime(Date.now() + 1);
     await plan(f, 10, 2);
     const resume = (await scheduledResume(f))!;
     expect(resume.at).toBeLessThanOrEqual(Date.now());
@@ -498,6 +500,8 @@ describe("continuidade da captura em Produção", () => {
         expectedVersion: paused.version,
       }),
     ).rejects.toThrow("PLAN_REQUIRED");
+    // Past the earlier commits, so the plan changes at this exact millisecond.
+    vi.setSystemTime(Date.now() + 1);
     await capturePlan(f.t, f.scope.organizationId, {}, 2);
     const resume = (await scheduledResume(f))!;
     expect(resume.at).toBeLessThanOrEqual(Date.now());

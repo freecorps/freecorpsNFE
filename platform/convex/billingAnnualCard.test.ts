@@ -19,6 +19,7 @@ import {
   type Fixture,
   code,
   processEvents,
+  serverNow,
   startCard,
 } from "../../tests/helpers/billing";
 
@@ -78,7 +79,8 @@ describe("anual por cartão: a fatura vira termo (ADR 0010, decisão 9, e ADR 00
     expect(await f.plan()).toMatchObject({
       catalogTier: "intermediate",
       termId: term._id,
-      startsAt: OCT,
+      // Granted at the server's instant of the signing; the term and the anchor keep `OCT`.
+      startsAt: await serverNow(f),
       endsAt: YEAR,
       periodAnchor: OCT,
       version: 1,
@@ -133,7 +135,8 @@ describe("anual por cartão: a fatura vira termo (ADR 0010, decisão 9, e ADR 00
     await runUntil(f, NOV);
     expect(await f.plan()).toMatchObject({
       termId: renewed._id,
-      startsAt: NOV,
+      // Activated by the job due at `NOV`, at the server's instant of it.
+      startsAt: await serverNow(f),
       endsAt: Date.UTC(2027, 10, 1),
       periodAnchor: LEGACY,
       version: 2,
@@ -252,7 +255,7 @@ describe("anual por cartão: a fatura vira termo (ADR 0010, decisão 9, e ADR 00
       },
     ]);
     expect(await f.plan()).toMatchObject({
-      startsAt: Date.now(),
+      startsAt: await serverNow(f),
       endsAt: YEAR,
       periodAnchor: OCT,
     });
@@ -366,8 +369,9 @@ describe("anual por cartão: a fatura vira termo (ADR 0010, decisão 9, e ADR 00
         ["grant", "SUBSCRIPTION_STOP_PENDING"],
       ]),
     );
-    // Cancelled at once, before it charges the next year; the refund stays manual.
-    await runUntil(f, Date.now());
+    // Cancelled at once, before it charges the next year; the refund stays manual. The stop was
+    // scheduled at the server's instant, which runs ahead of the frozen clock.
+    await runUntil(f, await serverNow(f));
     expect(sub.status).toBe("canceled");
     expect(f.fake.sent(`/v1/subscriptions/${sub.id}`, "DELETE")).toHaveLength(1);
     expect(f.fake.state.calls.filter((call) => call.path.includes("refund"))).toEqual([]);

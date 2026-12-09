@@ -23,6 +23,7 @@ import {
   refusal,
   deliver,
   processEvents,
+  serverNow,
   startCard,
 } from "../../tests/helpers/billing";
 
@@ -186,7 +187,8 @@ describe("Checkout anual por cartão (ADR 0012, fatia 2b)", () => {
     expect(await f.plan()).toMatchObject({
       catalogTier: "large",
       termId: created!._id,
-      startsAt: JAN_31 + 250,
+      // Granted at the server's instant of the payment read; the term keeps the signing.
+      startsAt: await serverNow(f),
       endsAt: JAN_31_2028,
       periodAnchor: JAN_31,
       version: 1,
@@ -465,7 +467,7 @@ describe("Checkout anual por cartão (ADR 0012, fatia 2b)", () => {
     expect(await f.plan()).toMatchObject({
       catalogTier: "large",
       termId: created!._id,
-      startsAt: SIGNED,
+      startsAt: await serverNow(f),
       endsAt: termEndsAt(SIGNED),
       periodAnchor: SIGNED,
     });

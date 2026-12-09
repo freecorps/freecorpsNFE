@@ -190,15 +190,15 @@ relógio falso e laço com espera em qualquer teste; o relógio fixo e as
 substituições estão em [lint.md](lint.md#no-wall-clock-in-tests). Espere pelo
 evento, não pelo tempo:
 
-| Para esperar                                   | Use                                                                                                                                                          |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Agendamentos e filas do Convex até esvaziarem  | `await t.finishAllScheduledFunctions(vi.runAllTimers)`, que executa todos, até os de prazo longo                                                             |
-| Só os agendamentos que vencem agora            | `vi.advanceTimersByTime(0)` e `await t.finishInProgressScheduledFunctions()`, repetidos para as continuações, como `settleNow` em `tests/helpers/closure.ts` |
-| Um prazo                                       | `vi.advanceTimersByTime(<ms>)` até o prazo vencer, e depois `finishInProgressScheduledFunctions()`                                                           |
-| Uma promise que o teste controla               | Uma promise adiada resolvida dentro de `act` (`apps/console/src/lib/async-action.test.tsx`)                                                                  |
-| Um efeito de outra tarefa, arquivo ou processo | `await vi.waitFor(() => expect(...), { timeout, interval })`                                                                                                 |
-| A tela, num teste de navegador                 | `await expect.element(<locator>)...` e `await expect.poll(() => <valor>)...`, que tentam de novo até o limite ([jsdom ou navegador](#jsdom-ou-navegador))    |
-| A fila de macrotasks                           | `setImmediate` de `node:timers/promises`                                                                                                                     |
+| Para esperar                                   | Use                                                                                                                                                                                                                                                            |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Agendamentos e filas do Convex até esvaziarem  | `await t.finishAllScheduledFunctions(vi.runAllTimers)`, que executa todos, até os de prazo longo                                                                                                                                                               |
+| Só os agendamentos que vencem agora            | `vi.advanceTimersByTime(0)` e `await t.finishInProgressScheduledFunctions()`, repetidos para as continuações, como `settleNow` em `tests/helpers/closure.ts`, que avança 1 ms por volta (até 20 ms) para vencer o `runAfter(0)` de uma transação 1 ms à frente |
+| Um prazo                                       | `vi.advanceTimersByTime(<ms>)` até o prazo vencer, e depois `finishInProgressScheduledFunctions()`                                                                                                                                                             |
+| Uma promise que o teste controla               | Uma promise adiada resolvida dentro de `act` (`apps/console/src/lib/async-action.test.tsx`)                                                                                                                                                                    |
+| Um efeito de outra tarefa, arquivo ou processo | `await vi.waitFor(() => expect(...), { timeout, interval })`                                                                                                                                                                                                   |
+| A tela, num teste de navegador                 | `await expect.element(<locator>)...` e `await expect.poll(() => <valor>)...`, que tentam de novo até o limite ([jsdom ou navegador](#jsdom-ou-navegador))                                                                                                      |
+| A fila de macrotasks                           | `setImmediate` de `node:timers/promises`                                                                                                                                                                                                                       |
 
 `platform/test-setup.ts` liga timers falsos para o `setTimeout` que o
 `convex-test` usa nos agendamentos. Com eles:
@@ -209,7 +209,14 @@ evento, não pelo tempo:
 - os timers falsos encurtam para 1 ms todo atraso acima de 2^31 ms (cerca de
   24 dias). Um avanço de 1 ms dispara um prazo de 30 dias, e o handler roda
   em "agora + 1 ms", não no instante do prazo. Para manter um prazo longo
-  pendente, avance 0 ms, como `settleNow`.
+  pendente, avance 0 ms, como `settleNow`;
+- como no Convex real, o `convex-test` fixa `Date.now()` no início de cada
+  transação e não o deixa atrás do último commit. Com o relógio falso parado,
+  o segundo commit no mesmo milissegundo faz as transações seguintes lerem
+  1 ms à frente, e um `runAfter(0)` delas vira um timer de 1 ms. Para conferir
+  um instante exato, avance o relógio antes do passo medido (`tick` em
+  `tests/helpers/closure.ts`) ou compare com o valor gravado; para um cenário
+  anterior, use outro banco em vez de voltar o relógio.
 
 ## Convenções de `convex-test`
 

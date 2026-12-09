@@ -565,6 +565,8 @@ it("limits ticket writes per organization and membership without exhausting anot
     "RATE_LIMITED",
   );
   expect(await f.t.run((ctx) => ctx.db.query("documentDownloads").collect())).toHaveLength(60);
+  // Past the earlier commits, so the ticket's expiry counts from this exact millisecond.
+  vi.setSystemTime(Date.now() + 1);
   await expect(second.client.mutation(api.documentDownloads.ticket, args)).resolves.toMatchObject({
     expiresAt: Date.now() + 60_000,
   });

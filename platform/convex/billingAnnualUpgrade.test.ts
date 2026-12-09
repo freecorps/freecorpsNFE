@@ -19,6 +19,7 @@ import {
   code,
   refusal,
   processEvents,
+  serverNow,
 } from "../../tests/helpers/billing";
 
 /** Files and exports stock a paid tier reserves at admission (`allocateOffer`). */
@@ -284,12 +285,6 @@ describe("anual por cartão: a fatura vira termo (ADR 0010, decisão 9, e ADR 00
 
       const { f } = await cardTerm();
       expect(await code(upgradeCheckout(f, { tier: "intermediate" }))).toBe("PLAN_UNAVAILABLE");
-      // The last 45 minutes of the term month: the price would change with it.
-      vi.setSystemTime(NOV_10 - 30 * 60_000);
-      expect(await refusal(upgradeCheckout(f))).toEqual({
-        code: "PERIOD_CLOSING",
-        availableAt: NOV_10,
-      });
       // The civil month turning means nothing to a term of the 10th.
       vi.setSystemTime(NOV - 30 * 60_000);
       await upgradeCheckout(f);
@@ -309,6 +304,17 @@ describe("anual por cartão: a fatura vira termo (ADR 0010, decisão 9, e ADR 00
         ),
       ).toBe("OPERATION_CONFLICT");
       expect(f.fake.sent("/v1/checkout/sessions")).toHaveLength(1);
+
+      // The last 45 minutes of the term month: the price would change with it. Another
+      // deployment, since its clock only moves forward.
+      vi.setSystemTime(OCT);
+      const closing = await cardTerm();
+      vi.setSystemTime(NOV_10 - 30 * 60_000);
+      expect(await refusal(upgradeCheckout(closing.f))).toEqual({
+        code: "PERIOD_CLOSING",
+        availableAt: NOV_10,
+      });
+      expect(closing.f.fake.sent("/v1/checkout/sessions")).toEqual([]);
 
       vi.setSystemTime(OCT);
       const off = await cardTerm();
@@ -482,9 +488,12 @@ describe("anual por cartão: a fatura vira termo (ADR 0010, decisão 9, e ADR 00
     });
 
     it("recusa o upgrade no cartão a menos de 72 h do fim do termo; a sessão não tem âncora", async () => {
-      const { f } = await cardTerm();
+      const late = await cardTerm();
       vi.setSystemTime(END - 72 * 3600_000 + 1);
-      expect(await code(upgradeCheckout(f))).toBe("PERIOD_CLOSING");
+      expect(await code(upgradeCheckout(late.f))).toBe("PERIOD_CLOSING");
+      // A minute before the margin, in another deployment: its clock only moves forward.
+      vi.setSystemTime(OCT);
+      const { f } = await cardTerm();
       vi.setSystemTime(END - 72 * 3600_000 - 60_000);
       await upgradeCheckout(f);
       const owner = await person(f.t, f.organizationId, "owner");
@@ -641,7 +650,8 @@ describe("anual por cartão: a fatura vira termo (ADR 0010, decisão 9, e ADR 00
           (row) => row.state,
         ),
       ).toEqual(["expired"]);
-      await runUntil(f, Date.now());
+      // The expiry was scheduled at the server's instant, ahead of the frozen clock.
+      await runUntil(f, await serverNow(f));
       expect(f.fake.sent(`/v1/checkout/sessions/${session!.id as string}/expire`)).toHaveLength(1);
       expect(session!.status).toBe("expired");
     });

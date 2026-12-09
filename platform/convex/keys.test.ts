@@ -165,9 +165,11 @@ it("limita as 130 consultas da reprodução antes da validação e não grava po
   }
   expect(await rows()).toEqual(before);
   expect(log).not.toHaveBeenCalled();
-  vi.setSystemTime(Date.now() + 999);
+  // The next token comes back 1 s after the last one taken, in the server's transaction time.
+  const lastTaken = Math.max(...before.receipts.map((r) => r.createdAt));
+  vi.setSystemTime(lastTaken + 999);
   expect((await rest(f.t, f.key.secretOnce)).response.status).toBe(429);
-  vi.setSystemTime(Date.now() + 1);
+  vi.setSystemTime(lastTaken + 1000);
   expect((await rest(f.t, f.key.secretOnce)).response.status).toBe(200);
   expect((await rest(f.t, f.key.secretOnce)).response.status).toBe(429);
   await f.t.run((ctx) => ctx.db.patch("apiKeys", f.key.keyId, { revokedAt: Date.now() }));
@@ -447,17 +449,17 @@ it("refuses expiration at the exact server deadline and revocation on new calls"
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-09-12T12:00:00Z"));
   const { t, owner, key, keyArgs, projectScope } = await projectFixture();
-  vi.setSystemTime(keyArgs.expiresAt - 1);
-  expect((await rest(t, key.secretOnce)).response.status).toBe(200);
-  vi.setSystemTime(keyArgs.expiresAt);
-  expect((await rest(t, key.secretOnce)).response.status).toBe(401);
-  vi.setSystemTime(keyArgs.expiresAt - 7 * 86400_000);
+  // Revocation first: the clock only moves forward, toward the first key's deadline.
   const next = await owner.client.action(api.keys.create, {
     ...keyArgs,
     expiresAt: Date.now() + 3600_000,
   });
   await owner.client.mutation(api.keys.revoke, { ...projectScope, keyId: next.keyId });
   expect((await rest(t, next.secretOnce)).response.status).toBe(401);
+  vi.setSystemTime(keyArgs.expiresAt - 1);
+  expect((await rest(t, key.secretOnce)).response.status).toBe(200);
+  vi.setSystemTime(keyArgs.expiresAt);
+  expect((await rest(t, key.secretOnce)).response.status).toBe(401);
 });
 it("isolates two organizations, projects and companies including forged IDs", async () => {
   const f = await projectFixture();
@@ -666,6 +668,8 @@ it("rotation coexists only until the approved deadline and cannot rotate the pre
   vi.setSystemTime(new Date("2026-09-12T12:00:00Z"));
   const { t, owner, key, keyArgs } = await projectFixture();
   const rotationArgs = { ...keyArgs, keyId: key.keyId, overlapMs: 3600_000 };
+  // Past the setup's commits, so the rotation's deadline counts from this exact millisecond.
+  vi.setSystemTime(Date.now() + 1);
   const next = await owner.client.action(api.keys.rotate, rotationArgs);
   expect((await rest(t, key.secretOnce)).response.status).toBe(200);
   expect((await rest(t, next.secretOnce)).response.status).toBe(200);

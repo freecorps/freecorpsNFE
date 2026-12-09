@@ -27,6 +27,15 @@ usePlatformEnvironment({
 beforeEach(() => vi.stubEnv("FNFE_COLD_ARCHIVE", "enabled"));
 
 const YEAR = 365 * ARCHIVE_DAY;
+/**
+ * Moves the frozen clock 1 ms forward and returns it. convex-test pins each transaction's
+ * `Date.now()` at or after the last commit, and a commit on a frozen clock advances it 1 ns, so
+ * without this step the next transaction would read the previous millisecond plus one.
+ */
+function tick() {
+  vi.setSystemTime(Date.now() + 1);
+  return Date.now();
+}
 
 /**
  * An open organization idle for `idleDays` (366 by default), with one Production note of its own,
@@ -162,6 +171,8 @@ describe("Aviso do Gratuito parado (ADR 0014, §3)", () => {
 
   it("não existe antes da vigência dos termos 1.5 nem com o gate desligado", async () => {
     const t = platformTest();
+    // Time only moves forward: the organization exists before the instant of the refusal.
+    vi.setSystemTime(FREE_IDLE_FROM - ARCHIVE_DAY);
     const organizationId = await organization(t, { idleDays: 800 });
     vi.setSystemTime(FREE_IDLE_FROM - 1);
     await expect(notice(t, organizationId)).rejects.toThrow("FREE_IDLE_NOT_IN_EFFECT");
@@ -244,11 +255,12 @@ describe("Durante os 60 dias", () => {
     const admin = await person(t, organizationId, "admin");
     const viewer = await person(t, organizationId, "viewer");
     const outsider = await person(t, await organization(t), "owner");
+    const noticeAt = tick();
     const noticeId = await notice(t, organizationId);
     expect(await viewer.query(api.sandboxClosure.status, { organizationId })).toEqual({
       noticeId,
       kind: "free_idle",
-      closeAt: Date.now() + 60 * ARCHIVE_DAY,
+      closeAt: noticeAt + 60 * ARCHIVE_DAY,
       canAct: false,
     });
     await expect(
@@ -413,14 +425,15 @@ describe("Encerramento sem guarda (ADR 0014, §4)", () => {
       return { operationId, receiptId, totalId };
     });
 
+    const requestedAt = tick();
     const closed = await t.mutation(internal.sandboxClosure.close, { noticeId, version: 1 });
     const started = await closure(t, organizationId);
     expect(started).toMatchObject({
       state: "closing",
-      requestedAt: Date.now(),
+      requestedAt,
       requestedBy: "freecorps:free-inactive",
       // The 60 days were the export window: the purge starts now.
-      exportUntil: Date.now(),
+      exportUntil: requestedAt,
       withoutGuard: true,
     });
     expect(closed).toEqual({ state: "closed", closureId: started!._id });
@@ -510,6 +523,7 @@ describe("Leitura de documentos fiscais no console como atividade (#641)", () =>
     const t = platformTest();
     const organizationId = await organization(t);
     const viewer = await person(t, organizationId, "viewer");
+    tick();
     await viewer.mutation(api.archiveNotice.markFiscalRead, { organizationId });
     await expect(notice(t, organizationId)).rejects.toThrow("SANDBOX_CLOSURE_ACTIVE");
     vi.advanceTimersByTime(YEAR - 1);
@@ -522,13 +536,15 @@ describe("Leitura de documentos fiscais no console como atividade (#641)", () =>
     const t = platformTest();
     const organizationId = await organization(t);
     const owner = await person(t, organizationId, "owner");
+    const first = tick();
     await owner.mutation(api.archiveNotice.markFiscalRead, { organizationId });
-    const first = Date.now();
     expect(await updatedAt(t, organizationId)).toBe(first);
-    vi.advanceTimersByTime(ARCHIVE_DAY - 1);
+    vi.advanceTimersByTime(ARCHIVE_DAY - 2);
     // Sessions last an hour: other people read the next day.
     const operator = await person(t, organizationId, "operator");
     const viewer = await person(t, organizationId, "viewer");
+    // The reads one instant before the day ends, each in its own transaction after the setup.
+    vi.advanceTimersByTime(1);
     await operator.mutation(api.archiveNotice.markFiscalRead, { organizationId });
     await viewer.mutation(api.archiveNotice.markFiscalRead, { organizationId });
     expect(await updatedAt(t, organizationId)).toBe(first);

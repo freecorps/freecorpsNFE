@@ -274,8 +274,10 @@ describe("656, recusa antes do envio e esperas", () => {
       uncertain: false,
       attempts: 0,
       recoveryAttempts: 0,
-      nextAttemptAt: Date.now() + HOUR,
     });
+    // An hour from the transaction that deferred it, the operation's last update.
+    expect(op.updatedAt).toBeGreaterThanOrEqual(Date.now());
+    expect(op.nextAttemptAt).toBe(op.updatedAt + HOUR);
     expect(await streamOf(f, stream.id)).toMatchObject({ state: "active" });
     const audit = await f.t.run((ctx) => ctx.db.query("captureAudit").collect());
     expect(audit.map((row) => row.action)).toContain("fiscal_halt_deferred");
@@ -300,7 +302,8 @@ describe("656, recusa antes do envio e esperas", () => {
       uncertain: false,
       attempts: 0,
     });
-    expect(op.nextAttemptAt).toBeLessThanOrEqual(Date.now() + 1000);
+    expect(op.updatedAt).toBeGreaterThanOrEqual(Date.now());
+    expect(op.nextAttemptAt).toBeLessThanOrEqual(op.updatedAt + 1000);
     expect(await usage(f, "captures")).toEqual({ committed: 0, reserved: 0 });
     const done = await run(f, stream.operationId);
     expect(request).toHaveBeenCalledTimes(1);

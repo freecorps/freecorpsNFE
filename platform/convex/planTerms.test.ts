@@ -53,6 +53,10 @@ usePlatformEnvironment({
 
 type Tier = "intermediate" | "large";
 async function fixture({ annual = true } = {}) {
+  // The setup commits before the scenario's instant: with the clock per transaction, several
+  // commits at a frozen instant would push the scenario's first one a millisecond later.
+  const scenarioAt = Date.now();
+  vi.setSystemTime(scenarioAt - 60_000);
   const t = platformTest();
   const organizationId = await t.run((ctx) =>
     ctx.db.insert("organizations", {
@@ -88,6 +92,7 @@ async function fixture({ annual = true } = {}) {
         .unique(),
     );
   const terms = () => t.run((ctx) => ctx.db.query("platformPlanTerms").collect());
+  vi.setSystemTime(scenarioAt);
   return { t, organizationId, owner, plan, terms };
 }
 type Fixture = Awaited<ReturnType<typeof fixture>>;
@@ -588,10 +593,17 @@ describe("rescisão do anual pelo suporte e upgrade desfeito em 7 dias", () => {
     expect(await code(rescind(f, annual._id, "rescission-other"))).toBe("TERM_RESCINDED");
     expect(await f.plan()).toMatchObject({ version: 2 });
     await runUntil(f, FEB_10);
-    expect(await f.plan()).toMatchObject({ endsAt: FEB_10, version: 2, updatedAt: FEB_10 });
+    const ended = (await f.plan())!;
+    expect(ended).toMatchObject({ endsAt: FEB_10, version: 2 });
+    // The expiry ran at the end of access, after its scheduler commit (clock per transaction).
+    expect(ended.updatedAt).toBeGreaterThanOrEqual(FEB_10);
+    expect(ended.updatedAt).toBeLessThanOrEqual(FEB_10 + 1);
     expect(await stock(f)).toEqual(reserved);
 
     // The operator records each refund made; together they reach the computed amount.
+    const FIRST_REFUND = FEB_10 + DAY;
+    const SECOND_REFUND = FEB_10 + 2 * DAY;
+    vi.setSystemTime(FIRST_REFUND);
     expect(await code(refund(f, annual._id, 89401))).toBe("AMOUNT_MISMATCH");
     expect(await refund(f, annual._id, 60000)).toEqual({
       refundCents: 89400,
@@ -605,13 +617,14 @@ describe("rescisão do anual pelo suporte e upgrade desfeito em 7 dias", () => {
     expect(await code(refund(f, annual._id, 29400))).toBe("OPERATION_CONFLICT");
     // Going past what is due is refused.
     expect(await code(refund(f, annual._id, 29401, "re_refund_0002"))).toBe("AMOUNT_MISMATCH");
+    vi.setSystemTime(SECOND_REFUND);
     expect(await refund(f, annual._id, 29400, "re_refund_0002")).toEqual({
       refundCents: 89400,
       refundedCents: 89400,
     });
     expect((await term(f, annual._id))!.rescission!.refunds).toEqual([
-      { cents: 60000, reference: "re_refund_0001", actor: OPERATOR, at: FEB_10 },
-      { cents: 29400, reference: "re_refund_0002", actor: OPERATOR, at: FEB_10 },
+      { cents: 60000, reference: "re_refund_0001", actor: OPERATOR, at: FIRST_REFUND },
+      { cents: 29400, reference: "re_refund_0002", actor: OPERATOR, at: SECOND_REFUND },
     ]);
     expect(await code(refund(f, annual._id, 1, "re_refund_0003"))).toBe("AMOUNT_MISMATCH");
   });
@@ -851,6 +864,9 @@ describe("rescisão do anual pelo suporte e upgrade desfeito em 7 dias", () => {
     await renewal(f, END);
     const next = (await f.terms()).find((row) => row._id !== annual._id)!;
     expect(next).toMatchObject({ state: "scheduled", firstPeriod: END, anchor: OCT });
+    // Rescinded the same day it was paid, a minute later.
+    const RESCINDED_AT = RENEWAL_PAID + 60_000;
+    vi.setSystemTime(RESCINDED_AT);
     expect(await rescind(f, annual._id)).toEqual([
       { termId: annual._id, withdrawal: false, usedMonths: 12, refundCents: 0, accessEndsAt: END },
       // Paid today: within its own 7 days, and unused either way.
@@ -859,7 +875,7 @@ describe("rescisão do anual pelo suporte e upgrade desfeito em 7 dias", () => {
         withdrawal: true,
         usedMonths: 0,
         refundCents: 149000,
-        accessEndsAt: RENEWAL_PAID,
+        accessEndsAt: RESCINDED_AT,
       },
     ]);
     expect(await term(f, next._id)).toMatchObject({

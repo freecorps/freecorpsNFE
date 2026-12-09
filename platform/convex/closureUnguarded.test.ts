@@ -65,10 +65,21 @@ async function productionOrganization() {
   await production(f);
   return { f, owner };
 }
-async function ownerClose(f: Fixture, owner: Awaited<ReturnType<typeof actor>>) {
+/**
+ * The owner closes at `requestedAt`, by default 1 ms after now. convex-test pins a transaction's time at or after the last
+ * commit, and the setup's commits on a frozen clock leave it 1 ms ahead, so the setup runs earlier
+ * and the request gets its own instant.
+ */
+async function ownerClose(
+  f: Fixture,
+  owner: Awaited<ReturnType<typeof actor>>,
+  requestedAt = Date.now() + 1,
+) {
+  const confirmation = await slug(f);
+  vi.setSystemTime(requestedAt);
   await owner.client.mutation(api.organizationClosure.close, {
     organizationId: f.scope.organizationId,
-    confirmation: await slug(f),
+    confirmation,
   });
   await settleNow(f);
   return (await closureOf(f))!;
@@ -76,9 +87,10 @@ async function ownerClose(f: Fixture, owner: Awaited<ReturnType<typeof actor>>) 
 
 describe("Encerramento a partir de 08/01/2027", () => {
   it("o do owner fica sem guarda e mantém 30 dias; um instante antes, segue no D01", async () => {
-    vi.setSystemTime(UNGUARDED_CLOSURE_FROM - 1);
+    vi.setSystemTime(UNGUARDED_CLOSURE_FROM - 1_000);
     const d01 = await productionOrganization();
-    const guarded = await ownerClose(d01.f, d01.owner);
+    const guarded = await ownerClose(d01.f, d01.owner, UNGUARDED_CLOSURE_FROM - 1);
+    expect(guarded.requestedAt).toBe(UNGUARDED_CLOSURE_FROM - 1);
     expect(guarded.withoutGuard).toBeUndefined();
     expect(guarded.exportUntil).toBe(guarded.requestedAt + EXPORT_WINDOW);
     const keptBefore = await snapshot(d01.f);
@@ -89,9 +101,9 @@ describe("Encerramento a partir de 08/01/2027", () => {
       present(keptBefore, "fiscal"),
     );
 
-    vi.setSystemTime(UNGUARDED_CLOSURE_FROM);
+    vi.setSystemTime(UNGUARDED_CLOSURE_FROM - 1_000);
     const { f, owner } = await productionOrganization();
-    const closure = await ownerClose(f, owner);
+    const closure = await ownerClose(f, owner, UNGUARDED_CLOSURE_FROM);
     expect(closure).toMatchObject({
       state: "closing",
       requestedAt: UNGUARDED_CLOSURE_FROM,
@@ -127,8 +139,9 @@ describe("Encerramento a partir de 08/01/2027", () => {
   });
 
   it("o da Freecorps pelo operador fica sem guarda e mantém 30 dias; um instante antes, segue no D01", async () => {
-    vi.setSystemTime(UNGUARDED_CLOSURE_FROM - 1);
+    vi.setSystemTime(UNGUARDED_CLOSURE_FROM - DAY);
     const d01 = await fixture();
+    vi.setSystemTime(UNGUARDED_CLOSURE_FROM - 1);
     await d01.t.mutation(internal.organizationClosure.closeByOperator, {
       organizationId: d01.scope.organizationId,
       ...operatorArgs,
@@ -137,8 +150,9 @@ describe("Encerramento a partir de 08/01/2027", () => {
     expect(guarded.withoutGuard).toBeUndefined();
     expect(guarded.exportUntil).toBe(UNGUARDED_CLOSURE_FROM - 1 + EXPORT_WINDOW);
 
-    vi.setSystemTime(UNGUARDED_CLOSURE_FROM);
+    vi.setSystemTime(UNGUARDED_CLOSURE_FROM - DAY);
     const f = await fixture();
+    vi.setSystemTime(UNGUARDED_CLOSURE_FROM);
     const closed = await f.t.mutation(internal.organizationClosure.closeByOperator, {
       organizationId: f.scope.organizationId,
       ...operatorArgs,
@@ -152,12 +166,12 @@ describe("Encerramento a partir de 08/01/2027", () => {
   });
 
   it("o da organização só com Sandbox fica sem guarda, mantém 30 dias e perde também o que a decisão de 27/10/2026 já tirava", async () => {
-    vi.setSystemTime(UNGUARDED_CLOSURE_FROM);
+    vi.setSystemTime(UNGUARDED_CLOSURE_FROM - 1_000);
     const f = await fixture(),
       owner = await actor(f);
     await seedGuarded(f, "sandbox");
     const before = await snapshot(f);
-    const closure = await ownerClose(f, owner);
+    const closure = await ownerClose(f, owner, UNGUARDED_CLOSURE_FROM);
     expect(closure).toMatchObject({
       exportUntil: UNGUARDED_CLOSURE_FROM + EXPORT_WINDOW,
       withoutGuard: true,
@@ -257,10 +271,10 @@ describe("Encerramento a partir de 08/01/2027", () => {
   });
 
   it("restore: uma decisão D01 anterior a um encerramento local sem guarda leva a data dela e a janela de 30 dias", async () => {
-    vi.setSystemTime(UNGUARDED_CLOSURE_FROM + DAY);
+    vi.setSystemTime(UNGUARDED_CLOSURE_FROM + DAY - 1_000);
     const f = await fixture(),
       owner = await actor(f);
-    const local = await ownerClose(f, owner);
+    const local = await ownerClose(f, owner, UNGUARDED_CLOSURE_FROM + DAY);
     expect(local).toMatchObject({ exportUntil: UNGUARDED_CLOSURE_FROM + DAY + EXPORT_WINDOW });
     const requestedAt = UNGUARDED_CLOSURE_FROM - DAY;
     expect(

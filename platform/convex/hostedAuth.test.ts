@@ -541,13 +541,15 @@ it("records date, time and IP of authenticated access and purges them after six 
   const session = await (await request(t, "/get-session", undefined, "203.0.113.7", cookie)).json();
   expect((await request(t, "/convex/token", undefined, "2001:db8::5", cookie)).status).toBe(200);
   const rows = await records();
+  // The instant the transactions read: commits at the frozen clock put it a millisecond past it.
+  const now = await t.run(async () => Date.now());
   expect(rows.map(({ userId, ip, at }) => ({ userId, ip, at }))).toEqual([
-    { userId: session.user.id, ip: "203.0.113.7", at: Date.now() },
-    { userId: session.user.id, ip: "2001:db8::5", at: Date.now() },
+    { userId: session.user.id, ip: "203.0.113.7", at: now },
+    { userId: session.user.id, ip: "2001:db8::5", at: now },
   ]);
   expect(rows[0]!.expiresAt - rows[0]!.at).toBe(184 * 86_400_000);
   expect(await t.run((ctx) => ctx.db.query("accessRetention").collect())).toHaveLength(1);
-  vi.setSystemTime(Date.now() + 184 * 86_400_000);
+  vi.setSystemTime(now + 184 * 86_400_000);
   expect(await t.mutation(internal.accessRecords.sweep, {})).toBe(2);
   expect(await records()).toEqual([]);
   expect(await t.run((ctx) => ctx.db.query("accessRetention").collect())).toEqual([]);

@@ -419,6 +419,7 @@ it("manual resend preserves event and delivery and is audited and idempotent", a
 it("rotates with coexistence, removes expired ciphertext and rejects competing rotation", async () => {
   const f = await fixture(),
     e = await f.create();
+  const requestedAt = Date.now();
   const response = await f.rest(`/v1/webhook-endpoints/${e.endpoint.id}/rotate-secret`, "POST", {
     expectedVersion: 1,
     overlapMs: 60_000,
@@ -448,7 +449,12 @@ it("rotates with coexistence, removes expired ciphertext and rejects competing r
         now: Date.now(),
       }),
     ).toMatchObject({ ok: true });
-  vi.setSystemTime(Date.now() + 60_000);
+  // The coexistence ends where the server put it, 60 s after the rotation's transaction.
+  const rotated = (await f.t.run((ctx) => ctx.db.get("webhookEndpoints", e.endpoint.id)))!;
+  // The transaction runs at most 1 ms past the frozen clock that sent the request.
+  expect(rotated.previousUntil! - requestedAt).toBeGreaterThanOrEqual(60_000);
+  expect(rotated.previousUntil! - requestedAt).toBeLessThanOrEqual(60_001);
+  vi.setSystemTime(rotated.previousUntil!);
   await f.t.mutation(internal.webhookDelivery.expireSecret, {
     endpointId: e.endpoint.id,
     version: 2,

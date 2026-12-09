@@ -20,7 +20,7 @@
         "@vitest/browser-playwright": "5.1.0",
         "babel-plugin-react-compiler": "1.0.0",
         "convex": "1.49.0",
-        "convex-test": "0.0.60",
+        "convex-test": "0.0.76",
         "fast-xml-parser": "5.12.1",
         "jsdom": "30.1.3",
         "jsqr": "1.4.0",
@@ -130,7 +130,7 @@
     },
     "packages/sdk": {
       "name": "@freecorps/freecorpsnfe-sdk",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "dependencies": {
         "@freecorps/contracts": "workspace:*",
         "zod": "4.6.7",
@@ -162,7 +162,6 @@
     },
   },
   "patchedDependencies": {
-    "convex-test@0.0.60": "patches/convex-test@0.0.60.patch",
     "@convex-dev/better-auth@0.12.5": "patches/@convex-dev%2Fbetter-auth@0.12.5.patch",
   },
   "overrides": {
@@ -1058,7 +1057,7 @@
 
     "convex-helpers": ["convex-helpers@0.1.129", "", { "peerDependencies": { "@standard-schema/spec": "^1.0.0", "convex": "^1.46.0", "hono": "^4.0.5", "react": "^17.0.2 || ^18.0.0 || ^19.0.0", "typescript": "^5.5 || ^6.0.0 || ^7.0.0", "zod": "^3.25.0 || ^4.0.0" }, "optionalPeers": ["@standard-schema/spec", "hono", "react", "typescript", "zod"], "bin": { "convex-helpers": "bin.cjs" } }, "sha512-8QJLbym0fKsf3tYcF2ZTX37NeYt/BkOFBjBwB2LR1fXUAajeYaTLV11gi/0IVOU/jCdH2j/VseHhHid1qQcqFw=="],
 
-    "convex-test": ["convex-test@0.0.60", "", { "peerDependencies": { "convex": "^1.43.0" } }, "sha512-qCAFx+CO6bmpXNc9s1jZvw8NJPS4yM074ib87PUY675FsiaRRW4ALotEB+RbVCYDRMYxh623KMnYZBlrMJIv1Q=="],
+    "convex-test": ["convex-test@0.0.76", "", { "peerDependencies": { "convex": "^1.46.0" } }, "sha512-I0btEK1YAdqUMm056EEJOQk5IMmQvWlOg5jvPH7Q/yuw0M0RNQSmS+14s8VpAy5Lt3Ww9xUwt9JZtS7b6oAvPQ=="],
 
     "cookie": ["cookie@1.1.1", "", {}, "sha512-ei8Aos7ja0weRpFzJnEA9UHJ/7XQmqglbRwnf2ATjcB9Wq874VKH9kfjjirM6UhU2/E5fFYadylyhFldcqSidQ=="],
 

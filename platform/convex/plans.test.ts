@@ -327,12 +327,15 @@ describe("annual switch", () => {
   it("turns on and off with the catalog on, under the settings version", async () => {
     const f = await fixture();
     await f.configure();
+    // A fresh instant: the switch is its only commit, so its clock reads exactly that.
+    const switchedAt = Date.now() + 60_000;
+    vi.setSystemTime(switchedAt);
     expect(await annual(f, true, 1)).toBe(2);
     expect(await isOn(f)).toBe(true);
     expect((await settings(f))?.annual).toEqual({
       enabled: true,
       evidence: "fase-e-ok",
-      updatedAt: Date.now(),
+      updatedAt: switchedAt,
     });
     expect(await annual(f, false, 2, "rollback-proof")).toBe(3);
     expect(await isOn(f)).toBe(false);

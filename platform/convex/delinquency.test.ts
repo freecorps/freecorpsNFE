@@ -163,8 +163,10 @@ async function due(t: PlatformTest, organizationId: Id<"organizations">, version
 }
 
 /**
- * Moves the clock `ms` ahead a day at a time and runs what became due. Fake timers clamp delays
- * above 2^31 ms, so the jobs are never scheduled further than a week ahead.
+ * Moves the clock `ms` ahead (and up to 4 ms past it) a day at a time and runs what became due. Fake timers clamp delays
+ * above 2^31 ms, so the jobs are never scheduled further than a week ahead. Each round moves one
+ * more millisecond: a job scheduled "now" by a transaction that read the clock a millisecond past
+ * the fake one (commits at a frozen instant never go back) is due then.
  */
 async function pass(t: PlatformTest, ms: number) {
   const end = Date.now() + ms;
@@ -172,7 +174,7 @@ async function pass(t: PlatformTest, ms: number) {
     vi.advanceTimersByTime(Math.min(DAY, end - Date.now()));
     for (let i = 0; i < 4; i++) {
       await t.finishInProgressScheduledFunctions();
-      vi.advanceTimersByTime(0);
+      vi.advanceTimersByTime(1);
     }
   }
 }
@@ -289,8 +291,10 @@ describe("Inadimplência de plano pago", () => {
       state: "purged",
       requestedBy: DELINQUENCY_CLOSURE_REQUESTER,
       withoutGuard: true,
-      requestedAt: dueAt + 70 * DAY,
     });
+    // On day 70, as its check runs: the clock per transaction may read a millisecond past it.
+    expect(closed!.requestedAt).toBeGreaterThanOrEqual(dueAt + 70 * DAY);
+    expect(closed!.requestedAt).toBeLessThanOrEqual(dueAt + 70 * DAY + 1);
     expect(closed!.exportUntil).toBe(closed!.requestedAt);
     await expect(
       reader.query(api.exports.list, {

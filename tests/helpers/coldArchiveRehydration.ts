@@ -400,12 +400,18 @@ export async function archive(
   });
   return { store, manifest, source };
 }
-/** The executor's upload over convex-test: stores the bytes, returns the new storage ID. */
+/**
+ * The executor's upload over convex-test: stores the bytes, returns the new storage ID. Like the
+ * real upload (`scripts/cold-tier/cold-archive.mjs`), the type is the one the executor sends, and
+ * none when it sends none: Convex records it, and the server compares it with the package.
+ */
 export const uploader =
   (t: T) =>
-  async ({ path }: { path: string }) => {
+  async ({ path, contentType }: { path: string; contentType?: string }) => {
     const bytes = await readFile(path);
-    return t.run((ctx) => ctx.storage.store(new Blob([bytes], { type: "application/xml" })));
+    return t.run((ctx) =>
+      ctx.storage.store(new Blob([bytes], contentType ? { type: contentType } : {})),
+    );
   };
 export async function rehydrateWith(
   t: T,

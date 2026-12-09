@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "lockSha256": "dde670bf5b73250445d478bcbd02e210d7821c7d6ff8a8f0e740304a56f9e7c3",
+  "lockSha256": "8ace0e119e03cc12cfda0a63bc12b650cc7a3378f53d1eabf757692fde92bddb",
   "method": "Exact registry manifests matched to every locked tarball integrity, including optional platforms and development tools. License declarations require the review in LICENSING.md; this is not a compatibility verdict.",
   "packages": [
     {
@@ -3987,11 +3987,11 @@
       ]
     },
     {
-      "id": "convex-test@0.0.60",
+      "id": "convex-test@0.0.76",
       "declaredLicense": "Apache-2.0",
-      "source": "https://registry.npmjs.org/convex-test/0.0.60",
-      "integrity": "sha512-qCAFx+CO6bmpXNc9s1jZvw8NJPS4yM074ib87PUY675FsiaRRW4ALotEB+RbVCYDRMYxh623KMnYZBlrMJIv1Q==",
-      "repository": "git+https://github.com/get-convex/convex-test.git",
+      "source": "https://registry.npmjs.org/convex-test/0.0.76",
+      "integrity": "sha512-I0btEK1YAdqUMm056EEJOQk5IMmQvWlOg5jvPH7Q/yuw0M0RNQSmS+14s8VpAy5Lt3Ww9xUwt9JZtS7b6oAvPQ==",
+      "repository": "git+https://github.com/convex/convex-test.git",
       "direct": [
         {
           "workspace": ".",

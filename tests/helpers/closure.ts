@@ -36,11 +36,24 @@ export async function settle(f: Fixture) {
   }
 }
 /**
+ * Moves the frozen clock 1 ms forward and returns it. convex-test pins each transaction's
+ * `Date.now()` at or after the last commit, and a commit on a frozen clock advances it 1 ns, so
+ * without this step the next transaction would read the previous millisecond plus one.
+ */
+export function tick() {
+  vi.setSystemTime(Date.now() + 1);
+  return Date.now();
+}
+/**
  * Only the continuations scheduled for now. Fake timers clamp delays above 2^31 ms to 1 ms, so a
- * 1 ms step would also fire the 30-day deadlines.
+ * 1 ms step would also fire the 30-day deadlines. `setSystemTime` moves the pending timers with
+ * the clock, so each round still fires only what was due; it keeps the clock past the last commit,
+ * or a continuation scheduled for now by a transaction pinned 1 ms ahead would wait 1 ms more.
+ * The scheduling call must also start past the last commit: see `tick`.
  */
 export async function settleNow(f: Fixture) {
   for (let i = 0; i < 20; i++) {
+    tick();
     vi.advanceTimersByTime(0);
     await f.t.finishInProgressScheduledFunctions();
   }

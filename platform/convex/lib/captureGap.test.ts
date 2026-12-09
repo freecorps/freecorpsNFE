@@ -977,6 +977,8 @@ describe("captura de integração em lacuna irrecuperável (#442)", () => {
     const subscribed = await endpoint(["connection.history_limited"]);
     const other = await endpoint(["connection.attention_required"]);
     const owner = await f.manager();
+    // Past the setup's commits, so the acceptance happens at this exact millisecond.
+    vi.setSystemTime(Date.now() + 1);
     const acceptedAt = Date.now();
     const accepted = await owner.mutation(api.captures.acceptGap, args);
     // Retrying, by the same owner or by another one, does not tell the integration again.

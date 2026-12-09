@@ -73,6 +73,8 @@ it("tells each query's time, result and documents, newest first (#433)", async (
   expect(await (await viewer()).query(api.captures.history, companyScope(f))).toEqual([]);
   await f.command("activate");
   const first = await claim(f);
+  // Past the claim's commits, so the next transaction sees this exact millisecond.
+  vi.setSystemTime(Date.now() + 1);
   const sentAt = Date.now();
   await persist(
     f,
