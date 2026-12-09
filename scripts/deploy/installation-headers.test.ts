@@ -60,9 +60,13 @@ it("puts noindex back on the REST host when the build is indexable (#4)", () => 
   const withApi = { ...target, api: "https://api.nfe.freecorps.com.br" };
   // The indexable build detaches the `noindex` of `/*` from the landing and the guides.
   const indexable = `${source}\n/\n  ! X-Robots-Tag\n\n/docs/*\n  ! X-Robots-Tag\n`;
-  const noindex = /^ {2}X-Robots-Tag: (.+)$/m.exec(source)?.[1];
-  expect(noindex).toBe("noindex, nofollow, noarchive");
+  const noindex = "noindex, nofollow, noarchive";
   const generated = installationHeaders(indexable, withApi);
+  // A rule above `/*` with another X-Robots-Tag does not leak its value onto the API host.
+  const leading = `/landing.css\n  X-Robots-Tag: index, follow\n\n${indexable}`;
+  expect(installationHeaders(leading, withApi).trimEnd()).toMatch(
+    /https:\/\/api\.nfe\.freecorps\.com\.br\/\*\n {2}X-Robots-Tag: noindex, nofollow, noarchive$/,
+  );
   // The API host rule comes last, after the detaches, so it wins on every file of that host.
   expect(
     generated.trimEnd().endsWith(`https://api.nfe.freecorps.com.br/*\n  X-Robots-Tag: ${noindex}`),

@@ -29,9 +29,8 @@ export function installationHeaders(source, config) {
 // without origin keeps `noindex` from `/*` and needs no rule.
 function apiNoindex(headers, config) {
   if (config.api === undefined || !headers.includes("! X-Robots-Tag")) return headers;
-  const noindex = /^ {2}X-Robots-Tag: (.+)$/m.exec(headers)?.[1];
-  assert.ok(noindex, "Hosted headers without X-Robots-Tag on /*");
-  const result = `${headers}\n${installationOrigin(config.api)}/*\n  X-Robots-Tag: ${noindex}\n`;
+  // The value is fixed, not read from another rule: the API host is never indexable.
+  const result = `${headers}\n${installationOrigin(config.api)}/*\n  X-Robots-Tag: noindex, nofollow, noarchive\n`;
   const rules = result.split("\n").filter((line) => /^\S/.test(line) && !line.startsWith("#"));
   assert.ok(rules.length <= 100, "Cloudflare takes at most 100 header rules");
   return result;
