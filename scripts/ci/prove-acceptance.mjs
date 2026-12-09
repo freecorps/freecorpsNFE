@@ -12,7 +12,8 @@ import { runInValidationQueue } from "../lib/validation-slot.mjs";
 if (!process.versions.bun) throw new Error("Use Bun para a prova");
 const root = repoRoot;
 const options = proofArguments(process.argv.slice(2), { output: ".ci-results/acceptance" });
-// A prova recusa árvore suja; recusa antes da fila, não depois da espera.
+// A prova recusa árvore suja. Conferir antes da fila poupa a espera no caso comum; runProof
+// confere de novo depois dela, porque a árvore pode mudar enquanto espera.
 if (
   execFileSync("git", ["status", "--porcelain", "--untracked-files=all"], {
     cwd: root,

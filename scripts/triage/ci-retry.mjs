@@ -35,7 +35,7 @@ const JOB_TIMEOUT = /exceeded the maximum execution time/i;
 
 /**
  * @typedef {{ name: string; number: number; conclusion: string | null }} Step
- * @typedef {{ id: number; name: string; conclusion: string | null; steps?: Step[] }} Job
+ * @typedef {{ id: number; name: string; conclusion: string | null; check_run_url?: string; steps?: Step[] }} Job
  */
 
 /** @param {Job} job */
@@ -92,19 +92,25 @@ export async function retryInfrastructureFailure({
     log(`Run ${runId}: ${reason}`);
     return { retried, reason };
   };
-  if (run.path !== WORKFLOW_PATH) return done(`não é o CI (${run.path}); nada a fazer`);
+  // Algumas respostas da API anexam a ref ao caminho (`ci.yml@refs/...`).
+  if (run.path.split("@")[0] !== WORKFLOW_PATH)
+    return done(`não é o CI (${run.path}); nada a fazer`);
   if (run.status !== "completed" || run.conclusion !== "failure")
     return done(`terminou como ${run.conclusion ?? run.status}; nada a fazer`);
   if (run.run_attempt !== 1) return done(`tentativa ${run.run_attempt}; só a primeira é reenviada`);
-  // Um push mais novo na mesma branch já tem o próprio run; o antigo não volta.
+  // Um push mais novo na mesma branch já tem o próprio run; o antigo não volta, e reenviá-lo
+  // cancelaria o novo pelo grupo de concorrência da PR. Sem filtro `branch` na consulta, porque a
+  // branch de uma PR de fork não é deste repositório: a branch e o repositório de origem são
+  // comparados aqui, e forks com branch de mesmo nome não se substituem.
   const latest = await client.get(
-    `/actions/workflows/${run.workflow_id}/runs?branch=${encodeURIComponent(run.head_branch ?? "")}&event=${encodeURIComponent(run.event)}&per_page=30`,
+    `/actions/workflows/${run.workflow_id}/runs?event=${encodeURIComponent(run.event)}&per_page=100`,
   );
-  // Forks diferentes podem ter branches de mesmo nome; conta só o mesmo repositório de origem.
   const origin = run.head_repository?.full_name;
   const newest = latest.workflow_runs?.find(
-    (/** @type {{ id: number; head_repository?: { full_name: string } | null }} */ candidate) =>
-      candidate.head_repository?.full_name === origin,
+    (
+      /** @type {{ id: number; head_branch: string | null; head_repository?: { full_name: string } | null }} */ candidate,
+    ) =>
+      candidate.head_branch === run.head_branch && candidate.head_repository?.full_name === origin,
   )?.id;
   if (newest !== undefined && newest !== runId)
     return done(`substituído pelo run ${newest}; nada a fazer`);
@@ -113,8 +119,10 @@ export async function retryInfrastructureFailure({
   /** @type {Record<number, string[]>} */
   const annotations = {};
   for (const job of jobsWithoutFailedStep(jobs)) {
+    // O check-run do job tem o mesmo id; `check_run_url` o diz explicitamente.
+    const checkRun = /\/check-runs\/(\d+)$/.exec(job.check_run_url ?? "")?.[1] ?? String(job.id);
     /** @type {{ message: string }[]} */
-    const found = await client.list(`/check-runs/${job.id}/annotations?per_page=100`);
+    const found = await client.list(`/check-runs/${checkRun}/annotations?per_page=100`);
     annotations[job.id] = found.map((annotation) => annotation.message);
   }
   const reasons = infrastructureFailures(jobs, annotations);

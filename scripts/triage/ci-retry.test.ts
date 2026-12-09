@@ -6,7 +6,13 @@ import { repoUrl } from "../lib/repo-root.mjs";
 import { infrastructureFailures, retryInfrastructureFailure } from "./ci-retry.mjs";
 
 type Step = { name: string; number: number; conclusion: string | null };
-type Job = { id: number; name: string; conclusion: string | null; steps: Step[] };
+type Job = {
+  id: number;
+  name: string;
+  conclusion: string | null;
+  check_run_url?: string;
+  steps: Step[];
+};
 
 // Os nomes que a API dá aos passos de ci.yml: `name:` ou "Run <ação>" quando não há nome.
 const SETUP = [
@@ -141,16 +147,17 @@ function fakeRepository(run: Run, jobs: Job[], newest = run.id, annotations: str
     if (path === `/actions/runs/${run.id}`) return Response.json(run);
     if (path === `/actions/workflows/${run.workflow_id}/runs`) {
       queries.push(url.searchParams);
-      // Um fork com a mesma branch e run mais novo não substitui este.
+      // Runs mais novos de um fork com a mesma branch e de outra branch não substituem este.
       return Response.json({
         workflow_runs: [
-          { id: 99, head_repository: { full_name: "outro/fork" } },
-          { id: newest, head_repository: run.head_repository },
+          { id: 99, head_branch: run.head_branch, head_repository: { full_name: "outro/fork" } },
+          { id: 98, head_branch: "outra", head_repository: run.head_repository },
+          { id: newest, head_branch: run.head_branch, head_repository: run.head_repository },
         ],
       });
     }
     if (path === `/actions/runs/${run.id}/attempts/1/jobs`) return Response.json({ jobs });
-    if (path === "/check-runs/1/annotations")
+    if (/^\/check-runs\/(1|555)\/annotations$/.test(path))
       return Response.json(annotations.map((message) => ({ message })));
     if (init?.method === "POST" && path === `/actions/runs/${run.id}/rerun-failed-jobs`)
       return new Response(null, { status: 201 });
@@ -162,7 +169,7 @@ function fakeRepository(run: Run, jobs: Job[], newest = run.id, annotations: str
 
 const failed: Run = {
   id: 77,
-  path: ".github/workflows/ci.yml",
+  path: ".github/workflows/ci.yml@refs/pull/12/merge",
   run_attempt: 1,
   status: "completed",
   conclusion: "failure",
@@ -184,19 +191,20 @@ describe("retryInfrastructureFailure", () => {
     expect(result.retried).toBe(true);
     expect(repo.calls).toContain("POST /actions/runs/77/rerun-failed-jobs");
     expect(Object.fromEntries(repo.queries[0]!)).toEqual({
-      branch: "feature/x&y",
       event: "pull_request",
-      per_page: "30",
+      per_page: "100",
     });
   });
 
   it("lê as annotations do job sem passo reprovado e reenvia o runner perdido", async () => {
-    const repo = fakeRepository(failed, [interrupted()], 77, [
-      "The runner has received a shutdown signal.",
-    ]);
+    const job = {
+      ...interrupted(),
+      check_run_url: "https://api.github.com/repos/dono/repo/check-runs/555",
+    };
+    const repo = fakeRepository(failed, [job], 77, ["The runner has received a shutdown signal."]);
     const result = await retryInfrastructureFailure({ client: repo.client, runId: 77, log: quiet });
     expect(result.retried).toBe(true);
-    expect(repo.calls).toContain("GET /check-runs/1/annotations");
+    expect(repo.calls).toContain("GET /check-runs/555/annotations");
   });
 
   it("só lê na simulação", async () => {

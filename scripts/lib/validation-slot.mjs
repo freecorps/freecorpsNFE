@@ -146,6 +146,7 @@ export function acquireValidationSlot({
         continue;
       }
       log(`Retomando a vaga de uma validação encerrada (PID ${holder?.pid ?? "?"}).`);
+      verified = "";
       // Uma vaga que o sistema não deixa mover espera como uma ocupada.
       if (!removeSlot(directory, current)) wait(POLL_MS);
     }
