@@ -76,7 +76,7 @@ function docsFixture() {
   const dir = mkdtempSync(join(tmpdir(), "docs-"));
   mkdirSync(join(dir, "docs/assets"), { recursive: true });
   const page = (title: string) =>
-    `<!doctype html><html lang="pt-BR"><head><meta name="robots" content="noindex, nofollow, noarchive"/><title>${title}</title><meta name="description" content="Guia ${title} &amp; &quot;exemplo&quot;"/></head><body><main><h1>${title}</h1></main></body></html>`;
+    `<!doctype html><html lang="pt-BR"><head><title>${title}</title><meta name="description" content="Guia ${title} &amp; &quot;exemplo&quot;"/></head><body><main><h1>${title}</h1></main></body></html>`;
   writeFileSync(join(dir, "docs/index.html"), page("Início"));
   writeFileSync(join(dir, "docs/contrato.html"), page("Contrato"));
   writeFileSync(join(dir, "docs/404.html"), page("Página não encontrada"));
@@ -732,7 +732,14 @@ describe("distribuição pública estática", () => {
       );
       expect(candidate.has("docs/removida.html")).toBe(false);
       expect(candidate.has("files.json")).toBe(false);
-      expect(candidate.get("docs/contrato.html")).toContain("noindex");
+      // One robots meta per guide, written by the build: apps/docs renders none, or React would
+      // add its own beside the published one on hydration (#420).
+      const robots = (html: string | undefined) =>
+        Array.from(parse(html!).querySelectorAll('meta[name="robots"]'), (meta) =>
+          meta.getAttribute("content"),
+        );
+      for (const page of ["docs/index.html", "docs/contrato.html", "docs/404.html"])
+        expect(robots(candidate.get(page)), page).toEqual(["noindex, nofollow, noarchive"]);
       expect(candidate.has("sitemap.xml")).toBe(false);
 
       const published = emit(publicSitePlugin("https://fiscal.example", docs));
@@ -761,7 +768,9 @@ describe("distribuição pública estática", () => {
       expect(headers).not.toContain("/docs/contrato");
       expect(headers).not.toContain("/console\n  !");
       // The not-found page answers missing addresses: never indexable.
-      expect(published.get("docs/404.html")).toContain("noindex");
+      for (const page of ["docs/index.html", "docs/contrato.html"])
+        expect(robots(published.get(page)), page).toEqual(["index, follow"]);
+      expect(robots(published.get("docs/404.html"))).toEqual(["noindex, nofollow, noarchive"]);
       expect(published.get("docs/404.html")).not.toContain("canonical");
       expect(sitemap).not.toContain("/docs/404");
       expect(headers).toContain("\n/docs/404\n  X-Robots-Tag: noindex, nofollow, noarchive\n");
@@ -878,6 +887,23 @@ describe("distribuição pública estática", () => {
         expect(res.statusCode, path).toBe(404);
         expect(res.type, path).toContain("text/plain");
       }
+    } finally {
+      rmSync(docs, { recursive: true, force: true });
+    }
+  });
+
+  it("recusa guia que traz a própria meta robots, que a hidratação duplicaria", () => {
+    const docs = docsFixture();
+    try {
+      writeFileSync(
+        join(docs, "docs/contrato.html"),
+        '<!doctype html><html><head><meta content="noindex" name="robots"/><title>Contrato</title><meta name="description" content="Guia"/></head><body></body></html>',
+      );
+      for (const origin of ["", "https://fiscal.example"])
+        expect(
+          () => publicSitePlugin(origin, docs).generateBundle.call({ emitFile: () => {} }),
+          origin,
+        ).toThrow(/meta robots própria/);
     } finally {
       rmSync(docs, { recursive: true, force: true });
     }

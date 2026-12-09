@@ -471,6 +471,16 @@ headers e servir o `console.html` às rotas do painel, como faz o servidor de
 instalação.
 Robots não é autorização: dados continuam protegidos pelo backend.
 
+A meta `robots` dos guias é escrita pelo plugin do console, não pelo app de
+`apps/docs`. Todo guia sai com `noindex`; no opt-in, a landing e os guias,
+menos `/docs/404`, passam a `index, follow`. O Googlebot executa o JavaScript,
+e o React hidrata uma `<meta>` pelo conteúdo: quando o `root.tsx` dos guias
+renderizava `noindex`, a hidratação inseria essa meta ao lado da publicada, e
+o Search Console recusava os guias por "noindex" (#420). O build recusa um
+guia que traga meta `robots` própria. A prova de cada deploy, além do
+`X-Robots-Tag`, é a inspeção de um guia no Search Console, ou a contagem das
+metas `robots` depois de carregar a página num navegador.
+
 O build de instalação hospedada conserva essas exceções ao ajustar a CSP.
 
 No opt-in, cada página indexável (a landing e os guias, menos o `/docs/404`)

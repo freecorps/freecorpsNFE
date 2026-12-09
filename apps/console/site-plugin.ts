@@ -125,6 +125,21 @@ export function structuredData(origin: string) {
 const pagePath = (file: string) =>
   file === "docs/index.html" ? "/docs/" : `/${file.replace(/\.html$/, "")}`;
 
+// The guides' robots meta is written here, never by apps/docs: React hydrates a
+// <meta> by its content, so a guide that rendered `noindex` found the published
+// `index, follow`, inserted its own beside it, and Googlebot, which runs the
+// JavaScript, read the page as noindex (#420). Every guide starts as noindex,
+// and pageMetadata flips the indexable ones when the build has an origin.
+function docsRobots(html: string, fileName: string) {
+  if (/<meta\b[^>]*\bname=["']robots["']/.test(html))
+    throw new Error(`Guia com meta robots própria, duplicada na hidratação: ${fileName}`);
+  if (!html.includes("<head>")) throw new Error(`Guia sem <head>: ${fileName}`);
+  return html.replace(
+    "<head>",
+    '<head><meta name="robots" content="noindex, nofollow, noarchive">',
+  );
+}
+
 // The published `_headers`: the landing and the guides lose the `noindex` that
 // `/*` sets, everything else keeps it. Cloudflare takes at most 100 rules and
 // one rule per guide passed that (#285), so the rules follow the shape of the
@@ -257,14 +272,21 @@ export function publicSitePlugin(origin = process.env.PUBLIC_SITE_ORIGIN, docs =
       const pages = [...files.keys()]
         .filter((file) => file.endsWith(".html") && file !== "docs/404.html")
         .sort();
-      for (const [fileName, bytes] of files)
+      for (const [fileName, bytes] of files) {
+        const html = fileName.endsWith(".html")
+          ? docsRobots(new TextDecoder().decode(bytes), fileName)
+          : null;
         this.emitFile({
           type: "asset",
           fileName,
-          source: pages.includes(fileName)
-            ? pageMetadata(new TextDecoder().decode(bytes), publishedOrigin, pagePath(fileName))
-            : bytes,
+          source:
+            html === null
+              ? bytes
+              : pages.includes(fileName)
+                ? pageMetadata(html, publishedOrigin, pagePath(fileName))
+                : html,
         });
+      }
       this.emitFile({ type: "asset", fileName: "landing.css", source: landingStyles() });
       if (!publishedOrigin) return;
       const paths = ["/", ...pages.map(pagePath)];
