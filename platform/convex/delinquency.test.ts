@@ -7,6 +7,7 @@ import {
   DUE_MAIL_DELAY,
   delinquencyMail,
 } from "./delinquency";
+import { guardOf } from "./fiscalGuard";
 import { DAY } from "./lib/operationalAudit";
 import { requireActivePlan } from "./lib/usageCore";
 import { termEndsAt } from "./lib/annualTerms";
@@ -316,6 +317,14 @@ describe("Inadimplência de plano pago", () => {
     expect(left.plans).toHaveLength(1);
     expect(left.delinquencies).toEqual([]);
     expect(await t.run((ctx) => ctx.db.get("usageTotals", totalId))).not.toBeNull();
+    // At the nominal deadline of the guard it goes too.
+    vi.setSystemTime(guardOf(closed!));
+    const armed = (await closure(t, organizationId))!;
+    await t.mutation(internal.fiscalGuard.expire, {
+      closureId: armed._id,
+      generation: armed.generation,
+    });
+    expect(await t.run((ctx) => ctx.db.get("usageTotals", totalId))).toBeNull();
   });
 
   it("pagamento recuperado antes do dia 70 reabre o uso e não encerra", async () => {
