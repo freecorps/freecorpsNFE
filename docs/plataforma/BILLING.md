@@ -1671,6 +1671,7 @@ Feita pelo mantenedor e registrada na
    O mantenedor configurou no painel Smart Retries, Pix desligado e os
    e-mails. `check-billing-stripe.mjs` passou com a chave `live`, sem
    `--endpoint`, nos preços, no endpoint e no portal.
+
 2. **Segredos.** `STRIPE_BILLING_SECRET_KEY` recebeu uma chave restrita
    própria do deployment, com as permissões de [Configuração](#configuração).
    A chave lê preços, faturas, cobranças, clientes, assinaturas, sessões de
@@ -1681,15 +1682,16 @@ Feita pelo mantenedor e registrada na
    aporte de custódia
    ([ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md)):
 
-   | Campo | Valor |
-   | --- | --- |
-   | `filesBytes` | 24 GiB |
-   | `databaseBytes` | 2 GiB |
-   | `freeMonthlyCents` | R$ 170 por mês |
-   | `admissionsUntil` | 09/03/2027, 23:59:59 em Brasília |
+   | Campo              | Valor                            |
+   | ------------------ | -------------------------------- |
+   | `filesBytes`       | 24 GiB                           |
+   | `databaseBytes`    | 2 GiB                            |
+   | `freeMonthlyCents` | R$ 170 por mês                   |
+   | `admissionsUntil`  | 09/03/2027, 23:59:59 em Brasília |
 
    A janela foi dimensionada para cerca de 10 Gratuitos, 5 Intermediários e
    2 Grandes, e é revista no fim dela.
+
 4. **Anual.** `plans:configureAnnual` foi chamado com `enabled: true`, e
    `platformPlanSettings` ficou na versão 2.
 5. **Console.** O console de produção passou a mostrar o seletor
