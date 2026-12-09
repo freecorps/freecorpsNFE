@@ -29,7 +29,8 @@ export function Layout({ children }: { children: ReactNode }) {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <meta name="robots" content="noindex, nofollow, noarchive" />
+        {/* No robots meta here: the console build writes it per page (site-plugin.ts,
+            docsRobots). React would add a second one on hydration (#420). */}
         <meta name="color-scheme" content="dark" />
         <meta name="theme-color" content="#09100d" />
         <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
