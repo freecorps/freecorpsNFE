@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
+import { ConvexError } from "convex/values";
 import { StripeConnections } from "./stripe";
 import { configOf, descriptionPreview, draftOf } from "./stripe-config";
 import { SetupGuide, stripeEventTypes, stripeWebhookUrl } from "./stripe-setup";
@@ -218,6 +219,16 @@ describe("configuração da conexão", () => {
     });
     expect(screen.queryByText(/Não foi possível concluir/)).toBeNull();
     expect(screen.getByText("Configuração salva.")).toBeTruthy();
+  });
+
+  it("reativar em produção sem a emissão liberada explica a recusa", async () => {
+    state.mutate.mockRejectedValueOnce(new ConvexError({ code: "ISSUANCE_PRODUCTION_DISABLED" }));
+    page();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Salvar configuração" }));
+    });
+    expect(screen.getByText(/só é criada ou reativada com ela liberada/)).toBeTruthy();
+    expect(screen.queryByText("Configuração salva.")).toBeNull();
   });
 
   it("deixa fora os campos do mercado que a conexão não atende e mostra a prévia", () => {
