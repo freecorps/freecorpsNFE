@@ -224,6 +224,25 @@ describe("Cloudflare Workers fetch (#472)", () => {
     expect(send).toHaveBeenCalledTimes(2);
   });
 
+  it("reads the default fetch on each request, not at construction", async () => {
+    const first = workerdFetch(() => Response.json(found));
+    const second = workerdFetch(() => Response.json(found));
+    vi.stubGlobal("fetch", first);
+    try {
+      const sdk = new FreecorpsClient({
+        baseUrl: "https://example.invalid",
+        apiKey: "synthetic",
+        environment: "sandbox",
+      });
+      vi.stubGlobal("fetch", second);
+      await expect(sdk.call("getImport", getImport)).resolves.toEqual(found);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
   it.each([300, 301, 302, 303, 304, 307, 308])(
     "refuses HTTP %s without requesting the destination",
     async (status) => {
