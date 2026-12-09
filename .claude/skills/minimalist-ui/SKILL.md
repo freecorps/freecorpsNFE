@@ -1,6 +1,6 @@
 ---
 name: minimalist-ui
-description: "Classic style skill, opt-in: it runs only when called by name. Editorial product UI with a warm monochrome palette, typographic contrast and flat bento grids."
+description: "Classic style skill, opt-in: it runs only when called by name. Editorial product UI with a warm monochrome palette, typographic contrast and flat bento grids. For a direction inferred from the brief, use design-taste-frontend."
 disable-model-invocation: true
 ---
 

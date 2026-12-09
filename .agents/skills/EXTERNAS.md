@@ -56,15 +56,15 @@ agente. Os títulos e descrições de interface foram traduzidos para pt-BR.
 
 O projeto de origem é do mantenedor, e as skills vieram dele por cópia; em
 20/10/2026 o mantenedor decidiu que basta creditar os autores. O catálogo tem
-113 skills. Os textos de licença de cada origem estão em [licencas/](licencas/).
+109 skills. Os textos de licença de cada origem estão em [licencas/](licencas/).
 
 | Autor | Origem | Skills | Licença |
 | --- | --- | --- | --- |
-| Matt Pocock | `mattpocock/skills` | 13 | MIT |
+| Matt Pocock | `mattpocock/skills` | 12 | MIT |
 | Lauren Tan (poteto) | `cursor/plugins`, `pstack/` | 20; também contribui com trechos em `diagnosing-bugs` e `performance-analysis` | MIT |
 | Cursor | `cursor/plugins`, `cli-for-agent/`, `cursor-team-kit/` e `thermos/` | 1, `cli-for-agents`, e trechos em `code-review`, `blast-radius`, `principle-prove-it-works` e `file-pr` | MIT |
 | Emil Kowalski | `emilkowalski/skills` | 19 | MIT |
-| Leonxlnx | `Leonxlnx/taste-skill`, `Leonxlnx/taste-skill-classics` e `Leonxlnx/imagegen-skills` | 11 | MIT, mesmo texto nos três repositórios |
+| Leonxlnx | `Leonxlnx/taste-skill`, `Leonxlnx/taste-skill-classics` e `Leonxlnx/imagegen-skills` | 8 | MIT, mesmo texto nos três repositórios |
 | Convex | `convex/agent-skills` | 34 | Apache-2.0, com ícones Heroicons (MIT, Tailwind Labs) |
 | Vercel | `vercel-labs/agent-skills` | 1, `vercel-react-best-practices` | MIT, declarada no README e no `SKILL.md`; texto em [vercel-agent-skills-LICENSE](licencas/vercel-agent-skills-LICENSE) |
 | T3 Tools (Theo) | `pingdotgg/t3code` | Adaptações em `triage`, `babysit-pr` e `file-pr` | MIT |
@@ -361,6 +361,28 @@ continua sendo a referência, como diz o
 `scripts/public-copy/public-tree.mjs` passou a apontar para
 `GLOSSARY-FORMAT.md`.
 
+### Remoção de skills sobrepostas em 09/12/2026
+
+Skills com o mesmo propósito competiam pelo mesmo pedido, e o agente lia as
+duas ou escolhia a errada (issue #449). Ficou uma por propósito, e a
+descrição de cada vizinha diz quando usar a outra. O catálogo passa de 113
+para 109 skills.
+
+| Skill | Decisão |
+| --- | --- |
+| `grill-me` | Removida. Só mandava chamar `grilling`, que segue com os gatilhos de "grill" e por invocação do dev. |
+| `design-taste-frontend-v1` | Removida. A v1 servia a projetos presos ao comportamento antigo; aqui `design-taste-frontend` cobre o mesmo pedido. |
+| `gpt-taste` | Removida. Era a mesma direção de landing page de `design-taste-frontend`, ajustada para outro modelo, com GSAP, que o console não usa. |
+| `stitch-design-taste` | Removida. Gerava um `DESIGN.md` para o Google Stitch; o projeto já tem o seu, e `learn-taste` o atualiza. |
+| `high-end-visual-design`, `minimalist-ui`, `industrial-brutalist-ui` | Ficam, só por invocação, uma estética cada. A descrição aponta `design-taste-frontend` para a direção inferida do pedido, e a de `design-taste-frontend` aponta as três. |
+| `full-stop`, `full-send` | Ficam. As descrições dizem que `full-stop` para antes do merge e que `full-send`, só por invocação do dev, vai até o deploy. `full-send` também trata comando parecido (`/full-sen`) como dúvida, não como pedido de merge. |
+
+O `skills-lock.json` perde as entradas das três skills removidas que vinham
+do instalador. As frases de fronteira acrescentadas às descrições de
+`design-taste-frontend` e dos três estilos clássicos divergem da cópia do
+instalador e voltam a cada `skills update`; reaplique-as. As tabelas
+anteriores registram o estado de cada importação e não foram reescritas.
+
 ## Adaptações ao freecorpsNFE
 
 - **Arquitetura e domínio:** use `docs/ARQUITETURA.md`, `docs/plataforma/`,
@@ -491,7 +513,7 @@ Para acompanhar PRs por eventos, siga [babysit-pr](babysit-pr/SKILL.md#set-up-th
 ## Dependências e referências externas
 
 As dependências entre skills disponíveis no projeto de origem foram trazidas juntas,
-incluindo `file-pr` → `babysit-pr`, `grill-me` → `grilling`,
+incluindo `file-pr` → `babysit-pr`,
 `triage` → `grilling`/`domain-modeling` e os princípios usados por `arena`.
 As importações diretas usam `retro` → `writing-for-agents` e
 `principle-encode-lessons-in-structure`, `code-review` → `convex-reviewer`

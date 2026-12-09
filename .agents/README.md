@@ -64,10 +64,20 @@ skills de engenharia de pstack e de Matt Pocock receberam as mudanças das
 origens que servem aqui. Consulte
 [essa sincronização](skills/EXTERNAS.md#sincronização-de-skills-em-08122026).
 
+Em 09/12/2026, quatro skills que disputavam o mesmo pedido saíram e o
+catálogo ficou com 109: `grill-me`, só um atalho para `grilling`, e
+`design-taste-frontend-v1`, `gpt-taste` e `stitch-design-taste`, variantes
+de `design-taste-frontend` ou geradoras de um `DESIGN.md` que o projeto já
+tem. As vizinhas dizem a fronteira na descrição: `design-taste-frontend`
+infere a direção do pedido e os três estilos clássicos impõem uma estética
+chamada pelo nome; `full-stop` para antes do merge e `full-send`, só por
+invocação do dev, vai até o deploy. Consulte
+[essa remoção](skills/EXTERNAS.md#remoção-de-skills-sobrepostas-em-09122026).
+
 Os diretórios vindos do projeto de origem preservam seu conteúdo e arquivos de apoio,
 salvo as adaptações documentadas; as importações seguintes seguem o fluxo local.
 Consulte [origem e adaptações](skills/EXTERNAS.md) antes de aplicar as convenções
-importadas. O `skills-lock.json` na raiz registra as 65 skills instaladas
+importadas. O `skills-lock.json` na raiz registra as 62 skills instaladas
 pelo instalador `skills`; a procedência das demais está documentada.
 
 Para revisão, use `code-review`; para discutir interfaces, `codebase-design`.
@@ -160,18 +170,16 @@ sequência obrigatória de trabalho.
 - [image-to-code](skills/image-to-code/SKILL.md)
 - [vercel-react-best-practices](skills/vercel-react-best-practices/SKILL.md)
 
-## Estilos clássicos do taste-skill, só por invocação — 6 skills
+## Estilos clássicos do taste-skill, só por invocação — 3 skills
 
 Cada uma impõe uma estética própria, que pode brigar com o
 [DESIGN.md](../DESIGN.md). O agente não as escolhe sozinho; chame pelo nome
-quando quiser explorar essa direção.
+quando quiser explorar essa direção. Para a direção inferida do pedido, use
+`design-taste-frontend`.
 
-- [design-taste-frontend-v1](skills/design-taste-frontend-v1/SKILL.md)
-- [gpt-taste](skills/gpt-taste/SKILL.md)
 - [high-end-visual-design](skills/high-end-visual-design/SKILL.md)
 - [industrial-brutalist-ui](skills/industrial-brutalist-ui/SKILL.md)
 - [minimalist-ui](skills/minimalist-ui/SKILL.md)
-- [stitch-design-taste](skills/stitch-design-taste/SKILL.md)
 
 ## Adições de interface, movimento e clientes — 21 skills
 
@@ -197,7 +205,7 @@ quando quiser explorar essa direção.
 - [ui-review](skills/ui-review/SKILL.md)
 - [write-swift](skills/write-swift/SKILL.md)
 
-## Diagnóstico, planejamento, escrita e PRs — 47 skills
+## Diagnóstico, planejamento, escrita e PRs — 46 skills
 
 - [arena](skills/arena/SKILL.md)
 - [babysit-pr](skills/babysit-pr/SKILL.md)
@@ -218,7 +226,6 @@ quando quiser explorar essa direção.
 - [full-send](skills/full-send/SKILL.md)
 - [full-stop](skills/full-stop/SKILL.md)
 - [grilling](skills/grilling/SKILL.md)
-- [grill-me](skills/grill-me/SKILL.md)
 - [how](skills/how/SKILL.md)
 - [manager](skills/manager/SKILL.md)
 - [maintain-verification-skill](skills/maintain-verification-skill/SKILL.md)

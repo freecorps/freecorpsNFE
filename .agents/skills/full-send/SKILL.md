@@ -1,6 +1,6 @@
 ---
 name: full-send
-description: "Levar uma mudança do pedido até a PR mergeada e publicada, conferindo o deploy depois do merge."
+description: "Só por invocação do dev: levar uma mudança até a PR mergeada e publicada, conferindo o deploy. Para parar antes do merge, use full-stop."
 disable-model-invocation: true
 ---
 
@@ -15,6 +15,10 @@ de `platform/convex` e `apps/console`
 A autorização cobre uma PR, a desta tarefa, aberta por você. Não mergeia PR
 de outra pessoa, não aprova PR (`gh` roda com a conta do dono) e não dispara
 `Deploy production` à mão.
+
+Só o comando `/full-send` exato é esse pedido. Um nome parecido (`/full-sen`,
+`/fullsend`) não autoriza merge: pergunte se o dev quis `full-send` ou
+`full-stop` antes de começar.
 
 ## 1. Gate de merge
 
