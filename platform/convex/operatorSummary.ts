@@ -10,6 +10,7 @@ import {
   comExtChoice,
   ibsCbsClassification,
   opSimpNac,
+  pisCofinsClassification,
   regApTribSN,
   regEspTrib,
 } from "./lib/nfseProfileValues";
@@ -72,6 +73,7 @@ const summary = v.object({
           ibsCbs: v.optional(ibsCbsClassification),
           approxTaxRates: v.optional(v.object({ federal: v.string(), state: v.string() })),
           comExt: v.optional(comExtChoice),
+          pisCofins: v.optional(pisCofinsClassification),
         }),
       ),
     }),
@@ -156,6 +158,7 @@ export const companyFiscal = internalQuery({
           ...(a.ibsCbs ? { ibsCbs: a.ibsCbs } : {}),
           ...(a.approxTaxRates ? { approxTaxRates: a.approxTaxRates } : {}),
           ...(a.comExt ? { comExt: a.comExt } : {}),
+          ...(a.pisCofins ? { pisCofins: a.pisCofins } : {}),
         })),
       },
       sequences: sequences.map((row) => {

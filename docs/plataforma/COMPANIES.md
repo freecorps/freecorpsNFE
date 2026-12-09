@@ -149,7 +149,10 @@ opcional, percentuais opcionais de tributos aproximados federais e estaduais
 (`approxTaxRates`, Lei 12.741: de 0 a 100 com até duas casas, gravados com
 duas casas e só quando um deles passa de zero; fora disso, recusados com
 `INVALID_APPROX_TAX_FEDERAL` ou `INVALID_APPROX_TAX_STATE`; o console aceita
-vírgula e lê o campo em branco como zero) e descrição padrão opcional (até
+vírgula e lê o campo em branco como zero), PIS/COFINS opcional (`pisCofins`: o `cst` de dois dígitos da tabela
+do XSD, recusado fora dela com `INVALID_PISCOFINS_CST`, e o tipo de retenção
+`tpRetPisCofins` opcional, só `0` ou `2`, os tipos sem retenção, recusado nos
+demais com `INVALID_PISCOFINS_RETENTION`) e descrição padrão opcional (até
 1000 caracteres). Duas atividades
 com a mesma classificação (CNAE, item, `cTribNac`, NBS e `cTribMun`) também
 são recusadas. O erro indica o código e a posição da atividade.

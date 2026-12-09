@@ -46,6 +46,15 @@ export const comExtChoice = v.object({
   mdic: v.number(),
 });
 export type ComExtChoice = Infer<typeof comExtChoice>;
+/**
+ * `tribFed/piscofins` of the DPS 1.01: the CST (`TSTipoCST`, 2 digits) and the retention type
+ * (`TSTipoRetPISCofins`), restricted to 0 (PIS/COFINS/CSLL not withheld) and 2 (PIS/COFINS not
+ * withheld): federal retentions stay out of the platform.
+ */
+export const pisCofinsClassification = v.object({
+  cst: v.string(),
+  tpRetPisCofins: v.optional(v.string()),
+});
 export const nfseActivity = v.object({
   /** Internal code the integrator uses to pick the activity; unique in the profile. */
   code: v.string(),
@@ -97,6 +106,12 @@ export const nfseActivity = v.object({
    * `COM_EXT_DEFAULTS`, and it is stored only when it differs, like a profile saved before.
    */
   comExt: v.optional(comExtChoice),
+  /**
+   * PIS/COFINS of the activity (group `tribFed/piscofins`, #370): the CST and, optional, the
+   * retention type, only among those without any federal retention. No base, rate or amount is
+   * declared; without it the DPS has no `tribFed`.
+   */
+  pisCofins: v.optional(pisCofinsClassification),
   description: v.optional(v.string()),
 });
 /**

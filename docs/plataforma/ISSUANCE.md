@@ -671,6 +671,7 @@ marcá-la, monta a mesma DPS.
 | `cPaisResult` omitido                               | Atividade do perfil (`cPaisResultOmitted`)          | Enviado com o país do tomador |
 | Tributos aproximados (`vTotTribFed`, `vTotTribEst`) | Atividade do perfil (`approxTaxRates`, percentuais) | 0.00                          |
 | Grupo `comExt` (exportação)                         | Atividade do perfil (`comExt`)                      | `COM_EXT_DEFAULTS`            |
+| `tribFed/piscofins`                                 | Atividade do perfil (`pisCofins`)                   | Sem `tribFed`                 |
 
 A nota de exportação do contador comparada em 08/12/2026
 ([evidência](../v1.0/evidence/6/2026-12-08/README.md#o-que-diverge)) leva
@@ -722,8 +723,22 @@ produção restrita), opcional nos dois, mesmo com `movTempBens` 2 ou 3; uma DPS
 não foi enviada ao fisco, e a Sefin pode exigir o número. A nota do contador
 de 08/12/2026 usa os padrões.
 
-Seguem fixos, até a PR do grupo deles: `tribFed` ausente, local da prestação
-na nacional (sempre o município do prestador) e `tribISSQN` 1 na nacional.
+A mesma nota leva `tribFed` com PIS/COFINS CST 00, sem retenção. Com o
+`pisCofins` da atividade, a DPS nacional e a de exportação levam
+`tribFed/piscofins` só com `CST` e, quando informado, `tpRetPisCofins`, entre
+`tribMun` e `totTrib` (#477). O tipo de retenção aceita só `0`
+(PIS/COFINS/CSLL não retidos) e `2` (PIS/COFINS não retidos). Bases,
+alíquotas e valores de PIS/COFINS (`vBCPisCofins`, `pAliqPis`,
+`pAliqCofins`, `vPis`, `vCofins`) e as retenções federais (`vRetCP`,
+`vRetIRRF`, `vRetCSLL`) ficam fora: só fazem sentido com retenção, que exige
+valores por nota que a plataforma não declara. O canal de Campinas também
+recebe o grupo, antes do `IBSCBS`. As duas formas passam no XSD de produção e
+no da produção restrita; nenhuma DPS com o grupo foi enviada à Sefin nem à IMA
+por esta plataforma, e se um CST tributável sem base é aceito pelo fisco não
+está provado: a escolha é da contabilidade.
+
+Seguem fixos, até a PR do grupo deles: local da prestação na nacional (sempre o
+município do prestador) e `tribISSQN` 1 na nacional.
 
 ## Canal de Campinas
 

@@ -28,6 +28,7 @@ export {
   type TomaExterior,
   type TomaNacional,
 } from "./dps.js";
+export { PIS_COFINS_CST, PIS_COFINS_RETENTION, PIS_COFINS_UNWITHHELD } from "./pisCofins.js";
 export {
   EVENTO_CANCELAMENTO,
   EVENTOS_QUE_CANCELAM,

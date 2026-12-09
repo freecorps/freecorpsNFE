@@ -18,6 +18,11 @@ import {
 // The module `@freecorps/fiscal-nfse/pure` re-exports, by file like `route` in issuance-draft:
 // the console does not depend on the package, and `src/pure.ts` would also bundle the DPS builder.
 import { IBSCBS_RULES } from "../../../../packages/fiscal-nfse/src/ibsCbs";
+import {
+  PIS_COFINS_CST,
+  PIS_COFINS_RETENTION,
+  PIS_COFINS_UNWITHHELD,
+} from "../../../../packages/fiscal-nfse/src/pisCofins";
 import type { TaxRegime } from "../../../../packages/fiscal-nfse/src/route";
 import type { FieldErrors } from "../lib/field";
 import { exchangeRuleIn, type ExchangeRule, type FullExchangeRule } from "./exchange-rule";
@@ -48,6 +53,10 @@ export type Activity = {
   /** Approximate tax percentages (Lei 12.741), as typed: "3,45". Blank is zero. */
   approxTaxFederal: string;
   approxTaxState: string;
+  /** CST of the PIS/COFINS (`tribFed/piscofins`); empty sends no group. */
+  pisCofinsCst: string;
+  /** Retention type of the PIS/COFINS, only those without retention; empty leaves it out. */
+  pisCofinsRetention: string;
   description: string;
 } & Record<ComExtField, string>;
 export type Draft = {
@@ -107,6 +116,9 @@ export const profileMessages: Record<string, string> = {
   INVALID_EXCHANGE_RULE: "Escolha a cotação e o arredondamento da regra de câmbio.",
   INVALID_COMEXT:
     "Escolha os códigos de exportação (comExt) entre as opções da lista; o leiaute não aceita outro valor.",
+  INVALID_PISCOFINS_CST: "Escolha o CST do PIS/COFINS da tabela da NFS-e nacional.",
+  INVALID_PISCOFINS_RETENTION:
+    "O tipo de retenção do PIS/COFINS aceita só PIS/COFINS/CSLL não retidos ou PIS/COFINS não retidos.",
   INVALID_IBSCBS:
     "A classificação IBS/CBS exige os três campos: indicador da operação (6 dígitos), CST (3 dígitos) e classificação tributária (6 dígitos).",
   ACTIVITIES_REQUIRED: "Cadastre ao menos uma atividade.",
@@ -157,6 +169,8 @@ export const emptyActivity: Activity = {
   approxTaxFederal: "",
   approxTaxState: "",
   ...COM_EXT_DEFAULT_CODES,
+  pisCofinsCst: "",
+  pisCofinsRetention: "",
   description: "",
 };
 const yes = (option: boolean | undefined) => (option ? ("yes" as const) : ("" as const));
@@ -184,6 +198,7 @@ export function draftOf(profile: Profile | null): Draft {
         cPaisResultOmitted,
         approxTaxRates,
         comExt,
+        pisCofins,
         ...a
       }) => ({
         ...a,
@@ -200,6 +215,8 @@ export function draftOf(profile: Profile | null): Draft {
         ibsCClassTrib: ibsCbs?.cClassTrib ?? "",
         approxTaxFederal: typedRate(approxTaxRates?.federal),
         approxTaxState: typedRate(approxTaxRates?.state),
+        pisCofinsCst: pisCofins?.cst ?? "",
+        pisCofinsRetention: pisCofins?.tpRetPisCofins ?? "",
         description: a.description ?? "",
       }),
     ) ?? [{ ...emptyActivity }],
@@ -235,6 +252,8 @@ export function argsOf(draft: Draft) {
         ibsCClassTrib,
         approxTaxFederal,
         approxTaxState,
+        pisCofinsCst,
+        pisCofinsRetention,
         description,
         mdPrestacao,
         vincPrest,
@@ -273,6 +292,15 @@ export function argsOf(draft: Draft) {
           movTempBens: Number(movTempBens),
           mdic: Number(mdic),
         },
+        // The retention alone also sends the group, so the server names the missing CST.
+        ...(pisCofinsCst || pisCofinsRetention
+          ? {
+              pisCofins: {
+                cst: pisCofinsCst,
+                ...(pisCofinsRetention ? { tpRetPisCofins: pisCofinsRetention } : {}),
+              },
+            }
+          : {}),
         ...(description.trim() ? { description } : {}),
       }),
     ),
@@ -280,7 +308,10 @@ export function argsOf(draft: Draft) {
 }
 
 export const activityFields: Array<{
-  key: Exclude<keyof Activity, "description" | ActivityOption | ComExtField>;
+  key: Exclude<
+    keyof Activity,
+    "description" | ActivityOption | ComExtField | "pisCofinsCst" | "pisCofinsRetention"
+  >;
   label: string;
   help?: string;
   max: number;
@@ -441,6 +472,30 @@ export const comExtLabels: Record<ComExtField, string> = {
 /** Whether the activity's export group differs from the defaults the DPS always had. */
 export const comExtChanged = (activity: Activity) =>
   COM_EXT_FIELDS.some((field) => activity[field] !== COM_EXT_DEFAULT_CODES[field]);
+
+/** The PIS/COFINS selects of an activity: label and options, the empty one first. */
+export const pisCofinsFields = {
+  pisCofinsCst: {
+    label: "PIS/COFINS: CST",
+    empty: "Não informar",
+    // Sorted: integer-like keys ("49") would otherwise come before "00".
+    options: Object.entries(PIS_COFINS_CST)
+      .toSorted(([a], [b]) => a.localeCompare(b))
+      .map(([code, text]) => [code, `${code} · ${text}`]),
+  },
+  pisCofinsRetention: {
+    label: "PIS/COFINS: tipo de retenção",
+    empty: "Não informar",
+    options: PIS_COFINS_UNWITHHELD.map((code) => [code, `${code} · ${PIS_COFINS_RETENTION[code]}`]),
+  },
+} satisfies Record<
+  "pisCofinsCst" | "pisCofinsRetention",
+  { label: string; empty: string; options: Array<[string, string]> }
+>;
+/** "CST 00 · PIS/COFINS Não Retidos", as the profile summary shows it. */
+export function pisCofinsText(cst: string, retention: string) {
+  return `CST ${cst}${retention ? ` · ${PIS_COFINS_RETENTION[retention] ?? retention}` : ""}`;
+}
 const profileFieldLabels: Array<[id: string, label: string]> = [
   ["nfse-municipality", "Código IBGE do município"],
   ["nfse-registration", "Inscrição municipal"],
@@ -462,6 +517,11 @@ export function fieldOrder(draft: Draft): Array<[string, string]> {
       ...activityFields.map((field): [string, string] => [
         activityId(index, field.key),
         `Atividade ${index + 1}, ${field.label.replace(" (opcional)", "")}`,
+      ]),
+      // The PIS/COFINS selects come before the export group in the form.
+      ...(["pisCofinsCst", "pisCofinsRetention"] as const).map((key): [string, string] => [
+        activityId(index, key),
+        `Atividade ${index + 1}, ${pisCofinsFields[key].label}`,
       ]),
       ...COM_EXT_FIELDS.map((field): [string, string] => [
         activityId(index, field),
@@ -557,6 +617,16 @@ export function validateProfile(draft: Draft, companyState: string): FieldErrors
     // The selects only offer valid codes; this mirrors the server for a recovered draft.
     for (const field of COM_EXT_FIELDS)
       if (!comExtChoiceValid(field, activity[field])) set(field, profileMessages.INVALID_COMEXT!);
+    // The selects only offer valid codes; this mirrors the server for a recovered draft.
+    if (activity.pisCofinsRetention && !activity.pisCofinsCst)
+      set("pisCofinsCst", "Escolha o CST do PIS/COFINS para informar o tipo de retenção.");
+    else if (activity.pisCofinsCst && !Object.hasOwn(PIS_COFINS_CST, activity.pisCofinsCst))
+      set("pisCofinsCst", profileMessages.INVALID_PISCOFINS_CST!);
+    if (
+      activity.pisCofinsRetention &&
+      !(PIS_COFINS_UNWITHHELD as readonly string[]).includes(activity.pisCofinsRetention)
+    )
+      set("pisCofinsRetention", profileMessages.INVALID_PISCOFINS_RETENTION!);
     if (activity.description.trim().length > 1000)
       set("description", profileMessages.INVALID_ACTIVITY_DESCRIPTION!);
   });
@@ -586,6 +656,8 @@ const activityTargets: Record<string, keyof Activity> = {
   INVALID_APPROX_TAX_FEDERAL: "approxTaxFederal",
   INVALID_APPROX_TAX_STATE: "approxTaxState",
   INVALID_COMEXT: "mdPrestacao",
+  INVALID_PISCOFINS_CST: "pisCofinsCst",
+  INVALID_PISCOFINS_RETENTION: "pisCofinsRetention",
   INVALID_ACTIVITY_DESCRIPTION: "description",
   DUPLICATE_ACTIVITY: "code",
 };

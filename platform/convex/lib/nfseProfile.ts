@@ -1,4 +1,5 @@
 import { ConvexError } from "convex/values";
+import { PIS_COFINS_CST, PIS_COFINS_UNWITHHELD } from "@freecorps/fiscal-nfse/pure";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import {
@@ -77,6 +78,20 @@ function activity(input: NfseActivity, index: number): NfseActivity {
   const approxTaxRates =
     federal && state && (federal !== "0.00" || state !== "0.00") ? { federal, state } : undefined;
   const comExt = storedComExt(input.comExt, index);
+  // Exact codes of the XSD tables, not digits to normalize: "0" is no CST, "00" is.
+  const pisCofins = input.pisCofins && {
+    cst: input.pisCofins.cst,
+    ...(input.pisCofins.tpRetPisCofins !== undefined
+      ? { tpRetPisCofins: input.pisCofins.tpRetPisCofins }
+      : {}),
+  };
+  if (pisCofins && !Object.hasOwn(PIS_COFINS_CST, pisCofins.cst))
+    invalid("INVALID_PISCOFINS_CST", index);
+  if (
+    pisCofins?.tpRetPisCofins !== undefined &&
+    !(PIS_COFINS_UNWITHHELD as readonly string[]).includes(pisCofins.tpRetPisCofins)
+  )
+    invalid("INVALID_PISCOFINS_RETENTION", index);
   const description = text(input.description, 1000, "INVALID_ACTIVITY_DESCRIPTION", index);
   return {
     code,
@@ -92,6 +107,7 @@ function activity(input: NfseActivity, index: number): NfseActivity {
     ...(ibsCbs ? { ibsCbs } : {}),
     ...(approxTaxRates ? { approxTaxRates } : {}),
     ...(comExt ? { comExt } : {}),
+    ...(pisCofins ? { pisCofins } : {}),
     ...(description ? { description } : {}),
   };
 }

@@ -110,6 +110,8 @@ describe("o formulário do perfil NFS-e aplica as regras compartilhadas", () => 
         ibsCst: "",
         ibsCClassTrib: "",
         ...COM_EXT_DEFAULT_CODES,
+        pisCofinsCst: "",
+        pisCofinsRetention: "",
         description: "",
       },
     ],

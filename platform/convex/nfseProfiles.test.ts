@@ -402,6 +402,22 @@ const invalid: Array<[string, Record<string, unknown>]> = [
     "INVALID_COMEXT",
     { activities: [{ ...activity, comExt: { ...comExtDefaults, ...change } }] },
   ]),
+  // PIS/COFINS: codes of the XSD tables, exactly; retention only among the unwithheld types.
+  ["INVALID_PISCOFINS_CST", { activities: [{ ...activity, pisCofins: { cst: "10" } }] }],
+  ["INVALID_PISCOFINS_CST", { activities: [{ ...activity, pisCofins: { cst: "0" } }] }],
+  ["INVALID_PISCOFINS_CST", { activities: [{ ...activity, pisCofins: { cst: "" } }] }],
+  [
+    "INVALID_PISCOFINS_RETENTION",
+    { activities: [{ ...activity, pisCofins: { cst: "00", tpRetPisCofins: "1" } }] },
+  ],
+  [
+    "INVALID_PISCOFINS_RETENTION",
+    { activities: [{ ...activity, pisCofins: { cst: "00", tpRetPisCofins: "8" } }] },
+  ],
+  [
+    "INVALID_PISCOFINS_RETENTION",
+    { activities: [{ ...activity, pisCofins: { cst: "00", tpRetPisCofins: "10" } }] },
+  ],
   ["INVALID_ACTIVITY_CODE", { activities: [{ ...activity, code: "" }] }],
   ["INVALID_ACTIVITY_CODE", { activities: [{ ...activity, code: "com espaço" }] }],
   ["INVALID_ACTIVITY_LABEL", { activities: [{ ...activity, label: "  " }] }],
@@ -576,6 +592,28 @@ it("guarda os tributos aproximados com duas casas e trata o par zerado como ause
   const [row] = await rows(t);
   expect(row!.version).toBe(2);
   expect(row!.activities[0]).not.toHaveProperty("approxTaxRates");
+});
+
+it("guarda o CST e o tipo de retenção do PIS/COFINS da atividade", async () => {
+  const { t, owner, scope } = await fixture();
+  const save = (pisCofins: { cst: string; tpRetPisCofins?: string } | undefined, version: number) =>
+    owner.client.mutation(api.nfseProfiles.save, {
+      ...scope,
+      ...profile,
+      activities: [{ ...activity, ...(pisCofins ? { pisCofins } : {}) }],
+      expectedVersion: version,
+    });
+  await save({ cst: "00", tpRetPisCofins: "2" }, 0);
+  expect((await rows(t))[0]!.activities[0]!.pisCofins).toEqual({ cst: "00", tpRetPisCofins: "2" });
+  await save({ cst: "99" }, 1);
+  expect((await rows(t))[0]!.activities[0]!.pisCofins).toEqual({ cst: "99" });
+  await save({ cst: "01", tpRetPisCofins: "0" }, 2);
+  expect((await rows(t))[0]!.activities[0]!.pisCofins).toEqual({ cst: "01", tpRetPisCofins: "0" });
+  // Without it, the activity is stored as before #370: no group.
+  await save(undefined, 3);
+  const [row] = await rows(t);
+  expect(row!.version).toBe(4);
+  expect(row!.activities[0]).not.toHaveProperty("pisCofins");
 });
 
 it("guarda a regra de câmbio da exportação e trata o padrão como ausente", async () => {

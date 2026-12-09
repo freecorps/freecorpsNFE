@@ -49,6 +49,8 @@ const nfseActivity = [
   "mecAFComexT",
   "movTempBens",
   "mdic",
+  "pisCofinsCst",
+  "pisCofinsRetention",
   "description",
 ] as const;
 

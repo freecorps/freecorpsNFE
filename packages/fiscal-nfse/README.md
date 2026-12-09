@@ -166,7 +166,9 @@ O subcaminho `@freecorps/fiscal-nfse/pure` exporta só o que não depende de
 Node (`node:zlib`, `xml-crypto`, `@xmldom`): `resolveRoute`, `ROUTE_RULES`,
 `ibsCbsRequirement`, `IBSCBS_RULES`, `subitemFromCTribNac`, `buildDpsId`, `dhBrasilia`, `hojeBrasilia`,
 `competencia`, `isCalendarDate`, `BACEN_CURRENCY`, `COM_EXT_DEFAULTS`,
-`VER_APLIC_MAX`, `convertToBrl`, `previousDay` e `NfseError`. As mutations do
+`VER_APLIC_MAX`, `convertToBrl`, `previousDay`, as tabelas `PIS_COFINS_CST`,
+`PIS_COFINS_RETENTION` e `PIS_COFINS_UNWITHHELD` (enumerações do XSD para o
+grupo `tribFed/piscofins`) e `NfseError`. As mutations do
 Convex usam esse subcaminho; montagem, validação no XSD, assinatura e
 transporte ficam nas actions Node. `/pure` e `/danfse` não carregam o XSD nem
 o `libxml2-wasm`.
@@ -196,6 +198,10 @@ produção (`^0{0,4}\d{1,5}$`) perde `^` e `$`; o da produção restrita já vem
 sem eles. Expressões do XSD são ancoradas por
 definição e não têm esses metacaracteres; o libxml2 os lê como literais e
 recusaria qualquer série.
+
+`DpsInput.valores.piscofins` monta `tribFed/piscofins` só com `CST` e, opcional,
+`tpRetPisCofins`, entre `tribMun` e `totTrib`; sem ele, a DPS sai sem `tribFed`.
+Código fora das tabelas é recusado com `DPS_FIELD_INVALID` antes do XSD.
 
 ### Leiaute por ambiente
 
