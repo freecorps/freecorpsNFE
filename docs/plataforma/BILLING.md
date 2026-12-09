@@ -1444,9 +1444,9 @@ a combinação original.
 
 Sem prova, dependendo de validação operacional:
 
-- A entrega dos webhooks ao backend hospedado e a concessão observada pelo
-  console conectado foram provadas na validação pela
-  [Parte B](#parte-b-executada-em-09122026). Na produção, ainda não.
+- Entrega dos webhooks ao backend de produção e concessão observada pelo
+  console conectado na conta `live`. Na validação, as duas foram provadas pela
+  [Parte B](#parte-b-executada-em-09122026).
 - A matriz de assinaturas
   comprovou no sandbox as faturas anuais e seus upgrades, inclusive datas,
   valores e metadados, cancelamentos, reembolsos e a configuração corrigida
