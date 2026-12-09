@@ -1186,6 +1186,28 @@ describe("Início por tarefa (#510)", () => {
     );
   });
 
+  it("em Produção, leva a emissão real a Emissões NFS-e em vez de dizê-la só do Sandbox", () => {
+    state.queries["consoleHome:summary"] = {
+      ...summary,
+      tasks: homeTasks({
+        issue: homeTask(
+          false,
+          ...["company", "permission", "profile"].map((key): StepRow => [
+            key,
+            "unavailable",
+            null,
+            "deployment",
+          ]),
+        ),
+      }),
+    };
+    state.search = { tarefa: "emitir" };
+    render(<OrganizationStart org={org("owner")} contextKey="k" />);
+    const note = screen.getByText(/emissão real começa em Emissões NFS-e/);
+    expect(note.textContent).toMatch(/quem administra a ativa para a empresa/);
+    expect(note.textContent).not.toMatch(/só no sandbox/i);
+  });
+
   it("não repete no cabeçalho a ação que a tarefa já oferece", () => {
     for (const tarefa of ["importar", "emitir", "capturar", "integrar"]) {
       state.search = { tarefa };

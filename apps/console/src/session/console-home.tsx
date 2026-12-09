@@ -64,8 +64,8 @@ function ValidationOverview() {
               term: "Disponível agora",
               value: (
                 <>
-                  Organizações, importação de XML, consulta de documentos, emissão de NFS-e em
-                  sandbox (simulada, sem validade fiscal) e{" "}
+                  Organizações, importação de XML, consulta de documentos, emissão de NFS-e
+                  simulada, sem validade fiscal neste ambiente, e{" "}
                   <Link className="ui-link" to="/app" search={search}>
                     área de cada organização
                   </Link>
