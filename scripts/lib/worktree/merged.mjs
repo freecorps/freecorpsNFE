@@ -87,6 +87,26 @@ export function needsPullRequestProof({ structural, running, dirty, merged }) {
 }
 
 /**
+ * Conteúdo da marca `freecorps-finished`: a branch que o `finish` concluiu e
+ * quando. Guardar a branch deixa a marca sem efeito se o checkout for
+ * reaproveitado para outra tarefa.
+ */
+export function finishedMarkerContent(branch, finishedAt) {
+  return `${JSON.stringify({ branch, finishedAt: finishedAt.toISOString() })}\n`;
+}
+
+/** A marca vale só para a branch que o `finish` concluiu. */
+export function finishedMarkerCovers(content, branch) {
+  if (!branch) return false;
+  try {
+    const parsed = JSON.parse(content);
+    return typeof parsed === "object" && parsed !== null && parsed.branch === branch;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Recebe fatos já colhidos, devolve `{ prune, reason }` — mais
  * `canDeleteBranch` quando `prune` é `true`, que é o único caso em que o campo
  * significa alguma coisa. O motivo é sempre preenchido, inclusive na recusa: o
