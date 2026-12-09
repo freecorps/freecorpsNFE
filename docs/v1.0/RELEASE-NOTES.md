@@ -68,8 +68,10 @@ Um destino que não assina um evento novo não recebe nada novo.
 **Contrato 9.0.0, ainda não publicado.** A API no ar já responde pelo 9.0.0,
 que acrescentou à emissão NFS-e os campos `exchangeRule` e `invoiceDate` e o
 complemento do endereço do tomador ([SDK.md](SDK.md)). O SDK 0.2.0 embute o
-8.0.0 e recusa com `INVALID_RESPONSE` toda emissão em moeda estrangeira e a
-página da lista de emissões que traz uma delas. A emissão em reais e as demais
+8.0.0. Como a API passa a devolver `exchangeRule` em toda emissão em moeda
+estrangeira, inclusive nas anteriores ao 9.0.0, e os objetos de resposta são
+estritos, a 0.2.0 recusa com `INVALID_RESPONSE` essas emissões e a página da
+lista de emissões que traz uma delas. A emissão em reais e as demais
 rotas continuam legíveis. A 0.3.0, que embute o 9.0.0, não foi publicada.
 
 **Campos fiscais da NF-e.** `declaredTotals.vNF` e `declaredTotals.vNFTot`
