@@ -62,6 +62,7 @@ export function stripeError(error: unknown) {
 
 /** What the last signature failure means for the person configuring the endpoint. */
 const signatureHints: Record<string, string> = {
+  // No longer recorded (#395); kept for connections that stored it before.
   SIGNATURE_MISSING:
     "a chamada chegou sem o cabeçalho Stripe-Signature. Só o Stripe deve chamar esta URL.",
   SIGNATURE_INVALID:

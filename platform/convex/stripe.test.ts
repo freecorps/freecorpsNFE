@@ -651,6 +651,25 @@ describe("conexão Stripe", () => {
     expect(unknown.status).toBe(404);
   });
 
+  it("chamada sem assinatura é recusada sem pôr o guia em erro (#395)", async () => {
+    const f = await fixture();
+    const id = await connect(f);
+    expect((await deliver(f, id, invoicePaid())).status).toBe(200);
+    // Third-party noise at the connection's URL: no header, and a header without a signature.
+    for (const header of ["", "t=1"])
+      expect(await deliver(f, id, invoicePaid({}, "evt_noise"), header)).toEqual({
+        status: 400,
+        body: { code: "SIGNATURE_MISSING" },
+      });
+    const [listed] = await f.owner.query(api.stripe.listConnections, {
+      organizationId: f.where.organizationId,
+      projectId: f.where.projectId,
+    });
+    expect(listed).toMatchObject({ lastFailureAt: null, lastFailureCode: null });
+    expect(listed!.lastEventAt).not.toBeNull();
+    expect(await events(f)).toHaveLength(1);
+  });
+
   it("recusa assinatura de outra conexão, vencida ou ausente sem gravar evento nem emitir (#134)", async () => {
     const f = await fixture();
     const id = await connect(f);
