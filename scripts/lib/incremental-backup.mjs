@@ -36,6 +36,7 @@ export const COMPONENT_PATHS = [
   "issuancePool",
   "contentPool",
   "documentListingCount",
+  "migrations",
 ];
 const safeBytes = (n) => Number.isSafeInteger(n) && n >= 0;
 const validHash = (n) => typeof n === "string" && /^[a-f0-9]{64}$/.test(n);

@@ -417,7 +417,8 @@ conversas resolvidas.
    falha se repete, corrigir
    para frente em vez de reverter: alargar o schema, migrar os dados e só
    depois estreitar, como nas fases B3 em diante da
-   [ADR 0010](../adr/0010-guarda-em-camadas-e-custo-dos-planos.md#fases).
+   [ADR 0010](../adr/0010-guarda-em-camadas-e-custo-dos-planos.md#fases) e
+   em [migracoes.md](migracoes.md).
 
 Um revert que só toca `undeployedPaths` normalmente termina com
 `state: "unchanged"`, nas condições do início deste documento: não há nada a
