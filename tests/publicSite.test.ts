@@ -71,7 +71,7 @@ function docsFixture() {
   const dir = mkdtempSync(join(tmpdir(), "docs-"));
   mkdirSync(join(dir, "docs/assets"), { recursive: true });
   const page = (title: string) =>
-    `<!doctype html><html lang="pt-BR"><head><meta name="robots" content="noindex, nofollow, noarchive"/><title>${title}</title></head><body><main><h1>${title}</h1></main></body></html>`;
+    `<!doctype html><html lang="pt-BR"><head><meta name="robots" content="noindex, nofollow, noarchive"/><title>${title}</title><meta name="description" content="Guia ${title} &amp; &quot;exemplo&quot;"/></head><body><main><h1>${title}</h1></main></body></html>`;
   writeFileSync(join(dir, "docs/index.html"), page("Início"));
   writeFileSync(join(dir, "docs/contrato.html"), page("Contrato"));
   writeFileSync(join(dir, "docs/404.html"), page("Página não encontrada"));
@@ -130,6 +130,45 @@ describe("distribuição pública estática", () => {
       "https://fiscal.example/",
     );
     expect(published.querySelectorAll("h1")).toHaveLength(1);
+  });
+
+  it("descreve a landing publicada com os termos buscados, prévia de link e schema.org", () => {
+    const shell = readFileSync("apps/console/index.html", "utf8");
+    const candidate = parse(publicSitePlugin("").transformIndexHtml(shell, home));
+    // What people search: issuing NFS-e and importing NF-e. Never "emissão de NF-e": the
+    // platform issues NFS-e only, and NF-e model 55 is imported.
+    expect(candidate.title).toMatch(/Emissão de NFS-e/);
+    expect(candidate.title).toMatch(/importação de NF-e/);
+    expect(candidate.title).not.toMatch(/emiss[aã]o de NF-e|emit\S* NF-e/i);
+    expect(candidate.querySelector('meta[property^="og:"]')).toBeNull();
+    expect(candidate.querySelector('script[type="application/ld+json"]')).toBeNull();
+
+    const published = parse(
+      publicSitePlugin("https://fiscal.example").transformIndexHtml(shell, home),
+    );
+    const og = (name: string) =>
+      published.querySelector(`meta[property="og:${name}"]`)?.getAttribute("content");
+    const description = published
+      .querySelector('meta[name="description"]')
+      ?.getAttribute("content");
+    expect(og("url")).toBe("https://fiscal.example/");
+    expect(og("title")).toBe(published.title);
+    expect(og("description")).toBe(description);
+    expect(og("locale")).toBe("pt_BR");
+    // No image until there is one with the name and the offer.
+    expect(og("image")).toBeUndefined();
+    expect(published.querySelector('meta[name="twitter:card"]')?.getAttribute("content")).toBe(
+      "summary",
+    );
+    const blocks = published.querySelectorAll('script[type="application/ld+json"]');
+    expect(blocks).toHaveLength(1);
+    const data = JSON.parse(blocks[0]!.textContent!);
+    expect(data["@context"]).toBe("https://schema.org");
+    const types = data["@graph"].map((node: { "@type": string }) => node["@type"]);
+    expect(types).toEqual(["Organization", "WebSite", "SoftwareApplication"]);
+    // The catalog is switched off: no price announced as an offer.
+    expect(JSON.stringify(data)).not.toMatch(/Offer|price/i);
+    for (const claim of issuanceClaims) expect(JSON.stringify(data)).not.toMatch(claim);
   });
 
   it("oferece a landing legível sem JavaScript, sem estilo inline e com links existentes", () => {
@@ -670,6 +709,14 @@ describe("distribuição pública estática", () => {
         '<link rel="canonical" href="https://fiscal.example/docs/contrato">',
       );
       expect(published.get("docs/index.html")).toContain('href="https://fiscal.example/docs/"');
+      const guide = parse(published.get("docs/contrato.html")!);
+      const og = (name: string) =>
+        guide.querySelector(`meta[property="og:${name}"]`)?.getAttribute("content");
+      expect(og("url")).toBe("https://fiscal.example/docs/contrato");
+      expect(og("title")).toBe("Contrato");
+      expect(og("description")).toBe('Guia Contrato & "exemplo"');
+      expect(candidate.get("docs/contrato.html")).not.toContain("og:");
+      expect(published.get("docs/404.html")).not.toContain("og:");
       const sitemap = published.get("sitemap.xml")!;
       expect(sitemap).toContain("https://fiscal.example/docs/contrato");
       expect(sitemap).not.toMatch(/login|console|prototipo|signup|assets/);
@@ -809,6 +856,51 @@ describe("distribuição pública estática", () => {
       } finally {
         rmSync(docs, { recursive: true, force: true });
       }
+    }
+  });
+
+  it("lê título e descrição em qualquer ordem de atributos e escapa o & solto", () => {
+    const shell = (head: string) =>
+      `<!doctype html><html><head>${head}</head><body><div id="public-site"><!-- public-site --></div></body></html>`;
+    const page = parse(
+      publicSitePlugin("https://fiscal.example").transformIndexHtml(
+        shell(
+          `<meta content='NF-e & NFS-e, "rápido"' name='description'><title>Notas &amp; XML</title>`,
+        ),
+        home,
+      ),
+    );
+    const og = (name: string) =>
+      page.querySelector(`meta[property="og:${name}"]`)?.getAttribute("content");
+    expect(og("title")).toBe("Notas & XML");
+    expect(og("description")).toBe('NF-e & NFS-e, "rápido"');
+    // JSON inside HTML: nothing in the block reads as markup.
+    const block = page.querySelector('script[type="application/ld+json"]')!.textContent!;
+    expect(block).not.toMatch(/[<>&]/);
+    expect(JSON.parse(block)["@graph"]).toHaveLength(3);
+    expect(() =>
+      publicSitePlugin("").transformIndexHtml(
+        "<html><title>Sem fim</title><body><!-- public-site --></body></html>",
+        home,
+      ),
+    ).toThrow(/sem <\/head>/);
+  });
+
+  it("recusa, com ou sem origem, guia publicado sem descrição", () => {
+    const docs = docsFixture();
+    try {
+      writeFileSync(
+        join(docs, "docs/contrato.html"),
+        "<!doctype html><html><head><title>Contrato</title></head><body><svg><title>Mapa</title></svg></body></html>",
+      );
+      for (const origin of ["", "https://fiscal.example"]) {
+        const plugin = publicSitePlugin(origin, docs);
+        expect(() => plugin.generateBundle.call({ emitFile: () => undefined })).toThrow(
+          /sem título ou descrição: \/docs\/contrato/,
+        );
+      }
+    } finally {
+      rmSync(docs, { recursive: true, force: true });
     }
   });
 

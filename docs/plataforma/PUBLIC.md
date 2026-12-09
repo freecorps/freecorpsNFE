@@ -444,7 +444,21 @@ do `index.html`. Nessas respostas o Worker grava também
 headers e servir o `console.html` às rotas do painel, como faz o servidor de
 instalação.
 Robots não é autorização: dados continuam protegidos pelo backend.
+
 O build de instalação hospedada conserva essas exceções ao ajustar a CSP.
+
+No opt-in, cada página indexável (a landing e os guias, menos o `/docs/404`)
+ganha também a prévia de link: `og:type`, `og:site_name`, `og:locale`,
+`og:url` igual ao canonical, `og:title` e `og:description` copiados do
+`<title>` e da meta description do `<head>` da própria página, e
+`twitter:card` `summary`. Todo build, com ou sem origem, recusa página pública
+sem título ou descrição. Ainda não há `og:image`: a textura do hero não traz o nome nem a
+oferta. Só a landing leva um bloco schema.org (`application/ld+json`) com
+`Organization`, `WebSite` e `SoftwareApplication`, sem `Offer` enquanto o
+catálogo de planos está desligado. O bloco é dado, não script: o navegador não
+o executa e a CSP não precisa liberá-lo, e `prove-public-site.mjs` aceita
+apenas esse tipo inline e confere que o JSON é válido. O candidato sem origem
+não leva nenhuma dessas tags.
 
 Conferir no destino real redirects de HTML, headers, canonical, sitemap,
 assets, acesso direto ao painel e recuperação de conta antes de liberar

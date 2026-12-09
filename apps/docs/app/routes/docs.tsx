@@ -70,8 +70,12 @@ type LoaderData = Awaited<ReturnType<typeof loader>>;
 
 export function meta({ loaderData }: { loaderData?: LoaderData }) {
   if (!loaderData) return [{ title: "Documentação · Freecorps Fiscal" }];
+  // The guides' home (index.mdx) is titled with the product's name; the tab and the
+  // search result say what it documents instead of repeating the name.
+  const title =
+    loaderData.path === "index.mdx" ? "Documentação da API de NFS-e e NF-e" : loaderData.title;
   return [
-    { title: `${loaderData.title} · Freecorps Fiscal` },
+    { title: `${title} · Freecorps Fiscal` },
     { name: "description", content: loaderData.description },
   ];
 }
