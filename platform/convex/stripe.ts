@@ -34,7 +34,7 @@ import { scopeFields } from "./lib/operationValues";
 import { readReferences } from "./lib/referenceRead";
 import { referenceSearch } from "../../packages/contracts/src/references";
 import { encryptSecret } from "./lib/webhookSecrets";
-import { invoiceDateOf, planIssuance, type ChargeReading } from "./lib/stripeEvent";
+import { coversCharge, invoiceDateOf, planIssuance, type ChargeReading } from "./lib/stripeEvent";
 import { refundActionOf, reversalCode } from "./lib/stripeReversal";
 import {
   MAX_CONNECTIONS,
@@ -653,21 +653,25 @@ async function recordEvent(
     if (!connection.paymentLinkAt)
       await ctx.db.patch("stripeConnections", connection._id, { paymentLinkAt: now });
     // A full refund or lost dispute that came before the link found no NFS-e: settle it now.
-    // One settles the charge; a second one (refund and lost dispute) stays `NO_ISSUANCE`.
-    const waiting = (await chargeRowsOf(ctx, connection._id, r.paymentIntentId)).find(
+    // One settles the charge; a second one (refund and lost dispute) stays `NO_ISSUANCE`. A lost
+    // dispute of part of the charge becomes `DISPUTE_PARTIAL` and lets the next one settle (#392).
+    const waiting = (await chargeRowsOf(ctx, connection._id, r.paymentIntentId)).filter(
       (e) => e.state === "refund" && e.code === "NO_ISSUANCE" && e.reversal?.total === true,
     );
-    if (waiting?.reversal) {
+    for (const row of waiting) {
+      let written = "";
       const write = async (code: string, extra: Partial<Doc<"stripeEvents">> = {}) => {
-        await ctx.db.patch("stripeEvents", waiting._id, { ...extra, code, updatedAt: now });
-        return waiting._id;
+        written = code;
+        await ctx.db.patch("stripeEvents", row._id, { ...extra, code, updatedAt: now });
+        return row._id;
       };
-      const settled = await settleReversal(ctx, connection, waiting.reversal, now, write);
+      const settled = await settleReversal(ctx, connection, row.reversal!, now, write);
       if (settled.next)
         await ctx.scheduler.runAfter(0, internal.stripe.processEvent, {
           eventId: settled.eventId,
           step: settled.next,
         });
+      if (written !== "DISPUTE_PARTIAL") break;
     }
     return ignore("PAYMENT_LINKED", {
       chargeId: r.invoiceId,
@@ -760,12 +764,24 @@ async function settleReversal(
     ? await chargeRowsOf(ctx, connection._id, reversal.paymentIntentId)
     : [];
   const charged = rows.find((e) => e.state === "issued" && e.issuanceId);
+  // The charge may still be held (missing data, refused, or on its way).
+  const held = rows.filter(
+    (e) => e.state === "pending_data" || e.state === "failed" || e.state === "queued",
+  );
+  // A lost dispute of part of the charge stays on record, like a partial refund (#392).
+  const target = charged ?? held[0];
+  if (target?.charge && !coversCharge(reversal, target.charge))
+    return {
+      eventId: await write("DISPUTE_PARTIAL", {
+        reversal: { ...reversal, total: false },
+        chargeId: target.chargeId,
+        ...(charged?.issuanceId ? { issuanceId: charged.issuanceId } : {}),
+      }),
+      next: null,
+    };
   if (!charged) {
-    // The charge may still be held (missing data, refused, or on its way): it must never
-    // become an NFS-e. `issueEvent` checks the same reversal, so a later release stops too.
-    const held = rows.filter(
-      (e) => e.state === "pending_data" || e.state === "failed" || e.state === "queued",
-    );
+    // A held charge must never become an NFS-e. `issueEvent` checks the same reversal, so a
+    // later release stops too.
     if (!held.length) return { eventId: await write("NO_ISSUANCE"), next: null };
     const eventId = await write("ISSUANCE_STOPPED", { chargeId: held[0]!.chargeId });
     for (const e of held)
@@ -807,11 +823,12 @@ function chargeRowsOf(
     .take(20);
 }
 
-/** Whether a full refund or a lost dispute of this charge already arrived. */
+/** Whether a full refund or a lost dispute of the whole charge already arrived. */
 async function reversed(ctx: QueryCtx, event: Doc<"stripeEvents">) {
-  if (!event.charge?.paymentIntentId) return false;
-  return (await chargeRowsOf(ctx, event.connectionId, event.charge.paymentIntentId)).some(
-    (e) => e.state === "refund" && e.reversal?.total === true,
+  const charge = event.charge;
+  if (!charge?.paymentIntentId) return false;
+  return (await chargeRowsOf(ctx, event.connectionId, charge.paymentIntentId)).some(
+    (e) => e.state === "refund" && !!e.reversal && coversCharge(e.reversal, charge),
   );
 }
 

@@ -187,7 +187,10 @@ Códigos de `failed`: `STRIPE_ACTIVITY_MISSING`, `STRIPE_CURRENCY_UNSUPPORTED`,
 `NOT_FOUND` (conexão sem a concessão em dia) e qualquer código da emissão
 ([ISSUANCE.md](ISSUANCE.md#códigos-de-erro)).
 
-Códigos de `refund`: `PARTIAL_REFUND`, `DISPUTE_NOT_LOST`, `NO_ISSUANCE`,
+Códigos de `refund`: `PARTIAL_REFUND`, `DISPUTE_NOT_LOST`, `DISPUTE_PARTIAL`
+(disputa perdida com `amount` menor que o valor da cobrança: fica registrada,
+como o reembolso parcial, e não cancela nem retém a nota),
+`NO_ISSUANCE`,
 `ISSUANCE_STOPPED` (a cobrança estava retida e não será emitida),
 `CANCEL_SUGGESTED`, `CANCEL_WAITING` (a nota ainda está em processamento; o
 cancelamento é pedido quando ela for autorizada), `CANCEL_QUEUED`,
@@ -300,6 +303,12 @@ organização desativa as conexões e, ao fim da janela, apaga conexões e event
   `invoice_payment.paid` da fatura fica `NO_ISSUANCE` até a ligação chegar;
   então segue a política da conexão (sugere ou pede o cancelamento, ou impede a
   emissão da cobrança retida) e o código da linha muda.
+- A disputa perdida só cancela quando o `amount` dela cobre o valor da
+  cobrança, na mesma moeda. O Stripe avisa que o valor disputado pode diferir
+  do cobrado também por variação cambial; uma disputa da cobrança inteira que
+  chegue alguns centavos menor fica `DISPUTE_PARTIAL`, e o cancelamento, se
+  couber, é feito pela emissão. A comparação é com a cobrança, sem somar
+  reembolsos parciais anteriores.
 - Que todo Checkout com `invoice_creation` gera um `invoice.paid` vem da
   documentação do Stripe, não de um evento real.
 - Um evento perdido (endpoint fora do ar por mais de 3 dias) não é buscado no

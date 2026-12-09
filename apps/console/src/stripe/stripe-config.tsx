@@ -292,7 +292,10 @@ export function ConfigForm({
                 A concessão desta empresa ainda não tem documents:cancel: o servidor vai recusar.
               </p>
             ) : null}
-            <p className="ui-help">Reembolso parcial nunca cancela; só fica registrado.</p>
+            <p className="ui-help">
+              Reembolso parcial e disputa perdida de parte da cobrança nunca cancelam; só ficam
+              registrados.
+            </p>
           </div>
           {connection ? (
             <Checkbox

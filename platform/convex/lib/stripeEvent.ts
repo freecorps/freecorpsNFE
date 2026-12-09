@@ -268,7 +268,10 @@ export function readCharge(event: StripeEnvelope): ChargeReading {
   }
   // charge.dispute.closed
   const id = str(o.id, 255);
-  if (!id) return { kind: "ignored", code: "EVENT_MALFORMED" };
+  const amount = int(o.amount);
+  const currency = str(o.currency, 3)?.toUpperCase();
+  if (!id || amount === undefined || amount < 0 || !currency)
+    return { kind: "ignored", code: "EVENT_MALFORMED" };
   const paymentIntentId = ref(o.payment_intent);
   return {
     kind: "reversal",
@@ -276,9 +279,28 @@ export function readCharge(event: StripeEnvelope): ChargeReading {
       kind: "dispute",
       id,
       ...(paymentIntentId ? { paymentIntentId } : {}),
+      // Whether it covers the whole charge is known only next to the charge: `coversCharge`.
       total: o.status === "lost",
+      amount: minorToDecimal(amount, currency),
+      currency,
     },
   };
+}
+
+const minorOf = (decimal: string) => Number(decimal.replace(".", ""));
+
+/**
+ * Whether a full reversal takes the whole charge (#392). A refund says so itself (`charge.refunded`
+ * compares with the charge); a lost dispute carries only the disputed amount, which may be part of
+ * the charge. A dispute in another currency is not compared and does not settle the charge. A
+ * dispute recorded before the amount was read keeps what it said.
+ */
+export function coversCharge(reversal: StripeReversal, charge: StripeCharge) {
+  if (!reversal.total) return false;
+  if (reversal.kind === "refund" || reversal.amount === undefined) return true;
+  return (
+    reversal.currency === charge.currency && minorOf(reversal.amount) >= minorOf(charge.amount)
+  );
 }
 
 export type IssuancePlan =
