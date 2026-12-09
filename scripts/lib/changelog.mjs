@@ -55,39 +55,58 @@ export function newestFirst(fragments) {
 }
 
 /**
- * O CHANGELOG.md com os fragmentos no topo de "Não publicado", na ordem dada
- * (o mais novo primeiro), antes da primeira entrada que já estava lá. Um
- * fragmento cujas entradas já estão no arquivo não entra de novo: repetir a
- * coleta depois de uma falha ao apagar os fragmentos não duplica nada.
+ * As linhas do CHANGELOG.md e onde fica "Não publicado": o título e o fim da
+ * seção (o próximo título `## ` ou o fim do arquivo).
+ * @param {string} changelog
+ */
+function unreleased(changelog) {
+  const lines = changelog.split("\n");
+  const heading = lines.indexOf(UNRELEASED_HEADING);
+  if (heading === -1) throw new Error(`O CHANGELOG.md não tem a seção "${UNRELEASED_HEADING}"`);
+  let end = heading + 1;
+  while (end < lines.length && !lines[end].startsWith("## ")) end += 1;
+  return { lines, heading, entries: listEntries(lines.slice(heading + 1, end).join("\n")) };
+}
+
+/**
+ * O CHANGELOG.md com as entradas dos fragmentos no topo de "Não publicado", na
+ * ordem dada (o mais novo primeiro), antes da primeira entrada que já estava
+ * lá. Entra cada entrada que a seção ainda não tem inteira, uma vez: repetir a
+ * coleta depois de uma falha ao apagar os fragmentos não duplica nada, e uma
+ * entrada igual à de uma versão já publicada entra de novo.
  * @param {string} changelog
  * @param {{ name: string, text: string }[]} fragments
  */
 export function collectChangelog(changelog, fragments) {
-  const pending = fragments
-    .filter((fragment) => !alreadyCollected(changelog, fragment))
-    .map(({ name, text }) => fragmentEntries(name, text));
+  if (!fragments.length) return changelog;
+  const { lines, heading, entries } = unreleased(changelog);
+  const seen = new Set(entries);
+  /** @type {string[]} */
+  const pending = [];
+  for (const { name, text } of fragments)
+    for (const entry of listEntries(fragmentEntries(name, text)))
+      if (!seen.has(entry)) {
+        seen.add(entry);
+        pending.push(entry);
+      }
   if (!pending.length) return changelog;
-  const lines = changelog.split("\n");
-  const heading = lines.indexOf(UNRELEASED_HEADING);
-  if (heading === -1) throw new Error(`O CHANGELOG.md não tem a seção "${UNRELEASED_HEADING}"`);
   let at = heading + 1;
   // Depois do título vêm a linha em branco e o parágrafo que explica a seção.
   while (at < lines.length && !lines[at].startsWith("- ") && !lines[at].startsWith("## ")) at += 1;
-  const entries = pending.join("\n");
   const before = lines.slice(0, at);
   const after = lines.slice(at);
   // A seção vazia, seguida da próxima, ganha a linha em branco que a separa dela.
   const tail = after[0]?.startsWith("## ") ? ["", ...after] : after;
-  return [...before, ...entries.split("\n"), ...tail].join("\n");
+  return [...before, ...pending.join("\n").split("\n"), ...tail].join("\n");
 }
 
 /**
- * O fragmento já está no CHANGELOG.md: cada entrada dele aparece inteira lá.
+ * O fragmento já está em "Não publicado": cada entrada dele aparece inteira lá.
  * @param {string} changelog
  * @param {{ name: string, text: string }} fragment
  */
 export function alreadyCollected(changelog, { name, text }) {
-  const present = new Set(listEntries(changelog));
+  const present = new Set(unreleased(changelog).entries);
   return listEntries(fragmentEntries(name, text)).every((entry) => present.has(entry));
 }
 

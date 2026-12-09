@@ -109,6 +109,18 @@ describe("changelog em fragmentos", () => {
     expect(result).toContain("- Ajusta o login.\n- Outra,\n- Ajusta o login. (#12)");
   });
 
+  it("compara só com Não publicado e insere só as entradas que faltam", () => {
+    const released =
+      "# Changelog\n\n## Não publicado\n\n- Já aqui.\n\n## 1.0.0\n\n- Corrige o login.\n";
+    const result = collectChangelog(released, [
+      { name: "a.md", text: "- Corrige o login.\n" },
+      { name: "b.md", text: "- Já aqui.\n- Nova.\n- Nova.\n" },
+    ]);
+    expect(result).toBe(
+      "# Changelog\n\n## Não publicado\n\n- Corrige o login.\n- Nova.\n- Já aqui.\n\n## 1.0.0\n\n- Corrige o login.\n",
+    );
+  });
+
   it("separa as entradas com as linhas recuadas e sem o texto solto", () => {
     expect(listEntries("Intro.\n\n- A,\n  a2.\n\n- B.\n## Título\n  recuo solto\n")).toEqual([
       "- A,\n  a2.",
