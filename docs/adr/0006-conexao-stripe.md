@@ -99,7 +99,8 @@ perdida localizam a emissão pelo `payment_intent`. A conexão escolhe:
 - `cancel`: a plataforma pede o cancelamento sozinha (motivo 9, com o id da
   cobrança no texto), se a concessão tiver `documents:cancel`.
 
-Reembolso parcial nunca cancela; só fica registrado.
+Reembolso parcial e disputa perdida de parte da cobrança nunca cancelam; só
+ficam registrados.
 
 ### 6. Ambientes
 

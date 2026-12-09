@@ -112,8 +112,18 @@ export const stripeReversal = v.object({
   /** `ch_…` or `dp_…`. */
   id: v.string(),
   paymentIntentId: v.optional(v.string()),
-  /** False on a partial refund or a dispute not lost: recorded, never cancelled. */
+  /**
+   * False on a partial refund, a dispute not lost or a lost dispute of part of the charge:
+   * recorded, never cancelled.
+   */
   total: v.boolean(),
+  /**
+   * Dispute only: the disputed amount, exact decimal text with 2 places, and its ISO 4217 code in
+   * upper case. A lost dispute settles the charge only when it covers the whole amount (#392).
+   * Absent on disputes recorded before.
+   */
+  amount: v.optional(v.string()),
+  currency: v.optional(v.string()),
 });
 export type StripeReversal = Infer<typeof stripeReversal>;
 

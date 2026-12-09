@@ -6,6 +6,7 @@ import { hashApiKey } from "./lib/apiKeyCrypto";
 import { encryptCertificate } from "./lib/certificateCrypto";
 import { syntheticCertificate } from "../../tests/helpers/certificates";
 import {
+  coversCharge,
   minorToDecimal,
   planIssuance,
   readCharge,
@@ -174,6 +175,26 @@ const refund = (total = true, id = "evt_refund_1") => ({
   },
 });
 
+/** A closed dispute of `ch_1` (300.00 CAD); `amount` in minor units. */
+const dispute = (amount = 30000, id = "evt_dispute_1", object: object = {}) => ({
+  id,
+  type: "charge.dispute.closed",
+  livemode: false,
+  created: Math.floor(NOW / 1000),
+  data: {
+    object: {
+      id: "dp_1",
+      object: "dispute",
+      status: "lost",
+      amount,
+      currency: "cad",
+      charge: "ch_1",
+      payment_intent: "pi_1",
+      ...object,
+    },
+  },
+});
+
 function sign(body: string, secret = SECRET, at = Math.floor(Date.now() / 1000)) {
   const v1 = createHmac("sha256", secret).update(`${at}.${body}`).digest("hex");
   return `t=${at},v1=${v1}`;
@@ -238,6 +259,34 @@ describe("leitura do evento do Stripe", () => {
     expect(readEnvelope(JSON.stringify({ ...invoicePaid(), type: "customer.created" }))).toBeNull();
     expect(readEnvelope("{")).toBe("INVALID");
     expect(readCharge(envelope(refund(false)))).toMatchObject({ reversal: { total: false } });
+  });
+
+  it("disputa perdida de parte da cobrança não a cobre inteira (#392)", () => {
+    const charge = (readCharge(envelope(invoicePaid())) as { charge: StripeCharge }).charge;
+    const lost = (amount: number, object: object = {}) => {
+      const reading = readCharge(envelope(dispute(amount, "evt_dispute_1", object)));
+      if (reading.kind !== "reversal") throw new Error(reading.kind);
+      return reading.reversal;
+    };
+    expect(lost(10000)).toEqual({
+      kind: "dispute",
+      id: "dp_1",
+      paymentIntentId: "pi_1",
+      total: true,
+      amount: "100.00",
+      currency: "CAD",
+    });
+    expect(coversCharge(lost(10000), charge)).toBe(false);
+    expect(coversCharge(lost(29999), charge)).toBe(false);
+    expect(coversCharge(lost(30000), charge)).toBe(true);
+    expect(coversCharge(lost(30000, { currency: "usd" }), charge)).toBe(false);
+    expect(coversCharge(lost(30000, { status: "won" }), charge)).toBe(false);
+    // Recorded before the amount was read: it keeps what it said.
+    expect(coversCharge({ kind: "dispute", id: "dp_1", total: true }, charge)).toBe(true);
+    expect(readCharge(envelope(dispute(30000, "evt_x", { amount: undefined })))).toEqual({
+      kind: "ignored",
+      code: "EVENT_MALFORMED",
+    });
   });
 
   it("marca o checkout que também gera fatura, mesmo antes de a sessão nomeá-la", () => {
@@ -1026,12 +1075,7 @@ describe("conexão Stripe", () => {
       });
     };
     await write(invoicePaid({ id: "in_2", payment_intent: "pi_2" }, "evt_invoice_2"));
-    const lost = refund(true, "evt_dispute_2");
-    await write({
-      ...lost,
-      type: "charge.dispute.closed",
-      data: { object: { id: "dp_2", object: "dispute", status: "lost", payment_intent: "pi_2" } },
-    });
+    await write(dispute(30000, "evt_dispute_2", { id: "dp_2", payment_intent: "pi_2" }));
     await f.t.finishAllScheduledFunctions(vi.runAllTimers);
     rows = await events(f);
     expect(rows.slice(4).map((e) => [e.stripeEventId, e.state, e.code ?? null])).toEqual([
@@ -1140,6 +1184,106 @@ describe("conexão Stripe", () => {
     expect(cancellation).toMatchObject({ issuanceId: issuance!._id, reasonCode: "9" });
   });
 
+  it("disputa perdida de parte da cobrança fica registrada e não cancela nem retém a nota (#392)", async () => {
+    const f = await fixture();
+    const id = await connect(f, { refundPolicy: "cancel" });
+    await deliver(f, id, invoicePaid());
+    const [issuance] = await issuances(f);
+    await drive(f.t, issuance!.operationId);
+    await deliver(f, id, dispute(10000));
+    let rows = await events(f);
+    expect(
+      rows.map((e) => [e.stripeEventId, e.state, e.code ?? null, e.refundAction ?? null]),
+    ).toEqual([
+      ["evt_invoice_1", "issued", null, null],
+      ["evt_dispute_1", "refund", "DISPUTE_PARTIAL", null],
+    ]);
+    expect(rows[1]).toMatchObject({ issuanceId: issuance!._id, reversal: { total: false } });
+    expect(await f.t.run((ctx) => ctx.db.query("issuanceCancellations").collect())).toHaveLength(0);
+    // A charge still held stays held, not stopped: it can still be completed and issue.
+    await deliver(
+      f,
+      id,
+      checkout({
+        id: "cs_2",
+        payment_intent: "pi_2",
+        customer_details: { name: "Sem Endereço", address: { country: "CA" } },
+      }),
+    );
+    await deliver(
+      f,
+      id,
+      dispute(1000, "evt_dispute_2", { id: "dp_2", payment_intent: "pi_2", currency: "usd" }),
+    );
+    rows = await events(f);
+    expect(rows.slice(2).map((e) => [e.stripeEventId, e.state, e.code ?? null])).toEqual([
+      ["evt_checkout_1", "pending_data", null],
+      ["evt_dispute_2", "refund", "DISPUTE_PARTIAL"],
+    ]);
+    // Recorded and disputed in part before the scheduled issuance runs: it still issues.
+    const record = async (event: object) => {
+      const envelope = readEnvelope(JSON.stringify(event));
+      if (!envelope || envelope === "INVALID") throw new Error("envelope");
+      await f.t.mutation(internal.stripe.record, {
+        connectionId: id,
+        stripeEventId: envelope.id,
+        type: envelope.type,
+        livemode: envelope.livemode,
+        reading: readCharge(envelope),
+      });
+    };
+    await record(invoicePaid({ id: "in_5", payment_intent: "pi_5" }, "evt_invoice_5"));
+    await record(dispute(10000, "evt_dispute_5", { id: "dp_5", payment_intent: "pi_5" }));
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    rows = await events(f);
+    expect(rows.slice(4).map((e) => [e.stripeEventId, e.state, e.code ?? null])).toEqual([
+      ["evt_invoice_5", "issued", null],
+      ["evt_dispute_5", "refund", "DISPUTE_PARTIAL"],
+    ]);
+    expect(await issuances(f)).toHaveLength(2);
+    // Before the link to the invoice, a partial dispute and then a full refund: when the link
+    // arrives, the dispute stays on record and the refund settles the charge.
+    await deliver(f, id, invoicePaid({ id: "in_3", payment_intent: undefined }, "evt_invoice_3"));
+    await deliver(f, id, dispute(10000, "evt_dispute_3", { id: "dp_3", payment_intent: "pi_3" }));
+    const full = refund(true, "evt_refund_3");
+    await deliver(f, id, {
+      ...full,
+      data: { object: { ...full.data.object, id: "ch_3", payment_intent: "pi_3" } },
+    });
+    expect((await events(f)).slice(7).map((e) => e.code)).toEqual(["NO_ISSUANCE", "NO_ISSUANCE"]);
+    await deliver(f, id, {
+      id: "evt_link_3",
+      type: "invoice_payment.paid",
+      livemode: false,
+      created: Math.floor(NOW / 1000),
+      data: {
+        object: {
+          id: "inpay_3",
+          object: "invoice_payment",
+          invoice: "in_3",
+          status: "paid",
+          payment: { type: "payment_intent", payment_intent: "pi_3" },
+        },
+      },
+    });
+    rows = await events(f);
+    expect(
+      rows.slice(6).map((e) => [e.stripeEventId, e.state, e.code ?? null, e.refundAction ?? null]),
+    ).toEqual([
+      ["evt_invoice_3", "issued", null, "requested"],
+      ["evt_dispute_3", "refund", "DISPUTE_PARTIAL", null],
+      ["evt_refund_3", "refund", "CANCEL_REQUESTED", null],
+      ["evt_link_3", "ignored", "PAYMENT_LINKED", null],
+    ]);
+    const cancelled = await f.t.run((ctx) => ctx.db.query("issuanceCancellations").collect());
+    expect(cancelled.map((c) => c.issuanceId)).toEqual([rows[6]!.issuanceId]);
+    // The whole charge lost in dispute still cancels.
+    await deliver(f, id, dispute(30000, "evt_dispute_4", { id: "dp_4" }));
+    expect((await events(f)).find((e) => e.stripeEventId === "evt_dispute_4")!.code).toBe(
+      "CANCEL_REQUESTED",
+    );
+  });
+
   it("com a opção ligada, cancela sozinha a nota autorizada", async () => {
     const f = await fixture();
     const id = await connect(f, { refundPolicy: "cancel" });
@@ -1160,11 +1304,7 @@ describe("conexão Stripe", () => {
     // A lost dispute after the cancellation was registered finds nothing left to cancel.
     await drive(f.t, cancellation!.operationId);
     expect((await issuances(f))[0]!.state).toBe("cancelled");
-    await deliver(f, id, {
-      ...refund(true, "evt_dispute_1"),
-      type: "charge.dispute.closed",
-      data: { object: { id: "dp_1", object: "dispute", status: "lost", payment_intent: "pi_1" } },
-    });
+    await deliver(f, id, dispute());
     const after = await events(f);
     expect(after.find((e) => e.stripeEventId === "evt_dispute_1")!.code).toBe("ALREADY_CANCELLED");
     expect(after.find((e) => e.stripeEventId === "evt_invoice_1")).toMatchObject({
