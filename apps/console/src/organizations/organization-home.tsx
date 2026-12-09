@@ -138,10 +138,11 @@ function DestinationLink({ to: { label, ...link }, className }: { to: LinkTo; cl
 }
 
 const unavailableNote: Partial<Record<ConsoleTask, string>> = {
-  // Production's issuance is the company's real one, turned on in Emissões NFS-e (ADR 0013);
+  // Production's issuance is the company's real one, turned on in Emissões NFS-e (ADR 0013) where
+  // the deployment offers it (the screen there says when it does not);
   // this task follows the simulated Sandbox issuance (`consoleHome`, `issuanceAvailable`).
   emitir:
-    "Em Produção, a emissão real começa em Emissões NFS-e, onde quem administra a ativa para a empresa. Este roteiro acompanha a emissão simulada do Sandbox.",
+    "Em Produção, a emissão real fica em Emissões NFS-e, quando este ambiente a oferece: lá quem administra a ativa para a empresa. Este roteiro acompanha a emissão simulada do Sandbox.",
   capturar: "A captura de NF-e não está disponível neste ambiente.",
 };
 /** How far a task is, for its option in the chooser and its heading. */

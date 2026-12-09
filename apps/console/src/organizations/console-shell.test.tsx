@@ -1203,7 +1203,9 @@ describe("Início por tarefa (#510)", () => {
     };
     state.search = { tarefa: "emitir" };
     render(<OrganizationStart org={org("owner")} contextKey="k" />);
-    const note = screen.getByText(/emissão real começa em Emissões NFS-e/);
+    const note = screen.getByText(/emissão real fica em Emissões NFS-e/);
+    // Not a promise: the deployment may not offer it (the issuance screen says so).
+    expect(note.textContent).toMatch(/quando este ambiente a oferece/);
     expect(note.textContent).toMatch(/quem administra a ativa para a empresa/);
     expect(note.textContent).not.toMatch(/só no sandbox/i);
   });
