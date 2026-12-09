@@ -425,8 +425,7 @@ export const recordTermRefund = internalMutation({
 
 /**
  * Budgets are company funds already set aside, never a projection of future subscriptions. There
- * is no custody budget (ADR 0014 §7): the row is rewritten without the retired `custodyCents` and
- * `allocatedCustodyCents` a row written before may still have.
+ * is no custody budget (ADR 0014 §7).
  */
 export const configure = internalMutation({
   args: {

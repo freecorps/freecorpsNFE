@@ -308,22 +308,6 @@ describe("atribuição comercial com policy habilitada", () => {
     await refusesAtomically(f.t, () => f.t.mutation(internal.usage.assignPlan, f.args), code);
   });
 
-  it("admite sem orçamento de custódia, mesmo com a linha legada esgotada", async () => {
-    const f = await fixture();
-    // A settings row written before ADR 0014 §7, whose custody budget is all taken.
-    await f.t.run(async (ctx) => {
-      const settings = (await ctx.db.query("platformPlanSettings").unique())!;
-      await ctx.db.patch("platformPlanSettings", settings._id, {
-        custodyCents: 2_499,
-        allocatedCustodyCents: 2_499,
-      });
-    });
-    expect(await f.t.mutation(internal.usage.assignPlan, f.args)).toBe(1);
-    const state = await persisted(f.t);
-    expect(state.settings[0]).toMatchObject({ custodyCents: 2_499, allocatedCustodyCents: 2_499 });
-    expect(state.allocations[0]).not.toHaveProperty("custodyCents");
-  });
-
   it("repetição do recibo não cobra nem altera versão e uma nova confirmação preserva o histórico", async () => {
     const f = await fixture();
     await f.t.mutation(internal.usage.assignPlan, f.args);
@@ -491,32 +475,21 @@ describe("proteções de retomada para estado legado sintético", () => {
     "volta o plano %s a hot sem cobrar aporte e cerca a repetição",
     async (tier) => {
       const f = await restoredFixture(tier);
-      // Rows written before ADR 0014 §7: a reservation with its custody and a budget without room.
-      await f.t.run(async (ctx) => {
-        const settings = (await ctx.db.query("platformPlanSettings").unique())!;
-        await ctx.db.patch("platformPlanSettings", settings._id, {
-          custodyCents: 6_000,
-          allocatedCustodyCents: 6_000,
-        });
-        const allocation = (await ctx.db.query("platformPlanAllocations").unique())!;
-        await ctx.db.patch("platformPlanAllocations", allocation._id, { custodyCents: 6_000 });
-      });
       const before = await persisted(f.t);
       await f.t.mutation(internal.plans.resumeArchived, f.resume);
       const after = await persisted(f.t);
       expect(after.archives[0]).toMatchObject({ state: "hot", version: 8 });
       expect(after.settings[0]).toMatchObject({
         version: 1,
-        custodyCents: 6_000,
-        allocatedCustodyCents: 6_000,
         allocatedFilesBytes: before.settings[0]!.allocatedFilesBytes,
         allocatedDatabaseBytes: before.settings[0]!.allocatedDatabaseBytes,
         allocatedFreeMonthlyCents: before.settings[0]!.allocatedFreeMonthlyCents,
       });
-      // The reservation is rewritten without the retired field; nothing else changes.
-      const { custodyCents, ...kept } = before.allocations[0]!;
-      expect(custodyCents).toBe(6_000);
-      expect(after.allocations[0]).toEqual({ ...kept, updatedAt: after.allocations[0]!.updatedAt });
+      // No custody is charged: the reservation keeps its stock and the counters do not move.
+      expect(after.allocations[0]).toEqual({
+        ...before.allocations[0]!,
+        updatedAt: after.allocations[0]!.updatedAt,
+      });
       expect(after.plans).toEqual(before.plans);
       expect(after.receipts).toEqual(before.receipts);
       await refusesAtomically(

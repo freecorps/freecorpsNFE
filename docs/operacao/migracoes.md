@@ -50,15 +50,16 @@ que ainda tem o formato velho. Para interromper uma em andamento, use
 
 ## Migrações
 
-| Runner        | O que faz                                                                                                                                                          | Depois dela                                                                          |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
-| `dropCustody` | Retira `custodyCents` e `allocatedCustodyCents` de `platformPlanSettings` e `custodyCents` de `platformPlanAllocations`. Os recibos mantêm o campo como histórico. | Fase narrow do schema ([#511](https://github.com/freecorps/freecorpsNFE/issues/511)) |
+Nenhuma migração está pendente. Uma migração sai do código na PR que
+estreita o schema dela; o histórico abaixo registra as que já saíram.
 
-### `dropCustody`
+| Runner        | O que fez                                                                                                                                                           | Rodou em                                                                             | Saiu com                                                                             |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| `dropCustody` | Retirou `custodyCents` e `allocatedCustodyCents` de `platformPlanSettings` e `custodyCents` de `platformPlanAllocations`. Os recibos mantêm o campo como histórico. | Hospedado e validação ([#510](https://github.com/freecorps/freecorpsNFE/issues/510)) | Fase narrow do schema ([#511](https://github.com/freecorps/freecorpsNFE/issues/511)) |
 
-O aporte de custódia saiu dos planos com a
-[ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md), seção 7, e nenhuma
-escrita o grava desde a #507. As migrações do grupo são
-`dropSettingsCustody` e `dropAllocationCustody`. Rode-o no hospedado e na validação
-([#510](https://github.com/freecorps/freecorpsNFE/issues/510)); só então a
-PR da #511 tira os campos do schema.
+Um snapshot de antes da migração ainda traz as linhas no formato velho. A
+[restauração](backup.md) publica o `codeSha` do recibo e importa sem
+problema, mas o código atual não publica sobre essas linhas. Antes de
+atualizar o deployment restaurado, publique nele um commit entre a #516, que
+trouxe `dropCustody`, e o merge da #511, rode o runner como acima e só então
+publique o código atual.

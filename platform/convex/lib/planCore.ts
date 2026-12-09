@@ -87,12 +87,10 @@ export async function assertEntityCapacity(
 
 /**
  * Admission reserves the whole stock, not an optimistic average. No custody fund is reserved or
- * budgeted any more (ADR 0014 §7). Legacy custody fields stay until the narrow phase (#500): the
- * next reservation rewrites the allocation row without its `custodyCents`, and the settings row,
- * only patched here, keeps them until `plans:configure` rewrites it. The admission window
- * (`admissionsUntil`) only gates a new reservation: an organization that already holds the
- * reservation of the offer renews, by card, or moves down after the window closes (#549). A first
- * plan or an upgrade still needs the window open.
+ * budgeted any more (ADR 0014 §7), and the schema no longer has the custody fields (#511). The
+ * admission window (`admissionsUntil`) only gates a new reservation: an organization that already
+ * holds the reservation of the offer renews, by card, or moves down after the window closes
+ * (#549). A first plan or an upgrade still needs the window open.
  */
 export async function allocatePlan(
   ctx: MutationCtx,

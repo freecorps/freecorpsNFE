@@ -37,16 +37,9 @@ export const planTables = {
     version: v.number(),
     filesBytes: v.number(),
     databaseBytes: v.number(),
-    /**
-     * Custody budget of ADR 0009 §8, retired by ADR 0014 §7: no write sets it, and the narrow phase
-     * (#500) removes it from the rows that still have it.
-     */
-    custodyCents: v.optional(v.number()),
     freeMonthlyCents: v.number(),
     allocatedFilesBytes: v.number(),
     allocatedDatabaseBytes: v.number(),
-    /** Retired with `custodyCents` (ADR 0014 §7, #500). */
-    allocatedCustodyCents: v.optional(v.number()),
     allocatedFreeMonthlyCents: v.number(),
     admissionsUntil: v.number(),
     evidence: v.string(),
@@ -61,8 +54,6 @@ export const planTables = {
     tier: assignedTier,
     filesBytes: v.number(),
     databaseBytes: v.number(),
-    /** Retired custody reservation (ADR 0014 §7); no write sets it, #500 removes it. */
-    custodyCents: v.optional(v.number()),
     freeMonthlyCents: v.number(),
     updatedAt: v.number(),
   }).index("by_organizationId", ["organizationId"]),
