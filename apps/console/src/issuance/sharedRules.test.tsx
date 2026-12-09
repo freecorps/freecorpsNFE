@@ -97,6 +97,7 @@ describe("o formulário do perfil NFS-e aplica as regras compartilhadas", () => 
         ...activity,
         nbs: "",
         cTribMun: "",
+        cTribMunAtSefin: "" as const,
         ibsCIndOp: "",
         ibsCst: "",
         ibsCClassTrib: "",

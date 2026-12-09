@@ -7,6 +7,7 @@ import type { Organization } from "../organizations/organizations";
 import { ErrorSummary, controlProps, focusField, type FieldErrors } from "../lib/field";
 import { ErrorBoundary } from "../lib/route-errors";
 import {
+  CTRIBMUN_AT_SEFIN_LABEL,
   MAX_ACTIVITIES,
   activityFields,
   activityId,
@@ -34,6 +35,7 @@ import {
   Button,
   Callout,
   Card,
+  Checkbox,
   ConfirmDialog,
   DescriptionList,
   FormField,
@@ -91,6 +93,14 @@ function profileDifferences(theirs: Draft, mine: Draft) {
   return draftDifferences("nfse-profile", theirs, mine).map(({ path, theirs, mine }) => {
     if (path.length === 3) {
       const [, index, key] = path;
+      if (key === "cTribMunAtSefin") {
+        const show = (value: string) => (value ? "Sim" : "Não");
+        return {
+          field: `Atividade ${index + 1}: ${CTRIBMUN_AT_SEFIN_LABEL}`,
+          theirs: show(theirs),
+          mine: show(mine),
+        };
+      }
       const label =
         activityFields.find((item) => item.key === key)?.label.replace(" (opcional)", "") ??
         "Descrição padrão do serviço";
@@ -426,7 +436,7 @@ function ProfileForm({
             <div className="company-form-grid">
               {activityFields.map((item) => {
                 const id = activityId(index, item.key);
-                return (
+                const field = (
                   <div
                     key={item.key}
                     data-span={activitySpan[item.key]}
@@ -452,6 +462,22 @@ function ProfileForm({
                     </FormField>
                   </div>
                 );
+                if (item.key !== "cTribMun") return field;
+                // The option depends on the municipal code, so it sits right below it.
+                return [
+                  field,
+                  <div key="cTribMunAtSefin">
+                    <Checkbox
+                      id={activityId(index, "cTribMunAtSefin")}
+                      checked={activity.cTribMunAtSefin === "yes"}
+                      onChange={(e) =>
+                        setActivity(index, "cTribMunAtSefin", e.target.checked ? "yes" : "")
+                      }
+                      label={CTRIBMUN_AT_SEFIN_LABEL}
+                      help="Sem esta opção, só o canal de Campinas recebe o código municipal. Confirme com a contabilidade: um código que o município não parametrizou para o serviço pode ser recusado."
+                    />
+                  </div>,
+                ];
               })}
               <div>
                 <FormField
@@ -631,7 +657,8 @@ function ProfileSummary({ profile, municipality }: { profile: Profile; municipal
                 CNAE {activity.cnae} · LC 116 {activity.lc116Item} · Tributação nacional{" "}
                 {activity.cTribNac}
                 {activity.nbs && ` · NBS ${activity.nbs}`}
-                {activity.cTribMun && ` · Tributação municipal ${activity.cTribMun}`}
+                {activity.cTribMun &&
+                  ` · Tributação municipal ${activity.cTribMun}${activity.cTribMunAtSefin ? ", também na Sefin Nacional" : ""}`}
               </p>
               {activity.ibsCbs && (
                 <p className="company-row__meta">

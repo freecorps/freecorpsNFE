@@ -10,7 +10,8 @@ import {
 import type { IssuanceInput } from "./lib/issuanceValues";
 // Same source module the platform resolves under test (vite.config.ts aliases the
 // workspace packages to src), so the XSD catalog is registered once.
-import { validateDpsXml } from "../../packages/fiscal-nfse/src/index";
+import { buildDps, validateDpsXml } from "../../packages/fiscal-nfse/src/index";
+import { dpsInputOf, type FrozenSnapshot } from "./lib/issuanceDps";
 import {
   PRODREST,
   fixture,
@@ -296,6 +297,62 @@ describe("grupo IBSCBS pelo Ato Conjunto 4/2026", () => {
     await drive(campinas.t, ima.issuance.operationId);
     const [kept] = await xmlOf(campinas.t, ima.issuance.id as Id<"issuances">, "dps");
     expect(kept).toMatch(GROUP);
+  });
+});
+
+/**
+ * `cTribMun` at the Sefin Nacional (#370): the activity may ask for it, as the accountant's export
+ * note of 08/12/2026 carries it; without that, the Sefin never gets it. The code is synthetic.
+ */
+describe("cTribMun na Sefin Nacional, pela atividade", () => {
+  const atSefin = { ...softwareLicense, cTribMun: "001", cTribMunAtSefin: true };
+  const C_SERV = /<cServ><cTribNac>010501<\/cTribNac><cTribMun>001<\/cTribMun>/;
+  const snapshotOf = (f: Fixture, id: string) =>
+    f.t.run(async (ctx) => {
+      const row = await ctx.db.get("issuances", id as Id<"issuances">);
+      return JSON.parse(row!.snapshot) as FrozenSnapshot;
+    });
+  async function dpsOf(f: Fixture, key: string, input: IssuanceInput) {
+    const accepted = await request(f, key, input);
+    await drive(f.t, accepted.issuance.operationId);
+    const done = await view(f, accepted.issuance.id);
+    expect(done.state).toBe("authorized");
+    expect(done.target).toBe("sefin-nacional");
+    const [dps] = await xmlOf(f.t, done.id, "dps");
+    return { id: done.id, dps: dps!, brl: done.serviceBrl ?? done.exchange!.brlAmount };
+  }
+
+  it("leva o cTribMun à Sefin, na nacional e na exportação, nos XSD da restrita e de produção", async () => {
+    const f = await fixture(platformTest(), { profile: { activities: [atSefin] } });
+    for (const [key, input] of [
+      ["nacional", domestic()],
+      ["exportacao", exported()],
+    ] as const) {
+      const { id, dps, brl } = await dpsOf(f, key, input);
+      expect(dps, key).toMatch(C_SERV);
+      expect(validateDpsXml(dps, PRODREST), key).toEqual({ valid: true });
+      // The production layout, from the same frozen snapshot: `buildDps` refuses it off the XSD.
+      const production = buildDps(dpsInputOf({ ...(await snapshotOf(f, id)), tpAmb: 1 }, brl));
+      expect(production.xml, key).toMatch(C_SERV);
+      expect(production.xml, key).toContain("<tpAmb>1</tpAmb>");
+      expect(validateDpsXml(production.xml), key).toEqual({ valid: true });
+    }
+  });
+
+  it("sem a opção, ou aceita antes dela, a DPS da Sefin sai sem cTribMun", async () => {
+    const { cTribMunAtSefin: _option, ...withoutOption } = atSefin;
+    const f = await fixture(platformTest(), { profile: { activities: [withoutOption] } });
+    expect((await dpsOf(f, "sem-opcao", domestic())).dps).not.toContain("<cTribMun>");
+    // Accepted without the option, built after the profile turned it on: the frozen activity rules.
+    const accepted = await request(f, "congelada", exported());
+    await f.t.run(async (ctx) => {
+      const profile = await ctx.db.query("nfseProfiles").first();
+      await ctx.db.patch("nfseProfiles", profile!._id, { activities: [atSefin] });
+    });
+    await drive(f.t, accepted.issuance.operationId);
+    const [frozen] = await xmlOf(f.t, accepted.issuance.id as Id<"issuances">, "dps");
+    expect(frozen).not.toContain("<cTribMun>");
+    expect(validateDpsXml(frozen!, PRODREST)).toEqual({ valid: true });
   });
 });
 

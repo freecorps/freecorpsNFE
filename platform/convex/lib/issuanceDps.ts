@@ -52,9 +52,13 @@ export function dpsInputOf(snapshot: FrozenSnapshot, brlAmount: string | null): 
   if (exported && !tpMoeda) throw new Error("ISSUANCE_CURRENCY_UNSUPPORTED");
   const municipality = snapshot.profile.municipalityCode;
   // Campinas (IMA) validates the national XSD 1.01: `cTribMun` follows `cTribNac`. The Sefin
-  // Nacional never gets `cTribMun`. The legacy engine also sent `dest` after the taker and
+  // Nacional gets `cTribMun` only when the frozen activity asks for it (`cTribMunAtSefin`, #370;
+  // optional in the XSD, and in the accountant's export note of 08/12/2026); a snapshot frozen
+  // before that keeps it out. The legacy engine also sent `dest` after the taker and
   // `cLocIncid`, which its old homologation tolerated; neither fits the XSD.
   const campinas = snapshot.target === "campinas-adn";
+  const cTribMun =
+    campinas || snapshot.activity.cTribMunAtSefin ? snapshot.activity.cTribMun : undefined;
   // `IBSCBS` closes `infDPS` when the decision frozen at acceptance says so (`ibsCbsGroup`: the
   // Ato Conjunto RFB/CGIBS 4/2026 on any target, or the Campinas validator), with `indDest` 0
   // (the taker is the recipient), so no `dest` group (E0910). A snapshot frozen without the
@@ -104,7 +108,7 @@ export function dpsInputOf(snapshot: FrozenSnapshot, brlAmount: string | null): 
     serv: {
       cLocPrestacao: municipality,
       cTribNac: snapshot.activity.cTribNac,
-      ...(campinas ? { cTribMun: snapshot.activity.cTribMun } : {}),
+      ...(cTribMun ? { cTribMun } : {}),
       xDescServ: snapshot.description,
       ...(snapshot.activity.nbs ? { cNBS: snapshot.activity.nbs } : {}),
       ...(exported

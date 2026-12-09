@@ -263,6 +263,7 @@ it("valida as regras do servidor em todos os campos de uma vez", () => {
           cTribNac: "010601",
           nbs: "",
           cTribMun: "",
+          cTribMunAtSefin: "",
           ibsCIndOp: "100501",
           ibsCst: "",
           ibsCClassTrib: "000001",
@@ -350,6 +351,35 @@ it("envia e-mail, série de Campinas, cTribMun e IBS/CBS só quando preenchidos"
     ibsCbs: { cIndOp: "100501", cst: "000", cClassTrib: "000001" },
   });
   expect(screen.getByText(/Próximo passo: confira a numeração da DPS/)).toBeTruthy();
+});
+
+it("envia o cTribMun à Sefin só marcado e com o código, e o resumo diz isso", async () => {
+  state.profile = saved;
+  state.mutate.mockResolvedValueOnce({ version: 3, changed: true });
+  const { unmount } = render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
+  await openForm("Editar perfil");
+  const option = screen.getByLabelText(/Enviar o código municipal também à Sefin Nacional/);
+  expect((option as HTMLInputElement).checked).toBe(false);
+  fireEvent.click(option);
+  // Checked without the code: the form points to the code and sends nothing.
+  await submit(/Salvar perfil/);
+  expect(state.mutate).not.toHaveBeenCalled();
+  expect(document.getElementById("nfse-activity-0-cTribMun-error")!.textContent).toContain(
+    "também à Sefin Nacional",
+  );
+  fireEvent.change(screen.getByLabelText("Código de tributação municipal (opcional)"), {
+    target: { value: "001" },
+  });
+  await submit(/Salvar perfil/);
+  const args = state.mutate.mock.calls[0]![1] as { activities: Array<Record<string, unknown>> };
+  expect(args.activities[0]).toMatchObject({ cTribMun: "001", cTribMunAtSefin: true });
+  unmount();
+  state.profile = {
+    ...saved,
+    activities: [{ ...saved.activities[0]!, cTribMun: "001", cTribMunAtSefin: true }],
+  };
+  render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
+  expect(screen.getByText(/Tributação municipal 001, também na Sefin Nacional/)).toBeTruthy();
 });
 
 it("a nota do IBS/CBS sai da tabela do servidor, por regime e data", () => {

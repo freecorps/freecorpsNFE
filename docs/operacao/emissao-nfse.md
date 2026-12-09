@@ -298,7 +298,8 @@ registrado na #197 antes da janela. Hoje (23/10/2026) estão todos pendentes:
    `regApTribSN` preenchido (E0166) e `regEspTrib` 0 (E0175), atividade 01.05
    com `cTribNac` 010501 e NBS `111032200`. A IM e os campos de Campinas
    (`cTribMun`, IBS/CBS, `campinasDpsSeries`) podem ficar no perfil: não vão
-   à Sefin. O IBS/CBS do Simples só passa a ir em fatos geradores desde
+   à Sefin, salvo o `cTribMun` da atividade marcada para enviá-lo também à
+   Sefin Nacional, se o contador o informa. O IBS/CBS do Simples só passa a ir em fatos geradores desde
    01/01/2027, e a exportação com ele é recusada
    ([Grupo IBSCBS](../plataforma/ISSUANCE.md#grupo-ibscbs)).
 4. Série da Sefin: a série principal do perfil (`dpsSeries`, não a de

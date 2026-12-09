@@ -624,6 +624,31 @@ regime e subitem dá o início da obrigação, com fonte.
   cálculo nem valores de IBS/CBS, com `finNFSe` 0 e `indDest` 0. O leiaute
   segue o 1.01; a migração para a NT 009 é outro trabalho.
 
+## Campos configuráveis da DPS
+
+Parte dos campos da DPS sai fixa do código (`platform/convex/lib/issuanceDps.ts`).
+A #370 os torna configuráveis por grupo, no perfil NFS-e (por atividade,
+quando o campo depende do serviço) ou no pedido. O padrão de cada campo
+continua o de antes, e o snapshot congelado no aceite guarda a atividade
+inteira: uma emissão aceita antes de uma opção existir, ou antes de a empresa
+marcá-la, monta a mesma DPS.
+
+| Campo                        | Onde se configura                       | Padrão                        |
+| ---------------------------- | --------------------------------------- | ----------------------------- |
+| `cTribMun` na Sefin Nacional | Atividade do perfil (`cTribMunAtSefin`) | Só o canal de Campinas recebe |
+
+A nota de exportação do contador comparada em 08/12/2026
+([evidência](../v1.0/evidence/6/2026-12-08/README.md#o-que-diverge)) leva
+`cTribMun` 001 à Sefin; o campo é opcional no XSD de produção e no da
+produção restrita. A DPS com ele não foi enviada à Sefin por esta plataforma:
+um código que o município não parametrizou para o `cTribNac` pode ser
+recusado, e a escolha é da contabilidade. Seguem fixos, até a PR do grupo
+deles: tributos aproximados (`vTotTribFed` e `vTotTribEst` 0.00, sem
+`tribFed`), local da prestação (sempre o município do prestador),
+complemento do endereço do tomador (`xCpl`), `tribISSQN` 1 na nacional,
+`cPaisResult` sempre na exportação e o grupo `comExt` com
+`COM_EXT_DEFAULTS`.
+
 ## Canal de Campinas
 
 Prestador em Campinas (IBGE 3509502) segue as regras C2 a C5 da ADR 0004 para
@@ -654,7 +679,8 @@ destinatário difere do tomador. Não leva `cLocIncid`, que não existe na DPS
 1.01 (o fisco calcula o local de incidência). O legado mandava `dest` depois do
 tomador, `cLocIncid` e `pAliq` antes de `tpRetISSQN`, com 4 casas, e teve nota
 autorizada no homolog antigo da IMA, que não validava o esquema. A Sefin
-Nacional não recebe `cTribMun`, mesmo com o perfil preenchido, e recebe
+Nacional só recebe `cTribMun` da atividade marcada para isso
+([Campos configuráveis da DPS](#campos-configuráveis-da-dps)) e recebe
 `IBSCBS` só quando o Ato Conjunto 4/2026 o exige
 ([Grupo IBSCBS](#grupo-ibscbs)).
 

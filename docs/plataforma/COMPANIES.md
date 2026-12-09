@@ -138,7 +138,9 @@ Cada atividade tem código interno (até 40 letras, números, `.`, `_` ou `-`,
 dígitos, que precisam começar pelo item e subitem da LC 116), NBS opcional
 (nove dígitos), código de tributação municipal `cTribMun` opcional (três
 dígitos: o sufixo que o município acrescenta ao `cTribNac`, como `001` em
-`010501001`; o código de nove dígitos é recusado), classificação IBS/CBS
+`010501001`; o código de nove dígitos é recusado), a opção de enviar o
+`cTribMun` também à Sefin Nacional (`cTribMunAtSefin`, gravada só quando
+marcada e recusada sem o código, com `CTRIBMUN_REQUIRED`), classificação IBS/CBS
 opcional e descrição padrão opcional (até 1000 caracteres). Duas atividades
 com a mesma classificação (CNAE, item, `cTribNac`, NBS e `cTribMun`) também
 são recusadas. O erro indica o código e a posição da atividade.
@@ -166,7 +168,8 @@ mesma resposta que o fato gerador. Veja
 
 O canal de Campinas (`campinas-adn`) exige `cTribMun`, NBS e IBS/CBS na
 atividade e uma série na faixa de integração, também antes dessas datas. A
-Sefin Nacional ignora `cTribMun` e a série de Campinas. Veja
+Sefin Nacional ignora a série de Campinas e só recebe o `cTribMun` da
+atividade com `cTribMunAtSefin`. Veja
 [ISSUANCE.md](ISSUANCE.md#canal-de-campinas).
 
 A regra de câmbio vale só para serviço em moeda estrangeira, com a PTAX do dia
