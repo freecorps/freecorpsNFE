@@ -138,6 +138,8 @@ export function EnvironmentSwitchNotice({
     <NoticeDialog
       open={environment !== null}
       onClose={onClose}
+      // The "Trocar para…" buttons leave with the environment they belonged to.
+      returnFocusTo={() => document.getElementById("main")}
       title={
         environment === "production" ? "Você está agora em Produção" : "Você está agora no Sandbox"
       }

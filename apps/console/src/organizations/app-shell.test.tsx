@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { getFunctionName } from "convex/server";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 
 const state = vi.hoisted(() => ({
   navigate: vi.fn(),
@@ -507,6 +507,11 @@ describe("shell do console", () => {
   });
 
   it("cada troca de ambiente abre um aviso dizendo onde o console está", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-03-02T12:00:00Z"));
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     state.environments = ["sandbox", "production"];
     onOrganizationPage("/app/equipe/documents", "documents");
     renderShell(<h1>Página</h1>);
@@ -515,6 +520,12 @@ describe("shell do console", () => {
     fireEvent.click(within(group).getByRole("radio", { name: "Produção" }));
     const production = screen.getByRole("dialog", { name: "Você está agora em Produção" });
     expect(production.textContent).toContain("com validade fiscal");
+    // The rest of a double click that opened it does not dismiss it before it is read.
+    const backdrop = production.parentElement!;
+    fireEvent.mouseDown(backdrop, { detail: 2 });
+    fireEvent.click(within(production).getByRole("button", { name: "Entendi" }), { detail: 2 });
+    expect(screen.getByRole("dialog")).toBe(production);
+    vi.setSystemTime(new Date("2026-03-02T12:00:01Z"));
     fireEvent.click(within(production).getByRole("button", { name: "Entendi" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(within(group).getByRole("radio", { name: "Sandbox" }));
