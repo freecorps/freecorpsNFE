@@ -197,7 +197,8 @@ sem JavaScript não fariam nada. A página é HTML estático com os estilos e a
 navegação em links, fica fora do sitemap, mantém `X-Robots-Tag: noindex`, e
 a prova do site confere o link de volta e a ausência de script e botão.
 Como `docs/404.html` é um arquivo, o próprio `/docs/404` está em
-`run_worker_first`, e o Worker responde a ele também com 404.
+`run_worker_first` (coberto por `/docs/*` desde a #425), e o Worker responde a
+ele também com 404.
 Capturas em evidence/453.
 
 O ícone usa o símbolo angular da Freecorps em fósforo sobre fundo noite,
@@ -804,7 +805,9 @@ cadastro ou com a exclusão da conta.
 
 Limites conhecidos: um visitante que sai da página de destino por outro link
 perde o clique; um guia aberto por navegação interna depois do primeiro não
-o repassa; só o `gclid` conta, sem `gbraid` e `wbraid` (cliques de apps iOS);
+o repassa; a página de não encontrado dos guias (status 404) sai sem a
+reescrita do Worker; uma tentativa que já está chamando o Google quando a
+conta é excluída ainda chega a ele, numa janela de segundos; só o `gclid` conta, sem `gbraid` e `wbraid` (cliques de apps iOS);
 e o evento vai sem os campos de consentimento, que o Google recomenda para
 tráfego do Espaço Econômico Europeu. O aceite da ingestão não prova a
 atribuição: o Google processa o evento depois, e o resultado aparece no painel

@@ -247,8 +247,18 @@ it("retries an attempt whose action died, and stops when the switch goes off", a
   const t = platformTest();
   await verifiedAccount(t);
   const userId = await signIn(t, gclid);
-  // An action that took its attempt and never answered: the next one is already scheduled.
-  expect(await t.mutation(internal.adConversions.claim, { userId })).toMatchObject({ attempt: 0 });
+  // The row's first job takes the attempt; here the test takes it in its place.
+  const [row0] = await rows(t);
+  await t.run((ctx) => ctx.scheduler.cancel(row0!.jobId));
+  // The attempt's action dies before calling Google: the next attempt is already scheduled.
+  await t.mutation(internal.adConversions.claim, { userId });
+  await t.run(async (ctx) => {
+    for (const job of await ctx.db.system.query("_scheduled_functions").collect())
+      if (job.name.includes("report") && job.state.kind === "pending")
+        await ctx.scheduler.cancel(job._id);
+  });
+  await settle(t);
+  expect(ingests).toEqual([]);
   await settle(t, RETRY_DELAYS[0]);
   expect(ingests).toHaveLength(1);
   expect(await rows(t)).toMatchObject([{ state: "sent", attempts: 2 }]);

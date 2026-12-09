@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import {
   internalAction,
   internalMutation,
+  internalQuery,
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
@@ -89,7 +90,7 @@ export const record = internalMutation({
     );
     const signedUpAt = typeof user?.createdAt === "number" ? user.createdAt : null;
     if (signedUpAt === null || Date.now() - signedUpAt > SIGNUP_WINDOW) return null;
-    const jobId = await ctx.scheduler.runAfter(0, internal.adConversions.report, {
+    const jobId = await ctx.scheduler.runAfter(0, internal.adConversions.claim, {
       userId: args.userId,
     });
     await ctx.db.insert("adConversions", {
@@ -106,20 +107,14 @@ export const record = internalMutation({
 });
 
 /**
- * Takes the next attempt of a pending row: schedules the one after it first, then hands the event
- * to the action. Past the last attempt, or with the switch off, the report ends without Google.
+ * Takes the next attempt of a pending row. A scheduled mutation, which Convex always runs: it
+ * schedules the attempt after this one first, then the action that calls Google, so an action that
+ * dies or hangs leaves the next attempt in place. Past the last attempt, or with the switch off,
+ * the report ends without Google.
  */
 export const claim = internalMutation({
   args: { userId: v.string() },
-  returns: v.union(
-    v.object({
-      attempt: v.number(),
-      userId: v.string(),
-      gclid: v.string(),
-      signedUpAt: v.number(),
-    }),
-    v.null(),
-  ),
+  returns: v.null(),
   handler: async (ctx, { userId }) => {
     const row = await rowOf(ctx, userId);
     if (!row || row.state !== "pending" || !row.gclid) return null;
@@ -134,28 +129,37 @@ export const claim = internalMutation({
       return null;
     }
     await cancelPending(ctx, row.jobId);
-    const jobId = await ctx.scheduler.runAfter(delay, internal.adConversions.report, { userId });
+    const jobId = await ctx.scheduler.runAfter(delay, internal.adConversions.claim, { userId });
     await ctx.db.patch("adConversions", row._id, { attempts: attempt + 1, jobId });
-    return { attempt, userId, gclid: row.gclid, signedUpAt: row.signedUpAt };
+    // Only the account and the attempt go in the job's arguments: the click id stays in the row.
+    await ctx.scheduler.runAfter(0, internal.adConversions.report, { userId, attempt });
+    return null;
+  },
+});
+
+/** The event of the attempt the action carries, while it is still the latest; null otherwise. */
+export const attemptOf = internalQuery({
+  args: { userId: v.string(), attempt: v.number() },
+  returns: v.union(v.object({ gclid: v.string(), signedUpAt: v.number() }), v.null()),
+  handler: async (ctx, { userId, attempt }) => {
+    const row = await rowOf(ctx, userId);
+    if (!row || row.state !== "pending" || row.attempts !== attempt + 1 || !row.gclid) return null;
+    return { gclid: row.gclid, signedUpAt: row.signedUpAt };
   },
 });
 
 export const report = internalAction({
-  args: { userId: v.string() },
+  args: { userId: v.string(), attempt: v.number() },
   returns: v.null(),
-  handler: async (ctx, { userId }) => {
-    const conversion = await ctx.runMutation(internal.adConversions.claim, { userId });
-    if (!conversion) return null;
+  handler: async (ctx, { userId, attempt }) => {
+    const event = await ctx.runQuery(internal.adConversions.attemptOf, { userId, attempt });
+    if (!event) return null;
     // oxlint-disable-next-line freecorps/no-process-env -- credenciais do Google, lidas na chamada e fora do perfil
     const credentials = adConversionCredentials(process.env);
     const outcome: AdConversionOutcome = credentials
-      ? await reportSignup(conversion, credentials)
+      ? await reportSignup({ userId, ...event }, credentials)
       : { kind: "refused", reason: "GOOGLE_ADS_NOT_CONFIGURED" };
-    await ctx.runMutation(internal.adConversions.settle, {
-      userId,
-      attempt: conversion.attempt,
-      outcome,
-    });
+    await ctx.runMutation(internal.adConversions.settle, { userId, attempt, outcome });
     return null;
   },
 });
@@ -206,7 +210,10 @@ export const expire = internalMutation({
   },
 });
 
-/** The account's deletion takes its row too (`account.ts`). */
+/**
+ * The account's deletion takes its row too (`account.ts`). An attempt already calling Google when
+ * the account goes still reaches it: a window of seconds, the length of one call.
+ */
 export async function eraseAdConversion(ctx: MutationCtx, userId: string) {
   const row = await rowOf(ctx, userId);
   if (!row) return;

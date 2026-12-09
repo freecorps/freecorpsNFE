@@ -144,7 +144,6 @@ it("publica a API REST no mesmo Worker, em host próprio e com o IP assinado", (
     "/api/auth/*",
     "/v1/*",
     "/health",
-    "/docs/404",
     ...adLandingRoutes,
   ]);
   expect(worker.secrets.required).toEqual(["AUTH_PROXY_SECRET"]);

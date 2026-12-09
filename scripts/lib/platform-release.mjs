@@ -247,11 +247,11 @@ export function releaseWorker(target, root) {
       binding: "ASSETS",
       // The landing and the guides go through the Worker to carry an ad click (#425,
       // apps/console/ad-click-links.ts); their hashed assets stay with the asset layer.
+      // `/docs/*` also covers `/docs/404`, which Wrangler refuses as a redundant rule.
       run_worker_first: [
         "/api/auth/*",
         "/v1/*",
         "/health",
-        "/docs/404",
         "/",
         "/docs",
         "/docs/*",
