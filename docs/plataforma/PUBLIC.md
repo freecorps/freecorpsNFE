@@ -606,6 +606,61 @@ que o guia de instalação mantém o clone e o link. `@freecorps/contracts`
 continua privado no npm; isso é um pacote, não o repositório, e continua fora
 dos guias.
 
+## Anúncios de pesquisa (#426)
+
+Plano da primeira campanha de pesquisa no Google Ads, aprovado pelo mantenedor
+em 09/12/2026. A campanha só liga com a conversão medida
+([#425](https://github.com/freecorps/freecorpsNFE/issues/425)) e o site
+indexado ([#420](https://github.com/freecorps/freecorpsNFE/issues/420)).
+
+A plataforma emite NFS-e, não NF-e modelo 55, que só importa e captura
+([ISSUANCE.md](ISSUANCE.md)). O nicho busca mais "emitir NF-e", e as
+sugestões automáticas do Google misturam os dois produtos; por isso a
+campanha usa correspondência de frase, sem palavras sugeridas aceitas sem
+revisão.
+
+| Grupo              | Palavras (correspondência de frase)                | Destino                  |
+| ------------------ | -------------------------------------------------- | ------------------------ |
+| API de NFS-e       | "api nfs-e", "api nfs-e nacional"                  | `/docs/emitir-nfse`      |
+| Integração por API | "api nfe", "api nota fiscal eletrônica", "sdk nfe" | `/docs/primeira-chamada` |
+| Importação de XML  | "importar xml nfe", "leitor de xml nfe"            | `/`                      |
+| Captura            | "baixar xml nfe pelo cnpj"                         | `/docs/captura-nfe`      |
+
+Negativos da campanha: "emitir nf-e", "emissor de nf-e", "nota fiscal de
+produto", "nfc-e", "gratuito", "grátis", "emissor gratuito", "sefaz login",
+"nota fiscal paulista", "segunda via", "cpf", "consulta nfe", "consultar nota
+fiscal", "cancelar nota", "danfe online", "mei", "microempreendedor",
+"sebrae", "receita federal", "prefeitura" e os nomes de outros órgãos
+públicos.
+
+Decisões de 09/12/2026:
+
+- **Público MEI fica fora.** O MEI tem o emissor gratuito do governo, o
+  produto é integração por API para quem desenvolve software, e nenhuma nota
+  doméstica saiu em produção ([ISSUANCE.md](ISSUANCE.md#o-que-não-está-provado)).
+- **Emissão só com termos de API.** "emitir nfs-e" e "emissor nfs-e
+  nacional" buscam a emissão doméstica da própria nota, o caminho sem prova
+  em produção. Entram quando uma nota doméstica for autorizada em produção. A
+  única rota provada, a exportação do Simples, recebe
+  `NFSE_ROUTE_UNSUPPORTED` com competência a partir de 01/01/2027.
+- **Volumes antes do orçamento.** Quem tem acesso à conta do Google Ads
+  confere no Planejador de palavras-chave o volume mensal e a faixa de lance
+  de cada palavra e registra aqui a faixa e a data da consulta. O orçamento
+  sai disso.
+
+Títulos e descrições seguem [Promessas e evidências](#promessas-e-evidências)
+e a formulação da [captura](#captura-fiscal-no-site-427): nada de emissão de
+NF-e ou NFC-e, cálculo tributário, SLA ou disponibilidade geral da captura. No
+grupo de NFS-e, a descrição diz que a emissão real vale para a empresa que a
+ativa, pela Sefin Nacional. Títulos de partida, até 30 caracteres:
+
+- "API de NF-e para seu software"
+- "Importe XML de NF-e pela API"
+- "SDK TypeScript e webhooks"
+- "NFS-e pela Sefin Nacional", só no grupo de NFS-e
+
+Palavra, negativo ou texto novo entra nesta seção antes de ir à campanha.
+
 ## Aceites restantes
 
 A [avaliação por artefato da #83](../licenses/DISTRIBUTION.md) conserva os
