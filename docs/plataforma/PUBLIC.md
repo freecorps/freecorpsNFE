@@ -282,7 +282,8 @@ exemplos, captura anunciada a todos, backup e SLA, entre outras.
 Em 26/10/2026 o mantenedor aprovou a formulação pública da captura: "captura
 fiscal real por empresa, com ativação pelo dono e sem manifestação". Na
 landing, a lista "Na nuvem da Freecorps" diz "Captura de NF-e em produção para
-a empresa que a ativa" e "Emissão com validade fiscal desligada".
+a empresa que a ativa" e, desde 08/12/2026, "Emissão de NFS-e em produção
+para a empresa que a ativa".
 
 A landing e os guias dizem só o que está provado, em tom factual: a captura
 fiscal real de NF-e existe por empresa, em produção; quem administra a empresa
