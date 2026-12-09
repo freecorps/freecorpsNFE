@@ -242,12 +242,13 @@ criar destino novo de exportação contínua. Cópias pontuais para diagnóstico
 ficam em acesso restrito por até 30 dias, salvo incidente com exceção e data
 de revisão registradas. A [decisão](RETENTION.md#proposta-operacional-de-06102026)
 exige inventariar os destinos já existentes antes de vigorar. Esta seção diz o
-que a aplicação escreve, onde pode chegar, o que já foi conferido e o que falta
-conferir. Só o GitHub Actions tem conferência registrada aqui, de 08/12/2026.
-A de 18 e 19/10, resumida em
+que a aplicação escreve, onde pode chegar e o que cada destino guarda. O
+inventário foi conferido em 09/12/2026
+([#129](https://github.com/freecorps/freecorpsNFE/issues/129); recibo em
+[`d03-provider-logs`](../v1.0/evidence/d03-provider-logs/2026-12-09/inventory.json)).
+A conferência de 18 e 19/10, resumida em
 [Retenção](RETENTION.md#proposta-operacional-de-06102026), foi feita no
-repositório hoje arquivado e não tem recibo neste. Os demais destinos estão na
-tabela abaixo ([#129](https://github.com/freecorps/freecorpsNFE/issues/129)).
+repositório hoje arquivado e não tem recibo neste.
 
 ### O que a aplicação escreve
 
@@ -264,39 +265,67 @@ de invocação do Worker, e erros não tratados do runtime podem trazer stack.
 
 ### Destinos conferidos
 
-**GitHub Actions, logs e artefatos.** Conferido em 08/12/2026, com a `main`
-em `afab181`, no repositório `freecorps/freecorpsNFE` (organização no plano
-Free), pela API do GitHub
-(`GET /repos/freecorps/freecorpsNFE/actions/permissions/artifact-and-log-retention`)
-e pelos workflows versionados. Nenhuma configuração foi alterada.
+Conferência de 09/12/2026, com a `main` em `3c6593a`, feita pelo mantenedor
+nos painéis da Cloudflare, do Convex e do Ember Mail e pelo agente na API do
+GitHub e no `wrangler`. Durante o inventário só a retenção do Actions mudou,
+por decisão do responsável (passo 3 do roteiro). Nenhum destino guarda por
+mais tempo que o aprovado, e não há exportação contínua.
 
-- **Retenção:** 90 dias para logs de runs e artefatos, o máximo que o
-  repositório permite. Os artefatos têm `retention-days` menor nos workflows:
-  30 dias em publicação (`deploy.yml`), backup externo, nos workflows fiscais
-  e no resultado da validação; 14 na evidência de navegador da validação e na
-  varredura pública; 14 ou 7 no CI. O GitHub apaga logs e artefatos ao fim do
-  prazo; um admin pode apagar um run antes. No repositório arquivado, a
-  conferência de 18 e 19/10 tinha reduzido a retenção para 30 dias, e a
-  redução não foi refeita neste. Voltar a 30 dias ou manter 90 é decisão do
-  responsável, pelo passo 3 do roteiro abaixo.
-- **Acesso:** o repositório é público. Qualquer pessoa lê os logs de todos os
-  workflows, inclusive os de publicação e backup, e qualquer conta do GitHub
-  baixa os artefatos enquanto eles existem. Os admins do repositório são os
-  dois membros da organização. O conteúdo fica protegido só pela sanitização
-  da saída e dos recibos e pelo mascaramento de segredos do GitHub.
+| Destino                                                     | Existe e plano                                                                                                                                                                                                   | Retenção e saída                                                                                                                                  | Acesso                                                                       |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Logs de funções do Convex, `prod:elated-possum-295`         | Sim; time no plano Professional                                                                                                                                                                                  | Histórico curto do painel, sem prazo publicado pela Convex; o provedor apaga sozinho ([logs](https://docs.convex.dev/dashboard/deployments/logs)) | 2 membros do time, os sócios                                                 |
+| Log streams e Exception Reporting do Convex                 | Nenhuma integração em Settings → Integrations (o plano permitiria)                                                                                                                                               | —                                                                                                                                                 | —                                                                            |
+| Workers Logs do `freecorpsnfe-backoffice`                   | Desligado: Logs, Traces e Issues em off, sem Exports nem Logpush do Worker; conta em Workers Paid                                                                                                                | Nenhum rastro de invocação no provedor                                                                                                            | —                                                                            |
+| Workers Logs do `freecorpsnfe-webhook-receiver` (#388)      | Ligado só para `console.*`, com `invocation_logs: false`, pelo `wrangler.example.json` publicado ([roteiro](../operacao/emissao-nfse.md#webhook-ao-app-consumidor)); o painel deste Worker não foi aberto        | Linhas de status e código, sem cabeçalho nem corpo; sete dias no Workers Paid                                                                     | 2 Super Admin da conta                                                       |
+| Logpush e Tail Workers                                      | Nenhum job na conta (0 GB exportados no mês); Logpush da zona não assinado; nenhum Tail Worker no `freecorpsnfe-backoffice`                                                                                      | —                                                                                                                                                 | —                                                                            |
+| Logs HTTP da zona `freecorps.com.br` (Observability → Logs) | Ativo, com a assinatura Observability da conta; zona no plano Free. Cobre `nfe.freecorps.com.br` e `api.nfe.freecorps.com.br`                                                                                    | 30 dias de IP de origem, host, path, status e país; o provedor apaga ao fim do prazo                                                              | 2 Super Admin da conta                                                       |
+| Worker `freecorpsnfe-privacy-mail`                          | Removido da conta (o `wrangler` responde que o Worker não existe)                                                                                                                                                | Os logs dele saíram com o Worker                                                                                                                  | —                                                                            |
+| Ember Mail                                                  | Quatro caixas e histórico de envio                                                                                                                                                                               | Configuração padrão de criação, não alterada: 1.826 dias para conversas encerradas e spam ([caixas](../operacao/email.md#caixas))                 | Só o mantenedor, pelo relato dele; o substituto não lê as caixas (ver notas) |
+| GitHub Actions, logs e artefatos                            | Repositório público, organização no plano Free                                                                                                                                                                   | 30 dias para logs de runs e artefatos (eram 90 até 09/12); artefatos com `retention-days` de 30, 14 ou 7 nos workflows                            | Público para leitura; os dois membros da organização são admins              |
+| Runners antigos                                             | VPS: limpo em 21/10/2026 ([ci.md](../desenvolvimento/ci.md#infraestrutura-anterior-no-vps)); repositório com 0 runners próprios. Blacksmith: nenhum workflow usa desde 09/11, app ainda instalado na organização | Sem diretório de trabalho do freecorpsNFE no VPS desde 21/10                                                                                      | —                                                                            |
+| Cópias de diagnóstico                                       | Nenhuma aberta                                                                                                                                                                                                   | —                                                                                                                                                 | —                                                                            |
 
-### Destinos a conferir
+Notas:
 
-| Destino                                                              | O que pode conter                                                                                                                                                                           | No repositório                                                                                                                                                | Conferir na instalação                                                                                                            |
-| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Logs de funções do Convex, `prod:elated-possum-295`                  | Linhas acima, nomes de funções, erros                                                                                                                                                       | Nada configura retenção                                                                                                                                       | Histórico do painel, membros do time com acesso, plano                                                                            |
-| Log streams do Convex                                                | Cópia contínua dos logs de funções                                                                                                                                                          | Nenhum declarado                                                                                                                                              | Que não exista integração em Settings; se existir, destino, região, retenção e acesso                                             |
-| Workers Logs do `freecorpsnfe-backoffice`                            | Invocações com URL, IP do cliente, status e `console.*` do Worker                                                                                                                           | `releaseWorker` em `scripts/lib/platform-release.mjs` não declara `observability`                                                                             | Se está habilitado no painel, plano (três dias no Free, sete no Paid, conforme a documentação consultada em 06/10)                |
-| Logpush e Tail Workers da conta e da zona `freecorps.com.br`         | Requisições HTTP com IP, URL e user agent                                                                                                                                                   | Sem `logpush` nem `tail_consumers` na configuração versionada                                                                                                 | Jobs de Logpush da conta e da zona, Tail Workers ligados ao Worker                                                                |
-| Logs HTTP da zona `freecorps.com.br` (Observability → Logs)          | Requisições com IP de origem, host, path e status                                                                                                                                           | Nada configura                                                                                                                                                | Prazo do histórico no painel                                                                                                      |
-| Ember Mail (sobre o Cloudflare Email Sending)                        | Destinatário, remetente e status de cada e-mail de conta e alerta; nas quatro caixas, o conteúdo das conversas (mensagens, originais `.eml`, anexos e notas internas), bounces e supressões | Chave e remetente fora do repositório, conforme [e-mail de contas](ACCOUNT-EMAIL.md); guarda das caixas de 1.826 dias ([caixas](../operacao/email.md#caixas)) | Quem lê cada caixa (`GET /inbox/members`; os admins leem todas), a guarda configurada por caixa e o histórico de envio do projeto |
-| Runners antigos: Blacksmith (até 09/11/2026) e VPS `freecorps-linux` | Diretório de trabalho e logs do agente de runner                                                                                                                                            | Nenhum job atual usa esses runners                                                                                                                            | Limpeza do diretório de trabalho e rotação dos logs do agente no VPS                                                              |
-| Cópias de diagnóstico                                                | Trechos de log exportados por uma pessoa                                                                                                                                                    | Nenhuma                                                                                                                                                       | Registro no registro restrito com data de descarte em até 30 dias                                                                 |
+- **GitHub Actions.** Conferido pela API
+  (`GET /repos/freecorps/freecorpsNFE/actions/permissions/artifact-and-log-retention`)
+  e pelos workflows versionados. A retenção caiu de 90 para 30 dias em
+  09/12/2026, como no repositório arquivado: logs públicos não precisam durar
+  mais que o ciclo de revisão. A mudança vale para os runs novos; pela
+  documentação do GitHub, logs e artefatos já gravados mantêm o prazo de 90
+  dias e saem até 09/03/2027. O GitHub apaga logs e artefatos ao fim do
+  prazo, e um admin pode apagar um run antes. Qualquer pessoa lê os logs de
+  todos os workflows, inclusive os de publicação e backup, e qualquer conta do
+  GitHub baixa os artefatos enquanto eles existem. O conteúdo fica protegido
+  só pela sanitização da saída e dos recibos e pelo mascaramento de segredos
+  do GitHub. A política publicada (versões de 01/11 e 09/11, seção 5) diz 30
+  dias desde 19/10/2026, com os logs anteriores saindo até 17/01/2027. A
+  redução de 19/10 foi no repositório arquivado; este guardou 90 dias até
+  09/12 ([conferência de 08/12](https://github.com/freecorps/freecorpsNFE/pull/377)).
+  O texto publicado não muda aqui: corrigi-lo ou avisar é decisão do
+  responsável, e o recibo registra a divergência como exceção.
+- **VPS.** A conferência de 09/12 não teve acesso ao host. Vale o registro da
+  limpeza de 21/10, quando o container, o volume, `_work/`, `_diag/` e a
+  configuração do agente do freecorpsNFE foram apagados. Os runners de outros
+  projetos no mesmo host não são destino deste repositório.
+- **Convex.** O painel mostra só o histórico recente e não é visão completa;
+  sem log stream, nada sai do provedor.
+- **Ember Mail.** O acesso veio do relato do mantenedor, sem
+  `GET /inbox/members`. Diverge do [e-mail](../operacao/email.md#caixas) e de
+  [D02](RETENTION.md#canal-de-atendimento-d02), que dão aos dois admins do
+  serviço, o responsável e o substituto, a leitura de todas as caixas. Acesso
+  menor não excede o aprovado, mas deixa D02 sem substituto na caixa.
+- **Exceções do recibo.** Ficam no recibo, com revisão até 09/01/2027, três
+  pontos não vistos no provedor nesta conferência: o painel do
+  `freecorpsnfe-webhook-receiver` (a configuração e o prazo de sete dias vêm
+  do `wrangler.example.json` publicado e da documentação), o VPS (vale a
+  limpeza de 21/10) e os membros das caixas do Ember Mail. A quarta exceção é
+  a divergência entre o prazo do Actions e a política publicada.
+- **Mudança durante o inventário.** O responsável decidiu reduzir a
+  retenção do Actions em 09/12/2026, na própria conferência, depois de ver o
+  prazo de 90 dias, como prevê o passo 3. A mudança foi aplicada pela API e
+  relida (`{"days":30}`); é a única alteração, e o recibo a registra em
+  `changes`.
 
 O backup externo de D04 e a exportação de clientes têm retenção própria em
 [Backup externo](../operacao/backup.md) e [Exportação](EXPORTS.md); não são logs.
@@ -306,13 +335,17 @@ O backup externo de D04 e a exportação de clientes têm retenção própria em
 1. Conferir o alvo pelo [plano de publicação](../../deploy/platform-release.json)
    e por [deploy-producao.md](../operacao/deploy-producao.md). Só leitura: não habilitar, desabilitar nem
    alterar destinos durante o inventário.
-2. Para cada linha da tabela, anotar se o destino existe, plano, região,
+2. Para cada linha de [Destinos conferidos](#destinos-conferidos), anotar se o destino existe, plano, região,
    retenção efetiva, quem tem acesso e como o dado sai ao fim do prazo.
    Captura de tela só sem token, IP ou e-mail visível.
 3. Destino que guarde por mais tempo que o aprovado, ou exportação contínua
    não prevista, vira decisão do responsável: desligar, reduzir ou registrar
-   exceção com motivo e data de revisão.
-4. Guardar o recibo sanitizado em `docs/v1.0/evidence/d03-provider-logs/`,
+   exceção com motivo e data de revisão. A decisão pode ser aplicada na
+   mesma conferência, depois de anotado o estado encontrado; o recibo
+   registra o antes, a decisão e o depois. Destino que não pôde ser visto no
+   provedor também entra como exceção, com motivo e data de revisão.
+4. Guardar o recibo sanitizado em
+   `docs/v1.0/evidence/d03-provider-logs/<AAAA-MM-DD>/inventory.json`,
    com data, alvo e quem conferiu, e citar a conclusão em
    [Retenção](RETENTION.md). Os registros de acesso do Marco Civil ficam em
    `accessRecords` por 184 dias e não dependem desses logs. Atualize a

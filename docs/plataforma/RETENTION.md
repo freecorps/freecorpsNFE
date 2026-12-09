@@ -215,25 +215,27 @@ nem estende esse prazo a todos os direitos. Conservação e exceções precisam
 ser avaliadas por classe conforme os arts. 15, 16 e 18.
 [Texto oficial consultado em 06/10/2026](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm).
 
-Para D03, a documentação de Workers Logs consultada em 06/10 informa três
-dias no plano Free e sete no Paid. A conferência de 18 e 19/10
-achou Workers Logs desligado no Worker, sem Logpush nem Tail Worker ligados a
-ele, nenhum log stream no Convex e artefatos do Actions em até 30 dias; a
-retenção dos logs do Actions caiu de 90 para 30 dias. Essa conferência foi no
-repositório hoje arquivado. Em 08/12/2026, o `freecorps/freecorpsNFE` guardava
-os logs do Actions por 90 dias, e os artefatos seguiam o prazo de cada
-workflow, de até 30 dias
-([Destinos conferidos](OBSERVABILITY.md#destinos-conferidos)). Logpush, OpenTelemetry,
-logs HTTP da zona e Email Sending ficam na retenção nativa de 30 dias. O painel Convex
-guarda só um histórico curto, sem integração configurada. Os workflows agora
-usam VMs efêmeras do GitHub (antes, da Blacksmith); falta confirmar a execução e conferir o descarte
-dos dados remanescentes no antigo VPS. O Worker de privacidade tem Workers Logs
-habilitado e exige conferência própria após ativação. O painel Convex oferece histórico recente;
-exportações para outro destino têm retenção própria a inventariar.
+Para D03, o inventário de 09/12/2026 fecha a condição para vigorar
+([#129](https://github.com/freecorps/freecorpsNFE/issues/129);
+[recibo](../v1.0/evidence/d03-provider-logs/2026-12-09/inventory.json)),
+com três exceções a rever até 09/01/2027: o painel do receptor de webhook, o
+VPS e os membros das caixas do Ember Mail, que não foram vistos no provedor
+([notas](OBSERVABILITY.md#destinos-conferidos)). Nos destinos vistos, nenhum
+guarda por mais tempo que o aprovado e não há exportação contínua: Workers Logs desligado no `freecorpsnfe-backoffice`, sem Logpush,
+Tail Worker nem log stream; o painel Convex guarda só um histórico curto; os
+logs HTTP da zona ficam 30 dias; o Ember Mail segue a guarda de 1.826 dias das
+caixas, lidas só pelo mantenedor segundo o relato dele, o que diverge do
+substituto previsto em D02; o Worker de privacidade foi removido; não
+há cópia de diagnóstico aberta. A única mudança foi a retenção do GitHub
+Actions, de 90 para 30 dias, como no repositório arquivado; os runs
+anteriores saem até 09/03/2027. A política publicada já dizia 30 dias desde
+19/10, data da redução no repositório arquivado, e essa divergência é a
+quarta exceção do recibo, com a correção do texto ou o aviso a decidir pelo
+responsável. O VPS não foi reaberto: vale a limpeza de 21/10. A tabela por destino, o que a aplicação
+escreve e o roteiro da próxima conferência estão em
+[Logs dos provedores](OBSERVABILITY.md#logs-dos-provedores-d03).
 [Cloudflare Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/),
 [logs do Convex](https://docs.convex.dev/dashboard/deployments/logs).
-Os destinos a conferir, o que a aplicação escreve e o roteiro do inventário
-estão em [Logs dos provedores](OBSERVABILITY.md#logs-dos-provedores-d03).
 
 Para D04/D05, o backup Convex pode incluir storage, mas não inclui código,
 variáveis de ambiente ou funções agendadas. A documentação consultada em
