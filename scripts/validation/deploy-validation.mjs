@@ -8,19 +8,25 @@ import {
   rmSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
-import { validateTarget, verifyRemoteEnvironment, backendRequest } from "../lib/validation.mjs";
+import {
+  validateTarget,
+  validationTarget,
+  verifyRemoteEnvironment,
+  backendRequest,
+} from "../lib/validation.mjs";
 import { checkConsoleWorker, consoleEnvironment } from "../lib/console.mjs";
 import {
   checkPublication,
   obsoleteMessage,
   publishRevision,
+  publishedRevision,
+  revisionEligibility,
   withRehearsalLock,
   requireRehearsalWindow,
 } from "../lib/validation-deploy.mjs";
 import { smokeCredentials, smokeValidation } from "../lib/validation-smoke.mjs";
 import { smokeDiagnosticText } from "../lib/smoke-diagnostic.mjs";
 import { buildPlatformPackages } from "../lib/platform-build.mjs";
-import { projectRepository } from "../lib/repository.mjs";
 import { publicationEnvironment } from "../lib/subprocess-environment.mjs";
 import { startTermsOfUseNotice } from "../lib/terms-notice.mjs";
 import { repoRoot } from "../lib/repo-root.mjs";
@@ -87,7 +93,7 @@ async function main() {
   };
   const writerFlags = rehearsal ? ["--bootstrap"] : [];
   const buildFile = join(root, "platform/convex/buildInfo.ts");
-  let currentMain = null;
+  let refusal = null;
   console.log(
     `target: dev (${context.target.deploymentName}, persistent validation), Worker freecorpsnfe-validation, SHA ${sha}`,
   );
@@ -113,21 +119,16 @@ async function main() {
             await requireRehearsalWindow(process.env.GH_TOKEN);
             return true;
           }
-          const response = await fetch(
-            `https://api.github.com/repos/${projectRepository()}/git/ref/heads/main`,
-            {
-              headers: {
-                Authorization: `Bearer ${process.env.GH_TOKEN}`,
-                Accept: "application/vnd.github+json",
-              },
-              redirect: "error",
-              signal: AbortSignal.timeout(30_000),
-            },
-          );
-          if (!response.ok) throw new Error("Cannot determine current integration revision");
-          const current = (await response.json()).object?.sha;
-          currentMain = typeof current === "string" ? current : null;
-          return current === sha;
+          // The published SHA is read inside the writer lock, after any earlier run finished.
+          const result = await revisionEligibility(sha, {
+            token: process.env.GH_TOKEN,
+            published: await publishedRevision({
+              backend: context.target.siteUrl,
+              frontend: validationTarget.consoleUrl,
+            }),
+          });
+          refusal = result.eligible ? null : result;
+          return result.eligible;
         },
         probe: async () =>
           (
@@ -179,7 +180,7 @@ async function main() {
     result = await publish();
     // Do not report an obsolete SHA as a successful GitHub environment deployment.
     if (result.state === "obsolete") {
-      console.error(obsoleteMessage(sha, currentMain));
+      console.error(obsoleteMessage(sha, refusal));
       process.exitCode = 1;
     }
   }

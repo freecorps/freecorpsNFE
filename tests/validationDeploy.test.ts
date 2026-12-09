@@ -8,6 +8,8 @@ import {
   obsoleteMessage,
   sameRevision,
   publishRevision,
+  publishedRevision,
+  revisionEligibility,
   withRehearsalLock,
   requireRehearsalWindow,
 } from "../scripts/lib/validation-deploy.mjs";
@@ -255,8 +257,10 @@ it("keeps the writer serialized and secret-free PR validation separate from depl
 });
 
 it("o smoke estrito só roda depois de publicar o backend e conferir o SHA", async () => {
-  // The validation target before #300 (no `issuanceFiscal`) leads to a normal republication: no
-  // step before publishing reads `/health`, and the smoke comes after backend and frontend.
+  // The validation target before #300 (no `issuanceFiscal`) leads to a normal republication: the
+  // strict `/health` comparison is in the backend step, and the smoke comes after backend and
+  // frontend. The eligibility reads only the served SHA, through publishedRevision (tested
+  // below), never sameRevision.
   const ops = operations();
   const order: string[] = [];
   for (const name of Object.keys(ops) as Array<keyof typeof ops>) {
@@ -282,8 +286,9 @@ it("o smoke estrito só roda depois de publicar o backend e conferir o SHA", asy
     "utf8",
   );
   const at = (text: string) => script.indexOf(text);
-  // The only `/health` read is inside the backend step, after `validation.mjs deploy`, and it
-  // compares the SHA; the strict smoke is called only in the smoke step.
+  // The only `/health` read written in the script is inside the backend step, after
+  // `validation.mjs deploy`, and it compares the SHA; the eligibility's lenient read lives in
+  // publishedRevision. The strict smoke is called only in the smoke step.
   const read = "${context.target.siteUrl}/health";
   expect(script.split(read)).toHaveLength(2);
   expect(at('run("scripts/validation/validation.mjs", ["deploy"')).toBeLessThan(at(read));
@@ -294,10 +299,124 @@ it("o smoke estrito só roda depois de publicar o backend e conferir o SHA", asy
   expect(at(read)).toBeLessThan(at("frontend: async () =>"));
 });
 
-it("explains an obsolete run with both revisions and that nothing was published", () => {
-  expect(obsoleteMessage(sha, newer)).toBe(
-    `Obsolete revision: tested ${sha}, but main is now at ${newer}. Nothing was published; dispatch again on the current main.`,
+it("explains an obsolete run by its reason and that nothing was published", () => {
+  expect(obsoleteMessage(sha, { eligible: false, reason: "not-main" })).toBe(
+    `Obsolete revision: tested ${sha} is no longer on main. Nothing was published; dispatch again on the current main.`,
   );
-  expect(obsoleteMessage(sha, null)).toContain("main is now at unknown.");
-  expect(obsoleteMessage(sha, "main\nforged")).toContain("main is now at unknown.");
+  expect(obsoleteMessage(sha, { eligible: false, reason: "superseded", published: newer })).toBe(
+    `Obsolete revision: tested ${sha}, but validation already serves the newer ${newer}. Nothing was published.`,
+  );
+  expect(
+    obsoleteMessage(sha, { eligible: false, reason: "superseded", published: "main\nforged" }),
+  ).toContain("serves the newer unknown.");
+});
+
+// Each call answers GitHub's compare base...head with the given status, or an HTTP error code.
+function compareRequest(...answers: Array<string | number>) {
+  return vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => {
+    const answer = answers.shift();
+    if (typeof answer === "number") return new Response("", { status: answer });
+    return Response.json({ status: answer });
+  });
+}
+const older = "c".repeat(40);
+it("publica a revisão testada que segue na main, mesmo que a main tenha avançado (#383)", async () => {
+  for (const status of ["identical", "ahead"]) {
+    const request = compareRequest(status);
+    expect(await revisionEligibility(sha, { token: "synthetic", request, env: {} })).toEqual({
+      eligible: true,
+    });
+    expect(request).toHaveBeenCalledOnce();
+    expect(request.mock.calls[0]![0]).toBe(
+      `https://api.github.com/repos/freecorps/freecorpsNFE/compare/${sha}...main?per_page=1`,
+    );
+    expect(request.mock.calls[0]![1]?.headers).toMatchObject({ Authorization: "Bearer synthetic" });
+  }
+  // Already published, or older than the tested revision: the publication goes ahead.
+  const cases: Array<[string | null, Array<string | number>]> = [
+    [sha, ["ahead"]],
+    [older, ["ahead", "ahead"]],
+    [older, ["ahead", "diverged"]],
+    [older, ["ahead", 404]],
+    [null, ["ahead"]],
+  ];
+  for (const [published, answers] of cases) {
+    const request = compareRequest(...answers);
+    expect(
+      await revisionEligibility(sha, { token: "synthetic", published, request, env: {} }),
+    ).toEqual({ eligible: true });
+    expect(request).toHaveBeenCalledTimes(answers.length);
+  }
+  const request = compareRequest("ahead", "ahead");
+  await revisionEligibility(sha, { token: "synthetic", published: older, request, env: {} });
+  expect(request.mock.calls[1]![0]).toContain(`/compare/${older}...${sha}?per_page=1`);
+});
+it("recusa revisão fora da main ou anterior à publicada, e falha sem resposta do GitHub", async () => {
+  for (const status of ["behind", "diverged"])
+    expect(
+      await revisionEligibility(sha, {
+        token: "synthetic",
+        request: compareRequest(status),
+        env: {},
+      }),
+    ).toEqual({ eligible: false, reason: "not-main" });
+  // A run queued behind a newer one never rolls validation back.
+  expect(
+    await revisionEligibility(sha, {
+      token: "synthetic",
+      published: newer,
+      request: compareRequest("ahead", "behind"),
+      env: {},
+    }),
+  ).toEqual({ eligible: false, reason: "superseded", published: newer });
+  for (const answers of [[404], [502], ["ahead", 502]])
+    await expect(
+      revisionEligibility(sha, {
+        token: "synthetic",
+        published: older,
+        request: compareRequest(...answers),
+        env: {},
+      }),
+    ).rejects.toThrow("Cannot compare the tested revision");
+  await expect(
+    revisionEligibility("main", { token: "synthetic", request: compareRequest("ahead"), env: {} }),
+  ).rejects.toThrow("Invalid tested revision");
+});
+it("lê o SHA servido pelo backend, depois pelo Worker, e recusa se nenhum responde", async () => {
+  const urls = {
+    backend: "https://modest-seal-118.convex.site",
+    frontend: "https://freecorpsnfe-validation.freecorps.workers.dev",
+  };
+  const answer = (backend: () => Promise<Response>, frontend: () => Promise<Response>) =>
+    vi.fn(async (url: RequestInfo | URL) =>
+      String(url) === `${urls.backend}/health` ? backend() : frontend(),
+    );
+  const down = async () => new Response("", { status: 503 });
+  const offline = async () => {
+    throw new TypeError("network");
+  };
+  // Only the SHA: a /health from before #300, without issuanceFiscal, still compares.
+  const request = answer(async () => Response.json({ status: "ok", sha }), down);
+  expect(await publishedRevision(urls, request)).toBe(sha);
+  expect(request).toHaveBeenCalledOnce();
+  // The backend broken or offline: the Worker's build.json says what is published.
+  for (const backend of [down, offline, async () => new Response("not json")])
+    expect(
+      await publishedRevision(
+        urls,
+        answer(backend, async () => Response.json({ sha: newer })),
+      ),
+    ).toBe(newer);
+  // Answers without a SHA: unknown, and the publication is not refused for it.
+  expect(
+    await publishedRevision(
+      urls,
+      answer(async () => Response.json({ sha: "main" }), down),
+    ),
+  ).toBeNull();
+  // Neither answers: refuse, so an older revision never overwrites an unseen newer one.
+  for (const frontend of [down, offline])
+    await expect(publishedRevision(urls, answer(offline, frontend))).rejects.toThrow(
+      "Cannot read the revision validation serves",
+    );
 });

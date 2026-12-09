@@ -2,7 +2,7 @@
 
 Implementação da publicação de validação.
 A publicação é manual: o mantenedor dispara `Deploy validation` na `main`, e o
-workflow publica o topo da `main` no deployment dev persistente `modest-seal-118`
+workflow publica a revisão da `main` do disparo no deployment dev persistente `modest-seal-118`
 e no Worker `freecorpsnfe-validation` na conta
 `ceccd1846b474bb179054a3c2c4a6185`. Não há gatilho de push. A produção usa outro
 workflow, `deploy.yml`, que publica a cada push na `main`, descrito em
@@ -36,16 +36,28 @@ e gera relatório separado; `deployment.json` continua descrevendo a publicaçã
 e o smoke de API, sem presumir o aceite de acessibilidade ou de todas as jornadas.
 
 Antes de escrever, o script verifica configuração remota, alvo, credenciais,
-checkout limpo, build/empacotamento e existência da sonda persistente. Consulta
-o topo da `main` pelo GitHub imediatamente antes da primeira publicação. Se o
-SHA já for antigo, porque a `main` avançou depois do disparo, registra
-`obsolete`, não escreve e reprova o job para não registrar
-sucesso do environment para uma revisão que não publicou.
+checkout limpo, build/empacotamento e existência da sonda persistente. Já dentro
+do grupo de concorrência, imediatamente antes da primeira publicação, confere
+duas coisas pela comparação de commits do GitHub:
 
-Se a `main` avançar depois dessa conferência, conclui backend, frontend e smoke
-do SHA já iniciado. O próximo escritor avalia a revisão nova. Não há garantia
-de ordem FIFO da fila do GitHub; o teste de elegibilidade recusa uma revisão
-antiga que chegue depois da nova. O mantenedor não deve cancelar manualmente um
+- a revisão testada continua na `main`: é o topo ou um ancestral dele. A `main`
+  pode avançar durante o CI e a publicação, que levam de 7 a 10 minutos; isso
+  não recusa o run (#383);
+- a revisão não é anterior à que a validação serve: o `sha` de `/health` do
+  backend, publicado primeiro, ou o de `/build.json` do Worker quando o backend
+  não responde. Se nenhum dos dois responde, o run falha sem publicar, porque
+  uma revisão mais nova poderia estar no ar. Um serviço que responde sem SHA,
+  ou com um SHA que o GitHub não conhece, não recusa a publicação.
+
+Se uma das duas falhar, registra `obsolete`, não escreve e reprova o job para
+não registrar sucesso do environment para uma revisão que não publicou. A
+mensagem diz se a revisão saiu da `main` ou se a validação já serve uma mais
+nova.
+
+Depois dessa conferência, conclui backend, frontend e smoke do SHA já
+iniciado. O próximo escritor avalia a revisão dele. Não há garantia de ordem
+FIFO da fila do GitHub; a elegibilidade recusa uma revisão antiga que chegue
+depois de uma nova já publicada. O mantenedor não deve cancelar manualmente um
 job entre provedores. Cancelamento forçado, timeout ou queda do runner exigem
 conferir os dois SHAs antes de retomar.
 
@@ -195,7 +207,7 @@ veja [deploy-producao.md](deploy-producao.md).
    a base nem restaurar snapshot como parte de recuperação de publicação.
 3. Reexecutar **todos os jobs** do run elegível, incluindo CI, ou integrar a
    correção na `main` por PR e disparar o workflow de novo. Um run de SHA
-   antigo será recusado.
+   anterior ao publicado será recusado.
 4. Conferir smoke, hashes da sonda e estado `validated` antes de anunciar sucesso.
 
 Para publicar: Actions → Deploy validation → Run workflow, com a branch `main`
