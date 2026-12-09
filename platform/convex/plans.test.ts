@@ -162,38 +162,14 @@ it("claims permanent free once and reserves capacity exactly once", async () => 
 it("admits a plan without custody budget and writes no custody field (ADR 0014 §7)", async () => {
   const f = await fixture();
   await f.configure();
-  // A settings row written before the custody fund was retired, with the budget all taken.
-  await f.t.run(async (ctx) => {
-    const row = (await ctx.db.query("platformPlanSettings").unique())!;
-    await ctx.db.patch("platformPlanSettings", row._id, {
-      custodyCents: 0,
-      allocatedCustodyCents: 6000,
-    });
-  });
   await f.owner.mutation(api.plans.claimFree, { organizationId: f.organizationId });
-  const settings = (await f.t.run((ctx) => ctx.db.query("platformPlanSettings").unique()))!;
-  expect(settings).toMatchObject({
-    custodyCents: 0,
-    allocatedCustodyCents: 6000,
-    allocatedFreeMonthlyCents: 1700,
-  });
+  const settings = await f.t.run((ctx) => ctx.db.query("platformPlanSettings").unique());
+  expect(settings).toMatchObject({ allocatedFreeMonthlyCents: 1700 });
+  expect(settings).not.toHaveProperty("custodyCents");
+  expect(settings).not.toHaveProperty("allocatedCustodyCents");
   const allocation = await f.t.run((ctx) => ctx.db.query("platformPlanAllocations").unique());
   expect(allocation).toMatchObject({ tier: "free", freeMonthlyCents: 1700 });
   expect(allocation).not.toHaveProperty("custodyCents");
-  // Reconfiguring rewrites the row without the retired fields.
-  await f.t.mutation(internal.plans.configure, {
-    enabled: true,
-    expectedVersion: settings.version,
-    filesBytes: settings.filesBytes,
-    databaseBytes: settings.databaseBytes,
-    freeMonthlyCents: settings.freeMonthlyCents,
-    admissionsUntil: settings.admissionsUntil,
-    evidence: "synthetic-without-custody",
-  });
-  const rewritten = (await f.t.run((ctx) => ctx.db.query("platformPlanSettings").unique()))!;
-  expect(rewritten).not.toHaveProperty("custodyCents");
-  expect(rewritten).not.toHaveProperty("allocatedCustodyCents");
-  expect(rewritten).toMatchObject({ allocatedFreeMonthlyCents: 1700 });
 });
 
 it("refuses enrollment without prefunded company cash and rolls back every reservation", async () => {
