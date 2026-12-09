@@ -28,11 +28,12 @@ each task, because it can change between PRs.
    first task.
 4. Resume before starting anything new, so a pause or restart depends on files and GitHub, not on the
    conversation:
-   - read the progress file (see "Batch and progress file") if one exists for this goal;
+   - read the progress file (see "Batch and progress file") if one exists for this goal; without it, rebuild the
+     rows from your open PRs and `git worktree list`, and start the file from them;
    - read the state of each PR it lists and of your other open PRs (`gh pr list --author @me`);
-   - in each implementer worktree it lists, run `git status` and `git log origin/main..HEAD`; uncommitted or
-     unpushed changes go to a fresh implementer with that state in the brief, or are discarded with a reason
-     recorded in the file.
+   - in each implementer worktree it lists, run `git status` and `git log origin/main..HEAD`; save uncommitted
+     or unpushed work as a WIP commit pushed on its branch, then hand it to a fresh implementer with that state
+     in the brief. Discarding saved work is the dev's decision.
 
    Finish open PRs before starting new work.
 
@@ -42,7 +43,7 @@ A batch of 4 to 6 issues or tasks fits one session; batches of about 14 ran past
 manual restarts and lost state. When the goal holds more, take the first batch and report the rest as the next
 task for the dev.
 
-From the first task, keep `.ci-results/<subject>/progress.md` (`.ci-results/` is gitignored): one row per task
+From the first task, keep `.ci-results/<subject>/progress.md` (`.ci-results/` is gitignored, so the file stays on this machine): one row per task
 with issue, branch, worktree, PR, state and next step. Update it at every transition (briefed, reviewed, PR
 opened, finding answered, merged, blocked) before moving on.
 
