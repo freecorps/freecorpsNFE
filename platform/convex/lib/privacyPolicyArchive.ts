@@ -14,6 +14,10 @@ export const PRIVACY_POLICY_ARCHIVE: Readonly<Record<string, { sha256: string; s
     sha256: "73bafea7430910be042f4afa890eb02cbfab3450fd4fa30018487b67065050c5",
     since: "2026-11-09",
   },
+  "politica-de-privacidade-2026-12-09": {
+    sha256: "02e8ad2ef6b5cae2a8b88be51686197a26040f043e18c733c6e0ae377bbc2824",
+    since: "2026-12-09",
+  },
 };
 /** The version in effect, shown at `/privacidade`. */
-export const PRIVACY_POLICY_VERSION: string = "politica-de-privacidade-2026-11-09";
+export const PRIVACY_POLICY_VERSION: string = "politica-de-privacidade-2026-12-09";

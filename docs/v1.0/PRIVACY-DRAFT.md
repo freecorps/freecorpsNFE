@@ -1,9 +1,12 @@
 # Política de privacidade e retenção, D06: fontes e decisões
 
-> **Publicada em 01/11/2026 (#428).** O texto em vigor é o arquivo
-> [`politica-de-privacidade-2026-11-09.md`](../termos/arquivo/politica-de-privacidade-2026-11-09.md),
-> versão 1.1, de 09/11/2026, que troca a Blacksmith pelo GitHub na execução
-> dos jobs; a 1.0 é
+> **Publicada em 01/11/2026 (#428).** A versão atual é o arquivo
+> [`politica-de-privacidade-2026-12-09.md`](../termos/arquivo/politica-de-privacidade-2026-12-09.md),
+> versão 1.2, publicada em 09/12/2026 e vigente a partir de 08/01/2027, que
+> tira a guarda dos documentos fiscais depois do encerramento
+> ([ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md)); até lá vale a
+> [`1.1`](../termos/arquivo/politica-de-privacidade-2026-11-09.md), de
+> 09/11/2026, que troca a Blacksmith pelo GitHub na execução dos jobs; a 1.0 é
 > [`politica-de-privacidade-2026-11-01.md`](../termos/arquivo/politica-de-privacidade-2026-11-01.md).
 > O texto em vigor é mostrado sem login em `/privacidade`, com a versão, a data, o
 > SHA-256 (`PRIVACY_POLICY_ARCHIVE`, `platform/convex/lib/privacyPolicyArchive.ts`)
