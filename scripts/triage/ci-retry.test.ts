@@ -126,6 +126,7 @@ type Run = {
   conclusion: string | null;
   event: string;
   head_branch: string;
+  head_repository: { full_name: string };
   workflow_id: number;
 };
 
@@ -140,7 +141,13 @@ function fakeRepository(run: Run, jobs: Job[], newest = run.id, annotations: str
     if (path === `/actions/runs/${run.id}`) return Response.json(run);
     if (path === `/actions/workflows/${run.workflow_id}/runs`) {
       queries.push(url.searchParams);
-      return Response.json({ workflow_runs: [{ id: newest }] });
+      // Um fork com a mesma branch e run mais novo não substitui este.
+      return Response.json({
+        workflow_runs: [
+          { id: 99, head_repository: { full_name: "outro/fork" } },
+          { id: newest, head_repository: run.head_repository },
+        ],
+      });
     }
     if (path === `/actions/runs/${run.id}/attempts/1/jobs`) return Response.json({ jobs });
     if (path === "/check-runs/1/annotations")
@@ -161,6 +168,7 @@ const failed: Run = {
   conclusion: "failure",
   event: "pull_request",
   head_branch: "feature/x&y",
+  head_repository: { full_name: "dono/repo" },
   workflow_id: 5,
 };
 const quiet = () => {};
@@ -178,7 +186,7 @@ describe("retryInfrastructureFailure", () => {
     expect(Object.fromEntries(repo.queries[0]!)).toEqual({
       branch: "feature/x&y",
       event: "pull_request",
-      per_page: "1",
+      per_page: "30",
     });
   });
 

@@ -24,6 +24,7 @@ export const VALIDATION_SLOT_DIRECTORY = join(
   `freecorpsNFE-validation-${userInfo().username.replace(/[^\w.-]/g, "_")}`,
 );
 const POLL_MS = 5_000;
+const VERIFY_EVERY = 12;
 
 /** @param {number} ms */
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -96,10 +97,12 @@ export function acquireValidationSlot({
   const claim = join(directory, `claim-${token}`);
   let announced = false;
   let failures = 0;
-  // A identidade do dono é conferida uma vez; enquanto ele não muda, basta o
-  // PID existir. No Windows a conferência abre um PowerShell, carga que a fila
-  // quer evitar sobre a validação em andamento.
+  // Entre conferências da identidade do dono basta o PID existir: no Windows a
+  // conferência abre um PowerShell, carga que a fila quer evitar sobre a
+  // validação em andamento. A cada VERIFY_EVERY esperas ela volta, para que um
+  // PID reaproveitado por outro programa não prenda a fila.
   let verified = "";
+  let sinceVerified = 0;
   for (;;) {
     mkdirSync(claim, { recursive: true });
     writeFileSync(join(claim, "owner.json"), owner, "utf8");
@@ -128,8 +131,11 @@ export function acquireValidationSlot({
       }
       const alive =
         holder !== null &&
-        (current === verified ? pidExists(Number(holder.pid)) : isRunning(holder));
+        (current === verified && ++sinceVerified % VERIFY_EVERY !== 0
+          ? pidExists(Number(holder.pid))
+          : isRunning(holder));
       if (alive && holder) {
+        if (current !== verified) sinceVerified = 0;
         verified = current ?? "";
         if (!announced)
           log(

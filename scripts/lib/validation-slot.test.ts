@@ -72,6 +72,27 @@ describe("fila de validações da máquina", () => {
     expect(recordedOwnerIsRunning({ pid: 99999999, identity: null })).toBe(false);
   });
 
+  it("reconfere a identidade periodicamente e retoma a vaga de um PID reaproveitado", () => {
+    mkdirSync(join(directory, "slot"), { recursive: true });
+    writeFileSync(
+      join(directory, "slot/owner.json"),
+      JSON.stringify({ schemaVersion: 1, pid: 4242, identity: "antigo" }),
+    );
+    let checks = 0;
+    const release = acquireValidationSlot({
+      root,
+      directory,
+      log: () => {},
+      wait: () => {},
+      // O PID segue existindo, mas a partir da segunda conferência é outro programa.
+      isRunning: () => ++checks === 1,
+      pidExists: () => true,
+    });
+    expect(checks).toBe(2);
+    expect(JSON.parse(owner()).pid).toBe(process.pid);
+    release();
+  });
+
   it("confere a identidade do dono uma vez e depois só o PID", () => {
     const first = acquireValidationSlot({ root: "outro", directory, wait: neverWait });
     let checks = 0;

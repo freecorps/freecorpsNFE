@@ -33,7 +33,8 @@ function unavailable(file) {
   } catch {
     owner = null;
   }
-  if (owner?.schemaVersion !== 1 || !Number.isSafeInteger(owner.pid) || !owner.identity)
+  // Sem identidade gravada, o PID vivo ainda conta como em andamento.
+  if (owner?.schemaVersion !== 1 || !Number.isSafeInteger(owner.pid))
     return new Error(
       `${prefix}Trava ilegível também bloqueia. Se houve interrupção, confira que todos os ` +
         "executores de validação deste checkout encerraram antes de remover a trava manualmente.",

@@ -12,7 +12,7 @@ histórico das entregas no CI.
 
 `.github/workflows/ci.yml` executa em PRs, incluindo Draft, em push na `main`,
 por `workflow_dispatch` e como workflow reutilizável. `deploy-validation.yml` o chama, quando disparado manualmente na
-`main`; `deploy.yml` não o chama nem espera por ele ([Produção sem nova validação](#produção-sem-nova-validação)). Não usa `pull_request_target` (só os workflows dos [termos de contribuição](#termos-de-contribuição) e do [tamanho da PR](#tamanho-da-pr-e-issues-sem-resposta) usam; o [reenvio por falha de infraestrutura](#reenvio-por-falha-de-infraestrutura) roda depois dele, por `workflow_run`), environments com credenciais ou secrets
+`main`; `deploy.yml` não o chama nem espera por ele ([Produção sem nova validação](#produção-sem-nova-validação)). Não usa `pull_request_target` (só os workflows dos [termos de contribuição](#termos-de-contribuição) e do [tamanho da PR](#tamanho-da-pr-e-issues-sem-resposta) usam; o [reenvio por falha de infraestrutura](#reenvio-por-falha-de-infraestrutura) roda depois do CI, por `workflow_run`), environments com credenciais ou secrets
 herdados. O token do job tem `contents: read`, `actions: read` e
 `pull-requests: read`; os dois últimos servem ao push na `main`, que procura
 o run da PR mesclada e baixa o cache dela ([Cache do grafo](#cache-do-grafo)),
@@ -1269,7 +1269,7 @@ com a annotation de runner perdido ("lost communication with the server" ou
 termina sem passo reprovado, com "exceeded the maximum execution time", e não
 volta: pode ser um teste travado. Sem annotation conhecida, também não. Falha em `Build, check and test` ou em qualquer
 outro passo nunca é repetida, nem um run que um push mais novo da mesma
-branch substituiu. A segunda tentativa não volta a disparar o reenvio: uma
+branch, no mesmo repositório de origem, substituiu. A segunda tentativa não volta a disparar o reenvio: uma
 falha que se repete fica vermelha para alguém olhar.
 `Install locked dependencies` também falha com lockfile desatualizado; o
 reenvio gasta uma tentativa e reprova de novo.

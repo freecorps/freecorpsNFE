@@ -85,7 +85,7 @@ export async function retryInfrastructureFailure({
   log = console.log,
 }) {
   if (!Number.isSafeInteger(runId) || runId <= 0) throw new Error(`RUN_ID inválido: ${runId}`);
-  /** @type {{ path: string; run_attempt: number; status: string; conclusion: string | null; event: string; head_branch: string | null; workflow_id: number }} */
+  /** @type {{ path: string; run_attempt: number; status: string; conclusion: string | null; event: string; head_branch: string | null; head_repository?: { full_name: string } | null; workflow_id: number }} */
   const run = await client.get(`/actions/runs/${runId}`);
   /** @param {string} reason @param {boolean} [retried] */
   const done = (reason, retried = false) => {
@@ -98,9 +98,14 @@ export async function retryInfrastructureFailure({
   if (run.run_attempt !== 1) return done(`tentativa ${run.run_attempt}; só a primeira é reenviada`);
   // Um push mais novo na mesma branch já tem o próprio run; o antigo não volta.
   const latest = await client.get(
-    `/actions/workflows/${run.workflow_id}/runs?branch=${encodeURIComponent(run.head_branch ?? "")}&event=${encodeURIComponent(run.event)}&per_page=1`,
+    `/actions/workflows/${run.workflow_id}/runs?branch=${encodeURIComponent(run.head_branch ?? "")}&event=${encodeURIComponent(run.event)}&per_page=30`,
   );
-  const newest = latest.workflow_runs?.[0]?.id;
+  // Forks diferentes podem ter branches de mesmo nome; conta só o mesmo repositório de origem.
+  const origin = run.head_repository?.full_name;
+  const newest = latest.workflow_runs?.find(
+    (/** @type {{ id: number; head_repository?: { full_name: string } | null }} */ candidate) =>
+      candidate.head_repository?.full_name === origin,
+  )?.id;
   if (newest !== undefined && newest !== runId)
     return done(`substituído pelo run ${newest}; nada a fazer`);
   /** @type {{ jobs: Job[] }} */
