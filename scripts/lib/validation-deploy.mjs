@@ -41,34 +41,31 @@ export async function requireRehearsalWindow(token, request = fetch, env = proce
     );
 }
 
-// The SHA validation serves, read before any write. The backend is written first, so its
-// /health is the newest; when it does not answer (down, or broken by a bad revision that a new
-// one must fix), the Worker's /build.json. Neither answering refuses: unknown would let an older
-// revision overwrite a newer one. Lenient on the body, only `sha`: a service that answers
-// without one (a revision older than the field) is unknown, null. The strict comparison stays
-// in the backend step and the smoke.
+// The SHA validation serves, read before any write from the backend's /health: the backend is
+// written first, so after a partial publication it is newer than the Worker, whose /build.json
+// would let an older revision through. A /health that does not answer refuses; in validation
+// its 503 means a misconfigured environment, which the preflight already refuses. Lenient on
+// the body, only `sha`: a backend that answers without one (deployed by hand, without
+// buildInfo) is unknown, null. The strict comparison stays in the backend step and the smoke.
 /**
- * @param {{ backend: string, frontend: string }} urls
+ * @param {string} siteUrl
  * @param {typeof fetch} [request]
  * @returns {Promise<string | null>}
  */
-export async function publishedRevision(urls, request = fetch) {
-  for (const url of [`${urls.backend}/health`, `${urls.frontend}/build.json`]) {
-    let body;
-    try {
-      const response = await request(url, {
-        redirect: "error",
-        signal: AbortSignal.timeout(30_000),
-      });
-      if (!response.ok) continue;
-      body = await response.json();
-    } catch {
-      continue;
-    }
-    const sha = body?.sha;
-    return SHA.test(sha ?? "") ? sha : null;
+export async function publishedRevision(siteUrl, request = fetch) {
+  let body;
+  try {
+    const response = await request(`${siteUrl}/health`, {
+      redirect: "error",
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!response.ok) throw new Error("not ok");
+    body = await response.json();
+  } catch {
+    throw new Error("Cannot read the revision validation serves");
   }
-  throw new Error("Cannot read the revision validation serves");
+  const sha = body?.sha;
+  return SHA.test(sha ?? "") ? sha : null;
 }
 
 // Whether the tested revision may be published (#383). It must still be on main, but not

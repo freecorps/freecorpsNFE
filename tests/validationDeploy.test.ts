@@ -332,7 +332,8 @@ it("publica a revisão testada que segue na main, mesmo que a main tenha avança
     );
     expect(request.mock.calls[0]![1]?.headers).toMatchObject({ Authorization: "Bearer synthetic" });
   }
-  // Already published, or older than the tested revision: the publication goes ahead.
+  // The same as published, newer than it, off main (an old rehearsal), unknown to GitHub or
+  // nothing published: the publication goes ahead.
   const cases: Array<[string | null, Array<string | number>]> = [
     [sha, ["ahead"]],
     [older, ["ahead", "ahead"]],
@@ -382,41 +383,30 @@ it("recusa revisão fora da main ou anterior à publicada, e falha sem resposta 
     revisionEligibility("main", { token: "synthetic", request: compareRequest("ahead"), env: {} }),
   ).rejects.toThrow("Invalid tested revision");
 });
-it("lê o SHA servido pelo backend, depois pelo Worker, e recusa se nenhum responde", async () => {
-  const urls = {
-    backend: "https://modest-seal-118.convex.site",
-    frontend: "https://freecorpsnfe-validation.freecorps.workers.dev",
-  };
-  const answer = (backend: () => Promise<Response>, frontend: () => Promise<Response>) =>
-    vi.fn(async (url: RequestInfo | URL) =>
-      String(url) === `${urls.backend}/health` ? backend() : frontend(),
-    );
-  const down = async () => new Response("", { status: 503 });
-  const offline = async () => {
-    throw new TypeError("network");
-  };
+it("lê só o SHA do /health do backend e recusa quando ele não responde", async () => {
+  const site = "https://modest-seal-118.convex.site";
   // Only the SHA: a /health from before #300, without issuanceFiscal, still compares.
-  const request = answer(async () => Response.json({ status: "ok", sha }), down);
-  expect(await publishedRevision(urls, request)).toBe(sha);
+  const request = vi.fn(async (_url: RequestInfo | URL) => Response.json({ status: "ok", sha }));
+  expect(await publishedRevision(site, request)).toBe(sha);
   expect(request).toHaveBeenCalledOnce();
-  // The backend broken or offline: the Worker's build.json says what is published.
-  for (const backend of [down, offline, async () => new Response("not json")])
-    expect(
-      await publishedRevision(
-        urls,
-        answer(backend, async () => Response.json({ sha: newer })),
-      ),
-    ).toBe(newer);
-  // Answers without a SHA: unknown, and the publication is not refused for it.
+  expect(request.mock.calls[0]![0]).toBe(`${site}/health`);
+  // Answers without a SHA (deployed by hand, without buildInfo): unknown, not a refusal.
   expect(
     await publishedRevision(
-      urls,
-      answer(async () => Response.json({ sha: "main" }), down),
+      site,
+      vi.fn(async () => Response.json({ sha: null })),
     ),
   ).toBeNull();
-  // Neither answers: refuse, so an older revision never overwrites an unseen newer one.
-  for (const frontend of [down, offline])
-    await expect(publishedRevision(urls, answer(offline, frontend))).rejects.toThrow(
+  // Not answering refuses: after a partial publication the backend may serve a newer revision
+  // than the Worker, so no other source stands in for it.
+  for (const answer of [
+    async () => Response.json({ status: "misconfigured" }, { status: 503 }),
+    async () => new Response("not json"),
+    async () => {
+      throw new TypeError("network");
+    },
+  ])
+    await expect(publishedRevision(site, vi.fn(answer))).rejects.toThrow(
       "Cannot read the revision validation serves",
     );
 });

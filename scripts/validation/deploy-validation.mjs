@@ -8,12 +8,7 @@ import {
   rmSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
-import {
-  validateTarget,
-  validationTarget,
-  verifyRemoteEnvironment,
-  backendRequest,
-} from "../lib/validation.mjs";
+import { validateTarget, verifyRemoteEnvironment, backendRequest } from "../lib/validation.mjs";
 import { checkConsoleWorker, consoleEnvironment } from "../lib/console.mjs";
 import {
   checkPublication,
@@ -122,10 +117,7 @@ async function main() {
           // The published SHA is read inside the writer lock, after any earlier run finished.
           const result = await revisionEligibility(sha, {
             token: process.env.GH_TOKEN,
-            published: await publishedRevision({
-              backend: context.target.siteUrl,
-              frontend: validationTarget.consoleUrl,
-            }),
+            published: await publishedRevision(context.target.siteUrl),
           });
           refusal = result.eligible ? null : result;
           return result.eligible;

@@ -43,11 +43,14 @@ duas coisas pela comparação de commits do GitHub:
 - a revisão testada continua na `main`: é o topo ou um ancestral dele. A `main`
   pode avançar durante o CI e a publicação, que levam de 7 a 10 minutos; isso
   não recusa o run (#383);
-- a revisão não é anterior à que a validação serve: o `sha` de `/health` do
-  backend, publicado primeiro, ou o de `/build.json` do Worker quando o backend
-  não responde. Se nenhum dos dois responde, o run falha sem publicar, porque
-  uma revisão mais nova poderia estar no ar. Um serviço que responde sem SHA,
-  ou com um SHA que o GitHub não conhece, não recusa a publicação.
+- a revisão não é anterior à que o backend de validação serve, o `sha` de
+  `/health`. O backend é publicado primeiro; depois de uma publicação parcial,
+  ele está à frente do Worker, que por isso não serve de referência. Se o
+  `/health` não responde, o run falha sem publicar, porque uma revisão mais
+  nova poderia estar no ar; em validação, o 503 dele vem de ambiente mal
+  configurado, que a verificação de configuração remota já recusa. Um backend
+  que responde sem SHA (publicado à mão, sem `buildInfo`), ou com um SHA que o
+  GitHub não conhece, não recusa a publicação.
 
 Se uma das duas falhar, registra `obsolete`, não escreve e reprova o job para
 não registrar sucesso do environment para uma revisão que não publicou. A
