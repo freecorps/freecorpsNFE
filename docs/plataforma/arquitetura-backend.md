@@ -67,7 +67,7 @@ matriz de acesso por domínio").
 `platform/convex/moduleLayers.test.ts` prova as camadas. Ele classifica cada
 módulo num domínio de uma lista ordenada, de baixo para cima (plataforma,
 auditoria, custódia, organizações, ..., REST, console, provas e a composição
-do app em `schema.ts`, `http.ts` e `crons.ts`), e reprova:
+do app em `schema.ts`, `http.ts`, `crons.ts` e `migrations.ts`), e reprova:
 
 - módulo sem domínio, ou em mais de um (prova:
   `platform/convex/moduleLayers.test.ts` › "todo módulo pertence a exatamente
