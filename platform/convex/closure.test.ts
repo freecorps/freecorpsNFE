@@ -138,6 +138,11 @@ it("encerrar exige o owner e a confirmação, bloqueia operações e revoga as i
     contextKey,
   });
   expect(context?.closure).toMatchObject({ state: "closing", exportUntil: closed.exportUntil });
+  // The console's environment selector answers while the export lasts: the export page sends
+  // its choice, and an error here replaced the closure notice with the error page (#524).
+  expect(await owner.client.query(api.deployment.environments, { organizationId })).toContain(
+    "sandbox",
+  );
 
   // The organization export stays available to the manager during the window.
   const exportArgs = {
@@ -189,6 +194,9 @@ it("encerrar exige o owner e a confirmação, bloqueia operações e revoga as i
       }),
     ),
   ).toBe("ORGANIZATION_CLOSED");
+  expect(await code(later.client.query(api.deployment.environments, { organizationId }))).toBe(
+    "ORGANIZATION_CLOSED",
+  );
 });
 
 it("expurga as classes elegíveis em até 7 dias e conserva documentos, uso, operações e acessos", async () => {

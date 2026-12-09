@@ -791,6 +791,11 @@ export function AppShell({
           onSwitch: entry.leave,
         }
       : null;
+  // A closed organization only serves its context and its export (ORGANIZATIONS.md,
+  // "Encerramento"): the shell asks nothing else of it, or its refusal would replace the closure
+  // notice with the error page (#524). The environment selector stays while the export lasts,
+  // since the export page sends the environment chosen there.
+  const closure = organization?.org.closure ?? null;
   const [drawer, setDrawer] = useState(false);
   const [palette, setPalette] = useState(false);
   const navigate = useNavigate();
@@ -916,7 +921,7 @@ export function AppShell({
       <ProductEnvironmentProvider
         organizationId={organization?.org.id}
         deployment={deployment ?? sandboxDeployment}
-        enabled={!!account}
+        enabled={!!account && (!closure || closure.state === "closing")}
       >
         <ShellFrame drawer={drawer} collapsed={collapsed}>
           <header className="app-topbar" inert={drawer || undefined}>
@@ -951,7 +956,7 @@ export function AppShell({
           >
             <div className="app-head">
               {organization ? <OrganizationSwitcher value={organization} /> : <Brand />}
-              {account && organization?.org.capabilities.readDocuments && (
+              {account && !closure && organization?.org.capabilities.readDocuments && (
                 <AlertsBell org={organization.org} contextKey={organization.contextKey} />
               )}
             </div>
