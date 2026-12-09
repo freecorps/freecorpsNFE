@@ -600,7 +600,10 @@ const mentions: Record<string, string> = {
   // The reason for the single rate rule (#311) cites the DANFE contract, never opened.
   "packages/fiscal-core/display.test.ts -> docs/plataforma/DANFE.md": "mention",
   // The release command writes the changelog; no task or test runs it (#443).
-  "scripts/repo/changelog.mjs -> CHANGELOG.md": "release",
+  "scripts/lib/changelog.mjs -> CHANGELOG.md": "release",
+  // A temporary repository with its own changelog.
+  "scripts/repo/changelog.test.ts -> CHANGELOG.md": "synthetic",
+  "scripts/repo/changelog.test.ts -> changes/README.md": "synthetic",
   // Synthetic paths in classifiers' unit tests.
   "scripts/deploy/platform-unchanged.test.ts -> docs/README.md": "synthetic",
   "scripts/deploy/platform-unchanged.test.ts -> docs/desenvolvimento/ci.md": "synthetic",

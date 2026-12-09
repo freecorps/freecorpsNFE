@@ -3,6 +3,10 @@
 // PRs abertas ao mesmo tempo não conflitam ali. Na publicação,
 // `bun run changelog:collect` traz os fragmentos para o CHANGELOG.md.
 
+import { execFileSync } from "node:child_process";
+import { readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
 export const CHANGES_DIR = "changes";
 export const UNRELEASED_HEADING = "## Não publicado";
 
@@ -59,9 +63,10 @@ export function newestFirst(fragments) {
  * @param {{ name: string, text: string }[]} fragments
  */
 export function collectChangelog(changelog, fragments) {
+  const present = new Set(listEntries(changelog));
   const pending = fragments
     .map(({ name, text }) => fragmentEntries(name, text))
-    .filter((entries) => !changelog.includes(entries));
+    .filter((entries) => !listEntries(entries).every((entry) => present.has(entry)));
   if (!pending.length) return changelog;
   const lines = changelog.split("\n");
   const heading = lines.indexOf(UNRELEASED_HEADING);
@@ -75,4 +80,59 @@ export function collectChangelog(changelog, fragments) {
   // A seção vazia, seguida da próxima, ganha a linha em branco que a separa dela.
   const tail = after[0]?.startsWith("## ") ? ["", ...after] : after;
   return [...before, ...entries.split("\n"), ...tail].join("\n");
+}
+
+/**
+ * Cada entrada de lista do texto, inteira: a linha que começa por `- ` e as
+ * linhas recuadas que a continuam. Comparar entradas inteiras, e não trechos,
+ * evita tomar `- Ajusta o login.` por já presente quando o arquivo tem
+ * `- Ajusta o login. (#12)`.
+ * @param {string} text
+ */
+export function listEntries(text) {
+  /** @type {string[]} */
+  const entries = [];
+  let open = false;
+  for (const line of text.replace(/\r\n/g, "\n").split("\n")) {
+    if (line.startsWith("- ")) {
+      entries.push(line);
+      open = true;
+    } else if (open && /^\s+\S/.test(line)) entries[entries.length - 1] += `\n${line}`;
+    // Linha em branco não fecha a entrada; texto sem recuo (título, parágrafo) fecha.
+    else if (line.trim()) open = false;
+  }
+  return entries;
+}
+
+/** Segundos desde a época do commit que criou o arquivo, ou infinito sem commit. */
+export function addedAt(root, path) {
+  const out = execFileSync(
+    "git",
+    ["log", "--diff-filter=A", "--follow", "--format=%ct", "-1", "--", path],
+    { cwd: root, encoding: "utf8" },
+  ).trim();
+  return out ? Number(out) : Number.POSITIVE_INFINITY;
+}
+
+/**
+ * Traz os fragmentos de `<root>/changes/` para o CHANGELOG.md e os apaga só
+ * depois de gravá-lo. Devolve os nomes trazidos, do mais novo ao mais antigo.
+ * @param {string} root
+ */
+export function collectFragments(root) {
+  const names = fragmentFiles(readdirSync(join(root, CHANGES_DIR)));
+  // Confere todos antes de consultar o Git: um fragmento inválido para tudo, sem gravar nada.
+  const read = names.map((name) => {
+    const text = readFileSync(join(root, CHANGES_DIR, name), "utf8");
+    fragmentEntries(name, text);
+    return { name, text };
+  });
+  const fragments = newestFirst(
+    read.map((fragment) => ({ ...fragment, at: addedAt(root, `${CHANGES_DIR}/${fragment.name}`) })),
+  );
+  if (!fragments.length) return [];
+  const file = join(root, "CHANGELOG.md");
+  writeFileSync(file, collectChangelog(readFileSync(file, "utf8"), fragments));
+  for (const { name } of fragments) rmSync(join(root, CHANGES_DIR, name));
+  return fragments.map(({ name }) => name);
 }

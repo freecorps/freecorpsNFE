@@ -1,6 +1,12 @@
-import { describe, expect, it } from "vite-plus/test";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vite-plus/test";
 import {
   collectChangelog,
+  collectFragments,
+  listEntries,
   fragmentEntries,
   fragmentFiles,
   newestFirst,
@@ -91,5 +97,93 @@ describe("changelog em fragmentos", () => {
       { name: "sem-commit-a.md", at: Number.POSITIVE_INFINITY },
     ]).map(({ name }) => name);
     expect(order).toEqual(["sem-commit-a.md", "sem-commit-b.md", "a.md", "b.md", "velho.md"]);
+  });
+
+  it("traz a entrada que só começa igual a uma existente", () => {
+    const base =
+      "# Changelog\n\n## Não publicado\n\n- Ajusta o login. (#12)\n- Outra,\n  com mais.\n";
+    const result = collectChangelog(base, [
+      { name: "a.md", text: "- Ajusta o login.\n" },
+      { name: "b.md", text: "- Outra,\n" },
+    ]);
+    expect(result).toContain("- Ajusta o login.\n- Outra,\n- Ajusta o login. (#12)");
+  });
+
+  it("separa as entradas com as linhas recuadas e sem o texto solto", () => {
+    expect(listEntries("Intro.\n\n- A,\n  a2.\n\n- B.\n## Título\n  recuo solto\n")).toEqual([
+      "- A,\n  a2.",
+      "- B.",
+    ]);
+  });
+});
+
+describe("changelog:collect num repositório", () => {
+  const dirs: string[] = [];
+  afterEach(() => {
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  });
+
+  function repository() {
+    const root = mkdtempSync(join(tmpdir(), "fnfe-changelog-"));
+    dirs.push(root);
+    const git = (date: string, ...args: string[]) =>
+      execFileSync(
+        "git",
+        [
+          "-c",
+          "user.name=t",
+          "-c",
+          "user.email=t@example.invalid",
+          "-c",
+          "commit.gpgsign=false",
+          ...args,
+        ],
+        {
+          cwd: root,
+          stdio: "ignore",
+          env: { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date },
+        },
+      );
+    git("2026-01-01T00:00:00Z", "init", "-q");
+    mkdirSync(join(root, "changes"));
+    writeFileSync(join(root, "CHANGELOG.md"), changelog);
+    writeFileSync(join(root, "changes/README.md"), "# Fragmentos\n");
+    return { root, git };
+  }
+  const add = (root: string, name: string, text: string) =>
+    writeFileSync(join(root, "changes", name), text);
+
+  it("traz do mais novo ao mais antigo pelo commit que criou cada um e apaga só os fragmentos", () => {
+    const { root, git } = repository();
+    add(root, "antigo.md", "- Antigo.\n");
+    git("2026-01-02T00:00:00Z", "add", "-A");
+    git("2026-01-02T00:00:00Z", "commit", "-qm", "antigo");
+    add(root, "novo.md", "- Novo.\n");
+    git("2026-01-03T00:00:00Z", "add", "-A");
+    git("2026-01-03T00:00:00Z", "commit", "-qm", "novo");
+    // Editar o antigo depois não muda a data que conta, a do commit que o criou.
+    add(root, "antigo.md", "- Antigo, revisto.\n");
+    git("2026-01-04T00:00:00Z", "commit", "-qam", "revisão");
+    add(root, "sem-commit.md", "- Sem commit.\n");
+    writeFileSync(join(root, "changes/.DS_Store"), "x");
+
+    expect(collectFragments(root)).toEqual(["sem-commit.md", "novo.md", "antigo.md"]);
+    expect(readFileSync(join(root, "CHANGELOG.md"), "utf8")).toContain(
+      "- Sem commit.\n- Novo.\n- Antigo, revisto.\n- Entrada antiga,",
+    );
+    for (const name of ["sem-commit.md", "novo.md", "antigo.md"])
+      expect(existsSync(join(root, "changes", name)), name).toBe(false);
+    expect(existsSync(join(root, "changes/README.md"))).toBe(true);
+    expect(existsSync(join(root, "changes/.DS_Store"))).toBe(true);
+    expect(collectFragments(root)).toEqual([]);
+  });
+
+  it("recusa um fragmento inválido sem gravar nem apagar nada", () => {
+    const { root } = repository();
+    add(root, "bom.md", "- Bom.\n");
+    add(root, "Ruim.md", "- Ruim.\n");
+    expect(() => collectFragments(root)).toThrow("<slug>.md");
+    expect(readFileSync(join(root, "CHANGELOG.md"), "utf8")).toBe(changelog);
+    expect(existsSync(join(root, "changes/bom.md"))).toBe(true);
   });
 });
