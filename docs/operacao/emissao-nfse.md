@@ -483,7 +483,8 @@ publicado à parte nem cadastrado de novo. O contrato está em
    desde a #381 também a data da fatura como referência da PTAX. Desde a
    #474, o local da prestação no país do tomador e a omissão do
    `cPaisResult` são opções da atividade, desligadas por padrão, e desde a
-   #476 os tributos aproximados saem dos percentuais da atividade
+   #476 os tributos aproximados saem dos percentuais da atividade, com o
+   `tribFed/piscofins` (CST e tipo de retenção) da atividade desde a #477
    ([campos configuráveis](../plataforma/ISSUANCE.md#campos-configuráveis-da-dps)).
    Cada divergência pede a resposta do contador antes da primeira nota;
 4. a tela de liberação do console, com os termos e o aviso de validade
