@@ -16,13 +16,14 @@ Substitui:
 A camada fria por idade da nota, da ADR 0010, continua valendo para
 organizações ativas.
 
-Esta ADR registra a decisão. O código e os termos vêm nas sub-issues da
-#492. Até cada uma ser publicada, valem o código, os
-[termos de uso 1.4](../termos/arquivo/termos-de-uso-2026-11-09.md) e os
-documentos como estão. A seção 3 e o encerramento sem guarda da seção 4,
-para o Gratuito parado, entraram pela
-[#498](https://github.com/freecorps/freecorpsNFE/issues/498)
-([ORGANIZATIONS.md](../plataforma/ORGANIZATIONS.md#gratuito-parado)).
+Esta ADR registra a decisão. O código e os termos vêm nas sub-issues da #492.
+Já saíram os [termos de uso 1.5](../termos/arquivo/termos-de-uso-2026-12-09.md)
+(#495), os planos sem aporte na fase widen (#496), a seção 3 e o encerramento
+sem guarda da seção 4 para o Gratuito parado
+([#498](https://github.com/freecorps/freecorpsNFE/issues/498),
+[ORGANIZATIONS.md](../plataforma/ORGANIZATIONS.md#gratuito-parado)) e a
+inadimplência da seção 2, com o encerramento sem guarda no 70º dia (#497).
+Até cada outra ser publicada, valem o código e os documentos como estão.
 
 ## Contexto
 

@@ -91,7 +91,7 @@ export async function sendNoticeMail(
   ctx: ActionCtx,
   notice: {
     organizationId: Id<"organizations">;
-    type: "archive-notice" | "sandbox-closure-notice";
+    type: "archive-notice" | "sandbox-closure-notice" | "delinquency-notice";
     /** Identifies the notice in the development mailbox. */
     otp: string;
     message: (siteUrl: string) => { subject: string; text: string };

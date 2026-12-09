@@ -214,16 +214,17 @@ enquanto estiver na mesma página.
 ## Políticas decididas em 28/10/2026
 
 - **Inadimplência: sem carência.** Renovação recusada não estende o plano: ele
-  vence no fim do mês pago, novas entradas param e documentos e guarda
+  vence no fim do mês pago, novas entradas param e leitura e exportação
   continuam. O Stripe tenta de novo (Smart Retries); o pagamento recuperado
   ativa o mês inteiro, sem pró-rata. Esgotadas as tentativas, a
   assinatura é cancelada pelo Stripe. A tela mostra a fatura aberta com o link
-  de pagamento. Decidido em 09/12/2026 e ainda não implementado
-  ([ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md), #497): leitura e
-  exportação continuam só até o 70º dia depois do vencimento, e então a
-  organização é encerrada sem guarda dos documentos fiscais. Os
-  [termos de uso 1.5](../termos/arquivo/termos-de-uso-2026-12-09.md), de
-  09/12/2026, já trazem essa regra na seção 5A.
+  de pagamento. Desde a #497
+  ([ADR 0014, §2](../adr/0014-guarda-so-com-a-conta-ativa.md#2-inadimplência-bloqueio-no-vencimento-e-70-dias-para-exportar)),
+  leitura e exportação continuam só até o 70º dia depois do vencimento, e
+  então a organização é encerrada sem guarda dos documentos fiscais, como
+  dizem a seção 5A dos
+  [termos de uso 1.5](../termos/arquivo/termos-de-uso-2026-12-09.md) e a
+  [inadimplência](ORGANIZATIONS.md#inadimplência) das organizações.
 - **Reembolso e contestação: só sinalizam.** `charge.refunded`,
   `charge.dispute.created` e `charge.dispute.closed` de um Customer conhecido
   ficam em `billingEvents` com `review: true` e aparecem como "Em análise pela
@@ -1229,10 +1230,15 @@ No painel do Stripe, antes de ligar:
    entregar o link se essa configuração não corresponder à política.
    Não habilitar essas ações em configurações com sessões ainda válidas,
    nem distribuir links independentes do portal com permissões mais amplas.
-5. Smart Retries ligados e "cancelar a assinatura" depois da última tentativa,
-   com as tentativas terminando dentro do mês: uma cobrança recuperada depois
-   do mês que comprou (no anual, depois do 1º mês do termo) fica
-   `LATE_PAYMENT`, bloqueada com o dinheiro já recebido.
+5. Smart Retries ligados, com a janela de tentativas de **3 semanas**, e
+   "cancelar a assinatura" depois da última tentativa. A janela cabe no mês
+   comprado: uma cobrança recuperada depois do mês que comprou (no anual,
+   depois do 1º mês do termo) fica `LATE_PAYMENT`, bloqueada com o dinheiro
+   já recebido. E cabe com folga nos 70 dias da
+   [inadimplência](ORGANIZATIONS.md#inadimplência): no 70º dia, uma
+   assinatura que o Stripe ainda cobra adia o encerramento, dia a dia, até
+   ser cancelada. A API não expõe essa configuração: ela é conferida no
+   painel do Stripe, na política de novas tentativas de pagamento.
 6. Pix não é habilitado no Stripe: a Freecorps não aceita Pix.
 
 Os itens 1 a 4 são conferidos só lendo a conta, sem escrever no Stripe nem no

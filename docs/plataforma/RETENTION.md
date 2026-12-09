@@ -305,7 +305,8 @@ implementação. Não constituem parecer jurídico nem comprovam aplicação.
 > classes da própria Freecorps (comercial, `decision`, acesso e atendimento)
 > mantêm os prazos abaixo. Até a implementação e os termos 1.5 serem
 > publicados ([#492](https://github.com/freecorps/freecorpsNFE/issues/492)),
-> o código segue esta seção.
+> o código segue esta seção, salvo o Gratuito parado e a inadimplência, que já
+> encerram sem a guarda ([sem guarda](#encerramento-sem-guarda-adr-0014)).
 
 O contribuinte, cliente da Freecorps, é quem tem a obrigação de guardar os
 documentos fiscais. A Freecorps atua como operadora. A conservação após o
@@ -453,7 +454,10 @@ Depois de um restore, antes de liberar o acesso:
 4. Para cada decisão do registro restrito, `organizationClosure:reapply` com
    `organizationId` e `requestedAt` originais e `withoutGuard: true` quando a
    decisão o traz ([encerramento sem guarda](#encerramento-sem-guarda-adr-0014)). Prazo vencido expurga na hora;
-   repetir não muda nada. Uma decisão cujo próprio prazo já venceu responde
+   repetir não muda nada. A inadimplência ainda aberta no snapshot não é
+   reagendada por `retentionRecovery`: `delinquency:overdue` lista as vencidas,
+   e o operador roda `delinquency:check` com a `generation` atual de cada uma.
+   Uma decisão cujo próprio prazo já venceu responde
    `absent` e não volta ao banco.
 5. Para cada `account.deleted` do registro restrito, `account:reapplyDeletion`
    com o `authUserId`, conforme
@@ -709,8 +713,9 @@ mudança, e nada foi executado fora do `convex-test`.
 Pela [ADR 0014, §4](../adr/0014-guarda-so-com-a-conta-ativa.md#4-encerramento-sem-guarda-dos-documentos-fiscais),
 o encerramento no fim de uma janela de exportação que já correu apaga os
 documentos fiscais, sem a guarda D01. O primeiro caminho que o usa é o
-[Gratuito parado](ORGANIZATIONS.md#gratuito-parado) (#498); a inadimplência
-(#497) usará o mesmo.
+[Gratuito parado](ORGANIZATIONS.md#gratuito-parado) (#498); a
+[inadimplência](ORGANIZATIONS.md#inadimplência) (#497), no 70º dia depois do
+vencimento de um plano pago, usa o mesmo.
 
 - **Marca.** O encerramento grava `withoutGuard: true` no registro e
   `exportUntil` igual a `requestedAt`: o expurgo começa na hora, com os
@@ -739,7 +744,7 @@ documentos fiscais, sem a guarda D01. O primeiro caminho que o usa é o
   (`ARCHIVE_CLOSURE_NOT_ELIGIBLE`).
 
 Os encerramentos pedidos pelo Proprietário, pelo operador e pela organização
-só com Sandbox continuam no D01 até a #497 e a #499.
+só com Sandbox continuam no D01 até a #499.
 
 ### Histórico da liberação da captura fiscal
 

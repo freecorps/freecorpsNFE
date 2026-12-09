@@ -760,6 +760,15 @@ async function purgeBatch(ctx: MutationCtx, organizationId: Id<"organizations">,
         del("sandboxClosureNotices"),
       ),
     () =>
+      drain<"delinquencies">(
+        (n) =>
+          ctx.db
+            .query("delinquencies")
+            .withIndex("by_organizationId_and_dueAt", (q) => q.eq("organizationId", organizationId))
+            .take(n),
+        del("delinquencies"),
+      ),
+    () =>
       drain<"registryLookups">(
         (n) =>
           ctx.db
@@ -924,6 +933,15 @@ export const reapply = internalMutation({
           ...(withoutGuard ? { withoutGuard: true as const } : {}),
         });
         await armPurge(ctx, closure._id, closure.generation + 1, exportUntil);
+      } else if (args.withoutGuard && !closure.withoutGuard && closure.expiredAt === undefined) {
+        // The restored row kept its window; the decision has none. It only ever shortens it.
+        const exportUntil = Math.min(closure.exportUntil, args.requestedAt);
+        const sooner = closure.state !== "purged" && exportUntil < closure.exportUntil;
+        await ctx.db.patch("organizationClosures", closure._id, {
+          withoutGuard: true,
+          ...(sooner ? { exportUntil, purgeBy: exportUntil + PURGE_WINDOW } : {}),
+        });
+        if (sooner) await armPurge(ctx, closure._id, closure.generation + 1, exportUntil);
       }
       return closure.state;
     }
