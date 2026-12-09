@@ -175,8 +175,8 @@ export function ConfirmDialog({
 }
 
 /**
- * Aviso modal sem decisão: só informa e fecha com um botão, Esc ou clique no fundo. Mesmo foco e
- * camada `inert` da confirmação.
+ * Aviso modal sem decisão: só informa e fecha apenas no botão. Clique no fundo e Esc não fazem
+ * nada, para que ninguém o dispense sem ler. Mesmo foco e camada `inert` da confirmação.
  */
 export function NoticeDialog({
   open,
@@ -224,8 +224,9 @@ export function NoticeDialog({
   return createPortal(
     <div
       className="ui-dialog-backdrop"
+      // Only the button closes it: a click outside does nothing, not even take the focus away.
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !settling(event)) onClose();
+        if (event.target === event.currentTarget) event.preventDefault();
       }}
     >
       <div
@@ -237,9 +238,9 @@ export function NoticeDialog({
         aria-describedby={description ? `${id}-description` : undefined}
         tabIndex={-1}
         onKeyDown={(event) => {
+          // Esc does not close it either; it only stays away from the console's shortcuts.
           if (event.key === "Escape") {
             event.stopPropagation();
-            onClose();
             return;
           }
           trapTab(event, panel.current);

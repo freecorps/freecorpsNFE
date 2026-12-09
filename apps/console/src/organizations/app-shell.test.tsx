@@ -506,7 +506,7 @@ describe("shell do console", () => {
     expect(state.navigate).not.toHaveBeenCalled();
   });
 
-  it("cada troca de ambiente abre um aviso dizendo onde o console está", () => {
+  it("cada troca de ambiente abre um aviso que só fecha no botão", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-03-02T12:00:00Z"));
     onTestFinished(() => {
@@ -525,9 +525,11 @@ describe("shell do console", () => {
     expect(document.activeElement).toBe(
       within(production).getByRole("button", { name: "Entendi" }),
     );
+    // Only the button closes it: a click outside or Esc does nothing.
+    fireEvent.mouseDown(production.parentElement!);
+    fireEvent.keyDown(production, { key: "Escape" });
+    expect(screen.getByRole("dialog")).toBe(production);
     // The rest of a double click that opened it does not dismiss it before it is read.
-    const backdrop = production.parentElement!;
-    fireEvent.mouseDown(backdrop, { detail: 2 });
     fireEvent.click(within(production).getByRole("button", { name: "Entendi" }), { detail: 2 });
     expect(screen.getByRole("dialog")).toBe(production);
     vi.setSystemTime(new Date("2026-03-02T12:00:01Z"));
@@ -537,7 +539,8 @@ describe("shell do console", () => {
     expect(document.activeElement).toBe(radio);
     fireEvent.click(within(group).getByRole("radio", { name: "Sandbox" }));
     const sandbox = screen.getByRole("dialog", { name: "Você está agora no Sandbox" });
-    fireEvent.keyDown(sandbox, { key: "Escape" });
+    vi.setSystemTime(new Date("2026-03-02T12:00:03Z"));
+    fireEvent.click(within(sandbox).getByRole("button", { name: "Entendi" }));
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
