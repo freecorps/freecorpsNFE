@@ -478,8 +478,13 @@ try {
       (table) => rowsOf(before, table, U).length > 0,
     );
     const fiscalTables = unguardedTables.filter((table) => classes[table] === "fiscal");
+    // The capacity inventory follows the stored files: a removed original takes its row and stock.
+    const FOLLOW_FILES = ["capacityFiles", "capacityTotals"];
     const commercialTables = unguardedTables.filter(
-      (table) => classes[table] === "commercial" && !RETENTION.includes(table),
+      (table) =>
+        classes[table] === "commercial" &&
+        !RETENTION.includes(table) &&
+        !FOLLOW_FILES.includes(table),
     );
     for (const table of ["fiscalDocuments", "documentArtifacts", "operations", "certificateAudit"])
       assert.ok(fiscalTables.includes(table), `The dataset needs ${table} without guard`);
@@ -502,6 +507,30 @@ try {
       .filter((id) => id && !othersHold.has(id));
     assert.ok(unguardedFiles.length > 0, "The dataset needs originals only the unguarded holds");
     for (const id of unguardedFiles) assert.ok(!files.has(id), "Unguarded original survived");
+    const trackedBefore = rowsOf(before, "capacityFiles", U);
+    const released = trackedBefore.filter((row) => !files.has(row.storageId));
+    assert.ok(released.length > 0, "The dataset needs tracked originals without guard");
+    assert.equal(
+      stable(rowsOf(after, "capacityFiles", U)),
+      stable(trackedBefore.filter((row) => files.has(row.storageId))),
+      "capacityFiles",
+    );
+    const totalOf = (inv, period, metric) =>
+      rowsOf(inv, "capacityTotals", U).find(
+        (row) => row.period === period && row.metric === metric,
+      );
+    for (const row of rowsOf(before, "capacityTotals", U)) {
+      const now = totalOf(after, row.period, row.metric);
+      assert.ok(now, `capacityTotals ${row.period} ${row.metric}`);
+      if (row.period !== "stock") assert.equal(stable(now), stable(row), "capacityTotals");
+      else if (row.metric === "filesBytes" || row.metric === "temporaryBytes") {
+        const kind = row.metric === "filesBytes" ? "original" : "temporary";
+        const freed = released
+          .filter((file) => (file.kind ?? "original") === kind)
+          .reduce((n, file) => n + file.size, 0);
+        assert.equal(now.committed, row.committed - freed, `capacityTotals ${row.metric}`);
+      } else assert.ok(now.committed <= row.committed, `capacityTotals ${row.metric}`);
+    }
     const totals = (inv, org) =>
       rowsOf(inv, "apiUsageTotals", org).reduce((n, row) => n + row.count, 0) +
       rowsOf(inv, "apiUsageEvents", org).length;
@@ -570,6 +599,7 @@ try {
         fiscalRemoved: fiscalTables,
         fiscalFilesRemoved: unguardedFiles.length,
         commercialKept: commercialTables,
+        capacityFilesReleased: released.length,
       },
       retention: {
         expiredTelemetryRemoved: true,
