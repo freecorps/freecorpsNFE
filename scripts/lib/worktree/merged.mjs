@@ -78,6 +78,15 @@ export function parseMergedPullRequests(output) {
 }
 
 /**
+ * Só vale perguntar ao GitHub por quem o git não provou e nenhuma recusa já
+ * decidiu: a consulta é a mais cara, e para um worktree sujo ou rodando a
+ * resposta não mudaria o veredito.
+ */
+export function needsPullRequestProof({ structural, running, dirty, merged }) {
+  return !structural && !running && !dirty && !merged;
+}
+
+/**
  * Recebe fatos já colhidos, devolve `{ prune, reason }` — mais
  * `canDeleteBranch` quando `prune` é `true`, que é o único caso em que o campo
  * significa alguma coisa. O motivo é sempre preenchido, inclusive na recusa: o
