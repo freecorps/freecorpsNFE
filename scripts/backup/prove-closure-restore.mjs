@@ -530,10 +530,13 @@ try {
       "fiscalDocuments",
       "documentArtifacts",
       "documentVersions",
-      "documentItems",
+      "documentFiscalEvidence",
+      "documentListings",
       "imports",
       "importFiles",
       "operations",
+      "operationAttempts",
+      "operationAudit",
       "certificateAudit",
     ])
       assert.ok(fiscalTables.includes(table), `The dataset needs ${table} without guard`);

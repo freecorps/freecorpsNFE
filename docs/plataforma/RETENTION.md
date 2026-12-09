@@ -746,8 +746,9 @@ documentos fiscais, sem a guarda D01. O primeiro caminho que o usa é o
   encerra, depois do snapshot, uma organização no D01 e outra sem guarda,
   ambas com cópia de Produção, e reaplica as duas decisões do registro no
   destino vazio. Confere, linha a linha e por id, que a sem guarda perde a
-  classe `fiscal` com as descendentes (versões, itens, arquivos de
-  importação) e os arquivos dela, com Produção; que a `commercial` fica igual
+  classe `fiscal` com as descendentes (versões, evidências, listagens,
+  arquivos de importação, tentativas e auditoria das operações) e os
+  arquivos dela, com Produção; que a `commercial` fica igual
   ao snapshot, salvo o inventário de capacidade acima; e que repetir a
   reaplicação não muda nada. Rodou em 09/12/2026, em dois worktrees locais,
   com dados sintéticos; o recibo fica em `.ci-results/d05/`, fora do Git.
