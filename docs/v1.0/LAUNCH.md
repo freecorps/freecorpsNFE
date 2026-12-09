@@ -1,8 +1,9 @@
 # Material de divulgação por entrega
 
-Este material é um rascunho do candidato. Dele, só saíram a tag e a release
-do SDK 0.2.0, em 09/12/2026; o resto não foi publicado como anúncio, tag,
-release ou pacote. Nome comercial: Freecorps Fiscal, decidido pelo
+Este material é um rascunho do candidato. Dele, saíram o pacote 0.2.0 do
+SDK no npm, em 08/12/2026, e a tag e a release do SDK 0.2.0, em 09/12/2026; a
+release é o anúncio. O resto não foi publicado como anúncio, tag, release ou
+pacote. Nome comercial: Freecorps Fiscal, decidido pelo
 mantenedor em 18/10/2026.
 
 A divulgação segue a [ADR 0011](../adr/0011-entregas-graduais.md). Cada
@@ -184,8 +185,10 @@ ou casos de piloto sem autorização de divulgação e dados publicáveis.
       (recibo).
 - [x] Registrar na issue da entrega o aceite e a autorização do mantenedor para
       site, indexação, pacotes, tag, release notes e anúncio selecionados.
-      Registrado na #4 em 09/12/2026: tag e release do SDK 0.2.0, indexação
-      do site e a release do GitHub como anúncio.
+      Registrado na #4 em 09/12/2026: tag e release do SDK 0.2.0, com as
+      notas de [releases/](releases/freecorpsnfe-sdk-0.2.0.md) no corpo,
+      indexação do site e a release do GitHub como anúncio. O pacote já
+      estava autorizado e publicado desde 08/12/2026 (#149).
 - [x] Conferir instalação dos exatos bytes aceitos e os recibos de publicação.
       A prova pelo registry de 01/11/2026 instalou do npm os bytes aceitos
       (recibo).
@@ -202,9 +205,10 @@ ou casos de piloto sem autorização de divulgação e dados publicáveis.
 - [x] Atualizar os links que apontavam para o GitHub privado. Em 03/11/2026
       o repositório passou a público, e guias e landing deixaram de marcá-lo
       como privado ([PUBLIC.md](../plataforma/PUBLIC.md#promessas-e-evidências)).
-- [x] Registrar na issue da entrega e na #85 o escopo divulgado, SHA, ambiente,
+- [ ] Registrar na issue da entrega e na #85 o escopo divulgado, SHA, ambiente,
       recibos, limites e pendências. O merge não comprova publicação ou habilitação.
-      A #85 ficou no repositório arquivado; o registro de 09/12/2026 está na #4.
+      Feito só na issue da entrega: o registro de 09/12/2026 está na #4. A #85
+      ficou no repositório arquivado e não recebe comentários.
 
 Nenhuma caixa é concluída apenas pela existência deste documento. O fluxo
 operacional detalhado permanece em [release.md](../operacao/release.md).
