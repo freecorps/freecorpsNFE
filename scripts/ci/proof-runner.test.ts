@@ -778,6 +778,16 @@ describe("checkout exclusion", () => {
     },
   );
 
+  it("says when the lock's owner ended, and still preserves the lock", () => {
+    const lock = join(root, ".ci-results/validation.lock");
+    mkdirSync(lock, { recursive: true });
+    const abandoned = { schemaVersion: 1, token: "t", pid: 99999999, identity: "stale" };
+    writeFileSync(join(lock, "owner.json"), JSON.stringify(abandoned));
+    expect(() => local()).toThrow(/\(PID 99999999\) encerrou sem liberá-la/);
+    expect(existsSync(lock)).toBe(true);
+    expect(existsSync(join(root, "out"))).toBe(false);
+  });
+
   it("leaves an interrupted subprocess attempt running and blocks another runner", async () => {
     prepareCi();
     const moduleUrl = new URL("../lib/proof-runner.mjs", import.meta.url).href;
