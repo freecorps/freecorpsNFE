@@ -12,7 +12,9 @@
  * 05/11/2026, says in sections 2 and 9 and in item 11 of the operator clause that a NF-e imported
  * into Sandbox keeps its fiscal validity and counts as Production for the guard (#169); 1.4, on
  * 09/11/2026, names GitHub instead of Blacksmith as the sub-processor that runs the jobs, in items 7
- * and 8 of the operator clause. Publishing
+ * and 8 of the operator clause; 1.5, on 09/12/2026, keeps fiscal documents only while the
+ * organization is active, blocks on an unpaid due date and closes on the 70th day, closes an idle
+ * Free plan after notice, and drops the guard after closure (ADR 0014, #495). Publishing
  * a new one adds the file,
  * its line here and the new current version, in the same change, and that change is deployed the
  * same day: `since` starts the 30 days of notice (docs/termos/README.md).
@@ -38,6 +40,10 @@ export const TERMS_OF_USE_ARCHIVE: Readonly<Record<string, { sha256: string; sin
     sha256: "5e724f85a52c0cdf3fcbfcdd29699c0e94f42007a70b0ea8ec355a67242ba64b",
     since: "2026-11-09",
   },
+  "termos-de-uso-2026-12-09": {
+    sha256: "1bde37119f460da9f4268339090c8234b54956bc8f2abe0837b1bc3536b512fc",
+    since: "2026-12-09",
+  },
 };
 /** Version an owner accepts in the console, at the organization's creation and after each change. */
-export const TERMS_OF_USE_VERSION: string | null = "termos-de-uso-2026-11-09";
+export const TERMS_OF_USE_VERSION: string | null = "termos-de-uso-2026-12-09";

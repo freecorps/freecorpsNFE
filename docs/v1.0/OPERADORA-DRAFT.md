@@ -1,13 +1,15 @@
 # Cláusula de operadora: fontes e decisões
 
 > **Publicada em 01/11/2026 (#428), como parte dos termos de uso 1.0.** O
-> texto em vigor, com o anexo técnico, está no fim do arquivo
-> [`termos-de-uso-2026-11-01.md`](../termos/arquivo/termos-de-uso-2026-11-01.md),
+> texto em vigor, com o anexo técnico, está no fim do arquivo dos termos em
+> vigor, [`termos-de-uso-2026-12-09.md`](../termos/arquivo/termos-de-uso-2026-12-09.md),
 > aceito no console por um Proprietário de cada organização, com versão e
-> SHA-256 registrados ([Termos](../termos/README.md#termos-de-uso)). A
-> [guarda](../plataforma/RETENTION.md#guarda-após-o-encerramento-d01) exige essa
-> cláusula para guardar XML fiscal. Este documento guarda a origem de cada
-> afirmação e as decisões.
+> SHA-256 registrados ([Termos](../termos/README.md#termos-de-uso)). Até a
+> versão 1.4, a [guarda D01](../plataforma/RETENTION.md#guarda-após-o-encerramento-d01)
+> exigia essa cláusula para guardar XML fiscal depois do encerramento. Desde a
+> 1.5, de 09/12/2026, os itens 1 e 11 não têm essa guarda
+> ([ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md)). Este documento
+> guarda a origem de cada afirmação e as decisões.
 
 ## Conferência do anexo técnico
 

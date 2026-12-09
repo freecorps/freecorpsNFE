@@ -1,7 +1,10 @@
-> **Versão 1.4 publicada em 09/11/2026.** O texto em vigor é o arquivo
+> **Versão 1.5 publicada em 09/12/2026.** O texto em vigor é o arquivo
+> [`termos-de-uso-2026-12-09.md`](../termos/arquivo/termos-de-uso-2026-12-09.md),
+> com a [cláusula de operadora](OPERADORA-DRAFT.md) no fim. Ela traz a guarda
+> só com a conta ativa ([decisão](#decisão-de-09122026)). A 1.4,
 > [`termos-de-uso-2026-11-09.md`](../termos/arquivo/termos-de-uso-2026-11-09.md),
-> com a [cláusula de operadora](OPERADORA-DRAFT.md) no fim. Ela troca a
-> Blacksmith pelo GitHub nos itens 7 e 8 da cláusula. A 1.3,
+> foi publicada em 09/11/2026 e troca a Blacksmith pelo GitHub nos itens 7 e 8
+> da cláusula. A 1.3,
 > [`termos-de-uso-2026-11-05.md`](../termos/arquivo/termos-de-uso-2026-11-05.md),
 > foi publicada em 05/11/2026 (#169), a 1.2,
 > [`termos-de-uso-2026-11-04.md`](../termos/arquivo/termos-de-uso-2026-11-04.md),
@@ -23,16 +26,16 @@ infraestrutura própria segue a licença do repositório
 
 ## De onde vem cada afirmação
 
-| Seção | Fonte                                                                                                                                                                                                              |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 1     | [README](../../README.md#o-que-dá-para-fazer), [ACCEPTANCE.md](ACCEPTANCE.md#capacidades-e-limites), [ISSUANCE.md](../plataforma/ISSUANCE.md), [LAUNCH.md](LAUNCH.md) e ADR 0007, §3                               |
-| 2     | [ADR 0007](../adr/0007-captura-fiscal-no-site.md), §1 e §2, e a tabela "Efeito" de [CAPTURE.md](../plataforma/CAPTURE.md#liberação-fiscal-no-site)                                                                 |
-| 3     | [ORGANIZATIONS.md](../plataforma/ORGANIZATIONS.md), [PROJECTS.md](../plataforma/PROJECTS.md) e [ACCOUNT-EMAIL.md](../plataforma/ACCOUNT-EMAIL.md)                                                                  |
-| 4     | [RETENTION.md](../plataforma/RETENTION.md#guarda-após-o-encerramento-d01), [USAGE.md](../plataforma/USAGE.md#admissão-e-recuperação)                                                                               |
-| 5     | [USAGE.md](../plataforma/USAGE.md#plano-e-autorização) e [EXPORTS.md](../plataforma/EXPORTS.md): a exportação não depende de plano nem de cota                                                                     |
-| 6     | D04 e D05 em [RETENTION.md](../plataforma/RETENTION.md#proposta-operacional-de-06102026): RPO e RTO são metas internas, "não é SLA contratado"; [OPERATIONS.md](../plataforma/OPERATIONS.md)                       |
-| 8     | `captureRelease.set` e a [retirada de emergência](../operacao/captura-fiscal.md)                                                                                                                                   |
-| 9     | [Encerramento implementado](../plataforma/RETENTION.md#encerramento-implementado-d01), [Minha conta](../plataforma/RIGHTS.md#exclusão-de-conta) e [ADR 0009](../adr/0009-custodia-fria-de-organizacoes-abertas.md) |
+| Seção | Fonte                                                                                                                                                                                                    |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | [README](../../README.md#o-que-dá-para-fazer), [ACCEPTANCE.md](ACCEPTANCE.md#capacidades-e-limites), [ISSUANCE.md](../plataforma/ISSUANCE.md), [LAUNCH.md](LAUNCH.md) e ADR 0007, §3                     |
+| 2     | [ADR 0007](../adr/0007-captura-fiscal-no-site.md), §1 e §2, e a tabela "Efeito" de [CAPTURE.md](../plataforma/CAPTURE.md#liberação-fiscal-no-site)                                                       |
+| 3     | [ORGANIZATIONS.md](../plataforma/ORGANIZATIONS.md), [PROJECTS.md](../plataforma/PROJECTS.md) e [ACCOUNT-EMAIL.md](../plataforma/ACCOUNT-EMAIL.md)                                                        |
+| 4     | [ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md), §6, [USAGE.md](../plataforma/USAGE.md#admissão-e-recuperação)                                                                                    |
+| 5     | [USAGE.md](../plataforma/USAGE.md#plano-e-autorização) e [EXPORTS.md](../plataforma/EXPORTS.md): a exportação não depende de plano nem de cota                                                           |
+| 6     | D04 e D05 em [RETENTION.md](../plataforma/RETENTION.md#proposta-operacional-de-06102026): RPO e RTO são metas internas, "não é SLA contratado"; [OPERATIONS.md](../plataforma/OPERATIONS.md)             |
+| 8     | `captureRelease.set` e a [retirada de emergência](../operacao/captura-fiscal.md)                                                                                                                         |
+| 9     | [Encerramento implementado](../plataforma/RETENTION.md#encerramento-implementado-d01), [Minha conta](../plataforma/RIGHTS.md#exclusão-de-conta) e [ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md) |
 
 ## Decisões de 28/10/2026
 
@@ -145,3 +148,42 @@ versão 1.3, que muda só isto:
 
 A publicação segue a seção 11: aviso por e-mail e no console, e 30 dias para
 o aceite, até 05/12/2026.
+
+## Decisão de 09/12/2026
+
+O dono decidiu na [#492](https://github.com/freecorps/freecorpsNFE/issues/492)
+que a Freecorps guarda os documentos fiscais só enquanto a organização está
+ativa ([ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md)), e aprovou na
+PR da [#495](https://github.com/freecorps/freecorpsNFE/issues/495), sem
+revisão jurídica, o texto da versão 1.5. O resto do texto é o da 1.4.
+
+- **Seção 4.** A guarda exigida por lei é obrigação do emitente e do
+  destinatário, "pelo prazo da legislação aplicável", com o CTN, art. 173,
+  como exemplo (ADR 0014, §6). O texto não fixa os 11 anos citados para o
+  Ajuste SINIEF 2/2025.
+- **Seção 5A, falha de pagamento.** Sem carência: bloqueio de entradas e
+  operações novas no vencimento, leitura e exportação até o 70º dia, aviso no
+  vencimento e antes do fim do prazo, e encerramento no 70º dia (ADR 0014,
+  §2). O pagamento recuperado até o 70º dia reabre o uso sem mudar a data
+  de renovação, e depois do cancelamento pela Stripe a contratação de um
+  plano no console até o 70º dia também reabre.
+- **Seção 8.** A suspensão não conta prazo de apagamento, e a falta de
+  pagamento não é suspensão.
+- **Seção 9.** XML e PDF guardados por 5 anos da emissão enquanto a
+  organização está ativa (ADR 0014, §1); o encerramento apaga os documentos
+  fiscais ao fim da janela de exportação, e a Freecorps guarda só o que é
+  dela (§4); o encerramento por falta de pagamento passa ao 70º dia; o
+  Gratuito parado por 12 meses recebe aviso, tem 60 dias contados do aviso e
+  é encerrado (§3), salvo a organização só com Sandbox, que segue a regra
+  própria de 90 dias; sai o arquivamento com custódia fria da ADR 0009. A
+  organização só com Sandbox continua como estava, com a definição de dado de
+  Produção que antes ficava no primeiro parágrafo.
+- **Cláusula de operadora, itens 1 e 11.** Sai a guarda em favor do cliente
+  depois do encerramento e o pedido de apagamento antecipado, que perdeu o
+  objeto.
+
+A regra vale também para quem encerrou sob a D01 (ADR 0014, §5); o expurgo
+dessas organizações espera o "vai" do dono
+([#499](https://github.com/freecorps/freecorpsNFE/issues/499)). A publicação
+segue a seção 11: aviso por e-mail e no console, e 30 dias para o aceite, até
+08/01/2027.

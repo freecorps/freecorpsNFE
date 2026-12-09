@@ -221,7 +221,9 @@ enquanto estiver na mesma página.
   de pagamento. Decidido em 09/12/2026 e ainda não implementado
   ([ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md), #497): leitura e
   exportação continuam só até o 70º dia depois do vencimento, e então a
-  organização é encerrada sem guarda dos documentos fiscais.
+  organização é encerrada sem guarda dos documentos fiscais. Os
+  [termos de uso 1.5](../termos/arquivo/termos-de-uso-2026-12-09.md), de
+  09/12/2026, já trazem essa regra na seção 5A.
 - **Reembolso e contestação: só sinalizam.** `charge.refunded`,
   `charge.dispute.created` e `charge.dispute.closed` de um Customer conhecido
   ficam em `billingEvents` com `review: true` e aparecem como "Em análise pela
