@@ -313,6 +313,25 @@ As duas formas têm a mesma validação, as mesmas retentativas, o mesmo prazo e
 a mesma exigência de `idempotencyKey`. O receptor de exemplo recebe um
 cliente com `call`, para que testes e provas possam envolvê-lo.
 
+O cliente nunca segue redirecionamento, para que a API key não vá a outro
+destino: pede com `redirect: "manual"` e recusa qualquer resposta 3xx, ou o
+redirecionamento opaco do navegador, como `NETWORK_ERROR`, sem pedir o
+destino. O `fetch`, o padrão ou o passado em `fetch` nas opções, é chamado
+como função, sem o cliente como `this`; o padrão é o `globalThis.fetch` do
+momento de cada pedido. Desde a 0.3.0, ainda não publicada, isso deixa o SDK
+rodar no Cloudflare Workers sem adaptador (#472): o workerd recusa `fetch` com
+outro `this` e aceita só `"follow"` e `"manual"`. A 0.2.0 pede
+`redirect: "error"` e chama o `fetch` como método do cliente; no Workers, ela
+precisa deste `fetch` nas opções, que mantém a regra:
+
+```js
+async function workersFetch(input, init) {
+  const response = await fetch(input, { ...init, redirect: "manual" });
+  if (response.status >= 300 && response.status < 400) throw new TypeError("Redirect refused");
+  return response;
+}
+```
+
 ## Instalação independente
 
 Num projeto consumidor, instale pelo npm:

@@ -194,6 +194,81 @@ it("does not retry permanent failures or malformed success and preserves request
     client(send).call("reserveImport", input, { idempotencyKey: "stable-intent" }),
   ).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
 });
+describe("Cloudflare Workers fetch (#472)", () => {
+  // workerd refuses fetch called with another `this` and only accepts "follow" or "manual".
+  const workerdFetch = (respond: (url: URL) => Response) =>
+    vi.fn(function (this: unknown, input: RequestInfo | URL, init?: RequestInit) {
+      if (this !== undefined && this !== globalThis)
+        throw new TypeError("Illegal invocation: function called with incorrect `this` reference.");
+      if (init?.redirect !== "follow" && init?.redirect !== "manual")
+        throw new TypeError('Invalid redirect value, must be one of "follow" or "manual"');
+      return Promise.resolve(respond(new URL(input as URL)));
+    }) as unknown as ReturnType<typeof vi.fn<typeof fetch>>;
+  const getImport = { path: { importId: "import" }, query: {}, body: {} };
+  const found = { data: { id: "import", createdAt: 1, files: [] }, requestId };
+
+  it("calls the given and the default fetch without the client as `this`", async () => {
+    const send = workerdFetch(() => Response.json(found));
+    await expect(client(send).call("getImport", getImport)).resolves.toEqual(found);
+    vi.stubGlobal("fetch", send);
+    try {
+      const sdk = new FreecorpsClient({
+        baseUrl: "https://example.invalid",
+        apiKey: "synthetic",
+        environment: "sandbox",
+      });
+      await expect(sdk.call("getImport", getImport)).resolves.toEqual(found);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([300, 301, 302, 303, 304, 307, 308])(
+    "refuses HTTP %s without requesting the destination",
+    async (status) => {
+      const send = workerdFetch((url) =>
+        url.hostname === "example.invalid"
+          ? new Response(null, { status, headers: { Location: "https://elsewhere.invalid/" } })
+          : Response.json(found),
+      );
+      await expect(
+        client(send, { maxRetries: 0 }).call("getImport", getImport),
+      ).rejects.toMatchObject({ code: "NETWORK_ERROR", retryable: true });
+      await expect(
+        client(send).call(
+          "createWebhookEndpoint",
+          {
+            path: {},
+            query: {},
+            body: {
+              companyId: "company",
+              name: "Endpoint",
+              url: "https://example.invalid",
+              events: ["document.received"],
+            },
+          },
+          {},
+        ),
+      ).rejects.toMatchObject({ code: "NETWORK_ERROR", retryable: false });
+      await expect(
+        client(send).downloadOriginal({ artifactId: "artifact", companyId: "company" }),
+      ).rejects.toMatchObject({ code: "NETWORK_ERROR", retryable: true });
+      const hosts = send.mock.calls.map(([input]) => new URL(input as URL).hostname);
+      expect(hosts).toEqual(["example.invalid", "example.invalid", "example.invalid"]);
+      for (const [, init] of send.mock.calls) expect(init?.redirect).toBe("manual");
+    },
+  );
+
+  it("refuses a browser opaque redirect", async () => {
+    const opaque = new Response(null, { status: 200 });
+    Object.defineProperty(opaque, "type", { value: "opaqueredirect" });
+    const send = vi.fn<typeof fetch>().mockResolvedValue(opaque);
+    await expect(
+      client(send, { maxRetries: 0 }).call("getImport", getImport),
+    ).rejects.toMatchObject({ code: "NETWORK_ERROR" });
+  });
+});
 it("normalizes binary transfer failures without repeating the transfer", async () => {
   const send = vi.fn<typeof fetch>().mockRejectedValue(new TypeError("lost"));
   const sdk = client(send);
