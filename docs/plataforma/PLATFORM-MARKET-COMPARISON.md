@@ -100,7 +100,6 @@ teste gratuito de outro fornecedor.
 | Arquivos acumulados                   | 128 MiB  | 512 MiB       | 2 GiB      | Orçado                          |
 | Banco lógico                          | 32 MiB   | 64 MiB        | 256 MiB    | Orçado                          |
 | Empresas                              | 1        | 5             | 10         | Orçado                          |
-| Aporte prévio da empresa              | R$ 60    | R$ 108        | R$ 280     | Calculado antes da admissão     |
 
 A [tabela completa](PLATFORM-PLAN-PROPOSAL.md) fixa as cotas mensais e por
 organização. Consultoria de R$ 180/h é opcional e não condiciona a contratação.
@@ -123,26 +122,24 @@ infinitos, nem permite excluir histórico ao atingir limite.
 ## Viabilidade ainda condicionada
 
 A [memória de custo](PLATFORM-COSTS.md) já usa os preços aprovados, os estoques
-novos e suporte-alvo de R$ 12/R$ 50. A amortização econômica dos aportes é
-R$ 9/R$ 23,33 por mês durante 12 meses, mas o dinheiro precisa existir inteiro
-antes da admissão. O modelo não presume permanência mínima nem receita futura.
-O cancelamento após um mês deixa exposição de R$ 69,05/R$ 152,78 para a empresa
-no cenário de estresse, considerando o aporte integral e a operação do mês.
+novos e suporte-alvo de R$ 12/R$ 50. Desde a
+[ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md), não há aporte de
+custódia por organização: a guarda vale enquanto a organização está ativa.
+O modelo não presume permanência mínima nem receita futura.
 
-As margens em estresse são 20,10% e 20,82% no cenário de um bucket, contra
-meta de 20%. Duas cópias independentes futuras deixam o Intermediário em
-19,50%; dobrar suporte deixa ambos abaixo da meta. O backup incremental
+As margens em estresse são cerca de 26,1% e 25,5% no cenário de um bucket,
+contra meta de 20%. Duas cópias independentes futuras ainda passam; dobrar
+suporte, I/O ou o snapshot deixa ambos abaixo da meta. O backup incremental
 implementado usa um bucket e um objeto por hash. Ele não é arquivo econômico
 e não comprova reativação na origem. O ensaio real em banco isolado passou,
-mas a origem recusou recriar IDs apagados. Contas abertas mantêm todo o
-estoque quente. Essas margens são condicionais e não incluem financiar esse
-estoque após o fim dos pagamentos; não autorizam oferecer os planos.
+mas a origem recusou recriar IDs apagados. Essas margens são condicionais e
+não autorizam oferecer os planos.
 
-O Gratuito exige R$ 60 de aporte e subsídio recorrente previamente alocado.
+O Gratuito exige subsídio recorrente previamente alocado.
 A provisão de R$ 17,00/mês cobre o custo exato em estresse de R$ 16,8030583304
 no cenário modelado, sujeito à medição da operação.
-Usar 10% da margem modelada exigiria cinco Intermediários na base ou seis no
-estresse por Gratuito, além do aporte inicial. São estimativas condicionais,
+Usar 10% da margem modelada exigiria quatro Intermediários na base ou cinco
+no estresse por Gratuito. São estimativas condicionais,
 sem liberar vagas nem financiar guarda com conversão futura.
 
 O script `paid-plans.mjs` contém

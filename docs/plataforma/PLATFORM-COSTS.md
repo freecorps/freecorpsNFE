@@ -19,13 +19,19 @@ e comercial: Gratuito permanente, Intermediário R$ 149/mês, Grande R$ 499/mês
 Personalizado por orçamento sem piso público, sem implantação obrigatória e
 consultoria opcional a R$ 180/h. A [tabela](PLATFORM-PLAN-PROPOSAL.md) substitui
 a antiga referência assistida. **O catálogo fica desligado e os preços não
-são ofertados enquanto persistirem a falta de prova operacional da custódia,
-o financiamento insuficiente da guarda quente, a falta de margem medida
-e de configuração real dos fundos.** Em 28/10/2026, o dono do projeto
-decidiu financiar a guarda de organizações abertas pela custódia fria com
-reidratação sob IDs novos ([ADR 0009](../adr/0009-custodia-fria-de-organizacoes-abertas.md));
-ela está implementada, mas segue desligada e sem prova operacional completa,
-conforme a [consolidação de 30/10 na #549](https://github.com/freecorps/freecorpsNFE-arquivo/issues/549#issuecomment-6530738648).
+são ofertados enquanto faltarem a margem medida e os quatro valores de
+[Condições para habilitar o catálogo](#condições-para-habilitar-o-catálogo),
+que a #35 configura.**
+
+Em 09/12/2026, a [ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md)
+trocou a guarda depois do fim da conta pela guarda enquanto a organização
+está ativa e retirou o aporte de custódia que cada plano reservava na entrada:
+R$ 60 no Gratuito, R$ 108 no Intermediário e R$ 280 no Grande. A
+[#496](https://github.com/freecorps/freecorpsNFE/issues/496) tirou o aporte do
+catálogo e da admissão. Saíram desta memória a amortização do aporte, o pacote
+frio, a transição e a custódia fria de organizações abertas da
+[ADR 0009](../adr/0009-custodia-fria-de-organizacoes-abertas.md). A conta
+anterior fica na [versão de 09/12/2026](https://github.com/freecorps/freecorpsNFE/blob/ba4a29268826c19b9693ce877e788c8150398fde/docs/plataforma/PLATFORM-COSTS.md).
 
 Em 29/10/2026, o dono do projeto decidiu reduzir o banco quente em vez de
 espaçar o backup: o conteúdo derivado do XML vai para blobs imutáveis, e as
@@ -41,7 +47,7 @@ mantém o conteúdo no banco; leitores, migração e remoção dos campos ainda
 estão pendentes. O texto abaixo conserva o cenário de banco lógico inteiro
 quente e suas hipóteses, sem medir a economia final da ADR 0010.
 
-O modelo importa cotas, preços, aportes e subsídio de
+O modelo importa cotas, preços e subsídio de
 [`planCatalog.ts`](../../platform/convex/lib/planCatalog.ts). A redução de preço
 acompanha banco lógico de 32/64/256 MiB, arquivos de 128/512/2.048 MiB,
 suporte-alvo de R$ 0/12/50, rateio de R$ 2/10/30 e I/O da aplicação de
@@ -152,15 +158,13 @@ imutáveis, elimina partes temporárias do conjunto restaurável e usa manifesto
 hash e cifra. Há **um bucket e um objeto por hash**, sem duas cópias independentes.
 A habilitação no bucket real ainda precisa de evidência. O snapshot de
 registros continua recorrente; separar os originais não elimina seu I/O, sua
-serialização nem seu teto global. O backup incremental sozinho não transfere
-contas canceladas para custódia fria. O [arquivo econômico](../operacao/arquivo-economico.md)
-tem executor administrativo e gate desligado. O ensaio anterior provou
-importação isolada, mas encontrou bloqueio ao recriar IDs apagados na origem.
-A ADR 0009 já implementa reidratação sob IDs novos e compactação do catálogo
-no R2 depois de `archived`. Esses caminhos têm provas em `convex-test` e
-testes de script, sem ensaio operacional completo. Com o gate desligado,
-contas abertas continuam quentes; mesmo após arquivar, permanecem no banco
-dados comerciais, controle e a cerca de numeração e captura.
+serialização nem seu teto global. O executor do [arquivo econômico](../operacao/arquivo-economico.md)
+está no código, com o gate desligado. Pela
+[ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md), ele
+perde a função de guarda depois do encerramento e de organização aberta
+parada; o que sobra dele se decide na
+[#498](https://github.com/freecorps/freecorpsNFE/issues/498). Os custos
+abaixo não contam com ele.
 
 ## Referência anterior: export completo reproduzível
 
@@ -238,16 +242,15 @@ não são 100 GB de banco nem 100 GB de transferência mensal.
 
 O script `docs/v1.0/evidence/429/costs/paid-plans.mjs`, que roda com Node
 22.18 ou mais recente e as dependências locais instaladas, fica nos recibos
-do repositório arquivado, privado, e não está neste repositório. O script importa o catálogo
-TypeScript, sem acessar rede ou dados reais. Emite resultados e todas as
-checagens antes do assert final. As checagens `required` preservam a matemática
-anterior, explicitamente sem catálogo quente; nenhuma meta foi reduzida.
-As checagens `diagnostic` expõem os déficits dos cenários adicionais, sem
-transformar o sucesso do assert em aprovação comercial. A saída mantém
-`launchReady: false` e `launchReadiness: false`, com falhas mensuráveis em
-`launchBlockers`. O catálogo reserva R$ 17,00 para cobrir
-o custo gratuito exato de R$ 16,8030583304 no cenário de estresse.
-O assert compara os valores antes de arredondar a apresentação.
+do repositório arquivado, privado, e não está neste repositório. Ele importa o
+catálogo TypeScript, sem acessar rede ou dados reais, e é anterior à
+ADR 0014: lê o aporte que a #496 tirou do catálogo e não foi rodado de novo.
+As linhas de operação abaixo são as que ele emitiu, que já não incluíam o
+aporte. Saldos e margens sem a amortização foram refeitos à mão a partir
+desses valores arredondados ao centavo. A saída do script mantém
+`launchReady: false` e `launchReadiness: false`. O catálogo reserva R$ 17,00
+para cobrir o custo gratuito exato de R$ 16,8030583304 no cenário de estresse;
+o assert compara os valores antes de arredondar a apresentação.
 
 ### Hipóteses e arquitetura
 
@@ -268,7 +271,6 @@ vez por cliente; o crédito de franquia no modelo é zero.
 | Runner e logs, US$                                |      0,20 |          1,00 |    3,00 |
 | Suporte-alvo, R$                                  |         0 |            12 |      50 |
 | Fixo rateado, R$                                  |         2 |            10 |      30 |
-| Aporte da Freecorps antes da admissão, R$         |        60 |           108 |     280 |
 
 São envelopes para medir, sem cotas secretas que impeçam a entrega anunciada.
 O rateio deve reconciliar com a parcela corporativa efetiva, sem multiplicar
@@ -293,45 +295,48 @@ linhas exportadas. Tampouco presumir que bytes lógicos sejam iguais a JSON/ZIP.
 Operações R2 recebem provisão de US$ 0,05 por cópia/mês, sem nova franquia;
 objetos pequenos, verificação e restaurações podem excedê-la. Medir esse custo.
 
-### Resultado condicional com um bucket, sem custear o catálogo quente
+### Resultado condicional com um bucket
 
 | Resultado mensal, R$ salvo indicação                |    Gratuito | Intermediário | Grande |
 | --------------------------------------------------- | ----------: | ------------: | -----: |
 | Infraestrutura, US$                                 |        1,58 |          7,01 |  23,14 |
 | Operação na base, com contingência, suporte e fixos |       14,83 |         78,94 | 268,00 |
 | Operação em estresse                                |      16,80* |         87,70 | 296,93 |
-| Amortização do aporte em 12 meses                   |        5,00 |          9,00 |  23,33 |
-| Custo base com amortização                          |       19,83 |         87,94 | 291,34 |
-| Custo em estresse com amortização                   |       21,80 |         96,70 | 320,26 |
-| Saldo base após deduções e amortização              |      -19,83 |         38,71 | 132,81 |
-| Saldo em estresse após deduções e amortização       |      -21,80 |         29,95 | 103,89 |
-| Margem base sobre receita bruta                     | Sem receita |        25,98% | 26,62% |
-| Margem em estresse                                  | Sem receita |        20,10% | 20,82% |
+| Receita após 15% de deduções                        | Sem receita |        126,65 | 424,15 |
+| Saldo na base                                       |      -14,83 |         47,71 | 156,15 |
+| Saldo em estresse                                   |      -16,80 |         38,95 | 127,22 |
+| Margem na base sobre a receita bruta                | Sem receita |         32,0% |  31,3% |
+| Margem em estresse                                  | Sem receita |         26,1% |  25,5% |
 
-*O custo exato é R$ 16,8030583304. O catálogo reserva R$ 17,00;
-o script compara antes de arredondar. Os R$ 5 mensais de amortização
-gratuita já estão antecipados nos R$ 60; o subsídio recorrente não deve pagar
-o mesmo aporte outra vez. Na análise econômica completa, o custo é R$ 21,80.
+*O custo exato é R$ 16,8030583304. O catálogo reserva R$ 17,00 de subsídio
+mensal (`monthlySubsidyCents`); o script compara antes de arredondar. O
+Gratuito segue subsidiado: custa R$ 14,83 por mês na base e R$ 16,80 no
+estresse, sem receita e sem aporte.
 
-As metas pagas de 25% na base e 20% no estresse passam apenas nesse cenário
-incompleto, que amortiza aportes sem financiar o catálogo quente por 72 meses.
-O Intermediário tem cerca de R$ 0,15 de folga até o teto de custo em estresse;
-o Grande, R$ 4,09. Não são margens medidas, lucro auditado ou evidência para
-ligar o catálogo. Os custos de lançamento, churn e suportes extraordinários
-precisam de capital e medição próprios.
+As metas pagas são 25% na base e 20% no estresse. Sem a amortização, o
+Intermediário fica R$ 10,46 abaixo do teto de custo da base e R$ 9,15 abaixo
+do de estresse; o Grande, R$ 31,40 e R$ 27,42. Antes, com a amortização, as
+folgas de estresse eram R$ 0,15 e R$ 4,09. Não são margens medidas, lucro
+auditado ou evidência para ligar o catálogo. Os custos de lançamento, churn e
+suportes extraordinários precisam de capital e medição próprios.
 
 ### Sensibilidade e riscos
 
-| Cenário                                   | Margem de estresse Intermediário | Margem de estresse Grande | Consequência                                            |
-| ----------------------------------------- | -------------------------------: | ------------------------: | ------------------------------------------------------- |
-| Um bucket, hipótese-base de recursos      |                           20,10% |                    20,82% | Passa aritmeticamente, sem prova real                   |
-| Futuro com duas cópias independentes      |                           19,50% |                    20,44% | Intermediário falha; faltam R$ 0,68/R$ 0,71 nos aportes |
-| Banco físico 2 vezes o lógico, só storage |                           20,01% |                    20,72% | Intermediário praticamente sem folga                    |
-| Banco físico 4 vezes o lógico, só storage |                           19,84% |                    20,52% | Intermediário falha; faltam R$ 0,68/R$ 0,71 nos aportes |
-| Banco físico 8 vezes o lógico, só storage |                           19,51% |                    20,11% | Intermediário falha; aportes insuficientes em ambos     |
-| Snapshot serializado 2 vezes maior        |                            8,74% |                     7,25% | Ambos falham; custódia e transição também insuficientes |
-| I/O da aplicação 2 vezes maior            |                            7,51% |                    13,30% | Ambos falham                                            |
-| Suporte 2 vezes maior                     |                           12,04% |                    10,80% | Ambos falham                                            |
+As margens abaixo são as do script, que incluíam a amortização, mais a
+amortização retirada sobre o preço: 6,04 pontos no Intermediário (R$ 9 sobre
+R$ 149) e 4,68 no Grande (R$ 23,33 sobre R$ 499). Como partem de valores
+arredondados, podem diferir em 0,1 ponto da conta exata.
+
+| Cenário                                   | Margem de estresse Intermediário | Margem de estresse Grande | Consequência                     |
+| ----------------------------------------- | -------------------------------: | ------------------------: | -------------------------------- |
+| Um bucket, hipótese-base de recursos      |                            26,1% |                     25,5% | Passa aritmeticamente, sem prova |
+| Futuro com duas cópias independentes      |                            25,5% |                     25,1% | Passa                            |
+| Banco físico 2 vezes o lógico, só storage |                            26,1% |                     25,4% | Passa                            |
+| Banco físico 4 vezes o lógico, só storage |                            25,9% |                     25,2% | Passa                            |
+| Banco físico 8 vezes o lógico, só storage |                            25,6% |                     24,8% | Passa                            |
+| Snapshot serializado 2 vezes maior        |                            14,8% |                     11,9% | Ambos falham                     |
+| I/O da aplicação 2 vezes maior            |                            13,6% |                     18,0% | Ambos falham                     |
+| Suporte 2 vezes maior                     |                            18,1% |                     15,5% | Ambos falham                     |
 
 No cenário futuro, cada cópia conserva seus 28 snapshots, totalizando 56.
 A segunda cópia viria do R2, sem baixar novamente do Convex; sua implementação,
@@ -346,274 +351,41 @@ com base na planilha. Medir tempo de atendimento e custo das funções reais,
 incluindo leituras reativas e falhas, antes de aceitar esses envelopes.
 Os cenários variam uma hipótese por vez; riscos combinados podem custar mais.
 
-### Aporte integral, amortização e cancelamento no primeiro mês
+### Guarda enquanto a conta está ativa
 
-O fundo vem da empresa e deve existir antes da admissão. Não há taxa de
-implantação, custódia cobrada separadamente, obrigação de consultoria ou
-presunção de permanência mínima. A amortização em 12 meses é uma alocação
-para comparar margens; não é autorização para formar a reserva com receitas
-futuras. O registro de aporte precisa corresponder a dinheiro real segregado.
+Pela ADR 0014, a Freecorps guarda XML e PDF por 5 anos, contados da emissão,
+enquanto a organização está ativa. No fim da conta, os documentos fiscais
+saem depois da janela de exportação, e o custo deixa de crescer com
+organizações paradas ou encerradas. Por isso não há pacote frio, transição
+nem catálogo de custódia a financiar.
 
-A provisão do pacote frio considera originais e registros, duas cópias
-Standard, um atendimento de recuperação e 50% de contingência. Duas cópias
-independentes continuam sendo hipótese financeira; o executor implementado
-usa um bucket. Esta conta ainda exclui o catálogo quente:
-
-```text
-pacote frio = (2 × (arquivos + registros serializados) em GB × US$ 0,015
-            × 72 meses × R$ 7,50 + recuperação) × 1,50
-transição = arredondar para cima um mês ocioso quente em estresse
-aporte parcial do cenário = pacote frio + transição
-aporte completo >= pacote frio + transição + catálogo quente durante a guarda
-```
-
-Recuperação tem orçamento de R$ 20/50/100. Os 72 meses são horizonte de
-planejamento, sem autorização de exclusão ou teto universal de guarda.
-Contas abertas, exceções e recuperações repetidas exigem revisão e recomposição.
-
-| Recursos por organização, R$                                     | Gratuito | Intermediário |   Grande |
-| ---------------------------------------------------------------- | -------: | ------------: | -------: |
-| Pacote frio estimado, sem catálogo quente                        |    34,08 |         89,68 |   208,71 |
-| Transição quente, mês em estresse arredondado para cima          |       10 |            18 |       70 |
-| Aporte aprovado                                                  |       60 |           108 |      280 |
-| Residual para catálogo quente e custos ainda não medidos         |    15,92 |          0,32 |     1,29 |
-| Saldo do primeiro mês após operação em estresse e aporte inteiro |   -76,80 |        -69,05 |  -152,78 |
-| Parte não amortizada após um mês                                 |    55,00 |         99,00 |   256,67 |
-| Manter quente 72 meses, apenas infraestrutura ociosa             |   660,55 |      1.282,65 | 5.009,12 |
-
-O Gratuito separa explicitamente R$ 50 para custódia e R$ 10 para transição.
-O caixa inicial ainda inclui o primeiro mês operacional. Nos pagos, a receita
-do primeiro mês cobre parte do aporte; o saldo negativo mostra a exposição
-da empresa se houver cancelamento imediato. A parte não amortizada é outra
-medida, não uma segunda cobrança ou outro passivo a somar ao mesmo aporte.
-Não contar margem, reserva e subsídio como usos simultâneos do mesmo dinheiro.
-
-**Os aportes não financiam a manutenção quente de organizações abertas.**
-A decisão de 28/10/2026 troca essa manutenção pela custódia fria descrita em
-[Custódia fria de organizações abertas](#custódia-fria-de-organizações-abertas);
-os parágrafos seguintes conservam o cenário anterior de guarda quente.
-O ensaio anterior do arquivo econômico passou na importação e reexportação em
-destino isolado, mas falhou no retorno à origem: o Convex recusa recriar IDs
-que já foram apagados. A remoção de registros e arquivos de organizações
-abertas fica bloqueada. Não se aplica a economia fria a contas gratuitas
-inativas ou pagas sem renovação. O cenário `openOrganizationRetention` do
-modelo mantém o estoque completo: R$ 660,55, R$ 1.282,65 e R$ 5.009,12 por
-72 meses ilustrativos, antes de custos adicionais de catálogo. Uma conta
-aberta não tem esse horizonte como limite de guarda ou de custo.
-
-O cenário abaixo conserva a hipótese de catálogo sem compactação, inclusive
-para organizações encerradas. Também não é financiado pelos aportes atuais.
-`coldArchiveEntries` conserva uma entrada por registro fiscal e arquivo, e
-`coldArchiveRuns` conserva manifesto e provas. Dados comerciais, cadastro,
-controle e acesso também permanecem. Contas sem elegibilidade, com retenção
-legal ou acima dos limites do executor continuam exigindo orçamento quente.
-Nenhum horizonte desta planilha autoriza apagar esses dados.
-
-### Catálogo quente por 72 meses
-
-O script reproduz a conta do exemplo informado na revisão da #429:
-329 bytes por entrada de registro, 504 por entrada de arquivo e 1.356 por
-execução, medidos com `getDocumentSize`, incluindo campos de sistema. Com
-100 mil registros, 5 mil arquivos e uma execução, são **35.421.356 bytes,
-ou 33,780437 MiB**, antes de índices e dados comerciais. São registros
-fiscais de várias tabelas, não 100 mil notas. As contagens são entradas
-explícitas do cenário e não são deduzidas de cotas de nenhum plano.
-
-Para permitir repetir também a medição, o script monta objetos sintéticos
-com os campos de `coldArchiveSchema.ts` e do executor, hashes SHA-256 reais
-de textos fictícios e timestamp fixado. Essa fixture mede 327/524/1.328 bytes,
-totalizando 35.321.328 bytes nas mesmas contagens. A diferença é esperada:
-IDs, nomes de tabelas, metadados de storage, manifesto, campos opcionais e
-representação textual de timestamps variam. O exemplo informado e a fixture
-são identificados separadamente na saída; nenhum é tamanho universal ou
-medição de produção. O script imprime somente agregados, sem os objetos.
-
-A combinação dessas contagens com o envelope frio de cada plano é um teste
-de sensibilidade do financiamento, não uma afirmação de que essa carga cabe
-nas cotas de todos os planos. Conferir bytes fiscais e de arquivos, número de
-registros e limites do executor antes de admitir cada organização.
-
-O primeiro diagnóstico conta apenas storage Convex lógico, a US$ 0,20/GB-mês.
-O segundo acrescenta os mesmos 60 snapshots mensais, duas cópias temporárias
-no Convex e 28 retidas em um bucket R2 da hipótese operacional. Para `H` GB
-de catálogo, com amplificação física e serialização iguais a 1:
-
-```text
-storage mensal US$ = H × 0,20
-storage e backup mensal US$ = H × (0,20 + 2 × 0,03
-                                  + 60 × (0,20 + 2 × 0,12) + 28 × 0,015)
-catálogo 72 meses R$ = mensal US$ × 72 × 7,50 × 1,25
-déficit = max(0, pacote frio + transição + catálogo - aporte aprovado)
-máximo de bytes quentes = piso(max(0, residual) / custo de um byte por 72 meses)
-```
-
-São custos incrementais sem nova franquia compartilhada. O R2 aqui usa
-storage linear, sem arredondamento por organização. Excluem operações,
-runner, índices, dados comerciais, custo de arquivar, recuperações repetidas
-e guarda além de 72 meses. São contas otimistas, não tetos. A sensibilidade
-de storage físico 2 vezes maior não aumenta automaticamente o snapshot;
-a de serialização 2 vezes maior é independente. Nenhuma reduz retenção.
-
-No exemplo informado, apenas storage custa R$ 4,78 pelos 72 meses. Com
-backup recorrente, são R$ 647,47. Usando valores completos antes de arredondar:
-
-| Efeito do catálogo informado, R$ salvo indicação            |    Gratuito | Intermediário |    Grande |
-| ----------------------------------------------------------- | ----------: | ------------: | --------: |
-| Déficit do aporte contando só storage                       |        0,00 |          4,46 |      3,49 |
-| Déficit contando storage e backup                           |      631,54 |        647,14 |    646,17 |
-| Aporte mínimo parcial com storage e backup                  |      691,54 |        755,14 |    926,17 |
-| Máximo de bytes quentes que o residual financia, só storage | 117.949.159 |     2.394.751 | 9.579.005 |
-| Máximo de bytes quentes com storage e backup                |     871.116 |        17.686 |    70.745 |
-| Margem base após amortizar a recomposição em 12 meses       | Sem receita |       -10,22% |    15,83% |
-| Margem em estresse após a mesma recomposição                | Sem receita |       -16,10% |    10,03% |
-
-O máximo é o orçamento para **todo** o residual quente sob cada hipótese,
-não uma nova cota nem permissão para remover entradas. Os aportes mínimos
-ainda excluem os custos não medidos acima. As margens corrigidas acrescentam
-somente o déficit à amortização original; não cobram o catálogo outra vez
-como despesa mensal. Só storage já deixa o Intermediário em 19,85% no
-estresse. Com backup, ambos ficam abaixo de 25%/20%. A matemática anterior
-continua válida sob suas hipóteses, mas não prova viabilidade do implementado.
-Preços, cotas e aportes de catálogo permanecem sem alteração; resolver esses
-déficits exige decisão de financiamento ou arquitetura e nova medição.
-
-Esta conta é a do catálogo que fica quente para sempre. Desde a PR 4 da
-ADR 0009, o executor compacta o catálogo depois de `archived`: as entradas
-viram um objeto cifrado no R2 e saem do banco
-([catálogo compactado](../operacao/arquivo-economico.md#catálogo-compactado)),
-e o cenário `openOrganizationColdCustody` abaixo já supõe isso. Os números
-desta seção continuam valendo como o custo de não compactar. O objeto do
-catálogo no R2 não foi medido nem entra no modelo; o fluxo continua atrás de
-`FNFE_COLD_ARCHIVE`, desligado.
-
-### Custódia fria de organizações abertas
-
-Em 28/10/2026, o dono do projeto decidiu o caminho de financiamento da guarda
-de organizações abertas ([ADR 0009](../adr/0009-custodia-fria-de-organizacoes-abertas.md)).
-O Gratuito inativo e o plano pago sem renovação vão para o pacote frio. Na
-reativação, os dados voltam à origem com IDs novos, sem recriar os apagados.
-Depois de `archived`, o catálogo por entrada vira um objeto cifrado no R2, e
-a linha do run fica quente, além dos dados comerciais, controle e cerca
-descritos abaixo. Aporte maior, revisão de preço ou estoque e reserva mensal
-de margem foram recusados. A custódia está implementada, com o gate
-`FNFE_COLD_ARCHIVE` desligado e sem prova operacional completa.
-
-O cenário `openOrganizationColdCustody` do modelo soma, por organização:
-
-```text
-custódia = pacote frio + transição + linha do run quente por 72 meses
-linha do run = catálogo 72 meses com H = 1.356 bytes, um bucket,
-               60 snapshots por mês e 28 retidos
-```
-
-Os 1.356 bytes são o run do exemplo informado na revisão da #429. O pacote
-frio já inclui uma recuperação, R$ 20/50/100 com 50% de contingência: é a
-reidratação, contada uma única vez. Seu custo real não foi medido.
-
-| Custódia fria por organização, R$, arredondado ao centavo | Gratuito | Intermediário |   Grande |
-| --------------------------------------------------------- | -------: | ------------: | -------: |
-| Pacote frio, com uma reidratação                          |    34,08 |         89,68 |   208,71 |
-| Reidratação dentro do pacote, com contingência            |    30,00 |         75,00 |   150,00 |
-| Transição quente, um mês em estresse                      |       10 |            18 |       70 |
-| Linha do run quente por 72 meses                          |     0,02 |          0,02 |     0,02 |
-| Custódia fria total                                       |    44,10 |        107,70 |   278,73 |
-| Aporte aprovado                                           |       60 |           108 |      280 |
-| Folga do aporte                                           |    15,90 |          0,30 |     1,27 |
-| Bytes quentes adicionais que a folga financia             |  869.760 |        16.330 |   69.389 |
-| Antes: estoque quente ocioso por 72 meses                 |   660,55 |      1.282,65 | 5.009,12 |
-| Sem compactar o catálogo: aporte mínimo                   |   691,54 |        755,14 |   926,17 |
-| Sem compactar o catálogo: déficit                         |   631,54 |        647,14 |   646,17 |
-
-A linha do run custa R$ 0,0248 antes de arredondar. As checagens diagnósticas
-"aporte cobre custódia fria de conta aberta com catálogo compactado" passam
-nos três planos, mas esse "cobre" é aritmético e tem limites. Vale só para
-organizações dentro dos limites do executor: 100 mil registros fiscais,
-256 MiB de JSON fiscal e 2 GiB de arquivos por pacote. O banco lógico cheio só
-cabe em 100 mil registros com média por linha de cerca de 2.684 bytes no
-Grande (256 MiB), 671 no Intermediário (64 MiB) e 335 no Gratuito (32 MiB),
-condição necessária, não suficiente: o executor conta as 25 tabelas fiscais, e
-a cota só as seis de documentos. Acima de qualquer desses limites, a
-organização fica no caminho quente, até os limites subirem com prova. O
-resultado também exclui as linhas das classes `closure` e `commercial` que
-continuam quentes durante a custódia: idempotência, recibos, consumo, entregas
-e tentativas de webhook, outbox, downloads e auditorias. Elas crescem com cada
-operação da vida ativa e não foram medidas. A folga do Intermediário paga
-cerca de 16 mil bytes quentes além do run, pela mesma fórmula, e dificilmente
-absorve essas linhas e a cerca de numeração e captura (`dpsSequences` e
-`captureStreams`). As linhas sem compactação reutilizam o cenário
-`reported_example_329_504_1356/one_bucket_60_snapshots_28_retained` do
-catálogo quente: sem compactar, o aporte não cobre nenhum plano.
-
-Organizações abertas e inativas que só usaram Sandbox não são elegíveis à
-custódia, para preservar o expurgo antecipado de
-[RETENTION.md](RETENTION.md#organização-sem-produção-decidido-em-27102026), e
-podem ser encerradas pela Freecorps após 90 dias sem atividade e aviso de
-30 dias, se continuarem elegíveis e não pedirem para manter a conta ativa.
-O fluxo está implementado, com expurgo antecipado do Sandbox, mas depende
-do operador e do mesmo gate `FNFE_COLD_ARCHIVE`, que permanece desligado.
-Até sua ativação, a inatividade por si só não encerra a organização nem
-elimina seu estoque quente. O valor de
-R$ 660,55 em 72 meses de `openOrganizationRetention` conserva a hipótese de
-estoque cheio mantido quente; não mede esse fluxo de encerramento.
-
-A janela sem receita do plano pago fecha desde a decisão de 29/10/2026
-([ADR 0009](../adr/0009-custodia-fria-de-organizacoes-abertas.md#decisões-de-29102026)):
-o aviso começa no fim do período pago e o congelamento fica possível 30 dias
-depois, então há um só mês quente sem receita, o do aviso, que a transição
-financia (`paidHotMonthsWithoutRevenueBeforeFreeze = 1`). A checagem "aporte
-cobre a janela quente sem receita até o congelamento" passa a exigir o mesmo
-que a custódia, R$ 107,70 no Intermediário e R$ 278,73 no Grande, e passa,
-com as folgas de R$ 0,30 e R$ 1,27. Antes, com dois meses, ela exigia
-R$ 125,52 e R$ 348,30 e falhava com déficit de R$ 17,52 e R$ 68,30. O
-Gratuito inativo fica quente pelo subsídio mensal de R$ 17,00, maior que o
-mês ocioso de R$ 9,17, e não entra nessa checagem; no Gratuito, os R$ 10 de
-transição ficam como folga conservadora, não como um mês contado duas vezes.
-O tempo de prova e remoção depois do aviso fica fora do modelo; com folgas
-tão pequenas, qualquer atraso do congelamento depois do aviso volta a ser
-déficit.
-
-O pacote frio do modelo usa o estoque de banco do plano, e `databaseBytes`
-conta só as seis tabelas de documentos. O pacote real carrega também as
-tabelas fiscais não rastreadas (operações, tentativas, auditorias, envelopes):
-cada 64 MiB extras custam cerca de R$ 1,63 em 72 meses, com duas cópias. A
-folga paga cerca de 12 MiB extras no Intermediário e 50 MiB no Grande
-(`untrackedFiscalTables` na saída), e o veredito "cobre" desses planos depende
-do tamanho dessas tabelas, que não foi medido.
-
-O modelo também exclui o objeto do catálogo no R2, o mapa de IDs depois da
-reidratação, as restaurações isoladas da exportação assistida durante o
-arquivo, a execução do arquivo, reidratações repetidas, o rearquivamento
-depois de uma reativação, as organizações abertas só com Sandbox, os pacotes
-de ciclos anteriores, que custam no R2 até o `retainUntil` vigente, e guarda
-além de 72 meses. A exportação assistida não tem financiamento: o pacote frio
-inclui só a reidratação. `openOrganizationRetention` continua na saída como o
-diagnóstico de antes. O gate `open_organization_hot_retention_funding` deu
-lugar a `open_organization_cold_custody_implementation`, e `launchReadiness`
-continua `false`. O nome desse gate no modelo é anterior à implementação;
-não é inventário do código entregue. Preços, cotas, aportes e checagens
-obrigatórias não mudaram.
+O que continua de fora do modelo: a camada fria por idade da nota da
+ADR 0010, ainda não medida, o crescimento do estoque de uma organização
+ativa ao longo dos 5 anos e o custo dos registros que a Freecorps guarda
+depois do encerramento (comerciais, de cobrança, a classe `decision`, os de
+acesso e os pedidos de titulares, com os prazos de [RETENTION.md](RETENTION.md)).
+Esses registros não foram medidos.
 
 ### Subsídio, adesão, upgrade e Personalizado
 
 Reservar ao Gratuito no máximo 10% da margem positiva recebida após custos e
 provisões, dentro da capacidade realmente financiada. Com os R$ 17,00 do
-catálogo, seriam cinco Intermediários na base ou seis no estresse por Gratuito;
-dois Grandes em ambos. O aporte inicial de R$ 60 é separado. Essas relações
-dependem das hipóteses de custo e não prometem conversão.
-Sem verba prévia, novas vagas são zero. Conservar 30% de folga operacional e
-limitar vagas pelo menor orçamento de caixa, banco, arquivos, tráfego e backup.
+catálogo, seriam quatro Intermediários na base ou cinco no estresse por
+Gratuito; dois Grandes em ambos. Essas relações dependem das hipóteses de
+custo e não prometem conversão. Sem verba prévia, novas vagas são zero.
+Conservar 30% de folga operacional e limitar vagas pelo menor orçamento de
+caixa, banco, arquivos, tráfego e backup.
 
 Adesão paga e upgrade usam mensalidade/diferença integral ao liberar franquia
 inteira no mês civil UTC, com opção de começar no próximo mês. O upgrade de
-Intermediário para Grande acrescenta R$ 350 de receita bruta e R$ 223,55 de
-custo mensal em estresse, com amortização. A Freecorps complementa R$ 172 de
-reserva antes da ampliação e conserva o consumo. Não cobrar implantação nem
-presumir que o cliente ficará mais meses para completar o fundo.
+Intermediário para Grande acrescenta R$ 350 de receita bruta e R$ 209,23 de
+custo mensal em estresse e conserva o consumo. Não cobrar implantação nem
+presumir que o cliente ficará mais meses.
 
 Personalizado e expansões são orçados por escopo, sem piso público. Definir
-limites, suporte e aporte integral antes do aceite. Como referência interna,
+limites e suporte antes do aceite. Como referência interna,
 `máximo(custo_base / 0,60, custo_estresse / 0,65)` preserva as metas sob 15%
-de deduções, incluindo amortização. Consultoria opcional a R$ 180/h não cobre
+de deduções. Consultoria opcional a R$ 180/h não cobre
 no modelo a operação indispensável do plano. Os antigos adicionais de
 R$ 39/GiB e R$ 129/256 MiB deixam de ser preços de catálogo.
 
@@ -641,20 +413,29 @@ Nada disso altera `paid-plans.mjs`, que continua com a dedução agregada.
 
 ## Condições para habilitar o catálogo
 
-O aceite comercial não liga a política. A implementação local de catálogo,
-inventário, reservas e backup deve passar pela validação integrada da #429.
-Os gates de lançamento continuam fechados até provar operacionalmente a
-custódia fria de contas abertas da [ADR 0009](../adr/0009-custodia-fria-de-organizacoes-abertas.md),
-com reidratação sob IDs novos e catálogo compactado, medir a margem e
-configurar os fundos reais. A janela sem receita do plano pago está
-financiada desde a decisão de 29/10/2026, só na aritmética do modelo. A
-operação de restauração e retenção no R2 real também precisa de prova. O
-ensaio isolado não demonstra economia nem reativação.
+O aceite comercial não liga a política. Sem o aporte, ligar o catálogo na
+[#35](https://github.com/freecorps/freecorpsNFE/issues/35) pede quatro
+valores, que `plans:configure` grava em `platformPlanSettings` com evidência
+([BILLING.md](BILLING.md#janela-de-admissão)):
+
+| Valor                       | Campo              | O que limita                                          |
+| --------------------------- | ------------------ | ----------------------------------------------------- |
+| Estoque de arquivos         | `filesBytes`       | Soma dos arquivos reservados por todas as admissões   |
+| Estoque de banco            | `databaseBytes`    | Soma do banco lógico reservado por todas as admissões |
+| Subsídio mensal do Gratuito | `freeMonthlyCents` | Verba mensal total; cada Gratuito reserva R$ 17,00    |
+| Janela de admissão          | `admissionsUntil`  | Até quando a primeira reserva e o upgrade são aceitos |
+
+Os três orçamentos saem da parcela da franquia corporativa e do caixa que o
+freecorpsNFE reserva, com a folga operacional de 30% e sem contar a mesma
+franquia duas vezes. Esses valores ainda não foram escolhidos.
+
 Também conferir todos os caminhos de admissão, ausência de plano, isolamento,
 estoque antigo, múltiplas contas gratuitas e orçamento global. O contador
-lógico não substitui a reconciliação com o banco físico e a fatura.
-Desde 27/10/2026, esses gates de lançamento são acompanhados na
-[#549](https://github.com/freecorps/freecorpsNFE-arquivo/issues/549).
+lógico não substitui a reconciliação com o banco físico e a fatura. A
+operação de restauração e retenção no R2 real também precisa de prova.
+Os gates anteriores de lançamento foram acompanhados na
+[#549](https://github.com/freecorps/freecorpsNFE-arquivo/issues/549); a
+custódia fria de organizações abertas deixou de ser um deles pela ADR 0014.
 
 A retenção e os direitos de acesso permanecem. Não reduzir segurança, RPO ou
 guarda para fechar a conta. Spending limits e usage limits do provedor são
