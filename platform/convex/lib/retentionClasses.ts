@@ -65,6 +65,7 @@ export const retentionClass = {
   invitations: "closure",
   termsOfUseNotices: "closure",
   sandboxClosureNotices: "closure",
+  delinquencies: "closure",
   organizationAudit: "closure",
   onboarding: "closure",
   companies: "closure",

@@ -1,0 +1,612 @@
+import { describe, expect, it, vi } from "vite-plus/test";
+import { api, internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import {
+  DELINQUENCY_CLOSURE_REQUESTER,
+  DELINQUENCY_EFFECTIVE_AT,
+  DUE_MAIL_DELAY,
+  delinquencyMail,
+} from "./delinquency";
+import { DAY } from "./lib/operationalAudit";
+import { requireActivePlan } from "./lib/usageCore";
+import { termEndsAt } from "./lib/annualTerms";
+import { insertTerm } from "./lib/planTerms";
+import {
+  person,
+  platformTest,
+  usePlatformEnvironment,
+  type PlatformTest,
+} from "../../tests/helpers/platform";
+
+/**
+ * ADR 0014, §2 (#497): a paid plan that ends unpaid blocks new work at once, keeps reading and
+ * export until the 70th day and is closed then, without the D01 guard. Organizations, people,
+ * companies and notes are synthetic.
+ */
+usePlatformEnvironment({
+  siteUrl: "http://localhost:5198",
+  convexSiteUrl: "http://127.0.0.1:3254",
+  secret: "synthetic-delinquency",
+  // After the terms of use 1.5 take effect: the 70 days are the only floor.
+  now: Date.UTC(2027, 1, 1, 12),
+});
+
+const HOUR = 60 * 60 * 1000;
+
+/**
+ * An organization with a plan ending in an hour: `tier` paid by default, with a card
+ * subscription set to renew it unless `renewal` says it was cancelled or set not to renew.
+ */
+async function organization(
+  t: PlatformTest,
+  options: {
+    tier?: "intermediate" | "large" | "free" | "custom" | null;
+    endsIn?: number;
+    renewal?: "renews" | "not-renewing" | "canceled";
+  } = {},
+) {
+  const now = Date.now();
+  return t.run(async (ctx) => {
+    const suffix = crypto.randomUUID().slice(0, 8);
+    const organizationId = await ctx.db.insert("organizations", {
+      name: `Devedora ${suffix}`,
+      slug: `devedora-${suffix}`,
+      ownerCount: 1,
+      memberCount: 1,
+      createdAt: now - 90 * DAY,
+      updatedAt: now,
+    });
+    const tier = options.tier === undefined ? "intermediate" : options.tier;
+    await ctx.db.insert("usagePlans", {
+      organizationId,
+      ...(tier ? { catalogTier: tier } : {}),
+      name: "Plano sintético",
+      startsAt: now - 30 * DAY,
+      endsAt: tier === "free" ? null : now + (options.endsIn ?? HOUR),
+      limits: { imports: 100, captures: 0, registry: 0, bytes: 1e8, deliveries: 0 },
+      concurrency: 1,
+      version: 1,
+      updatedAt: now,
+    });
+    const renewal = options.renewal ?? "renews";
+    await ctx.db.insert("billingAccounts", {
+      organizationId,
+      customerId: `cus_delinquency_${suffix}`,
+      livemode: false,
+      subscription: {
+        id: `sub_delinquency_${suffix}`,
+        status: renewal === "canceled" ? "canceled" : "active",
+        tier: "intermediate",
+        cancelAtPeriodEnd: renewal === "not-renewing",
+        periodEnd: now + (options.endsIn ?? HOUR),
+      },
+      createdAt: now,
+      updatedAt: now,
+    });
+    return organizationId;
+  });
+}
+
+/** What Stripe reports for the subscription: retrying (`past_due`) or cancelled after retries. */
+const subscription = (
+  t: PlatformTest,
+  organizationId: Id<"organizations">,
+  status: "past_due" | "canceled",
+) =>
+  t.run(async (ctx) => {
+    const account = (await ctx.db
+      .query("billingAccounts")
+      .withIndex("by_organizationId_and_livemode", (q) => q.eq("organizationId", organizationId))
+      .first())!;
+    await ctx.db.patch("billingAccounts", account._id, {
+      subscription: { ...account.subscription!, status },
+    });
+  });
+
+/** A received NF-e of Produção held in Sandbox: real for the D01 guard (#108). */
+const note = (t: PlatformTest, organizationId: Id<"organizations">) =>
+  t.run(async (ctx) => {
+    const at = Date.now() - 20 * DAY;
+    const companyId = await ctx.db.insert("companies", {
+      organizationId,
+      cnpj: "11222333000181",
+      name: "Empresa sintética",
+      address: {
+        street: "Rua sintética",
+        number: "1",
+        complement: "",
+        district: "Centro",
+        city: "Cidade",
+        state: "SP",
+        postalCode: "01000000",
+      },
+      kind: "declared",
+      declaredBy: "synthetic",
+      declaredAt: at,
+      fieldSources: { name: "declared", address: "declared" },
+      version: 1,
+      createdAt: at,
+      updatedAt: at,
+    });
+    const documentId = await ctx.db.insert("fiscalDocuments", {
+      organizationId,
+      companyId,
+      environment: "sandbox",
+      model: "55",
+      tpAmb: "1",
+      fiscalKey: "35261011222333000181550010000000011000000010",
+      completeness: 1,
+      createdAt: at,
+    });
+    return { companyId, documentId };
+  });
+
+/** The plan reaches its end: what the job scheduled at `endsAt` runs. Returns the due date. */
+async function expire(t: PlatformTest, organizationId: Id<"organizations">, version = 1) {
+  const plan = await t.run(async (ctx) =>
+    ctx.db
+      .query("usagePlans")
+      .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
+      .unique(),
+  );
+  vi.setSystemTime(Math.max(Date.now(), plan!.endsAt!));
+  await t.mutation(internal.plans.refreshExpiry, { organizationId, version });
+  return plan!.endsAt!;
+}
+/** The plan ends and the renewal stays unpaid past `DUE_MAIL_DELAY`: the delinquency opens. */
+async function due(t: PlatformTest, organizationId: Id<"organizations">, version = 1) {
+  const dueAt = await expire(t, organizationId, version);
+  await subscription(t, organizationId, "past_due");
+  await pass(t, DUE_MAIL_DELAY);
+  return dueAt;
+}
+
+/**
+ * Moves the clock `ms` ahead a day at a time and runs what became due. Fake timers clamp delays
+ * above 2^31 ms, so the jobs are never scheduled further than a week ahead.
+ */
+async function pass(t: PlatformTest, ms: number) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    vi.advanceTimersByTime(Math.min(DAY, end - Date.now()));
+    for (let i = 0; i < 4; i++) {
+      await t.finishInProgressScheduledFunctions();
+      vi.advanceTimersByTime(0);
+    }
+  }
+}
+
+/** Runs the closure purge and the early removal that follows it. */
+async function purge(t: PlatformTest) {
+  for (let i = 0; i < 40; i++) {
+    vi.advanceTimersByTime(1);
+    await t.finishInProgressScheduledFunctions();
+  }
+}
+
+const rows = (t: PlatformTest, organizationId: Id<"organizations">) =>
+  t.run((ctx) =>
+    ctx.db
+      .query("delinquencies")
+      .withIndex("by_organizationId_and_dueAt", (q) => q.eq("organizationId", organizationId))
+      .collect(),
+  );
+const closure = (t: PlatformTest, organizationId: Id<"organizations">) =>
+  t.run((ctx) =>
+    ctx.db
+      .query("organizationClosures")
+      .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
+      .unique(),
+  );
+const mailbox = (t: PlatformTest) =>
+  t.run(async (ctx) =>
+    (await ctx.db.query("developmentMail").collect())
+      .filter((mail) => mail.type === "delinquency-notice")
+      .map(({ email, otp }) => ({ email, mail: otp.split(":")[1] }))
+      .sort((a, b) => `${a.mail}${a.email}`.localeCompare(`${b.mail}${b.email}`)),
+  );
+const email = (t: PlatformTest, membershipId: Id<"memberships">) =>
+  t.run(async (ctx) => (await ctx.db.get("memberships", membershipId))!.email.toLowerCase());
+
+describe("Inadimplência de plano pago", () => {
+  it("bloqueia no vencimento, mantém leitura e exportação até o dia 69 e encerra no dia 70 sem guarda", async () => {
+    const t = platformTest();
+    const organizationId = await organization(t);
+    const owner = await person(t, organizationId, "owner");
+    const admin = await person(t, organizationId, "admin");
+    await person(t, organizationId, "viewer");
+    const { companyId } = await note(t, organizationId);
+    await t.run((ctx) => requireActivePlan(ctx, organizationId));
+
+    const dueAt = await expire(t, organizationId);
+    // New work stops at the due date, as before this rule.
+    await expect(t.run((ctx) => requireActivePlan(ctx, organizationId))).rejects.toThrow(
+      "PLAN_INACTIVE",
+    );
+    await subscription(t, organizationId, "past_due");
+
+    // A few hours later the renewal is still unpaid: it opens, with one e-mail to each owner
+    // and admin.
+    await pass(t, DUE_MAIL_DELAY - HOUR);
+    expect(await rows(t, organizationId)).toEqual([]);
+    expect(await mailbox(t)).toEqual([]);
+    await pass(t, HOUR);
+    const [opened] = await rows(t, organizationId);
+    expect(opened).toMatchObject({ state: "open", dueAt, closeAt: dueAt + 70 * DAY });
+    const recipients = [await email(t, owner.membershipId), await email(t, admin.membershipId)];
+    expect(await mailbox(t)).toEqual(
+      recipients
+        .map((address) => ({ email: address, mail: "due" }))
+        .sort((a, b) => a.email.localeCompare(b.email)),
+    );
+
+    // Smart Retries end within 3 weeks and Stripe cancels the subscription.
+    await pass(t, 21 * DAY);
+    await subscription(t, organizationId, "canceled");
+
+    // Day 69: still open for reading and export, the reminder already sent.
+    await pass(t, dueAt + 69 * DAY - Date.now());
+    expect(await closure(t, organizationId)).toBeNull();
+    // A fresh session: the first one expired with the 69 days.
+    const reader = await person(t, organizationId, "owner");
+    // The fiscal reads of the company still pass the access gate.
+    await expect(
+      reader.query(api.documents.summaryCount, {
+        organizationId,
+        companyId,
+        environment: "sandbox",
+      }),
+    ).resolves.toMatchObject({ more: false });
+    const exported = await reader.mutation(api.exports.create, {
+      organizationId,
+      environment: "sandbox",
+      selection: { kind: "organization" },
+      key: "synthetic-delinquency-export",
+    });
+    expect(exported.state).toBe("running");
+    expect((await mailbox(t)).filter((m) => m.mail === "reminder")).toHaveLength(2);
+
+    // Day 70: Freecorps closes it, purging at once, with no new window and no D01 guard.
+    await pass(t, dueAt + 70 * DAY - Date.now());
+    await purge(t);
+    const closed = await closure(t, organizationId);
+    expect(closed).toMatchObject({
+      state: "purged",
+      requestedBy: DELINQUENCY_CLOSURE_REQUESTER,
+      withoutGuard: true,
+      requestedAt: dueAt + 70 * DAY,
+    });
+    expect(closed!.exportUntil).toBe(closed!.requestedAt);
+    await expect(
+      reader.query(api.exports.list, {
+        organizationId,
+        paginationOpts: { numItems: 10, cursor: null },
+      }),
+    ).rejects.toThrow();
+    const left = await t.run(async (ctx) => ({
+      documents: await ctx.db
+        .query("fiscalDocuments")
+        .withIndex("by_organizationId_companyId_environment_model_fiscalKey", (q) =>
+          q.eq("organizationId", organizationId),
+        )
+        .collect(),
+      plans: await ctx.db
+        .query("usagePlans")
+        .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
+        .collect(),
+      delinquencies: await ctx.db.query("delinquencies").collect(),
+    }));
+    // The fiscal documents went before the guard; the plan, Freecorps' own record, stays.
+    expect(left.documents).toEqual([]);
+    expect(left.plans).toHaveLength(1);
+    expect(left.delinquencies).toEqual([]);
+  });
+
+  it("pagamento recuperado antes do dia 70 reabre o uso e não encerra", async () => {
+    const t = platformTest();
+    const organizationId = await organization(t);
+    await person(t, organizationId, "owner");
+    const dueAt = await due(t, organizationId);
+    await pass(t, 15 * DAY);
+
+    // The renewal paid by Smart Retries rewrites the plan from the same anniversary.
+    await t.run(async (ctx) => {
+      const plan = (await ctx.db
+        .query("usagePlans")
+        .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
+        .unique())!;
+      await ctx.db.patch("usagePlans", plan._id, { endsAt: dueAt + 30 * DAY, version: 2 });
+    });
+    await t.run((ctx) => requireActivePlan(ctx, organizationId));
+    await subscription(t, organizationId, "canceled");
+    await pass(t, 60 * DAY);
+    expect((await rows(t, organizationId))[0]).toMatchObject({ state: "recovered" });
+    expect(await closure(t, organizationId)).toBeNull();
+    // The reminder never went out.
+    expect((await mailbox(t)).map((m) => m.mail)).toEqual(["due"]);
+  });
+
+  it("um novo vencimento depois da recuperação conta os 70 dias de novo", async () => {
+    const t = platformTest();
+    const organizationId = await organization(t);
+    const first = await due(t, organizationId);
+    await pass(t, 10 * DAY);
+    await t.run(async (ctx) => {
+      const plan = (await ctx.db
+        .query("usagePlans")
+        .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
+        .unique())!;
+      await ctx.db.patch("usagePlans", plan._id, { endsAt: first + 30 * DAY, version: 2 });
+    });
+    // The second due date comes before any step saw the payment.
+    const second = await due(t, organizationId, 2);
+    expect(
+      (await rows(t, organizationId)).map(({ state, dueAt, closeAt }) => ({
+        state,
+        dueAt,
+        closeAt,
+      })),
+    ).toEqual([
+      { state: "recovered", dueAt: first, closeAt: first + 70 * DAY },
+      { state: "open", dueAt: second, closeAt: second + 70 * DAY },
+    ]);
+    await subscription(t, organizationId, "canceled");
+    await pass(t, first + 70 * DAY - Date.now() + DAY);
+    expect(await closure(t, organizationId)).toBeNull();
+    await pass(t, second + 70 * DAY - Date.now());
+    expect(await closure(t, organizationId)).toMatchObject({
+      requestedBy: DELINQUENCY_CLOSURE_REQUESTER,
+    });
+  });
+
+  it("o agendamento é idempotente: vencimento repetido, passo antigo e envio repetido", async () => {
+    const t = platformTest();
+    const organizationId = await organization(t);
+    await person(t, organizationId, "owner");
+    await expire(t, organizationId);
+    await t.mutation(internal.plans.refreshExpiry, { organizationId, version: 1 });
+    await subscription(t, organizationId, "past_due");
+    await pass(t, DUE_MAIL_DELAY);
+    await t.mutation(internal.delinquency.open, { organizationId, version: 1 });
+    expect(await rows(t, organizationId)).toHaveLength(1);
+    const [row] = await rows(t, organizationId);
+    // A step of an older generation changes nothing; a repeated one sends nothing again.
+    await t.mutation(internal.delinquency.check, { delinquencyId: row!._id, generation: 0 });
+    await t.mutation(internal.delinquency.check, {
+      delinquencyId: row!._id,
+      generation: row!.generation,
+    });
+    await t.action(internal.delinquency.deliver, { delinquencyId: row!._id, mail: "due" });
+    await pass(t, HOUR);
+    expect(await mailbox(t)).toHaveLength(1);
+    expect((await rows(t, organizationId))[0]!.dueMail).toMatchObject({
+      state: "sent",
+      recipients: 1,
+      confirmed: 1,
+    });
+    // Only the job of the current generation acts; the stale ones end without effect.
+    const { generation } = (await rows(t, organizationId))[0]!;
+    expect(
+      await t.run((ctx) =>
+        ctx.db.system
+          .query("_scheduled_functions")
+          .collect()
+          .then((jobs) =>
+            jobs.filter(
+              (job) =>
+                job.name.includes("check") &&
+                job.state.kind === "pending" &&
+                (job.args[0] as { generation: number }).generation === generation,
+            ),
+          ),
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("Gratuito, personalizado, plano sem tier, termo pago ou organização encerrada não abrem inadimplência", async () => {
+    const t = platformTest();
+    for (const tier of ["free", "custom", null] as const) {
+      const organizationId = await organization(t, { tier });
+      if (tier !== "free") await due(t, organizationId);
+      else {
+        await subscription(t, organizationId, "past_due");
+        await t.mutation(internal.delinquency.open, { organizationId, version: 1 });
+      }
+      expect(await rows(t, organizationId)).toEqual([]);
+    }
+    // Cancelling, or not renewing, ends the plan without closing the organization (5A).
+    for (const renewal of ["not-renewing", "canceled"] as const) {
+      const organizationId = await organization(t, { renewal });
+      await expire(t, organizationId);
+      await pass(t, DUE_MAIL_DELAY + 80 * DAY);
+      expect(await rows(t, organizationId)).toEqual([]);
+      expect(await closure(t, organizationId)).toBeNull();
+    }
+    const termed = await organization(t);
+    await t.run((ctx) =>
+      insertTerm(ctx, {
+        organizationId: termed,
+        tier: "intermediate",
+        firstPeriod: Date.now() + HOUR,
+        endsAt: termEndsAt(Date.now() + HOUR),
+        source: "stripe",
+        references: ["synthetic-delinquency-term"],
+        paidCents: 149000,
+        purchasedAt: Date.now(),
+        segments: [],
+        state: "scheduled",
+      }),
+    );
+    await due(t, termed);
+    expect(await rows(t, termed)).toEqual([]);
+
+    const closed = await organization(t);
+    const owner = await person(t, closed, "owner");
+    const slug = await t.run(async (ctx) => (await ctx.db.get("organizations", closed))!.slug);
+    await owner.mutation(api.organizationClosure.close, {
+      organizationId: closed,
+      confirmation: slug,
+    });
+    await due(t, closed);
+    expect(await rows(t, closed)).toEqual([]);
+  });
+
+  it("organização inadimplente não vai para o arquivo frio", async () => {
+    vi.stubEnv("FNFE_COLD_ARCHIVE", "enabled");
+    const t = platformTest();
+    const organizationId = await organization(t);
+    await due(t, organizationId);
+    await expect(
+      t.mutation(internal.coldArchive.notice, { organizationId, key: "synthetic-delinquent" }),
+    ).rejects.toThrow("ARCHIVE_OPEN_ORGANIZATION");
+    // Nor once closed on the 70th day: the closure without the guard is not archived either.
+    await subscription(t, organizationId, "canceled");
+    await pass(t, 70 * DAY);
+    await purge(t);
+    expect(await closure(t, organizationId)).toMatchObject({
+      state: "purged",
+      withoutGuard: true,
+    });
+    await expect(
+      t.mutation(internal.coldArchive.notice, { organizationId, key: "synthetic-delinquent" }),
+    ).rejects.toThrow("ARCHIVE_CLOSURE_NOT_ELIGIBLE");
+  });
+
+  it.each(["LATE_PAYMENT", "PLAN_UNAVAILABLE"])(
+    "pagamento retido para uma pessoa (%s) adia o encerramento até ser resolvido",
+    async (code) => {
+      const t = platformTest();
+      const organizationId = await organization(t);
+      const dueAt = await due(t, organizationId);
+      await subscription(t, organizationId, "canceled");
+      // Paid on day 45, after the month it bought: kept for a person (`LATE_PAYMENT`).
+      await pass(t, dueAt + 45 * DAY - Date.now());
+      const grantId = await t.run((ctx) =>
+        ctx.db.insert("billingGrants", {
+          organizationId,
+          invoiceId: "in_synthetic_late",
+          tier: "intermediate",
+          period: null,
+          amountCents: 14900,
+          state: "blocked",
+          code,
+          createdAt: Date.now(),
+        }),
+      );
+      await pass(t, dueAt + 72 * DAY - Date.now());
+      expect(await closure(t, organizationId)).toBeNull();
+      await t.run((ctx) =>
+        ctx.db.patch("billingGrants", grantId, { resolvedBy: "synthetic-operator" }),
+      );
+      await pass(t, DAY);
+      expect(await closure(t, organizationId)).toMatchObject({
+        requestedBy: DELINQUENCY_CLOSURE_REQUESTER,
+      });
+    },
+  );
+
+  it("assinatura que o Stripe ainda cobra adia o encerramento por um dia", async () => {
+    const t = platformTest();
+    const organizationId = await organization(t);
+    const dueAt = await due(t, organizationId);
+    // Still `past_due` on day 70: Stripe may still charge it.
+    await pass(t, dueAt + 70 * DAY + HOUR - Date.now());
+    expect(await closure(t, organizationId)).toBeNull();
+    expect((await rows(t, organizationId))[0]!.state).toBe("open");
+    await subscription(t, organizationId, "canceled");
+    await pass(t, DAY);
+    expect(await closure(t, organizationId)).toMatchObject({
+      requestedBy: DELINQUENCY_CLOSURE_REQUESTER,
+    });
+  });
+
+  it("depois de um restore, reapply refaz o encerramento sem janela nem guarda", async () => {
+    const t = platformTest();
+    const organizationId = await organization(t);
+    const requestedAt = Date.now() - DAY;
+    expect(
+      await t.mutation(internal.organizationClosure.reapply, {
+        organizationId,
+        requestedAt,
+        withoutGuard: true,
+      }),
+    ).toBe("closing");
+    expect(await closure(t, organizationId)).toMatchObject({
+      requestedAt,
+      exportUntil: requestedAt,
+      withoutGuard: true,
+    });
+    await purge(t);
+    const [decision] = (
+      await t.query(internal.organizationClosure.decisions, {
+        paginationOpts: { numItems: 10, cursor: null },
+      })
+    ).page;
+    expect(decision).toMatchObject({ organizationId, state: "purged", withoutGuard: true });
+  });
+
+  it("reapply sem guarda sobre um encerramento ainda na janela antecipa a exclusão", async () => {
+    const t = platformTest();
+    const organizationId = await organization(t);
+    const requestedAt = Date.now() - DAY;
+    // The snapshot kept the closure with its export window; the decision says none.
+    await t.mutation(internal.organizationClosure.reapply, { organizationId, requestedAt });
+    expect((await closure(t, organizationId))?.exportUntil).toBeGreaterThan(Date.now());
+    expect(
+      await t.mutation(internal.organizationClosure.reapply, {
+        organizationId,
+        requestedAt,
+        withoutGuard: true,
+      }),
+    ).toBe("closing");
+    expect(await closure(t, organizationId)).toMatchObject({
+      exportUntil: requestedAt,
+      withoutGuard: true,
+    });
+    await purge(t);
+    expect(await closure(t, organizationId)).toMatchObject({ state: "purged" });
+  });
+
+  it("nenhum encerramento antes da vigência dos termos 1.5", async () => {
+    const t = platformTest();
+    // A plan that ended long before the terms, seen only now.
+    vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
+    const organizationId = await organization(t, { endsIn: -60 * DAY });
+    await subscription(t, organizationId, "past_due");
+    await t.mutation(internal.delinquency.open, { organizationId, version: 1 });
+    expect((await rows(t, organizationId))[0]!.closeAt).toBe(DELINQUENCY_EFFECTIVE_AT);
+    await pass(t, DELINQUENCY_EFFECTIVE_AT - Date.now() - HOUR);
+    await subscription(t, organizationId, "canceled");
+    await pass(t, HOUR / 2);
+    expect(await closure(t, organizationId)).toBeNull();
+    await pass(t, DAY);
+    expect(await closure(t, organizationId)).toMatchObject({
+      requestedBy: DELINQUENCY_CLOSURE_REQUESTER,
+    });
+    expect(new Date(DELINQUENCY_EFFECTIVE_AT).toISOString()).toBe("2027-01-08T03:00:00.000Z");
+  });
+});
+
+describe("E-mails da inadimplência", () => {
+  it("dizem o vencimento, o prazo em Brasília, o que é apagado, a obrigação do cliente e a saída", () => {
+    const notice = {
+      organization: "Devedora",
+      slug: "devedora",
+      dueAt: Date.UTC(2027, 1, 1, 12),
+      closeAt: Date.UTC(2027, 1, 1, 12) + 70 * DAY,
+      siteUrl: "http://localhost:5198/qualquer",
+    };
+    const due = delinquencyMail({ ...notice, mail: "due" });
+    expect(due.subject).toBe("O plano da organização Devedora venceu sem pagamento");
+    expect(due.text).toContain("venceu em 01/02/2027");
+    expect(due.text).toContain("continuam até 12/04/2027");
+    expect(due.text).toContain("apaga os documentos fiscais");
+    expect(due.text).toContain("obrigação do emitente e do destinatário");
+    expect(due.text).toContain("http://localhost:5198/app/devedora");
+    const reminder = delinquencyMail({ ...notice, mail: "reminder" });
+    expect(reminder.subject).toBe("A organização Devedora será encerrada em 12/04/2027");
+    // By then Stripe stopped retrying: only a new plan reopens.
+    expect(reminder.text).not.toContain("fatura em aberto");
+    expect(reminder.text).toContain("contrate um plano");
+  });
+});

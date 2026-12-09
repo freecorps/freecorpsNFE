@@ -184,7 +184,9 @@ pagamento, liberação, conexão Stripe ou dado fiscal de produção
 ([checagens](RETENTION.md#encerramento-implementado-d01)). A Freecorps também
 encerra, depois de um aviso de 30 dias, a organização que só teve Sandbox e
 ficou 90 dias sem atividade
-([organização só com Sandbox](#organização-só-com-sandbox)).
+([organização só com Sandbox](#organização-só-com-sandbox)), e, no 70º dia
+depois do vencimento, a que deixou de pagar o plano
+([inadimplência](#inadimplência)).
 
 A exportação fica disponível por 30 dias. Depois, cadastro, membros,
 convites, certificados, chaves, integrações e a própria organização são
@@ -192,7 +194,10 @@ excluídos em até 7 dias; documentos fiscais, operações e registros de cobran
 continuam guardados até 31/12 do quinto ano seguinte ao encerramento, salvo
 retenção legal, e então saem. Uma organização que nunca teve dados de
 Produção perde os dados fiscais logo depois do expurgo
-([organização sem Produção](RETENTION.md#organização-sem-produção-decidido-em-27102026)). Classes, prazos, recuperação após restore e
+([organização sem Produção](RETENTION.md#organização-sem-produção-decidido-em-27102026)),
+e a encerrada por inadimplência ou pelo Gratuito parado não tem janela nova
+nem guarda: o expurgo e a remoção dos dados fiscais começam no encerramento
+([sem guarda](RETENTION.md#encerramento-sem-guarda-adr-0014)). Classes, prazos, recuperação após restore e
 prova estão em [Retenção](RETENTION.md#encerramento-implementado-d01). Não há
 reabertura pelo console.
 
@@ -340,6 +345,63 @@ plano aguardando pagamento ou assinatura de cartão renovando não recebe aviso.
   com o ator `operator:freecorps`), com os 30 dias de exportação e o
   [expurgo antecipado do Sandbox](RETENTION.md#organização-sem-produção-decidido-em-27102026).
   O aviso sai com o expurgo do encerramento.
+
+## Inadimplência
+
+Um plano pago do catálogo (Intermediário ou Grande) cuja renovação não é
+paga deixa a organização inadimplente
+([ADR 0014, §2](../adr/0014-guarda-so-com-a-conta-ativa.md#2-inadimplência-bloqueio-no-vencimento-e-70-dias-para-exportar);
+termos de uso 1.5, seção 5A). Não há carência:
+
+- **Vencimento.** Entradas e operações novas já recebem `PLAN_INACTIVE` no
+  fim do período pago, como antes. Leitura, download e exportação continuam.
+  A tarefa agendada no fim do plano (`plans:refreshExpiry`) agenda
+  `delinquency:open` para seis horas depois, porque o Stripe cobra a
+  renovação cerca de uma hora após o fim do período. Se o plano daquela
+  versão continua vencido e a assinatura de cartão ainda estava para renovar
+  (não cancelada nem marcada para não renovar), abre uma linha em
+  `delinquencies`, com `dueAt` (o fim do plano) e `closeAt` (70 dias depois,
+  nunca antes de 08/01/2027, a vigência dos termos 1.5 para quem já existia).
+  Cancelar, "Não renovar" ou rescindir não abrem a linha: cancelar o plano
+  não encerra a organização (termos 1.5, seção 5A), que fica sem plano em
+  vigor. Plano Gratuito, personalizado, atribuído sem tier ou coberto por um
+  termo anual pago também não abrem.
+- **Avisos.** Na abertura, e de novo 10 dias antes de `closeAt`, sai um
+  e-mail a cada owner e admin ativo, pelo mesmo canal e
+  regras do aviso de arquivamento: o vencimento, a data do fim, o que é
+  apagado, que a guarda dos XML é obrigação do cliente e o caminho de volta.
+  Cada e-mail sai uma vez (`dueMail` e `reminderMail`).
+- **Recuperação.** Até `closeAt`, um plano em vigor (a renovação paga pelo
+  Smart Retries ou um plano novo contratado no console) ou um termo anual
+  pago encerram a linha como `recovered`, sem encerrar a organização. Um novo
+  vencimento depois disso abre outra linha e conta 70 dias de novo.
+- **Encerramento.** Em `closeAt`, `delinquency:check` confere de novo, na
+  mesma transação, que nada disso mudou e abre o encerramento comum, com
+  `requestedBy` `freecorps:delinquency` e `organization.closure-requested`
+  com o ator `operator:freecorps`. Os 70 dias foram a janela de exportação:
+  o expurgo começa na hora (`exportUntil` igual a `requestedAt`), e o
+  encerramento não tem a guarda D01 (`withoutGuard`): os documentos
+  fiscais saem logo depois do expurgo, pelo
+  [encerramento sem guarda](RETENTION.md#encerramento-sem-guarda-adr-0014),
+  e a classe comercial da Freecorps fica até o prazo nominal da guarda. Uma assinatura que o Stripe
+  ainda cobra, um Checkout aberto ou um pagamento recebido depois do
+  vencimento que espera uma pessoa (concessão bloqueada, como
+  `LATE_PAYMENT`, uma admissão recusada ou um pagamento duplicado, sem
+  `resolvedBy`) adiam o encerramento um dia por vez e registram
+  `organization.delinquency-closure-waiting` no log, com o motivo
+  (`card-billing` ou `held-payment`). Quem resolve é uma pessoa: o operador
+  confere a assinatura no Stripe ou acerta o pagamento (reembolso ou plano) e
+  grava `resolvedBy`.
+- **Arquivo frio.** Como toda organização aberta, a inadimplente não vai
+  para o arquivo frio (`ARCHIVE_OPEN_ORGANIZATION`), e o encerramento sem
+  guarda também não (`ARCHIVE_CLOSURE_NOT_ELIGIBLE`).
+
+Cada passo é refeito a partir do estado gravado, com no máximo 7 dias entre
+duas conferências; repetir ou atrasar um passo não muda o resultado.
+`delinquency:overdue '{"before":<epoch em ms>}'` lista as linhas abertas com
+`closeAt` vencido. A linha sai com o expurgo do encerramento. O console ainda
+não mostra o prazo; ele mostra o plano vencido e a fatura em aberto
+([Cobrança](BILLING.md#políticas-decididas-em-28102026)).
 
 ## Termos de uso
 

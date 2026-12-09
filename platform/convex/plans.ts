@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { query, mutation, internalMutation, type QueryCtx } from "./_generated/server";
+import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import {
   requireMembership,
@@ -41,6 +42,7 @@ import {
   termUpgradeCents,
 } from "./lib/planTerms";
 import { remainingMonths } from "./lib/annualTerms";
+import { DUE_MAIL_DELAY } from "./delinquency";
 
 const scope = { organizationId: v.id("organizations") };
 const offerValue = v.object({
@@ -172,14 +174,22 @@ async function termViews(
     });
 }
 
-/** Invalidates subscribed quotes at expiry, without granting quota or changing the plan version. */
+/**
+ * Invalidates subscribed quotes at expiry, without granting quota or changing the plan version.
+ * A paid catalog plan whose renewal is still unpaid a few hours later opens its delinquency
+ * (ADR 0014, §2).
+ */
 export const refreshExpiry = internalMutation({
   args: { ...scope, version: v.number() },
   returns: v.null(),
   handler: async (ctx, args) => {
     const plan = await planFor(ctx, args.organizationId);
-    if (plan?.version === args.version && planEnded(plan, Date.now()))
+    if (plan?.version === args.version && planEnded(plan, Date.now())) {
       await ctx.db.patch("usagePlans", plan._id, { updatedAt: Date.now() });
+      // Only a paid catalog plan can fall delinquent; `open` checks the rest later.
+      if (plan.catalogTier === "intermediate" || plan.catalogTier === "large")
+        await ctx.scheduler.runAfter(DUE_MAIL_DELAY, internal.delinquency.open, args);
+    }
     return null;
   },
 });

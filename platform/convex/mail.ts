@@ -16,6 +16,8 @@ export const accountMail = v.object({
     v.literal("archive-notice"),
     // The notice before Freecorps closes a Sandbox-only organization (ADR 0009): `otp` carries it.
     v.literal("sandbox-closure-notice"),
+    // The notices of an unpaid plan (ADR 0014, §2): `otp` carries the delinquency and the e-mail.
+    v.literal("delinquency-notice"),
   ),
 });
 /** Messages about one organization: several can be pending for the same address. */
@@ -23,7 +25,8 @@ const perOrganization = (type: string) =>
   type === "organization-invitation" ||
   type === "terms-of-use" ||
   type === "archive-notice" ||
-  type === "sandbox-closure-notice";
+  type === "sandbox-closure-notice" ||
+  type === "delinquency-notice";
 
 function requireCollector() {
   if (!requirePlatformEnvironment().local) throw new Error("Local mailbox unavailable");
@@ -79,6 +82,7 @@ export const inbox = internalQuery({
       "terms-of-use",
       "archive-notice",
       "sandbox-closure-notice",
+      "delinquency-notice",
     ] as const) {
       const latest = await ctx.db
         .query("developmentMail")

@@ -18,6 +18,7 @@ import { captureTables } from "./lib/captureSchema";
 import { accessTables } from "./lib/accessSchema";
 import { closureTables } from "./lib/closureSchema";
 import { sandboxClosureTables } from "./lib/sandboxClosureSchema";
+import { delinquencyTables } from "./lib/delinquencySchema";
 import { nfseProfileTables } from "./lib/nfseProfileSchema";
 import { issuanceTables } from "./lib/issuanceSchema";
 import { stripeTables } from "./lib/stripeSchema";
@@ -47,6 +48,7 @@ export default defineSchema({
   ...accessTables,
   ...closureTables,
   ...sandboxClosureTables,
+  ...delinquencyTables,
   ...exportTables,
   ...observabilityTables,
   ...usageTables,
@@ -459,6 +461,7 @@ export default defineSchema({
       v.literal("terms-of-use"),
       v.literal("archive-notice"),
       v.literal("sandbox-closure-notice"),
+      v.literal("delinquency-notice"),
     ),
     createdAt: v.number(),
     expiresAt: v.number(),

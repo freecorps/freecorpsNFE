@@ -161,10 +161,12 @@ const domains: [name: string, modules: string[]][] = [
   [
     "closure",
     [
+      "delinquency",
       "organizationClosure",
       "retentionRecovery",
       "sandboxClosure",
       "lib/closureSchema",
+      "lib/delinquencySchema",
       "lib/sandboxClosureSchema",
     ],
   ],
@@ -193,6 +195,8 @@ const upward: Record<string, string> = {
     "a continuação de uma captura do site herda a liberação da empresa como origem (ADR 0007, §4)",
   "lib/issuanceCore -> lib/stripeAccess":
     "a conexão Stripe é origem de operações de emissão sob a concessão do projeto (ADR 0006)",
+  "plans -> delinquency":
+    "o fim de um plano pago agenda a inadimplência, que encerra pelo domínio do encerramento (ADR 0014, §2)",
   "captureWorker -> testing/captureProof":
     "em desenvolvimento com o fisco desligado, o worker lê o lote sintético da prova local",
 };
