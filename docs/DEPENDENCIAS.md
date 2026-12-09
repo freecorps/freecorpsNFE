@@ -71,9 +71,9 @@ a lista do que o compilador pula e a suíte do console.
 
 ## Patches e componentes modificados
 
-Dois pacotes rodam com patch, aplicado pelo `patchedDependencies` da raiz:
-`@convex-dev/better-auth` e `convex-test`.
-[patches/README.md](../patches/README.md) registra o motivo de cada um, a
+Um pacote roda com patch, aplicado pelo `patchedDependencies` da raiz:
+`@convex-dev/better-auth`.
+[patches/README.md](../patches/README.md) registra o motivo, a
 prova antes de retirá-lo e a próxima revisão. Um patch amarra o pacote à
 versão exata do manifest; subir essa versão exige portar o patch ou
 retirá-lo com equivalente comprovado.

@@ -123,6 +123,15 @@ const note = (
 
 const notice = (t: PlatformTest, organizationId: Id<"organizations">, key = "sandbox-notice-1") =>
   t.mutation(internal.sandboxClosure.notice, { organizationId, key });
+/**
+ * Moves the frozen clock 1 ms forward and returns it. convex-test pins each transaction's
+ * `Date.now()` at or after the last commit, and a commit on a frozen clock advances it 1 ns, so
+ * without this step the next transaction would read the previous millisecond plus one.
+ */
+function tick() {
+  vi.setSystemTime(Date.now() + 1);
+  return Date.now();
+}
 const row = (t: PlatformTest, noticeId: Id<"sandboxClosureNotices">) =>
   t.run(async (ctx) => (await ctx.db.get("sandboxClosureNotices", noticeId))!);
 const closure = (t: PlatformTest, organizationId: Id<"organizations">) =>
@@ -247,13 +256,14 @@ describe("E-mail do aviso", () => {
     const t = platformTest();
     const organizationId = await organization(t);
     const owner = await person(t, organizationId, "owner");
+    const noticeAt = tick();
     const noticeId = await notice(t, organizationId);
     await t.run(async (ctx) => {
       for (const job of await ctx.db.system.query("_scheduled_functions").collect())
         if (job.state.kind === "pending") await ctx.scheduler.cancel(job._id);
     });
-    expect(await t.query(internal.sandboxClosure.mailStatus, { before: Date.now() + 1 })).toEqual([
-      { noticeId, organizationId, mail: "pending", state: "notice", noticeAt: Date.now() },
+    expect(await t.query(internal.sandboxClosure.mailStatus, { before: noticeAt + 1 })).toEqual([
+      { noticeId, organizationId, mail: "pending", state: "notice", noticeAt },
     ]);
     expect(await t.mutation(internal.sandboxClosure.resumePending, {})).toEqual({ resumed: 0 });
     vi.advanceTimersByTime(61 * 60_000);
@@ -319,11 +329,12 @@ describe("Manter ativa", () => {
     ).rejects.toThrow("SANDBOX_CLOSURE_NOTICE_NOT_FOUND");
     expect((await row(t, noticeId)).state).toBe("notice");
 
+    const keptActiveAt = tick();
     await admin.mutation(api.sandboxClosure.keepActive, { organizationId, noticeId });
     expect(await row(t, noticeId)).toMatchObject({
       state: "kept_active",
       version: 2,
-      keptActiveAt: Date.now(),
+      keptActiveAt,
     });
     await admin.mutation(api.sandboxClosure.keepActive, { organizationId, noticeId });
     const audit = await t.run((ctx) =>

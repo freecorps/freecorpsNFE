@@ -22,6 +22,7 @@ import {
   closeAndPurge,
   rest,
   own,
+  tick,
 } from "../../tests/helpers/closure";
 
 /** How the early removal runs: legal holds, batches, shared files, cold archives and content blobs. */
@@ -116,6 +117,8 @@ it("um encerramento expurgado antes da decisão de 27/10/2026 perde os dados na 
       });
   });
   const seeded = await snapshot(f);
+  // The continuation is scheduled for now, so the batch starts past the last commit.
+  tick();
   await f.t.mutation(internal.fiscalGuard.expire, {
     closureId: closure._id,
     generation: closure.generation,
@@ -138,7 +141,8 @@ it("um encerramento expurgado antes da decisão de 27/10/2026 perde os dados na 
     ctx.db.system.get("_scheduled_functions", current.scheduledId!),
   );
   expect(job?.name).toContain("expire");
-  expect(job?.scheduledTime).toBe(Date.now() + 7 * DAY);
+  // A week after the last batch, the one that scheduled it.
+  expect(job?.scheduledTime).toBe(Math.floor(job!._creationTime) + 7 * DAY);
 });
 
 it("um erro na remoção antecipada desfaz o lote, avisa e mantém a agenda da guarda", async () => {

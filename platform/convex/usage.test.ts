@@ -333,7 +333,9 @@ it("rate limits each key independently and then caps their shared organization",
   await expect(f.t.run((ctx) => rateUsage(ctx, f.scope.organizationId))).rejects.toThrow(
     "RATE_LIMITED",
   );
-  vi.setSystemTime(Date.now() + 1000);
+  // A second after the instant the transactions read: frozen-clock commits put it a millisecond
+  // past the fake clock.
+  vi.setSystemTime((await f.t.run(async () => Date.now())) + 1000);
   await expect(admit(f.scope.keyId)).resolves.toBeNull();
 });
 it("leases limit one organization's concurrency, expire, and do not block another organization", async () => {

@@ -675,24 +675,41 @@ describe("conexão Stripe", () => {
     const id = await connect(f);
     const lastEventAt = async () =>
       (await f.t.run((ctx) => ctx.db.get("stripeConnections", id)))!.lastEventAt;
+    // The connection was made at `NOW`: the events start a second later. Only the receipt counts
+    // here, so the issuance it schedules stays pending: running it would move the clock past the
+    // next event, and the clock only moves forward.
+    const START = NOW + 1_000;
+    const receive = async (event: object, signature?: string) => {
+      const body = JSON.stringify(event);
+      return (
+        await f.t.fetch(`/v1/stripe/connections/${id}/events`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "stripe-signature": signature ?? sign(body),
+          },
+          body,
+        })
+      ).status;
+    };
     const at = async (offset: number, eventId: string) => {
-      vi.setSystemTime(NOW + offset);
-      expect((await deliver(f, id, invoicePaid({}, eventId))).status).toBe(200);
+      vi.setSystemTime(START + offset);
+      expect(await receive(invoicePaid({}, eventId))).toBe(200);
     };
     await at(0, "evt_a");
-    expect(await lastEventAt()).toBe(NOW);
+    expect(await lastEventAt()).toBe(START);
     // A burst inside the minute leaves the connection untouched.
     await at(30_000, "evt_b");
-    expect(await lastEventAt()).toBe(NOW);
+    expect(await lastEventAt()).toBe(START);
     // A failure newer than the saved event is overtaken by the next event at once.
-    vi.setSystemTime(NOW + 40_000);
-    expect((await deliver(f, id, invoicePaid({}, "evt_bad"), sign("{}"))).status).toBe(400);
+    vi.setSystemTime(START + 40_000);
+    expect(await receive(invoicePaid({}, "evt_bad"), sign("{}"))).toBe(400);
     await at(45_000, "evt_c");
-    expect(await lastEventAt()).toBe(NOW + 45_000);
+    expect(await lastEventAt()).toBe(START + 45_000);
     await at(90_000, "evt_d");
-    expect(await lastEventAt()).toBe(NOW + 45_000);
+    expect(await lastEventAt()).toBe(START + 45_000);
     await at(105_000, "evt_e");
-    expect(await lastEventAt()).toBe(NOW + 105_000);
+    expect(await lastEventAt()).toBe(START + 105_000);
     expect(await events(f)).toHaveLength(5);
   });
 

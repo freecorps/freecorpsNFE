@@ -1,12 +1,12 @@
 # Patches de dependências
 
-Bun aplica os dois patches deste diretório pelo `patchedDependencies` do
+Bun aplica o patch deste diretório pelo `patchedDependencies` do
 `package.json` da raiz e pelo lockfile.
 
 ## Licença e aviso de modificação
 
-Os dois pacotes são Apache-2.0, e o `LICENSE` de cada um continua no pacote
-instalado. Os patches são modificações feitas pela Freecorps e ficam sob a
+O pacote é Apache-2.0, e o `LICENSE` dele continua no pacote
+instalado. O patch é modificação feita pela Freecorps e fica sob a
 mesma Apache-2.0. Por decisão do
 mantenedor de 20/10/2026, cada patch é o aviso de modificação exigido pela
 cláusula 4(b): ele lista os arquivos alterados, e esta tabela registra autoria
@@ -15,7 +15,6 @@ e data.
 | Pacote                           | Arquivos alterados pelo patch                                                                         | Desde      |
 | -------------------------------- | ----------------------------------------------------------------------------------------------------- | ---------- |
 | `@convex-dev/better-auth@0.12.5` | `dist/react/index.d.ts`, `dist/react/index.js`, `src/component/schema.ts`, `dist/component/schema.js` | 16/11/2026 |
-| `convex-test@0.0.60`             | `dist/index.js`                                                                                       | 03/11/2026 |
 
 Alterar um patch atualiza a data nesta tabela.
 
@@ -57,39 +56,28 @@ o patch fica até a migração para Better Auth 1.7; essa migração sobe o comp
 depois do build do console, dos testes de autenticação e da consulta de
 limpeza de OBSERVABILITY.md.
 
-## Arquivos guardados por actions no convex-test
+## Arquivos guardados por actions no convex-test (retirado)
 
-`convex-test@0.0.60` roda uma query ou mutation por vez, sob uma trava, e grava
-o arquivo que uma action guarda (`ctx.storage.store`, `ctx.storage.delete`)
-numa transação própria. Para decidir se abria essa transação, o pacote
-perguntava se alguma função segurava a trava, e não se quem gravava era uma
-mutation. Uma action que guardava um arquivo enquanto outra função rodava
-gravava na transação dessa outra função; se ela terminasse antes do hash do
-arquivo, a gravação falhava com `Write outside of transaction`. Duas entregas
-concorrentes de `platform/convex/privacyMail.test.ts` caíram nisso no CI.
+De 03/11/2026 a 09/12/2026, `patches/convex-test@0.0.60.patch` corrigiu
+`writeToDatabase`, de `dist/index.js`: a 0.0.60 gravava o arquivo que uma
+action guardava na transação de outra função que segurasse a trava, e a
+gravação falhava com `Write outside of transaction`. A 0.0.69 publicou
+correção equivalente (o próprio contexto decide se está numa transação), e a
+proposta [convex/convex-test#189](https://github.com/convex/convex-test/pull/189)
+foi fechada por isso.
 
-O patch troca a pergunta em `writeToDatabase`, de `dist/index.js`: fora de uma
-query ou mutation, a gravação abre a própria transação e espera a trava. Só os
-testes usam o pacote; o runtime do Convex não muda.
-`platform/convex/convexTestStorage.test.ts` segura a trava com uma mutation
-enquanto uma action guarda um arquivo e falha sem o patch com o mesmo erro do
-CI. A correção foi proposta em
-[convex/convex-test#189](https://github.com/convex/convex-test/pull/189)
-(#142), que o mantenedor fechou porque a 0.0.69 publicou outra equivalente:
-`writeToDatabase` pergunta se o próprio contexto está numa transação.
-
-Em 09/12/2026 (#450), a 0.0.76 sem o patch passou nesse teste, mas quebrou 99
-testes de 37 arquivos de `vp run test:platform`. Desde a 0.0.69, toda versão
-com a correção também fixa `Date.now()` no início de cada transação e não deixa
-esse tempo ficar atrás do último commit, como o Convex real. Com o relógio
-falso congelado, cada commit avança 1 ms; um teste que volta o relógio com
-`vi.setSystemTime` vê o tempo do commit anterior. O patch fica na 0.0.60 até
-os testes da plataforma avançarem o relógio entre commits sem voltá-lo e sem
-fixar o milissegundo exato; essa migração retira o patch na mesma PR.
+A mesma 0.0.69 passou a fixar `Date.now()` no início de cada transação, sem
+deixá-lo atrás do último commit, como o Convex real, e 99 testes da plataforma
+quebraram. Em 09/12/2026 (#450), os testes passaram a andar só para frente no
+relógio e a conferir instantes exatos depois de avançá-lo ou contra o valor
+gravado ([testes.md](../docs/desenvolvimento/testes.md#esperar-trabalho-assíncrono)).
+Na mesma PR, `convex-test` subiu para a 0.0.76 sem patch.
+`platform/convex/convexTestStorage.test.ts` continua provando a gravação da
+action concorrente.
 
 ## Revisão a cada atualização
 
-Revisado em 21/10/2026 (#294): os três patches continuam necessários. Nenhum
+Revisado em 21/10/2026 (#294): os três patches de então continuavam necessários. Nenhum
 deles sai, nem uma dependência muda de versão, só para reduzir linhas. Bun
 amarra cada patch à versão exata em `patchedDependencies`; subir a versão de um
 desses pacotes exige portar o patch, retirá-lo com equivalente comprovado ou
@@ -101,10 +89,9 @@ data, o rate-limiter deixou de ser patch: o código, com as mudanças, foi para
 [packages/convex-rate-limiter](../packages/convex-rate-limiter/README.md),
 que também guarda as regras de mudança e rollback dos contadores.
 
-| Pacote                    | Por que permanece                                                                                            | Próxima revisão                                                 | Prova antes de retirar ou portar                                                                                                                   |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@convex-dev/better-auth` | Tipos do cliente React sem `never`, token do provider por sessão e índice `rateLimit.lastRequest` da limpeza | Migração para Better Auth 1.7 com o componente 0.13.0           | `bun run build`, testes de autenticação (incluindo `apps/console/src/session/auth.test.tsx`) e a consulta de limpeza de OBSERVABILITY.md sem aviso |
-| `convex-test`             | O arquivo guardado por uma action entra na transação de outra função concorrente                             | Testes da plataforma no relógio por transação da 0.0.69+ (#450) | `platform/convex/convexTestStorage.test.ts` sem o patch e `vp run test:platform`                                                                   |
+| Pacote                    | Por que permanece                                                                                            | Próxima revisão                                       | Prova antes de retirar ou portar                                                                                                                   |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@convex-dev/better-auth` | Tipos do cliente React sem `never`, token do provider por sessão e índice `rateLimit.lastRequest` da limpeza | Migração para Better Auth 1.7 com o componente 0.13.0 | `bun run build`, testes de autenticação (incluindo `apps/console/src/session/auth.test.tsx`) e a consulta de limpeza de OBSERVABILITY.md sem aviso |
 
 Ao retirar o patch do Better Auth, confira que o índice `lastRequest` continua
 no schema publicado: a rotina de limpeza o consulta, e ele nunca pode sumir

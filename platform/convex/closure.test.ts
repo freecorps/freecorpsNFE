@@ -18,6 +18,7 @@ import {
   counts,
   seed,
   production,
+  tick,
 } from "../../tests/helpers/closure";
 
 /** Closing an organization: who may close it, what the purge removes and keeps, and the deadlines. */
@@ -98,11 +99,12 @@ it("encerrar exige o owner e a confirmação, bloqueia operações e revoga as i
   ).toBe("CONFIRMATION_MISMATCH");
   const before = await f.create("before-closure");
   const keyHash = await hashApiKey(`fnfe_${"a".repeat(43)}`);
+  const requestedAt = tick();
   const closed = await owner.client.mutation(api.organizationClosure.close, {
     organizationId,
     confirmation: (await slug(f)).toUpperCase(),
   });
-  expect(closed.exportUntil - Date.now()).toBe(30 * DAY);
+  expect(closed.exportUntil - requestedAt).toBe(30 * DAY);
   expect(closed.purgeBy - closed.exportUntil).toBe(7 * DAY);
   expect(
     await code(
@@ -294,7 +296,7 @@ it("após um restore, recupera os prazos sem job e reaplica a decisão guardada 
   });
   const exportJob = await f.create("restore-export");
   await production(f);
-  const requestedAt = Date.now();
+  const requestedAt = tick();
   const organizationId = f.scope.organizationId;
   await owner.client.mutation(api.organizationClosure.close, {
     organizationId,
@@ -334,6 +336,7 @@ it("após um restore, recupera os prazos sem job e reaplica a decisão guardada 
     return missing;
   };
   expect(await scan()).toBeGreaterThanOrEqual(4);
+  tick();
   await f.t.mutation(internal.retentionRecovery.recover, { phase: 0, cursor: null });
   await settleNow(f);
   expect(await scan()).toBe(0);
@@ -341,6 +344,7 @@ it("após um restore, recupera os prazos sem job e reaplica a decisão guardada 
   const exportJobId = async () =>
     (await f.t.run((ctx) => ctx.db.get("documentExports", exportJob.id)))!.expireJobId;
   const recoveredExport = await exportJobId();
+  tick();
   await f.t.mutation(internal.retentionRecovery.recover, { phase: 0, cursor: null });
   await settleNow(f);
   // A second run finds every job alive and schedules nothing new.

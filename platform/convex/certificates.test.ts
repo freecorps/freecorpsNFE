@@ -186,17 +186,17 @@ it("rotation, revocation and expiration invalidate pinned work independently of 
   const f = await fixture(),
     first = await f.upload();
   await f.t.action(internal.certificateWorker.validate, { id: first });
-  const usable = (id: typeof first, version: number) =>
-    f.t.run((ctx) => certificateUsable(ctx, f.scope, { id, version }, Date.now()));
+  const usable = (id: typeof first, version: number, now = Date.now()) =>
+    f.t.run((ctx) => certificateUsable(ctx, f.scope, { id, version }, now));
   expect(await usable(first, 1)).toBe(true);
   const second = await f.upload();
   await f.t.action(internal.certificateWorker.validate, { id: second });
   expect(await usable(first, 1)).toBe(false);
   expect(await usable(second, 2)).toBe(true);
   const cert = (await f.t.query(internal.certificates.encrypted, { id: second }))!;
-  vi.setSystemTime(cert.metadata!.notAfter);
-  expect(await usable(second, 2)).toBe(false);
-  vi.setSystemTime(cert.createdAt + 1000);
+  // Expiration at the deadline, asked without moving the clock: time only goes forward.
+  expect(await usable(second, 2, cert.metadata!.notAfter)).toBe(false);
+  expect(await usable(second, 2)).toBe(true);
   await f.owner.client.mutation(api.certificates.revoke, { ...f.scope, id: second });
   expect(await usable(second, 2)).toBe(false);
   expect(

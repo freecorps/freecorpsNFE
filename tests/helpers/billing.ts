@@ -437,6 +437,12 @@ export async function deliver(
   });
   return { status: response.status, code: ((await response.json()) as { code: string }).code };
 }
+/**
+ * The instant the next transaction sees. Like the Convex runtime, `convex-test` pins `Date.now()`
+ * per transaction and never behind the last commit, so on a frozen fake clock it runs up to 1 ms
+ * ahead of the test's own `Date.now()` once the instant had two commits.
+ */
+export const serverNow = (f: { t: Fixture["t"] }) => f.t.run(async () => Date.now());
 /** Runs the processing the webhook scheduled, without advancing to later scheduled work. */
 export async function processEvents(f: Fixture) {
   const pending = await f.t.run((ctx) =>

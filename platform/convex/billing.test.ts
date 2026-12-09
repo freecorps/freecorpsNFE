@@ -24,6 +24,7 @@ import {
   sign,
   deliver,
   processEvents,
+  serverNow,
   startCard,
   type Fixture,
 } from "../../tests/helpers/billing";
@@ -328,9 +329,10 @@ describe("ciclo da assinatura", () => {
     await processEvents(f);
     await f.owner.action(api.billing.refresh, { organizationId: f.organizationId });
     // From the signing, 10/10 at 12:00 UTC, to the same day and time next month, with that anchor.
+    // The plan itself starts when the payment is read, the server's instant right after the signing.
     expect(await f.plan()).toMatchObject({
       catalogTier: "intermediate",
-      startsAt: OCT,
+      startsAt: await serverNow(f),
       endsAt: NOV_10,
       periodAnchor: OCT,
       version: 1,
@@ -619,20 +621,21 @@ describe("ciclo da assinatura", () => {
     await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
     const upgrade = (key: string, owner = f.owner) =>
       owner.action(api.billing.checkout, { organizationId: f.organizationId, tier: "large", key });
-    vi.setSystemTime(NOV_10 - 44 * 60_000);
-    const late = await person(f.t, f.organizationId, "owner");
-    expect(await refusal(upgrade("upgrade-at-the-end", late))).toEqual({
-      code: "PERIOD_CLOSING",
-      availableAt: NOV_10,
-    });
-    expect(f.fake.sent("/v1/checkout/sessions")).toHaveLength(1);
     // Just before the margin, the session expires before the period ends.
     vi.setSystemTime(NOV_10 - 46 * 60_000);
+    const late = await person(f.t, f.organizationId, "owner");
     await upgrade("upgrade-before-the-end", late);
     expect(f.fake.sent("/v1/checkout/sessions").at(-1)!.params.get("expires_at")).toBe(
       String(s(NOV_10 - 5 * 60_000)),
     );
     await late.action(api.billing.abandonCheckout, { organizationId: f.organizationId });
+    // Inside the margin, nothing more reaches Stripe until the anniversary.
+    vi.setSystemTime(NOV_10 - 44 * 60_000);
+    expect(await refusal(upgrade("upgrade-at-the-end", late))).toEqual({
+      code: "PERIOD_CLOSING",
+      availableAt: NOV_10,
+    });
+    expect(f.fake.sent("/v1/checkout/sessions")).toHaveLength(2);
     // A difference paid after the period turned no longer matches it: a person looks.
     vi.setSystemTime(NOV_10 + 3600_000);
     f.fake.invoice(cycleInvoice(customer, sub.id, NOV_10));
@@ -851,7 +854,7 @@ describe("retomada da conferência (#398)", () => {
       }),
     ]);
     // The organization's conference is scheduled again instead of being lost.
-    const start = Date.now();
+    const start = await serverNow(f);
     expect((await account(f))?.syncRetry).toEqual({
       code: "STRIPE_0_TRANSPORT",
       attempts: 1,
@@ -1029,7 +1032,7 @@ describe("retomada da conferência (#398)", () => {
       code: "BILLING_CONFIG_INVALID",
       attempts: 1,
     });
-    vi.setSystemTime(Date.now() + 60_000);
+    vi.setSystemTime((await account(f))!.syncRetry!.nextAt);
     await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
     expect((await account(f))?.syncRetry).toMatchObject({
       code: "BILLING_CONFIG_INVALID",

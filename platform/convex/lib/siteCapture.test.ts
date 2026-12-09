@@ -169,6 +169,8 @@ describe("transporte real no site", () => {
     expect(await health()).toBe("halted");
     expect(await view()).toMatchObject({ state: "active", code: "CAPTURE_FISCAL_HALTED" });
     expect(await f.t.mutation(internal.certificateUse.authorize, token)).toBeNull();
+    // Past the earlier commits, so the deferral counts from this exact millisecond.
+    vi.setSystemTime(Date.now() + 1);
     const deferred = (await f.t.mutation(internal.captureProcessing.prepare, token))!;
     expect(deferred.waitUntil).toBe(Date.now() + 3_600_000);
     const [op, after, audit, events] = await f.t.run(async (ctx) => [
@@ -221,6 +223,8 @@ describe("transporte real no site", () => {
       ) as { state: string; code: string | null };
     expect(await view()).toMatchObject({ state: "active", code: "CAPTURE_TERMS_PENDING" });
     expect(await f.t.mutation(internal.certificateUse.authorize, token)).toBeNull();
+    // Past the earlier commits, so the deferral counts from this exact millisecond.
+    vi.setSystemTime(Date.now() + 1);
     const deferred = (await f.t.mutation(internal.captureProcessing.prepare, token))!;
     expect(deferred.waitUntil).toBe(Date.now() + 3_600_000);
     const [op, after, audit] = await f.t.run(async (ctx) => [
@@ -517,7 +521,18 @@ describe("agenda, 656 e retirada", () => {
       await respond(f, token, distributionXml({ status: "656", environment: "1" }));
       const blocked = await streamOf(f, stream.id);
       expect(blocked).toMatchObject({ state: "attention", code: "SOURCE_CONSUMPTION_BLOCKED" });
-      expect(blocked.nextAllowedAt).toBe(Date.now() + 3_600_000);
+      // An hour from the transaction that committed the answer.
+      const answeredAt = (await f.t.run((ctx) =>
+        ctx.db
+          .query("captureAudit")
+          .withIndex("by_streamId_and_action_and_createdAt", (q) =>
+            q.eq("streamId", stream.id).eq("action", "checkpoint_committed"),
+          )
+          .order("desc")
+          .first(),
+      ))!.createdAt;
+      expect(answeredAt).toBeGreaterThanOrEqual(Date.now());
+      expect(blocked.nextAllowedAt).toBe(answeredAt + 3_600_000);
       return blocked;
     };
     const first = await blockedOnce(stream.operationId);

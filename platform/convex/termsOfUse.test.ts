@@ -179,6 +179,9 @@ describe("Termos de uso no console (#586)", () => {
           .unique(),
       ),
     ).toBeNull();
+    // A fresh instant: the creation is its only commit, so its clock reads exactly that.
+    const createdAt = Date.now() + 60_000;
+    vi.setSystemTime(createdAt);
     const created = await creator.mutation(api.organizations.create, {
       name: "Com aceite",
       slug: "com-aceite",
@@ -197,7 +200,7 @@ describe("Termos de uso no console (#586)", () => {
         membershipId: owner!._id,
         version: FIRST,
         sha256: "a".repeat(64),
-        createdAt: Date.now(),
+        createdAt,
       }),
     ]);
     expect(

@@ -535,10 +535,13 @@ it.each(SEEDS)("semente %i: intercalação preserva as garantias do protocolo", 
     expect(now.attempts, fail("attempts disagree with their rows")).toBe(
       after.attempts.filter((a) => a.mode !== "resume" && a.code !== "SYNTHETIC_WINDOW").length,
     );
+    // Measured from the server's time of the last update (the claim at most), which may run 1 ms
+    // ahead of the frozen test clock after commits in the same millisecond.
     if (now.state === "running")
-      expect(now.leaseUntil - Date.now(), fail("lease longer than LEASE_MS")).toBeLessThanOrEqual(
-        LEASE_MS,
-      );
+      expect(
+        now.leaseUntil - now.updatedAt,
+        fail("lease longer than LEASE_MS"),
+      ).toBeLessThanOrEqual(LEASE_MS);
 
     if (terminal(now) && chance(0.1)) break;
   }

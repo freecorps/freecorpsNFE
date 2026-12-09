@@ -77,7 +77,8 @@ it("download de exportação compartilha o limite REST da chave e preserva a rev
     expect(result.headers.get("Retry-After")).toBe("1");
   }
   expect(await f.t.run((ctx) => ctx.db.query("operationalAudit").collect())).toEqual(before);
-  vi.setSystemTime(Date.now() + 1000);
+  // A token comes back 1 s after the last one taken, in the server's transaction time.
+  vi.setSystemTime(Math.max(...before.map((row) => row.createdAt)) + 1000);
   expect((await f.download(token)).status).toBe(200);
   await f.t.run((ctx) => ctx.db.patch("apiKeys", f.scope.keyId, { revokedAt: Date.now() }));
   expect((await f.download(token)).status).toBe(401);

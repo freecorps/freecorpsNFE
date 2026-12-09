@@ -63,6 +63,9 @@ function assignment(organizationId: Id<"organizations">): Assignment {
 }
 
 async function fixture() {
+  // The setup commits before `NOW`: several commits at a frozen instant would make the clock per
+  // transaction read a millisecond past it, and a start at `NOW + 1` would no longer be future.
+  vi.setSystemTime(NOW - 60_000);
   const t = platformTest();
   const organizationId = await organization(t);
   const otherId = await organization(t);
@@ -75,6 +78,7 @@ async function fixture() {
     admissionsUntil: MONTH_END,
     evidence: "synthetic-prefunded-admission",
   });
+  vi.setSystemTime(NOW);
   return { t, organizationId, otherId, args: assignment(organizationId) };
 }
 
@@ -529,9 +533,12 @@ describe("proteções de retomada para estado legado sintético", () => {
       () => f.t.mutation(internal.plans.resumeArchived, f.resume),
       "OPERATION_CONFLICT",
     );
+    // A fresh instant: the proof is its only commit there, so it records exactly that.
+    const restoredAt = NOW + 60_000;
+    vi.setSystemTime(restoredAt);
     await f.t.mutation(internal.coldArchive.verifyRestoredBatch, { ...f.fence, cursor: null });
     state = await persisted(f.t);
-    expect(state.archives[0]!.restoredAt).toBe(NOW);
+    expect(state.archives[0]!.restoredAt).toBe(restoredAt);
     expect(state.accounts[0]!.ready).toBe(false);
     await refusesAtomically(
       f.t,

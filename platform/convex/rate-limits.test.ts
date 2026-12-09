@@ -3,6 +3,17 @@ import { components } from "./_generated/api";
 import { platformTest } from "../../tests/helpers/platform";
 afterEach(() => vi.useRealTimers());
 
+/**
+ * The clock per transaction never reads behind the last commit: after two commits at a frozen
+ * instant it reads one millisecond past it, and stays there until the clock moves. Reaching that
+ * reading before the budgets makes all of them see the same instant, so no token refills between
+ * their calls. Returns that instant.
+ */
+async function pastFrozenCommits(t: ReturnType<typeof platformTest>) {
+  for (let i = 0; i < 2; i++) await t.run(async () => {});
+  return t.run(async () => Date.now());
+}
+
 it("consome orçamentos existentes atomicamente e conserva o primeiro quando o último recusa", async () => {
   vi.useFakeTimers();
   const t = platformTest();
@@ -48,6 +59,7 @@ it("migra o saldo restante, conserva cotas e permite leitores/escritores antigos
   vi.useFakeTimers();
   const t = platformTest();
   const api = components.rateLimiter.lib;
+  const frozen = await pastFrozenCommits(t);
   const budget = {
     name: "migration",
     key: "one",
@@ -66,7 +78,7 @@ it("migra o saldo restante, conserva cotas e permite leitores/escritores antigos
   expect((await t.query(api.checkRateLimit, budget)).ok).toBe(false);
   expect((await t.query(api.getValue, budget)).value).toBe(0);
   // Fractional balances must combine into one token, rather than falsely refuse.
-  vi.setSystemTime(Date.now() + 1000);
+  vi.setSystemTime(frozen + 1000);
   expect((await consume()).ok).toBe(true);
   expect((await consume()).ok).toBe(false);
   vi.setSystemTime(Date.now() + 60_000);
@@ -84,6 +96,7 @@ it("migração e recusa conjunta não recriam nem consomem cotas de outro orçam
   vi.useFakeTimers();
   const t = platformTest();
   const api = components.rateLimiter.lib;
+  await pastFrozenCommits(t);
   const config = { kind: "token bucket" as const, rate: 8, period: 60_000 };
   const actor = { name: "migration-actor", config };
   const org = { name: "migration-org", config };
@@ -113,7 +126,9 @@ it("preserva o saldo e a fronteira UTC da janela fixa de importações", async (
   for (let i = 0; i < 11; i++) expect((await t.mutation(api.rateLimit, budget)).ok).toBe(true);
   const consume = () => t.mutation(api.rateLimitMany, { limits: [budget], partitionShards: 8 });
   for (let i = 0; i < 9; i++) expect((await consume()).ok).toBe(true);
-  expect(await consume()).toEqual({ ok: false, retryAfter: 5000 });
+  // A fresh instant: commits at a frozen one move the clock per transaction a millisecond ahead.
+  vi.setSystemTime(56_000);
+  expect(await consume()).toEqual({ ok: false, retryAfter: 4000 });
   vi.setSystemTime(59_999);
   expect(await consume()).toEqual({ ok: false, retryAfter: 1 });
   // Touch lanes at different instants across multiple windows. Persisted lane

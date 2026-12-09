@@ -177,10 +177,15 @@ it.each(["ready", "calling", "response", "checkpoint"] as const)(
   },
 );
 it("lease vencida rejeita resposta mesmo antes de recuperar a geração", async () => {
-  const f = await fixture(),
-    old = await claim(f);
+  const f = await fixture();
+  // The claim gets a millisecond of its own: the clock per transaction reads it exactly.
+  const claimedAt = Date.now() + 1;
+  vi.setSystemTime(claimedAt);
+  const old = await claim(f);
   await f.t.mutation(internal.operations.beginEffect, old);
-  vi.setSystemTime(Date.now() + LEASE_MS);
+  const { leaseUntil } = (await f.t.run((ctx) => ctx.db.get("operations", f.operationId)))!;
+  expect(leaseUntil).toBe(claimedAt + LEASE_MS);
+  vi.setSystemTime(leaseUntil);
   expect(
     await f.t.mutation(internal.operations.recordOutcome, {
       ...old,

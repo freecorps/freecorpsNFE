@@ -21,6 +21,7 @@ import {
   type Fixture,
   refusal,
   deliver,
+  serverNow,
   processEvents,
   startCard,
 } from "../../tests/helpers/billing";
@@ -66,7 +67,8 @@ describe("mensal no cartão por aniversário (ADR 0012, fatia 2a)", () => {
     await sync(f);
     expect(await f.plan()).toMatchObject({
       catalogTier: "intermediate",
-      startsAt: JAN_31 + 250,
+      // Granted at the server's instant of the payment read; the anchor keeps the signing.
+      startsAt: await serverNow(f),
       endsAt: FEB_28,
       periodAnchor: JAN_31,
       version: 1,
@@ -204,7 +206,9 @@ describe("mensal no cartão por aniversário (ADR 0012, fatia 2a)", () => {
       (await f.t.run((ctx) => ctx.db.query("billingAccounts").first()))?.syncRetry,
     ).toMatchObject({ code: "STRIPE_0_TRANSPORT", attempts: 1 });
     // It fails after the reconciliation again: the count goes on, so the wait grows.
-    vi.setSystemTime(Date.now() + 60_000);
+    vi.setSystemTime(
+      (await f.t.run((ctx) => ctx.db.query("billingAccounts").first()))!.syncRetry!.nextAt,
+    );
     await sync(f);
     expect(
       (await f.t.run((ctx) => ctx.db.query("billingAccounts").first()))?.syncRetry,
