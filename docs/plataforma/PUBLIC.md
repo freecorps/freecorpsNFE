@@ -476,12 +476,15 @@ O build de instalação hospedada conserva essas exceções ao ajustar a CSP.
 No opt-in, cada página indexável (a landing e os guias, menos o `/docs/404`)
 ganha também a prévia de link: `og:type`, `og:site_name`, `og:locale`,
 `og:url` igual ao canonical, `og:title` e `og:description` copiados do
-`<title>` e da meta description do `<head>` da própria página, e
-`twitter:card` `summary`. Todo build, com ou sem origem, recusa página pública
-sem título ou descrição. Ainda não há `og:image`: a textura do hero não traz o nome nem a
-oferta. Só a landing leva um bloco schema.org (`application/ld+json`) com
-`Organization`, `WebSite` e `SoftwareApplication`, sem `Offer` enquanto o
-catálogo de planos está desligado. O bloco é dado, não script: o navegador não
+`<title>` e da meta description do `<head>` da própria página, a imagem
+`og:image` com endereço absoluto, tipo, largura, altura e texto alternativo, e
+`twitter:card` `summary_large_image`. A imagem é uma só para a landing e os
+guias: `public/landing/share-preview.png`, PNG de 1200 × 630 abaixo de 300 KB
+com o nome e a oferta sobre o campo do hero, servida de `/landing/`, que o
+`robots.txt` libera (#421). Todo build, com ou sem origem, recusa página
+pública sem título ou descrição. Só a landing leva um bloco schema.org
+(`application/ld+json`) com `Organization`, `WebSite` e `SoftwareApplication`,
+sem `Offer` enquanto o catálogo de planos está desligado. O bloco é dado, não script: o navegador não
 o executa e a CSP não precisa liberá-lo, e `prove-public-site.mjs` aceita
 apenas esse tipo inline e confere que o JSON é válido. O candidato sem origem
 não leva nenhuma dessas tags.
