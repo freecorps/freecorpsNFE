@@ -200,6 +200,14 @@ await withLocalBrowser(root, "issuances", async () => {
     await capture("4-nacional-autorizada");
     const domesticUrl = new URL(page.url());
     report.scenarios.push("domestic-authorized-by-simulator");
+    // The id that GET /v1/issuances/{id} and support ask for is on the page, not only in the URL.
+    const identity = page.locator("#issuance-identity-section");
+    assert.equal(
+      await identity.locator("dt", { hasText: "Id da emissão" }).locator("+ dd code").textContent(),
+      domesticUrl.searchParams.get("issuance"),
+    );
+    await identity.getByRole("button", { name: "Copiar id" }).waitFor();
+    report.scenarios.push("issuance-id-shown-in-identification");
 
     const [download] = await Promise.all([
       page.waitForEvent("download"),
