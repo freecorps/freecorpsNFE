@@ -121,8 +121,8 @@ Before reading anything else, classify the event from what the wake itself says:
     a question, not a request and not a reply to you — from an author that also posts a review
     submission or a check for its round, while that round has not completed yet;
   - a placeholder that a review is in progress;
-  - any check still queued or running, or a non-required check that passed or was skipped, unless
-    it is a reviewer's check.
+  - any check still queued or running, a reviewer's check included;
+  - a non-required check that passed or was skipped, when it is not a reviewer's check.
 - **Act** on everything else: a completed review submission or a reviewer's check finishing (its
   round is over), a new inline finding, a reply in a thread you answered, a required check that
   finished (passed or failed), any failed check, a conflict or a new push to `main` that leaves the
