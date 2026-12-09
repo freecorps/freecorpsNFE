@@ -1,7 +1,8 @@
 # Notas por entrega: rascunho
 
-Rascunho para revisão. Não foi publicado como release, tag, anúncio ou
-pacote. O aceite fica na issue da entrega, conforme a [ADR 0011](../adr/0011-entregas-graduais.md). Nome comercial:
+Rascunho para revisão. Este documento não foi publicado como release ou
+anúncio. A única tag e release do projeto são as do SDK 0.2.0, de 09/12/2026,
+com notas próprias em [releases/](releases/freecorpsnfe-sdk-0.2.0.md). O aceite fica na issue da entrega, conforme a [ADR 0011](../adr/0011-entregas-graduais.md). Nome comercial:
 Freecorps Fiscal, decidido em 18/10/2026. Antes de publicar, confira cada item contra o commit
 candidato, o [contrato](API-REFERENCE.md) e as [evidências](EVIDENCE.md),
 e remova o que não estiver no escopo autorizado. O
@@ -55,7 +56,7 @@ O que fazer:
 
 1. Instale o SDK pelo npm: `npm install @freecorps/freecorpsnfe-sdk`. A versão `0.1.0`, publicada
    em 01/11/2026 como `@freecorps/sdk`, já traz o contrato 8.0.0; o nome mudou
-   em 03/11/2026.
+   em 03/11/2026. A 0.2.0, de 08/12/2026, embute o mesmo contrato.
 2. Se você valida as respostas com schemas próprios gerados do OpenAPI,
    gere-os de novo do `openapi.json` 8.0.0.
 3. Nenhum campo antigo mudou de significado: `total` continua sendo o
@@ -63,6 +64,13 @@ O que fazer:
 
 A 6.0.0, da mesma janela, acrescentou o evento `connection.release_withdrawn`.
 Um destino que não assina um evento novo não recebe nada novo.
+
+**Contrato 9.0.0, ainda não publicado.** A API no ar já responde pelo 9.0.0,
+que acrescentou à emissão NFS-e os campos `exchangeRule` e `invoiceDate` e o
+complemento do endereço do tomador ([SDK.md](SDK.md)). O SDK 0.2.0 embute o
+8.0.0 e recusa com `INVALID_RESPONSE` toda emissão em moeda estrangeira e a
+página da lista de emissões que traz uma delas. A emissão em reais e as demais
+rotas continuam legíveis. A 0.3.0, que embute o 9.0.0, não foi publicada.
 
 **Campos fiscais da NF-e.** `declaredTotals.vNF` e `declaredTotals.vNFTot`
 trazem os dois totais como declarados; `vNFTot` ausente é `null`, nunca
@@ -263,13 +271,15 @@ linhas de auditoria sem lote, o painel deixa de mostrar a fila da fonte
 
 ### Integração
 
-- Contrato REST `/v1` descrito em OpenAPI 3.1, versão do contrato 8.0.0,
-  com envelope de erro estável (`code`, `message`, `retryable`, `requestId`).
-  As mudanças do contrato estão em [SDK.md](SDK.md).
-- SDK TypeScript `@freecorps/freecorpsnfe-sdk` 0.1.0 e verificador de webhook
-  sem dependências SaaS. Publicado no npm em 01/11/2026 como `@freecorps/sdk`,
-  nome que mudou em 03/11/2026 (#73), com
-  `@freecorps/fiscal-core`, `@freecorps/fiscal-nfe` e `@freecorps/fiscal-nfse`.
+- Contrato REST `/v1` descrito em OpenAPI 3.1, com envelope de erro estável (`code`, `message`, `retryable`, `requestId`).
+  A API no ar está no contrato 9.0.0; o último registrado como publicado é o
+  8.0.0, embutido no SDK. As mudanças do contrato estão em [SDK.md](SDK.md).
+- SDK TypeScript `@freecorps/freecorpsnfe-sdk` 0.2.0, com um método por
+  recurso da API, e verificador de webhook sem dependências SaaS. Publicado
+  no npm em 08/12/2026 (#149); a 0.1.0 saiu em 01/11/2026 como
+  `@freecorps/sdk`, nome que mudou em 03/11/2026 (#73), com
+  `@freecorps/fiscal-core`, `@freecorps/fiscal-nfe` e `@freecorps/fiscal-nfse`,
+  que continuam na 0.1.0.
 - Webhooks assinados com HMAC-SHA256, rotação de segredo com coexistência,
   retentativas limitadas, reenvio manual e histórico de tentativas. A entrega
   é pelo menos uma vez, sem garantia de ordem; o receptor deduplica por
@@ -352,7 +362,9 @@ desde 03/11/2026 (#267), sem o histórico anterior.
 - Pacotes: condições por artefato, versões no registry e registro do
   contrato publicado concluídos em 01/11/2026 (#83). Para anunciar fontes
   públicas, concluir a #267. Um anúncio do serviço não depende de distribuir esses artefatos.
-- Autorização do mantenedor para site, indexação, pacotes, tag e anúncio.
+- Autorização do mantenedor para site, pacotes, tag e anúncio de cada
+  artefato. A indexação do site e a tag, a release e o anúncio do SDK 0.2.0
+  foram autorizados em 09/12/2026 (#4).
 
 O piloto assistido da #49 foi aceito pelo mantenedor em 07/10/2026 como
 substituto do integrador externo. Não o descreva como integração externa

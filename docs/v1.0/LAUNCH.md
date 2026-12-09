@@ -161,8 +161,15 @@ ou casos de piloto sem autorização de divulgação e dados publicáveis.
 
 ## Checklist de divulgação
 
-- [ ] Revisar cada promessa contra [PUBLIC](../plataforma/PUBLIC.md), contrato e evidências
+- [x] Revisar cada promessa contra [PUBLIC](../plataforma/PUBLIC.md), contrato e evidências
       do SHA candidato. Identificar o que foi integrado e o que foi publicado.
+      Revisado em 09/12/2026 contra o deploy de `b33de7e`. O texto curto, o
+      anúncio do SDK 0.2.0 e os três blocos do roteiro citam só o que está no
+      ar. Os downloads de `/developer/` e `/examples/` e a âncora
+      `/docs/webhooks#assinatura` respondem, e os botões e estados citados
+      existem no console. A tabela de promessas de PUBLIC ganhou a emissão
+      NFS-e e o SDK 0.2.0. O limite da 0.2.0 diante do contrato 9.0.0, que a
+      API já serve, está escrito no anúncio e nas notas.
 - [x] Registrar o piloto #49 e resolver ou aceitar explicitamente seus
       obstáculos, incluindo a revisão humana aplicável. Concluído em 07/10 no
       recorte assistido, conforme [PILOT](PILOT.md).
@@ -177,8 +184,12 @@ ou casos de piloto sem autorização de divulgação e dados publicáveis.
 - [x] Decidir o nome comercial. Freecorps Fiscal, decidido em 18/10/2026;
       landing, documentação e console já o usam. O domínio continua
       `nfe.freecorps.com.br` e o repositório, `freecorpsNFE`.
-- [ ] Revisar [RELEASE-NOTES](RELEASE-NOTES.md) no SHA final, retirando o que
+- [x] Revisar [RELEASE-NOTES](RELEASE-NOTES.md) no SHA final, retirando o que
       não estiver aceito e conferindo a seção de licenças contra LICENSING.md.
+      Revisado em 09/12/2026: as notas passaram a citar o SDK 0.2.0 e o
+      contrato 9.0.0 no ar, ainda não publicado. LICENSING.md, que ainda dizia
+      não haver tag nem release e listava o SDK na 0.1.0, foi alinhado à
+      [avaliação por artefato](../licenses/DISTRIBUTION.md).
 - [x] Ensaiar o roteiro de demonstração no ambiente escolhido e guardar o
       recibo sanitizado. Ensaiado em 20/10/2026 no ambiente hospedado; o
       Bloco 3 ficou limitado à ausência de captura
@@ -205,10 +216,11 @@ ou casos de piloto sem autorização de divulgação e dados publicáveis.
 - [x] Atualizar os links que apontavam para o GitHub privado. Em 03/11/2026
       o repositório passou a público, e guias e landing deixaram de marcá-lo
       como privado ([PUBLIC.md](../plataforma/PUBLIC.md#promessas-e-evidências)).
-- [ ] Registrar na issue da entrega e na #85 o escopo divulgado, SHA, ambiente,
+- [x] Registrar na issue da entrega e na #85 o escopo divulgado, SHA, ambiente,
       recibos, limites e pendências. O merge não comprova publicação ou habilitação.
-      Feito só na issue da entrega: o registro de 09/12/2026 está na #4. A #85
-      ficou no repositório arquivado e não recebe comentários.
+      A #85 foi migrada para a #4 em 03/11/2026, na abertura do repositório: o
+      último comentário dela aponta para a #4, e a #4 abre citando a origem. O
+      registro de 09/12/2026 está na #4.
 
 Nenhuma caixa é concluída apenas pela existência deste documento. O fluxo
 operacional detalhado permanece em [release.md](../operacao/release.md).
