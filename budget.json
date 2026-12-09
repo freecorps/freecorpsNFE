@@ -6,10 +6,10 @@
       "assets/console.js": 463,
       "assets/main.js": 79425,
       "assets/main.css": 16641,
-      "assets/console-shared.js": 104240,
+      "assets/console-shared.js": 104245,
       "assets/rolldown-runtime.js": 429,
       "landing.css": 26913,
-      "total": 862251
+      "total": 862513
     }
   },
   "benchmarks": {

@@ -30,6 +30,8 @@ export type Activity = {
   cTribNac: string;
   nbs: string;
   cTribMun: string;
+  /** "yes" also sends `cTribMun` to the Sefin Nacional; a string, as drafts keep only text. */
+  cTribMunAtSefin: "" | "yes";
   ibsCIndOp: string;
   ibsCst: string;
   ibsCClassTrib: string;
@@ -82,6 +84,8 @@ export const profileMessages: Record<string, string> = {
   INVALID_CAMPINAS_DPS_SERIES:
     "A série de Campinas precisa estar entre 10001 e 49999, a faixa de integração da Prefeitura.",
   INVALID_CTRIBMUN: "O código de tributação municipal tem três dígitos, como 001.",
+  CTRIBMUN_REQUIRED:
+    "Informe o código de tributação municipal para enviá-lo também à Sefin Nacional.",
   INVALID_EXCHANGE_RULE: "Escolha a cotação e o arredondamento da regra de câmbio.",
   INVALID_IBSCBS:
     "A classificação IBS/CBS exige os três campos: indicador da operação (6 dígitos), CST (3 dígitos) e classificação tributária (6 dígitos).",
@@ -124,6 +128,7 @@ export const emptyActivity: Activity = {
   cTribNac: "",
   nbs: "",
   cTribMun: "",
+  cTribMunAtSefin: "",
   ibsCIndOp: "",
   ibsCst: "",
   ibsCClassTrib: "",
@@ -141,10 +146,11 @@ export function draftOf(profile: Profile | null): Draft {
     campinasDpsSeries: profile?.campinasDpsSeries ?? "",
     exchangeQuote: exchangeRuleIn(profile).quote,
     exchangeRounding: exchangeRuleIn(profile).rounding,
-    activities: profile?.activities.map(({ ibsCbs, ...a }) => ({
+    activities: profile?.activities.map(({ ibsCbs, cTribMunAtSefin, ...a }) => ({
       ...a,
       nbs: a.nbs ?? "",
       cTribMun: a.cTribMun ?? "",
+      cTribMunAtSefin: cTribMunAtSefin ? ("yes" as const) : ("" as const),
       ibsCIndOp: ibsCbs?.cIndOp ?? "",
       ibsCst: ibsCbs?.cst ?? "",
       ibsCClassTrib: ibsCbs?.cClassTrib ?? "",
@@ -170,10 +176,21 @@ export function argsOf(draft: Draft) {
       rounding: draft.exchangeRounding,
     },
     activities: draft.activities.map(
-      ({ nbs, cTribMun, ibsCIndOp, ibsCst, ibsCClassTrib, description, ...activity }) => ({
+      ({
+        nbs,
+        cTribMun,
+        cTribMunAtSefin,
+        ibsCIndOp,
+        ibsCst,
+        ibsCClassTrib,
+        description,
+        ...activity
+      }) => ({
         ...activity,
         ...(nbs.trim() ? { nbs } : {}),
         ...(cTribMun.trim() ? { cTribMun } : {}),
+        // Sent even without the code, so the server names the missing one.
+        ...(cTribMunAtSefin === "yes" ? { cTribMunAtSefin: true } : {}),
         // Any of the three fields sends the group, so the server names an incomplete one.
         ...(ibsCIndOp.trim() || ibsCst.trim() || ibsCClassTrib.trim()
           ? { ibsCbs: { cIndOp: ibsCIndOp, cst: ibsCst, cClassTrib: ibsCClassTrib } }
@@ -185,7 +202,7 @@ export function argsOf(draft: Draft) {
 }
 
 export const activityFields: Array<{
-  key: Exclude<keyof Activity, "description">;
+  key: Exclude<keyof Activity, "description" | "cTribMunAtSefin">;
   label: string;
   help?: string;
   max: number;
@@ -306,6 +323,7 @@ export function ibsCbsNote(opSimpNac: Draft["opSimpNac"], today: string, rules =
 }
 
 export const activityId = (index: number, key: keyof Activity) => `nfse-activity-${index}-${key}`;
+export const CTRIBMUN_AT_SEFIN_LABEL = "Enviar o código municipal também à Sefin Nacional";
 const profileFieldLabels: Array<[id: string, label: string]> = [
   ["nfse-municipality", "Código IBGE do município"],
   ["nfse-registration", "Inscrição municipal"],
@@ -395,6 +413,8 @@ export function validateProfile(draft: Draft, companyState: string): FieldErrors
       set("nbs", profileMessages.INVALID_NBS!);
     if (activity.cTribMun.trim() && !/^\d{3}$/.test(digits(activity.cTribMun)))
       set("cTribMun", profileMessages.INVALID_CTRIBMUN!);
+    else if (activity.cTribMunAtSefin && !activity.cTribMun.trim())
+      set("cTribMun", profileMessages.CTRIBMUN_REQUIRED!);
     const ibs = [activity.ibsCIndOp, activity.ibsCst, activity.ibsCClassTrib].map(digits);
     if (ibs.some(Boolean)) {
       const missing = "A classificação IBS/CBS exige os três campos.";
@@ -428,6 +448,7 @@ const activityTargets: Record<string, keyof Activity> = {
   ACTIVITY_CODES_MISMATCH: "cTribNac",
   INVALID_NBS: "nbs",
   INVALID_CTRIBMUN: "cTribMun",
+  CTRIBMUN_REQUIRED: "cTribMun",
   INVALID_IBSCBS: "ibsCIndOp",
   INVALID_ACTIVITY_DESCRIPTION: "description",
   DUPLICATE_ACTIVITY: "code",

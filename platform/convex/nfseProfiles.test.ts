@@ -345,6 +345,8 @@ const invalid: Array<[string, Record<string, unknown>]> = [
   ["INVALID_CAMPINAS_DPS_SERIES", { campinasDpsSeries: "1A001" }],
   // The 9-digit municipal code is not cTribMun: the layout takes the 3-digit suffix (E0314).
   ["INVALID_CTRIBMUN", { activities: [{ ...activity, cTribMun: "010501001" }] }],
+  // Sending the municipal code to the Sefin needs the code.
+  ["CTRIBMUN_REQUIRED", { activities: [{ ...activity, cTribMunAtSefin: true }] }],
   [
     "INVALID_IBSCBS",
     {
@@ -429,6 +431,28 @@ it("guarda e-mail do prestador, série de Campinas, cTribMun e IBS/CBS normaliza
   expect(row).not.toHaveProperty("issuerEmail");
   expect(row).not.toHaveProperty("campinasDpsSeries");
   expect(row!.activities[0]).not.toHaveProperty("ibsCbs");
+});
+
+it("guarda o envio do cTribMun à Sefin só quando marcado", async () => {
+  const { t, owner, scope } = await fixture();
+  const save = (cTribMunAtSefin: boolean, expectedVersion: number) =>
+    owner.client.mutation(api.nfseProfiles.save, {
+      ...scope,
+      ...profile,
+      activities: [{ ...activity, cTribMun: "001", cTribMunAtSefin }],
+      expectedVersion,
+    });
+  await save(true, 0);
+  expect((await rows(t))[0]!.activities[0]).toMatchObject({
+    cTribMun: "001",
+    cTribMunAtSefin: true,
+  });
+  // Unchecked is the default: stored as absent, like a profile saved before #370.
+  await save(false, 1);
+  const [row] = await rows(t);
+  expect(row!.version).toBe(2);
+  expect(row!.activities[0]).toMatchObject({ cTribMun: "001" });
+  expect(row!.activities[0]).not.toHaveProperty("cTribMunAtSefin");
 });
 
 it("guarda a regra de câmbio da exportação e trata o padrão como ausente", async () => {

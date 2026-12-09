@@ -49,6 +49,12 @@ export const nfseActivity = v.object({
    */
   cTribMun: v.optional(v.string()),
   /**
+   * Also send `cTribMun` to the Sefin Nacional (#370), as some accountants fill it. The Campinas
+   * channel always gets it; without this, the Sefin never does. Stored only when true, and only
+   * with `cTribMun`.
+   */
+  cTribMunAtSefin: v.optional(v.boolean()),
+  /**
    * IBS/CBS classification of the activity (group `IBSCBS`). Issuing requires it when the Ato
    * Conjunto RFB/CGIBS 4/2026 makes the group mandatory, and the Campinas validator always does.
    */

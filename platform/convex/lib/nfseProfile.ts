@@ -47,6 +47,8 @@ function activity(input: NfseActivity, index: number): NfseActivity {
   // Campinas validator answered E0314 to the 9-digit municipal code in 29/08/2026).
   const cTribMun = input.cTribMun === undefined ? "" : digits(input.cTribMun);
   if (cTribMun && !/^\d{3}$/.test(cTribMun)) invalid("INVALID_CTRIBMUN", index);
+  const cTribMunAtSefin = input.cTribMunAtSefin === true;
+  if (cTribMunAtSefin && !cTribMun) invalid("CTRIBMUN_REQUIRED", index);
   const ibsCbs = input.ibsCbs && {
     cIndOp: digits(input.ibsCbs.cIndOp),
     cst: digits(input.ibsCbs.cst),
@@ -68,6 +70,7 @@ function activity(input: NfseActivity, index: number): NfseActivity {
     cTribNac,
     ...(nbs ? { nbs } : {}),
     ...(cTribMun ? { cTribMun } : {}),
+    ...(cTribMunAtSefin ? { cTribMunAtSefin } : {}),
     ...(ibsCbs ? { ibsCbs } : {}),
     ...(description ? { description } : {}),
   };
