@@ -6,6 +6,7 @@ import { ISSUANCE_TERMS_SHA256, ISSUANCE_TERMS_VERSION } from "./lib/issuanceTer
 import {
   SYNTHETIC_ISSUER_CNPJ,
   person,
+  stubBuildSha,
   usePlatformEnvironment,
 } from "../../tests/helpers/platform";
 import {
@@ -25,7 +26,7 @@ import {
  * lifts the block. Synthetic companies, keys and certificates; the Sefin is replaced, nothing
  * here reaches a tax authority.
  */
-vi.mock("./buildInfo", () => ({ buildSha: "a".repeat(40) }));
+stubBuildSha("a".repeat(40));
 
 const loopbackUrls = { siteUrl: "http://localhost:5211", convexSiteUrl: "http://127.0.0.1:3271" };
 usePlatformEnvironment({ ...loopbackUrls, secret: "synthetic-issuance-fiscal", now: NOW });

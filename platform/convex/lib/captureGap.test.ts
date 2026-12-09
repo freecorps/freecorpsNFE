@@ -16,7 +16,13 @@ import * as certificateTransport from "./certificateTransport";
 import * as webhookNetwork from "./webhookNetwork";
 import { encryptSecret } from "./webhookSecrets";
 import { verifyWebhook } from "../../../packages/contracts/src/webhooks";
-import { capturePlan, person, platformTest, type Role } from "../../../tests/helpers/platform";
+import {
+  capturePlan,
+  person,
+  platformTest,
+  stubBuildSha,
+  type Role,
+} from "../../../tests/helpers/platform";
 import { distributionXml, nsu } from "../../../tests/helpers/distribution";
 import { fixture as corpus } from "../../../tests/helpers/nfe-corpus";
 import { CAPTURE_TERMS_VERSION } from "./fiscalCaptureRelease";
@@ -27,7 +33,7 @@ import { CAPTURE_TERMS_VERSION } from "./fiscalCaptureRelease";
  * waits for the owner to accept its loss, with a reason, after which the stream goes on with `distNSU`.
  * The source is simulated behind the real worker, vault and `certificateRequest` (mTLS) path.
  */
-vi.mock("../buildInfo", () => ({ buildSha: "a".repeat(40) }));
+stubBuildSha("a".repeat(40));
 const CNPJ = "00000000000191";
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;

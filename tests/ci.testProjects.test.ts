@@ -75,13 +75,19 @@ it("shares workers only in shared areas, and isolates every file that mocks a mo
   );
   for (const project of shared) {
     expect(project.setupFiles?.[0]).toBe("./tests/setup/file-isolation.ts");
-    const isolated = projects.find(({ name }) => name === `${project.name}-isolated`)!;
-    expect(isolated.isolate).toBe(true);
     const files = testFiles.filter((file) => owners(file).includes(project.name));
-    expect(isolated.include.length).toBeGreaterThan(0);
-    for (const file of files) expect(isolated.include.includes(file), file).toBe(mocks(file));
-    for (const file of isolated.include) expect(files).toContain(file);
-    for (const file of isolated.include) expect(project.exclude).toContain(file);
+    const mocked = files.filter((file) => mocks(file));
+    const isolated = projects.find(({ name }) => name === `${project.name}-isolated`);
+    if (mocked.length > 0) {
+      expect(isolated, project.name).toBeDefined();
+      expect(isolated!.isolate).toBe(true);
+      expect(isolated!.include.length).toBeGreaterThan(0);
+      for (const file of files) expect(isolated!.include.includes(file), file).toBe(mocks(file));
+      for (const file of isolated!.include) expect(files).toContain(file);
+      for (const file of isolated!.include) expect(project.exclude).toContain(file);
+    } else {
+      expect(isolated, project.name).toBeUndefined();
+    }
   }
 });
 
@@ -255,10 +261,11 @@ it("runs exactly the area's projects from each CI area task, and every project i
     ran.push(...projectNames);
   }
   // Together the area tasks run every Vitest project, each once.
-  expect(ran.sort()).toEqual(
+  const compare = (a: string, b: string) => a.localeCompare(b);
+  expect(ran.sort(compare)).toEqual(
     vitestProjects()
-      .map(({ name }) => name)
-      .sort(),
+      .map(({ name }) => String(name))
+      .sort(compare),
   );
 });
 

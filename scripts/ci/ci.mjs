@@ -15,6 +15,7 @@ import { join } from "node:path";
 import {
   approvedTests,
   areaReceipt,
+  areaWorkers,
   collectTests,
   graphFailureNote,
   pendingBudget,
@@ -184,7 +185,7 @@ try {
       const receipt = join(areaOutput, `${area}.json`);
       // Um recibo antigo nunca sobrevive a uma execução interrompida.
       rmSync(receipt, { force: true });
-      const workers = process.env.VITEST_MAX_WORKERS?.trim() || "3";
+      const workers = areaWorkers(area, process.env);
       const { raw, status } = runVitest(
         [...areaProjects(area).flatMap((name) => ["--project", name]), `--maxWorkers=${workers}`],
         ciTimeout(testProjects.filter(({ name }) => name === area)),
@@ -262,8 +263,17 @@ try {
       let summary = `# Validação da revisão\n\n${revisionLabel}: \`${data?.checkedSha ?? "não identificado"}\`\n\n${localNote}Head do PR: \`${data?.headSha ?? "não identificado"}\`\n\nTipo: ${data?.kind ?? "não identificado"}; Draft: ${data?.draft ?? false}\n\nTestes: ${testsLabel}. Builds e checks: consultar os steps do job.\n${graphFailureNote(process.env, collected)}\n| Suíte | Arquivos | Passaram | Falharam | Pendentes |\n| --- | --- | --- | --- | --- |\n`;
       for (const [name, counts] of Object.entries(report?.suites ?? {}))
         summary += `| ${name} | ${counts.files} | ${counts.passed} | ${counts.failed} | ${counts.pending} |\n`;
+      const formatDuration = (ms) => {
+        if (typeof ms !== "number" || !Number.isFinite(ms) || ms < 0) return "—";
+        if (ms < 1000) return `${Math.round(ms)} ms`;
+        if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`;
+        const minutes = Math.floor(ms / 60_000);
+        const seconds = Math.round((ms % 60_000) / 1000);
+        return `${minutes}m ${String(seconds).padStart(2, "0")}s`;
+      };
       if (report?.areas) {
-        summary += `\n| Área | Resultado | Arquivos | Testes | Pendentes (teto no CI) | Origem |\n| --- | --- | --- | --- | --- | --- |\n`;
+        summary += `\n| Área | Resultado | Arquivos | Testes | Duração | Pendentes (teto no CI) | Origem |\n| --- | --- | --- | --- | --- | --- | --- |\n`;
+        const slowestAll = [];
         for (const [name, area] of Object.entries(report.areas)) {
           const origin =
             area.result === "skipped"
@@ -275,7 +285,14 @@ try {
                   : area.ranOn.sha === data?.checkedSha
                     ? "executada neste checkout"
                     : `repetida do cache: run ${area.ranOn.runId}, \`${area.ranOn.sha.slice(0, 12)}\``;
-          summary += `| ${name} | ${area.result} | ${area.files ?? 0} | ${area.passed ?? 0} | ${area.pending ?? 0} (${pendingBudget[name]?.max ?? 0}) | ${origin} |\n`;
+          summary += `| ${name} | ${area.result} | ${area.files ?? 0} | ${area.passed ?? 0} | ${formatDuration(area.durationMs)} | ${area.pending ?? 0} (${pendingBudget[name]?.max ?? 0}) | ${origin} |\n`;
+          for (const item of area.slowest ?? []) slowestAll.push({ area: name, ...item });
+        }
+        if (slowestAll.length) {
+          slowestAll.sort((a, b) => b.durationMs - a.durationMs || a.file.localeCompare(b.file));
+          summary += `\n### Arquivos de teste mais lentos\n\n| Área | Arquivo | Testes | Duração |\n| --- | --- | --- | --- |\n`;
+          for (const item of slowestAll.slice(0, 10))
+            summary += `| ${item.area} | \`${item.file}\` | ${item.tests} | ${formatDuration(item.durationMs)} |\n`;
         }
       }
       if (process.env.CI_CHANGES_MODE === "docs")

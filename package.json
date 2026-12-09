@@ -58,6 +58,7 @@
     "content:prove-hosted": "node scripts/proofs/prove-document-content-hosted.mjs",
     "plans:browser": "node apps/console/e2e/plans.mjs",
     "test:changed": "vp test run --changed origin/main --passWithNoTests",
+    "test:profile": "node scripts/ci/test-profile.mjs",
     "check:changed": "node scripts/ci/check-changed.mjs",
     "budget:update": "vp run ci:packages && vp run ci:docs && node scripts/ci/budget.mjs write",
     "changelog:collect": "node scripts/repo/changelog.mjs collect",

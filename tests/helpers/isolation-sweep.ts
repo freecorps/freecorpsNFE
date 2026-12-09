@@ -608,8 +608,80 @@ export async function sweepIsolation(
   } = {},
 ) {
   const findings: Finding[] = [];
-  for (const fn of functions) {
-    const { t, a, b, companyA, slugs, owner, operator } = await tenantsTest(options.modules);
+  type TenantsEnv = Awaited<ReturnType<typeof tenantsTest>>;
+  // Um banco limpo é reaproveitado entre funções que não o alteram (todas as
+  // queries e mutations/actions recusadas sem escrita), evitando recriar e
+  // semear todas as tabelas ~120 vezes. Qualquer escrita descarta o banco para
+  // a função seguinte.
+  let clean: { env: TenantsEnv; snap: Map<string, string> } | null = null;
+  const getClean = async () => {
+    if (!clean) {
+      const env = await tenantsTest(options.modules);
+      clean = { env, snap: await snapshot(env.t) };
+    }
+    return clean;
+  };
+  type DeferredCheck = {
+    fn: PublicFunction;
+    plan: [Caller, Case][];
+    repeat: Map<string, Outcome>;
+    argsOf: (which: Case, ghosts?: boolean) => { args: Record<string, unknown>; passed: string[] };
+    call: (caller: Caller, args: Record<string, unknown>) => Promise<Outcome>;
+    shape: (outcome: Outcome, passed: string[]) => string;
+  };
+  const deferredReads: DeferredCheck[] = [];
+  const checkBatch = async (t: PlatformTest, b: Tenant, a: Tenant, items: DeferredCheck[]) => {
+    await seedMoreOfB(t, b);
+    for (const item of items) {
+      for (const [caller, which] of item.plan) {
+        const first = item.repeat.get(`${caller} ${which}`);
+        if (!first) continue;
+        const { args, passed } = item.argsOf(which);
+        if (item.shape(first, passed) !== item.shape(await item.call(caller, args), passed))
+          findings.push({
+            fn: item.fn.name,
+            caller,
+            case: which,
+            problem: "muda com lote extra de B",
+          });
+      }
+    }
+    const c3Items = items.filter((item) => item.repeat.has("operator c3"));
+    if (c3Items.length) {
+      await seedMoreOfCompanyA(t, a);
+      for (const item of c3Items) {
+        const first = item.repeat.get("operator c3")!;
+        const { args, passed } = item.argsOf("c3");
+        if (item.shape(first, passed) !== item.shape(await item.call("operator", args), passed))
+          findings.push({
+            fn: item.fn.name,
+            caller: "operator",
+            case: "c3",
+            problem: "muda com lote extra da empresa de A",
+          });
+      }
+    }
+  };
+
+  // Executa queries primeiro (somente leitura: compartilham um único banco
+  // limpo e um único seedMoreOfB/seedMoreOfCompanyA antes de qualquer escrita)
+  // e depois mutations/actions.
+  const ordered = [
+    ...functions.filter((fn) => fn.kind === "query"),
+    ...functions.filter((fn) => fn.kind !== "query"),
+  ];
+  let ranBatchForQueries = false;
+
+  for (const fn of ordered) {
+    if (fn.kind !== "query" && deferredReads.length && !ranBatchForQueries) {
+      ranBatchForQueries = true;
+      const state = await getClean();
+      clean = null;
+      await checkBatch(state.env.t, state.env.b, state.env.a, deferredReads);
+      deferredReads.length = 0;
+    }
+    const state = await getClean();
+    const { t, a, b, companyA, slugs, owner, operator } = state.env;
     const pick = (tenant: Tenant) => (table: string) => {
       const id = tenant.ids[table]?.[0];
       if (!id) throw new Error(`${fn.name}: tabela ${table} sem documento de ${tenant.name}`);
@@ -714,11 +786,12 @@ export async function sweepIsolation(
     };
     // O que respondeu sem escrever repete quando B ganha outro lote.
     const repeat = new Map<string, Outcome>();
+    let currentSnap = state.snap;
+    let dirty = false;
     for (const [caller, which] of plan) {
       const report = (problem: string) =>
         findings.push({ fn: fn.name, caller, case: which, problem });
       const { args, passed } = argsOf(which);
-      const before = await snapshot(t);
       const outcome = await call(caller, args);
       // A resposta de A traz algo de A: sem isso, uma listagem vazia não mostra o que filtraria.
       const text = outcome.resolved ? serialize(outcome.value) : "";
@@ -739,23 +812,41 @@ export async function sweepIsolation(
         if (outcome.code === "SEM_CODIGO" && which !== "c0")
           report(`erro sem código: ${outcome.message.slice(0, 160)}`);
       }
-      const after = await snapshot(t);
       let wrote = false;
-      for (const [id, doc] of after) {
-        if (before.get(id) === doc) continue;
-        wrote = true;
-        const found = (before.has(id) && hidden.has(id) ? id : undefined) ?? leaked(doc, true);
-        if (found) report(`escreveu em ${id} (${found})`);
-      }
-      for (const id of before.keys()) {
-        if (after.has(id)) continue;
-        wrote = true;
-        if (hidden.has(id)) report(`apagou ${id}`);
+      // Queries do Convex são estritamente somente leitura: nunca gravam em tabelas, storage nem scheduler.
+      if (fn.kind !== "query") {
+        const after = await snapshot(t);
+        for (const [id, doc] of after) {
+          if (currentSnap.get(id) === doc) continue;
+          wrote = true;
+          const found =
+            (currentSnap.has(id) && hidden.has(id) ? id : undefined) ?? leaked(doc, true);
+          if (found) report(`escreveu em ${id} (${found})`);
+        }
+        for (const id of currentSnap.keys()) {
+          if (after.has(id)) continue;
+          wrote = true;
+          if (hidden.has(id)) report(`apagou ${id}`);
+        }
+        if (wrote) {
+          dirty = true;
+          currentSnap = after;
+        }
       }
       if (fn.kind !== "mutation" && !wrote) repeat.set(`${caller} ${which}`, outcome);
       const ghosts = argsOf(which, true);
       if (which !== "c0" && serialize(ghosts.args) !== serialize(args)) {
         const expected = shape(await call(caller, ghosts.args), ghosts.passed);
+        if (fn.kind !== "query") {
+          const afterGhost = await snapshot(t);
+          if (
+            afterGhost.size !== currentSnap.size ||
+            [...afterGhost].some(([id, doc]) => currentSnap.get(id) !== doc)
+          ) {
+            dirty = true;
+            currentSnap = afterGhost;
+          }
+        }
         const got = shape(outcome, passed);
         if (got !== expected)
           report(
@@ -763,28 +854,28 @@ export async function sweepIsolation(
           );
       }
     }
-    if (repeat.size) {
-      await seedMoreOfB(t, b);
-      for (const [caller, which] of plan) {
-        const first = repeat.get(`${caller} ${which}`);
-        if (!first) continue;
-        const { args, passed } = argsOf(which);
-        if (shape(first, passed) !== shape(await call(caller, args), passed))
-          findings.push({ fn: fn.name, caller, case: which, problem: "muda com lote extra de B" });
-      }
-      const first = repeat.get("operator c3");
-      if (first) {
-        await seedMoreOfCompanyA(t, a);
-        const { args, passed } = argsOf("c3");
-        if (shape(first, passed) !== shape(await call("operator", args), passed))
-          findings.push({
-            fn: fn.name,
-            caller: "operator",
-            case: "c3",
-            problem: "muda com lote extra da empresa de A",
-          });
+    if (dirty) {
+      // O banco mudou: limpa a referência compartilhada e executa eventuais
+      // repetições com lote extra neste próprio banco.
+      clean = null;
+      if (repeat.size) await checkBatch(t, b, a, [{ fn, plan, repeat, argsOf, call, shape }]);
+    } else if (repeat.size) {
+      if (fn.kind === "query") {
+        // Queries puras compartilham o mesmo seedMoreOfB/seedMoreOfCompanyA no fim.
+        deferredReads.push({ fn, plan, repeat, argsOf, call, shape });
+      } else {
+        // Actions somente leitura também passam pelo lote extra num banco próprio,
+        // sem sujar o banco limpo das demais funções.
+        clean = null;
+        await checkBatch(t, b, a, [{ fn, plan, repeat, argsOf, call, shape }]);
       }
     }
+  }
+  if (deferredReads.length) {
+    // Reaproveita o último banco limpo (que é exatamente o estado inicial de todas as
+    // queries em deferredReads) para rodar seedMoreOfB e seedMoreOfCompanyA uma única vez.
+    const state = await getClean();
+    await checkBatch(state.env.t, state.env.b, state.env.a, deferredReads);
   }
   return findings;
 }

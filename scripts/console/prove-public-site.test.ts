@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { repoRoot } from "../lib/repo-root.mjs";
+import { provePublicSite } from "./prove-public-site.mjs";
 
 // The proof of the public build (scripts/console/prove-public-site.mjs) reads a dist without
 // JavaScript: a console screen is a link it accepts, but only without a query, except the
@@ -20,7 +21,7 @@ const page = (href: string) =>
   `<!doctype html><html><body><h1>Página</h1><main><p>${"texto ".repeat(120)}</p>` +
   `<a href="${href}">entrada</a></main></body></html>`;
 
-function prove(landingLink: string, docsLink = "/docs/", assets: string[] = []) {
+function buildFixture(landingLink: string, docsLink = "/docs/", assets: string[] = []) {
   const dist = mkdtempSync(join(tmpdir(), "fnfe-public-site-"));
   dirs.push(dist);
   mkdirSync(join(dist, "docs"), { recursive: true });
@@ -30,8 +31,20 @@ function prove(landingLink: string, docsLink = "/docs/", assets: string[] = []) 
   writeFileSync(join(dist, "docs/index.html"), page(docsLink));
   writeFileSync(join(dist, "docs/search.json"), "[]");
   writeFileSync(join(dist, "docs.data"), "");
-  const result = spawnSync(process.execPath, [script, dist], { cwd: root, encoding: "utf8" });
-  return { status: result.status, stderr: result.stderr, stdout: result.stdout };
+  return dist;
+}
+
+function prove(landingLink: string, docsLink = "/docs/", assets: string[] = []) {
+  const dist = buildFixture(landingLink, docsLink, assets);
+  try {
+    return { status: 0, stderr: "", stdout: JSON.stringify(provePublicSite(dist)) };
+  } catch (error) {
+    return {
+      status: 1,
+      stderr: error instanceof Error ? error.message : String(error),
+      stdout: "",
+    };
+  }
 }
 
 describe("prova do site público: links para o console", () => {
@@ -80,5 +93,12 @@ describe("prova do site público: telas de desenvolvimento", () => {
       expect([chunk, result.status]).toEqual([chunk, 1]);
       expect(result.stderr).toContain(chunk);
     }
+  });
+
+  it("executa como linha de comando e imprime o resumo JSON", () => {
+    const dist = buildFixture("/console", "/docs/", ["index-abc123.js"]);
+    const result = spawnSync(process.execPath, [script, dist], { cwd: root, encoding: "utf8" });
+    expect([result.status, result.stderr]).toEqual([0, ""]);
+    expect(JSON.parse(result.stdout)).toMatchObject({ pages: 2, links: 1, devChunks: 0 });
   });
 });

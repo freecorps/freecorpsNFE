@@ -62,13 +62,14 @@ export const testProjects = [
     report: "platform",
     shared: true,
   },
-  { name: "packages", include: packages, timeout: 20_000, report: "platform" },
+  { name: "packages", include: packages, timeout: 20_000, report: "platform", shared: true },
   {
     name: "console",
     include: ["apps/*/src/**/*.test.{ts,tsx}"],
     exclude: consoleBrowser,
     timeout: 20_000,
     report: "platform",
+    shared: true,
   },
   {
     name: "console-browser",
@@ -83,9 +84,16 @@ export const testProjects = [
     exclude: [...benchmarks, ...repository],
     timeout: 60_000,
     report: "infrastructure",
+    shared: true,
   },
-  { name: "repository", include: repository, timeout: 60_000, report: "infrastructure" },
-  { name: "benchmark", include: benchmarks, timeout: 120_000, report: "platform" },
+  {
+    name: "repository",
+    include: repository,
+    timeout: 60_000,
+    report: "infrastructure",
+    shared: true,
+  },
+  { name: "benchmark", include: benchmarks, timeout: 120_000, report: "platform", shared: true },
 ];
 
 /**
@@ -126,17 +134,44 @@ const mocking = /\bvi\.(mock|doMock)\(/;
 // `from "./x"`, `import "./x"` e `import("./x")`, com caminho relativo.
 const localImport = /(?:\bfrom|\bimport)\s*\(?\s*["'](\.\.?\/[^"']+)["']/g;
 
+const ignoredDirs = new Set(["node_modules", "dist", "build"]);
+
+/**
+ * Prefixo fixo (sem coringas) de um padrão de glob e se ele precisa descer em
+ * subpastas. Caminhar só a pasta alcançada evita listar pastas geradas como
+ * `apps/docs/build` ou árvores de outras áreas que invalidariam o cache do
+ * Vite Task.
+ */
+function walkRoot(pattern) {
+  const parts = pattern.split("/");
+  const literal = [];
+  for (const part of parts.slice(0, -1)) {
+    if (/[*?{}[\]]/.test(part)) break;
+    literal.push(part);
+  }
+  const rest = parts.slice(literal.length);
+  return {
+    dir: literal.join("/"),
+    recursive: rest.length > 1 || rest[0]?.includes("**"),
+  };
+}
+
 /**
  * Arquivos de teste de um projeto, relativos à raiz e com `/`. A caminhada é
- * manual: pula `node_modules` e pastas com ponto e nunca segue symlink (o
- * `Dirent` de um symlink não é diretório nem arquivo). O `recursive` do
- * `readdirSync` descia pelos links de `node_modules` até o `dist` que outra
+ * manual: pula `node_modules`, `dist`, `build` e pastas com ponto e nunca segue
+ * symlink (o `Dirent` de um symlink não é diretório nem arquivo). O `recursive`
+ * do `readdirSync` descia pelos links de `node_modules` até o `dist` que outra
  * tarefa do grafo recria ao mesmo tempo e falhava com ENOENT. Uma subpasta que
  * some durante a caminhada não tinha teste a contar.
  */
 function filesOf({ include, exclude }) {
-  const files = [];
-  const walk = (dir, top) => {
+  const files = new Set();
+  const seenDirs = new Map();
+  for (const pattern of include) {
+    const { dir, recursive } = walkRoot(pattern);
+    seenDirs.set(dir, (seenDirs.get(dir) ?? false) || recursive);
+  }
+  const walk = (dir, top, recursive) => {
     let entries;
     try {
       entries = readdirSync(root + dir, { withFileTypes: true });
@@ -147,13 +182,14 @@ function filesOf({ include, exclude }) {
     for (const entry of entries) {
       const path = `${dir}/${entry.name}`;
       if (entry.isDirectory()) {
-        if (entry.name !== "node_modules" && !entry.name.startsWith(".")) walk(path, false);
+        if (recursive && !ignoredDirs.has(entry.name) && !entry.name.startsWith("."))
+          walk(path, false, true);
       } else if (entry.isFile() && matches(path, include) && !matches(path, exclude))
-        files.push(path);
+        files.add(path);
     }
   };
-  for (const dir of new Set(include.map((pattern) => pattern.split("/")[0]))) walk(dir, true);
-  return files.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  for (const [dir, recursive] of seenDirs) walk(dir, true, recursive);
+  return [...files].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
 /**
@@ -168,49 +204,74 @@ export function mocks(file, seen = new Set()) {
   if (mocking.test(source)) return true;
   return [...source.matchAll(localImport)].some(([, specifier]) => {
     const target = posix.join(posix.dirname(file), specifier).replace(/\.[cm]?js$/, "");
+    // Só helpers sob `tests/` são seguidos; checar antes de `existsSync` evita
+    // que o Vite Task registre stat() em centenas de arquivos fora de `tests/`.
+    if (!target.startsWith("tests/")) return false;
     const module = [
       target,
       ...[".ts", ".tsx", "/index.ts", "/index.tsx"].map((s) => target + s),
     ].find((path) => /\.tsx?$/.test(path) && existsSync(root + path));
-    return module?.startsWith("tests/") && mocks(module, seen);
+    return Boolean(module && mocks(module, seen));
   });
+}
+
+function buildAreaProjects(project) {
+  const base = { ...project, area: project.name };
+  if (!project.shared) return [Object.freeze({ ...base, isolate: true })];
+  const isolated = filesOf(project).filter((file) => mocks(file));
+  if (isolated.length === 0) return [Object.freeze({ ...base, isolate: false })];
+  return [
+    { ...base, exclude: [...(project.exclude ?? []), ...isolated], isolate: false },
+    { ...base, name: `${project.name}-isolated`, include: isolated, isolate: true },
+  ].map((entry) => Object.freeze(entry));
+}
+
+/** @type {Map<string, ReadonlyArray<ReturnType<typeof buildAreaProjects>[number]>>} */
+/** @type {Map<string, ReturnType<typeof buildAreaProjects>>} */
+const areaCache = new Map();
+
+/**
+ * @param {(typeof testProjects)[number]} project
+ * @returns {ReturnType<typeof buildAreaProjects>}
+ */
+function projectsOfArea(project) {
+  let cached = areaCache.get(project.name);
+  if (!cached) {
+    cached = buildAreaProjects(project);
+    areaCache.set(project.name, cached);
+  }
+  return cached;
 }
 
 /**
- * Os projetos do Vitest. Uma área `shared` vira dois: `<área>`, sem isolamento
- * por arquivo, em que cada worker carrega o grafo do Convex uma vez para todos
- * os seus arquivos (tests/setup/file-isolation.ts desfaz o estado que cada
- * arquivo deixa), e `<área>-isolated`, com worker novo por arquivo, para quem
- * usa vi.mock ou vi.doMock, direto ou por um helper de `tests/`: um mock não
- * substitui um módulo que outro arquivo do worker já carregou. A lista vem da
- * leitura dos arquivos e não fica desatualizada. `area` é o nome da área.
- *
- * A leitura acontece uma vez por carga do módulo: vite.config.ts pede os
- * projetos uma vez para o Vitest e outra para o comando de cada área
- * (`areaCommand`), e cada pedido lia de novo todo teste da plataforma. Um
- * processo novo, ou uma recarga do vite.config.ts, lê a árvore de novo. O
- * resultado é compartilhado: a lista e cada projeto ficam congelados, mas não
- * as listas `include` e `exclude` dentro deles; quem precisa mudar algo copia.
+ * Os projetos do Vitest. Uma área `shared` com arquivos que chamam vi.mock ou
+ * vi.doMock vira dois: `<área>`, sem isolamento por arquivo, e `<área>-isolated`,
+ * com worker novo por arquivo. Quando nenhum arquivo da área moca módulo, roda
+ * só `<área>` sem isolamento. O resultado por área é cacheado por carga do
+ * módulo.
  */
 export function vitestProjects() {
-  projects ??= Object.freeze(buildVitestProjects());
+  projects ??= Object.freeze(testProjects.flatMap(projectsOfArea));
   return projects;
 }
 
-/** @type {Readonly<ReturnType<typeof buildVitestProjects>> | undefined} */
-let projects;
-
-function buildVitestProjects() {
-  return testProjects.flatMap((project) => {
-    const base = { ...project, area: project.name };
-    if (!project.shared) return [Object.freeze({ ...base, isolate: true })];
-    const isolated = filesOf(project).filter((file) => mocks(file));
-    return [
-      { ...base, exclude: [...(project.exclude ?? []), ...isolated], isolate: false },
-      { ...base, name: `${project.name}-isolated`, include: isolated, isolate: true },
-    ].map((entry) => Object.freeze(entry));
-  });
+/**
+ * Só os projetos do Vitest das áreas necessárias para `requested` (os nomes
+ * passados em `--project`), sem ler arquivos de teste das outras áreas `shared`.
+ * Sem lista (ou quando `tooling` entra, porque `tests/ci.testProjects.test.ts`
+ * inspeciona todos os projetos), devolve `vitestProjects()` inteiro.
+ * @param {string[] | null | undefined} requested
+ */
+export function vitestProjectsFor(requested) {
+  if (!requested?.length) return vitestProjects();
+  const areas = new Set(requested.map((name) => name.replace(/-isolated$/, "")));
+  if (areas.has("tooling")) return vitestProjects();
+  const matched = testProjects.filter(({ name }) => areas.has(name));
+  return matched.length ? matched.flatMap(projectsOfArea) : vitestProjects();
 }
+
+/** @type {Readonly<ReturnType<typeof buildAreaProjects>[number][]> | undefined} */
+let projects;
 
 /**
  * Arquivos de teste que a área roda, somados os projetos dela, relativos à
@@ -228,7 +289,9 @@ export const areaCommand = (area) =>
   ["vp test run", ...areaProjects(area).map((name) => `--project ${name}`)].join(" ");
 
 /** Nomes dos projetos do Vitest da área, na ordem de `vitestProjects`. */
-export const areaProjects = (area) =>
-  vitestProjects()
-    .filter((project) => project.area === area)
-    .map(({ name }) => name);
+export function areaProjects(area) {
+  const project = testProjects.find(({ name }) => name === area);
+  if (!project) throw new Error(`Unknown test area: ${area}`);
+  if (!project.shared) return [project.name];
+  return projectsOfArea(project).map(({ name }) => name);
+}

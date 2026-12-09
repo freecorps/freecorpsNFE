@@ -1,7 +1,7 @@
 import { beforeEach, afterEach, expect, it, vi } from "vite-plus/test";
 import { internal, api } from "./_generated/api";
 import { distributionXml } from "../../tests/helpers/distribution";
-import { person } from "../../tests/helpers/platform";
+import { person, stubBuildSha } from "../../tests/helpers/platform";
 import { fixture as corpus } from "../../tests/helpers/nfe-corpus";
 import type { Claim } from "./lib/operationCore";
 import type { Id } from "./_generated/dataModel";
@@ -12,7 +12,7 @@ import { fixture, claim, persist } from "../../tests/helpers/captures";
  * (`documents.summaryCount`, `documents.list` with `completeness`), read by people of the
  * organization with access to the company, from the stream's real audit.
  */
-vi.mock("./buildInfo", () => ({ buildSha: "a".repeat(40) }));
+stubBuildSha("a".repeat(40));
 beforeEach(() => {
   vi.useFakeTimers();
   for (const [key, value] of Object.entries({

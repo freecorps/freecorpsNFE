@@ -59,8 +59,7 @@ const argumentOverrides: Record<string, Record<string, unknown>> = {
   "invitations:send": { email: "convite@validation.invalid", role: "viewer" },
 };
 
-async function callWithoutSession(fn: PublicFunction) {
-  const t = platformTest();
+async function callWithoutSession(t: ReturnType<typeof platformTest>, fn: PublicFunction) {
   type Args = Record<string, unknown>;
   const args: Args = { ...(sample(fn.args) as Args), ...argumentOverrides[fn.name] };
   try {
@@ -108,8 +107,11 @@ it("enumerates every public Convex function of the platform, including new modul
 
 it("refuses a direct call without session to every public function with forged IDs", async () => {
   const leaks: string[] = [];
+  let t = platformTest();
   for (const fn of await publicFunctions()) {
-    const result = await callWithoutSession(fn);
+    const result = await callWithoutSession(t, fn);
+    // Mutations/actions que resolvam sem sessão podem ter escrito: próxima função recebe banco limpo.
+    if (fn.kind !== "query" && result.resolved) t = platformTest();
     const expected = answersWithoutSession[fn.name];
     if (expected) {
       // Uma função liberada continua devolvendo apenas o valor declarado.

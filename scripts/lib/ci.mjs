@@ -1,10 +1,30 @@
+import { availableParallelism } from "node:os";
 import { relative } from "node:path";
 import { isProjectRepository } from "./repository.mjs";
 import { subprocessEnvironment } from "./subprocess-environment.mjs";
 import { projectsFor, reportSuites, suiteFor, testProjects } from "./test-projects.mjs";
 
 const SHA = /^[a-f0-9]{40}$/;
+const SAFE_TEST_PATH = /^[a-zA-Z0-9_./-]+$/;
+const MAX_SLOWEST_FILES = 5;
 const VALIDATION_WORKFLOW = ".github/workflows/deploy-validation.yml@refs/heads/main";
+
+/**
+ * Workers padrão de uma área em `ci.mjs test-area` quando `VITEST_MAX_WORKERS`
+ * não foi definido. No grafo `validate`, até 4 tarefas rodam lado a lado: dar 3
+ * workers a cada área num runner de 4 vCPUs gera 12+ threads disputando 4
+ * núcleos. Áreas pequenas ou de navegador ficam com 1 worker; as demais usam 2
+ * até 4 vCPUs e 3 em máquinas maiores.
+ * @param {string} area
+ * @param {Record<string, string | undefined>} [env]
+ * @param {number} [cpus]
+ */
+export function areaWorkers(area, env = {}, cpus = availableParallelism()) {
+  const configured = env.VITEST_MAX_WORKERS?.trim();
+  if (configured) return configured;
+  if (area === "console-browser" || area === "repository") return "1";
+  return cpus <= 4 ? "2" : "3";
+}
 export function revision(env, event, checkedSha) {
   if (!SHA.test(checkedSha) || (env.GITHUB_SHA && checkedSha !== env.GITHUB_SHA))
     throw new Error("Checkout differs from the workflow SHA");
@@ -92,25 +112,72 @@ const tally = (target, assertions = []) => {
   }
 };
 
+const nonNegativeMs = (value) =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.round(value) : null;
+
+const sanitizeSlowest = (value) => {
+  if (!Array.isArray(value)) return [];
+  const entries = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue;
+    if (
+      typeof item.file !== "string" ||
+      !SAFE_TEST_PATH.test(item.file) ||
+      item.file.startsWith("../")
+    )
+      continue;
+    const durationMs = nonNegativeMs(item.durationMs);
+    const tests = nonNegativeMs(item.tests);
+    if (durationMs === null || tests === null) continue;
+    entries.push({ file: item.file, durationMs, tests });
+    if (entries.length >= MAX_SLOWEST_FILES) break;
+  }
+  return entries;
+};
+
 /**
- * Recibo de uma área de testes (`ci.mjs test-area`): só contagens e o resultado,
- * sem a revisão. A tarefa `ci:test:<área>` o guarda no cache do Vite Task, que só
- * o repete quando nada do que a execução leu mudou; por isso o recibo não pode
- * ler `revision.json`, que muda a cada commit. `ranOn` diz em que run do GitHub
- * os testes rodaram de fato (nulo fora do Actions), para o resumo distinguir uma
- * execução de uma repetição.
+ * Recibo de uma área de testes (`ci.mjs test-area`): contagens, duração e os
+ * arquivos mais lentos (só caminhos validados e números), sem a revisão nem
+ * títulos de teste. A tarefa `ci:test:<área>` o guarda no cache do Vite Task,
+ * que só o repete quando nada do que a execução leu mudou; por isso o recibo
+ * não pode ler `revision.json`, que muda a cada commit. `ranOn` diz em que run
+ * do GitHub os testes rodaram de fato (nulo fora do Actions), para o resumo
+ * distinguir uma execução de uma repetição.
  */
 export function areaReceipt(raw, root, area, exitCode, env = {}) {
   const totals = counts();
+  const fileDurations = [];
+  let minStart = Number.isFinite(raw?.startTime) ? raw.startTime : Infinity;
+  let maxEnd = -Infinity;
   for (const result of raw.testResults ?? []) {
     const file = relative(root, result.name).replaceAll("\\", "/");
-    if (!/^[a-zA-Z0-9_./-]+$/.test(file) || file.startsWith("../"))
+    if (!SAFE_TEST_PATH.test(file) || file.startsWith("../"))
       throw new Error("Report contains an unexpected test path");
     const owners = projectsFor(file);
     if (owners.length !== 1 || owners[0].name !== area)
       throw new Error("Report contains a test outside the area");
     tally(totals, result.assertionResults);
+    if (
+      Number.isFinite(result.startTime) &&
+      Number.isFinite(result.endTime) &&
+      result.endTime >= result.startTime
+    ) {
+      if (result.startTime < minStart) minStart = result.startTime;
+      if (result.endTime > maxEnd) maxEnd = result.endTime;
+      fileDurations.push({
+        file,
+        durationMs: Math.round(result.endTime - result.startTime),
+        tests: (result.assertionResults ?? []).length,
+      });
+    }
   }
+  const durationMs =
+    Number.isFinite(minStart) && Number.isFinite(maxEnd) && maxEnd >= minStart
+      ? Math.round(maxEnd - minStart)
+      : null;
+  const slowest = fileDurations
+    .sort((a, b) => b.durationMs - a.durationMs || a.file.localeCompare(b.file))
+    .slice(0, MAX_SLOWEST_FILES);
   return {
     schemaVersion: 1,
     area,
@@ -125,6 +192,8 @@ export function areaReceipt(raw, root, area, exitCode, env = {}) {
         ? "passed"
         : "failed",
     ...totals,
+    ...(durationMs !== null ? { durationMs } : {}),
+    ...(slowest.length ? { slowest } : {}),
     ranOn: SHA.test(env.GITHUB_SHA ?? "")
       ? { sha: env.GITHUB_SHA, runId: env.GITHUB_RUN_ID ?? null }
       : null,
@@ -173,7 +242,9 @@ export function collectTests(metadata, receipts, expectedFiles, env = {}, skippe
   const suites = Object.fromEntries(reportSuites.map((name) => [name, counts()]));
   /**
    * @type {Record<string, { result: string, files?: number, passed?: number,
-   *   failed?: number, pending?: number, ranOn?: { sha: string, runId: string | null } | null }>}
+   *   failed?: number, pending?: number, durationMs?: number,
+   *   slowest?: Array<{ file: string, durationMs: number, tests: number }>,
+   *   ranOn?: { sha: string, runId: string | null } | null }>}
    */
   const areas = {};
   let passed = true;
@@ -198,12 +269,16 @@ export function collectTests(metadata, receipts, expectedFiles, env = {}, skippe
       receipt.files === expectedFiles[name] &&
       withinPendingBudget(name, pending, env);
     if (!valid) passed = false;
+    const durationMs = nonNegativeMs(receipt.durationMs);
+    const slowest = sanitizeSlowest(receipt.slowest);
     const entry = {
       result: valid ? "passed" : "failed",
       files: Number(receipt.files) || 0,
       passed: Number(receipt.passed) || 0,
       failed: Number(receipt.failed) || 0,
       pending,
+      ...(durationMs !== null ? { durationMs } : {}),
+      ...(slowest.length ? { slowest } : {}),
       ranOn: ranOn(receipt.ranOn),
     };
     areas[name] = entry;

@@ -101,6 +101,11 @@ export const commands = {
     "local",
     "Só os testes alcançados pelas mudanças desde origin/main",
   ],
+  "test:profile": [
+    "repositório",
+    "local",
+    "Mede tempos por área, arquivos e testes mais lentos, com --save e --compare",
+  ],
   "check:changed": [
     "repositório",
     "local",

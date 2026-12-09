@@ -2,6 +2,7 @@ import { expect, it } from "vite-plus/test";
 import {
   approvedTests,
   areaReceipt,
+  areaWorkers,
   collectTests,
   graphFailureNote,
   pendingBudget,
@@ -314,4 +315,57 @@ it("fails an area that skips more tests than its budget under CI, and only there
   expect(areaReceipt(raw(tooling, toolingMax + 1), "/repo", "tooling", 0, ci).result).toBe(
     "failed",
   );
+});
+it("calibrates test workers per area and honors VITEST_MAX_WORKERS", () => {
+  expect(areaWorkers("platform", { VITEST_MAX_WORKERS: "50%" }, 4)).toBe("50%");
+  expect(areaWorkers("console-browser", {}, 8)).toBe("1");
+  expect(areaWorkers("repository", {}, 8)).toBe("1");
+  expect(areaWorkers("platform", {}, 4)).toBe("2");
+  expect(areaWorkers("console", {}, 4)).toBe("2");
+  expect(areaWorkers("platform", {}, 8)).toBe("3");
+});
+it("records sanitized durationMs and top-5 slowest files in receipts and collected reports", () => {
+  const files = Array.from({ length: 7 }, (_, i) => ({
+    name: `/repo/platform/convex/file${i}.test.ts`,
+    startTime: 1000 + i * 100,
+    endTime: 1000 + i * 100 + (i + 1) * 250,
+    assertionResults: [{ status: "passed", fullName: "private secret title" }],
+  }));
+  const receipt = areaReceipt(
+    { success: true, startTime: 1000, testResults: files },
+    "/repo",
+    "platform",
+    0,
+  );
+  expect(receipt.durationMs).toBe(2350);
+  expect(receipt.slowest).toHaveLength(5);
+  expect(receipt.slowest![0]).toEqual({
+    file: "platform/convex/file6.test.ts",
+    durationMs: 1750,
+    tests: 1,
+  });
+  expect(JSON.stringify(receipt)).not.toContain("private");
+  // collectTests sanitizes untrusted entries and tolerates older cached receipts without timings.
+  const metadata = revision({}, {}, checked);
+  const report = collectTests(
+    metadata,
+    {
+      ...everyArea(),
+      platform: {
+        ...passing("platform"),
+        durationMs: 1234.6,
+        slowest: [
+          { file: "platform/convex/a.test.ts", durationMs: 900, tests: 3 },
+          { file: "../secret.test.ts", durationMs: 9999, tests: 1 },
+          { file: "platform/convex/bad.test.ts", durationMs: -5, tests: 1 },
+        ],
+      },
+    } as never,
+    expected(),
+  );
+  expect(report.areas.platform!.durationMs).toBe(1235);
+  expect(report.areas.platform!.slowest).toEqual([
+    { file: "platform/convex/a.test.ts", durationMs: 900, tests: 3 },
+  ]);
+  expect(report.areas.packages!.durationMs).toBeUndefined();
 });

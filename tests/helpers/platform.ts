@@ -30,6 +30,21 @@ export function platformTest(overrides: typeof modules = {}) {
   return t;
 }
 
+const buildInfoState = globalThis as typeof globalThis & { __fnfeTestBuildSha?: string | null };
+
+/**
+ * Define `buildSha` durante cada teste do arquivo (`tests/setup/build-info.ts`),
+ * evitando mockar o módulo de buildInfo por arquivo e mantendo o worker compartilhado.
+ */
+export function stubBuildSha(sha: string | null) {
+  beforeEach(() => {
+    buildInfoState.__fnfeTestBuildSha = sha;
+  });
+  afterEach(() => {
+    buildInfoState.__fnfeTestBuildSha = null;
+  });
+}
+
 /**
  * Stubs the local sandbox environment and fake timers around each test of the calling file, and
  * restores both after it. `now` pins the clock when the suite depends on the date.

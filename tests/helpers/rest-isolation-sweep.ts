@@ -272,13 +272,17 @@ export type RestOutcome = { status: number; text: string; headers: string; body:
  * console (operações, importações, fluxos de captura) passam ao projeto de integração, dono da
  * chave.
  */
+const GRANTED_KEY = `fnfe_${"g".repeat(43)}`;
+const UNGRANTED_KEY = `fnfe_${"u".repeat(43)}`;
+let cachedKeyHashes: Promise<[string, string]> | undefined;
+
 async function prepareKeys(t: Awaited<ReturnType<typeof tenantsTest>>["t"], a: Tenant, b: Tenant) {
-  const granted = `fnfe_${"g".repeat(43)}`;
-  const ungranted = `fnfe_${"u".repeat(43)}`;
-  const [grantedHash, ungrantedHash] = await Promise.all([
-    hashApiKey(granted),
-    hashApiKey(ungranted),
-  ]);
+  const [grantedHash, ungrantedHash] = await (cachedKeyHashes ??= Promise.all([
+    hashApiKey(GRANTED_KEY),
+    hashApiKey(UNGRANTED_KEY),
+  ]));
+  const granted = GRANTED_KEY;
+  const ungranted = UNGRANTED_KEY;
   await t.run(async (ctx) => {
     for (const tenant of [a, b]) {
       const companyId = tenant.ids.companies![0] as Id<"companies">;
@@ -344,9 +348,100 @@ export async function sweepRestIsolation(
 ) {
   const document = options.document ?? contract;
   const findings: Finding[] = [];
-  for (const op of operations) {
-    const { t, a, b, companyA } = await tenantsTest(options.modules);
-    const keys = await prepareKeys(t, a, b);
+  type TenantsEnv = Awaited<ReturnType<typeof tenantsTest>>;
+  // Um banco limpo (com as chaves já gravadas) é reaproveitado entre operações
+  // que não alteram nenhuma tabela; qualquer escrita descarta o banco para a
+  // operação seguinte. Os GETs que não escreveram compartilham um único
+  // seedMoreOfB e um único seedMoreOfCompanyA no fim.
+  let clean: {
+    env: TenantsEnv;
+    keys: { granted: string; ungranted: string };
+    snap: Map<string, string>;
+  } | null = null;
+  const getClean = async () => {
+    if (!clean) {
+      const env = await tenantsTest(options.modules);
+      const keys = await prepareKeys(env.t, env.a, env.b);
+      clean = { env, keys, snap: await snapshot(env.t) };
+    }
+    return clean;
+  };
+  type DeferredGet = {
+    op: RestOperation;
+    plan: Case[];
+    repeat: Map<Case, RestOutcome>;
+    requestOf: (
+      which: Case,
+      ghosts?: boolean,
+    ) => {
+      url: string;
+      init: { method: string; headers: Record<string, string>; body?: string };
+      passed: string[];
+    };
+    call: (
+      which: Case,
+      request: {
+        url: string;
+        init: { method: string; headers: Record<string, string>; body?: string };
+        passed: string[];
+      },
+    ) => Promise<RestOutcome>;
+    shape: (outcome: RestOutcome, passed: string[]) => string;
+  };
+  const deferredGets: DeferredGet[] = [];
+  const checkBatch = async (t: TenantsEnv["t"], b: Tenant, a: Tenant, items: DeferredGet[]) => {
+    await seedMoreOfB(t, b);
+    for (const item of items) {
+      for (const which of item.plan) {
+        const first = item.repeat.get(which);
+        if (!first) continue;
+        const request = item.requestOf(which);
+        if (
+          item.shape(first, request.passed) !==
+          item.shape(await item.call(which, request), request.passed)
+        )
+          findings.push({ op: item.op.name, case: which, problem: "muda com lote extra de B" });
+      }
+    }
+    const c3Items = items.filter((item) => item.repeat.has("c3"));
+    if (c3Items.length) {
+      await seedMoreOfCompanyA(t, a);
+      for (const item of c3Items) {
+        const first = item.repeat.get("c3")!;
+        const request = item.requestOf("c3");
+        if (
+          item.shape(first, request.passed) !==
+          item.shape(await item.call("c3", request), request.passed)
+        )
+          findings.push({
+            op: item.op.name,
+            case: "c3",
+            problem: "muda com lote extra da empresa de A",
+          });
+      }
+    }
+  };
+
+  // Executa GETs primeiro (quase sempre somente leitura, compartilhando o mesmo
+  // banco limpo) e depois operações de escrita, garantindo que o lote extra de
+  // deferredGets rode sobre o banco limpo original sem perder nenhum caso.
+  const ordered = [
+    ...operations.filter((op) => op.method === "GET"),
+    ...operations.filter((op) => op.method !== "GET"),
+  ];
+  let ranBatchForGets = false;
+
+  for (const op of ordered) {
+    if (op.method !== "GET" && deferredGets.length && !ranBatchForGets) {
+      ranBatchForGets = true;
+      const state = await getClean();
+      clean = null;
+      await checkBatch(state.env.t, state.env.b, state.env.a, deferredGets);
+      deferredGets.length = 0;
+    }
+    const state = await getClean();
+    const { t, a, b, companyA } = state.env;
+    const { keys } = state;
     const pick = (tenant: Tenant) => (table: string) => {
       const id = tenant.ids[table]?.[0];
       if (!id) throw new Error(`${op.name}: tabela ${table} sem documento de ${tenant.name}`);
@@ -453,10 +548,11 @@ export async function sweepRestIsolation(
       );
     };
     const repeat = new Map<Case, RestOutcome>();
+    let currentSnap = state.snap;
+    let dirty = false;
     for (const which of plan) {
       const report = (problem: string) => findings.push({ op: op.name, case: which, problem });
       const request = requestOf(which);
-      const before = await snapshot(t);
       const outcome = await call(which, request);
       // Um id de A que a chave mandou e volta ecoado não mostra que a leitura trouxe A.
       options.onCall?.(op.name, which, outcome, {
@@ -473,22 +569,37 @@ export async function sweepRestIsolation(
       if (outcome.status >= 500 && which !== "c0")
         report(`falha ${outcome.status}: ${outcome.text.slice(-160)}`);
       /** O que mudou no banco entre os dois retratos e toca o que a chave não pode ver. */
-      const checkWrites = (from: typeof before, to: typeof before) => {
+      const checkWrites = (from: typeof currentSnap, to: typeof currentSnap) => {
+        let changed = false;
         for (const [id, doc] of to) {
           if (from.get(id) === doc) continue;
+          changed = true;
           const touched = (from.has(id) && hidden.has(id) ? id : undefined) ?? leaked(doc, true);
           if (touched) report(`escreveu em ${id} (${touched})`);
         }
-        for (const id of from.keys()) if (!to.has(id) && hidden.has(id)) report(`apagou ${id}`);
+        for (const id of from.keys()) {
+          if (!to.has(id)) {
+            changed = true;
+            if (hidden.has(id)) report(`apagou ${id}`);
+          }
+        }
+        return changed;
       };
       const after = await snapshot(t);
-      checkWrites(before, after);
+      if (checkWrites(currentSnap, after)) {
+        dirty = true;
+        currentSnap = after;
+      }
       if (op.method === "GET") repeat.set(which, outcome);
       const ghosts = requestOf(which, true);
       if (which !== "c0" && ghosts.passed.join() !== request.passed.join()) {
         // A chamada com ids inexistentes também é real: o que ela escreve passa pelo oráculo.
         const ghostOutcome = await call(which, ghosts);
-        checkWrites(after, await snapshot(t));
+        const afterGhost = await snapshot(t);
+        if (checkWrites(currentSnap, afterGhost)) {
+          dirty = true;
+          currentSnap = afterGhost;
+        }
         const expected = shape(ghostOutcome, ghosts.passed);
         const got = shape(outcome, request.passed);
         if (got !== expected)
@@ -497,27 +608,16 @@ export async function sweepRestIsolation(
           );
       }
     }
-    if (repeat.size) {
-      await seedMoreOfB(t, b);
-      for (const which of plan) {
-        const first = repeat.get(which);
-        if (!first) continue;
-        const request = requestOf(which);
-        if (shape(first, request.passed) !== shape(await call(which, request), request.passed))
-          findings.push({ op: op.name, case: which, problem: "muda com lote extra de B" });
-      }
-      const first = repeat.get("c3");
-      if (first) {
-        await seedMoreOfCompanyA(t, a);
-        const request = requestOf("c3");
-        if (shape(first, request.passed) !== shape(await call("c3", request), request.passed))
-          findings.push({
-            op: op.name,
-            case: "c3",
-            problem: "muda com lote extra da empresa de A",
-          });
-      }
+    if (dirty) {
+      clean = null;
+      if (repeat.size) await checkBatch(t, b, a, [{ op, plan, repeat, requestOf, call, shape }]);
+    } else if (repeat.size) {
+      deferredGets.push({ op, plan, repeat, requestOf, call, shape });
     }
+  }
+  if (deferredGets.length) {
+    const state = await getClean();
+    await checkBatch(state.env.t, state.env.b, state.env.a, deferredGets);
   }
   return findings;
 }
