@@ -237,9 +237,12 @@ ou cortada; `ISSUANCE_PRODUCTION_DISABLED` só chega a quem poderia emitir ou
 cancelar na empresa. Antes da primeira liberação, `production` não existe
 para a emissão da empresa, e toda chave recebe `NOT_FOUND`.
 
-Uma conexão Stripe nova em `production` exige a liberação valendo
-(`ISSUANCE_PRODUCTION_DISABLED`): criada com a liberação retirada ou bloqueada,
-ela começaria a emitir na liberação seguinte.
+Criar ou reativar uma conexão Stripe em `production` exige a liberação
+valendo (`ISSUANCE_PRODUCTION_DISABLED`): ligada com a liberação retirada ou
+bloqueada, ela começaria a emitir na liberação seguinte. Reativar é salvar
+com `active: true` uma conexão desativada ou parada por concessão revogada ou
+projeto desativado; salvar uma que segue ligada é edição e não confere a
+liberação.
 
 ## Acesso e escopos
 

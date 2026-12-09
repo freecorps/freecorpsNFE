@@ -43,6 +43,8 @@ export const errorMessages: Record<string, string> = {
   SCOPE_DENIED:
     "Seu papel ou a concessão do projeto não permite esta ação. Conexões Stripe são criadas e configuradas por proprietários e administradores; completar e reenviar eventos exige papel de Operador, Administrador ou Proprietário.",
   ISSUANCE_DEMONSTRATION_DENIED: "A empresa de demonstração não emite NFS-e.",
+  ISSUANCE_PRODUCTION_DISABLED:
+    "A emissão real não está liberada para esta empresa, e em Produção a conexão só é criada ou reativada com ela liberada. Veja a situação em Emissão NFS-e, em Produção.",
   GRANT_DENIED: `A concessão da empresa neste projeto precisa de ${scopeLabels["documents:issue"]} (documents:issue) no ambiente da conexão.`,
   ENVIRONMENT_DENIED: "Este ambiente não está concedido à empresa neste projeto.",
   PROJECT_DISABLED: "Reative o projeto antes de configurar a conexão.",
