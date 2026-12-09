@@ -14,6 +14,7 @@ import {
   landingStyles,
   publicSitePlugin,
   publication,
+  sharePreview,
 } from "../apps/console/site-plugin.ts";
 import { ContractProvider, ErrorCodes, Operations } from "../apps/docs/app/components/contract.tsx";
 import { contractData } from "../apps/docs/app/lib/contract.server.ts";
@@ -159,10 +160,15 @@ describe("distribuição pública estática", () => {
     expect(og("title")).toBe(published.title);
     expect(og("description")).toBe(description);
     expect(og("locale")).toBe("pt_BR");
-    // No image until there is one with the name and the offer.
-    expect(og("image")).toBeUndefined();
+    // The large preview: an absolute address under /landing/, which robots.txt lets go.
+    expect(og("image")).toBe("https://fiscal.example/landing/share-preview.png");
+    expect(og("image:type")).toBe("image/png");
+    expect(og("image:width")).toBe("1200");
+    expect(og("image:height")).toBe("630");
+    // Whole, so an alt with a quote that breaks the attribute fails here.
+    expect(og("image:alt")).toBe(sharePreview.alt);
     expect(published.querySelector('meta[name="twitter:card"]')?.getAttribute("content")).toBe(
-      "summary",
+      "summary_large_image",
     );
     const blocks = published.querySelectorAll('script[type="application/ld+json"]');
     expect(blocks).toHaveLength(1);
@@ -173,6 +179,16 @@ describe("distribuição pública estática", () => {
     // The catalog is switched off: no price announced as an offer.
     expect(JSON.stringify(data)).not.toMatch(/Offer|price/i);
     for (const claim of issuanceClaims) expect(JSON.stringify(data)).not.toMatch(claim);
+  });
+
+  it("serve a imagem de prévia como PNG do tamanho declarado e leve para os apps de mensagem", () => {
+    const png = readFileSync(`apps/console/public${sharePreview.path}`);
+    expect(png.subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+    // IHDR: width and height, big-endian, right after the chunk header.
+    expect(png.readUInt32BE(16)).toBe(sharePreview.width);
+    expect(png.readUInt32BE(20)).toBe(sharePreview.height);
+    // WhatsApp skips large preview images; 300 KB is the usual ceiling.
+    expect(png.length).toBeLessThan(300 * 1024);
   });
 
   it("oferece a landing legível sem JavaScript, sem estilo inline e com links existentes", () => {
@@ -730,6 +746,7 @@ describe("distribuição pública estática", () => {
       expect(og("url")).toBe("https://fiscal.example/docs/contrato");
       expect(og("title")).toBe("Contrato");
       expect(og("description")).toBe('Guia Contrato & "exemplo"');
+      expect(og("image")).toBe("https://fiscal.example/landing/share-preview.png");
       expect(candidate.get("docs/contrato.html")).not.toContain("og:");
       expect(published.get("docs/404.html")).not.toContain("og:");
       const sitemap = published.get("sitemap.xml")!;

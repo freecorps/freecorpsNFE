@@ -42,14 +42,23 @@ function pageSummary(html: string, path: string) {
   return { title: attribute(title), description: attribute(description) };
 }
 
-// No og:image yet: the hero's field is a texture without the name or the offer, so a
-// preview with it says less than the summary card without image.
+// One preview image for the landing and every guide: the name and the offer on the
+// hero's field (#421). It lives under /landing/, which robots.txt lets crawlers fetch;
+// a guide gets its own image only if this one stops being enough.
+export const sharePreview = {
+  path: "/landing/share-preview.png",
+  width: 1200,
+  height: 630,
+  alt: "Freecorps Fiscal: emissão de NFS-e e importação de NF-e por API, com API REST, SDK TypeScript e painel.",
+};
+
 // The candidate checks the summary too, so a guide without description fails every
 // build and not only the one that publishes.
 function pageMetadata(html: string, origin: string | null, path: string) {
   const { title, description } = pageSummary(html, path);
   if (!origin) return html;
   const url = `${origin}${path}`;
+  const image = `${origin}${sharePreview.path}`;
   const tags = [
     `<link rel="canonical" href="${url}">`,
     `<meta property="og:type" content="website">`,
@@ -58,7 +67,12 @@ function pageMetadata(html: string, origin: string | null, path: string) {
     `<meta property="og:url" content="${url}">`,
     `<meta property="og:title" content="${title}">`,
     `<meta property="og:description" content="${description}">`,
-    `<meta name="twitter:card" content="summary">`,
+    `<meta property="og:image" content="${image}">`,
+    `<meta property="og:image:type" content="image/png">`,
+    `<meta property="og:image:width" content="${sharePreview.width}">`,
+    `<meta property="og:image:height" content="${sharePreview.height}">`,
+    `<meta property="og:image:alt" content="${sharePreview.alt}">`,
+    `<meta name="twitter:card" content="summary_large_image">`,
   ];
   return html
     .replace('content="noindex, nofollow, noarchive"', 'content="index, follow"')
