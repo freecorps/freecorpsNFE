@@ -378,6 +378,7 @@ try {
         await call(destination, "mutation", "organizationClosure:reapply", {
           organizationId: decision.organizationId,
           requestedAt: decision.requestedAt,
+          ...(decision.withoutGuard ? { withoutGuard: true } : {}),
         }),
       );
     assert.deepEqual(reapplied, ["closing"]);

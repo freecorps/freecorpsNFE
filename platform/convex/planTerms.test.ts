@@ -425,6 +425,32 @@ describe("custódia fria com termo anual", () => {
       });
     });
   }
+  /**
+   * A notice of an open organization written before ADR 0014, §3: `coldArchive:notice` no longer
+   * creates one, but a run already in its notice still ends with any new plan.
+   */
+  const openNotice = (f: Fixture, key: string) =>
+    f.t.run((ctx) =>
+      ctx.db.insert("coldArchiveRuns", {
+        organizationId: f.organizationId,
+        key,
+        reason: "paid_expired",
+        planVersion: 1,
+        state: "notice",
+        version: 1,
+        noticeAt: Date.now(),
+        eligibleAt: Date.now() + 30 * DAY,
+        retainUntil: Date.now() + 6 * 365 * DAY,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        phase: 0,
+        cursor: null,
+        rows: 0,
+        files: 0,
+        bytes: 0,
+        digest: "",
+      }),
+    );
   const notice = (f: Fixture, key: string) =>
     f.t.mutation(internal.coldArchive.notice, { organizationId: f.organizationId, key });
   const run = (f: Fixture) => f.t.run((ctx) => archiveStatus(ctx, f.organizationId));
@@ -433,18 +459,19 @@ describe("custódia fria com termo anual", () => {
     vi.stubEnv("FNFE_COLD_ARCHIVE", "enabled");
     const f = await fixture();
     await expired(f);
-    await notice(f, "synthetic-notice-1");
+    await expect(notice(f, "synthetic-notice-1")).rejects.toThrow("ARCHIVE_OPEN_ORGANIZATION");
+    await openNotice(f, "synthetic-notice-1");
     expect(await run(f)).toMatchObject({ state: "notice" });
     await annualNow(f);
     expect(await run(f)).toMatchObject({ state: "hot", noticeEnded: { by: "plan" } });
     await expect(notice(f, "synthetic-notice-2")).rejects.toThrow("ARCHIVE_PAID_ACTIVE");
   });
 
-  it("não congela com termo em vigor e volta a ser elegível quando ele termina", async () => {
+  it("não congela com termo em vigor nem depois dele, por ser organização aberta", async () => {
     vi.stubEnv("FNFE_COLD_ARCHIVE", "enabled");
     const f = await fixture();
     await expired(f);
-    const runId = await notice(f, "synthetic-notice-1");
+    const runId = await openNotice(f, "synthetic-notice-1");
     // A term written without its grant, so the notice stays pending.
     await f.t.run((ctx) =>
       insertTerm(ctx, {
@@ -464,9 +491,12 @@ describe("custódia fria com termo anual", () => {
     await expect(f.t.mutation(internal.coldArchive.freeze, { runId, version: 1 })).rejects.toThrow(
       "ARCHIVE_PAID_ACTIVE",
     );
+    // ADR 0014, §3: an open organization never goes to cold custody, even with an old run.
     vi.setSystemTime(termEndsAt(OCT_1));
-    await f.t.mutation(internal.coldArchive.freeze, { runId, version: 1 });
-    expect(await run(f)).toMatchObject({ state: "frozen" });
+    await expect(f.t.mutation(internal.coldArchive.freeze, { runId, version: 1 })).rejects.toThrow(
+      "ARCHIVE_OPEN_ORGANIZATION",
+    );
+    expect(await run(f)).toMatchObject({ state: "notice" });
   });
 });
 

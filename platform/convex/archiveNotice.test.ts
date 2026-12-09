@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { archiveNoticeMail } from "./archiveNotice";
 import { ARCHIVE_DAY, archiveStatus } from "./lib/coldArchiveCore";
-import { activateCatalogPlan } from "./lib/planCore";
+import { guardOf } from "./fiscalGuard";
+import { FREE_IDLE_FROM, sandboxClosureMail } from "./sandboxClosure";
 import {
   person,
   platformTest,
@@ -12,432 +12,493 @@ import {
 } from "../../tests/helpers/platform";
 
 /**
- * The notice before the cold custody of an open organization (ADR 0009, decisions of
- * 29/10/2026): eligibility, the one e-mail to owners and admins, "Manter ativa" and renewal. Open
- * organizations still stop at the notice. Organizations, people and addresses are synthetic.
+ * ADR 0014, §3: the Free organization idle for 12 months gets a notice, has 60 days to export and,
+ * without activity, is closed without the D01 guard; no open organization goes to the cold custody
+ * of ADR 0009 any more. The console's reads of fiscal data count as activity (#641).
+ * Organizations, people and addresses are synthetic.
  */
 usePlatformEnvironment({
   siteUrl: "http://localhost:5197",
   convexSiteUrl: "http://127.0.0.1:3253",
   secret: "synthetic-archive-notice",
-  now: Date.UTC(2026, 9, 29, 12),
+  // After the terms of use 1.5 took effect for every organization.
+  now: Date.UTC(2027, 1, 1, 12),
 });
 beforeEach(() => vi.stubEnv("FNFE_COLD_ARCHIVE", "enabled"));
 
-/** An open organization idle for 100 days, on Free or on a paid plan ending at `endsAt`. */
+const YEAR = 365 * ARCHIVE_DAY;
+
+/**
+ * An open organization idle for `idleDays` (366 by default), with one Production note of its own,
+ * on Free unless `plan` says otherwise. The note carries the organization's old date, so it is not
+ * activity.
+ */
 async function organization(
   t: PlatformTest,
-  options: { paidEndsAt?: number; sandboxOnly?: boolean; idleDays?: number } = {},
+  options: {
+    idleDays?: number;
+    plan?: "free" | "none" | "paid" | "paid_ended";
+    sandboxOnly?: boolean;
+  } = {},
 ) {
-  const idle = Date.now() - (options.idleDays ?? 100) * ARCHIVE_DAY;
+  const idle = Date.now() - (options.idleDays ?? 366) * ARCHIVE_DAY;
   return t.run(async (ctx) => {
     const suffix = crypto.randomUUID().slice(0, 8);
     const organizationId = await ctx.db.insert("organizations", {
-      name: `Aberta ${suffix}`,
-      slug: `aberta-${suffix}`,
+      name: `Parada ${suffix}`,
+      slug: `parada-${suffix}`,
       ownerCount: 1,
       memberCount: 1,
       createdAt: idle,
       updatedAt: idle,
     });
-    const paid = options.paidEndsAt !== undefined;
-    await ctx.db.insert("usagePlans", {
+    const plan = options.plan ?? "free";
+    if (plan !== "none") {
+      const paid = plan !== "free";
+      await ctx.db.insert("usagePlans", {
+        organizationId,
+        catalogTier: paid ? "intermediate" : "free",
+        name: paid ? "Intermediário" : "Gratuito",
+        startsAt: 0,
+        endsAt: !paid ? null : plan === "paid" ? Date.now() + 30 * ARCHIVE_DAY : idle,
+        limits: { imports: 100, captures: 0, registry: 0, bytes: 1e8, deliveries: 0 },
+        concurrency: 1,
+        version: 1,
+        updatedAt: idle,
+      });
+    }
+    const companyId = await ctx.db.insert("companies", {
       organizationId,
-      catalogTier: paid ? "intermediate" : "free",
-      name: paid ? "Intermediário" : "Gratuito",
-      startsAt: 0,
-      endsAt: paid ? options.paidEndsAt! : null,
-      limits: { imports: 100, captures: 0, registry: 0, bytes: 1e8, deliveries: 0 },
-      concurrency: 1,
+      cnpj: "11222333000181",
+      name: "Empresa sintética",
+      address: {
+        street: "Rua sintética",
+        number: "1",
+        complement: "",
+        district: "Centro",
+        city: "Cidade",
+        state: "SP",
+        postalCode: "01000000",
+      },
+      kind: "declared",
+      declaredBy: "synthetic",
+      declaredAt: idle,
+      fieldSources: { name: "declared", address: "declared" },
       version: 1,
+      createdAt: idle,
       updatedAt: idle,
     });
-    // A Production total: the organization did not only use Sandbox.
-    if (!options.sandboxOnly)
-      await ctx.db.insert("usageTotals", {
+    await ctx.db.insert("fiscalDocuments", {
+      organizationId,
+      companyId,
+      environment: options.sandboxOnly ? "sandbox" : "production",
+      model: "55",
+      ...(options.sandboxOnly ? { tpAmb: "2" as const } : {}),
+      fiscalKey: "35261011222333000181550010000000011000000010",
+      completeness: 1,
+      createdAt: idle,
+    });
+    return organizationId;
+  });
+}
+
+const notice = (t: PlatformTest, organizationId: Id<"organizations">, key = "free-idle-1") =>
+  t.mutation(internal.sandboxClosure.notice, { organizationId, key, kind: "free_idle" });
+const row = (t: PlatformTest, noticeId: Id<"sandboxClosureNotices">) =>
+  t.run(async (ctx) => (await ctx.db.get("sandboxClosureNotices", noticeId))!);
+const closure = (t: PlatformTest, organizationId: Id<"organizations">) =>
+  t.run((ctx) =>
+    ctx.db
+      .query("organizationClosures")
+      .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
+      .unique(),
+  );
+const documents = (t: PlatformTest, organizationId: Id<"organizations">) =>
+  t.run(async (ctx) =>
+    (await ctx.db.query("fiscalDocuments").collect()).filter(
+      (document) => document.organizationId === organizationId,
+    ),
+  );
+const mailbox = (t: PlatformTest) =>
+  t.run(async (ctx) =>
+    (await ctx.db.query("developmentMail").collect())
+      .filter((mail) => mail.type === "sandbox-closure-notice")
+      .map(({ email, otp }) => ({ email, noticeId: otp }))
+      .sort((a, b) => a.email.localeCompare(b.email)),
+  );
+const email = (t: PlatformTest, membershipId: Id<"memberships">) =>
+  t.run(async (ctx) => (await ctx.db.get("memberships", membershipId))!.email.toLowerCase());
+/** Runs the jobs due now, step by step, as the closure suite does with fake timers. */
+async function drain(t: PlatformTest) {
+  for (let i = 0; i < 40; i++) {
+    vi.advanceTimersByTime(1);
+    await t.finishInProgressScheduledFunctions();
+  }
+}
+
+describe("Aviso do Gratuito parado (ADR 0014, §3)", () => {
+  it("só depois de 12 meses sem atividade, com 60 dias até o encerramento", async () => {
+    const t = platformTest();
+    const organizationId = await organization(t, { idleDays: 364 });
+    await expect(notice(t, organizationId)).rejects.toThrow("SANDBOX_CLOSURE_ACTIVE");
+    vi.advanceTimersByTime(ARCHIVE_DAY);
+    const noticeId = await notice(t, organizationId);
+    expect(await row(t, noticeId)).toMatchObject({
+      kind: "free_idle",
+      state: "notice",
+      noticeAt: Date.now(),
+      closeAt: Date.now() + 60 * ARCHIVE_DAY,
+    });
+    // The same key returns the same notice; another one is refused while it is pending.
+    expect(await notice(t, organizationId)).toBe(noticeId);
+    await expect(notice(t, organizationId, "free-idle-2")).rejects.toThrow(
+      "SANDBOX_CLOSURE_NOTICE_EXISTS",
+    );
+    // The key of a Sandbox-only notice is not reused for another kind.
+    await expect(
+      t.mutation(internal.sandboxClosure.notice, { organizationId, key: "free-idle-1" }),
+    ).rejects.toThrow("SANDBOX_CLOSURE_KEY_REUSED");
+  });
+
+  it("não existe antes da vigência dos termos 1.5 nem com o gate desligado", async () => {
+    const t = platformTest();
+    const organizationId = await organization(t, { idleDays: 800 });
+    vi.setSystemTime(FREE_IDLE_FROM - 1);
+    await expect(notice(t, organizationId)).rejects.toThrow("FREE_IDLE_NOT_IN_EFFECT");
+    vi.setSystemTime(FREE_IDLE_FROM);
+    vi.stubEnv("FNFE_COLD_ARCHIVE", "disabled");
+    await expect(notice(t, organizationId)).rejects.toThrow("ARCHIVE_DISABLED");
+    vi.stubEnv("FNFE_COLD_ARCHIVE", "enabled");
+    await notice(t, organizationId);
+  });
+
+  it("só para o Gratuito com Produção: sem plano entra; pago, vencido, só Sandbox ou encerrada não", async () => {
+    const t = platformTest();
+    await notice(t, await organization(t, { plan: "none" }), "free-idle-none");
+    await expect(
+      notice(t, await organization(t, { plan: "paid" }), "free-idle-paid"),
+    ).rejects.toThrow("SANDBOX_CLOSURE_PAID_PLAN");
+    // A paid plan that ended unpaid follows the delinquency (ADR 0014, §2), not this notice.
+    await expect(
+      notice(t, await organization(t, { plan: "paid_ended" }), "free-idle-ended"),
+    ).rejects.toThrow("SANDBOX_CLOSURE_PAID_PLAN");
+    await expect(
+      notice(t, await organization(t, { sandboxOnly: true }), "free-idle-sandbox"),
+    ).rejects.toThrow("SANDBOX_CLOSURE_SANDBOX_ONLY");
+    const closed = await organization(t);
+    const owner = await person(t, closed, "owner");
+    const { slug } = (await t.run((ctx) => ctx.db.get("organizations", closed)))!;
+    await owner.mutation(api.organizationClosure.close, {
+      organizationId: closed,
+      confirmation: slug,
+    });
+    await expect(notice(t, closed, "free-idle-closed")).rejects.toThrow("SANDBOX_CLOSURE_CLOSED");
+  });
+
+  it("um e-mail por owner ou admin ativo, nunca duas vezes, com o prazo e o apagamento", async () => {
+    const t = platformTest();
+    const organizationId = await organization(t);
+    const owner = await person(t, organizationId, "owner");
+    const admin = await person(t, organizationId, "admin");
+    await person(t, organizationId, "viewer");
+    const noticeId = await notice(t, organizationId);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const expected = [
+      { email: await email(t, owner.membershipId), noticeId },
+      { email: await email(t, admin.membershipId), noticeId },
+    ].sort((a, b) => a.email.localeCompare(b.email));
+    expect(await mailbox(t)).toEqual(expected);
+    expect(await notice(t, organizationId)).toBe(noticeId);
+    await t.action(internal.sandboxClosure.deliver, { noticeId });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await mailbox(t)).toEqual(expected);
+    expect((await row(t, noticeId)).noticeMail).toMatchObject({ state: "sent", confirmed: 2 });
+  });
+
+  it("o texto diz os 12 meses, os 60 dias, o apagamento sem nova janela e a guarda do cliente", () => {
+    const mail = sandboxClosureMail({
+      organization: "Parada",
+      slug: "parada",
+      kind: "free_idle",
+      // 26/11/2026 at 23:30 in Brasília.
+      closeAt: Date.UTC(2026, 10, 27, 2, 30),
+      siteUrl: "https://console.example.invalid/app",
+    });
+    expect(mail.subject).toBe("A organização Parada será encerrada a partir de 26/11/2026");
+    expect(mail.text).toContain("no plano Gratuito, está há 12 meses sem atividade");
+    expect(mail.text).toContain(
+      "Você tem até 26/11/2026, 60 dias contados deste aviso, para exportar os XMLs",
+    );
+    expect(mail.text).toContain("inclusive os documentos fiscais, são apagados, sem novo prazo");
+    expect(mail.text).toContain("obrigação do emitente e do destinatário");
+    expect(mail.text).not.toContain("validade fiscal");
+    expect(mail.text).toContain('"Manter ativa"');
+    expect(mail.text).toContain("https://console.example.invalid/app/parada");
+  });
+});
+
+describe("Durante os 60 dias", () => {
+  it("todo membro vê o aviso; owner ou admin mantém ativa e os 12 meses recomeçam", async () => {
+    const t = platformTest();
+    const organizationId = await organization(t);
+    const admin = await person(t, organizationId, "admin");
+    const viewer = await person(t, organizationId, "viewer");
+    const outsider = await person(t, await organization(t), "owner");
+    const noticeId = await notice(t, organizationId);
+    expect(await viewer.query(api.sandboxClosure.status, { organizationId })).toEqual({
+      noticeId,
+      kind: "free_idle",
+      closeAt: Date.now() + 60 * ARCHIVE_DAY,
+      canAct: false,
+    });
+    await expect(
+      viewer.mutation(api.sandboxClosure.keepActive, { organizationId, noticeId }),
+    ).rejects.toThrow("ACCESS_DENIED");
+    await expect(
+      outsider.mutation(api.sandboxClosure.keepActive, { organizationId, noticeId }),
+    ).rejects.toThrow("ACCESS_DENIED");
+    await expect(outsider.query(api.sandboxClosure.status, { organizationId })).rejects.toThrow(
+      "ACCESS_DENIED",
+    );
+    await admin.mutation(api.sandboxClosure.keepActive, { organizationId, noticeId });
+    expect(await row(t, noticeId)).toMatchObject({ state: "kept_active", version: 2 });
+    expect(await viewer.query(api.sandboxClosure.status, { organizationId })).toBeNull();
+    await expect(notice(t, organizationId, "free-idle-2")).rejects.toThrow(
+      "SANDBOX_CLOSURE_ACTIVE",
+    );
+    vi.advanceTimersByTime(YEAR);
+    await notice(t, organizationId, "free-idle-2");
+  });
+
+  it("a exportação continua disponível e, como toda atividade, cancela o encerramento", async () => {
+    const t = platformTest();
+    const organizationId = await organization(t);
+    const noticeId = await notice(t, organizationId);
+    vi.advanceTimersByTime(59 * ARCHIVE_DAY);
+    // Sessions last an hour: the owner signs in on the day of the export.
+    const owner = await person(t, organizationId, "owner");
+    const job = await owner.mutation(api.exports.create, {
+      organizationId,
+      selection: { kind: "organization" },
+      key: "free-idle-export",
+    });
+    expect(job.state).toBe("running");
+    vi.advanceTimersByTime(ARCHIVE_DAY);
+    await expect(
+      t.mutation(internal.sandboxClosure.close, { noticeId, version: 1 }),
+    ).resolves.toEqual({ state: "cancelled", cancelled: "activity" });
+    expect(await closure(t, organizationId)).toBeNull();
+    expect(await documents(t, organizationId)).toHaveLength(1);
+  });
+
+  it("contratar um plano pago cancela o encerramento", async () => {
+    const t = platformTest();
+    const organizationId = await organization(t);
+    const noticeId = await notice(t, organizationId);
+    await t.run(async (ctx) => {
+      const plan = (await ctx.db
+        .query("usagePlans")
+        .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
+        .unique())!;
+      // Written with the old date, so only the plan itself can cancel the closure.
+      await ctx.db.patch("usagePlans", plan._id, {
+        catalogTier: "intermediate",
+        endsAt: Date.now() + 90 * ARCHIVE_DAY,
+      });
+    });
+    vi.advanceTimersByTime(60 * ARCHIVE_DAY);
+    await expect(
+      t.mutation(internal.sandboxClosure.close, { noticeId, version: 1 }),
+    ).resolves.toEqual({ state: "cancelled", cancelled: "paid_plan" });
+  });
+});
+
+describe("Encerramento sem guarda (ADR 0014, §4)", () => {
+  it("no 60º dia encerra uma vez, sem nova janela, e apaga os documentos fiscais", async () => {
+    const t = platformTest();
+    const organizationId = await organization(t);
+    const kept = await organization(t);
+    const noticeId = await notice(t, organizationId);
+    await notice(t, kept, "free-idle-kept");
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    vi.advanceTimersByTime(60 * ARCHIVE_DAY - 1);
+    await expect(
+      t.mutation(internal.sandboxClosure.close, { noticeId, version: 1 }),
+    ).rejects.toThrow("SANDBOX_CLOSURE_NOTICE_PENDING");
+    vi.advanceTimersByTime(1);
+    expect(await t.query(internal.sandboxClosure.due, { before: Date.now() + 1 })).toContainEqual({
+      noticeId,
+      organizationId,
+      kind: "free_idle",
+      version: 1,
+      closeAt: Date.now(),
+    });
+
+    // Freecorps' own `commercial` records: a Production total and the receipt of an operation.
+    const old = Date.now() - 400 * ARCHIVE_DAY;
+    const creator = await t.run(async (ctx) =>
+      ctx.db.insert("memberships", {
+        organizationId,
+        authUserId: "synthetic-creator",
+        name: "Pessoa sintética",
+        email: "criador@example.invalid",
+        role: "owner",
+        state: "removed",
+        version: 1,
+        joinedAt: old,
+        updatedAt: old,
+      }),
+    );
+    const commercial = await t.run(async (ctx) => {
+      const projectId = await ctx.db.insert("projects", {
+        organizationId,
+        name: "Projeto sintético",
+        externalReference: "",
+        state: "active",
+        version: 1,
+        accessEpoch: 0,
+        creatorMembershipId: creator,
+        creatorEpoch: 0,
+        createdAt: old,
+      });
+      const company = (await ctx.db.query("companies").collect()).find(
+        (row) => row.organizationId === organizationId,
+      )!;
+      const operationId = await ctx.db.insert("operations", {
+        organizationId,
+        projectId,
+        companyId: company._id,
+        environment: "production",
+        task: {
+          name: "documents.cancel",
+          workload: "issuance",
+          scope: "documents:cancel",
+          executor: "synthetic",
+        },
+        request: "{}",
+        requestHash: "synthetic",
+        projectEpoch: 0,
+        grantEpoch: 0,
+        state: "succeeded",
+        stage: "calling",
+        generation: 1,
+        fence: 1,
+        attempts: 1,
+        maxAttempts: 3,
+        leaseUntil: old,
+        nextAttemptAt: 0,
+        backoffMs: 1,
+        jitterMs: 1,
+        uncertain: false,
+        createdAt: old,
+        updatedAt: old,
+      });
+      const receiptId = await ctx.db.insert("operationReceipts", {
+        operationId,
+        organizationId,
+        projectId,
+        kind: "usage",
+        createdAt: old,
+      });
+      const totalId = await ctx.db.insert("usageTotals", {
         organizationId,
         environment: "production",
         period: "2026-01",
         metric: "imports",
         committed: 1,
         reserved: 0,
-        updatedAt: idle,
-        startedAt: idle,
+        updatedAt: old,
+        startedAt: old,
       });
-    return organizationId;
-  });
-}
-const notice = (t: PlatformTest, organizationId: Id<"organizations">, key = "synthetic-notice-1") =>
-  t.mutation(internal.coldArchive.notice, { organizationId, key });
-const run = (t: PlatformTest, organizationId: Id<"organizations">) =>
-  t.run((ctx) => archiveStatus(ctx, organizationId));
-const mailbox = (t: PlatformTest) =>
-  t.run(async (ctx) =>
-    (await ctx.db.query("developmentMail").collect())
-      .filter((mail) => mail.type === "archive-notice")
-      .map(({ email, otp }) => ({ email, runId: otp }))
-      .sort((a, b) => a.email.localeCompare(b.email)),
-  );
-const email = (t: PlatformTest, membershipId: Id<"memberships">) =>
-  t.run(async (ctx) => (await ctx.db.get("memberships", membershipId))!.email);
-
-describe("Elegibilidade de organização aberta (decisões de 29/10/2026)", () => {
-  it("Gratuito: aviso só depois de 90 dias sem atividade", async () => {
-    const t = platformTest();
-    const organizationId = await organization(t, { idleDays: 89 });
-    await expect(notice(t, organizationId)).rejects.toThrow("ARCHIVE_FREE_ACTIVE");
-    vi.advanceTimersByTime(ARCHIVE_DAY);
-    await notice(t, organizationId);
-    expect(await run(t, organizationId)).toMatchObject({
-      state: "notice",
-      reason: "free_inactive",
-      eligibleAt: Date.now() + 30 * ARCHIVE_DAY,
+      return { operationId, receiptId, totalId };
     });
-  });
 
-  it("plano pago: aviso logo no fim do período pago, nunca antes", async () => {
-    const t = platformTest();
-    const organizationId = await organization(t, { paidEndsAt: Date.now() + ARCHIVE_DAY });
-    await expect(notice(t, organizationId)).rejects.toThrow("ARCHIVE_PAID_ACTIVE");
-    vi.advanceTimersByTime(ARCHIVE_DAY - 1);
-    await expect(notice(t, organizationId)).rejects.toThrow("ARCHIVE_PAID_ACTIVE");
-    vi.advanceTimersByTime(1);
-    // Only one hot month after the paid period: the notice's.
-    await notice(t, organizationId);
-    expect(await run(t, organizationId)).toMatchObject({
-      state: "notice",
-      reason: "paid_expired",
-      planVersion: 1,
-      eligibleAt: Date.now() + 30 * ARCHIVE_DAY,
+    const closed = await t.mutation(internal.sandboxClosure.close, { noticeId, version: 1 });
+    const started = await closure(t, organizationId);
+    expect(started).toMatchObject({
+      state: "closing",
+      requestedAt: Date.now(),
+      requestedBy: "freecorps:free-inactive",
+      // The 60 days were the export window: the purge starts now.
+      exportUntil: Date.now(),
+      withoutGuard: true,
     });
-  });
-
-  it.each([{}, { paidEndsAt: Date.UTC(2026, 5, 1) }])(
-    "organização só com Sandbox não recebe aviso nem run (%o)",
-    async (options) => {
-      const t = platformTest();
-      const organizationId = await organization(t, { ...options, sandboxOnly: true });
-      await expect(notice(t, organizationId)).rejects.toThrow("ARCHIVE_SANDBOX_ONLY");
-      expect(await run(t, organizationId)).toBeNull();
-    },
-  );
-
-  it("organização só com Sandbox que guarda uma NF-e real recebe o aviso do arquivo (#108)", async () => {
-    const t = platformTest();
-    const organizationId = await organization(t, { sandboxOnly: true });
-    const idle = Date.now() - 100 * ARCHIVE_DAY;
-    await t.run(async (ctx) => {
-      const companyId = await ctx.db.insert("companies", {
-        organizationId,
-        cnpj: "11222333000181",
-        name: "Empresa sintética",
-        address: {
-          street: "Rua sintética",
-          number: "1",
-          complement: "",
-          district: "Centro",
-          city: "Cidade",
-          state: "SP",
-          postalCode: "01000000",
-        },
-        kind: "declared",
-        declaredBy: "synthetic",
-        declaredAt: idle,
-        fieldSources: { name: "declared", address: "declared" },
-        version: 1,
-        createdAt: idle,
-        updatedAt: idle,
-      });
-      await ctx.db.insert("fiscalDocuments", {
-        organizationId,
-        companyId,
-        environment: "sandbox",
-        model: "55",
-        tpAmb: "1",
-        fiscalKey: "35261011222333000181550010000000011000000010",
-        completeness: 1,
-        createdAt: idle,
-      });
-    });
-    // A real note is kept by the guard, so the archive, not the Sandbox closure, takes it.
-    await notice(t, organizationId);
-    expect(await run(t, organizationId)).toMatchObject({
-      state: "notice",
-      reason: "free_inactive",
-    });
-  });
-});
-
-describe("Aviso por e-mail aos proprietários e administradores", () => {
-  it("cria o run e envia um e-mail por owner ou admin ativo, nunca duas vezes", async () => {
-    const t = platformTest();
-    const organizationId = await organization(t);
-    const owner = await person(t, organizationId, "owner");
-    const admin = await person(t, organizationId, "admin");
-    await person(t, organizationId, "viewer");
-    await person(t, organizationId, "developer");
-    await person(t, organizationId, "operator");
-    const runId = await notice(t, organizationId);
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    const expected = [await email(t, owner.membershipId), await email(t, admin.membershipId)]
-      .map((address) => ({ email: address.toLowerCase(), runId }))
-      .sort((a, b) => a.email.localeCompare(b.email));
-    expect(await mailbox(t)).toEqual(expected);
-    expect((await run(t, organizationId))?.noticeMail).toMatchObject({
-      state: "sent",
-      recipients: 2,
-      confirmed: 2,
-      withheld: 0,
-    });
-    // A repeated notice, and a repeated send, find the claimed row: nothing goes out again.
-    expect(await notice(t, organizationId)).toBe(runId);
-    await t.action(internal.archiveNotice.deliver, { runId });
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    expect(await mailbox(t)).toEqual(expected);
-  });
-
-  it("o operador retoma um envio perdido antes da reserva, sem repetir mensagem", async () => {
-    const t = platformTest();
-    const organizationId = await organization(t);
-    const owner = await person(t, organizationId, "owner");
-    const runId = await notice(t, organizationId);
-    // The scheduled send is lost before it claims the row.
-    await t.run(async (ctx) => {
-      for (const job of await ctx.db.system.query("_scheduled_functions").collect())
-        if (job.state.kind === "pending") await ctx.scheduler.cancel(job._id);
-    });
-    expect(await t.query(internal.archiveNotice.mailStatus, { before: Date.now() + 1 })).toEqual([
-      { runId, organizationId, mail: "pending", state: "notice", noticeAt: Date.now() },
-    ]);
-    // Too recent: the original send may still be on its way.
-    expect(await t.mutation(internal.archiveNotice.resumePending, {})).toEqual({ resumed: 0 });
-    vi.advanceTimersByTime(61 * 60_000);
-    // Two resumes racing: only one claim succeeds.
-    expect(await t.mutation(internal.archiveNotice.resumePending, {})).toEqual({ resumed: 1 });
-    expect(await t.mutation(internal.archiveNotice.resumePending, {})).toEqual({ resumed: 1 });
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    expect(await mailbox(t)).toEqual([
-      { email: (await email(t, owner.membershipId)).toLowerCase(), runId },
-    ]);
-    expect((await run(t, organizationId))?.noticeMail?.state).toBe("sent");
-    expect(await t.mutation(internal.archiveNotice.resumePending, {})).toEqual({ resumed: 0 });
-    expect(await t.query(internal.archiveNotice.mailStatus, { before: Date.now() })).toEqual([]);
-  });
-
-  it("um envio em `sending` aparece para o operador e nunca é retomado", async () => {
-    const t = platformTest();
-    const organizationId = await organization(t);
-    await person(t, organizationId, "owner");
-    const runId = await notice(t, organizationId);
-    const claimedAt = Date.now();
-    await t.run(async (ctx) => {
-      for (const job of await ctx.db.system.query("_scheduled_functions").collect())
-        if (job.state.kind === "pending") await ctx.scheduler.cancel(job._id);
-      const current = (await ctx.db.get("coldArchiveRuns", runId))!;
-      await ctx.db.patch("coldArchiveRuns", runId, {
-        noticeMail: { ...current.noticeMail!, state: "sending", claimedAt },
-      });
-    });
-    vi.advanceTimersByTime(61 * 60_000);
-    expect(await t.mutation(internal.archiveNotice.resumePending, {})).toEqual({ resumed: 0 });
-    expect(await t.query(internal.archiveNotice.mailStatus, { before: Date.now() })).toEqual([
-      expect.objectContaining({ runId, mail: "sending", claimedAt }),
-    ]);
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    expect(await mailbox(t)).toEqual([]);
-  });
-
-  it("sem e-mail de contas, registra o aviso sem envio", async () => {
-    const t = platformTest();
-    const organizationId = await organization(t);
-    await person(t, organizationId, "owner");
-    for (const [key, value] of Object.entries({
-      APP_ENV: "validation",
-      EMAIL_MODE: "disabled",
-      SITE_URL: "https://freecorpsnfe-validation.freecorps.workers.dev",
-      CONVEX_SITE_URL: "https://modest-seal-118.convex.site",
-      MAIL_API_URL: "",
-      MAIL_API_KEY: "",
-      ACCOUNT_EMAIL_FROM: "",
-      ACCOUNT_EMAIL_RECIPIENTS: "",
-    }))
-      vi.stubEnv(key, value);
-    await notice(t, organizationId);
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    expect((await run(t, organizationId))?.noticeMail?.state).toBe("skipped");
-    expect(await mailbox(t)).toEqual([]);
-  });
-
-  it("o texto diz a data de Brasília, o efeito, a perda na fonte e a ação", () => {
-    const base = {
-      organization: "Aberta",
-      slug: "aberta",
-      // 26/11/2026 at 23:30 in Brasília.
-      eligibleAt: Date.UTC(2026, 10, 27, 2, 30),
-      siteUrl: "https://console.example.invalid/app",
-    };
-    const free = archiveNoticeMail({ ...base, reason: "free_inactive" });
-    expect(free.subject).toContain("26/11/2026");
-    expect(free.text).toContain("Manter ativa");
-    expect(free.text).toContain("https://console.example.invalid/app/aberta");
-    expect(free.text).toContain("não na hora");
-    expect(free.text).toContain("captura de NF-e fica parada");
-    const paid = archiveNoticeMail({ ...base, reason: "paid_expired" });
-    expect(paid.text).toContain("Uso e plano, na seção Cobrança");
-    expect(paid.text).toContain("https://console.example.invalid/app/aberta/usage");
-  });
-});
-
-describe("Manter ativa e renovação", () => {
-  it("owner ou admin mantém ativa; viewer e outra organização são recusados", async () => {
-    const t = platformTest();
-    const organizationId = await organization(t);
-    const admin = await person(t, organizationId, "admin");
-    const viewer = await person(t, organizationId, "viewer");
-    const other = await organization(t);
-    const outsider = await person(t, other, "owner");
-    const runId = await notice(t, organizationId);
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-
-    // Every member sees the notice; only owners and admins act.
-    expect(await viewer.query(api.archiveNotice.status, { organizationId })).toMatchObject({
-      runId,
-      state: "notice",
-      reason: "free_inactive",
-      canAct: false,
-    });
-    expect(await admin.query(api.archiveNotice.status, { organizationId })).toMatchObject({
-      canAct: true,
-    });
-    await expect(
-      viewer.mutation(api.archiveNotice.keepActive, { organizationId, runId }),
-    ).rejects.toThrow("ACCESS_DENIED");
-    await expect(
-      outsider.mutation(api.archiveNotice.keepActive, { organizationId, runId }),
-    ).rejects.toThrow("ACCESS_DENIED");
-    await expect(outsider.query(api.archiveNotice.status, { organizationId })).rejects.toThrow(
-      "ACCESS_DENIED",
-    );
-    // Its own organization does not reach another one's notice.
-    await expect(
-      outsider.mutation(api.archiveNotice.keepActive, { organizationId: other, runId }),
-    ).rejects.toThrow("ARCHIVE_NOTICE_NOT_FOUND");
-    expect((await run(t, organizationId))?.state).toBe("notice");
-
-    await admin.mutation(api.archiveNotice.keepActive, { organizationId, runId });
-    expect(await run(t, organizationId)).toMatchObject({
-      state: "hot",
-      version: 2,
-      noticeEnded: { by: "keep_active", at: Date.now() },
-    });
+    expect(closed).toEqual({ state: "closed", closureId: started!._id });
     // Repeating it changes nothing.
-    await admin.mutation(api.archiveNotice.keepActive, { organizationId, runId });
-    const audit = await t.run((ctx) =>
-      ctx.db
-        .query("organizationAudit")
-        .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
-        .collect(),
+    expect(await t.mutation(internal.sandboxClosure.close, { noticeId, version: 1 })).toEqual(
+      closed,
     );
-    expect(audit.filter((row) => row.action === "organization.kept-active")).toHaveLength(1);
-    expect(await viewer.query(api.archiveNotice.status, { organizationId })).toBeNull();
-    // It counts as activity: the 90 days start over.
-    await expect(notice(t, organizationId, "synthetic-notice-2")).rejects.toThrow(
-      "ARCHIVE_FREE_ACTIVE",
+    expect(await t.mutation(internal.sandboxClosure.close, { noticeId, version: 2 })).toEqual(
+      closed,
     );
-    vi.advanceTimersByTime(90 * ARCHIVE_DAY);
-    await notice(t, organizationId, "synthetic-notice-2");
-    expect((await run(t, organizationId))?.state).toBe("notice");
+
+    await drain(t);
+    const purged = await closure(t, organizationId);
+    expect(purged).toMatchObject({ state: "purged", withoutGuard: true });
+    expect(await t.run((ctx) => ctx.db.get("organizations", organizationId))).toBeNull();
+    // The fiscal data left with the purge, Production included: no D01 guard.
+    expect(await documents(t, organizationId)).toEqual([]);
+    const stored = (table: "operations" | "operationReceipts" | "usageTotals", id: string) =>
+      t.run((ctx) => ctx.db.get(table, id as never));
+    expect(await stored("operations", commercial.operationId)).toBeNull();
+    // The `commercial` class stays to the deadline of the guard, as Freecorps' own records
+    // (ADR 0014, §4), the receipt even without its operation.
+    expect(await stored("operationReceipts", commercial.receiptId)).not.toBeNull();
+    expect(await stored("usageTotals", commercial.totalId)).not.toBeNull();
+    // At the deadline it goes too, found by the organization.
+    vi.setSystemTime(guardOf(purged!));
+    const armed = (await closure(t, organizationId))!;
+    await t.mutation(internal.fiscalGuard.expire, {
+      closureId: armed._id,
+      generation: armed.generation,
+    });
+    expect(await stored("operationReceipts", commercial.receiptId)).toBeNull();
+    expect(await stored("usageTotals", commercial.totalId)).toBeNull();
+    // Another organization, with its own pending notice, keeps everything.
+    expect(await documents(t, kept)).toHaveLength(1);
+    expect(await closure(t, kept)).toBeNull();
+    // Nothing of a closure without guard goes to the cold custody of a closed organization.
+    await expect(
+      t.mutation(internal.coldArchive.notice, { organizationId, key: "archive-unguarded" }),
+    ).rejects.toThrow("ARCHIVE_CLOSURE_NOT_ELIGIBLE");
+    expect(
+      (
+        await t.query(internal.organizationClosure.decisions, {
+          paginationOpts: { numItems: 10, cursor: null },
+        })
+      ).page,
+    ).toContainEqual(expect.objectContaining({ organizationId, withoutGuard: true }));
   });
 
-  it("sem aviso, manter ativa é recusado", async () => {
+  it("uma retenção legal ativa segura os documentos fiscais, como no D01", async () => {
     const t = platformTest();
     const organizationId = await organization(t);
-    const owner = await person(t, organizationId, "owner");
-    const other = await organization(t);
-    const runId = await notice(t, other);
-    await expect(
-      owner.mutation(api.archiveNotice.keepActive, { organizationId, runId }),
-    ).rejects.toThrow("ARCHIVE_NOTICE_NOT_FOUND");
-    expect(await owner.query(api.archiveNotice.status, { organizationId })).toBeNull();
-  });
-
-  it("arquivamento em curso recusa manter ativa com ORGANIZATION_ARCHIVING", async () => {
-    const t = platformTest();
-    const organizationId = await organization(t);
-    const owner = await person(t, organizationId, "owner");
-    const runId = await notice(t, organizationId);
-    await t.run((ctx) => ctx.db.patch("coldArchiveRuns", runId, { state: "frozen" }));
-    await expect(
-      owner.mutation(api.archiveNotice.keepActive, { organizationId, runId }),
-    ).rejects.toThrow("ORGANIZATION_ARCHIVING");
-    expect((await run(t, organizationId))?.state).toBe("frozen");
-  });
-
-  it("plano pago: só a renovação encerra o aviso, na mesma transação", async () => {
-    const t = platformTest();
-    const organizationId = await organization(t, { paidEndsAt: Date.now() });
-    const owner = await person(t, organizationId, "owner");
-    const runId = await notice(t, organizationId);
-    await expect(
-      owner.mutation(api.archiveNotice.keepActive, { organizationId, runId }),
-    ).rejects.toThrow("PLAN_RENEWAL_REQUIRED");
-    await t.run(async (ctx) => {
-      await ctx.db.insert("platformPlanSettings", {
-        key: "platform",
-        enabled: true,
-        version: 1,
-        filesBytes: 1e12,
-        databaseBytes: 1e12,
-        freeMonthlyCents: 1e9,
-        allocatedFilesBytes: 0,
-        allocatedDatabaseBytes: 0,
-        allocatedFreeMonthlyCents: 0,
-        admissionsUntil: Date.now() + ARCHIVE_DAY,
-        evidence: "synthetic-archive-notice",
-        updatedAt: Date.now(),
-      });
-      await ctx.db.insert("capacityAccounts", {
+    const noticeId = await notice(t, organizationId);
+    await t.run((ctx) =>
+      ctx.db.insert("retentionHolds", {
         organizationId,
-        ready: true,
-        phase: 0,
-        cursor: null,
-        updatedAt: Date.now(),
-      });
-      await activateCatalogPlan(
-        ctx,
-        organizationId,
-        "intermediate",
-        Date.now(),
-        Date.now() + 30 * ARCHIVE_DAY,
-        1,
-        "synthetic",
-        "Renovação sintética",
-      );
-    });
-    expect(await run(t, organizationId)).toMatchObject({
-      state: "hot",
-      version: 2,
-      noticeEnded: { by: "plan", at: Date.now() },
-    });
-    // The old fence no longer freezes anything.
-    await expect(t.mutation(internal.coldArchive.freeze, { runId, version: 1 })).rejects.toThrow(
-      "ARCHIVE_STALE_FENCE",
+        reference: "synthetic-hold",
+        responsible: "synthetic",
+        reviewAt: Date.now() + YEAR,
+        createdAt: Date.now(),
+      }),
     );
+    vi.advanceTimersByTime(60 * ARCHIVE_DAY);
+    await t.mutation(internal.sandboxClosure.close, { noticeId, version: 1 });
+    await drain(t);
+    expect(await closure(t, organizationId)).toMatchObject({ state: "purged" });
+    expect(await documents(t, organizationId)).toHaveLength(1);
   });
+});
 
-  it("a organização aberta só congela depois dos 30 dias do aviso", async () => {
+describe("Sem custódia fria de organização aberta (ADR 0014, §3)", () => {
+  it("o arquivo frio recusa organização aberta, parada ou não", async () => {
     const t = platformTest();
-    const organizationId = await organization(t, { paidEndsAt: Date.now() });
-    const runId = await notice(t, organizationId);
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    await expect(t.mutation(internal.coldArchive.freeze, { runId, version: 1 })).rejects.toThrow(
-      "ARCHIVE_NOTICE_PENDING",
-    );
-    expect((await run(t, organizationId))?.state).toBe("notice");
-    // Ela volta pela reidratação com IDs novos (ADR 0009, §5); o fluxo segue atrás do gate.
-    vi.advanceTimersByTime(30 * ARCHIVE_DAY);
-    await t.mutation(internal.coldArchive.freeze, { runId, version: 1 });
-    expect((await run(t, organizationId))?.state).toBe("frozen");
+    const organizationId = await organization(t, { idleDays: 800 });
+    await expect(
+      t.mutation(internal.coldArchive.notice, { organizationId, key: "archive-open-1" }),
+    ).rejects.toThrow("ARCHIVE_OPEN_ORGANIZATION");
+    expect(await t.run((ctx) => archiveStatus(ctx, organizationId))).toBeNull();
   });
 });
 
@@ -445,17 +506,16 @@ describe("Leitura de documentos fiscais no console como atividade (#641)", () =>
   const updatedAt = (t: PlatformTest, organizationId: Id<"organizations">) =>
     t.run(async (ctx) => (await ctx.db.get("organizations", organizationId))!.updatedAt);
 
-  it("a leitura de qualquer membro ativo adia o aviso por 90 dias", async () => {
+  it("a leitura de qualquer membro ativo adia o aviso por 12 meses", async () => {
     const t = platformTest();
     const organizationId = await organization(t);
     const viewer = await person(t, organizationId, "viewer");
     await viewer.mutation(api.archiveNotice.markFiscalRead, { organizationId });
-    await expect(notice(t, organizationId)).rejects.toThrow("ARCHIVE_FREE_ACTIVE");
-    vi.advanceTimersByTime(90 * ARCHIVE_DAY - 1);
-    await expect(notice(t, organizationId)).rejects.toThrow("ARCHIVE_FREE_ACTIVE");
+    await expect(notice(t, organizationId)).rejects.toThrow("SANDBOX_CLOSURE_ACTIVE");
+    vi.advanceTimersByTime(YEAR - 1);
+    await expect(notice(t, organizationId)).rejects.toThrow("SANDBOX_CLOSURE_ACTIVE");
     vi.advanceTimersByTime(1);
     await notice(t, organizationId);
-    expect((await run(t, organizationId))?.state).toBe("notice");
   });
 
   it("grava no máximo uma marca por organização a cada dia", async () => {
@@ -487,42 +547,61 @@ describe("Leitura de documentos fiscais no console como atividade (#641)", () =>
     ).rejects.toThrow("ACCESS_DENIED");
     expect(await updatedAt(t, organizationId)).toBe(idle);
     await notice(t, organizationId);
-    expect((await run(t, organizationId))?.state).toBe("notice");
   });
+});
 
-  it("organização em custódia recusa a marca, como recusa a leitura", async () => {
+describe("Restore da decisão sem guarda (RETENTION.md, D05)", () => {
+  it("decisions exporta withoutGuard e reapply recria o encerramento sem guarda", async () => {
     const t = platformTest();
     const organizationId = await organization(t);
-    const owner = await person(t, organizationId, "owner");
-    const runId = await notice(t, organizationId);
-    await t.run((ctx) => ctx.db.patch("coldArchiveRuns", runId, { state: "frozen" }));
-    const idle = await updatedAt(t, organizationId);
-    await expect(
-      owner.mutation(api.archiveNotice.markFiscalRead, { organizationId }),
-    ).rejects.toThrow("ORGANIZATION_ARCHIVED");
-    expect(await updatedAt(t, organizationId)).toBe(idle);
-  });
-
-  it("uma leitura durante o aviso faz o congelamento recusar a organização", async () => {
-    const t = platformTest();
-    const organizationId = await organization(t);
-    const idle = await organization(t);
-    const runId = await notice(t, organizationId);
-    const idleRunId = await notice(t, idle);
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    // The read does not end the notice; the freeze evaluates eligibility again and refuses.
-    vi.advanceTimersByTime(29 * ARCHIVE_DAY);
-    // Sessions last an hour: the reader signs in on the day of the read.
-    const viewer = await person(t, organizationId, "viewer");
-    await viewer.mutation(api.archiveNotice.markFiscalRead, { organizationId });
-    expect((await run(t, organizationId))?.state).toBe("notice");
-    vi.advanceTimersByTime(ARCHIVE_DAY);
-    await expect(t.mutation(internal.coldArchive.freeze, { runId, version: 1 })).rejects.toThrow(
-      "ARCHIVE_FREE_ACTIVE",
+    const requestedAt = Date.now() - ARCHIVE_DAY;
+    // The restored snapshot predates the closure: the organization is still open.
+    expect(
+      await t.mutation(internal.organizationClosure.reapply, {
+        organizationId,
+        requestedAt,
+        withoutGuard: true,
+      }),
+    ).toBe("closing");
+    expect(await closure(t, organizationId)).toMatchObject({
+      requestedAt,
+      exportUntil: requestedAt,
+      withoutGuard: true,
+    });
+    const page = await t.query(internal.organizationClosure.decisions, {
+      paginationOpts: { numItems: 10, cursor: null },
+    });
+    expect(page.page).toContainEqual(
+      expect.objectContaining({ organizationId, requestedAt, withoutGuard: true }),
     );
-    expect((await run(t, organizationId))?.state).toBe("notice");
-    // Without a read, the other organization freezes once the notice ends.
-    await t.mutation(internal.coldArchive.freeze, { runId: idleRunId, version: 1 });
-    expect((await run(t, idle))?.state).toBe("frozen");
+    // A later local D01 request takes the earlier decision without guard.
+    const other = await organization(t);
+    const owner = await person(t, other, "owner");
+    const { slug } = (await t.run((ctx) => ctx.db.get("organizations", other)))!;
+    await owner.mutation(api.organizationClosure.close, {
+      organizationId: other,
+      confirmation: slug,
+    });
+    await t.mutation(internal.organizationClosure.reapply, {
+      organizationId: other,
+      requestedAt,
+      withoutGuard: true,
+    });
+    expect(await closure(t, other)).toMatchObject({
+      requestedAt,
+      exportUntil: requestedAt,
+      withoutGuard: true,
+    });
+    // Repeating it changes nothing.
+    await t.mutation(internal.organizationClosure.reapply, {
+      organizationId: other,
+      requestedAt,
+      withoutGuard: true,
+    });
+    expect(
+      (await t.run((ctx) => ctx.db.query("organizationClosures").collect())).filter(
+        (row) => row.organizationId === other,
+      ),
+    ).toHaveLength(1);
   });
 });

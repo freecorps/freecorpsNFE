@@ -268,6 +268,7 @@ describe("E-mail do aviso", () => {
     const mail = sandboxClosureMail({
       organization: "Sandbox",
       slug: "sandbox",
+      kind: "sandbox",
       // 26/11/2026 at 23:30 in Brasília.
       closeAt: Date.UTC(2026, 10, 27, 2, 30),
       siteUrl: "https://console.example.invalid/app",
@@ -296,6 +297,7 @@ describe("Manter ativa", () => {
 
     expect(await viewer.query(api.sandboxClosure.status, { organizationId })).toEqual({
       noticeId,
+      kind: "sandbox",
       closeAt: Date.now() + 30 * ARCHIVE_DAY,
       canAct: false,
     });
@@ -361,7 +363,7 @@ describe("Encerramento pela Freecorps", () => {
     expect(await t.query(internal.sandboxClosure.due, { before: Date.now() })).toEqual([]);
     vi.advanceTimersByTime(1);
     expect(await t.query(internal.sandboxClosure.due, { before: Date.now() + 1 })).toEqual([
-      { noticeId, organizationId, version: 1, closeAt: Date.now() },
+      { noticeId, organizationId, kind: "sandbox", version: 1, closeAt: Date.now() },
     ]);
 
     const closed = await t.mutation(internal.sandboxClosure.close, { noticeId, version: 1 });

@@ -206,6 +206,8 @@ const created = "devolve só o registro que acabou de criar";
 const token = "token opaco do plano de leitura; o conteúdo vem da action, conferida à parte";
 const answersWithoutA: Record<string, string> = {
   "access:session": "sessão de quem chama",
+  "archiveNotice:status":
+    "a varredura não tem run em custódia; coldCustody.test.ts, 'lê o que não é fiscal no console e recusa escrita e leitura fiscal com ORGANIZATION_ARCHIVED'",
   "account:capabilities": flag,
   "account:profile": "perfil de quem chama",
   "billing:overview": "cobrança desligada no ambiente da varredura",

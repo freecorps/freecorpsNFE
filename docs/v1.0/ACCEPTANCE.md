@@ -156,10 +156,14 @@ atrás de `FNFE_COLD_ARCHIVE`, provado só em `convex-test` com o R2 em memória
 Com a camada fria ligada, só a janela quente do plano volta ao armazenamento
 de arquivos e as notas antigas voltam frias, com todas as linhas (ADR 0010,
 fase C2), também provado só em `convex-test`, com o bucket frio em memória;
-nenhuma organização real foi arquivada, então o estoque continua quente e o
-financiamento, pendente. A
-organização aberta só com Sandbox, sem atividade há 90 dias, recebe o mesmo
-tipo de aviso e é encerrada pela Freecorps, com o expurgo antecipado do
+nenhuma organização real foi arquivada. Desde a #498, pela ADR 0014, nenhuma
+organização aberta vai mais ao arquivo: o aviso de 30 dias e o "manter ativa"
+dele saíram, e o Gratuito com Produção sem atividade há 12 meses recebe aviso,
+tem 60 dias para exportar e é encerrado pela Freecorps sem nova janela e sem a
+guarda D01, a partir da vigência dos termos 1.5, também provado só em
+`convex-test`. A
+organização aberta só com Sandbox, sem atividade há 90 dias, recebe aviso e é
+encerrada pela Freecorps, com o expurgo antecipado do
 Sandbox, também provada só em `convex-test`. Desde a #108, uma nota recebida cujo XML não declara homologação (`tpAmb` 2), inclusive a importada no Sandbox e a recusada na importação sem documento, conta como Produção: a organização fica fora do aviso e do expurgo antecipado e segue a guarda inteira, também provado só em `convex-test`. O que continua permitido com a organização arquivada (revogações, leituras não fiscais, plano em `archived` e o código público `ORGANIZATION_ARCHIVED`, 409, no contrato 8.0.0) também está provado só em `convex-test`, com run gravado direto no banco. Os IDs anteriores aceitos pela REST depois da reidratação e o campo opcional `originalId` nas respostas e no webhook (ADR 0009, §6), que entraram no 8.0.0 pela mesma regra da decisão 9, estão provados só em `convex-test`, com o ciclo simulado no banco. A #429 não está encerrada por esta implementação,
 e os testes locais não substituem o aceite operacional de backup.
 

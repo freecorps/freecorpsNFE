@@ -256,7 +256,7 @@ export const coldArchiveTables = {
     .index("by_key", ["key"])
     // The operator's list of packages to renew (`coldArchive:renewalDue`, ADR 0009, §2).
     .index("by_state_and_retainUntil", ["state", "retainUntil"])
-    // The operator's view of notice e-mails without an outcome (`archiveNotice:mailStatus`).
+    // Open-organization notice e-mails, sent until ADR 0014, §3; nothing writes them any more.
     .index("by_noticeMail_state_and_noticeAt", ["noticeMail.state", "noticeAt"]),
   coldArchiveEntries: defineTable({
     runId: v.id("coldArchiveRuns"),

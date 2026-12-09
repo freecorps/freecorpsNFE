@@ -54,7 +54,10 @@ export const registryTables = {
     state: v.union(v.literal("dispatched_or_uncertain"), v.literal("responded")),
     status: v.optional(registryStatus),
     costMinor: v.literal(0),
-  }).index("by_operationId", ["operationId"]),
+  })
+    .index("by_operationId", ["operationId"])
+    // Found by the organization once a closure without guard removed its operation (ADR 0014, §4).
+    .index("by_organizationId", ["organizationId"]),
   registryApplications: defineTable({
     companyId: v.id("companies"),
     organizationId: v.id("organizations"),

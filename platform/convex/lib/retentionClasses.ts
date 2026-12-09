@@ -11,7 +11,8 @@ import { DAY } from "./operationalAudit";
  *   had Production loses `fiscal` right after the closure purge, with the `commercial` rows tied
  *   to it (usage, receipts, idempotency, gate, probe and release histories); plans, payments,
  *   capacity and the acceptances of the terms of use stay until the guard ends. Sandbox has no fiscal validity (decision of 27/10/2026,
- *   `fiscalGuard.early`).
+ *   `fiscalGuard.early`). A closure without guard (ADR 0014, §4, `withoutGuard`) loses only
+ *   `fiscal` right after the purge; its `commercial` rows stay until the guard ends.
  * - `commercial`: records of Freecorps itself as controller. Usage, plans, receipts, the
  *   acceptances of the terms of use and idempotency, for its own obligations; the production gate and probe histories
  *   (`issuanceGateEvents`, `issuanceProbeEvents`), for the defense of its decisions and of its

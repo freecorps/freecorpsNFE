@@ -451,7 +451,8 @@ Depois de um restore, antes de liberar o acesso:
 3. `retentionRecovery:inspect`, página a página, precisa terminar com
    `missing` igual a zero.
 4. Para cada decisão do registro restrito, `organizationClosure:reapply` com
-   `organizationId` e `requestedAt` originais. Prazo vencido expurga na hora;
+   `organizationId` e `requestedAt` originais e `withoutGuard: true` quando a
+   decisão o traz ([encerramento sem guarda](#encerramento-sem-guarda-adr-0014)). Prazo vencido expurga na hora;
    repetir não muda nada. Uma decisão cujo próprio prazo já venceu responde
    `absent` e não volta ao banco.
 5. Para cada `account.deleted` do registro restrito, `account:reapplyDeletion`
@@ -702,6 +703,43 @@ estouro dos limites da subtransação não tem teste. O ensaio D05
 organização encerrada; ela fica fora da remoção antecipada, e o ensaio
 continua conferindo a conservação. O ensaio não foi repetido depois da
 mudança, e nada foi executado fora do `convex-test`.
+
+### Encerramento sem guarda (ADR 0014)
+
+Pela [ADR 0014, §4](../adr/0014-guarda-so-com-a-conta-ativa.md#4-encerramento-sem-guarda-dos-documentos-fiscais),
+o encerramento no fim de uma janela de exportação que já correu apaga os
+documentos fiscais, sem a guarda D01. O primeiro caminho que o usa é o
+[Gratuito parado](ORGANIZATIONS.md#gratuito-parado) (#498); a inadimplência
+(#497) usará o mesmo.
+
+- **Marca.** O encerramento grava `withoutGuard: true` no registro e
+  `exportUntil` igual a `requestedAt`: o expurgo começa na hora, com os
+  mesmos lotes do D01, e `purgeBy` fica 7 dias depois do pedido.
+- **Documentos fiscais.** Depois do expurgo, a primeira verificação da guarda
+  remove só a classe `fiscal` e seus arquivos, com Produção ou não: notas,
+  originais, importações, captura, emissões, operações com tentativas e
+  auditoria, e a auditoria do certificado. Não há decisão `sandboxOnly` a
+  conferir. Cada lote registra `organization.unguarded-purged` no log, e a
+  contagem soma em `expired`.
+- **O que fica.** A classe `commercial` é registro da própria Freecorps
+  (ADR 0014, §4) e fica até o prazo nominal da guarda, quando sai como no
+  D01: planos, pagamentos, capacidade, consumo e totais, recibos e
+  idempotência, consultas cadastrais e os históricos do gate, do probe e da
+  liberação da captura. Recibos (`operationReceipts`) e consultas
+  (`registryCalls`) ficam sem a operação e são achados no prazo pelo índice
+  `by_organizationId`.
+- **Retenção legal.** Uma retenção ativa segura tudo, como no D01, até ser
+  liberada.
+- **Registro.** A linha de encerramento e as retenções seguem a classe
+  `decision`, contada do prazo nominal da guarda, como na organização sem
+  Produção. `organizationClosure:decisions` exporta `withoutGuard`, e
+  `organizationClosure:reapply` o recebe de volta, para que um restore
+  reaplique a mesma decisão.
+- **Arquivo econômico.** Um encerramento sem guarda nunca vai ao pacote frio
+  (`ARCHIVE_CLOSURE_NOT_ELIGIBLE`).
+
+Os encerramentos pedidos pelo Proprietário, pelo operador e pela organização
+só com Sandbox continuam no D01 até a #497 e a #499.
 
 ### Histórico da liberação da captura fiscal
 

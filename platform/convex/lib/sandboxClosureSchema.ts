@@ -12,26 +12,36 @@ export const sandboxClosureState = v.union(
 export const sandboxClosureCancel = v.union(
   v.literal("activity"),
   v.literal("production"),
+  // A `free_idle` notice whose organization turned out to hold only Sandbox: the `sandbox` one.
+  v.literal("sandbox_only"),
   v.literal("paid_plan"),
   v.literal("organization_closed"),
 );
+/**
+ * Which closure a notice announces. Absent: the Sandbox-only one (ADR 0009, decision 2 of
+ * 29/10/2026). `free_idle`: the Free organization idle for 12 months (ADR 0014, §3).
+ */
+export const idleClosureKind = v.union(v.literal("sandbox"), v.literal("free_idle"));
 
 export const sandboxClosureTables = {
   /**
-   * ADR 0009, decision 2 of 29/10/2026: the 30-day notice before Freecorps closes an open
-   * organization that only ever had Sandbox and is idle for 90 days. Kept apart from
-   * `coldArchiveRuns`, which the early purge of the closure (`fiscalGuard:early`) reads as
+   * The notice before Freecorps closes an idle open organization: the 30 days of one that only
+   * ever had Sandbox and is idle for 90 days (ADR 0009, decision 2 of 29/10/2026), or the 60 days
+   * of export of a Free one idle for 12 months (ADR 0014, §3, `kind: "free_idle"`). Kept apart
+   * from `coldArchiveRuns`, which the early purge of the closure (`fiscalGuard:early`) reads as
    * Production. Ids, dates and counts only; it goes with the closure purge.
    */
   sandboxClosureNotices: defineTable({
     organizationId: v.id("organizations"),
     /** The operator's idempotency key of `sandboxClosure:notice`. */
     key: v.string(),
+    /** Absent on the Sandbox-only notices, the only kind before ADR 0014. */
+    kind: v.optional(v.literal("free_idle")),
     state: sandboxClosureState,
     /** Fences `close`: every end of the notice bumps it. */
     version: v.number(),
     noticeAt: v.number(),
-    /** First instant Freecorps may close the organization: the notice plus 30 days. */
+    /** First instant Freecorps may close the organization: the notice plus 30 or 60 days. */
     closeAt: v.number(),
     updatedAt: v.number(),
     noticeMail,
