@@ -473,8 +473,10 @@ na hora, um aviso de arquivamento pendente termina (ADR 0009, §1) e
    sem intervalo. Só um termo agendado por vez: a renovação seguinte abre
    no último mês da renovação.
 3. **Custódia fria.** Um termo em vigor ou agendado mantém a organização
-   quente: o aviso de arquivamento e o congelamento recusam
-   (`ARCHIVE_PAID_ACTIVE`, `coldArchive.ts`) até o termo terminar.
+   quente: `coldArchive:notice` e o congelamento recusam
+   (`ARCHIVE_PAID_ACTIVE`, `coldArchive.ts`) até o termo terminar. Desde a
+   ADR 0014, §3, uma organização aberta nunca vai ao arquivo
+   (`ARCHIVE_OPEN_ORGANIZATION`).
 
 **Operador.** Um termo `scheduled` com `blockedCode` está pago e sem plano,
 e os caminhos mensais recusam o período que ele cobre. O operador resolve a causa

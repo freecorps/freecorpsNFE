@@ -716,12 +716,18 @@ documentos fiscais, sem a guarda D01. O primeiro caminho que o usa é o
   `exportUntil` igual a `requestedAt`: o expurgo começa na hora, com os
   mesmos lotes do D01, e `purgeBy` fica 7 dias depois do pedido.
 - **Documentos fiscais.** Depois do expurgo, a primeira verificação da guarda
-  remove, como na [organização sem Produção](#organização-sem-produção-decidido-em-27102026),
-  as classes `fiscal` e `commercial` e seus arquivos, com Produção ou não, e
-  mantém até o prazo os mesmos registros da Freecorps sobre planos,
-  pagamentos, capacidade e aceite dos termos. Não há decisão `sandboxOnly` a
+  remove só a classe `fiscal` e seus arquivos, com Produção ou não: notas,
+  originais, importações, captura, emissões, operações com tentativas e
+  auditoria, e a auditoria do certificado. Não há decisão `sandboxOnly` a
   conferir. Cada lote registra `organization.unguarded-purged` no log, e a
   contagem soma em `expired`.
+- **O que fica.** A classe `commercial` é registro da própria Freecorps
+  (ADR 0014, §4) e fica até o prazo nominal da guarda, quando sai como no
+  D01: planos, pagamentos, capacidade, consumo e totais, recibos e
+  idempotência, consultas cadastrais e os históricos do gate, do probe e da
+  liberação da captura. Recibos (`operationReceipts`) e consultas
+  (`registryCalls`) ficam sem a operação e são achados no prazo pelo índice
+  `by_organizationId`.
 - **Retenção legal.** Uma retenção ativa segura tudo, como no D01, até ser
   liberada.
 - **Registro.** A linha de encerramento e as retenções seguem a classe

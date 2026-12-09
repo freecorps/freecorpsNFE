@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { ARCHIVE_DAY, archiveStatus } from "./lib/coldArchiveCore";
+import { guardOf } from "./fiscalGuard";
 import { FREE_IDLE_FROM, sandboxClosureMail } from "./sandboxClosure";
 import {
   person,
@@ -331,6 +332,85 @@ describe("Encerramento sem guarda (ADR 0014, §4)", () => {
       closeAt: Date.now(),
     });
 
+    // Freecorps' own `commercial` records: a Production total and the receipt of an operation.
+    const old = Date.now() - 400 * ARCHIVE_DAY;
+    const creator = await t.run(async (ctx) =>
+      ctx.db.insert("memberships", {
+        organizationId,
+        authUserId: "synthetic-creator",
+        name: "Pessoa sintética",
+        email: "criador@example.invalid",
+        role: "owner",
+        state: "removed",
+        version: 1,
+        joinedAt: old,
+        updatedAt: old,
+      }),
+    );
+    const commercial = await t.run(async (ctx) => {
+      const projectId = await ctx.db.insert("projects", {
+        organizationId,
+        name: "Projeto sintético",
+        externalReference: "",
+        state: "active",
+        version: 1,
+        accessEpoch: 0,
+        creatorMembershipId: creator,
+        creatorEpoch: 0,
+        createdAt: old,
+      });
+      const company = (await ctx.db.query("companies").collect()).find(
+        (row) => row.organizationId === organizationId,
+      )!;
+      const operationId = await ctx.db.insert("operations", {
+        organizationId,
+        projectId,
+        companyId: company._id,
+        environment: "production",
+        task: {
+          name: "documents.cancel",
+          workload: "issuance",
+          scope: "documents:cancel",
+          executor: "synthetic",
+        },
+        request: "{}",
+        requestHash: "synthetic",
+        projectEpoch: 0,
+        grantEpoch: 0,
+        state: "succeeded",
+        stage: "calling",
+        generation: 1,
+        fence: 1,
+        attempts: 1,
+        maxAttempts: 3,
+        leaseUntil: old,
+        nextAttemptAt: 0,
+        backoffMs: 1,
+        jitterMs: 1,
+        uncertain: false,
+        createdAt: old,
+        updatedAt: old,
+      });
+      const receiptId = await ctx.db.insert("operationReceipts", {
+        operationId,
+        organizationId,
+        projectId,
+        kind: "usage",
+        createdAt: old,
+      });
+      const totalId = await ctx.db.insert("usageTotals", {
+        organizationId,
+        environment: "production",
+        period: "2026-01",
+        metric: "imports",
+        committed: 1,
+        reserved: 0,
+        updatedAt: old,
+        startedAt: old,
+      });
+      return { operationId, receiptId, totalId };
+    });
+
     const closed = await t.mutation(internal.sandboxClosure.close, { noticeId, version: 1 });
     const started = await closure(t, organizationId);
     expect(started).toMatchObject({
@@ -357,6 +437,22 @@ describe("Encerramento sem guarda (ADR 0014, §4)", () => {
     expect(await t.run((ctx) => ctx.db.get("organizations", organizationId))).toBeNull();
     // The fiscal data left with the purge, Production included: no D01 guard.
     expect(await documents(t, organizationId)).toEqual([]);
+    const row = (table: "operations" | "operationReceipts" | "usageTotals", id: string) =>
+      t.run((ctx) => ctx.db.get(table, id as never));
+    expect(await row("operations", commercial.operationId)).toBeNull();
+    // The `commercial` class stays to the deadline of the guard, as Freecorps' own records
+    // (ADR 0014, §4), the receipt even without its operation.
+    expect(await row("operationReceipts", commercial.receiptId)).not.toBeNull();
+    expect(await row("usageTotals", commercial.totalId)).not.toBeNull();
+    // At the deadline it goes too, found by the organization.
+    vi.setSystemTime(guardOf(purged!));
+    const armed = (await closure(t, organizationId))!;
+    await t.mutation(internal.fiscalGuard.expire, {
+      closureId: armed._id,
+      generation: armed.generation,
+    });
+    expect(await row("operationReceipts", commercial.receiptId)).toBeNull();
+    expect(await row("usageTotals", commercial.totalId)).toBeNull();
     // Another organization, with its own pending notice, keeps everything.
     expect(await documents(t, kept)).toHaveLength(1);
     expect(await closure(t, kept)).toBeNull();

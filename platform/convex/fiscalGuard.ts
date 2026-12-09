@@ -126,9 +126,17 @@ async function expireBatch(
   ctx: MutationCtx,
   organizationId: Id<"organizations">,
   b: Budget,
-  early = false,
+  /**
+   * `deadline`: everything, at the end of the guard. `sandbox`: before it, for an organization
+   * that never had Production, all but the plan records. `fiscal`: before it, for a closure
+   * without guard (ADR 0014, §4), only the `fiscal` class; the `commercial` rows Freecorps keeps
+   * as its own obligation wait for the deadline.
+   */
+  mode: "deadline" | "sandbox" | "fiscal" = "deadline",
 ) {
   const { del, drain, all, parent, blob } = purger(ctx, b);
+  const early = mode !== "deadline";
+  const keepCommercial = mode === "fiscal";
   /**
    * A stored file goes only when no row of another organization holds it, read over the same
    * holders as cold archive (`storageHolders`). Rows of this one go with it; reference data never
@@ -410,7 +418,8 @@ async function expireBatch(
             .take(n),
         del("dpsSequences"),
       ),
-    () =>
+    async () =>
+      keepCommercial ||
       drain<"issuanceGateEvents">(
         (n) =>
           ctx.db
@@ -419,7 +428,8 @@ async function expireBatch(
             .take(n),
         del("issuanceGateEvents"),
       ),
-    () =>
+    async () =>
+      keepCommercial ||
       drain<"captureReleaseEvents">(
         (n) =>
           ctx.db
@@ -428,7 +438,8 @@ async function expireBatch(
             .take(n),
         del("captureReleaseEvents"),
       ),
-    () =>
+    async () =>
+      keepCommercial ||
       drain<"issuanceProbeEvents">(
         (n) =>
           ctx.db
@@ -479,7 +490,8 @@ async function expireBatch(
                   .take(n),
               del("operationAttempts"),
             ),
-          () =>
+          async () =>
+            keepCommercial ||
             drain<"operationReceipts">(
               (n) =>
                 ctx.db
@@ -506,7 +518,8 @@ async function expireBatch(
                   .take(n),
               del("operationProofDocuments"),
             ),
-          () =>
+          async () =>
+            keepCommercial ||
             drain<"registryCalls">(
               (n) =>
                 ctx.db
@@ -535,7 +548,29 @@ async function expireBatch(
             ),
         ]),
       ),
-    () =>
+    // Left without their operation by an earlier closure without guard (`fiscal`).
+    async () =>
+      keepCommercial ||
+      drain<"operationReceipts">(
+        (n) =>
+          ctx.db
+            .query("operationReceipts")
+            .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
+            .take(n),
+        del("operationReceipts"),
+      ),
+    async () =>
+      keepCommercial ||
+      drain<"registryCalls">(
+        (n) =>
+          ctx.db
+            .query("registryCalls")
+            .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
+            .take(n),
+        del("registryCalls"),
+      ),
+    async () =>
+      keepCommercial ||
       drain<"idempotencyRecords">(
         (n) =>
           ctx.db
@@ -555,7 +590,8 @@ async function expireBatch(
             .take(n),
         del("certificateAudit"),
       ),
-    () =>
+    async () =>
+      keepCommercial ||
       drain<"usageEvents">(
         (n) =>
           ctx.db
@@ -566,7 +602,8 @@ async function expireBatch(
             .take(n),
         del("usageEvents"),
       ),
-    () =>
+    async () =>
+      keepCommercial ||
       drain<"usageTotals">(
         (n) =>
           ctx.db
@@ -609,7 +646,8 @@ async function expireBatch(
             .take(n),
         del("usagePlanAudit"),
       ),
-    () =>
+    async () =>
+      keepCommercial ||
       drain<"apiUsageEvents">(
         (n) =>
           ctx.db
@@ -620,7 +658,8 @@ async function expireBatch(
             .take(n),
         del("apiUsageEvents"),
       ),
-    () =>
+    async () =>
+      keepCommercial ||
       drain<"apiUsageTotals">(
         (n) =>
           ctx.db
@@ -631,7 +670,8 @@ async function expireBatch(
             .take(n),
         del("apiUsageTotals"),
       ),
-    () =>
+    async () =>
+      keepCommercial ||
       drain<"operationalRetention">(
         (n) =>
           ctx.db
@@ -776,9 +816,9 @@ export async function sandboxOnly(ctx: QueryCtx, organizationId: Id<"organizatio
 
 /**
  * One batch of the early removal, as a subtransaction of the guard check: the guarded set of a
- * purged organization that never had Production, or of a closure without guard (ADR 0014, §4),
- * with no active hold, as at the deadline, except plans, payments and capacity, which keep their
- * own term. Anything else removes nothing. A closure purged before 27/10/2026 has no decision
+ * purged organization that never had Production, with no active hold, as at the deadline, except
+ * plans, payments and capacity; or, for a closure without guard (ADR 0014, §4), only its
+ * `fiscal` class. Anything else removes nothing. A closure purged before 27/10/2026 has no decision
  * yet: it is taken here, once.
  */
 export const early = internalMutation({
@@ -791,10 +831,11 @@ export const early = internalMutation({
     const organizationId = closure.organizationId;
     if (await ctx.db.get("organizations", organizationId)) return idle;
     if (closure.withoutGuard) {
-      // Nothing of it is guarded, Production or not: only an active hold keeps it.
+      // No fiscal data of it is guarded, Production or not: only an active hold keeps it. The
+      // `commercial` class stays to the deadline, as Freecorps' own records.
       if ((await activeHolds(ctx, organizationId)).length) return idle;
       const budget = { left: BATCH };
-      const done = await expireBatch(ctx, organizationId, budget, true);
+      const done = await expireBatch(ctx, organizationId, budget, "fiscal");
       return { done, removed: BATCH - budget.left };
     }
     let only = closure.sandboxOnly;
@@ -825,7 +866,7 @@ export const early = internalMutation({
     }
     if ((await activeHolds(ctx, organizationId)).length) return idle;
     const budget = { left: BATCH };
-    const done = await expireBatch(ctx, organizationId, budget, true);
+    const done = await expireBatch(ctx, organizationId, budget, "sandbox");
     return { done, removed: BATCH - budget.left };
   },
 });

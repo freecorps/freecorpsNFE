@@ -663,7 +663,7 @@ hora e os documentos fiscais saem logo depois, pelo
 [encerramento sem guarda](../plataforma/RETENTION.md#encerramento-sem-guarda-adr-0014).
 Repetir `close` não faz nada e devolve como o aviso terminou.
 
-O congelamento recarrega a elegibilidade e a versão do plano. Na mesma
+O congelamento recarrega a elegibilidade. Na mesma
 transação, consulta operações ativas ou incertas, leases, exports, uploads,
 capturas e webhooks. Se uma chamada ao fisco está em andamento, mantém
 `notice`; o worker ainda pode persistir sua resposta. Só grava `frozen`

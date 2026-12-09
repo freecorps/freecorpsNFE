@@ -193,7 +193,11 @@ export default defineSchema({
     projectId: v.id("projects"),
     kind: v.union(v.literal("result"), v.literal("usage")),
     createdAt: v.number(),
-  }).index("by_operationId_and_kind", ["operationId", "kind"]),
+  })
+    .index("by_operationId_and_kind", ["operationId", "kind"])
+    // The closure without guard removes the operation and keeps this `commercial` row to the
+    // deadline, which then finds it by the organization (ADR 0014, §4).
+    .index("by_organizationId", ["organizationId"]),
   projects: defineTable({
     organizationId: v.id("organizations"),
     name: v.string(),

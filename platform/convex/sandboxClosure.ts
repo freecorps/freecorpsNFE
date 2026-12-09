@@ -440,7 +440,7 @@ export const deliver = internalAction({
 });
 
 /**
- * The operator's view of notice e-mails without an outcome, as `archiveNotice:mailStatus`: up to
+ * The operator's view of notice e-mails without an outcome (runbook in `arquivo-economico.md`): up to
  * `STUCK_LIST` notices per mail state, `pending` and `sending`, created before `before`.
  */
 export const mailStatus = internalQuery({
@@ -480,7 +480,7 @@ export const mailStatus = internalQuery({
 
 /**
  * Schedules again the send of notices still `pending` created more than `olderThanMinutes` ago,
- * as `archiveNotice:resumePending`: only one claim succeeds, and `sending` is never resumed.
+ * safe to repeat: only one claim succeeds, and `sending` is never resumed.
  */
 export const resumePending = internalMutation({
   args: { olderThanMinutes: v.optional(v.number()) },

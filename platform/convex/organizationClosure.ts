@@ -912,13 +912,16 @@ export const reapply = internalMutation({
   handler: async (ctx, args) => {
     const closure = await closureOf(ctx, args.organizationId);
     if (closure) {
-      // The earlier decision wins; a later local request cannot extend its deadline.
+      // The earlier decision wins, its guard included; a later local request cannot extend its
+      // deadline.
       if (closure.state !== "purged" && closure.requestedAt > args.requestedAt) {
-        const exportUntil = args.requestedAt + (closure.withoutGuard ? 0 : EXPORT_WINDOW);
+        const withoutGuard = args.withoutGuard === true || closure.withoutGuard === true;
+        const exportUntil = args.requestedAt + (withoutGuard ? 0 : EXPORT_WINDOW);
         await ctx.db.patch("organizationClosures", closure._id, {
           requestedAt: args.requestedAt,
           exportUntil,
           purgeBy: exportUntil + PURGE_WINDOW,
+          ...(withoutGuard ? { withoutGuard: true as const } : {}),
         });
         await armPurge(ctx, closure._id, closure.generation + 1, exportUntil);
       }
