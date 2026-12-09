@@ -22,7 +22,8 @@ const NAMES: Record<string, string> = { "3509502": "Campinas", "3550308": "São 
 function nfseXml(dps: DpsInput, extra = "", tail = "") {
   const inner = buildDps(dps).xml;
   const emi = dps.cLocEmi,
-    prestacao = dps.serv.cLocPrestacao;
+    // As entradas sintéticas informam o município, não o país (cPaisPrestacao).
+    prestacao = dps.serv.cLocPrestacao!;
   return (
     `<?xml version="1.0" encoding="UTF-8"?>` +
     `<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01"><infNFSe Id="NFS${CHAVE}">` +

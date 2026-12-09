@@ -9,7 +9,8 @@
  * E0015 (dCompet no futuro), E1229 (prolog dentro do elemento assinado).
  *
  * Exportação de serviço: tomador no exterior com NIF (ou cNaoNIF), endereço
- * em <endExt>, tribISSQN=3 + cPaisResult e grupo <comExt>.
+ * em <endExt>, tribISSQN=3 (cPaisResult opcional) e grupo <comExt>; o local da
+ * prestação pode ser o país (cPaisPrestacao) em vez do município.
  *
  * Diferença deliberada do legado: valores e alíquota chegam como texto
  * decimal exato (`"67.60"`, `"2"`), nunca centavos inteiros nem float. Casas
@@ -150,7 +151,13 @@ export interface DpsInput {
   dest?: DpsToma;
 
   serv: {
-    cLocPrestacao: string;
+    /**
+     * Local da prestação (TCLocPrest): um e só um dos dois. `cLocPrestacao` é o
+     * município IBGE; `cPaisPrestacao`, o país ISO alpha-2, que a exportação pode
+     * usar para o país do tomador.
+     */
+    cLocPrestacao?: string;
+    cPaisPrestacao?: string;
     cTribNac: string; // código nacional de 6 dígitos
     cTribMun?: string; // código municipal (Campinas exige)
     xDescServ: string;
@@ -162,7 +169,8 @@ export interface DpsInput {
     vServ: string; // BRL, decimal em texto
     // 1 = tributável | 2 = imunidade | 3 = exportação | 4 = não incidência
     tribISSQN: 1 | 2 | 3 | 4;
-    cPaisResult?: string; // obrigatório quando tribISSQN=3 (ISO alpha-2)
+    // País do resultado, ISO alpha-2: vai só com tribISSQN=3, e é opcional nos dois XSD.
+    cPaisResult?: string;
     tpRetISSQN: number; // 1 = não retido
     // % ISS em texto; TSDec1V2: até 2 casas (nacional omite no Simples, E0625).
     // A DPS 1.01 não tem cLocIncid: o local de incidência é calculado pelo fisco.
@@ -315,10 +323,12 @@ export function assembleDps(input: DpsInput): BuiltXml {
   if (input.dCompet > emission[1]!)
     fail("DPS_COMPETENCE_FUTURE", "dCompet não pode ser posterior à data de emissão (E0015).");
   const { valores: v, serv: s } = input;
-  if (v.tribISSQN === 3 && !v.cPaisResult)
-    fail("DPS_EXPORT_COUNTRY", "Exportação (tribISSQN=3) exige cPaisResult.");
   if (v.cPaisResult !== undefined && !/^[A-Z]{2}$/.test(v.cPaisResult))
     fail("DPS_FIELD_INVALID", "valores.cPaisResult deve ser código ISO de 2 letras.");
+  if ((s.cLocPrestacao === undefined) === (s.cPaisPrestacao === undefined))
+    fail("DPS_FIELD_INVALID", "Informe cLocPrestacao ou cPaisPrestacao, um só (TCLocPrest).");
+  if (s.cPaisPrestacao !== undefined && !/^[A-Z]{2}$/.test(s.cPaisPrestacao))
+    fail("DPS_FIELD_INVALID", "serv.cPaisPrestacao deve ser código ISO de 2 letras.");
   if (isTomaExterior(input.toma) && !s.comExt)
     fail("DPS_EXPORT_COMEXT", "Tomador no exterior exige o grupo comExt.");
   if (input.subst?.cMotivo === "99" && !input.subst.xMotivo)
@@ -377,7 +387,11 @@ export function assembleDps(input: DpsInput): BuiltXml {
       nt009 ? indDest : undefined,
       nt009 ? destGroup : undefined,
       el("serv", [
-        el("locPrest", [el("cLocPrestacao", digits(s.cLocPrestacao, 7, "serv.cLocPrestacao"))]),
+        el("locPrest", [
+          s.cPaisPrestacao === undefined
+            ? el("cLocPrestacao", digits(s.cLocPrestacao!, 7, "serv.cLocPrestacao"))
+            : el("cPaisPrestacao", s.cPaisPrestacao),
+        ]),
         el("cServ", [
           el("cTribNac", digits(s.cTribNac, 6, "serv.cTribNac")),
           opt("cTribMun", s.cTribMun),
@@ -403,7 +417,8 @@ export function assembleDps(input: DpsInput): BuiltXml {
         el("trib", [
           el("tribMun", [
             el("tribISSQN", String(v.tribISSQN)),
-            v.tribISSQN === 3 ? el("cPaisResult", v.cPaisResult!) : undefined,
+            // minOccurs="0" nos dois XSD: a exportação pode omiti-lo (#474).
+            v.tribISSQN === 3 ? opt("cPaisResult", v.cPaisResult) : undefined,
             el("tpRetISSQN", String(v.tpRetISSQN)),
             // TCTribMunicipal: pAliq vem DEPOIS de tpRetISSQN, com 2 casas. O legado
             // invertia a ordem e usava 4 casas pelo homolog antigo da IMA, que não

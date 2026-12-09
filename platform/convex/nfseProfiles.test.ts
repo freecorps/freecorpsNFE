@@ -455,6 +455,31 @@ it("guarda o envio do cTribMun à Sefin só quando marcado", async () => {
   expect(row!.activities[0]).not.toHaveProperty("cTribMunAtSefin");
 });
 
+it("guarda as opções de exportação da atividade só quando marcadas", async () => {
+  const { t, owner, scope } = await fixture();
+  const save = (on: boolean, expectedVersion: number) =>
+    owner.client.mutation(api.nfseProfiles.save, {
+      ...scope,
+      ...profile,
+      activities: [{ ...activity, cPaisPrestacaoFromTaker: on, cPaisResultOmitted: on }],
+      expectedVersion,
+    });
+  await save(true, 0);
+  expect((await rows(t))[0]!.activities[0]).toMatchObject({
+    cPaisPrestacaoFromTaker: true,
+    cPaisResultOmitted: true,
+  });
+  // Unchecked is the default: stored as absent, like a profile saved before #474.
+  await save(false, 1);
+  const [row] = await rows(t);
+  expect(row!.version).toBe(2);
+  expect(row!.activities[0]).not.toHaveProperty("cPaisPrestacaoFromTaker");
+  expect(row!.activities[0]).not.toHaveProperty("cPaisResultOmitted");
+  // Saving the defaults again is the same profile: no new version.
+  await save(false, 2);
+  expect((await rows(t))[0]!.version).toBe(2);
+});
+
 it("guarda a regra de câmbio da exportação e trata o padrão como ausente", async () => {
   const { t, owner, scope } = await fixture();
   const save = (exchangeRule: ExchangeRule | undefined, expectedVersion: number) =>

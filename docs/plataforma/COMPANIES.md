@@ -140,7 +140,10 @@ dígitos, que precisam começar pelo item e subitem da LC 116), NBS opcional
 dígitos: o sufixo que o município acrescenta ao `cTribNac`, como `001` em
 `010501001`; o código de nove dígitos é recusado), a opção de enviar o
 `cTribMun` também à Sefin Nacional (`cTribMunAtSefin`, gravada só quando
-marcada e recusada sem o código, com `CTRIBMUN_REQUIRED`), classificação IBS/CBS
+marcada e recusada sem o código, com `CTRIBMUN_REQUIRED`), duas opções que
+valem só na exportação e ficam gravadas só quando marcadas (local da prestação
+no país do tomador, `cPaisPrestacaoFromTaker`, e DPS sem `cPaisResult`,
+`cPaisResultOmitted`; o formulário as agrupa em "Só na exportação"), classificação IBS/CBS
 opcional e descrição padrão opcional (até 1000 caracteres). Duas atividades
 com a mesma classificação (CNAE, item, `cTribNac`, NBS e `cTribMun`) também
 são recusadas. O erro indica o código e a posição da atividade.
@@ -170,7 +173,8 @@ O canal de Campinas (`campinas-adn`) exige `cTribMun`, NBS e IBS/CBS na
 atividade e uma série na faixa de integração, também antes dessas datas. A
 Sefin Nacional ignora a série de Campinas e só recebe o `cTribMun` da
 atividade com `cTribMunAtSefin`. Veja
-[ISSUANCE.md](ISSUANCE.md#canal-de-campinas).
+[ISSUANCE.md](ISSUANCE.md#canal-de-campinas) e, para as opções de exportação,
+[campos configuráveis da DPS](ISSUANCE.md#campos-configuráveis-da-dps).
 
 A regra de câmbio vale só para serviço em moeda estrangeira, com a PTAX do dia
 útil anterior à data de referência: a da emissão ou, por escolha da empresa, a

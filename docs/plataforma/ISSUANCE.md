@@ -663,21 +663,37 @@ continua o de antes, e o snapshot congelado no aceite guarda a atividade
 inteira: uma emissão aceita antes de uma opção existir, ou antes de a empresa
 marcá-la, monta a mesma DPS.
 
-| Campo                        | Onde se configura                       | Padrão                        |
-| ---------------------------- | --------------------------------------- | ----------------------------- |
-| `cTribMun` na Sefin Nacional | Atividade do perfil (`cTribMunAtSefin`) | Só o canal de Campinas recebe |
-| `xCpl` do tomador            | Pedido (`taker.address.complement`)     | Ausente                       |
+| Campo                                 | Onde se configura                               | Padrão                        |
+| ------------------------------------- | ----------------------------------------------- | ----------------------------- |
+| `cTribMun` na Sefin Nacional          | Atividade do perfil (`cTribMunAtSefin`)         | Só o canal de Campinas recebe |
+| `xCpl` do tomador                     | Pedido (`taker.address.complement`)             | Ausente                       |
+| Local da prestação no país do tomador | Atividade do perfil (`cPaisPrestacaoFromTaker`) | Município do prestador        |
+| `cPaisResult` omitido                 | Atividade do perfil (`cPaisResultOmitted`)      | Enviado com o país do tomador |
 
 A nota de exportação do contador comparada em 08/12/2026
 ([evidência](../v1.0/evidence/6/2026-12-08/README.md#o-que-diverge)) leva
 `cTribMun` 001 à Sefin; o campo é opcional no XSD de produção e no da
 produção restrita. A DPS com ele não foi enviada à Sefin por esta plataforma:
 um código que o município não parametrizou para o `cTribNac` pode ser
-recusado, e a escolha é da contabilidade. Seguem fixos, até a PR do grupo
-deles: tributos aproximados (`vTotTribFed` e `vTotTribEst` 0.00, sem
-`tribFed`), local da prestação (sempre o município do prestador),
-`tribISSQN` 1 na nacional, `cPaisResult` sempre na exportação e o grupo
-`comExt` com `COM_EXT_DEFAULTS`.
+recusado, e a escolha é da contabilidade.
+
+As duas opções de exportação (#474) valem só para pedidos com `market`
+`export`; a DPS nacional as ignora. Com `cPaisPrestacaoFromTaker`, o local da
+prestação vai como `cPaisPrestacao` com o país do tomador, em vez de
+`cLocPrestacao` com o município do prestador; o `TCLocPrest` dos dois XSD é a
+escolha entre os dois. Com `cPaisResultOmitted`, a DPS sai sem `cPaisResult`,
+que é `minOccurs="0"` nos dois XSD; o pacote `fiscal-nfse` não o exige mais
+com `tribISSQN` 3. Nenhuma das duas muda o ISS (`tribISSQN` 3, sem alíquota).
+A nota do contador autorizada na produção em 29/11/2026 leva as duas formas;
+a DPS do site com elas passa no XSD de produção e no da produção restrita, mas
+não foi enviada à Sefin por esta plataforma. Se a omissão do `cPaisResult`
+nessa nota é a regra ou acaso ainda depende da confirmação da contabilidade;
+por isso a opção começa desligada.
+
+Seguem fixos, até a PR do grupo deles: tributos aproximados (`vTotTribFed` e
+`vTotTribEst` 0.00, sem `tribFed`), local da prestação na nacional (sempre o
+município do prestador), `tribISSQN` 1 na nacional e o grupo `comExt` com
+`COM_EXT_DEFAULTS`.
 
 ## Canal de Campinas
 

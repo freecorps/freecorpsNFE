@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
   BACEN_CURRENCY,
+  DPS_LAYOUTS,
   NfseError,
   buildDps,
   buildDpsId,
@@ -313,9 +314,37 @@ describe("exportação (tomador no exterior)", () => {
     expect(naoIncidente).toContain("<tribISSQN>4</tribISSQN><tpRetISSQN>1</tpRetISSQN>");
   });
 
-  it("recusa exportação sem cPaisResult e tomador exterior sem comExt", () => {
+  it("país da prestação e cPaisResult omitido passam nos dois XSD (#474)", () => {
+    const { cLocPrestacao: _municipio, ...serv } = exportInput.serv;
     const valores = { ...exportInput.valores, cPaisResult: undefined };
-    expect(code(() => buildDps({ ...exportInput, valores }))).toBe("DPS_EXPORT_COUNTRY");
+    for (const layout of DPS_LAYOUTS) {
+      // buildDps confere o resultado no XSD do leiaute e recusa o que não cabe.
+      const built = buildDps({
+        ...exportInput,
+        layout,
+        serv: { ...serv, cPaisPrestacao: "US" },
+        valores,
+      });
+      expect(built.xml, layout).toContain(
+        "<locPrest><cPaisPrestacao>US</cPaisPrestacao></locPrest>",
+      );
+      expect(built.xml, layout).not.toContain("<cLocPrestacao>");
+      expect(built.xml, layout).toContain("<tribISSQN>3</tribISSQN><tpRetISSQN>1</tpRetISSQN>");
+    }
+  });
+
+  it("recusa local da prestação ausente, duplo ou com país malformado", () => {
+    const { cLocPrestacao: _municipio, ...semLocal } = exportInput.serv;
+    expect(code(() => buildDps({ ...exportInput, serv: semLocal }))).toBe("DPS_FIELD_INVALID");
+    const duplo = { ...exportInput.serv, cPaisPrestacao: "US" };
+    expect(code(() => buildDps({ ...exportInput, serv: duplo }))).toBe("DPS_FIELD_INVALID");
+    for (const cPaisPrestacao of ["us", "USA", "U1"]) {
+      const serv = { ...semLocal, cPaisPrestacao };
+      expect(code(() => buildDps({ ...exportInput, serv }))).toBe("DPS_FIELD_INVALID");
+    }
+  });
+
+  it("recusa cPaisResult malformado e tomador exterior sem comExt", () => {
     for (const cPaisResult of ["us", "USA", "U1"]) {
       const malformed = { ...exportInput.valores, cPaisResult };
       expect(code(() => buildDps({ ...exportInput, valores: malformed }))).toBe(

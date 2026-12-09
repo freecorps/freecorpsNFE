@@ -50,6 +50,8 @@ function activity(input: NfseActivity, index: number): NfseActivity {
   if (cTribMun && !/^\d{3}$/.test(cTribMun)) invalid("INVALID_CTRIBMUN", index);
   const cTribMunAtSefin = input.cTribMunAtSefin === true;
   if (cTribMunAtSefin && !cTribMun) invalid("CTRIBMUN_REQUIRED", index);
+  const cPaisPrestacaoFromTaker = input.cPaisPrestacaoFromTaker === true;
+  const cPaisResultOmitted = input.cPaisResultOmitted === true;
   const ibsCbs = input.ibsCbs && {
     cIndOp: digits(input.ibsCbs.cIndOp),
     cst: digits(input.ibsCbs.cst),
@@ -72,6 +74,8 @@ function activity(input: NfseActivity, index: number): NfseActivity {
     ...(nbs ? { nbs } : {}),
     ...(cTribMun ? { cTribMun } : {}),
     ...(cTribMunAtSefin ? { cTribMunAtSefin } : {}),
+    ...(cPaisPrestacaoFromTaker ? { cPaisPrestacaoFromTaker } : {}),
+    ...(cPaisResultOmitted ? { cPaisResultOmitted } : {}),
     ...(ibsCbs ? { ibsCbs } : {}),
     ...(description ? { description } : {}),
   };

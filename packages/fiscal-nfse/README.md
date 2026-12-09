@@ -529,7 +529,9 @@ O tomador no exterior usa NIF ou `cNaoNIF`, endereço completo em `endExt`
 (código postal, cidade, estado/província/região) mais logradouro, número e
 bairro, e o grupo `comExt` (moeda BACEN, `mdPrestacao`, `vincPrest` etc.). Sem
 bairro no endereço, a região, o distrito ou `N/A` cabem em `TSBairro`. `tribISSQN=3`
-(exportação) exige `cPaisResult`; `tribISSQN=4` (não incidência) é aceito.
+(exportação) leva `cPaisResult` quando informado (o campo é opcional nos dois
+XSD); `tribISSQN=4` (não incidência) é aceito. O local da prestação é o
+município (`cLocPrestacao`) ou, na exportação, o país (`cPaisPrestacao`), um só.
 O teste de exportação usa um tomador fictício no Canadá, valor em CAD e uma
 resposta Olinda sintética, e confere a ordem dos grupos por DOM.
 

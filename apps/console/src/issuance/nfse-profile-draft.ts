@@ -32,6 +32,10 @@ export type Activity = {
   cTribMun: string;
   /** "yes" also sends `cTribMun` to the Sefin Nacional; a string, as drafts keep only text. */
   cTribMunAtSefin: "" | "yes";
+  /** Export only: "yes" puts the taker's country as the place of supply (`cPaisPrestacao`). */
+  cPaisPrestacaoFromTaker: "" | "yes";
+  /** Export only: "yes" leaves `cPaisResult` out of the DPS. */
+  cPaisResultOmitted: "" | "yes";
   ibsCIndOp: string;
   ibsCst: string;
   ibsCClassTrib: string;
@@ -130,11 +134,14 @@ export const emptyActivity: Activity = {
   nbs: "",
   cTribMun: "",
   cTribMunAtSefin: "",
+  cPaisPrestacaoFromTaker: "",
+  cPaisResultOmitted: "",
   ibsCIndOp: "",
   ibsCst: "",
   ibsCClassTrib: "",
   description: "",
 };
+const yes = (option: boolean | undefined) => (option ? ("yes" as const) : ("" as const));
 export function draftOf(profile: Profile | null): Draft {
   return {
     municipalRegistration: profile?.municipalRegistration ?? "",
@@ -148,16 +155,20 @@ export function draftOf(profile: Profile | null): Draft {
     exchangeQuote: exchangeRuleIn(profile).quote,
     exchangeRounding: exchangeRuleIn(profile).rounding,
     exchangeReference: exchangeRuleIn(profile).reference,
-    activities: profile?.activities.map(({ ibsCbs, cTribMunAtSefin, ...a }) => ({
-      ...a,
-      nbs: a.nbs ?? "",
-      cTribMun: a.cTribMun ?? "",
-      cTribMunAtSefin: cTribMunAtSefin ? ("yes" as const) : ("" as const),
-      ibsCIndOp: ibsCbs?.cIndOp ?? "",
-      ibsCst: ibsCbs?.cst ?? "",
-      ibsCClassTrib: ibsCbs?.cClassTrib ?? "",
-      description: a.description ?? "",
-    })) ?? [{ ...emptyActivity }],
+    activities: profile?.activities.map(
+      ({ ibsCbs, cTribMunAtSefin, cPaisPrestacaoFromTaker, cPaisResultOmitted, ...a }) => ({
+        ...a,
+        nbs: a.nbs ?? "",
+        cTribMun: a.cTribMun ?? "",
+        cTribMunAtSefin: yes(cTribMunAtSefin),
+        cPaisPrestacaoFromTaker: yes(cPaisPrestacaoFromTaker),
+        cPaisResultOmitted: yes(cPaisResultOmitted),
+        ibsCIndOp: ibsCbs?.cIndOp ?? "",
+        ibsCst: ibsCbs?.cst ?? "",
+        ibsCClassTrib: ibsCbs?.cClassTrib ?? "",
+        description: a.description ?? "",
+      }),
+    ) ?? [{ ...emptyActivity }],
   };
 }
 export function argsOf(draft: Draft) {
@@ -183,6 +194,8 @@ export function argsOf(draft: Draft) {
         nbs,
         cTribMun,
         cTribMunAtSefin,
+        cPaisPrestacaoFromTaker,
+        cPaisResultOmitted,
         ibsCIndOp,
         ibsCst,
         ibsCClassTrib,
@@ -194,6 +207,8 @@ export function argsOf(draft: Draft) {
         ...(cTribMun.trim() ? { cTribMun } : {}),
         // Sent even without the code, so the server names the missing one.
         ...(cTribMunAtSefin === "yes" ? { cTribMunAtSefin: true } : {}),
+        ...(cPaisPrestacaoFromTaker === "yes" ? { cPaisPrestacaoFromTaker: true } : {}),
+        ...(cPaisResultOmitted === "yes" ? { cPaisResultOmitted: true } : {}),
         // Any of the three fields sends the group, so the server names an incomplete one.
         ...(ibsCIndOp.trim() || ibsCst.trim() || ibsCClassTrib.trim()
           ? { ibsCbs: { cIndOp: ibsCIndOp, cst: ibsCst, cClassTrib: ibsCClassTrib } }
@@ -205,7 +220,7 @@ export function argsOf(draft: Draft) {
 }
 
 export const activityFields: Array<{
-  key: Exclude<keyof Activity, "description" | "cTribMunAtSefin">;
+  key: Exclude<keyof Activity, "description" | ActivityOption>;
   label: string;
   help?: string;
   max: number;
@@ -327,6 +342,13 @@ export function ibsCbsNote(opSimpNac: Draft["opSimpNac"], today: string, rules =
 
 export const activityId = (index: number, key: keyof Activity) => `nfse-activity-${index}-${key}`;
 export const CTRIBMUN_AT_SEFIN_LABEL = "Enviar o código municipal também à Sefin Nacional";
+/** The activity's checkboxes, by key, with the label the form and the conflict list show. */
+export const activityOptionLabels = {
+  cTribMunAtSefin: CTRIBMUN_AT_SEFIN_LABEL,
+  cPaisPrestacaoFromTaker: "Local da prestação no país do tomador",
+  cPaisResultOmitted: "Omitir o país do resultado (cPaisResult)",
+} as const;
+export type ActivityOption = keyof typeof activityOptionLabels;
 const profileFieldLabels: Array<[id: string, label: string]> = [
   ["nfse-municipality", "Código IBGE do município"],
   ["nfse-registration", "Inscrição municipal"],

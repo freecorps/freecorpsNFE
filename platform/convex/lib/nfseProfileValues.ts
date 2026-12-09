@@ -55,6 +55,17 @@ export const nfseActivity = v.object({
    */
   cTribMunAtSefin: v.optional(v.boolean()),
   /**
+   * Export only (#474): the place of supply is the taker's country (`cPaisPrestacao`) instead of
+   * the provider's municipality (`cLocPrestacao`). The domestic DPS ignores it. Stored only when
+   * true.
+   */
+  cPaisPrestacaoFromTaker: v.optional(v.boolean()),
+  /**
+   * Export only (#474): leave `cPaisResult` out of the DPS (`minOccurs="0"` in both XSD), as the
+   * accountant's note authorized on 29/11/2026. The domestic DPS ignores it. Stored only when true.
+   */
+  cPaisResultOmitted: v.optional(v.boolean()),
+  /**
    * IBS/CBS classification of the activity (group `IBSCBS`). Issuing requires it when the Ato
    * Conjunto RFB/CGIBS 4/2026 makes the group mandatory, and the Campinas validator always does.
    */
