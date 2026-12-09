@@ -1,3 +1,8 @@
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
 import {
   compareProfiles,
@@ -120,5 +125,43 @@ describe("summarizeVitestReport e compareProfiles", () => {
     expect(formatDuration(450)).toBe("450 ms");
     expect(formatDuration(12_345)).toBe("12.35 s");
     expect(formatDuration(125_000)).toBe("2m 05.0s");
+  });
+
+  it("remove a pasta temporária mesmo quando o Vitest falha sem gravar o JSON", () => {
+    const scratch = mkdtempSync(join(tmpdir(), "fnfe-profile-test-"));
+    const fakeTmp = join(scratch, "tmp");
+    const preload = join(scratch, "preload.mjs");
+    try {
+      writeFileSync(
+        preload,
+        `
+import cp from "node:child_process";
+import { mkdirSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+mkdirSync(${JSON.stringify(fakeTmp)}, { recursive: true });
+cp.spawnSync = () => ({ status: 1 });
+syncBuiltinESMExports();
+`,
+      );
+      const result = spawnSync(
+        process.execPath,
+        [
+          "--import",
+          pathToFileURL(preload).href,
+          resolve("scripts/ci/test-profile.mjs"),
+          "repository",
+        ],
+        {
+          cwd: resolve("."),
+          env: { ...process.env, TMPDIR: fakeTmp, TMP: fakeTmp, TEMP: fakeTmp },
+          encoding: "utf8",
+        },
+      );
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("não gerou o relatório JSON");
+      expect(readdirSync(fakeTmp)).toEqual([]);
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
   });
 });

@@ -134,7 +134,9 @@ const mocking = /\bvi\.(mock|doMock)\(/;
 // `from "./x"`, `import "./x"` e `import("./x")`, com caminho relativo.
 const localImport = /(?:\bfrom|\bimport)\s*\(?\s*["'](\.\.?\/[^"']+)["']/g;
 
-const ignoredDirs = new Set(["node_modules", "dist", "build"]);
+const ignoredDirs = new Set(["node_modules", "dist"]);
+// Pastas geradas específicas (não pular nomes genéricos como `scripts/build`).
+const ignoredPaths = new Set(["apps/docs/build"]);
 
 /**
  * Prefixo fixo (sem coringas) de um padrão de glob e se ele precisa descer em
@@ -182,7 +184,12 @@ function filesOf({ include, exclude }) {
     for (const entry of entries) {
       const path = `${dir}/${entry.name}`;
       if (entry.isDirectory()) {
-        if (recursive && !ignoredDirs.has(entry.name) && !entry.name.startsWith("."))
+        if (
+          recursive &&
+          !ignoredDirs.has(entry.name) &&
+          !ignoredPaths.has(path) &&
+          !entry.name.startsWith(".")
+        )
           walk(path, false, true);
       } else if (entry.isFile() && matches(path, include) && !matches(path, exclude))
         files.add(path);

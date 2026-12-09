@@ -9,6 +9,7 @@ import { sanitizeReport } from "../scripts/lib/ci.mjs";
 import { subprocessEnvironment } from "../scripts/lib/subprocess-environment.mjs";
 import {
   areaCommand,
+  areaFiles,
   mocks,
   projectsFor,
   reportSuites,
@@ -328,4 +329,18 @@ it("keeps the platform commands on the platform and packages projects", () => {
   expect(read("package.json")["platform:test"]).toBe(
     "vp run test:platform && vp run test:packages",
   );
+});
+
+it("lists every tracked test file of each area in areaFiles, including scripts/build", () => {
+  const tracked = execFileSync("git", ["ls-files", "*.test.ts", "*.test.tsx"], {
+    encoding: "utf8",
+  })
+    .trim()
+    .split("\n")
+    .filter(Boolean);
+  for (const { name } of testProjects) {
+    const owned = tracked.filter((file) => projectsFor(file).some((owner) => owner.name === name));
+    const listed = new Set(areaFiles(name));
+    for (const file of owned) expect(listed.has(file), `${name}: ${file}`).toBe(true);
+  }
 });
