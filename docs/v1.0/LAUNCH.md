@@ -38,8 +38,11 @@ declaram licença; remetem a [LICENSING.md](../../LICENSING.md).
 
 Notas da release em
 [releases/freecorpsnfe-sdk-0.2.0.md](releases/freecorpsnfe-sdk-0.2.0.md);
-aceite e recibo da publicação na #149. O texto abaixo cita só o que está no
-npm e no ar. Canal e data são do mantenedor; nada foi divulgado.
+aceite e recibo da publicação na #149. O texto abaixo cita o que está no npm
+e no ar, mais a release do GitHub: ele sai só depois da tag e da release do
+passo 7 de [release.md](../operacao/release.md#publicar-um-lote-aceito), que
+fazem o link das notas funcionar. Canal e data são do mantenedor; nada foi
+divulgado.
 
 > Saiu a 0.2.0 do SDK TypeScript do Freecorps Fiscal.
 >
