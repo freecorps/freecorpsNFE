@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vite-plus/test";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { migrations } from "./migrations";
+import { allocationCustodyPatch, migrations, settingsCustodyPatch } from "./migrations";
 import {
   platformTest,
   usePlatformEnvironment,
@@ -144,4 +144,16 @@ it("numa base sem linhas de plano, conclui sem escrever", async () => {
   await dropCustody(t);
   expect(await rows(t)).toEqual({ settings: [], allocations: [], receipts: [] });
   expect((await migrationStates(t)).map(({ state }) => state)).toEqual(["success", "success"]);
+});
+
+it("só escreve numa linha que ainda tem um dos campos; a linha limpa fica sem patch", () => {
+  expect(settingsCustodyPatch({})).toBeUndefined();
+  const cleared = { custodyCents: undefined, allocatedCustodyCents: undefined };
+  expect(settingsCustodyPatch({ custodyCents: 0 })).toEqual(cleared);
+  expect(settingsCustodyPatch({ allocatedCustodyCents: 10_800 })).toEqual(cleared);
+  expect(settingsCustodyPatch({ custodyCents: 60_000, allocatedCustodyCents: 10_800 })).toEqual(
+    cleared,
+  );
+  expect(allocationCustodyPatch({})).toBeUndefined();
+  expect(allocationCustodyPatch({ custodyCents: 0 })).toEqual({ custodyCents: undefined });
 });
