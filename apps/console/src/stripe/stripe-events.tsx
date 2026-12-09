@@ -6,7 +6,7 @@ import { api } from "../../../../platform/convex/_generated/api";
 import type { Organization } from "../organizations/organizations";
 import { Feedback } from "../projects/project-sections";
 import { useAsyncAction } from "../lib/async-action";
-import { formatDateTime, formatMoney } from "../lib/format";
+import { formatDateTime, formatDecimal, formatMoney } from "../lib/format";
 import { More } from "../lib/load-more";
 import { Button } from "../ui/button";
 import { ConfirmDialog } from "../ui/dialog";
@@ -65,7 +65,8 @@ function badgeOf<K extends string>(map: Record<K, [Tone, string]>, value: string
   return (map as Record<string, [Tone, string]>)[value] ?? ["neutral", value];
 }
 const eventCodes: Record<string, string> = {
-  ZERO_AMOUNT: "Cobrança de valor zero: não há nota.",
+  ZERO_AMOUNT:
+    "Nada foi pago nesta cobrança, por ser de valor zero ou toda coberta pelo saldo de crédito do cliente: não há nota.",
   NOT_PAID: "A sessão de checkout ainda não estava paga. A nota sai com o pagamento confirmado.",
   CHECKOUT_NOT_PAYMENT:
     "Checkout de assinatura ou configuração: a nota sai do invoice.paid da fatura.",
@@ -76,6 +77,8 @@ const eventCodes: Record<string, string> = {
   DUPLICATE_CHARGE: "Esta cobrança já chegou em outro evento; a nota é a do primeiro.",
   CONNECTION_DISABLED: "A conexão estava desativada quando o evento chegou.",
   EVENT_MALFORMED: "O evento veio sem os campos esperados e não pôde ser lido.",
+  NOT_FOUND:
+    "A conexão perdeu a autorização: a concessão do projeto para a empresa foi revogada ou alterada, ou o projeto foi desativado, depois que ela foi salva. Um proprietário ou administrador restabelece a concessão ou reativa o projeto e salva a conexão de novo; numa cobrança, use “Tentar de novo” em seguida.",
   STRIPE_ACTIVITY_MISSING: "A conexão não tem atividade para o mercado deste cliente.",
   STRIPE_CURRENCY_UNSUPPORTED:
     "Moeda não suportada para o mercado: nacional em BRL; exterior em USD, CAD, EUR ou GBP.",
@@ -104,6 +107,12 @@ const missingLabels: Record<string, string> = {
   city: "cidade",
   nif: "NIF (tax ID)",
 };
+/** Two-place amounts as money; JPY, KWD and the like as recorded, without rounding (#397). */
+function chargeAmount(amount: string, currency: string) {
+  return /^\d+\.\d{2}$/.test(amount)
+    ? formatMoney(amount, currency)
+    : `${currency} ${formatDecimal(amount)}`;
+}
 export function eventCodeText(code: string) {
   return eventCodes[code] ?? errorMessages[code] ?? `A plataforma recusou o pedido (${code}).`;
 }
@@ -227,7 +236,7 @@ function EventRow({
       </div>
       <p className="gestao-meta">
         {formatDateTime(e.receivedAt)}
-        {e.charge ? ` · ${formatMoney(e.charge.amount, e.charge.currency)}` : ""}
+        {e.charge ? ` · ${chargeAmount(e.charge.amount, e.charge.currency)}` : ""}
         {customer?.name ? ` · ${customer.name}` : ""}
         {customer?.country ? ` (${customer.country})` : ""}
         {e.charge ? ` · ${e.charge.reference ?? e.charge.id}` : ""}

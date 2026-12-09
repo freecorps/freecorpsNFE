@@ -105,10 +105,28 @@ export function readEnvelope(body: string): StripeEnvelope | null | "INVALID" {
   return { id, type: type as StripeEventType, livemode: event.livemode === true, created, object };
 }
 
-/** Stripe minor units to exact decimal text. Only 2-decimal currencies are accepted later. */
-export function minorToDecimal(minor: number) {
-  const digits = String(minor).padStart(3, "0");
-  return `${digits.slice(0, -2)}.${digits.slice(-2)}`;
+/**
+ * Currencies whose Stripe amounts are not in hundredths
+ * (https://docs.stripe.com/currencies#minor-units). ISK, HUF and TWD stay in hundredths on the
+ * API even though they are charged in whole units, and so does UGX, though Stripe lists it as
+ * zero-decimal: UGX 5 arrives as 500.
+ */
+const ZERO_DECIMAL = new Set(
+  "BIF CLP DJF GNF JPY KMF KRW MGA PYG RWF VND VUV XAF XOF XPF".split(" "),
+);
+const THREE_DECIMAL = new Set("BHD JOD KWD OMR TND".split(" "));
+
+/**
+ * Stripe minor units to exact decimal text in the currency's own unit: 1000 JPY is "1000", not
+ * "10.00" (#397). Only 2-decimal currencies are issued; the others are recorded with the right
+ * value and fail with `STRIPE_CURRENCY_UNSUPPORTED`.
+ */
+export function minorToDecimal(minor: number, currency: string) {
+  const code = currency.toUpperCase();
+  if (ZERO_DECIMAL.has(code)) return String(minor);
+  const places = THREE_DECIMAL.has(code) ? 3 : 2;
+  const digits = String(minor).padStart(places + 1, "0");
+  return `${digits.slice(0, -places)}.${digits.slice(-places)}`;
 }
 
 function customerOf(details: Json | undefined, address: Json | undefined, taxIds: unknown) {
@@ -149,6 +167,8 @@ export function readCharge(event: StripeEnvelope): ChargeReading {
   const o = event.object;
   if (event.type === "invoice.paid") {
     const id = str(o.id, 255);
+    // The note is for what was paid (ADR 0006): the customer's credit balance applied to the
+    // invoice is not part of it, and an invoice covered by credit alone is ZERO_AMOUNT (#397).
     const amount = int(o.amount_paid);
     if (!id || !id.startsWith("in_") || amount === undefined)
       return { kind: "ignored", code: "EVENT_MALFORMED" };
@@ -163,6 +183,7 @@ export function readCharge(event: StripeEnvelope): ChargeReading {
     const invoicedAt =
       int(o.effective_at) ?? int(obj(o.status_transitions)?.finalized_at) ?? int(o.created);
     const reference = str(o.number, 100);
+    const currency = (str(o.currency, 3) ?? "").toUpperCase();
     return {
       kind: "charge",
       charge: {
@@ -170,8 +191,8 @@ export function readCharge(event: StripeEnvelope): ChargeReading {
         id,
         ...(reference ? { reference } : {}),
         ...(paymentIntentId ? { paymentIntentId } : {}),
-        currency: (str(o.currency, 3) ?? "").toUpperCase(),
-        amount: minorToDecimal(amount),
+        currency,
+        amount: minorToDecimal(amount, currency),
         paidAt: paidAt * 1000,
         ...(invoicedAt !== undefined ? { invoicedAt: invoicedAt * 1000 } : {}),
         items: Array.isArray(lines)
@@ -204,6 +225,7 @@ export function readCharge(event: StripeEnvelope): ChargeReading {
     // `invoice_creation` is set when the session is created, so it is there whatever the order
     // of the events; `invoice` may still be empty on a payment that settles later.
     const invoiced = !!ref(o.invoice) || obj(o.invoice_creation)?.enabled === true;
+    const currency = (str(o.currency, 3) ?? "").toUpperCase();
     return {
       kind: "charge",
       charge: {
@@ -211,8 +233,8 @@ export function readCharge(event: StripeEnvelope): ChargeReading {
         id,
         ...(paymentIntentId ? { paymentIntentId } : {}),
         ...(invoiced ? { invoiced: true as const } : {}),
-        currency: (str(o.currency, 3) ?? "").toUpperCase(),
-        amount: minorToDecimal(amount),
+        currency,
+        amount: minorToDecimal(amount, currency),
         paidAt: event.created * 1000,
         items: [],
         customer: customerOf(details, obj(details?.address), details?.tax_ids),

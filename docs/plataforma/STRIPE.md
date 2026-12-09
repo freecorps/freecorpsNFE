@@ -91,6 +91,20 @@ A plataforma não chama a API do Stripe. Tudo vem do evento:
 | Tax ids                 | `customer_tax_ids`                | `customer_details.tax_ids`        |
 | Ligação com o reembolso | `invoice_payment.paid`            | `payment_intent`                  |
 
+A nota sai pelo que foi pago. Na fatura, `amount_paid` já desconta o saldo de
+crédito do cliente (`starting_balance`) aplicado a ela: o crédito fica fora da
+nota, e uma fatura toda coberta por crédito fica `ignored` com `ZERO_AMOUNT`. O
+crédito de um ajuste manual funciona como desconto; o de um downgrade ou de uma
+nota de crédito vem de uma cobrança que já teve nota pelo valor cheio, e
+tributá-lo de novo dobraria a base.
+
+O valor vem em unidades mínimas do Stripe e é gravado na unidade da moeda:
+centésimos na maioria, unidade inteira nas moedas sem casas decimais (JPY,
+KRW, CLP e as demais da lista do Stripe, exceto UGX, que a API manda em
+centésimos) e milésimos em BHD, JOD, KWD, OMR e TND. Um checkout de 1000 JPY
+aparece como "JPY 1.000" e falha com `STRIPE_CURRENCY_UNSUPPORTED`: só emitem
+BRL no nacional e USD, CAD, EUR ou GBP na exportação.
+
 Exportação exige nome, linha 1, cidade, CEP/postal code e país; estado e linha 2
 ficam `N/A` quando faltam. O NIF é o primeiro tax id não brasileiro. Moeda USD,
 CAD, EUR ou GBP.
