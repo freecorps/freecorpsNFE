@@ -27,7 +27,7 @@ afirmação e as decisões ficam em `docs/v1.0/`:
 | `termos-de-uso-2026-11-04`           | 04/11/2026 (ADR 0012)                                 | `41a617856f796a8d6219d04eb4a5260effc3eb59669d6146c483ca7f2f130748` | Substituída em 05/11/2026 |
 | `termos-de-uso-2026-11-05`           | 05/11/2026 (#169)                                     | `6454cb58aab5a4608b3971ca3d564ebc13132d4cf7aca1cca14ef638ca15f726` | Substituída em 09/11/2026 |
 | `termos-de-uso-2026-11-09`           | 09/11/2026                                            | `5e724f85a52c0cdf3fcbfcdd29699c0e94f42007a70b0ea8ec355a67242ba64b` | Substituída em 09/12/2026 |
-| `termos-de-uso-2026-12-09`           | 09/12/2026 (ADR 0014)                                 | `1bde37119f460da9f4268339090c8234b54956bc8f2abe0837b1bc3536b512fc` | Atual                     |
+| `termos-de-uso-2026-12-09`           | 09/12/2026 (ADR 0014)                                 | `946859d2724954bed57289e5db0f52a321c6611761c6acb6a37eaf8d8276fa33` | Atual                     |
 | `politica-de-privacidade-2026-11-01` | 01/11/2026 (#428)                                     | `02742f6e09412c1120dfde651216ce4c4c9c601a63fd453aaf3109dd04a3a899` | Substituída em 09/11/2026 |
 | `politica-de-privacidade-2026-11-09` | 09/11/2026                                            | `73bafea7430910be042f4afa890eb02cbfab3450fd4fa30018487b67065050c5` | Atual                     |
 

@@ -124,11 +124,11 @@ A Freecorps pode encerrar a organização:
 - por falta de pagamento, no 70º dia depois do vencimento do período pago, como diz a seção 5A;
 - no plano Gratuito, por inatividade, como diz o parágrafo seguinte.
 
-O encerramento sem motivo e o por violação seguem as regras do encerramento pelo cliente: 30 dias para exportar e, depois, o apagamento. Na falta de pagamento e na inatividade do Gratuito, o prazo para exportar já correu antes do encerramento, que apaga os dados sem nova janela.
+O encerramento sem motivo, o por violação e o da organização só com Sandbox seguem as regras do encerramento pelo cliente: 30 dias para exportar e, depois, o apagamento. Na falta de pagamento e na inatividade do Gratuito, o prazo para exportar já correu antes do encerramento, que apaga os dados sem nova janela.
 
 Plano Gratuito sem atividade. O plano Gratuito não fica inadimplente, mas uma organização no Gratuito que passa 12 meses sem atividade recebe aviso por e-mail aos Proprietários e Administradores e no console. A partir do aviso, ela tem 60 dias para exportar os dados. Qualquer atividade nesse prazo cancela o aviso. Sem atividade, a Freecorps encerra a organização no fim dos 60 dias e apaga os dados; a conta de cada pessoa continua. Uma organização no Gratuito que só tem Sandbox segue o parágrafo seguinte.
 
-Organização só com Sandbox. Uma organização que nunca teve dados de Produção e fica 90 dias sem atividade é encerrada pela Freecorps, depois de aviso de 30 dias por e-mail aos Proprietários e Administradores e no console, onde eles podem mantê-la ativa. Para isso, uma nota recebida conta como dado de Produção, mesmo guardada no Sandbox, salvo quando o XML dela a declara emitida em homologação. Nenhum documento dela tem validade fiscal, e os dados são apagados depois do encerramento; a conta de cada pessoa continua.
+Organização só com Sandbox. Uma organização que nunca teve dados de Produção e fica 90 dias sem atividade é encerrada pela Freecorps, depois de aviso de 30 dias por e-mail aos Proprietários e Administradores e no console, onde eles podem mantê-la ativa. Para isso, uma nota recebida conta como dado de Produção, mesmo guardada no Sandbox, salvo quando o XML dela a declara emitida em homologação. Depois do encerramento, ela tem 30 dias para exportar, e então os dados são apagados. Nenhum documento dela tem validade fiscal; a conta de cada pessoa continua.
 
 ## 10. Responsabilidade
 

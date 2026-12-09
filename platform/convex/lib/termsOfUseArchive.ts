@@ -41,7 +41,7 @@ export const TERMS_OF_USE_ARCHIVE: Readonly<Record<string, { sha256: string; sin
     since: "2026-11-09",
   },
   "termos-de-uso-2026-12-09": {
-    sha256: "1bde37119f460da9f4268339090c8234b54956bc8f2abe0837b1bc3536b512fc",
+    sha256: "946859d2724954bed57289e5db0f52a321c6611761c6acb6a37eaf8d8276fa33",
     since: "2026-12-09",
   },
 };
