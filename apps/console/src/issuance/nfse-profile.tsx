@@ -500,9 +500,12 @@ function ProfileForm({
                   </Fragment>
                 );
               })}
-              <fieldset className="fiscal-subfieldset">
+              <fieldset
+                className="fiscal-subfieldset"
+                aria-describedby={`nfse-activity-${index}-export-help`}
+              >
                 <legend className="fiscal-sublegend">Só na exportação</legend>
-                <p className="ui-help">
+                <p id={`nfse-activity-${index}-export-help`} className="ui-help">
                   Valem para os pedidos de exportação desta atividade; a emissão nacional ignora as
                   duas. Confirme com a contabilidade antes de marcar.
                 </p>

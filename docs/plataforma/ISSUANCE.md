@@ -686,7 +686,9 @@ que é `minOccurs="0"` nos dois XSD; o pacote `fiscal-nfse` não o exige mais
 com `tribISSQN` 3. Nenhuma das duas muda o ISS (`tribISSQN` 3, sem alíquota).
 A nota do contador autorizada na produção em 29/11/2026 leva as duas formas;
 a DPS do site com elas passa no XSD de produção e no da produção restrita, mas
-não foi enviada à Sefin por esta plataforma. Se a omissão do `cPaisResult`
+não foi enviada à Sefin por esta plataforma. As opções valem em qualquer
+canal: o validador de Campinas segue o mesmo XSD 1.01, mas nenhuma DPS com
+elas chegou a ele, e a nota do contador saiu pela Sefin. Se a omissão do `cPaisResult`
 nessa nota é a regra ou acaso ainda depende da confirmação da contabilidade;
 por isso a opção começa desligada.
 
