@@ -1571,13 +1571,17 @@ gerado de uma NFS-e real. O que segue continua sem prova real:
 - A produção além de uma nota: em 08/12/2026, uma NFS-e de teste de
   exportação do Simples de Campinas, com tomador sem NIF, foi autorizada pela
   Sefin Nacional de produção pelo site, achada única pelo `verify_issued` e
-  cancelada (#6). Ela foi pedida pelo console: nenhuma emissão de produção
-  passou pela REST ou pelo SDK. Nenhuma nota doméstica, com NIF ou de outro
-  município saiu em produção, e nenhuma operação real passou pela
-  reconciliação depois de um timeout; os testes cobrem esses casos com A1
-  sintético e a Sefin substituída. Também ficam sem prova a entrega do
-  webhook a um app consumidor (#388) e a leitura do evento de cancelamento
-  por outra consulta (#387).
+  cancelada (#6). Ela foi pedida pelo console. Em 09/12/2026, outra igual foi
+  pedida e cancelada pela REST hospedada, com a chave de um projeto de API, e
+  os webhooks `issuance.authorized` e `issuance.cancelled` chegaram ao
+  receptor de referência, que conferiu a assinatura, leu a nota pela REST e
+  não repetiu o efeito no reenvio (#388,
+  [roteiro](../operacao/emissao-nfse.md#webhook-ao-app-consumidor)). Nenhuma
+  emissão de produção passou pelo SDK fora desse receptor. Nenhuma nota
+  doméstica, com NIF ou de outro município saiu em produção, e nenhuma
+  operação real passou pela reconciliação depois de um timeout; os testes
+  cobrem esses casos com A1 sintético e a Sefin substituída. Também fica sem
+  prova a leitura do evento de cancelamento por outra consulta (#387).
 - Exportação na IMA: a DPS de exportação passa no XSD e volta com E0187, com
   ou sem NIF. Ela atende à regra 234, mas o `cIndOp` 100501 contraria o
   Anexo VII v1.03.00 para adquirente no exterior; a causa não foi
@@ -1665,9 +1669,10 @@ gerado de uma NFS-e real. O que segue continua sem prova real:
   pelo SDK, foram provados com `convex-test`, transporte simulado e destinos
   sintéticos (`platform/convex/issuanceRest.test.ts`, `packages/sdk/index.test.ts`).
   Em 16/11/2026, a REST hospedada criou, consultou e cancelou uma emissão na
-  produção restrita e baixou o XML da DPS e da NFS-e; o SDK, o download do
-  DANFSe pela REST e a entrega de webhook de emissão a um receptor real
-  continuam sem prova.
+  produção restrita e baixou o XML da DPS e da NFS-e. Em 09/12/2026, a
+  entrega de webhook de emissão a um receptor real foi provada em produção
+  (#388). O SDK fora do receptor de referência e o download do DANFSe pela
+  REST continuam sem prova.
 - O gate de produção diante de um chamador com acesso: nenhum deployment é
   `production`, e o teste simula um (substituindo
   `requirePlatformEnvironment`) para provar que o acesso vem antes do gate.
