@@ -613,11 +613,11 @@ em 09/12/2026. A campanha só liga com a conversão medida
 ([#425](https://github.com/freecorps/freecorpsNFE/issues/425)) e o site
 indexado ([#420](https://github.com/freecorps/freecorpsNFE/issues/420)).
 
-A plataforma emite NFS-e, não NF-e modelo 55, que só importa e captura
-([ISSUANCE.md](ISSUANCE.md)). O nicho busca mais "emitir NF-e", e as
-sugestões automáticas do Google misturam os dois produtos; por isso a
-campanha usa correspondência de frase, sem palavras sugeridas aceitas sem
-revisão.
+A plataforma emite NFS-e, mas não emite NF-e modelo 55: oferece integração
+por API, importação de XML e captura desse modelo ([ISSUANCE.md](ISSUANCE.md)).
+O nicho busca mais "emitir NF-e", e as sugestões automáticas do Google misturam
+os dois produtos; por isso a campanha usa correspondência de frase, sem
+palavras sugeridas aceitas sem revisão.
 
 | Grupo              | Palavras (correspondência de frase)                | Destino                  |
 | ------------------ | -------------------------------------------------- | ------------------------ |
@@ -626,11 +626,12 @@ revisão.
 | Importação de XML  | "importar xml nfe", "leitor de xml nfe"            | `/`                      |
 | Captura            | "baixar xml nfe pelo cnpj"                         | `/docs/captura-nfe`      |
 
-Negativos dos grupos de NF-e (integração, importação e captura), em
-correspondência ampla: "emitir", "emissão", "emissor" e "gerar". A
-correspondência de frase de "api nfe" alcançaria "api nfe emissão" ou "emissão
-de nfe api"; a palavra solta bloqueia qualquer ordem, com ou sem hífen. O
-grupo de NFS-e não recebe esses negativos, porque emite.
+Nos grupos de NF-e — Integração por API, Importação de XML e Captura —
+cadastre cada termo isoladamente como palavra negativa de correspondência
+ampla: "emitir", "emissão", "emissor" e "gerar". Assim, buscas com esses
+termos são bloqueadas em qualquer ordem, com ou sem hífen, como "api nfe
+emissão" ou "emissão de nfe api". Não aplique esses negativos ao grupo de
+NFS-e, que oferece emissão.
 
 Negativos da campanha: "emitir nf-e", "emissor de nf-e", "nota fiscal de
 produto", "nfc-e", "gratuito", "grátis", "emissor gratuito", "sefaz login",
