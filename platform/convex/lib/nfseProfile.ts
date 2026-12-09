@@ -3,6 +3,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import {
   DEFAULT_EXCHANGE_RULE,
+  type ComExtChoice,
   type ExchangeRule,
   type FullExchangeRule,
   type NfseActivity,
@@ -12,6 +13,9 @@ import {
   approxTaxRate,
   cTribNacMatchesItem,
   campinasSeries,
+  COM_EXT_DEFAULT_CODES,
+  COM_EXT_FIELDS,
+  comExtChoiceValid,
   stripPunctuation as digits,
   hasControl,
   lc116Item as normalizeLc116Item,
@@ -72,6 +76,7 @@ function activity(input: NfseActivity, index: number): NfseActivity {
   // Both at zero is the default, so a profile saved before #476 and one that types 0 are equal.
   const approxTaxRates =
     federal && state && (federal !== "0.00" || state !== "0.00") ? { federal, state } : undefined;
+  const comExt = storedComExt(input.comExt, index);
   const description = text(input.description, 1000, "INVALID_ACTIVITY_DESCRIPTION", index);
   return {
     code,
@@ -86,7 +91,33 @@ function activity(input: NfseActivity, index: number): NfseActivity {
     ...(cPaisResultOmitted ? { cPaisResultOmitted } : {}),
     ...(ibsCbs ? { ibsCbs } : {}),
     ...(approxTaxRates ? { approxTaxRates } : {}),
+    ...(comExt ? { comExt } : {}),
     ...(description ? { description } : {}),
+  };
+}
+
+/**
+ * The export group as stored: each code checked against the XSD enumerations it may use
+ * (`COM_EXT_CHOICES`), and absent when it is `COM_EXT_DEFAULTS`, so a profile saved before #370
+ * and one that picks the defaults again are the same profile.
+ */
+function storedComExt(input: ComExtChoice | undefined, index: number) {
+  if (!input) return undefined;
+  const codes = COM_EXT_FIELDS.map((field) => String(input[field]));
+  COM_EXT_FIELDS.forEach((field, i) => {
+    // `field` names the code, so the form points to it.
+    if (!comExtChoiceValid(field, codes[i]!))
+      throw new ConvexError({ code: "INVALID_COMEXT", activity: index, field });
+  });
+  if (COM_EXT_FIELDS.every((field, i) => codes[i] === COM_EXT_DEFAULT_CODES[field]))
+    return undefined;
+  return {
+    mdPrestacao: input.mdPrestacao,
+    vincPrest: input.vincPrest,
+    mecAFComexP: input.mecAFComexP,
+    mecAFComexT: input.mecAFComexT,
+    movTempBens: input.movTempBens,
+    mdic: input.mdic,
   };
 }
 

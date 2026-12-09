@@ -7,6 +7,17 @@ import { NfseProfile } from "./nfse-profile";
 import { ibsCbsNote, validateProfile } from "./nfse-profile-draft";
 import { discardDrafts } from "../lib/form-drafts";
 import type { IbsCbsRule } from "../../../../packages/fiscal-nfse/src/ibsCbs";
+import { COM_EXT_DEFAULT_CODES } from "../../../../platform/convex/lib/nfseProfileRules";
+
+/** `COM_EXT_DEFAULTS` as the server stores a group. */
+const COM_EXT_NUMBERS = {
+  mdPrestacao: 1,
+  vincPrest: 0,
+  mecAFComexP: "01",
+  mecAFComexT: "01",
+  movTempBens: 1,
+  mdic: 0,
+};
 
 const state = vi.hoisted(() => ({
   profile: undefined as Record<string, unknown> | null | undefined,
@@ -276,6 +287,9 @@ it("valida as regras do servidor em todos os campos de uma vez", () => {
           ibsCIndOp: "100501",
           ibsCst: "",
           ibsCClassTrib: "000001",
+          ...COM_EXT_DEFAULT_CODES,
+          // Only the produção restrita layout knows 5; the select never offers it.
+          mdPrestacao: "5",
           description: "",
         },
       ],
@@ -292,6 +306,7 @@ it("valida as regras do servidor em todos os campos de uma vez", () => {
     "nfse-exchange-reference": expect.stringContaining("regra de câmbio"),
     "nfse-activity-0-cTribNac": expect.stringContaining("começar pelo item"),
     "nfse-activity-0-ibsCst": "A classificação IBS/CBS exige os três campos.",
+    "nfse-activity-0-mdPrestacao": expect.stringContaining("comExt"),
   });
 });
 
@@ -768,4 +783,117 @@ describe("rascunho do perfil (#31)", () => {
     expect(series().value).toBe("5");
     expect(screen.queryByRole("alert")).toBeNull();
   });
+});
+
+it("a recusa do servidor a um código comExt reabre o trecho e aponta o campo", async () => {
+  state.profile = saved;
+  state.mutate.mockRejectedValueOnce(
+    new ConvexError({ code: "INVALID_COMEXT", activity: 0, field: "mecAFComexT" }),
+  );
+  render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
+  await openForm("Editar perfil");
+  const section = screen.getByText("Exportação: grupo comExt").closest("details")!;
+  expect(section.open).toBe(false);
+  await submit(/Salvar perfil/);
+  expect(section.open).toBe(true);
+  expect(document.getElementById("nfse-activity-0-mecAFComexT-error")!.textContent).toContain(
+    "comExt",
+  );
+});
+
+it("o grupo comExt fica num trecho de exportação, parte do padrão e o resumo mostra o escolhido", async () => {
+  state.profile = saved;
+  state.mutate.mockResolvedValueOnce({ version: 3, changed: true });
+  const { unmount } = render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
+  await openForm("Editar perfil");
+  // Closed while it keeps the defaults the DPS always had.
+  const section = screen.getByText("Exportação: grupo comExt").closest("details")!;
+  expect(section.open).toBe(false);
+  const link = within(section).getByLabelText("Vínculo com o tomador") as HTMLSelectElement;
+  expect(link.value).toBe("0");
+  // Only the layout's codes, without "desconhecido" (9).
+  expect([...link.options].map((option) => option.value)).toEqual([
+    "0",
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+  ]);
+  fireEvent.change(link, { target: { value: "3" } });
+  fireEvent.change(within(section).getByLabelText("Mecanismo de apoio do tomador"), {
+    target: { value: "24" },
+  });
+  expect(screen.getByText("Exportação: grupo comExt (fora do padrão)")).toBeTruthy();
+  await submit(/Salvar perfil/);
+  const args = state.mutate.mock.calls[0]![1] as { activities: Array<Record<string, unknown>> };
+  expect(args.activities[0]!.comExt).toEqual({
+    mdPrestacao: 1,
+    vincPrest: 3,
+    mecAFComexP: "01",
+    mecAFComexT: "24",
+    movTempBens: 1,
+    mdic: 0,
+  });
+  unmount();
+  state.profile = {
+    ...saved,
+    activities: [{ ...saved.activities[0]!, comExt: args.activities[0]!.comExt }],
+  };
+  render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
+  expect(
+    screen.getByText(
+      /Na exportação: modo de prestação Transfronteiriço · vínculo com o tomador Coligada/,
+    ),
+  ).toBeTruthy();
+  // Reopened with a stored group, the section starts open.
+  await openForm("Editar perfil");
+  expect(
+    screen.getByText("Exportação: grupo comExt (fora do padrão)").closest("details")!.open,
+  ).toBe(true);
+});
+
+it("um código comExt fora da lista aparece como está e trava o envio no campo", async () => {
+  // A value the selects never offer, as a recovered draft could bring.
+  state.profile = {
+    ...saved,
+    activities: [{ ...saved.activities[0]!, comExt: { ...COM_EXT_NUMBERS, mdic: 2 } }],
+  };
+  render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
+  await openForm("Editar perfil");
+  const mdic = screen.getByLabelText("Envio ao MDIC") as HTMLSelectElement;
+  expect(mdic.value).toBe("2");
+  expect(mdic.selectedOptions[0]!.textContent).toBe("2: código fora do leiaute");
+  await submit(/Salvar perfil/);
+  expect(state.mutate).not.toHaveBeenCalled();
+  expect(document.getElementById("nfse-activity-0-mdic-error")!.textContent).toContain("comExt");
+});
+
+it("remover uma atividade não passa a abertura do trecho comExt para a que sobe de posição", async () => {
+  state.profile = {
+    ...saved,
+    activities: [
+      saved.activities[0]!,
+      {
+        ...saved.activities[0]!,
+        code: "outra",
+        cnae: "6201501",
+        comExt: { ...COM_EXT_NUMBERS, vincPrest: 3 },
+      },
+    ],
+  };
+  render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
+  await openForm("Editar perfil");
+  const sections = () =>
+    screen.getAllByText(/^Exportação: grupo comExt/).map((text) => text.closest("details")!);
+  expect(sections().map((section) => section.open)).toEqual([false, true]);
+  fireEvent.click(screen.getByRole("button", { name: "Remover atividade 1" }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar remoção" }));
+  });
+  await flushFrames();
+  // The off-default activity is now the first one, and its section stays open.
+  expect(sections().map((section) => section.open)).toEqual([true]);
+  expect(screen.getByText("Exportação: grupo comExt (fora do padrão)")).toBeTruthy();
 });

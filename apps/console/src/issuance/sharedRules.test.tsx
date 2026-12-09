@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { emptyDraft, validateDraft, type Draft } from "./issuance-draft";
 import { validateProfile } from "./nfse-profile-draft";
+import { COM_EXT_DEFAULT_CODES } from "../../../../platform/convex/lib/nfseProfileRules";
 import {
   amountCases,
   approxTaxRateCases,
@@ -108,6 +109,7 @@ describe("o formulário do perfil NFS-e aplica as regras compartilhadas", () => 
         ibsCIndOp: "",
         ibsCst: "",
         ibsCClassTrib: "",
+        ...COM_EXT_DEFAULT_CODES,
         description: "",
       },
     ],

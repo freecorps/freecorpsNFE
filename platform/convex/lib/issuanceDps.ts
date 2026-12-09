@@ -134,8 +134,12 @@ export function dpsInputOf(snapshot: FrozenSnapshot, brlAmount: string | null): 
       ...(snapshot.activity.nbs ? { cNBS: snapshot.activity.nbs } : {}),
       ...(exported
         ? {
+            // The frozen activity's group (#370), checked against the XSD codes when the
+            // profile was saved; a snapshot frozen before it, or a default group, keeps
+            // `COM_EXT_DEFAULTS`.
             comExt: {
               ...COM_EXT_DEFAULTS,
+              ...snapshot.activity.comExt,
               tpMoeda: tpMoeda!,
               vServMoeda: snapshot.amount.value,
             },

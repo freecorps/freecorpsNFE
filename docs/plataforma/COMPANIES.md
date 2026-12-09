@@ -143,7 +143,8 @@ dígitos: o sufixo que o município acrescenta ao `cTribNac`, como `001` em
 marcada e recusada sem o código, com `CTRIBMUN_REQUIRED`), duas opções que
 valem só na exportação e ficam gravadas só quando marcadas (local da prestação
 no país do tomador, `cPaisPrestacaoFromTaker`, e DPS sem `cPaisResult`,
-`cPaisResultOmitted`; o formulário as agrupa em "Só na exportação"), classificação IBS/CBS
+`cPaisResultOmitted`), o grupo de exportação `comExt` opcional (o formulário
+mostra essas opções e o grupo em "Só na exportação"), classificação IBS/CBS
 opcional, percentuais opcionais de tributos aproximados federais e estaduais
 (`approxTaxRates`, Lei 12.741: de 0 a 100 com até duas casas, gravados com
 duas casas e só quando um deles passa de zero; fora disso, recusados com
@@ -152,6 +153,22 @@ vírgula e lê o campo em branco como zero) e descrição padrão opcional (até
 1000 caracteres). Duas atividades
 com a mesma classificação (CNAE, item, `cTribNac`, NBS e `cTribMun`) também
 são recusadas. O erro indica o código e a posição da atividade.
+
+O grupo `comExt` só vai na DPS de exportação (tomador no exterior); a
+nacional o ignora. Ele tem os seis códigos que a empresa escolhe por serviço:
+modo de prestação (`mdPrestacao`), vínculo com o tomador (`vincPrest`),
+mecanismo de apoio ao comércio exterior do prestador (`mecAFComexP`) e do
+tomador (`mecAFComexT`), movimentação temporária de bens (`movTempBens`) e
+envio ao MDIC (`mdic`). O servidor aceita só os códigos das enumerações dos
+dois XSD, sem os de "desconhecido", que o leiaute reserva ao compartilhamento
+municipal, e sem o `mdPrestacao` 5, que só o leiaute da produção restrita
+conhece. Fora disso, recusa com `INVALID_COMEXT` e a posição da atividade. O
+padrão é `COM_EXT_DEFAULTS` (transfronteiriço, sem vínculo, nenhum mecanismo,
+sem movimentação temporária de bens, sem envio ao MDIC), gravado como ausência
+do grupo: o perfil salvo de novo com os padrões não ganha versão. O
+formulário mostra os códigos num trecho recolhível do grupo "Só na
+exportação" de cada atividade, fechado enquanto seguem o padrão. Veja
+[ISSUANCE.md](ISSUANCE.md#campos-configuráveis-da-dps).
 
 A classificação IBS/CBS é o mínimo do grupo `IBSCBS` da DPS 1.01 (NT 005/2025):
 indicador da operação `cIndOp` (seis dígitos, Anexo VII), `CST` (três dígitos)

@@ -3,7 +3,7 @@ import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import type { MembershipRole } from "../../packages/contracts/src/organizations";
 import { normalizeNfseProfile } from "./lib/nfseProfile";
-import type { ExchangeRule } from "./lib/nfseProfileValues";
+import type { ExchangeRule, NfseActivity } from "./lib/nfseProfileValues";
 import {
   platformTest,
   type PlatformTest,
@@ -40,6 +40,15 @@ const activity = {
   cTribNac: "01.05.01",
   nbs: "1.1103.22.00",
   description: "Licença de uso de software sintético",
+};
+/** `COM_EXT_DEFAULTS` of the core package: the export group the DPS sent before #370. */
+const comExtDefaults = {
+  mdPrestacao: 1,
+  vincPrest: 0,
+  mecAFComexP: "01",
+  mecAFComexT: "01",
+  movTempBens: 1,
+  mdic: 0,
 };
 const profile = {
   municipalRegistration: "123.456-7",
@@ -370,6 +379,29 @@ const invalid: Array<[string, Record<string, unknown>]> = [
     "INVALID_IBSCBS",
     { activities: [{ ...activity, ibsCbs: { cIndOp: "", cst: "000", cClassTrib: "000001" } }] },
   ],
+  // comExt codes outside the XSD enumerations, or reserved for municipal sharing (#370).
+  ...(
+    [
+      { mdPrestacao: 0 },
+      // Only the produção restrita layout knows it; production would refuse the DPS.
+      { mdPrestacao: 5 },
+      { vincPrest: 9 },
+      { vincPrest: 7 },
+      { mecAFComexP: "00" },
+      { mecAFComexP: "1" },
+      { mecAFComexP: "09" },
+      { mecAFComexT: "27" },
+      { mecAFComexT: "toString" },
+      { movTempBens: 0 },
+      { mdic: 2 },
+      { mdic: 0.5 },
+      // What `Number()` of a non-numeric draft string gives: still a field error, not a crash.
+      { mdic: Number.NaN },
+    ] as const
+  ).map((change): [string, Record<string, unknown>] => [
+    "INVALID_COMEXT",
+    { activities: [{ ...activity, comExt: { ...comExtDefaults, ...change } }] },
+  ]),
   ["INVALID_ACTIVITY_CODE", { activities: [{ ...activity, code: "" }] }],
   ["INVALID_ACTIVITY_CODE", { activities: [{ ...activity, code: "com espaço" }] }],
   ["INVALID_ACTIVITY_LABEL", { activities: [{ ...activity, label: "  " }] }],
@@ -391,6 +423,37 @@ it.each(invalid)("recusa %s na mutation real sem gravar nada", async (expected, 
     ),
   ).toBe(expected);
   expect(await rows(t)).toEqual([]);
+});
+
+it("guarda o grupo comExt fora do padrão e aponta a atividade com código inválido", async () => {
+  const { t, owner, scope } = await fixture();
+  const chosen = { ...comExtDefaults, vincPrest: 3, mecAFComexT: "24", mdic: 1 };
+  const save = (activities: NfseActivity[], expectedVersion: number) =>
+    owner.client
+      .mutation(api.nfseProfiles.save, { ...scope, ...profile, activities, expectedVersion })
+      .then(
+        (result) => result,
+        (error: { data?: unknown }) => error.data,
+      );
+  expect(
+    await save(
+      [
+        activity,
+        { ...activity, code: "outra", cTribNac: "010502", comExt: { ...chosen, mdic: 2 } },
+      ],
+      0,
+    ),
+  ).toEqual({ code: "INVALID_COMEXT", activity: 1, field: "mdic" });
+  expect(await rows(t)).toEqual([]);
+  await save([{ ...activity, comExt: chosen }], 0);
+  expect((await rows(t))[0]!.activities[0]!.comExt).toEqual(chosen);
+  // The defaults are stored as absent, like a profile saved before #370.
+  await save([{ ...activity, comExt: comExtDefaults }], 1);
+  const [row] = await rows(t);
+  expect(row!.version).toBe(2);
+  expect(row!.activities[0]).not.toHaveProperty("comExt");
+  // Saving the defaults again is the same profile: no new version.
+  expect(await save([activity], 2)).toMatchObject({ changed: false, version: 2 });
 });
 
 it("recusa atividades duplicadas por código ou classificação e indica a posição", async () => {

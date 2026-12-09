@@ -10,8 +10,9 @@ import {
 import type { IssuanceInput } from "./lib/issuanceValues";
 // Same source module the platform resolves under test (vite.config.ts aliases the
 // workspace packages to src), so the XSD catalog is registered once.
-import { buildDps, validateDpsXml } from "../../packages/fiscal-nfse/src/index";
+import { COM_EXT_DEFAULTS, buildDps, validateDpsXml } from "../../packages/fiscal-nfse/src/index";
 import { approxTaxAmount, dpsInputOf, type FrozenSnapshot } from "./lib/issuanceDps";
+import { COM_EXT_CHOICES, COM_EXT_DEFAULT_CODES, COM_EXT_FIELDS } from "./lib/nfseProfileRules";
 import {
   PRODREST,
   fixture,
@@ -578,6 +579,98 @@ describe("complemento do endereço do tomador (xCpl)", () => {
     expect(await f.t.run((ctx) => ctx.db.query("dpsSequences").collect())).toEqual([]);
     const fits = await request(f, "cabe", withComplement(domestic(), "a".repeat(156)));
     expect(fits.reused).toBe(false);
+  });
+});
+
+/**
+ * Export group `comExt` chosen by the activity (#370). The codes are the layout's; the
+ * combination is synthetic, and none of it reaches a tax authority.
+ */
+describe("grupo comExt pela atividade", () => {
+  const chosen = {
+    mdPrestacao: 4,
+    vincPrest: 3,
+    mecAFComexP: "02",
+    mecAFComexT: "24",
+    movTempBens: 1,
+    mdic: 1,
+  };
+  const configured = { ...softwareLicense, comExt: chosen };
+  /** The group of the DPS, either layout (`vServMoeda` or `vFatura` after `tpMoeda`). */
+  const groupOf = (c: typeof chosen) =>
+    new RegExp(
+      `<comExt><mdPrestacao>${c.mdPrestacao}</mdPrestacao><vincPrest>${c.vincPrest}</vincPrest><tpMoeda>220</tpMoeda><v(?:ServMoeda|Fatura)>[\\d.]+</v(?:ServMoeda|Fatura)><mecAFComexP>${c.mecAFComexP}</mecAFComexP><mecAFComexT>${c.mecAFComexT}</mecAFComexT><movTempBens>${c.movTempBens}</movTempBens><mdic>${c.mdic}</mdic></comExt>`,
+    );
+  const DEFAULT_GROUP = groupOf({
+    mdPrestacao: 1,
+    vincPrest: 0,
+    mecAFComexP: "01",
+    mecAFComexT: "01",
+    movTempBens: 1,
+    mdic: 0,
+  });
+  const snapshotOf = (f: Fixture, id: string) =>
+    f.t.run(async (ctx) => {
+      const row = await ctx.db.get("issuances", id as Id<"issuances">);
+      return JSON.parse(row!.snapshot) as FrozenSnapshot;
+    });
+  async function issued(f: Fixture, key: string, input: IssuanceInput) {
+    const accepted = await request(f, key, input);
+    await drive(f.t, accepted.issuance.operationId);
+    const done = await view(f, accepted.issuance.id);
+    expect(done.state, key).toBe("authorized");
+    const [dps] = await xmlOf(f.t, done.id, "dps");
+    return { id: done.id, dps: dps!, brl: done.serviceBrl ?? done.exchange!.brlAmount };
+  }
+
+  it("leva os códigos da atividade à exportação, nos XSD da restrita e de produção; a nacional ignora", async () => {
+    const f = await fixture(platformTest(), { profile: { activities: [configured] } });
+    const { id, dps, brl } = await issued(f, "exportacao", exported());
+    expect(dps).toMatch(groupOf(chosen));
+    expect(validateDpsXml(dps, PRODREST)).toEqual({ valid: true });
+    // The production layout, from the same frozen snapshot: `buildDps` refuses it off the XSD.
+    const production = buildDps(dpsInputOf({ ...(await snapshotOf(f, id)), tpAmb: 1 }, brl));
+    expect(production.xml).toMatch(groupOf(chosen));
+    expect(production.xml).toContain("<tpAmb>1</tpAmb>");
+    expect((await issued(f, "nacional", domestic())).dps).not.toContain("<comExt>");
+  });
+
+  it("cada código aceito pelo perfil passa nos dois XSD", async () => {
+    const f = await fixture();
+    const { id, brl } = await issued(f, "base", exported());
+    const base = await snapshotOf(f, id);
+    for (const field of COM_EXT_FIELDS)
+      for (const code of Object.keys(COM_EXT_CHOICES[field])) {
+        const value = typeof chosen[field] === "number" ? Number(code) : code;
+        const comExt = { ...chosen, [field]: value };
+        const snapshot = { ...base, activity: { ...base.activity, comExt } };
+        for (const tpAmb of [1, 2] as const) {
+          // `buildDps` asserts the layout of the target: production (1) or restricted (2).
+          const built = buildDps(dpsInputOf({ ...snapshot, tpAmb }, brl));
+          expect(built.xml, `${field} ${code} tpAmb ${tpAmb}`).toMatch(groupOf(comExt));
+        }
+      }
+  });
+
+  it("sem configuração, ou aceita antes dela, a exportação sai com os padrões", async () => {
+    const f = await fixture();
+    expect((await issued(f, "sem-configuracao", exported())).dps).toMatch(DEFAULT_GROUP);
+    // Accepted with the defaults, built after the profile changed the group: the frozen activity rules.
+    const accepted = await request(f, "congelada", exported());
+    await f.t.run(async (ctx) => {
+      const profile = await ctx.db.query("nfseProfiles").first();
+      await ctx.db.patch("nfseProfiles", profile!._id, { activities: [configured] });
+    });
+    await drive(f.t, accepted.issuance.operationId);
+    const [frozen] = await xmlOf(f.t, accepted.issuance.id as Id<"issuances">, "dps");
+    expect(frozen).toMatch(DEFAULT_GROUP);
+    expect(validateDpsXml(frozen!, PRODREST)).toEqual({ valid: true });
+  });
+
+  it("os padrões do perfil são os COM_EXT_DEFAULTS do pacote", () => {
+    expect(
+      Object.fromEntries(COM_EXT_FIELDS.map((field) => [field, String(COM_EXT_DEFAULTS[field])])),
+    ).toEqual(COM_EXT_DEFAULT_CODES);
   });
 });
 

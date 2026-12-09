@@ -15,6 +15,8 @@ import {
   activityId,
   apuracaoLabels,
   argsOf,
+  comExtChanged,
+  comExtLabels,
   draftOf,
   emptyActivity,
   fieldOrder,
@@ -28,6 +30,13 @@ import {
   type Draft,
 } from "./nfse-profile-draft";
 import { MunicipalityField, MunicipalityName, TableBoundary } from "./nfse-municipality-field";
+import {
+  COM_EXT_CHOICES,
+  COM_EXT_DEFAULT_CODES,
+  COM_EXT_FIELDS,
+  comExtChoiceValid,
+  type ComExtField,
+} from "../../../../platform/convex/lib/nfseProfileRules";
 import { DpsNumbering } from "./dps-numbering";
 import {
   exchangeRuleIn,
@@ -46,6 +55,7 @@ import {
   Checkbox,
   ConfirmDialog,
   DescriptionList,
+  Disclosure,
   FormField,
   Input,
   Select,
@@ -105,6 +115,16 @@ function profileDifferences(theirs: Draft, mine: Draft) {
   return draftDifferences("nfse-profile", theirs, mine).map(({ path, theirs, mine }) => {
     if (path.length === 3) {
       const [, index, key] = path;
+      if (key in comExtLabels) {
+        const field = key as ComExtField;
+        const show = (value: string) =>
+          (COM_EXT_CHOICES[field] as Record<string, string>)[value] ?? value;
+        return {
+          field: `Atividade ${index + 1}: exportação, ${comExtLabels[field].toLowerCase()}`,
+          theirs: show(theirs),
+          mine: show(mine),
+        };
+      }
       if (key in activityOptionLabels) {
         const show = (value: string) => (value ? "Sim" : "Não");
         return {
@@ -123,6 +143,77 @@ function profileDifferences(theirs: Draft, mine: Draft) {
       choiceLabels[field]?.[value] ?? choiceLabels[field]?.[Number(value)] ?? value;
     return { field: topLabels[field] ?? field, theirs: show(theirs), mine: show(mine) };
   });
+}
+
+/**
+ * The export group (`comExt`) of an activity: only an export DPS carries it. Closed while it
+ * keeps the defaults; opens by itself when a code differs or a field inside has an error, so
+ * the error summary can reach it.
+ */
+function ComExtFields({
+  index,
+  activity,
+  errors,
+  onChange,
+}: {
+  index: number;
+  activity: Activity;
+  errors: FieldErrors;
+  onChange: (field: ComExtField, value: string) => void;
+}) {
+  const [open, setOpen] = useState(() => comExtChanged(activity));
+  // Each refusal is a new `errors` object: one naming a field here reopens the section, even
+  // after the person closed it, so the error summary's link reaches the field.
+  const [seen, setSeen] = useState(errors);
+  if (seen !== errors) {
+    setSeen(errors);
+    if (COM_EXT_FIELDS.some((field) => errors[activityId(index, field)])) setOpen(true);
+  }
+  return (
+    <Disclosure
+      summary={`Exportação: grupo comExt${comExtChanged(activity) ? " (fora do padrão)" : ""}`}
+      open={open}
+      onOpenChange={setOpen}
+    >
+      <p className="ui-help">
+        O padrão é o que a plataforma sempre enviou: transfronteiriço, sem vínculo, nenhum mecanismo
+        de apoio, sem movimentação temporária de bens e sem envio ao MDIC. A plataforma não envia o
+        número da declaração de importação ou de exportação.
+      </p>
+      <div className="company-form-grid">
+        {COM_EXT_FIELDS.map((field) => {
+          const id = activityId(index, field);
+          return (
+            <div key={field} data-span={3}>
+              <FormField id={id} label={comExtLabels[field]} error={errors[id]}>
+                <Select
+                  {...controlProps(id, errors[id])}
+                  value={activity[field]}
+                  onChange={(e) => onChange(field, e.target.value)}
+                >
+                  {/* A recovered draft may hold a code off the list: show it as it is, so the
+                      select and what would be sent agree, and the validation names it. */}
+                  {!comExtChoiceValid(field, activity[field]) && (
+                    <option value={activity[field]}>
+                      {activity[field] || "(vazio)"}: código fora do leiaute
+                    </option>
+                  )}
+                  {Object.entries(COM_EXT_CHOICES[field] as Record<string, string>).map(
+                    ([code, text]) => (
+                      <option key={code} value={code}>
+                        {code}: {text}
+                        {code === COM_EXT_DEFAULT_CODES[field] ? " (padrão)" : ""}
+                      </option>
+                    ),
+                  )}
+                </Select>
+              </FormField>
+            </div>
+          );
+        })}
+      </div>
+    </Disclosure>
+  );
 }
 
 /** Removing an activity drops what was typed in it, so it asks first. */
@@ -180,7 +271,10 @@ function ProfileForm({
   const [busy, setBusy] = useState(false),
     [errors, setErrors] = useState<FieldErrors>({}),
     [general, setGeneral] = useState(""),
-    [attempt, setAttempt] = useState(0);
+    [attempt, setAttempt] = useState(0),
+    // Activities are keyed by position: a removal remounts the export sections, so each one
+    // starts from its own activity (open when off the defaults), not from the one it replaced.
+    [removals, setRemovals] = useState(0);
   // A save sent before a reconnect, still without an answer: nothing to edit until it comes.
   const waiting = recovery.saving && !busy;
   const locked = busy || waiting;
@@ -508,8 +602,8 @@ function ProfileForm({
               >
                 <legend className="fiscal-sublegend">Só na exportação</legend>
                 <p id={`nfse-activity-${index}-export-help`} className="ui-help">
-                  Valem para os pedidos de exportação desta atividade; a emissão nacional ignora as
-                  duas. Confirme com a contabilidade antes de marcar.
+                  Valem para os pedidos de exportação desta atividade; a emissão nacional os ignora.
+                  Confirme com a contabilidade antes de mudar.
                 </p>
                 <Checkbox
                   id={activityId(index, "cPaisPrestacaoFromTaker")}
@@ -528,6 +622,13 @@ function ProfileForm({
                   }
                   label={activityOptionLabels.cPaisResultOmitted}
                   help="Sem esta opção, a DPS informa o país do tomador como o país onde o resultado do serviço se verifica."
+                />
+                <ComExtFields
+                  key={removals}
+                  index={index}
+                  activity={activity}
+                  errors={errors}
+                  onChange={(field, value) => setActivity(index, field, value)}
                 />
               </fieldset>
               <div>
@@ -559,6 +660,7 @@ function ProfileForm({
                     activities: draft.activities.filter((_, i) => i !== index),
                   });
                   setErrors({});
+                  setRemovals((n) => n + 1);
                 }}
               />
             )}
@@ -711,12 +813,21 @@ function ProfileSummary({ profile, municipality }: { profile: Profile; municipal
                 {activity.cTribMun &&
                   ` · Tributação municipal ${activity.cTribMun}${activity.cTribMunAtSefin ? ", também na Sefin Nacional" : ""}`}
               </p>
-              {(activity.cPaisPrestacaoFromTaker || activity.cPaisResultOmitted) && (
+              {(activity.cPaisPrestacaoFromTaker ||
+                activity.cPaisResultOmitted ||
+                activity.comExt) && (
                 <p className="company-row__meta">
                   Na exportação:{" "}
                   {[
                     activity.cPaisPrestacaoFromTaker && "local da prestação no país do tomador",
                     activity.cPaisResultOmitted && "sem país do resultado",
+                    ...COM_EXT_FIELDS.map((field) => {
+                      const code = activity.comExt && String(activity.comExt[field]);
+                      return (
+                        code &&
+                        `${comExtLabels[field].toLowerCase()} ${(COM_EXT_CHOICES[field] as Record<string, string>)[code] ?? code}`
+                      );
+                    }),
                   ]
                     .filter(Boolean)
                     .join(" · ")}
