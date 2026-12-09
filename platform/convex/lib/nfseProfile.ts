@@ -9,6 +9,7 @@ import {
   type NfseProfileInput,
 } from "./nfseProfileValues";
 import {
+  approxTaxRate,
   cTribNacMatchesItem,
   campinasSeries,
   stripPunctuation as digits,
@@ -64,6 +65,13 @@ function activity(input: NfseActivity, index: number): NfseActivity {
       !/^\d{6}$/.test(ibsCbs.cClassTrib))
   )
     invalid("INVALID_IBSCBS", index);
+  const federal = input.approxTaxRates && approxTaxRate(input.approxTaxRates.federal);
+  const state = input.approxTaxRates && approxTaxRate(input.approxTaxRates.state);
+  if (input.approxTaxRates && !federal) invalid("INVALID_APPROX_TAX_FEDERAL", index);
+  if (input.approxTaxRates && !state) invalid("INVALID_APPROX_TAX_STATE", index);
+  // Both at zero is the default, so a profile saved before #476 and one that types 0 are equal.
+  const approxTaxRates =
+    federal && state && (federal !== "0.00" || state !== "0.00") ? { federal, state } : undefined;
   const description = text(input.description, 1000, "INVALID_ACTIVITY_DESCRIPTION", index);
   return {
     code,
@@ -77,6 +85,7 @@ function activity(input: NfseActivity, index: number): NfseActivity {
     ...(cPaisPrestacaoFromTaker ? { cPaisPrestacaoFromTaker } : {}),
     ...(cPaisResultOmitted ? { cPaisResultOmitted } : {}),
     ...(ibsCbs ? { ibsCbs } : {}),
+    ...(approxTaxRates ? { approxTaxRates } : {}),
     ...(description ? { description } : {}),
   };
 }

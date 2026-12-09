@@ -36,7 +36,7 @@ import {
   referenceLabels,
   roundingLabels,
 } from "./exchange-rule";
-import { todayInBrasilia } from "../lib/format";
+import { formatRate, todayInBrasilia } from "../lib/format";
 import { draftDifferences, hasDraft, useFormDraft, type DraftScope } from "../lib/form-drafts";
 import { DraftConflictNotice, DraftRecovered } from "../companies/draft-notices";
 import {
@@ -69,6 +69,8 @@ const activitySpan: Record<(typeof activityFields)[number]["key"], number> = {
   ibsCIndOp: 2,
   ibsCst: 2,
   ibsCClassTrib: 2,
+  approxTaxFederal: 3,
+  approxTaxState: 3,
 };
 const draftScope = (org: Organization, company: Company): DraftScope => ({
   membershipId: org.membershipId,
@@ -474,7 +476,7 @@ function ProfileForm({
                         value={activity[item.key]}
                         onChange={(e) => setActivity(index, item.key, e.target.value)}
                         maxLength={item.max}
-                        inputMode={item.numeric ? "numeric" : "text"}
+                        inputMode={item.decimal ? "decimal" : item.numeric ? "numeric" : "text"}
                         autoComplete="off"
                       />
                     </FormField>
@@ -724,6 +726,12 @@ function ProfileSummary({ profile, municipality }: { profile: Profile; municipal
                 <p className="company-row__meta">
                   IBS/CBS: operação {activity.ibsCbs.cIndOp} · CST {activity.ibsCbs.cst} ·
                   classificação {activity.ibsCbs.cClassTrib}
+                </p>
+              )}
+              {activity.approxTaxRates && (
+                <p className="company-row__meta">
+                  Tributos aproximados: federais {formatRate(activity.approxTaxRates.federal)} ·
+                  estaduais {formatRate(activity.approxTaxRates.state)}
                 </p>
               )}
               {activity.description && <p className="ui-help">{activity.description}</p>}

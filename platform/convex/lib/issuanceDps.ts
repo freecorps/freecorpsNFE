@@ -1,3 +1,4 @@
+import { decimal, multiply, quantize } from "@freecorps/fiscal-core";
 import type { DpsInput, DpsToma } from "@freecorps/fiscal-nfse";
 import { BACEN_CURRENCY, COM_EXT_DEFAULTS } from "@freecorps/fiscal-nfse/pure";
 import type { IssuanceSnapshot } from "./issuanceCore";
@@ -10,6 +11,13 @@ export type FrozenSnapshot = Omit<IssuanceSnapshot, "ibsCbsGroup"> &
     number: number;
     dpsId: string;
   };
+
+/**
+ * Approximate tax of the note (Lei 12.741/2012, #476): `rate` percent of `vServ`, rounded to the
+ * cent half-up, the rule of the ISS amount. Exact decimal text; no float on the way.
+ */
+export const approxTaxAmount = (vServ: string, rate: string) =>
+  quantize(multiply(multiply(decimal(vServ), decimal(rate)), decimal("0.01")), 2, "half-up");
 
 /**
  * Maps the frozen snapshot (plus the frozen PTAX, for foreign currency) to the DPS input of the
@@ -94,6 +102,10 @@ export function dpsInputOf(snapshot: FrozenSnapshot, brlAmount: string | null): 
   // on 2026-12-06).
   const layout =
     !campinas && snapshot.tpAmb === 2 ? ("nfse-1.01-prodrest-20261124" as const) : undefined;
+  // Approximate federal and state taxes come from the frozen activity's percentages, over the
+  // `vServ` in reals (after the exchange, on an export); a snapshot frozen before #476, or an
+  // activity without them, keeps 0.00.
+  const approx = snapshot.activity.approxTaxRates;
   return {
     ...(layout ? { layout } : {}),
     tpAmb: snapshot.tpAmb,
@@ -136,8 +148,8 @@ export function dpsInputOf(snapshot: FrozenSnapshot, brlAmount: string | null): 
       ...(cPaisResult ? { cPaisResult } : {}),
       tpRetISSQN: snapshot.iss.withheld ? 2 : 1,
       ...(snapshot.iss.rate !== undefined ? { pAliq: snapshot.iss.rate } : {}),
-      vTotTribFed: "0.00",
-      vTotTribEst: "0.00",
+      vTotTribFed: approx ? approxTaxAmount(vServ, approx.federal) : "0.00",
+      vTotTribEst: approx ? approxTaxAmount(vServ, approx.state) : "0.00",
       vTotTribMun: snapshot.iss.amount ?? "0.00",
     },
     ...(ibsCbs

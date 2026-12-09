@@ -7,6 +7,7 @@ import { isAmount, isCompetence, isIssRate } from "./issuanceRules";
 import type { IssuanceInput } from "./issuanceValues";
 import { normalizeNfseProfile } from "./nfseProfile";
 import {
+  approxTaxRate,
   cTribNacMatchesItem,
   lc116Item,
   validEmail,
@@ -16,6 +17,7 @@ import { importBatchOutcome, importFileOutcome, needsAttention } from "./importO
 import { splitStreet } from "./stripeAddress";
 import {
   amountCases,
+  approxTaxRateCases,
   calendarDateCases,
   competenceCases,
   cpfCases,
@@ -48,6 +50,11 @@ describe("regras puras compartilhadas", () => {
       expect([value, lc116Item(value)]).toEqual([value, item]);
     expect(cTribNacMatchesItem("010501", "01.05")).toBe(true);
     expect(cTribNacMatchesItem("010601", "01.05")).toBe(false);
+  });
+
+  it("normaliza o percentual de tributos aproximados", () => {
+    for (const [value, rate] of approxTaxRateCases)
+      expect([value, approxTaxRate(value)]).toEqual([value, rate]);
   });
 
   it("separa rua e número com o default de cada fluxo", () => {
@@ -191,6 +198,20 @@ describe("o servidor reexecuta as regras compartilhadas no perfil NFS-e", () => 
     for (const [municipalityCode, valid] of municipalityCases)
       if (!valid)
         expect(refused({ ...profile, municipalityCode })).toBe("INVALID_MUNICIPALITY_CODE");
+  });
+  it("percentual de tributos aproximados, federal e estadual", () => {
+    for (const [value, rate] of approxTaxRateCases) {
+      const federal = { ...activity, approxTaxRates: { federal: value, state: "0" } };
+      const state = { ...activity, approxTaxRates: { federal: "0", state: value } };
+      expect([value, refused({ ...profile, activities: [federal] })]).toEqual([
+        value,
+        rate ? null : "INVALID_APPROX_TAX_FEDERAL",
+      ]);
+      expect([value, refused({ ...profile, activities: [state] })]).toEqual([
+        value,
+        rate ? null : "INVALID_APPROX_TAX_STATE",
+      ]);
+    }
   });
 });
 

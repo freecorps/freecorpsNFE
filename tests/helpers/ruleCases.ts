@@ -89,6 +89,27 @@ export const issRateCases: readonly RuleCase[] = [
   ["10", false],
 ];
 
+/**
+ * Approximate tax percentage of a profile activity (Lei 12.741, #476), with the form the server
+ * stores: 0 to 100, at most two places.
+ */
+export const approxTaxRateCases: readonly (readonly [string, string | null])[] = [
+  ["0", "0.00"],
+  ["3", "3.00"],
+  ["3.45", "3.45"],
+  ["13.4", "13.40"],
+  ["07.5", "7.50"],
+  ["100", "100.00"],
+  ["100.00", "100.00"],
+  ["100.01", null],
+  ["101", null],
+  ["3.456", null], // a third place would have to be rounded
+  ["-1", null],
+  ["1e2", null],
+  ["3,45", null], // the console turns the comma into a dot before sending
+  ["", null],
+];
+
 export const competenceCases: readonly RuleCase[] = [
   ["2026-10", true],
   ["2026-01", true],

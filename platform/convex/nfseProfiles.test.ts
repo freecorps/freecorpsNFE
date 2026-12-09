@@ -347,6 +347,19 @@ const invalid: Array<[string, Record<string, unknown>]> = [
   ["INVALID_CTRIBMUN", { activities: [{ ...activity, cTribMun: "010501001" }] }],
   // Sending the municipal code to the Sefin needs the code.
   ["CTRIBMUN_REQUIRED", { activities: [{ ...activity, cTribMunAtSefin: true }] }],
+  // Approximate taxes (Lei 12.741): 0 to 100, at most two places, each percentage on its own.
+  [
+    "INVALID_APPROX_TAX_FEDERAL",
+    { activities: [{ ...activity, approxTaxRates: { federal: "100.01", state: "0" } }] },
+  ],
+  [
+    "INVALID_APPROX_TAX_FEDERAL",
+    { activities: [{ ...activity, approxTaxRates: { federal: "3.456", state: "0" } }] },
+  ],
+  [
+    "INVALID_APPROX_TAX_STATE",
+    { activities: [{ ...activity, approxTaxRates: { federal: "3", state: "-1" } }] },
+  ],
   [
     "INVALID_IBSCBS",
     {
@@ -478,6 +491,28 @@ it("guarda as opções de exportação da atividade só quando marcadas", async 
   // Saving the defaults again is the same profile: no new version.
   await save(false, 2);
   expect((await rows(t))[0]!.version).toBe(2);
+});
+
+it("guarda os tributos aproximados com duas casas e trata o par zerado como ausente", async () => {
+  const { t, owner, scope } = await fixture();
+  const save = (federal: string, state: string, expectedVersion: number) =>
+    owner.client.mutation(api.nfseProfiles.save, {
+      ...scope,
+      ...profile,
+      activities: [{ ...activity, approxTaxRates: { federal, state } }],
+      expectedVersion,
+    });
+  await save("3", "0", 0);
+  expect((await rows(t))[0]!.activities[0]).toMatchObject({
+    approxTaxRates: { federal: "3.00", state: "0.00" },
+  });
+  // The same percentages, typed another way, are the same profile.
+  expect(await save("3.0", "0.00", 1)).toMatchObject({ version: 1, changed: false });
+  // Both at zero is the default: stored as absent, like a profile saved before #476.
+  await save("0", "0.00", 1);
+  const [row] = await rows(t);
+  expect(row!.version).toBe(2);
+  expect(row!.activities[0]).not.toHaveProperty("approxTaxRates");
 });
 
 it("guarda a regra de câmbio da exportação e trata o padrão como ausente", async () => {

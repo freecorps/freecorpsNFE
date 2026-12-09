@@ -41,6 +41,8 @@ const nfseActivity = [
   "ibsCIndOp",
   "ibsCst",
   "ibsCClassTrib",
+  "approxTaxFederal",
+  "approxTaxState",
   "description",
 ] as const;
 
