@@ -173,3 +173,81 @@ export function ConfirmDialog({
     document.body,
   );
 }
+
+/**
+ * Aviso modal sem decisão: só informa e fecha com um botão, Esc ou clique no fundo. Mesmo foco e
+ * camada `inert` da confirmação.
+ */
+export function NoticeDialog({
+  open,
+  onClose,
+  title,
+  description,
+  children,
+  closeLabel = "Entendi",
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: ReactNode;
+  description?: ReactNode;
+  children?: ReactNode;
+  closeLabel?: string;
+}) {
+  const id = useId();
+  const panel = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const opener = useRef<Element | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    opener.current = document.activeElement;
+    const release = holdModalLayer();
+    button.current?.focus();
+    return () => {
+      release();
+      restoreFocus(opener.current);
+    };
+  }, [open]);
+  if (!open || typeof document === "undefined") return null;
+  return createPortal(
+    <div
+      className="ui-dialog-backdrop"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div
+        ref={panel}
+        className="ui-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={`${id}-title`}
+        aria-describedby={description ? `${id}-description` : undefined}
+        tabIndex={-1}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.stopPropagation();
+            onClose();
+            return;
+          }
+          trapTab(event, panel.current);
+        }}
+      >
+        <h2 id={`${id}-title`} className="ui-dialog__title">
+          {title}
+        </h2>
+        {description && (
+          <p id={`${id}-description`} className="ui-dialog__description">
+            {description}
+          </p>
+        )}
+        {children && <div className="ui-dialog__body">{children}</div>}
+        <div className="ui-dialog__actions">
+          <Button ref={button} variant="primary" onClick={onClose}>
+            {closeLabel}
+          </Button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}

@@ -506,6 +506,23 @@ describe("shell do console", () => {
     expect(state.navigate).not.toHaveBeenCalled();
   });
 
+  it("cada troca de ambiente abre um aviso dizendo onde o console está", () => {
+    state.environments = ["sandbox", "production"];
+    onOrganizationPage("/app/equipe/documents", "documents");
+    renderShell(<h1>Página</h1>);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    const group = screen.getByRole("radiogroup", { name: "Ambiente do console" });
+    fireEvent.click(within(group).getByRole("radio", { name: "Produção" }));
+    const production = screen.getByRole("dialog", { name: "Você está agora em Produção" });
+    expect(production.textContent).toContain("com validade fiscal");
+    fireEvent.click(within(production).getByRole("button", { name: "Entendi" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(within(group).getByRole("radio", { name: "Sandbox" }));
+    const sandbox = screen.getByRole("dialog", { name: "Você está agora no Sandbox" });
+    fireEvent.keyDown(sandbox, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("uma Produção que deixa de ser oferecida volta ao Sandbox", () => {
     state.environments = ["sandbox", "production"];
     sessionStorage.setItem("fnfe:console-env:org", "production");
