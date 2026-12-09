@@ -16,6 +16,7 @@ import {
   suiteFor,
   testProjects,
   vitestProjects,
+  vitestProjectsFor,
 } from "../scripts/lib/test-projects.mjs";
 
 /**
@@ -343,4 +344,17 @@ it("lists every tracked test file of each area in areaFiles, including scripts/b
     const listed = new Set(areaFiles(name));
     for (const file of owned) expect(listed.has(file), `${name}: ${file}`).toBe(true);
   }
+});
+
+it("scopes vitestProjectsFor to matching areas, handles globs and rejects unknown names", () => {
+  expect(vitestProjectsFor(["packages"]).map((p) => p.name)).toEqual(["packages"]);
+  expect(vitestProjectsFor(["platform*"]).map((p) => p.name)).toEqual([
+    "platform",
+    "platform-isolated",
+  ]);
+  expect(vitestProjectsFor(["*"]).map((p) => p.name)).toEqual(vitestProjects().map((p) => p.name));
+  expect(vitestProjectsFor(["!tooling"]).map((p) => p.name)).toEqual(
+    vitestProjects().map((p) => p.name),
+  );
+  expect(vitestProjectsFor(["inexistente"])).toEqual([]);
 });

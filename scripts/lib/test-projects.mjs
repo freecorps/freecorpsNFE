@@ -271,9 +271,19 @@ export function vitestProjects() {
  */
 export function vitestProjectsFor(requested) {
   if (!requested?.length) return vitestProjects();
-  const areas = new Set(requested.map((name) => name.replace(/-isolated$/, "")));
-  if (areas.has("tooling")) return vitestProjects();
-  return testProjects.filter(({ name }) => areas.has(name)).flatMap(projectsOfArea);
+  // `--project` aceita curingas no Vitest (ex.: `platform*`, `*`, `!tooling`):
+  // quando há padrão, monta só as áreas que podem casar (ou todas em negação).
+  if (requested.some((name) => name.startsWith("!"))) return vitestProjects();
+  const hasGlob = (value) => /[*?{}[\]]/.test(value);
+  const matched = testProjects.filter(({ name }) =>
+    requested.some((pattern) =>
+      hasGlob(pattern)
+        ? posix.matchesGlob(name, pattern) || posix.matchesGlob(`${name}-isolated`, pattern)
+        : pattern === name || pattern === `${name}-isolated`,
+    ),
+  );
+  if (matched.some(({ name }) => name === "tooling")) return vitestProjects();
+  return matched.flatMap(projectsOfArea);
 }
 
 /** @type {Readonly<ReturnType<typeof buildAreaProjects>[number][]> | undefined} */

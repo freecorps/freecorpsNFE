@@ -617,7 +617,9 @@ export async function sweepRestIsolation(
   }
   if (deferredGets.length) {
     const state = await getClean();
+    clean = null;
     await checkBatch(state.env.t, state.env.b, state.env.a, deferredGets);
+    deferredGets.length = 0;
   }
   return findings;
 }

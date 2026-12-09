@@ -875,7 +875,9 @@ export async function sweepIsolation(
     // Reaproveita o último banco limpo (que é exatamente o estado inicial de todas as
     // queries em deferredReads) para rodar seedMoreOfB e seedMoreOfCompanyA uma única vez.
     const state = await getClean();
+    clean = null;
     await checkBatch(state.env.t, state.env.b, state.env.a, deferredReads);
+    deferredReads.length = 0;
   }
   return findings;
 }

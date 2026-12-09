@@ -524,10 +524,9 @@ label. O critério da #443 vale enquanto a soma das PRs paralelas cabe na faixa.
 que `vite.config.ts` monta com as tarefas `test:<área>` do ciclo local e
 `ci:test:<área>` do grafo. No CI, `areaWorkers` em `scripts/lib/ci.mjs` calibra
 os workers por área quando `VITEST_MAX_WORKERS` não é definido (`1` para
-`console-browser` e `repository`, `3` para `platform` por ser o caminho crítico,
-`2` para as demais áreas até 4 vCPUs e `3` em máquinas maiores)
-com timeout de 60 s por teste, evitando contenção quando quatro tarefas rodam
-lado a lado, e só quando alguma entrada dela mudou
+`console-browser` e `repository`, `2` para as demais áreas até 4 vCPUs e `3` em
+máquinas maiores) com timeout de 60 s por teste, evitando contenção quando
+quatro tarefas rodam lado a lado, e só quando alguma entrada dela mudou
 ([Cache do grafo](#cache-do-grafo)); os projetos dão a cada área o seu timeout
 local. `bun run ci:test` ainda roda a suíte inteira num processo só.
 

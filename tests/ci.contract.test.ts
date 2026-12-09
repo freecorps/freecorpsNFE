@@ -320,9 +320,10 @@ it("calibrates test workers per area and honors VITEST_MAX_WORKERS", () => {
   expect(areaWorkers("platform", { VITEST_MAX_WORKERS: "50%" }, 4)).toBe("50%");
   expect(areaWorkers("console-browser", {}, 8)).toBe("1");
   expect(areaWorkers("repository", {}, 8)).toBe("1");
-  expect(areaWorkers("platform", {}, 4)).toBe("3");
+  expect(areaWorkers("platform", {}, 4)).toBe("2");
   expect(areaWorkers("console", {}, 4)).toBe("2");
   expect(areaWorkers("tooling", {}, 4)).toBe("2");
+  expect(areaWorkers("platform", {}, 8)).toBe("3");
   expect(areaWorkers("console", {}, 8)).toBe("3");
 });
 it("records sanitized durationMs and top-5 slowest files in receipts and collected reports", () => {

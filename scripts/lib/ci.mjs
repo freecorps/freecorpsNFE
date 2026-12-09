@@ -23,9 +23,6 @@ export function areaWorkers(area, env = {}, cpus = availableParallelism()) {
   const configured = env.VITEST_MAX_WORKERS?.trim();
   if (configured) return configured;
   if (area === "console-browser" || area === "repository") return "1";
-  // `platform` é o caminho crítico do grafo e termina por último no runner:
-  // manter 3 workers aproveita os núcleos livres na cauda sem disputar no início.
-  if (area === "platform") return "3";
   return cpus <= 4 ? "2" : "3";
 }
 export function revision(env, event, checkedSha) {
