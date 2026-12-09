@@ -1,6 +1,7 @@
-import { mkdirSync, readFileSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
+import { processIsRunning } from "./worktree/exec.mjs";
 import { readProcessIdentity } from "./worktree/process-identity.mjs";
 
 export const VALIDATION_LOCK_TOKEN = "FNFE_VALIDATION_LOCK_TOKEN";
@@ -12,6 +13,58 @@ export const VALIDATION_LOCK_TOKEN = "FNFE_VALIDATION_LOCK_TOKEN";
  * de validação deste checkout antes de remover este diretório. Locks de dev
  * não participam desta exclusão.
  */
+/**
+ * Processo registrado ainda vivo. Identidade ilegível de um PID existente conta
+ * como vivo; só PID ausente ou reaproveitado por outro programa prova o fim.
+ * @param {{ pid?: unknown, identity?: unknown }} owner
+ */
+export function recordedOwnerIsRunning(owner) {
+  const pid = Number(owner.pid);
+  if (!Number.isSafeInteger(pid) || !processIsRunning(pid)) return false;
+  const identity = readProcessIdentity(pid);
+  return !identity || identity === owner.identity;
+}
+
+/**
+ * Explica a trava existente sem removê-la. Um dono encerrado é só um
+ * diagnóstico: os filhos dele podem continuar escrevendo (#445).
+ * @param {string} file
+ */
+function unavailable(file) {
+  const prefix = "Validação indisponível: .ci-results/validation.lock existe. ";
+  let owner;
+  try {
+    owner = JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    owner = null;
+  }
+  if (owner?.schemaVersion !== 1 || !Number.isSafeInteger(owner.pid) || !owner.identity)
+    return new Error(
+      `${prefix}Trava ilegível também bloqueia. Se houve interrupção, confira que todos os ` +
+        "executores de validação deste checkout encerraram antes de remover a trava manualmente.",
+    );
+  if (recordedOwnerIsRunning(owner))
+    return new Error(
+      `${prefix}Outra validação deste checkout está em andamento (PID ${owner.pid}); aguarde o fim dela.`,
+    );
+  return new Error(
+    `${prefix}A validação que a criou (PID ${owner.pid}) encerrou sem liberá-la, por interrupção, ` +
+      "timeout ou sinal. Confira que nenhum executor de validação deste checkout continua ativo " +
+      "(vp, vitest, bun, node) e remova a trava manualmente.",
+  );
+}
+
+/**
+ * Falha antes de esperar a fila da máquina por uma validação que este
+ * checkout recusaria de qualquer modo. Não reserva nada: a posse continua em
+ * `acquireValidationLock`.
+ * @param {string} root
+ */
+export function assertValidationLockFree(root) {
+  const directory = join(root, ".ci-results", "validation.lock");
+  if (existsSync(directory)) throw unavailable(join(directory, "owner.json"));
+}
+
 export function acquireValidationLock(root, inheritedToken) {
   const parent = join(root, ".ci-results");
   const directory = join(parent, "validation.lock");
@@ -41,11 +94,7 @@ export function acquireValidationLock(root, inheritedToken) {
     mkdirSync(directory);
   } catch (error) {
     if (error.code !== "EEXIST") throw error;
-    throw new Error(
-      "Validação indisponível: .ci-results/validation.lock existe. Aguarde a execução ativa. " +
-        "Se houve interrupção, confira que todos os executores de validação deste checkout " +
-        "encerraram antes de remover a trava manualmente. Trava ilegível também bloqueia.",
-    );
+    throw unavailable(file);
   }
   const token = randomUUID();
   try {

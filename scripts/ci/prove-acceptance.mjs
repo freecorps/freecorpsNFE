@@ -6,18 +6,22 @@
 //   bun scripts/ci/prove-acceptance.mjs [--base <ref>] [--output <dir>] [--input <arquivo>]...
 import { acceptanceSteps, proofArguments, runProof } from "../lib/proof-runner.mjs";
 import { repoRoot } from "../lib/repo-root.mjs";
+import { runInValidationQueue } from "../lib/validation-slot.mjs";
 
 if (!process.versions.bun) throw new Error("Use Bun para a prova");
 const root = repoRoot;
 const options = proofArguments(process.argv.slice(2), { output: ".ci-results/acceptance" });
-const receipt = runProof({
-  root,
-  proof: "acceptance",
-  runner: "scripts/ci/prove-acceptance.mjs",
-  output: options.output,
-  base: options.base,
-  inputs: options.inputs,
-  uniqueAttempt: true,
-  steps: acceptanceSteps(options.base),
-});
+// Uma validação completa por vez nesta máquina; as outras esperam (#445).
+const receipt = runInValidationQueue(root, () =>
+  runProof({
+    root,
+    proof: "acceptance",
+    runner: "scripts/ci/prove-acceptance.mjs",
+    output: options.output,
+    base: options.base,
+    inputs: options.inputs,
+    uniqueAttempt: true,
+    steps: acceptanceSteps(options.base),
+  }),
+);
 if (receipt.result !== "passed") process.exitCode = 1;

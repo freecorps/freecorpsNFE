@@ -12,7 +12,7 @@ histórico das entregas no CI.
 
 `.github/workflows/ci.yml` executa em PRs, incluindo Draft, em push na `main`,
 por `workflow_dispatch` e como workflow reutilizável. `deploy-validation.yml` o chama, quando disparado manualmente na
-`main`; `deploy.yml` não o chama nem espera por ele ([Produção sem nova validação](#produção-sem-nova-validação)). Não usa `pull_request_target` (só os workflows dos [termos de contribuição](#termos-de-contribuição) e do [tamanho da PR](#tamanho-da-pr-e-issues-sem-resposta) usam), environments com credenciais ou secrets
+`main`; `deploy.yml` não o chama nem espera por ele ([Produção sem nova validação](#produção-sem-nova-validação)). Não usa `pull_request_target` (só os workflows dos [termos de contribuição](#termos-de-contribuição) e do [tamanho da PR](#tamanho-da-pr-e-issues-sem-resposta) usam; o [reenvio por falha de infraestrutura](#reenvio-por-falha-de-infraestrutura) roda depois dele, por `workflow_run`), environments com credenciais ou secrets
 herdados. O token do job tem `contents: read`, `actions: read` e
 `pull-requests: read`; os dois últimos servem ao push na `main`, que procura
 o run da PR mesclada e baixa o cache dela ([Cache do grafo](#cache-do-grafo)),
@@ -1052,25 +1052,25 @@ documento cita não aparece como órfão.
 Cada script fica na pasta do seu domínio, com o teste ao lado. Os helpers que
 mais de um domínio usa ficam em `scripts/lib/`.
 
-| Pasta           | Conteúdo                                                                        |
-| --------------- | ------------------------------------------------------------------------------- |
-| `backup/`       | Backup offsite, exportação incremental, custódia e provas de restauração        |
-| `billing/`      | Conferência da conta Stripe e estado da migração de uso                         |
-| `build/`        | Build dos pacotes fiscais, typecheck e fronteiras entre pacotes                 |
-| `ci/`           | Executores do CI (`ci`, `ci-changes`, `validate-local`, `prove-acceptance`)     |
-| `cold-tier/`    | Arquivo frio, travas no R2 e provas locais e hospedadas do tier frio            |
-| `console/`      | Build e publicação do console, prova do site público e medições de bundle       |
-| `contracts/`    | Geração e deriva dos contratos, build e prova do SDK                            |
-| `deploy/`       | Publicação hospedada e da produção NFS-e, gate de emissão, liberação da captura |
-| `distribution/` | Provas dos pacotes npm e publicação                                             |
-| `fiscal/`       | Prova fiscal, schemas NF-e e NFS-e, corpus, referências, captura e certificados |
-| `licenses/`     | Inventário de licenças, licenças próprias e avisos dos pacotes                  |
-| `proofs/`       | Provas hospedadas e locais sem domínio mais estreito                            |
-| `public-copy/`  | Varredura pública, `pre-push` e varredura de credenciais                        |
-| `repo/`         | Catálogo de `bun run help` e guardas do próprio repositório                     |
-| `triage/`       | Label de tamanho das PRs e fechamento das issues sem resposta do autor          |
-| `validation/`   | Deployment de validação e diagnóstico do smoke                                  |
-| `worktree/`     | `bun run dev` e testes do ciclo de vida dos worktrees                           |
+| Pasta           | Conteúdo                                                                          |
+| --------------- | --------------------------------------------------------------------------------- |
+| `backup/`       | Backup offsite, exportação incremental, custódia e provas de restauração          |
+| `billing/`      | Conferência da conta Stripe e estado da migração de uso                           |
+| `build/`        | Build dos pacotes fiscais, typecheck e fronteiras entre pacotes                   |
+| `ci/`           | Executores do CI (`ci`, `ci-changes`, `validate-local`, `prove-acceptance`)       |
+| `cold-tier/`    | Arquivo frio, travas no R2 e provas locais e hospedadas do tier frio              |
+| `console/`      | Build e publicação do console, prova do site público e medições de bundle         |
+| `contracts/`    | Geração e deriva dos contratos, build e prova do SDK                              |
+| `deploy/`       | Publicação hospedada e da produção NFS-e, gate de emissão, liberação da captura   |
+| `distribution/` | Provas dos pacotes npm e publicação                                               |
+| `fiscal/`       | Prova fiscal, schemas NF-e e NFS-e, corpus, referências, captura e certificados   |
+| `licenses/`     | Inventário de licenças, licenças próprias e avisos dos pacotes                    |
+| `proofs/`       | Provas hospedadas e locais sem domínio mais estreito                              |
+| `public-copy/`  | Varredura pública, `pre-push` e varredura de credenciais                          |
+| `repo/`         | Catálogo de `bun run help` e guardas do próprio repositório                       |
+| `triage/`       | Label de tamanho das PRs, issues sem resposta, alerta de workflow e reenvio do CI |
+| `validation/`   | Deployment de validação e diagnóstico do smoke                                    |
+| `worktree/`     | `bun run dev` e testes do ciclo de vida dos worktrees                             |
 
 Seis arquivos ficam na raiz de `scripts/`, porque algo de fora do checkout os
 chama pelo caminho:
@@ -1249,6 +1249,33 @@ O alerta não cobre a própria falha: uma política que impeça todo workflow de
 iniciar também impede este, e então o sinal é a ausência dos checks
 obrigatórios `Validate` e `Public scan`, que travam o merge.
 
+### Reenvio por falha de infraestrutura
+
+Uma falha da máquina, e não da mudança, derruba o `Validate`: o download do
+Chromium que estourou o prazo (runs 47936374577 e 48090458293), o runner
+perdido no meio do job, o setup do Vite+ ou o checkout. O reenvio era manual
+(#445).
+
+O workflow `CI retry` (`.github/workflows/ci-retry.yml`) roda por
+`workflow_run` quando um run do CI termina em `failure` na primeira
+tentativa. Roda o código da `main`, com `actions: write`, sem segredo e sem
+checkout do código do run. O script (`scripts/triage/ci-retry.mjs`) lê os jobs
+da tentativa e reenvia os jobs reprovados (`rerun-failed-jobs`) só quando cada
+um falhou num passo de preparação da máquina (`Set up job`, checkout,
+setup do Vite+, `Install locked dependencies`, `Install pinned age` ou
+`Install Chromium for the browser tests`) ou terminou sem passo reprovado,
+o sinal de runner perdido. Falha em `Build, check and test` ou em qualquer
+outro passo nunca é repetida, nem um run que um push mais novo da mesma
+branch substituiu. A segunda tentativa não volta a disparar o reenvio: uma
+falha que se repete fica vermelha para alguém olhar.
+`Install locked dependencies` também falha com lockfile desatualizado; o
+reenvio gasta uma tentativa e reprova de novo.
+
+O log do `CI retry` diz a decisão e o motivo. Com `GITHUB_TOKEN`,
+`GITHUB_REPOSITORY` e `RUN_ID` no ambiente, `--dry-run` só lê e imprime a
+decisão. O reenvio não cobre `Deploy production`: repetir uma publicação é
+decisão do dev ([deploy-producao.md](../operacao/deploy-producao.md)).
+
 ### Varredura pública
 
 O workflow `Public scan` (`.github/workflows/public-scan.yml`) roda em todo
@@ -1371,6 +1398,19 @@ limpa antes e depois, HEAD estável e grafo sem cache. Não crie commit apenas
 para satisfazer esse comando quando a tarefa pede alterações locais.
 O T3 oferece **Validar alterações** e **Provar commit**, que chamam esses
 mesmos scripts; `bun run help` descreve as duas entradas.
+
+Os dois entram numa fila da máquina, uma validação por vez entre todos os
+worktrees do mesmo usuário (`scripts/lib/validation-slot.mjs`). Três
+validações em paralelo disputavam a CPU e estouravam os timeouts de testes
+sensíveis a carga, como `prove-public-site.test.ts` e `sdk-compat.test.ts`
+(#445); o grafo `validate` sozinho já ocupa todos os núcleos. A que chega
+depois imprime `Validação na fila` com o PID e o checkout da que está rodando,
+e começa quando ela termina. A vaga fica em `freecorpsNFE-validation/slot`, no
+diretório temporário do sistema. Ela regula carga, não protege arquivos: a
+vaga de um processo encerrado (Ctrl+C, terminal fechado) é retomada sozinha
+pela próxima validação. Um checkout que já valida recusa a segunda validação
+antes da fila, pela trava descrita em
+[Roteiros de prova com recibo](#roteiros-de-prova-com-recibo).
 
 Ambos aceitam `--base <ref>` e resolvem a base uma vez: o SHA registrado é
 exatamente o passado em `CONTRACT_BASE`. O padrão comum é `origin/main`;
@@ -1578,7 +1618,11 @@ Worktrees diferentes podem validar independentemente. Uma interrupção,
 timeout ou sinal preserva a trava, pois filhos podem continuar escrevendo.
 Não a apague apenas pela idade ou pela morte do processo principal: confira
 o encerramento de todos os executores desse checkout, sem outra validação
-concorrente, antes da remoção manual. A trava do dev é independente.
+concorrente, antes da remoção manual. A recusa diz qual é o caso: validação em
+andamento (com o PID), dono encerrado sem liberar a trava (o PID não existe
+mais ou foi reaproveitado por outro programa) ou trava ilegível. Só o segundo
+caso pede a conferência e a remoção manual; a trava continua lá até isso. A
+trava do dev é independente.
 
 Compare durações apenas entre execuções com máquina, runtime, revisão e
 modo conhecidos. O resumo informa cache **permitido**, sem afirmar que houve
