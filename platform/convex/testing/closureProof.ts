@@ -6,6 +6,7 @@ import { requireLocalProof } from "./operationProof";
 import { armRetention } from "../lib/operationalRetention";
 import { arm as armAccess } from "../accessRecords";
 import { startClosure } from "../organizationClosure";
+import { retentionClass } from "../lib/retentionClasses";
 
 /** D05 proof. Only synthetic organizations created by `prove-closure-restore` can be changed. */
 const PREFIX = "closure05-";
@@ -250,13 +251,30 @@ export const seed = internalMutation({
   },
 });
 
-/** The decision made after the snapshot, with an elapsed window so the purge starts at once. */
+/**
+ * The decision made after the snapshot, with an elapsed window so the purge starts at once. With
+ * `withoutGuard`, the closure of ADR 0014, §4: no window and no D01 guard of the fiscal class.
+ */
 export const closeNow = internalMutation({
-  args: { organizationId: v.id("organizations"), requestedAt: v.number() },
+  args: {
+    organizationId: v.id("organizations"),
+    requestedAt: v.number(),
+    withoutGuard: v.optional(v.literal(true)),
+  },
   returns: v.id("organizationClosures"),
   handler: async (ctx, args) => {
     await proofOrganization(ctx, args.organizationId);
     return startClosure(ctx, { ...args, requestedBy: "proof:closure05" });
+  },
+});
+
+/** The retention class of each table, so the proof checks the classes the code decides. */
+export const classes = internalQuery({
+  args: {},
+  returns: v.record(v.string(), v.string()),
+  handler: async () => {
+    requireLocalProof();
+    return { ...retentionClass };
   },
 });
 
