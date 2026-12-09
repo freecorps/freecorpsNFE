@@ -150,7 +150,9 @@ describe("anual por cartão: a fatura vira termo (ADR 0010, decisão 9, e ADR 00
       // One failure: the retry 15 minutes later cancels it.
       f.fake.state.failNext = 1;
       await rescind(f, term._id);
-      await runUntil(f, Date.now());
+      await runUntil(f, await serverNow(f));
+      // The first attempt ran and failed: the subscription stays until the retry.
+      expect(f.fake.state.failNext).toBe(0);
       expect(sub.status).toBe("active");
       await runUntil(f, (await serverNow(f)) + 15 * 60_000);
       expect(sub.status).toBe("canceled");
