@@ -234,6 +234,7 @@ const answersWithoutA: Record<string, string> = {
   "plans:overview": "catálogo de planos desligado no ambiente da varredura",
   "projects:companyGrant": flag,
   "projects:offeredEnvironments": flag,
+  "projects:productionReleases": flag,
   "refusalReprocess:canRead": flag,
   "refusalReprocess:canRequest": flag,
   "refusalReprocess:status": flag,

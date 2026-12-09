@@ -7,6 +7,8 @@ import { CompanyGrants, type GrantSelection } from "./project-grants";
 const state = vi.hoisted(() => ({
   existing: undefined as { version: number; active: boolean } | null | undefined,
   offered: undefined as string[] | undefined,
+  releases: undefined as { capture: boolean; issuance: boolean } | undefined,
+  releasesArgs: [] as unknown[],
   mutate: vi.fn(),
 }));
 vi.mock("convex/react", () => ({
@@ -15,8 +17,15 @@ vi.mock("convex/react", () => ({
     status: "Exhausted",
     loadMore: vi.fn(),
   }),
-  useQuery: (fn: Parameters<typeof getFunctionName>[0]) =>
-    getFunctionName(fn) === "projects:offeredEnvironments" ? state.offered : state.existing,
+  useQuery: (fn: Parameters<typeof getFunctionName>[0], args: unknown) => {
+    const name = getFunctionName(fn);
+    if (name === "projects:offeredEnvironments") return state.offered;
+    if (name === "projects:productionReleases") {
+      state.releasesArgs.push(args);
+      return args === "skip" ? undefined : state.releases;
+    }
+    return state.existing;
+  },
   useMutation: (fn: Parameters<typeof getFunctionName>[0]) => (args: unknown) =>
     state.mutate(getFunctionName(fn), args),
   useAction: () => vi.fn(),
@@ -46,6 +55,8 @@ afterEach(() => {
   cleanup();
   state.existing = undefined;
   state.offered = undefined;
+  state.releases = undefined;
+  state.releasesArgs = [];
   state.mutate.mockReset();
 });
 const save = () => screen.getByRole("button", { name: "Salvar concessão" });
@@ -137,10 +148,50 @@ it("libera Produção na concessão da empresa com a captura fiscal ativada", ()
   expect(screen.getByRole("checkbox", { name: /Produção/ })).toHaveProperty("disabled", true);
   cleanup();
   state.offered = ["sandbox", "production"];
+  state.releases = { capture: true, issuance: false };
   render(
     <CompanyGrants org={org} contextKey="k" project={project} grants={[]} selection={selection} />,
   );
   const production = screen.getByRole("checkbox", { name: "Produção" });
   expect(production).toHaveProperty("disabled", false);
   expect(screen.getByText(/A empresa ativou a Captura fiscal \(Produção\)/)).toBeTruthy();
+});
+
+it("a ajuda de Produção diz o que cada liberação da empresa abre ali (#479)", () => {
+  state.existing = null;
+  const help = (releases?: { capture: boolean; issuance: boolean }) => {
+    cleanup();
+    state.releases = releases;
+    render(
+      <CompanyGrants
+        org={org}
+        contextKey="k"
+        project={project}
+        grants={[]}
+        selection={selection}
+      />,
+    );
+    return screen.getByText(/Sandbox/, { selector: ".gestao-help" }).textContent;
+  };
+  // Sem Produção oferecida, a ajuda fala só da instalação.
+  expect(help()).toBe(
+    "Esta instalação atende só Sandbox. Chamadas em outro ambiente são recusadas pela API.",
+  );
+  // Sem Produção, o motivo nem é consultado.
+  expect(state.releasesArgs.length).toBeGreaterThan(0);
+  expect(state.releasesArgs.every((args) => args === "skip")).toBe(true);
+  state.offered = ["sandbox", "production"];
+  const capture = help({ capture: true, issuance: false });
+  expect(capture).toContain("acompanha a captura");
+  expect(capture).toContain("a emissão real não está ativa");
+  const issuance = help({ capture: false, issuance: true });
+  expect(issuance).toContain("A empresa ativou a emissão real (Produção)");
+  expect(issuance).toContain("emite e cancela NFS-e");
+  expect(issuance).toContain("a Captura fiscal não está ativa");
+  const both = help({ capture: true, issuance: true });
+  expect(both).toContain("Captura fiscal e a emissão real (Produção)");
+  expect(both).toContain("acompanha a captura, emite e cancela NFS-e");
+  expect(both).toContain("A importação continua só no Sandbox.");
+  // Enquanto o motivo carrega, a ajuda não nega nenhuma das duas liberações.
+  expect(help()).not.toMatch(/não está ativa/);
 });

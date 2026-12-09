@@ -107,7 +107,10 @@ emissão real ([liberação da emissão](ISSUANCE.md#liberação-da-emissão-rea
 da empresa estiver liberada. Ali, com a captura, a chave de produção lê
 empresa e documentos capturados, consulta e controla a captura e gerencia
 webhooks; com a emissão, emite, cancela e lê as NFS-e e gerencia webhooks.
-Importação, referências e CNPJ continuam só no sandbox. Na concessão, o painel mostra o ambiente não oferecido como
+Importação, referências e CNPJ continuam só no sandbox. Abaixo dos ambientes,
+a ajuda da concessão diz o que Produção alcança para a empresa escolhida: só a
+captura, só a emissão ou as duas, conforme `projects.productionReleases`
+(#479). Na concessão, o painel mostra o ambiente não oferecido como
 "indisponível neste ambiente da plataforma" e não o deixa marcar, e
 `projects.grantCompany` recusa com `ENVIRONMENT_DENIED` um ambiente novo na
 concessão que `environmentOffered` não oferece para a empresa (#493). O
