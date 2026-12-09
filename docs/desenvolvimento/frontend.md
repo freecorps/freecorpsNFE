@@ -263,7 +263,8 @@ começa no Sandbox. Trocar de ambiente leva ao início da seção aberta
 (`sectionRoot`), porque o registro, o filtro e o formulário abertos pertencem
 ao ambiente anterior. Toda troca feita pelo usuário, na lateral ou num botão
 "Trocar para…", abre um aviso modal (`NoticeDialog`) com o nome do ambiente
-novo e o que ele significa para as notas; abrir o console não avisa. Importar XML existe só no Sandbox deste
+novo e o que ele significa para as notas. Só o botão "Entendi" o fecha; clique
+fora e Esc não fazem nada. Abrir o console não avisa. Importar XML existe só no Sandbox deste
 deployment; em Produção, diz isso e oferece a volta (`sandbox-only.tsx`).
 Emissão NFS-e serve os dois: em Produção, mostra antes a liberação da
 empresa ([ISSUANCE.md](../plataforma/ISSUANCE.md#liberação-da-emissão-real)). Exportações e a auditoria de Operação listam pedidos e
