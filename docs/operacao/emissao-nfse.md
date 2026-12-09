@@ -580,16 +580,19 @@ registrada.
 ### Webhook ao app consumidor
 
 O webhook entregue ao app consumidor era o último critério da #6 e passou
-para a #388. Nenhum webhook de emissão chegou ainda a um receptor real
-([ISSUANCE.md](../plataforma/ISSUANCE.md#o-que-não-está-provado)); a
-entrega e o reenvio só foram provados com `document.received` no sandbox
-hospedado (#49).
+para a #388. Ele foi provado em produção em 09/12/2026: uma NFS-e de teste
+pedida e cancelada pela REST levou `issuance.authorized` e
+`issuance.cancelled` ao receptor abaixo, e o reenvio da entrega autorizada
+voltou `DUPLICATE` sem efeito novo (evidência na #388). Os passos abaixo
+repetem a prova ou montam outro receptor.
 
 **Receptor.** Por decisão do mantenedor (#388), recebe o Worker Cloudflare de
 referência de `examples/cloudflare-webhook-receiver/`, operado pela Freecorps
-na conta Cloudflare dela. Ele confere a assinatura, deduplica por `eventId`
-num D1 e lê a nota pela API; guarda só ids, versões, o estado da nota e um
-contador de efeitos. A publicação vem antes do cadastro (passo 3 abaixo). Os
+na conta Cloudflare dela, num subdomínio de `nfe.freecorps.com.br`. Ele
+aceita só `POST /webhook`, confere a assinatura, deduplica por `eventId` num
+D1 e lê a nota pela API; guarda só ids, versões, o estado da nota e um
+contador de efeitos. O destino cadastrado no console é o do projeto de API
+`emissao-api`. A publicação vem antes do cadastro (passo 3 abaixo). Os
 comandos rodam da raiz com `bunx wrangler … -c
 examples/cloudflare-webhook-receiver/wrangler.json`.
 
@@ -602,7 +605,10 @@ examples/cloudflare-webhook-receiver/wrangler.json`.
    do passo 1 abaixo, em `production`, só com `documents:issue`. A leitura de
    `GET /v1/issuances/{id}` exige `documents:issue` ou `documents:cancel`, e
    não há escopo só de leitura. Ela não é a chave de quem emite; revogue-a se
-   o Worker sair do ar.
+   o Worker sair do ar. A chave vence na data escolhida ao criá-la (30 dias
+   por padrão); vencida, o receptor responde 503 aos eventos de emissão (o
+   `webhook.test` continua 2xx, porque não lê a API) até receber
+   uma chave nova pelo mesmo `secret put`.
 4. Depois do cadastro do passo 3 abaixo, `secret put
    FREECORPS_WEBHOOK_SECRETS` com `[{"version":1,"secret":"whsec_…"}]`, antes
    do teste sintético. Os segredos entram lidos do terminal, nunca de arquivo
