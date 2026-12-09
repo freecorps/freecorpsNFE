@@ -60,8 +60,8 @@ each task, because it can change between PRs.
 3. **Spawn an independent reviewer subagent when the review scale calls for one.** The scale in
    [full-stop step 3](../full-stop/SKILL.md#régua-de-revisão) sets how many rounds a diff gets and which model
    each role uses: no reviewer subagent for a docs-only diff or one of about 50 lines that touches no fiscal,
-   access, `platform/convex/` or Worker code; one round in the common case; up to three only for fiscal, production Convex or production Worker
-   changes. Give it the diff (`git diff origin/main...HEAD`), the acceptance
+   access, `platform/convex/` or Worker code and nothing the user sees; up to two rounds in the common case; up to
+   three only for fiscal, production Convex or production Worker changes. Give it the diff (`git diff origin/main...HEAD`), the acceptance
    criteria and the documents that apply. Do **not** give it the implementer's reasoning or your opinion; you want
    a read that is not anchored on them. It loads `code-review`, reports and does not fix. It looks for:
    - correctness bugs and missing or weak tests;
@@ -85,8 +85,8 @@ each task, because it can change between PRs.
    - Real ones go back to an implementer with a precise brief.
    - Dismissed ones get a written reason.
 
-   Repeat 2–4 within the rounds the scale allows: a second round only when the first found a blocking defect, a
-   third only for fiscal, production Convex or production Worker changes. Each round uses a **fresh** reviewer.
+   Repeat 2–4 within the rounds the scale allows, in every tier: a new round only follows one that found a
+   blocking defect, now fixed, and a clean round ends the review. Each round uses a **fresh** reviewer.
    If the last round the scale allows still finds a blocking defect, stop and ask the dev.
 
 5. **Verify it yourself** with [test-and-verify](../test-and-verify/SKILL.md). `vp check`,

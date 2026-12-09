@@ -65,9 +65,12 @@ sem os arquivos gerados e o `bun.lock`.
 
 | O diff | Subagente revisor |
 | --- | --- |
-| Só documentação, ou até cerca de 50 linhas que não tocam código fiscal, de acesso, `platform/convex/` ou o Worker | Nenhum: ficam os bots da PR e a sua leitura final |
-| Caso comum | Uma rodada; a segunda só se a primeira achou defeito bloqueador |
-| Fiscal, Convex de produção ou Worker de produção | Até três rodadas, até uma voltar limpa |
+| Só documentação, ou até cerca de 50 linhas que não tocam código fiscal, de acesso, `platform/convex/`, o Worker nem o que o usuário vê | Nenhum: ficam os bots da PR e a sua leitura final |
+| Caso comum | Até duas rodadas |
+| Fiscal, Convex de produção ou Worker de produção | Até três rodadas |
+
+Em toda faixa, a rodada seguinte só existe depois de outra que achou defeito
+bloqueador, já corrigido; a rodada limpa encerra a revisão.
 
 Escolha o modelo pelo papel:
 
