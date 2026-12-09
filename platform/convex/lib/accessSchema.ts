@@ -21,6 +21,3 @@ export const accessTables = {
     scheduledId: v.id("_scheduled_functions"),
   }),
 };
-
-// Commit descartável da #382: export sem uso, que o ci:knip reprova. Sai antes do merge.
-export const forcedFailure382 = 1;
