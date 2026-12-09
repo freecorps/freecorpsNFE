@@ -12,8 +12,10 @@ ali. O merge é do dev: na `main`, ele publica `platform/convex` e
 o merge, o dev usa [full-send](../full-send/SKILL.md).
 
 Pedir `full-stop` autoriza commit, push, abrir a PR, responder e resolver
-threads dela. Não autoriza merge, fechar PR, publicar Convex ou Cloudflare,
-nem ação no fisco.
+threads dela, e, na issue da tarefa, comentar, aplicar a label
+`ready-for-human` e criar as sub-issues e a issue de continuação descritas
+abaixo. Não autoriza merge, fechar PR, publicar Convex ou Cloudflare, nem ação
+no fisco.
 
 ## 1. Enquadre
 
@@ -31,6 +33,24 @@ resolve.
 Issue fechada, ou PR mergeada que a resolve, encerra a tarefa: pare e relate
 o que encontrou, sem refazer. PR aberta da mesma issue é trabalho a retomar ou
 a perguntar ao dev, não a duplicar.
+
+### Issue que depende de pessoa
+
+Com a label `ready-for-human`, ou quando o levantamento mostra que a entrega
+depende de algo que só uma pessoa faz (decisão do mantenedor que ADRs e
+contratos não resolvem, painel ou conta externa a que você não tem acesso,
+teste manual), não implemente. Pare no levantamento e publique na issue um
+comentário com as perguntas, cada uma com a sua recomendação, e o material de
+apoio: tabelas, evidências, links para o código. O material fica na issue, não
+num arquivo temporário nem só no relatório. Aplique `ready-for-human` se
+faltar e termine com o relatório do passo 7, apontando o comentário.
+
+### Issue que pede mais de uma PR
+
+Quando a issue pede mais de uma PR, ou uma PR em outro repositório (upstream,
+por exemplo), divida-a em sub-issues com [to-tickets](../to-tickets/SKILL.md)
+antes de implementar, uma por PR, vinculadas à issue original. A tarefa leva
+só a primeira sub-issue sem bloqueador; as demais ficam para outras tarefas.
 
 Escreva em uma ou duas frases o que muda e a lista do que é "pronto". Leia
 as seções do `AGENTS.md` e os contratos, ADRs e skills do domínio tocado.
@@ -101,6 +121,11 @@ Commit com mensagem em pt-BR por arquivo (`git commit -F`), push e PR com
 [file-pr](../file-pr/SKILL.md). A PR que resolve a issue inteira traz
 `Closes #<n>` no corpo; o GitHub não reconhece "Fecha #<n>". Quando o host T3
 oferecer `link_pull_request`, vincule a PR logo depois de criá-la.
+
+PR que resolve só parte da issue traz `Relacionado a #<n>` e abre a issue de
+continuação com o que falta, no formato de ticket de
+[to-tickets](../to-tickets/SKILL.md) e como sub-issue da original. O corpo da
+PR e o relatório apontam essa issue; o resto não fica só no corpo da PR.
 
 ## 6. Acompanhe
 

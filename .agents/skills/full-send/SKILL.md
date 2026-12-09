@@ -85,8 +85,9 @@ com um comentário que aponta a PR:
 gh issue close <n> --comment "Resolvida por #<pr>."
 ```
 
-PR que resolve só parte da issue não a fecha; comente o que entrou e o que
-falta.
+PR que resolve só parte da issue não a fecha; comente o que entrou e aponte a
+issue de continuação aberta no passo 5 do full-stop. Issue que depende de
+pessoa não chega ao merge: o full-stop para no comentário com as perguntas.
 
 Depois, `bun run worktree:finish` no worktree concluído, se for um worktree
 do projeto.

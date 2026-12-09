@@ -417,7 +417,8 @@ As skills de engenharia e auditoria usam este mapeamento compartilhado:
 - **Tracker:** o fluxo externo é o GitHub do repositório, identificado pelo
   remote atual. Publique issues, comentários ou edições apenas quando isso
   fizer parte do pedido. Sem publicação autorizada, entregue os arquivos locais.
-  Use o mapeamento de triagem na seção abaixo, sem bootstrap ou labels novos.
+  Use o mapeamento de triagem na seção abaixo, sem bootstrap ou labels além
+  dos que ele lista.
   Escreva títulos e corpos em pt-BR, com arquivos UTF-8 e `--body-file` para
   corpos destinados ao GitHub.
 - **Autorização:** decisões e permissões já dadas continuam válidas. Não exija
@@ -517,7 +518,11 @@ Para triagem, consulte os labels atuais no GitHub. Os labels `bug` e
 `needs-more-info`: aplicá-la numa issue inicia o prazo do workflow
 `Stale needs-more-info`, que a fecha depois de 14 dias sem comentário do autor
 ([ci.md](../../docs/desenvolvimento/ci.md#tamanho-da-pr-e-issues-sem-resposta)).
-Os papéis `needs-triage`, `ready-for-agent` e `ready-for-human` são descrições
+O papel `ready-for-human` é a label `ready-for-human`: a issue depende de
+pessoa (decisão, acesso externo, teste manual), e `full-stop`/`full-send`
+param no levantamento e publicam as perguntas como comentário. Não tem prazo
+de fechamento: uma decisão pendente não expira como a falta de resposta do
+autor. Os papéis `needs-triage` e `ready-for-agent` são descrições
 do andamento nas notas da issue ou PR, não labels obrigatórios. `wontfix`
 existe para decisões de não implementação. Fora a `needs-more-info`, a abertura
 ou o fechamento continua sendo o estado da issue; um label sozinho não

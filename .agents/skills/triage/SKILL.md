@@ -87,7 +87,8 @@ Show counts and a one-line summary per item. Let the maintainer pick.
 
 5. **Apply the outcome:**
    - `ready-for-agent`: post an agent brief comment ([AGENT-BRIEF.md](AGENT-BRIEF.md)).
-   - `ready-for-human`: same structure as an agent brief, but note why it can't be delegated (judgment calls, external access, design decisions, manual testing).
+   - `ready-for-human`: same structure as an agent brief, but note why it can't be delegated (judgment calls, external access, design decisions, manual testing). Apply the `ready-for-human` label, so `full-stop` and `full-send` stop at the survey instead of implementing. Put the open questions, each with a recommendation, and the supporting material (tables, evidence, code links) in the comment itself, never only in a local file.
+   - **Before `ready-for-agent`, split work that needs more than one PR.** An issue that needs more than one PR, or a PR in another repository (upstream, for example), is divided into sub-issues with [to-tickets](../to-tickets/SKILL.md), one per PR and linked to the original issue. Each sub-issue then gets its own state; the original stays open as the parent.
    - `needs-info`: post triage notes (template below).
    - For `wontfix`, close the issue, with the comment depending on *why*:
      - **Already implemented**: the change already exists in the codebase. Point to where it lives; do **not** write to `.out-of-scope/` (that KB is for *rejected* requests, not built ones).

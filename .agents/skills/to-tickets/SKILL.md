@@ -22,6 +22,10 @@ do domínio, arquivos locais e publicação no tracker.
    reais. Proponha uma refatoração preparatória somente se ela for necessária
    para a mudança; criação de tickets não inicia essa refatoração.
 3. Divida em entregas verificáveis, pequenas o bastante para uma sessão.
+   Cada ticket cabe numa PR de um repositório: trabalho que pede mais de uma
+   PR, ou uma PR em outro repositório (upstream, por exemplo), vira tickets
+   separados. Decisão ou acesso que só uma pessoa resolve também vira ticket
+   próprio, com a label `ready-for-human` e as perguntas no corpo.
    Inclua schema, API, UI e testes somente quando o comportamento os exigir.
    Não crie um ticket para cada camada se nenhum puder ser validado sozinho.
 4. Mostre a divisão com título, resultado e bloqueadores. Use a granularidade
@@ -54,7 +58,9 @@ seguem as políticas de migração do projeto.
 - **GitHub:** uma issue por ticket, criada em ordem de dependência. Use relações
   nativas de bloqueio quando disponíveis; caso contrário, liste links no corpo.
   Relacione à issue de origem no corpo. Criar sub-issues ou alterar relações na
-  issue pai exige que esse vínculo faça parte do escopo autorizado.
+  issue pai exige que esse vínculo faça parte do escopo autorizado; a divisão
+  antes da execução, pedida por [triage](../triage/SKILL.md) ou
+  [full-stop](../full-stop/SKILL.md), cria as sub-issues da issue original.
 
 Consulte os labels reais conforme `EXTERNAS.md`; disponibilidade para execução
 é uma avaliação do ticket, não um label obrigatório. Preserve o conteúdo e o
