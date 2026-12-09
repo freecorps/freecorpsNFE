@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
@@ -24,16 +24,26 @@ import {
   requireManager,
   requireMembership,
 } from "./lib/organizationAccess";
-import { sandboxClosureCancel, sandboxClosureState } from "./lib/sandboxClosureSchema";
+import {
+  idleClosureKind,
+  sandboxClosureCancel,
+  sandboxClosureState,
+} from "./lib/sandboxClosureSchema";
 import { planFor } from "./lib/usageCore";
 import { brasiliaDate } from "./termsOfUseNotice";
 
 /**
- * ADR 0009, decision 2 of 29/10/2026: an open organization that only ever had Sandbox, by the
- * closure's own criterion (`sandboxOnly`), and is idle for 90 days, by the same activity as the
- * Free archive notice, gets a 30-day notice: one e-mail to its active owners and admins and the
- * console notice, where they keep it active. Without that, Freecorps closes it through the usual
- * closure (D01), whose early purge then removes its Sandbox data (`fiscalGuard:early`).
+ * The notice before Freecorps closes an idle open organization, by the same activity
+ * (`lastActivity`): one e-mail to its active owners and admins and the console notice, where they
+ * keep it active. Two kinds:
+ *
+ * - `sandbox` (ADR 0009, decision 2 of 29/10/2026): one that only ever had Sandbox, by the
+ *   closure's own criterion (`sandboxOnly`), idle for 90 days, gets 30 days of notice. Then
+ *   Freecorps closes it through the usual closure (D01), whose early purge removes its Sandbox
+ *   data (`fiscalGuard:early`).
+ * - `free_idle` (ADR 0014, §3; terms of use 1.5, section 9): one on Free with Production, idle for
+ *   12 months, gets 60 days to export. Then Freecorps closes it without a new window and without
+ *   the D01 guard (`withoutGuard`): the purge starts at once and the fiscal data goes with it.
  *
  * Kept out of `coldArchiveRuns` on purpose: the early purge reads any run as Production. As the
  * cold archive, only the deployment administrator creates and closes, behind `FNFE_COLD_ARCHIVE`.
@@ -42,33 +52,58 @@ import { brasiliaDate } from "./termsOfUseNotice";
 /** Days without activity before the notice, and days of notice before the closure. */
 export const SANDBOX_IDLE_DAYS = 90;
 export const SANDBOX_NOTICE_DAYS = 30;
-/** `requestedBy` of the closures Freecorps starts after the notice. */
+/** 12 months without activity, counted as 365 days, then the 60 days to export. */
+export const FREE_IDLE_DAYS = 365;
+export const FREE_IDLE_EXPORT_DAYS = 60;
+/** `requestedBy` of the closures Freecorps starts after each kind of notice. */
 export const SANDBOX_CLOSURE_REQUESTER = "freecorps:sandbox-inactive";
+export const FREE_IDLE_CLOSURE_REQUESTER = "freecorps:free-inactive";
+/**
+ * The Free idle closure exists from the terms of use 1.5 on (`termos-de-uso-2026-12-09`): no
+ * notice before they take effect for every organization, 30 days after they entered the console
+ * on 09/12/2026 (section 11), at midnight in Brasília.
+ */
+export const FREE_IDLE_FROM = Date.parse("2027-01-08T00:00:00-03:00");
+
+type Kind = "sandbox" | "free_idle";
+const kindOf = (notice: Doc<"sandboxClosureNotices">): Kind => notice.kind ?? "sandbox";
+const terms = {
+  sandbox: { idleDays: SANDBOX_IDLE_DAYS, noticeDays: SANDBOX_NOTICE_DAYS },
+  free_idle: { idleDays: FREE_IDLE_DAYS, noticeDays: FREE_IDLE_EXPORT_DAYS },
+} as const;
 
 type Refusal =
   | "SANDBOX_CLOSURE_NOT_FOUND"
   | "SANDBOX_CLOSURE_CLOSED"
   | "SANDBOX_CLOSURE_PRODUCTION"
+  | "SANDBOX_CLOSURE_SANDBOX_ONLY"
   | "SANDBOX_CLOSURE_PAID_PLAN"
   | "SANDBOX_CLOSURE_ACTIVE";
 
 /**
- * Why the organization may not get, or keep, a Sandbox-only closure notice; null when it may.
- * `since` is the instant activity must not pass: 90 days ago for a new notice, the notice itself
- * when closing.
+ * Why the organization may not get, or keep, an idle closure notice of `kind`; null when it may.
+ * `since` is the instant activity must not pass: the idle term ago for a new notice, the notice
+ * itself when closing. A `free_idle` notice is for Free (or no plan) with Production; one that
+ * only ever had Sandbox takes the `sandbox` notice instead, whatever its plan.
  */
 async function refusal(
   ctx: MutationCtx,
   organizationId: Id<"organizations">,
   since: number,
+  kind: Kind,
 ): Promise<Refusal | null> {
   const organization = await ctx.db.get("organizations", organizationId);
   if (!organization) return "SANDBOX_CLOSURE_NOT_FOUND";
   if (await closureOf(ctx, organizationId)) return "SANDBOX_CLOSURE_CLOSED";
-  if (!(await sandboxOnly(ctx, organizationId))) return "SANDBOX_CLOSURE_PRODUCTION";
+  const only = await sandboxOnly(ctx, organizationId);
+  if (kind === "sandbox" && !only) return "SANDBOX_CLOSURE_PRODUCTION";
+  if (kind === "free_idle" && only) return "SANDBOX_CLOSURE_SANDBOX_ONLY";
   // A plan still being paid for is never closed by Freecorps on its own (as `closeByOperator`).
   if (await paidPlanInForce(ctx, organizationId)) return "SANDBOX_CLOSURE_PAID_PLAN";
   const plan = await planFor(ctx, organizationId);
+  // A paid plan that ended unpaid is the delinquency's path (ADR 0014, §2), not this one.
+  if (kind === "free_idle" && plan && plan.catalogTier !== "free")
+    return "SANDBOX_CLOSURE_PAID_PLAN";
   if ((await lastActivity(ctx, organization, plan)) > since) return "SANDBOX_CLOSURE_ACTIVE";
   return null;
 }
@@ -81,26 +116,34 @@ const latest = (ctx: Pick<MutationCtx, "db">, organizationId: Id<"organizations"
     .first();
 
 /**
- * The notice, by the deployment administrator. Idempotent by `key`: repeating it returns the same
- * notice and sends nothing again. Eligibility is read in the same transaction as the insert.
+ * The notice of `kind` (`sandbox` when absent), by the deployment administrator. Idempotent by
+ * `key`: repeating it returns the same notice and sends nothing again. Eligibility is read in the
+ * same transaction as the insert.
  */
 export const notice = internalMutation({
-  args: { organizationId: v.id("organizations"), key: v.string() },
+  args: {
+    organizationId: v.id("organizations"),
+    key: v.string(),
+    kind: v.optional(idleClosureKind),
+  },
   returns: v.id("sandboxClosureNotices"),
   handler: async (ctx, args) => {
     archiveGate();
     if (!/^[A-Za-z0-9_-]{8,100}$/.test(args.key)) throw new Error("SANDBOX_CLOSURE_INVALID_KEY");
+    const kind = args.kind ?? "sandbox";
     const same = await ctx.db
       .query("sandboxClosureNotices")
       .withIndex("by_key", (q) => q.eq("key", args.key))
       .first();
     if (same) {
-      if (same.organizationId !== args.organizationId)
+      if (same.organizationId !== args.organizationId || kindOf(same) !== kind)
         throw new Error("SANDBOX_CLOSURE_KEY_REUSED");
       return same._id;
     }
     const now = Date.now();
-    const refused = await refusal(ctx, args.organizationId, now - SANDBOX_IDLE_DAYS * ARCHIVE_DAY);
+    if (kind === "free_idle" && now < FREE_IDLE_FROM) throw new Error("FREE_IDLE_NOT_IN_EFFECT");
+    const { idleDays, noticeDays } = terms[kind];
+    const refused = await refusal(ctx, args.organizationId, now - idleDays * ARCHIVE_DAY, kind);
     if (refused) throw new Error(refused);
     if ((await latest(ctx, args.organizationId))?.state === "notice")
       throw new Error("SANDBOX_CLOSURE_NOTICE_EXISTS");
@@ -111,10 +154,11 @@ export const notice = internalMutation({
     const noticeId = await ctx.db.insert("sandboxClosureNotices", {
       organizationId: args.organizationId,
       key: args.key,
+      ...(kind === "free_idle" ? { kind } : {}),
       state: "notice",
       version: 1,
       noticeAt: now,
-      closeAt: now + SANDBOX_NOTICE_DAYS * ARCHIVE_DAY,
+      closeAt: now + noticeDays * ARCHIVE_DAY,
       updatedAt: now,
       noticeMail: { state: mail, recipients: 0, confirmed: 0, withheld: 0 },
     });
@@ -128,7 +172,7 @@ export const notice = internalMutation({
 async function cancel(
   ctx: MutationCtx,
   notice: Doc<"sandboxClosureNotices">,
-  reason: "activity" | "production" | "paid_plan" | "organization_closed",
+  reason: Infer<typeof sandboxClosureCancel>,
 ) {
   const now = Date.now();
   await ctx.db.patch("sandboxClosureNotices", notice._id, {
@@ -143,14 +187,16 @@ const cancelReason = {
   SANDBOX_CLOSURE_NOT_FOUND: "organization_closed",
   SANDBOX_CLOSURE_CLOSED: "organization_closed",
   SANDBOX_CLOSURE_PRODUCTION: "production",
+  SANDBOX_CLOSURE_SANDBOX_ONLY: "sandbox_only",
   SANDBOX_CLOSURE_PAID_PLAN: "paid_plan",
   SANDBOX_CLOSURE_ACTIVE: "activity",
 } as const;
 
 /**
  * The closure, by the deployment administrator, once `closeAt` passed. Rechecks everything in the
- * same transaction: still only Sandbox, no plan being paid, no closure yet and no activity since
+ * same transaction: still the same kind, no plan being paid, no closure yet and no activity since
  * the notice ("Manter ativa" counts). Otherwise the notice ends `cancelled` and nothing closes.
+ * A `free_idle` notice closes without guard: its 60 days were the export window (ADR 0014, §4).
  * Repeating it after the notice ended changes nothing and returns how it ended.
  */
 export const close = internalMutation({
@@ -172,7 +218,8 @@ export const close = internalMutation({
     if (notice.state !== "notice") return ended(notice);
     if (notice.version !== args.version) throw new Error("SANDBOX_CLOSURE_STALE_FENCE");
     if (Date.now() < notice.closeAt) throw new Error("SANDBOX_CLOSURE_NOTICE_PENDING");
-    const refused = await refusal(ctx, notice.organizationId, notice.noticeAt);
+    const kind = kindOf(notice);
+    const refused = await refusal(ctx, notice.organizationId, notice.noticeAt, kind);
     if (refused) {
       await cancel(ctx, notice, cancelReason[refused]);
       return ended((await ctx.db.get("sandboxClosureNotices", notice._id))!);
@@ -181,8 +228,10 @@ export const close = internalMutation({
     // Freecorps; the closure row says why.
     const closure = await requestClosure(ctx, {
       organizationId: notice.organizationId,
-      requestedBy: SANDBOX_CLOSURE_REQUESTER,
       actor: FREECORPS_OPERATOR,
+      ...(kind === "free_idle"
+        ? { requestedBy: FREE_IDLE_CLOSURE_REQUESTER, withoutGuard: true as const }
+        : { requestedBy: SANDBOX_CLOSURE_REQUESTER }),
     });
     await ctx.db.patch("sandboxClosureNotices", notice._id, {
       state: "closed",
@@ -192,7 +241,10 @@ export const close = internalMutation({
     });
     console.info(
       JSON.stringify({
-        type: "organization.closure-sandbox-inactive",
+        type:
+          kind === "free_idle"
+            ? "organization.closure-free-inactive"
+            : "organization.closure-sandbox-inactive",
         organizationId: notice.organizationId,
         noticeId: notice._id,
         requestedAt: closure.requestedAt,
@@ -209,6 +261,7 @@ export const due = internalQuery({
     v.object({
       noticeId: v.id("sandboxClosureNotices"),
       organizationId: v.id("organizations"),
+      kind: idleClosureKind,
       version: v.number(),
       closeAt: v.number(),
     }),
@@ -222,14 +275,15 @@ export const due = internalQuery({
     ).map((row) => ({
       noticeId: row._id,
       organizationId: row.organizationId,
+      kind: kindOf(row),
       version: row.version,
       closeAt: row.closeAt,
     })),
 });
 
 /**
- * The Sandbox-only closure notice of an organization, for any active member: `null` without a
- * pending one. `canAct` tells owners and admins, who keep it active.
+ * The idle closure notice of an organization, for any active member: `null` without a pending
+ * one. `canAct` tells owners and admins, who keep it active.
  */
 export const status = query({
   args: { organizationId: v.id("organizations") },
@@ -237,6 +291,7 @@ export const status = query({
     v.null(),
     v.object({
       noticeId: v.id("sandboxClosureNotices"),
+      kind: idleClosureKind,
       closeAt: v.number(),
       canAct: v.boolean(),
     }),
@@ -251,6 +306,7 @@ export const status = query({
     if (notice?.state !== "notice") return null;
     return {
       noticeId: notice._id,
+      kind: kindOf(notice),
       closeAt: notice.closeAt,
       canAct: membership.role === "owner" || membership.role === "admin",
     };
@@ -258,8 +314,8 @@ export const status = query({
 });
 
 /**
- * "Manter ativa": an owner or admin ends the pending notice. It counts as activity, so the 90 days
- * start over. `noticeId` is the notice the person saw: repeating it after it ended changes nothing.
+ * "Manter ativa": an owner or admin ends the pending notice. It counts as activity, so the idle
+ * term starts over. `noticeId` is the notice the person saw: repeating it after it ended changes nothing.
  */
 export const keepActive = mutation({
   args: { organizationId: v.id("organizations"), noticeId: v.id("sandboxClosureNotices") },
@@ -304,6 +360,7 @@ export const claim = internalMutation({
       organizationId: v.id("organizations"),
       organization: v.string(),
       slug: v.string(),
+      kind: idleClosureKind,
       closeAt: v.number(),
     }),
   ),
@@ -328,6 +385,7 @@ export const claim = internalMutation({
       organizationId: notice.organizationId,
       organization: organization.name,
       slug: organization.slug,
+      kind: kindOf(notice),
       closeAt: notice.closeAt,
     };
   },
@@ -447,18 +505,29 @@ export const resumePending = internalMutation({
 export function sandboxClosureMail(notice: {
   organization: string;
   slug: string;
+  kind: Kind;
   closeAt: number;
   siteUrl: string;
 }) {
   const date = brasiliaDate(notice.closeAt);
   const link = `${new URL(notice.siteUrl).origin}/app/${encodeURIComponent(notice.slug)}`;
   const exportDays = EXPORT_WINDOW / ARCHIVE_DAY;
+  const why =
+    notice.kind === "free_idle"
+      ? [
+          `A organização ${notice.organization}, no plano Gratuito, está há 12 meses sem atividade na Freecorps Fiscal. A partir de ${date}, a Freecorps vai encerrá-la.`,
+          "",
+          `Até lá, você tem ${FREE_IDLE_EXPORT_DAYS} dias para exportar os XMLs e os demais dados. No encerramento, a organização e os dados dela, inclusive os documentos fiscais, são apagados, sem novo prazo para exportar. A guarda das notas exigida em lei é obrigação do emitente e do destinatário. A conta de cada pessoa continua.`,
+        ]
+      : [
+          `A organização ${notice.organization} não tem documento com validade fiscal e está há ${SANDBOX_IDLE_DAYS} dias sem atividade na Freecorps Fiscal. A partir de ${date}, a Freecorps vai encerrá-la.`,
+          "",
+          `Depois do encerramento, a exportação fica disponível por ${exportDays} dias; em seguida, a organização e os dados dela são apagados. A conta de cada pessoa continua.`,
+        ];
   return {
     subject: `A organização ${notice.organization} será encerrada a partir de ${date}`,
     text: [
-      `A organização ${notice.organization} não tem documento com validade fiscal e está há ${SANDBOX_IDLE_DAYS} dias sem atividade na Freecorps Fiscal. A partir de ${date}, a Freecorps vai encerrá-la.`,
-      "",
-      `Depois do encerramento, a exportação fica disponível por ${exportDays} dias; em seguida, a organização e os dados dela são apagados. A conta de cada pessoa continua.`,
+      ...why,
       "",
       `Para manter a organização ativa, um proprietário ou administrador escolhe "Manter ativa" no aviso do console: ${link}`,
       "",

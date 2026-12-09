@@ -776,9 +776,10 @@ export async function sandboxOnly(ctx: QueryCtx, organizationId: Id<"organizatio
 
 /**
  * One batch of the early removal, as a subtransaction of the guard check: the guarded set of a
- * purged organization that never had Production, with no active hold, as at the deadline, except
- * plans, payments and capacity. Anything else removes nothing. A closure purged before
- * 27/10/2026 has no decision yet: it is taken here, once.
+ * purged organization that never had Production, or of a closure without guard (ADR 0014, §4),
+ * with no active hold, as at the deadline, except plans, payments and capacity, which keep their
+ * own term. Anything else removes nothing. A closure purged before 27/10/2026 has no decision
+ * yet: it is taken here, once.
  */
 export const early = internalMutation({
   args: { closureId: v.id("organizationClosures") },
@@ -789,6 +790,13 @@ export const early = internalMutation({
     if (!closure || closure.state !== "purged" || closure.expiredAt !== undefined) return idle;
     const organizationId = closure.organizationId;
     if (await ctx.db.get("organizations", organizationId)) return idle;
+    if (closure.withoutGuard) {
+      // Nothing of it is guarded, Production or not: only an active hold keeps it.
+      if ((await activeHolds(ctx, organizationId)).length) return idle;
+      const budget = { left: BATCH };
+      const done = await expireBatch(ctx, organizationId, budget, true);
+      return { done, removed: BATCH - budget.left };
+    }
     let only = closure.sandboxOnly;
     if (only === undefined) {
       only = await sandboxOnly(ctx, organizationId);
@@ -824,8 +832,8 @@ export const early = internalMutation({
 
 /**
  * D01: ends the guard of a purged organization. Before the deadline it only removes an
- * organization that never had Production (`early`) and checks again later; while a hold is
- * active, it only checks again. Each batch continues through the scheduler until nothing is left.
+ * organization that never had Production or closed without guard (`early`) and checks again
+ * later; while a hold is active, it only checks again. Each batch continues through the scheduler until nothing is left.
  */
 export const expire = internalMutation({
   args: { closureId: v.id("organizationClosures"), generation: v.number() },
@@ -858,7 +866,9 @@ export const expire = internalMutation({
           // Copy this line to the restricted register, next to `organization.purged`.
           console.info(
             JSON.stringify({
-              type: "organization.sandbox-purged",
+              type: closure.withoutGuard
+                ? "organization.unguarded-purged"
+                : "organization.sandbox-purged",
               organizationId: closure.organizationId,
               removed: result.removed,
             }),
@@ -868,7 +878,9 @@ export const expire = internalMutation({
         // The batch rolled back; the guard keeps everything and its schedule goes on.
         console.warn(
           JSON.stringify({
-            type: "organization.sandbox-purge-failed",
+            type: closure.withoutGuard
+              ? "organization.unguarded-purge-failed"
+              : "organization.sandbox-purge-failed",
             organizationId: closure.organizationId,
             error: error instanceof Error ? error.message : String(error),
           }),

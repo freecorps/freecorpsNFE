@@ -27,9 +27,18 @@ export const PURGE_ARCHIVE_WAIT = 60 * 60 * 1000;
  */
 export async function startClosure(
   ctx: MutationCtx,
-  args: { organizationId: Id<"organizations">; requestedAt: number; requestedBy: string },
+  args: {
+    organizationId: Id<"organizations">;
+    requestedAt: number;
+    requestedBy: string;
+    /**
+     * ADR 0014, §4: the export window already ran before the closure (the Free idle for 12
+     * months), so the purge starts now and the fiscal data leaves with no D01 guard.
+     */
+    withoutGuard?: true;
+  },
 ) {
-  const exportUntil = args.requestedAt + EXPORT_WINDOW;
+  const exportUntil = args.requestedAt + (args.withoutGuard ? 0 : EXPORT_WINDOW);
   const id = await ctx.db.insert("organizationClosures", {
     organizationId: args.organizationId,
     state: "closing",
@@ -40,6 +49,7 @@ export async function startClosure(
     generation: 1,
     revoked: false,
     removed: 0,
+    ...(args.withoutGuard ? { withoutGuard: true as const } : {}),
   });
   await ctx.scheduler.runAfter(0, internal.organizationClosure.revoke, {
     closureId: id,
@@ -78,18 +88,24 @@ export async function armPurge(
 
 /**
  * The closure request every path shares: the owner in the console, the operator and Freecorps
- * after the Sandbox-only notice (`sandboxClosure.close`). Starts D01 now and records
- * `organization.closure-requested` with `actor` in the organization's audit. The caller checks
- * who may close and that no closure exists yet.
+ * after an idle notice (`sandboxClosure.close`). Starts D01 now, or the closure without guard of
+ * ADR 0014, §4 (`withoutGuard`), and records `organization.closure-requested` with `actor` in the
+ * organization's audit. The caller checks who may close and that no closure exists yet.
  */
 export async function requestClosure(
   ctx: MutationCtx,
-  args: { organizationId: Id<"organizations">; requestedBy: string; actor: string },
+  args: {
+    organizationId: Id<"organizations">;
+    requestedBy: string;
+    actor: string;
+    withoutGuard?: true;
+  },
 ) {
   const id = await startClosure(ctx, {
     organizationId: args.organizationId,
     requestedAt: Date.now(),
     requestedBy: args.requestedBy,
+    ...(args.withoutGuard ? { withoutGuard: true as const } : {}),
   });
   await audit(ctx, {
     organizationId: args.organizationId,
@@ -854,6 +870,8 @@ const decision = v.object({
   guardUntil: v.number(),
   expiredAt: v.union(v.number(), v.null()),
   decisionUntil: v.union(v.number(), v.null()),
+  /** ADR 0014, §4: closed with no D01 guard; `reapply` takes it back. */
+  withoutGuard: v.boolean(),
 });
 /** Operator export of the closure decisions, ids and dates only, for the off-database register. */
 export const decisions = internalQuery({
@@ -874,6 +892,7 @@ export const decisions = internalQuery({
         guardUntil: guardOf(c),
         expiredAt: c.expiredAt ?? null,
         decisionUntil: c.decisionUntil ?? null,
+        withoutGuard: c.withoutGuard === true,
       })),
     };
   },
@@ -884,14 +903,18 @@ export const decisions = internalQuery({
  * preserved, so an expired window purges at once. Running it again changes nothing.
  */
 export const reapply = internalMutation({
-  args: { organizationId: v.id("organizations"), requestedAt: v.number() },
+  args: {
+    organizationId: v.id("organizations"),
+    requestedAt: v.number(),
+    withoutGuard: v.optional(v.literal(true)),
+  },
   returns: v.union(closureState, v.literal("absent")),
   handler: async (ctx, args) => {
     const closure = await closureOf(ctx, args.organizationId);
     if (closure) {
       // The earlier decision wins; a later local request cannot extend its deadline.
       if (closure.state !== "purged" && closure.requestedAt > args.requestedAt) {
-        const exportUntil = args.requestedAt + EXPORT_WINDOW;
+        const exportUntil = args.requestedAt + (closure.withoutGuard ? 0 : EXPORT_WINDOW);
         await ctx.db.patch("organizationClosures", closure._id, {
           requestedAt: args.requestedAt,
           exportUntil,

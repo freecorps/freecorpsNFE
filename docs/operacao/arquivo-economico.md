@@ -2,8 +2,11 @@
 
 O arquivo econômico conserva os originais e os registros fiscais de uma
 organização em um pacote cifrado com age, fora do storage quente do Convex:
-de uma organização encerrada e `purged`, ou de uma organização aberta depois
-do [aviso](#aviso-de-organização-aberta). Somente depois de baixar, decifrar,
+de uma organização encerrada e `purged` sob o D01. Desde a
+[ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md), nenhuma organização
+aberta vai mais para o arquivo ([Gratuito parado](#gratuito-parado)); o que
+o código ainda faz com um run aberto antigo está descrito abaixo e nunca
+rodou no hospedado. Somente depois de baixar, decifrar,
 importar em um Convex isolado e comparar a reexportação, o executor
 administrativo autoriza a remoção em lotes. A organização encerrada se
 recupera somente em destino isolado. A aberta volta à origem pela
@@ -30,6 +33,19 @@ a PR 7, as rotas REST resolvem IDs anteriores
 ([IDs anteriores na REST](#ids-anteriores-na-rest)); desde a PR 8, a
 [restauração isolada](#recuperação-isolada-e-exportação-assistida) (§7)
 serve também a organizações abertas.
+
+**Situação em 09/12/2026 (#498).** A ADR 0014, §3 substituiu a custódia
+fria de organizações abertas: `coldArchive:notice` recusa organização aberta
+com `ARCHIVE_OPEN_ORGANIZATION`, e `freeze` recusa o run aberto que exista.
+Saíram o aviso de arquivamento de organização aberta, o e-mail dele
+(`archiveNotice.deliver`, `mailStatus` e `resumePending`) e o "Manter ativa"
+do arquivo. Ficam, sem caminho novo que os alcance, as regras de custódia da
+ADR 0009, §2, a reidratação com IDs novos e o aviso do console de uma
+organização aberta em custódia (`archiveNotice.status`), porque
+`FNFE_COLD_ARCHIVE` nunca foi ligado no hospedado e nenhum run aberto existe;
+a remoção desse código fica para uma PR própria. A organização encerrada sob
+o D01 continua elegível; a que foi encerrada sem guarda (`withoutGuard`) não
+(`ARCHIVE_CLOSURE_NOT_ELIGIBLE`).
 
 O executor está em `scripts/cold-tier/cold-archive.mjs`. Não há API REST nem mutation
 pública que aceite um recibo de prova. As funções de `coldArchive.ts` são
@@ -469,56 +485,51 @@ da reidratação.
 ## Elegibilidade e congelamento
 
 - Organização encerrada: somente `organizationClosures.state=purged`, sem
-  expiração fiscal, durante a guarda existente.
-- Organização aberta no Gratuito: 90 dias sem atividade. Contam mudanças na
+  expiração fiscal, durante a guarda existente, e nunca a encerrada sem
+  guarda (`withoutGuard`, `ARCHIVE_CLOSURE_NOT_ELIGIBLE`).
+- Organização aberta: inelegível, com `ARCHIVE_OPEN_ORGANIZATION`, parada ou
+  não, em qualquer plano (ADR 0014, §3). O Gratuito parado é encerrado depois
+  do [aviso](#gratuito-parado); a organização só com Sandbox, depois do
+  [dela](#encerramento-de-organização-só-com-sandbox); o plano pago vencido
+  segue a inadimplência (ADR 0014, §2).
+- A atividade que esses avisos leem (`lastActivity`): mudanças na
   organização e no plano, o consumo em `usageEvents`, as consultas REST,
   downloads e exports em `capacityEvents` e a leitura de documentos e
   emissões pelo console, na lista ou no detalhe, por qualquer membro ativo;
-  login isolado não conta. Depois, o aviso de 30 dias.
-- A leitura pelo console vem de uma query, que não grava. Ao receber a lista
-  ou o detalhe, o console chama `archiveNotice.markFiscalRead`, que move
-  `organizations.updatedAt` no máximo uma vez por dia por organização
-  (`FISCAL_READ_WINDOW`); dentro do dia, a chamada só lê. Durante o aviso, a
-  marca não o encerra, mas a nova avaliação de elegibilidade recusa o
-  congelamento. Em custódia, a marca é recusada com `ORGANIZATION_ARCHIVED`,
-  como a própria leitura.
-- Organização aberta com plano pago: o aviso de 30 dias começa logo no fim
-  do período pago (`endsAt`), sem renovação; atividade não conta. Fica um
-  só mês quente depois do período pago, o do aviso (decisão de 29/10/2026).
-- Organização aberta sem Produção pelo critério de `sandboxOnly`
-  (`fiscalGuard.ts`), em que uma nota recebida sem homologação no próprio XML
-  conta como Produção (#108): inelegível, com `ARCHIVE_SANDBOX_ONLY` e sem run, para
-  que o expurgo antecipado do encerramento continue a alcançá-la. Depois de
-  90 dias sem atividade, a Freecorps a encerra, com aviso de 30 dias
-  ([encerramento de organização só com Sandbox](#encerramento-de-organização-só-com-sandbox)).
+  login isolado não conta. A leitura pelo console vem de uma query, que não
+  grava. Ao receber a lista ou o detalhe, o console chama
+  `archiveNotice.markFiscalRead`, que move `organizations.updatedAt` no
+  máximo uma vez por dia por organização (`FISCAL_READ_WINDOW`); dentro do
+  dia, a chamada só lê. Durante um aviso, a marca não o encerra, mas o
+  encerramento, que avalia de novo, o cancela. Em custódia, a marca é
+  recusada com `ORGANIZATION_ARCHIVED`, como a própria leitura.
 
-O run guarda `eligibleAt`, 30 dias depois do aviso; antes dele, `freeze`
-recusa com `ARCHIVE_NOTICE_PENDING`. O ensaio real encontrou um limite do
-Convex: `import --append` recusa recriar um ID que já foi excluído da mesma
-tabela. Por isso a organização aberta volta pela
+O run guarda `eligibleAt`; antes dele, `freeze` recusa com
+`ARCHIVE_NOTICE_PENDING`. O ensaio real encontrou um limite do Convex:
+`import --append` recusa recriar um ID que já foi excluído da mesma tabela.
+Por isso a organização aberta voltaria pela
 [reidratação com IDs novos](#reidratação-com-ids-novos), nunca pelos IDs
-originais. Desde a PR 6 da ADR 0009, `freeze`, `removeHotBatch` e o executor
-aceitam o run dela, atrás de `FNFE_COLD_ARCHIVE`. A remoção confere de novo
-a guarda de um run de organização encerrada; o de organização aberta não
-relê a elegibilidade, porque, a partir de `frozen`, nada a reabre sozinho.
-Nenhuma organização aberta real foi arquivada, então não há economia de banco
-ou arquivos a declarar para elas.
+originais; `removeHotBatch` e o executor ainda aceitam um run aberto, mas
+nenhum novo é criado nem congelado. A remoção confere de novo a guarda de um
+run de organização encerrada. Nenhuma organização aberta real foi arquivada,
+então não há economia de banco ou arquivos a declarar para elas.
 
-## Aviso de organização aberta
+## E-mail dos avisos de encerramento
 
-`coldArchive:notice` cria o run em `notice` e, na mesma transação, registra
-o e-mail do aviso no próprio run (`noticeMail`) e agenda o envio
-(`archiveNotice.deliver`). Repetir o `notice` com a mesma chave devolve o
-run, sem novo envio. O envio reserva a linha (`pending` → `sending`), lê os
-`owner` e `admin` ativos pelo índice do papel e manda uma mensagem por
-destinatário pelo canal do e-mail de contas, como o
+O aviso de encerramento, da organização só com Sandbox ou do Gratuito parado,
+registra o e-mail na própria linha (`noticeMail`) e agenda o envio
+(`sandboxClosure.deliver`) na mesma transação. Repetir o `notice` com a mesma
+chave devolve o aviso, sem novo envio. O envio reserva a linha (`pending` →
+`sending`), lê os `owner` e `admin` ativos pelo índice do papel e manda uma
+mensagem por destinatário pelo canal do e-mail de contas, como o
 [aviso dos termos de uso](../plataforma/ORGANIZATIONS.md#termos-de-uso):
 fora do desenvolvimento, só os endereços de `ACCOUNT_EMAIL_RECIPIENTS`
 recebem (`withheld` conta os outros); no desenvolvimento, o coletor guarda a
-mensagem (`mail:inbox`, tipo `archive-notice`). Não há reenvio: `noticeMail`
-termina `sent`, `partial`, `unconfirmed` ou `skipped`, com `recipients`,
-`confirmed` e `withheld`, e fora de `sent` uma linha `archive_notice_delivery`
-vai ao log, sem endereço. Com o e-mail de contas desligado, o run nasce com
+mensagem (`mail:inbox`, tipo `sandbox-closure-notice`, também no Gratuito
+parado). Não há reenvio: `noticeMail` termina `sent`, `partial`,
+`unconfirmed` ou `skipped`, com `recipients`, `confirmed` e `withheld`, e
+fora de `sent` uma linha `sandbox_closure_notice_delivery` vai ao log, sem
+endereço. Com o e-mail de contas desligado, o aviso nasce com
 `noticeMail.state: "skipped"` e nada é agendado; o aviso do console vale
 sozinho.
 
@@ -529,14 +540,14 @@ conferir, pela CLI do Convex com o alvo conferido
 ([deploy](deploy-producao.md)):
 
 ```sh
-bunx convex run archiveNotice:mailStatus '{"before":<epoch em ms de uma hora atrás>}' --deployment <deployment>
+bunx convex run sandboxClosure:mailStatus '{"before":<epoch em ms de uma hora atrás>}' --deployment <deployment>
 ```
 
-A resposta lista até 100 runs por estado (`pending` e `sending`) com aviso
-criado antes de `before`, com `runId`, `organizationId`, o estado do run,
+A resposta lista até 100 avisos por estado (`pending` e `sending`) criados
+antes de `before`, com `noticeId`, `organizationId`, o estado do aviso,
 `noticeAt` e, nos `sending`, `claimedAt`.
 
-- **`pending`:** `bunx convex run archiveNotice:resumePending '{}'
+- **`pending`:** `bunx convex run sandboxClosure:resumePending '{}'
   --deployment <deployment>` agenda de novo o envio dos avisos `pending`
   criados há mais de 60 minutos (`olderThanMinutes` muda o prazo), até 100
   por chamada; repita enquanto `resumed` não for zero. Repetir é seguro: só
@@ -547,30 +558,6 @@ criado antes de `before`, com `runId`, `organizationId`, o estado do run,
   se saíram mensagens com o assunto do aviso perto de `claimedAt`; se não
   saíram, ou não dá para saber, o aviso do console continua valendo, e o
   operador decide avisar pelo suporte, fora da plataforma.
-
-A mensagem diz a organização, a data a partir da qual ela pode ser
-congelada (`eligibleAt`, em Brasília), o que o arquivamento faz (param
-importação, captura e emissão; os dados fiscais vão para a guarda fria
-cifrada; a consulta passa a ser por exportação assistida; a reativação não é
-imediata), que a captura de NF-e para e a Receita pode não ter mais parte
-dos documentos na volta, e a ação: "Manter ativa" no console, no Gratuito,
-ou renovar em Uso e plano, na seção Cobrança, no plano pago.
-
-O aviso termina antes do congelamento de dois jeitos, sempre com o run de
-volta a `hot`, `version` nova e `noticeEnded`:
-
-- **Manter ativa** (`archiveNotice.keepActive`), só no Gratuito, por owner
-  ou admin ativo. Conta como atividade: atualiza a organização e grava
-  `organization.kept-active` na atividade, então os 90 dias recomeçam.
-  Repetir sobre o aviso já encerrado não faz nada. Responde
-  `ARCHIVE_NOTICE_NOT_FOUND` sem aviso daquela organização,
-  `PLAN_RENEWAL_REQUIRED` num aviso de plano pago e `ORGANIZATION_ARCHIVING`
-  com o arquivamento em curso.
-- **Qualquer novo plano** (`activateCatalogPlan`): renovação pelo
-  cartão, adesão ou troca. O aviso termina na mesma transação do plano.
-
-O `freeze` também recarrega a elegibilidade e a versão do plano, então uma
-renovação que escapasse disso ainda impediria o congelamento.
 
 ## Encerramento de organização só com Sandbox
 
@@ -598,18 +585,11 @@ ou `SANDBOX_CLOSURE_NOTICE_EXISTS`, se já há um aviso pendente. É
 idempotente pela chave: repetir devolve o mesmo aviso, sem novo envio; a
 mesma chave em outra organização recusa com `SANDBOX_CLOSURE_KEY_REUSED`. O
 aviso grava `closeAt`, 30 dias depois, e o e-mail único (`noticeMail`), com
-as mesmas regras, estados e contagens do
-[aviso de organização aberta](#aviso-de-organização-aberta), pelo tipo
-`sandbox-closure-notice` no coletor local e pela linha
-`sandbox_closure_notice_delivery` no log fora de `sent`. A mensagem diz a
+as regras do [e-mail dos avisos](#e-mail-dos-avisos-de-encerramento). A
+mensagem diz a
 organização, a data, o porquê (nenhum documento com validade fiscal, 90 dias
 sem atividade), que os dados são apagados depois dos 30 dias de exportação, que a conta de cada pessoa continua, e o caminho de "Manter
 ativa" no console.
-
-Para o e-mail sem desfecho, o mesmo procedimento, com as funções próprias:
-`sandboxClosure:mailStatus '{"before":<epoch em ms>}'` lista os `pending` e
-`sending`, e `sandboxClosure:resumePending '{}'` reagenda só os `pending`
-antigos; `sending` nunca é retomado.
 
 Passado `closeAt`, o operador lista os avisos vencidos e encerra cada um com
 o `noticeId` e a `version` da lista:
@@ -637,6 +617,51 @@ expurgo do encerramento, com a remoção antecipada do Sandbox
 "Manter ativa" (`sandboxClosure.keepActive`), por owner ou admin ativo,
 termina o aviso como `kept_active` e conta como atividade
 ([ORGANIZATIONS.md](../plataforma/ORGANIZATIONS.md#organização-só-com-sandbox)).
+
+## Gratuito parado
+
+Uma organização aberta no Gratuito, ou sem plano, com dados de Produção e 12
+meses (365 dias) sem atividade recebe aviso e tem 60 dias para exportar; sem
+atividade, a Freecorps a encerra sem nova janela e sem a guarda D01
+([ADR 0014, §§3-4](../adr/0014-guarda-so-com-a-conta-ativa.md#3-gratuito-parado)).
+O aviso é o mesmo da organização só com Sandbox, com `kind: "free_idle"`, e
+segue as mesmas funções, gate e regras de e-mail. Só existe a partir de
+08/01/2027, quando os termos de uso 1.5 valem para todas as organizações:
+antes, `notice` recusa com `FREE_IDLE_NOT_IN_EFFECT`. Não há cron: o
+operador escolhe as organizações.
+
+```sh
+bunx convex run sandboxClosure:notice '{"organizationId":"<id>","key":"<chave-unica>","kind":"free_idle"}' --deployment <deployment>
+```
+
+`notice` confere, na mesma transação: organização aberta, sem encerramento,
+com Produção pelo critério de `sandboxOnly` (só com Sandbox,
+`SANDBOX_CLOSURE_SANDBOX_ONLY`: ela recebe o aviso dela), no Gratuito ou sem
+plano, sem plano pago em vigor nem plano pago vencido
+(`SANDBOX_CLOSURE_PAID_PLAN`; o vencido segue a inadimplência) e 365 dias
+sem atividade (`SANDBOX_CLOSURE_ACTIVE`). A chave de um aviso de outro tipo
+recusa com `SANDBOX_CLOSURE_KEY_REUSED`. O aviso grava `closeAt`, 60 dias
+depois. A mensagem diz a organização, a data em Brasília, os 12 meses sem
+atividade, os 60 dias para exportar os XMLs, que no encerramento os dados e
+os documentos fiscais são apagados sem novo prazo, que a guarda exigida em
+lei é do emitente e do destinatário, que a conta de cada pessoa continua e o
+caminho de "Manter ativa" no console.
+
+Durante os 60 dias a organização segue aberta: importa, emite, lê e exporta.
+A exportação reserva capacidade (`capacityEvents`) e, como qualquer
+atividade, faz o encerramento cancelar o aviso; os 12 meses recomeçam.
+
+Passado `closeAt`, `sandboxClosure:due` lista o aviso com `kind`, e
+`sandboxClosure:close` confere de novo, na mesma transação, o plano, a
+Produção, o encerramento e a atividade desde o aviso. Se algo mudou, o aviso
+termina `cancelled` (`activity`, `paid_plan`, `sandbox_only` ou
+`organization_closed`). Senão, abre o encerramento com `requestedBy`
+`freecorps:free-inactive`, a auditoria `organization.closure-requested` com
+o ator `operator:freecorps`, a linha `organization.closure-free-inactive` no
+log e `withoutGuard`: `exportUntil` é o próprio pedido, o expurgo começa na
+hora e os documentos fiscais saem logo depois, pelo
+[encerramento sem guarda](../plataforma/RETENTION.md#encerramento-sem-guarda-adr-0014).
+Repetir `close` não faz nada e devolve como o aviso terminou.
 
 O congelamento recarrega a elegibilidade e a versão do plano. Na mesma
 transação, consulta operações ativas ou incertas, leases, exports, uploads,
@@ -1033,11 +1058,17 @@ antes de `archived` e antes do registro, versão antiga, manifesto
 divergente ou trocado, lotes retomáveis até `compacted` com a cerca quente,
 contagem a mais ou a menos, retenção legal e os diagnósticos antigos
 recusados num run compactado.
-`platform/convex/archiveNotice.test.ts` cobre a elegibilidade das organizações
-abertas, o e-mail único a owners e admins e sua retomada pelo operador, "manter ativa" com os papéis
-recusados e outra organização, o fim do aviso na renovação, o congelamento
-só depois dos 30 dias do aviso e a leitura fiscal no console durante o aviso,
-que faz o congelamento recusar (`ARCHIVE_FREE_ACTIVE`).
+`platform/convex/archiveNotice.test.ts` cobre o Gratuito parado, com relógio
+simulado: o aviso só depois de 12 meses sem atividade e a partir da vigência
+dos termos 1.5, as recusas por plano, Sandbox e encerramento, o aviso
+idempotente e seu e-mail único, "manter ativa" com os papéis recusados e
+outra organização, a exportação durante os 60 dias, que cancela o
+encerramento como atividade, o plano pago que cancela, o encerramento
+recusado antes do prazo, feito uma vez no 60º dia, sem nova janela, e
+seguido do expurgo dos documentos fiscais, a retenção legal que os segura,
+o isolamento de outra organização com aviso pendente, a recusa do arquivo
+frio a organização aberta e à encerrada sem guarda e a leitura fiscal no
+console como atividade.
 `platform/convex/coldArchiveRehydration.test.ts` roda o executor de
 `scripts/lib/cold-archive.mjs` contra as funções reais em `convex-test`, com
 o R2 em memória e o age trocado por cópia: arquiva uma organização aberta

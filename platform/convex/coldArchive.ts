@@ -20,14 +20,11 @@ import {
   archiveStatus,
   archiveStorageIds,
   isArchiveFence,
-  lastActivity,
 } from "./lib/coldArchiveCore";
 import { fiscalGuardUntil } from "./lib/retentionClasses";
 
 const HOUR = 3_600_000;
-import { internal } from "./_generated/api";
-import { deploymentSwitches, requirePlatformEnvironment } from "./environment";
-import { sandboxOnly } from "./fiscalGuard";
+import { deploymentSwitches } from "./environment";
 import { releaseDatabaseRecord, releaseStoredFile } from "./lib/capacityCore";
 import { countRowWrite } from "./lib/listingCount";
 import { storageHolders } from "./lib/storageHolders";
@@ -64,47 +61,19 @@ async function eligible(ctx: MutationCtx, orgId: Id<"organizations">) {
     .query("organizationClosures")
     .withIndex("by_organizationId", (q) => q.eq("organizationId", orgId))
     .unique();
-  if (closure) {
-    const retainUntil = fiscalGuardUntil(closure.requestedAt);
-    if (closure.state !== "purged" || closure.expiredAt !== undefined || retainUntil <= now)
-      throw new Error("ARCHIVE_CLOSURE_NOT_ELIGIBLE");
-    return { reason: "closed" as const, eligibleAt: now, retainUntil };
-  }
-  const org = await ctx.db.get("organizations", orgId);
-  const plan = await ctx.db
-    .query("usagePlans")
-    .withIndex("by_organizationId", (q) => q.eq("organizationId", orgId))
-    .unique();
-  if (!org || !plan) throw new Error("ARCHIVE_NOT_ELIGIBLE");
-  if (plan.catalogTier !== "free") {
-    // Decision of 29/10/2026: one hot month after the paid period, the notice's, which the
-    // custody contribution finances. The notice starts as soon as the period ends.
-    if (plan.endsAt === null || plan.endsAt > now) throw new Error("ARCHIVE_PAID_ACTIVE");
-    await assertNotSandboxOnly(ctx, orgId);
-    return {
-      reason: "paid_expired" as const,
-      planVersion: plan.version,
-      eligibleAt: now + 30 * ARCHIVE_DAY,
-      retainUntil: fiscalGuardUntil(now),
-    };
-  }
-  if ((await lastActivity(ctx, org, plan)) + 90 * ARCHIVE_DAY > now)
-    throw new Error("ARCHIVE_FREE_ACTIVE");
-  await assertNotSandboxOnly(ctx, orgId);
-  return {
-    reason: "free_inactive" as const,
-    planVersion: plan.version,
-    eligibleAt: now + 30 * ARCHIVE_DAY,
-    retainUntil: fiscalGuardUntil(now),
-  };
-}
-/**
- * Decision of 29/10/2026: an open organization that only ever had Sandbox gets no run, so the
- * early purge of its closure (`fiscalGuard:early`) still reaches it. Same criterion as the closure.
- * Freecorps closes it instead, after its own notice (`sandboxClosure.ts`).
- */
-async function assertNotSandboxOnly(ctx: MutationCtx, orgId: Id<"organizations">) {
-  if (await sandboxOnly(ctx, orgId)) throw new Error("ARCHIVE_SANDBOX_ONLY");
+  // ADR 0014, §3: no open organization goes to cold custody any more; a Free one idle for 12
+  // months is closed after its notice (`sandboxClosure.ts`). A closure without guard keeps
+  // nothing to archive (§4).
+  if (!closure) throw new Error("ARCHIVE_OPEN_ORGANIZATION");
+  const retainUntil = fiscalGuardUntil(closure.requestedAt);
+  if (
+    closure.state !== "purged" ||
+    closure.withoutGuard ||
+    closure.expiredAt !== undefined ||
+    retainUntil <= now
+  )
+    throw new Error("ARCHIVE_CLOSURE_NOT_ELIGIBLE");
+  return { reason: "closed" as const, eligibleAt: now, retainUntil };
 }
 /** Only a deployment administrator can invoke these internal functions. No console/REST proof API. */
 export const notice = internalMutation({
@@ -118,15 +87,6 @@ export const notice = internalMutation({
     if (existing) {
       if (existing.key === args.key) return existing._id;
       if (existing.state !== "hot") throw new Error("ARCHIVE_ALREADY_EXISTS");
-    }
-    // An open organization is told once, by e-mail to its owners and admins, written here before
-    // the send so a repeated notice never sends again. Without the channel, the console notice
-    // stands alone.
-    let noticeMail;
-    if (eligibility.reason !== "closed") {
-      const { local, accounts } = requirePlatformEnvironment();
-      const state = local || accounts.enabled ? ("pending" as const) : ("skipped" as const);
-      noticeMail = { state, recipients: 0, confirmed: 0, withheld: 0 };
     }
     const runId = await ctx.db.insert("coldArchiveRuns", {
       ...args,
@@ -142,10 +102,7 @@ export const notice = internalMutation({
       files: 0,
       bytes: 0,
       digest: "",
-      ...(noticeMail ? { noticeMail } : {}),
     });
-    if (noticeMail?.state === "pending")
-      await ctx.scheduler.runAfter(0, internal.archiveNotice.deliver, { runId });
     return runId;
   },
 });
@@ -154,14 +111,13 @@ export const freeze = internalMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const run = await fenced(ctx, args.runId, args.version);
-    // An open organization comes back by the rehydration under new IDs (ADR 0009, §5,
-    // `coldArchiveRehydration.ts`); the whole flow stays behind `FNFE_COLD_ARCHIVE`.
+    // Only a closed organization freezes (ADR 0014, §3): the eligibility below refuses an open
+    // one, even with a run of its own; the whole flow stays behind `FNFE_COLD_ARCHIVE`.
     if (run.state === "frozen") return null;
     if (run.state !== "notice" || Date.now() < run.eligibleAt)
       throw new Error("ARCHIVE_NOTICE_PENDING");
     const current = await eligible(ctx, run.organizationId);
-    if (current.reason !== run.reason || current.planVersion !== run.planVersion)
-      throw new Error("ARCHIVE_ELIGIBILITY_CHANGED");
+    if (current.reason !== run.reason) throw new Error("ARCHIVE_ELIGIBILITY_CHANGED");
     // Never freeze a worker already talking to the tax authority. These range reads and the
     // archive write commit atomically; a racing admission must read this same archive range.
     // A bounded scan which cannot prove quiescence refuses BEFORE changing the state.

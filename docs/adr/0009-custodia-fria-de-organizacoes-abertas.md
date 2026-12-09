@@ -10,7 +10,14 @@ conservam todos os registros e originais quentes, como descreve o
 Em 09/12/2026, a [ADR 0014](0014-guarda-so-com-a-conta-ativa.md) substituiu a
 custódia fria de organizações abertas e o financiamento pelo aporte (§8):
 organização parada recebe aviso e é encerrada depois de 60 dias de
-exportação, sem guarda. O texto abaixo fica como registro da decisão.
+exportação, sem guarda. O texto abaixo fica como registro da decisão. Desde
+a [#498](https://github.com/freecorps/freecorpsNFE/issues/498), não há código
+vivo que leve uma organização aberta à custódia: `coldArchive:notice` e
+`freeze` a recusam (`ARCHIVE_OPEN_ORGANIZATION`), e o aviso de arquivamento,
+o e-mail dele e o "Manter ativa" do arquivo saíram. Continuam no código, sem
+caminho novo que os alcance, as regras de custódia (§2), a reidratação (§5) e
+o aviso do console de uma organização aberta em custódia; o
+[arquivo econômico](../operacao/arquivo-economico.md) diz o que resta.
 
 ## Contexto
 

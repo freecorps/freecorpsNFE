@@ -16,10 +16,13 @@ Substitui:
 A camada fria por idade da nota, da ADR 0010, continua valendo para
 organizações ativas.
 
-Esta ADR registra a decisão. Nada dela está implementado; o código e os termos
-vêm nas sub-issues da #492. Até cada uma ser publicada, valem o código, os
+Esta ADR registra a decisão. O código e os termos vêm nas sub-issues da
+#492. Até cada uma ser publicada, valem o código, os
 [termos de uso 1.4](../termos/arquivo/termos-de-uso-2026-11-09.md) e os
-documentos como estão.
+documentos como estão. A seção 3 e o encerramento sem guarda da seção 4,
+para o Gratuito parado, entraram pela
+[#498](https://github.com/freecorps/freecorpsNFE/issues/498)
+([ORGANIZATIONS.md](../plataforma/ORGANIZATIONS.md#gratuito-parado)).
 
 ## Contexto
 
@@ -150,8 +153,12 @@ banco, o subsídio mensal do Gratuito e a janela de admissão.
   dele.
 - O arquivo econômico e a custódia fria (`coldArchive.ts`,
   `archiveNotice.ts`, `coldArchiveRehydration*`) perdem a função de guarda
-  depois do encerramento e de organização aberta parada. O que sobra é
-  decidido na [#498](https://github.com/freecorps/freecorpsNFE/issues/498).
+  depois do encerramento e de organização aberta parada. Na
+  [#498](https://github.com/freecorps/freecorpsNFE/issues/498), saiu o
+  aviso de arquivamento de organização aberta, e o arquivo passou a recusá-la;
+  ficaram, sem caminho novo que os alcance, a custódia e a reidratação de um
+  run aberto antigo, que nunca existiu no hospedado
+  ([arquivo econômico](../operacao/arquivo-economico.md)).
 - Aplicar a regra a quem já encerrou é risco jurídico aceito pelo dono
   (seção 5).
 

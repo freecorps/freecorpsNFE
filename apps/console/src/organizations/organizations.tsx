@@ -454,7 +454,7 @@ function OrganizationContext({
       {!org.closure && org.termsOfUse && (
         <TermsOfUseNotice organizationId={org.id} role={org.role} pending={org.termsOfUse} />
       )}
-      {!org.closure && <ArchiveNotice organizationId={org.id} slug={org.slug} />}
+      {!org.closure && <ArchiveNotice organizationId={org.id} />}
       {!org.closure && <SandboxClosureNotice organizationId={org.id} />}
       <OrganizationQueryCache>
         <OrganizationScopeProvider value={scope}>{children}</OrganizationScopeProvider>

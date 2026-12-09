@@ -350,7 +350,11 @@ export async function archive(
 ) {
   const source = adapter(t);
   const dir = await scratch();
-  await t.mutation(internal.coldArchive.freeze, { runId: org.runId, version: 1 });
+  // `coldArchive:freeze` refuses an open organization since ADR 0014, §3: this stands for a run
+  // frozen before it, the only way the remaining custody and rehydration code is still reached.
+  await t.run((ctx) =>
+    ctx.db.patch("coldArchiveRuns", org.runId, { state: "frozen", updatedAt: Date.now() }),
+  );
   const created = await createArchive({
     source,
     runId: org.runId,

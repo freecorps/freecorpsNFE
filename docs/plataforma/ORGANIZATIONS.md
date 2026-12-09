@@ -196,35 +196,62 @@ Produção perde os dados fiscais logo depois do expurgo
 prova estão em [Retenção](RETENTION.md#encerramento-implementado-d01). Não há
 reabertura pelo console.
 
-## Aviso de arquivamento
+## Gratuito parado
 
-Uma organização aberta inativa no Gratuito, ou com o período pago terminado
-sem renovação, recebe um aviso de 30 dias antes de poder ir para a custódia
-fria ([ADR 0009](../adr/0009-custodia-fria-de-organizacoes-abertas.md)). O
-aviso só é criado pela Freecorps, pelo executor do
-[arquivo econômico](../operacao/arquivo-economico.md#aviso-de-organização-aberta),
-que manda um e-mail único aos owners e admins ativos. Passados os 30 dias, o
-operador pode congelá-la e arquivá-la; ela volta pela reidratação com IDs
-novos. Tudo isso fica atrás de `FNFE_COLD_ARCHIVE`, desligado no hospedado.
+Uma organização aberta no Gratuito, ou sem plano, com dados de Produção e 12
+meses (365 dias) sem atividade recebe aviso e tem 60 dias para exportar. Sem
+atividade nesse prazo, a Freecorps a encerra e apaga os dados, sem nova janela
+e sem a guarda D01
+([ADR 0014, §§3-4](../adr/0014-guarda-so-com-a-conta-ativa.md#3-gratuito-parado);
+termos de uso 1.5, seção 9). Conta como atividade o mesmo que no aviso da
+organização só com Sandbox: mudança na organização ou no plano, consumo em
+`usageEvents`, eventos de `capacityEvents` (inclusive leituras REST, downloads
+e a própria exportação) e a leitura de documentos ou emissões no console
+(`archiveNotice.markFiscalRead`, no máximo uma marca por dia). Login isolado
+não conta.
 
-- **Console.** `archiveNotice.status`, lida por qualquer membro ativo, devolve
-  o aviso pendente ou o run em custódia (`runId`, `state`, `reason`,
-  `eligibleAt` e `archivedAt`, só em `archived`) e `canAct` para owners e
-  admins; sem aviso nem custódia, `null`. O console mostra o aviso em todas
-  as páginas da organização, com a data a partir da qual ela pode ser
-  arquivada, em Brasília, o que o arquivamento faz e a perda possível na
-  captura de NF-e.
-- **Manter ativa.** No Gratuito, owner ou admin escolhe "Manter ativa" no
-  aviso (`archiveNotice.keepActive`, com o `runId` do aviso visto). O aviso
-  termina, a organização registra atividade e `organization.kept-active`, e
-  os 90 dias recomeçam. Outros papéis recebem `ACCESS_DENIED`; outro
-  `runId` ou nenhum aviso, `ARCHIVE_NOTICE_NOT_FOUND`; o aviso de plano pago,
-  `PLAN_RENEWAL_REQUIRED`; o arquivamento em curso, `ORGANIZATION_ARCHIVING`.
-  Repetir depois de encerrado não faz nada.
-- **Plano pago.** O aviso aponta Uso e plano, na seção Cobrança. Renovar,
-  ou ativar qualquer plano, encerra o aviso na mesma transação.
+O aviso usa a tabela e as funções do aviso da organização só com Sandbox
+(`sandboxClosureNotices`, com `kind: "free_idle"`) e só é criado pela
+Freecorps, pelo
+[operador](../operacao/arquivo-economico.md#gratuito-parado), atrás de
+`FNFE_COLD_ARCHIVE`, desligado no hospedado, e só a partir de 08/01/2027,
+quando os termos 1.5 valem para todas as organizações
+(`FREE_IDLE_NOT_IN_EFFECT` antes disso). Um e-mail único vai aos owners e
+admins ativos. Não recebe aviso a organização com plano pago em vigor, pedido
+de plano aguardando pagamento, assinatura de cartão renovando ou plano pago
+vencido, que segue a inadimplência
+([ADR 0014, §2](../adr/0014-guarda-so-com-a-conta-ativa.md#2-inadimplência-bloqueio-no-vencimento-e-70-dias-para-exportar));
+a que só tem Sandbox segue a [seção dela](#organização-só-com-sandbox).
+
+- **Console.** `sandboxClosure.status` devolve também o `kind`. O console
+  mostra, em todas as páginas da organização, a data do encerramento, em
+  Brasília, que ela está sem uso há 12 meses, que os dados e os documentos
+  fiscais são apagados sem novo prazo para exportar, que a guarda exigida em
+  lei é do emitente e do destinatário e que a conta de cada pessoa continua.
+- **Durante os 60 dias.** A organização segue aberta e usa tudo, inclusive a
+  exportação. Qualquer atividade, "Manter ativa" (`sandboxClosure.keepActive`,
+  como no aviso só com Sandbox) ou um plano pago faz o encerramento cancelar
+  o aviso, e os 12 meses recomeçam.
+- **Encerramento.** Passado `closeAt`, o operador chama
+  `sandboxClosure:close`, que confere de novo, na mesma transação, o plano, a
+  Produção, o encerramento e a atividade desde o aviso. Se algo mudou, o aviso
+  termina `cancelled`. Senão, abre o encerramento com `requestedBy`
+  `freecorps:free-inactive` e `withoutGuard`: `exportUntil` é o próprio
+  pedido, o expurgo começa na hora e os documentos fiscais saem logo depois,
+  pelo [encerramento sem guarda](RETENTION.md#encerramento-sem-guarda-adr-0014).
+
+Nenhuma organização aberta vai mais para a custódia fria da ADR 0009:
+`coldArchive:notice` recusa organização aberta com
+`ARCHIVE_OPEN_ORGANIZATION`, e `coldArchive:freeze` recusa um run antigo de
+organização aberta. Saíram o aviso de arquivamento, o e-mail dele e o "Manter
+ativa" do arquivo (`archiveNotice.keepActive`).
 
 ## Organização arquivada
+
+Desde a ADR 0014, nenhuma organização aberta chega a esses estados: a seção
+descreve o que o código ainda faz com um run aberto criado antes, o que não
+aconteceu no hospedado, onde `FNFE_COLD_ARCHIVE` nunca foi ligado. A
+organização encerrada sob o D01 continua podendo ir ao arquivo.
 
 Do congelamento ao fim da reidratação (run em `frozen`, `sealed`,
 `verified`, `deleting`, `archived` ou `restoring`), a organização continua
@@ -256,9 +283,7 @@ Continua permitido, em qualquer desses estados, pelo console:
 
 Toda outra escrita e toda leitura fiscal (Início, documentos, importações,
 emissões, operações, exportações, entregas de webhook, diagnóstico) recebem
-`ORGANIZATION_ARCHIVED`. "Manter ativa" segue como no aviso:
-`ORGANIZATION_ARCHIVED` depois de arquivada e `ORGANIZATION_ARCHIVING`
-durante o arquivamento. A reativação e a exportação assistida ainda são
+`ORGANIZATION_ARCHIVED`. A reativação e a exportação assistida ainda são
 pedidas ao suporte; o console não tem esses botões.
 
 **Reativação.** O operador reidrata a organização aberta arquivada com o
@@ -287,11 +312,11 @@ Uma organização aberta que nunca teve dados de Produção, pelo critério de
 na importação, conta como Produção quando o próprio XML não declara
 homologação (#108), não vai para o arquivo: a Freecorps a encerra
 (ADR 0009, decisão 2 de 29/10/2026). Depois de 90 dias sem atividade, com a
-mesma atividade do aviso de arquivamento do Gratuito e em qualquer plano ou
+mesma atividade do [Gratuito parado](#gratuito-parado) e em qualquer plano ou
 sem plano, a Freecorps cria um aviso de 30 dias em `sandboxClosureNotices`,
 pelo [operador](../operacao/arquivo-economico.md#encerramento-de-organização-só-com-sandbox),
-com um e-mail único aos owners e admins ativos, pelo mesmo canal e regras do
-aviso de arquivamento. Uma organização com plano pago em vigor, pedido de
+com um e-mail único aos owners e admins ativos, pelo canal de e-mail de
+contas. Uma organização com plano pago em vigor, pedido de
 plano aguardando pagamento ou assinatura de cartão renovando não recebe aviso.
 
 - **Console.** `sandboxClosure.status`, lida por qualquer membro ativo,

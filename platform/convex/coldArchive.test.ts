@@ -233,37 +233,23 @@ it("never deletes hot data without integral proof, rejects corrupt proof and fen
   expect(await f.t.run((ctx) => ctx.db.system.get("_storage", f.storageId))).not.toBeNull();
   expect(await f.t.run((ctx) => ctx.db.get("documentArtifacts", f.artifactId))).not.toBeNull();
 });
-it("freezes an open free account only after the notice: repeated notices are idempotent", async () => {
+it("refuses an open organization: no new notice, and an old run never freezes (ADR 0014, §3)", async () => {
   const f = await fixture(false);
   expect((await f.state())?.state).toBe("notice");
-  expect(
-    await f.t.mutation(internal.coldArchive.notice, {
-      organizationId: f.scope.organizationId,
-      key: "synthetic-run-001",
-    }),
-  ).toBe(f.runId);
+  // The run of the fixture was written before ADR 0014; a new one is refused, idle or not.
   await expect(
     f.t.mutation(internal.coldArchive.notice, {
       organizationId: f.scope.organizationId,
       key: "synthetic-run-002",
     }),
-  ).rejects.toThrow("ARCHIVE_ALREADY_EXISTS");
+  ).rejects.toThrow("ARCHIVE_OPEN_ORGANIZATION");
   await f.t.run((ctx) => assertOrganizationHot(ctx, f.scope.organizationId));
-  await expect(f.t.mutation(internal.coldArchive.freeze, f.fence)).rejects.toThrow(
-    "ARCHIVE_NOTICE_PENDING",
-  );
-  // An open organization comes back by the rehydration under new IDs (ADR 0009, §5), so once
-  // the notice ends it freezes like a closed one; nothing is closed.
   vi.advanceTimersByTime(30 * ARCHIVE_DAY);
-  await f.t.mutation(internal.coldArchive.freeze, f.fence);
-  expect((await f.state())?.state).toBe("frozen");
-  await expect(
-    f.t.run((ctx) => assertOrganizationHot(ctx, f.scope.organizationId)),
-  ).rejects.toThrow("ORGANIZATION_ARCHIVED");
-  expect(await f.t.run((ctx) => ctx.db.query("organizationClosures").first())).toBeNull();
-  expect(
-    await f.t.run((ctx) => ctx.db.get("organizations", f.scope.organizationId)),
-  ).not.toBeNull();
+  await expect(f.t.mutation(internal.coldArchive.freeze, f.fence)).rejects.toThrow(
+    "ARCHIVE_OPEN_ORGANIZATION",
+  );
+  expect((await f.state())?.state).toBe("notice");
+  await f.t.run((ctx) => assertOrganizationHot(ctx, f.scope.organizationId));
 });
 it.each(["running", "reconciling", "queued", "failed"] as const)(
   "does not freeze capture/cancellation in %s with an uncertain response",
@@ -410,30 +396,6 @@ it("hashes record content independently of insertion order", async () => {
   );
 });
 
-it("recent download/REST traffic invalidates free inactivity before freezing", async () => {
-  const f = await fixture(false);
-  vi.advanceTimersByTime(30 * ARCHIVE_DAY);
-  await f.t.run((ctx) =>
-    ctx.db.insert("capacityEvents", {
-      organizationId: f.scope.organizationId,
-      key: "synthetic-read",
-      metric: "restReads",
-      period: "2026-11",
-      quantity: 1,
-      remaining: 0,
-      state: "committed",
-      updatedAt: Date.now(),
-    }),
-  );
-  await f.t.run((ctx) => ctx.db.delete("coldArchiveRuns", f.runId));
-  await expect(
-    f.t.mutation(internal.coldArchive.notice, {
-      organizationId: f.scope.organizationId,
-      key: "new-active-notice",
-    }),
-  ).rejects.toThrow("ARCHIVE_FREE_ACTIVE");
-  expect(await f.state()).toBeNull();
-});
 it("a racing admission and freeze cannot both commit", async () => {
   const f = await fixture();
   vi.advanceTimersByTime(30 * ARCHIVE_DAY);
@@ -451,39 +413,6 @@ it("a racing admission and freeze cannot both commit", async () => {
   expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
   const lease = await f.t.run((ctx) => ctx.db.query("usageLeases").first());
   expect((await f.state())?.state).toBe(lease ? "notice" : "frozen");
-});
-it("paid expiry starts the notice when the paid period ends, then 30 days of persisted notice", async () => {
-  const f = await fixture(false);
-  await f.t.run(async (ctx) => {
-    await ctx.db.delete("coldArchiveRuns", f.runId);
-    const plan = (await ctx.db.query("usagePlans").first())!;
-    await ctx.db.patch("usagePlans", plan._id, {
-      catalogTier: "intermediate",
-      endsAt: Date.now() + ARCHIVE_DAY,
-      version: 2,
-    });
-  });
-  const args = { organizationId: f.scope.organizationId, key: "synthetic-paid-expiry" };
-  await expect(f.t.mutation(internal.coldArchive.notice, args)).rejects.toThrow(
-    "ARCHIVE_PAID_ACTIVE",
-  );
-  expect(await f.state()).toBeNull();
-  vi.advanceTimersByTime(ARCHIVE_DAY);
-  const runId = await f.t.mutation(internal.coldArchive.notice, args);
-  await f.t.finishAllScheduledFunctions(vi.runAllTimers);
-  expect(await f.state()).toMatchObject({
-    _id: runId,
-    state: "notice",
-    reason: "paid_expired",
-    planVersion: 2,
-    eligibleAt: Date.now() + 30 * ARCHIVE_DAY,
-  });
-  await expect(f.t.mutation(internal.coldArchive.freeze, { runId, version: 1 })).rejects.toThrow(
-    "ARCHIVE_NOTICE_PENDING",
-  );
-  vi.advanceTimersByTime(30 * ARCHIVE_DAY);
-  await f.t.mutation(internal.coldArchive.freeze, { runId, version: 1 });
-  expect((await f.state())?.state).toBe("frozen");
 });
 it("keeps changed fiscal rows hot even after an administrative proof", async () => {
   const f = await fixture();
