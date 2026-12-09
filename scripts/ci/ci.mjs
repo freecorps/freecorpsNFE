@@ -16,6 +16,7 @@ import {
   approvedTests,
   areaReceipt,
   collectTests,
+  graphFailureNote,
   pendingBudget,
   receiptAreas,
   revision,
@@ -24,7 +25,7 @@ import {
   publicationSha,
   withinPendingBudget,
 } from "../lib/ci.mjs";
-import { areaFiles, areaProjects, testProjects } from "../lib/test-projects.mjs";
+import { areaFiles, areaProjects, skippedAreas, testProjects } from "../lib/test-projects.mjs";
 import { acquireValidationLock, VALIDATION_LOCK_TOKEN } from "../lib/validation-lock.mjs";
 import { repoRoot } from "../lib/repo-root.mjs";
 
@@ -76,6 +77,28 @@ function runVitest(args, timeout) {
     rmSync(rawFile, { force: true });
     rmdirSync(temporary);
   }
+}
+
+/**
+ * Os recibos gravados em `.ci-results/tests` e o número de arquivos de cada
+ * área. Um recibo ilegível (gravação interrompida pelo prazo do passo) entra
+ * vazio, e `collectTests` o reprova, sem derrubar o resumo nem ci:tests.
+ */
+function readReceipts() {
+  const receipts = {};
+  const expected = {};
+  for (const { name } of testProjects) {
+    const file = join(areaOutput, `${name}.json`);
+    if (existsSync(file)) {
+      try {
+        receipts[name] = JSON.parse(readFileSync(file, "utf8"));
+      } catch {
+        receipts[name] = {};
+      }
+    }
+    expected[name] = areaFiles(name).length;
+  }
+  return { receipts, expected };
 }
 
 try {
@@ -181,13 +204,7 @@ try {
         throw new Error(usage);
       const skipped = args.length ? args[1].split(",") : [];
       const metadata = JSON.parse(readFileSync(join(output, "revision.json"), "utf8"));
-      const receipts = {};
-      const expected = {};
-      for (const { name } of testProjects) {
-        const file = join(areaOutput, `${name}.json`);
-        if (existsSync(file)) receipts[name] = JSON.parse(readFileSync(file, "utf8"));
-        expected[name] = areaFiles(name).length;
-      }
+      const { receipts, expected } = readReceipts();
       const report = collectTests(metadata, receipts, expected, process.env, skipped);
       writeFileSync(join(output, "tests.json"), `${JSON.stringify(report, null, 2)}\n`);
       for (const [name, area] of Object.entries(report.areas))
@@ -218,15 +235,31 @@ try {
       const data = existsSync(join(output, "revision.json"))
         ? JSON.parse(readFileSync(join(output, "revision.json"), "utf8"))
         : null;
-      const report = existsSync(join(output, "tests.json"))
+      const collected = existsSync(join(output, "tests.json"));
+      // Sem tests.json depois do grafo (ci:tests não chegou ao fim), o resumo
+      // junta ele mesmo os recibos que existem: cada área aparece com o
+      // resultado dela ou sem recibo (#382). Nada disso aprova o checkout.
+      const fromReceipts = () => {
+        const { receipts, expected } = readReceipts();
+        const skipped = skippedAreas((process.env.CI_VALIDATE_SKIP ?? "").split(","));
+        return collectTests(data, receipts, expected, process.env, skipped);
+      };
+      const report = collected
         ? JSON.parse(readFileSync(join(output, "tests.json"), "utf8"))
-        : null;
+        : data && process.env.CI_CHANGES_MODE !== "docs"
+          ? fromReceipts()
+          : null;
+      const testsLabel = collected
+        ? report.result
+        : report
+          ? "incompletos (ci:tests não juntou os recibos)"
+          : "não executados";
       const matrix = JSON.parse(readFileSync(join(root, "tests/coverage-matrix.json"), "utf8"));
       const revisionLabel = data?.workingTree ? "HEAD de referência local" : "Checkout testado";
       const localNote = data?.workingTree
         ? `Alterações locais no início: ${data.workingTree.dirty ? "sim" : "não"}. Este relatório de testes não é uma prova de commit.\n\n`
         : "";
-      let summary = `# Validação da revisão\n\n${revisionLabel}: \`${data?.checkedSha ?? "não identificado"}\`\n\n${localNote}Head do PR: \`${data?.headSha ?? "não identificado"}\`\n\nTipo: ${data?.kind ?? "não identificado"}; Draft: ${data?.draft ?? false}\n\nTestes: ${report?.result ?? "não executados"}. Builds e checks: consultar os steps do job.\n\n| Suíte | Arquivos | Passaram | Falharam | Pendentes |\n| --- | --- | --- | --- | --- |\n`;
+      let summary = `# Validação da revisão\n\n${revisionLabel}: \`${data?.checkedSha ?? "não identificado"}\`\n\n${localNote}Head do PR: \`${data?.headSha ?? "não identificado"}\`\n\nTipo: ${data?.kind ?? "não identificado"}; Draft: ${data?.draft ?? false}\n\nTestes: ${testsLabel}. Builds e checks: consultar os steps do job.\n${graphFailureNote(process.env, collected)}\n| Suíte | Arquivos | Passaram | Falharam | Pendentes |\n| --- | --- | --- | --- | --- |\n`;
       for (const [name, counts] of Object.entries(report?.suites ?? {}))
         summary += `| ${name} | ${counts.files} | ${counts.passed} | ${counts.failed} | ${counts.pending} |\n`;
       if (report?.areas) {

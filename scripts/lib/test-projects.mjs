@@ -88,6 +88,17 @@ export const testProjects = [
   { name: "benchmark", include: benchmarks, timeout: 120_000, report: "platform" },
 ];
 
+/**
+ * Áreas de testes cujas tarefas `ci:test:<área>` estão em `tasks` (a lista do
+ * modo `affected`, CI_VALIDATE_SKIP), na ordem de `testProjects`. O grafo
+ * (vite.config.ts) e o resumo do job (`ci.mjs summary`) derivam daqui as
+ * mesmas áreas puladas.
+ * @param {string[]} tasks
+ */
+export function skippedAreas(tasks) {
+  return testProjects.map(({ name }) => name).filter((name) => tasks.includes(`ci:test:${name}`));
+}
+
 export const reportSuites = ["platform", "infrastructure"];
 
 const matches = (file, patterns = []) =>

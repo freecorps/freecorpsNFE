@@ -3,7 +3,12 @@ import { defineConfig } from "vite-plus";
 import { playwright } from "vite-plus/test/browser-playwright";
 import { consoleReact } from "./apps/console/react-compiler";
 import { finishedAreas, validateSkip } from "./scripts/lib/ci-changes.mjs";
-import { areaCommand, testProjects, vitestProjects } from "./scripts/lib/test-projects.mjs";
+import {
+  areaCommand,
+  skippedAreas as areasIn,
+  testProjects,
+  vitestProjects,
+} from "./scripts/lib/test-projects.mjs";
 import { DurationSequencer } from "./tests/setup/sequencer";
 
 const source = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -96,9 +101,7 @@ const areaCommands = Object.fromEntries(testProjects.map(({ name }) => [name, ar
  * configuração.
  */
 export function runTasks(skipped: string[], finished: string[] | null = null) {
-  const skippedAreas = testProjects
-    .map(({ name }) => name)
-    .filter((name) => skipped.includes(`ci:test:${name}`));
+  const skippedAreas = areasIn(skipped);
   const unlessSkipped = (tasks: string[]) => tasks.filter((task) => !skipped.includes(task));
   // Quem lê packages/sdk/dist espera ci:sdk, que o compila antes de provar. Sem
   // ci:sdk, no grafo reduzido, espera ci:sdk:build, que só compila, com cache.

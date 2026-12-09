@@ -3,6 +3,7 @@ import {
   approvedTests,
   areaReceipt,
   collectTests,
+  graphFailureNote,
   pendingBudget,
   publicationSha,
   receiptAreas,
@@ -11,7 +12,7 @@ import {
   testEnvironment,
 } from "../scripts/lib/ci.mjs";
 import { finishedAreas } from "../scripts/lib/ci-changes.mjs";
-import { testProjects } from "../scripts/lib/test-projects.mjs";
+import { skippedAreas, testProjects } from "../scripts/lib/test-projects.mjs";
 
 const head = "a".repeat(40);
 const checked = "b".repeat(40);
@@ -243,6 +244,32 @@ it("lists the areas that wrote a receipt, so only the interrupted ones run again
   const metadata = revision({}, {}, checked);
   const failed = { ...everyArea(), [first!]: { ...passing(first!), result: "failed", failed: 1 } };
   expect(collectTests(metadata, failed, expected()).areas[first!]!.result).toBe("failed");
+});
+it("names the graph's failure as the original one, and each area left without a result (#382)", () => {
+  // Only a failed graph adds the note; a passing or skipped one does not.
+  for (const outcome of [undefined, "success", "skipped", "cancelled"])
+    expect(graphFailureNote({ CI_GRAPH_OUTCOME: outcome }, false), outcome).toBe("");
+  const finished = graphFailureNote({ CI_GRAPH_OUTCOME: "failure" }, true);
+  expect(finished).toContain("A falha original deste job é a do passo `Build, check and test`");
+  expect(finished).not.toContain("sem resultado");
+  // ci:tests never collected: the step that finishes the areas ran out of time.
+  expect(graphFailureNote({ CI_GRAPH_OUTCOME: "failure" }, false)).toContain(
+    "Cada área sem recibo ficou sem resultado.",
+  );
+  // The summary collects the receipts that exist: the interrupted area stays missing.
+  const [first, second] = areas;
+  const receipts = { [first!]: { ...passing(first!), result: "failed", failed: 1 } };
+  const skipped = skippedAreas(["ci:sdk", `ci:test:${second}`, "ci:test:nope", ""]);
+  expect(skipped).toEqual([second]);
+  const report = collectTests(revision({}, {}, checked), receipts, expected(), {}, skipped);
+  expect(report.areas[first!]!.result).toBe("failed");
+  expect(report.areas[second!]).toEqual({ result: "skipped" });
+  expect(report.areas[areas[2]!]).toEqual({ result: "missing" });
+  expect(skippedAreas([""])).toEqual([]);
+  // An unreadable receipt (its write cut by the step's limit) fails, never passes.
+  expect(
+    collectTests(revision({}, {}, checked), { [first!]: {} }, expected()).areas[first!]!.result,
+  ).toBe("failed");
 });
 it("fails an area that skips more tests than its budget under CI, and only there", () => {
   const ci = { CI: "true" };
