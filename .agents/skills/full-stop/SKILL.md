@@ -24,6 +24,10 @@ gh issue view <n> --json state,title,body,comments
 gh pr list --state all --search "<n>" --json number,title,state,body
 ```
 
+A busca por número também devolve PRs que só mencionam o número por acaso;
+conta apenas a PR cujo título ou corpo cita `#<n>` como a issue que ela
+resolve.
+
 Issue fechada, ou PR mergeada que a resolve, encerra a tarefa: pare e relate
 o que encontrou, sem refazer. PR aberta da mesma issue é trabalho a retomar ou
 a perguntar ao dev, não a duplicar.
