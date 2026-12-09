@@ -487,6 +487,55 @@
       transform: none;
     }
   }
+  /*
+   * A faixa do Sandbox fica fixa sobre a casca; a casca desce a mesma altura, e a lateral (no
+   * telefone, a barra do topo) gruda logo abaixo dela. A gaveta aberta a cobre.
+   */
+  .app-shell[data-environment="sandbox"] {
+    --env-banner-h: calc(28px + env(safe-area-inset-top));
+    padding-top: var(--env-banner-h);
+  }
+  .app-env-banner {
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    height: var(--env-banner-h);
+    padding: env(safe-area-inset-top) max(var(--space-4), env(safe-area-inset-right)) 0
+      max(var(--space-4), env(safe-area-inset-left));
+    border-bottom: 1px solid var(--color-warning-dot);
+    background: var(--color-warning-bg);
+    color: var(--color-warning);
+    font-size: var(--text-xs);
+    white-space: nowrap;
+  }
+  .app-env-banner__name {
+    font-weight: var(--weight-semibold);
+  }
+  .app-env-banner__message {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-align: center;
+    text-overflow: ellipsis;
+  }
+  .app-env-banner__short {
+    display: none;
+  }
+  @media (max-width: 600px) {
+    .app-env-banner__long {
+      display: none;
+    }
+    .app-env-banner__short {
+      display: inline;
+    }
+  }
+  .app-shell[data-environment="sandbox"] .app-sidebar {
+    top: var(--env-banner-h);
+    height: calc(100dvh - var(--env-banner-h));
+  }
   .app-shell[data-environment="production"] .app-main {
     box-shadow: inset 0 3px 0 var(--color-info);
   }
@@ -833,6 +882,15 @@
       transition:
         transform var(--duration) var(--ease-out),
         visibility 0s linear var(--duration);
+    }
+    /* No Sandbox, a barra gruda sob a faixa, que já cobre a área segura; a gaveta cobre as duas. */
+    .app-shell[data-environment="sandbox"] .app-topbar {
+      top: var(--env-banner-h);
+      padding-top: 0;
+    }
+    .app-shell[data-environment="sandbox"] .app-sidebar {
+      top: 0;
+      height: 100dvh;
     }
     .app-shell[data-drawer="open"] .app-sidebar {
       transform: none;

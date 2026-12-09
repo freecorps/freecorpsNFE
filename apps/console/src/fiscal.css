@@ -1118,10 +1118,10 @@
     border-top: 1px solid var(--color-border-subtle);
     background: var(--color-bg);
   }
-  /* Índice das seções da emissão: continua à vista ao rolar a página. */
+  /* Índice das seções da emissão: continua à vista ao rolar a página, abaixo da faixa do Sandbox. */
   .fiscal-index {
     position: sticky;
-    top: 0;
+    top: var(--env-banner-h, 0px);
     z-index: 2;
     margin-inline: calc(var(--space-4) * -1);
     padding: var(--space-3) var(--space-4);
