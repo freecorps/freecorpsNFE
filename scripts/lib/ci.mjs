@@ -232,6 +232,25 @@ export function approvedTests(revisionData, report) {
   );
 }
 
+/**
+ * Parágrafo do resumo do job quando o passo `Build, check and test` reprovou
+ * (#382). A falha original é a do grafo; o passo que completa as áreas
+ * interrompidas só completa o relatório. Sem `tests.json` (`collected` falso),
+ * `ci:tests` não juntou os recibos: o passo estourou o prazo dele, parou antes
+ * das áreas ou o job foi cancelado, e as áreas sem recibo ficaram sem resultado.
+ * @param {Record<string, string | undefined>} env `CI_GRAPH_OUTCOME`, o outcome do passo do grafo
+ * @param {boolean} collected `.ci-results/tests.json` existe
+ */
+export function graphFailureNote(env, collected) {
+  if (env.CI_GRAPH_OUTCOME !== "failure") return "";
+  let note =
+    "A falha original deste job é a do passo `Build, check and test`: o grafo `validate` reprovou, e o resumo do grafo nesse passo diz qual tarefa falhou. O passo `Finish the test areas the failure interrupted` só completa o relatório das áreas de teste.";
+  if (!collected)
+    note +=
+      " Ele não chegou a juntar os recibos: estourou o prazo, parou antes das áreas ou o job foi cancelado. Cada área sem recibo ficou sem resultado.";
+  return `\n${note}\n`;
+}
+
 export function publicationSha(env, testedSha) {
   if (!SHA.test(testedSha) || testedSha !== env.GITHUB_SHA)
     throw new Error("Publication requires the exact validated commit");

@@ -438,10 +438,14 @@ type Step = {
   env?: Record<string, string>;
   with?: Record<string, unknown>;
   "continue-on-error"?: boolean;
+  "timeout-minutes"?: number;
 };
 const workflow = parse(readFileSync(".github/workflows/ci.yml", "utf8")) as {
   on: Record<string, unknown>;
-  jobs: Record<string, { steps: Step[]; permissions: Record<string, string> }>;
+  jobs: Record<
+    string,
+    { steps: Step[]; permissions: Record<string, string>; "timeout-minutes": number }
+  >;
 };
 const steps = workflow.jobs.validate!.steps;
 const expression = (value: unknown) =>
@@ -521,6 +525,20 @@ it("finishes the test areas a failed graph interrupted, in the same run (#343)",
   expect(at("Finish the test areas the failure interrupted")).toBe(at("Build, check and test") + 1);
   for (const later of ["Save the task cache", "Summarize suites and pending coverage"])
     expect(at("Finish the test areas the failure interrupted"), later).toBeLessThan(at(later));
+});
+
+it("bounds the step that finishes the test areas, so a failure ends as failed and summarized (#382)", () => {
+  // Run 48098718983: the graph failed in 274 s and this step ran 854 s, until the
+  // job limit cancelled the run. The step's own limit leaves the job at least
+  // 15 minutes for the setup, the graph and the always() steps.
+  const finish = named("Finish the test areas the failure interrupted")["timeout-minutes"];
+  expect(finish).toBe(10);
+  expect(workflow.jobs.validate!["timeout-minutes"] - finish!).toBeGreaterThanOrEqual(15);
+  // The summary names the graph's failure as the original one.
+  const summary = named("Summarize suites and pending coverage");
+  expect(expression(summary.if)).toBe("always()");
+  expect(expression(summary.env!.CI_GRAPH_OUTCOME)).toBe("steps.graph.outcome");
+  expect(named("Build, check and test").id).toBe("graph");
 });
 
 it("gates every pull request on budget.json against the base it merges into", () => {

@@ -44,7 +44,10 @@ jobs:
   validate:
     name: Validate
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # The graph, plus the 10 minutes the step that finishes the interrupted
+    # test areas may take after a failure, plus the summary and the report,
+    # which must still run before the job limit cancels the run (#382).
+    timeout-minutes: 25
     # actions and pull-requests: read, so a push on main can find the merged
     # pull request's run and download its task cache, and a pull request can
     # read its own labels for the budget gate. The repository is public, so
@@ -214,9 +217,14 @@ jobs:
       # the summary shows all areas. The price is the cache: an area this step
       # runs never replays a cached pass nor saves one, so an early failure (a
       # check that fails before ci:packages ends) runs every area here. The job
-      # has already failed; this step only completes the test report.
+      # has already failed; this step only completes the test report. Its own
+      # limit keeps a slow runner from taking the job to timeout-minutes, which
+      # would end the run as cancelled instead of failed and skip the summary of
+      # the original failure; the summary then lists each area without a
+      # receipt as having no result (#382).
       - name: Finish the test areas the failure interrupted
         if: ${{ !cancelled() && steps.graph.outcome == 'failure' }}
+        timeout-minutes: 10
         env:
           CI_VALIDATE_SKIP: ${{ steps.changes.outputs.skip }}
           TASK_CACHE: ${{ steps.changes.outputs.cache != 'true' && '--no-cache' || '' }}
@@ -297,6 +305,7 @@ jobs:
         if: always()
         env:
           CI_CHANGES_MODE: ${{ steps.changes.outputs.mode }}
+          CI_GRAPH_OUTCOME: ${{ steps.graph.outcome }}
           CI_VALIDATE_SKIP: ${{ steps.changes.outputs.skip }}
         run: node scripts/ci/ci.mjs summary
       - name: Upload sanitized validation report

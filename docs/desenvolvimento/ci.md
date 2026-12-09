@@ -213,7 +213,19 @@ O preço é o cache: nesse passo, uma área nunca repete um resultado aprovado n
 grava o seu. Uma falha que chega antes do fim de `ci:packages`, como a de
 `ci:secrets` ou `ci:knip`, faz o passo executar todas as áreas, inclusive as que
 o grafo repetiria do cache, e uma nova tentativa do job executa de novo as que
-passaram nele, como faria sem o passo. Quem grava o recibo é o processo da tarefa, não
+passaram nele, como faria sem o passo.
+
+O passo tem prazo próprio de 10 minutos, e o job, de 25. Sem prazo, num
+runner lento, grafo e passo juntos podem chegar ao limite do job: no primeiro
+desenho do passo, o run 48098718983 reprovou o grafo em 274 s, rodou o passo
+por 854 s e terminou `cancelled`, sem o resumo da falha original. Se o passo
+estoura o prazo, o job termina `failure`, desde que setup e grafo caibam nos
+15 minutos restantes; o grafo verde leva hoje de 2 a 7. Quando o grafo reprova, o resumo do job diz que a falha original é a
+dele (`CI_GRAPH_OUTCOME`, o outcome do passo `Build, check and test`). Se
+`ci:tests` não chegou a juntar os recibos, porque o passo estourou o prazo ou
+parou antes das áreas, o resumo os junta ele mesmo e lista cada área com o
+resultado do recibo ou `missing`, sem recibo. Esse quadro não aprova o
+checkout. Quem grava o recibo é o processo da tarefa, não
 o Vitest que ela inicia, então um Vitest que sobreviva ao 137 nunca deixa recibo.
 No Windows ele sobrevive e continua escrevendo no log. No runner Linux, o run
 47861936876 terminou 4 s depois de interromper `ci:test:platform`, que leva
