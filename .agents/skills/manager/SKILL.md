@@ -26,7 +26,26 @@ each task, because it can change between PRs.
    `git switch main` fails because `main` is open in the main checkout: branch from `origin/main` instead.
    Then `git fetch origin && vp install --frozen-lockfile && vp check && vp test run`. A red `origin/main` is the
    first task.
-4. Check for open PRs you own (`gh pr list --author @me`) and finish those before starting new work.
+4. Resume before starting anything new, so a pause or restart depends on files and GitHub, not on the
+   conversation:
+   - read the progress file (see "Batch and progress file") if one exists for this goal; without it, rebuild the
+     rows from your open PRs and `git worktree list`, and start the file from them;
+   - read the state of each PR it lists and of your other open PRs (`gh pr list --author @me`);
+   - in each implementer worktree it lists, run `git status` and `git log origin/main..HEAD`; save uncommitted
+     or unpushed work as a WIP commit pushed on its branch, then hand it to a fresh implementer with that state
+     in the brief. Discarding saved work is the dev's decision.
+
+   Finish open PRs before starting new work.
+
+## Batch and progress file
+
+A batch of 4 to 6 issues or tasks fits one session; batches of about 14 ran past a day, through usage limits,
+manual restarts and lost state. When the goal holds more, take the first batch and report the rest as the next
+task for the dev.
+
+From the first task, keep `.ci-results/<subject>/progress.md` (`.ci-results/` is gitignored, so the file stays on this machine): one row per task
+with issue, branch, worktree, PR, state and next step. Update it at every transition (briefed, reviewed, PR
+opened, finding answered, merged, blocked) before moving on.
 
 ## Understanding the goal
 
@@ -120,7 +139,8 @@ each task, because it can change between PRs.
    (ADR 0007, note of 03/11/2026). Say in the merge note that it touched one. Never dispatch `Deploy production`
    yourself, and never approve (`gh pr review --approve`) a PR: `gh` runs as the owner's account.
 
-Keep at most two of your PRs open at once. Never stack unrelated work on an open branch.
+Keep at most two of your PRs open at once; a third waits until one merges. Never stack unrelated work on an
+open branch.
 
 ## The UI bar: be hard to please
 
