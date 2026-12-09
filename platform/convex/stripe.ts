@@ -303,6 +303,9 @@ export const updateConnection = mutation({
       return disableInCustody(ctx, connection, args);
     // Access first: whoever lacks it learns nothing about the configuration rules.
     const { user, project, grant } = await manageAccess(ctx, connection, args.config);
+    const fields = await validateConfig(ctx, connection.companyId, args.name, args.config);
+    // A stale draft is a conflict first: `on` describes a connection its author has not seen.
+    if (connection.version !== args.expectedVersion) deny("STRIPE_CONNECTION_CHANGED");
     // Reactivating is turning on again: same rule as creating. A connection is off when `active`
     // is false or when its pinned epochs no longer match (`connectionAccess`); saving re-pins them,
     // so both count. Saving one that is still on is an edit, not refused while withdrawn.
@@ -311,8 +314,6 @@ export const updateConnection = mutation({
       connection.projectEpoch === project.accessEpoch &&
       connection.grantEpoch === grant.accessEpoch;
     if (args.active && !on) await requireIssuanceReleased(ctx, connection);
-    const fields = await validateConfig(ctx, connection.companyId, args.name, args.config);
-    if (connection.version !== args.expectedVersion) deny("STRIPE_CONNECTION_CHANGED");
     // Saving re-pins the grant in force: whoever saves vouches for the connection again.
     await ctx.db.patch("stripeConnections", connection._id, {
       ...fields,

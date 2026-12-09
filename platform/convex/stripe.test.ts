@@ -1540,6 +1540,8 @@ describe("conexão Stripe", () => {
     // Whoever cannot manage the connection does not learn the release state.
     const developer = await person(f.t, f.scope.organizationId, "developer");
     expect(await code(save(3, true, developer))).toBe("ACCESS_DENIED");
+    // A stale draft is a conflict, not a release refusal.
+    expect(await code(save(2, true))).toBe("STRIPE_CONNECTION_CHANGED");
     await expect(save(3, true)).rejects.toMatchObject({
       data: { code: "ISSUANCE_PRODUCTION_DISABLED" },
     });
