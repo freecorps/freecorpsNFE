@@ -81,6 +81,8 @@ const eventCodes: Record<string, string> = {
     "Moeda não suportada para o mercado: nacional em BRL; exterior em USD, CAD, EUR ou GBP.",
   PARTIAL_REFUND: "Reembolso parcial: fica registrado, a nota não é cancelada.",
   DISPUTE_NOT_LOST: "Disputa encerrada sem perda: a nota segue válida.",
+  DISPUTE_PARTIAL:
+    "Disputa perdida com valor menor que o da cobrança: fica registrada, a nota não é cancelada. Se a perda foi da cobrança inteira, cancele a nota pela emissão.",
   NO_ISSUANCE: "Nenhuma nota desta conexão corresponde a esta cobrança.",
   ISSUANCE_STOPPED: "A cobrança ainda não tinha virado nota: ela não será emitida.",
   PAYMENT_LINKED: "Liga o pagamento à fatura, para um reembolso achar a nota dela.",
