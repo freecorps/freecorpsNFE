@@ -160,6 +160,8 @@ export function readCharge(event: StripeEnvelope): ChargeReading {
       : undefined;
     const paymentIntentId = ref(o.payment_intent) ?? ref(payment?.payment_intent);
     const paidAt = int(obj(o.status_transitions)?.paid_at) ?? event.created;
+    const invoicedAt =
+      int(o.effective_at) ?? int(obj(o.status_transitions)?.finalized_at) ?? int(o.created);
     const reference = str(o.number, 100);
     return {
       kind: "charge",
@@ -171,6 +173,7 @@ export function readCharge(event: StripeEnvelope): ChargeReading {
         currency: (str(o.currency, 3) ?? "").toUpperCase(),
         amount: minorToDecimal(amount),
         paidAt: paidAt * 1000,
+        ...(invoicedAt !== undefined ? { invoicedAt: invoicedAt * 1000 } : {}),
         items: Array.isArray(lines)
           ? lines
               .map((line) => str(obj(line)?.description, 300))
@@ -287,15 +290,24 @@ export function describe(template: string, charge: StripeCharge, competence: str
 }
 
 /**
+ * Date of the charge's invoice in Brasília (#381): the invoice's own date, or the payment date of
+ * a checkout and of an event recorded before the invoice date was read.
+ */
+export const invoiceDateOf = (charge: StripeCharge) =>
+  hojeBrasilia(new Date(charge.invoicedAt ?? charge.paidAt));
+
+/**
  * Issuance request for a paid charge, or what keeps it from one. `municipalityCode` is the IBGE
  * code the caller found for the customer's city and state (domestic only). `taker`, when a person
- * completed the data in the console, replaces what came from Stripe.
+ * completed the data in the console, replaces what came from Stripe. `invoiceDate`, when the
+ * profile's exchange rule takes the invoice date, goes with an export only.
  */
 export function planIssuance(args: {
   config: StripeConnectionConfig;
   charge: StripeCharge;
   municipalityCode?: string;
   taker?: IssuanceInput["taker"];
+  invoiceDate?: string;
 }): IssuancePlan {
   const { config, charge } = args;
   const c = charge.customer;
@@ -371,6 +383,7 @@ export function planIssuance(args: {
     input: {
       activityCode,
       competence,
+      ...(market === "export" && args.invoiceDate ? { invoiceDate: args.invoiceDate } : {}),
       market,
       taker,
       description: describe(config.description, charge, competence),

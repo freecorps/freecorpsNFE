@@ -62,21 +62,29 @@ export const nfseActivity = v.object({
   description: v.optional(v.string()),
 });
 /**
- * How an export converts the service value to reals (#369): the PTAX quote of the bulletin of the
- * business day before the issue date (sale or purchase) and the rounding of the BRL amount to 2
- * places (half-up or truncate). Which rule the law requires for export revenue is not confirmed,
- * so the company chooses; a profile without it keeps sale and half-up.
+ * How an export converts the service value to reals (#369, #381): the PTAX quote of the bulletin
+ * of the business day before a reference date (sale or purchase), the rounding of the BRL amount
+ * to 2 places (half-up or truncate) and which date is the reference: the issue date or the
+ * invoice date, sent with each request (`invoiceDate`). Which rule the law requires for export
+ * revenue is not confirmed, so the company chooses; a profile without it keeps sale, half-up and
+ * the issue date.
  */
 export const exchangeQuote = v.union(v.literal("sale"), v.literal("purchase"));
 export const exchangeRounding = v.union(v.literal("half-up"), v.literal("truncate"));
+export const exchangeReference = v.union(v.literal("issue"), v.literal("invoice"));
 export const exchangeRule = v.object({
   quote: exchangeQuote,
   rounding: exchangeRounding,
+  /** Absent means the issue date: rules saved before #381 have no reference. */
+  reference: v.optional(exchangeReference),
 });
 export type ExchangeRule = Infer<typeof exchangeRule>;
-export const DEFAULT_EXCHANGE_RULE: ExchangeRule = {
+/** A rule with every choice made, as the snapshot freezes it. */
+export type FullExchangeRule = Required<ExchangeRule>;
+export const DEFAULT_EXCHANGE_RULE: FullExchangeRule = {
   quote: "sale",
   rounding: "half-up",
+  reference: "issue",
 };
 
 /**

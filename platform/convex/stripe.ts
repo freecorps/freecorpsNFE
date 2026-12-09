@@ -16,7 +16,7 @@ import { requestCancellation, requestIssuance } from "./issuance";
 import { normalizeIssuanceInput } from "./lib/issuanceCore";
 import { hasControl } from "./lib/nfseProfileRules";
 import { CANCEL_SCOPE, ISSUE_SCOPE, issuanceState, issuanceTaker } from "./lib/issuanceValues";
-import { nfseProfileOf } from "./lib/nfseProfile";
+import { exchangeRuleIn, nfseProfileOf } from "./lib/nfseProfile";
 import { municipalityState } from "./lib/nfseProfileRules";
 import { humanAccess, memberAccess, projectAccess } from "./lib/operationAccess";
 import { boundedPagination, deny, limitOrganizationAction } from "./lib/organizationAccess";
@@ -34,7 +34,7 @@ import { scopeFields } from "./lib/operationValues";
 import { readReferences } from "./lib/referenceRead";
 import { referenceSearch } from "../../packages/contracts/src/references";
 import { encryptSecret } from "./lib/webhookSecrets";
-import { planIssuance, type ChargeReading } from "./lib/stripeEvent";
+import { invoiceDateOf, planIssuance, type ChargeReading } from "./lib/stripeEvent";
 import { refundActionOf, reversalCode } from "./lib/stripeReversal";
 import {
   MAX_CONNECTIONS,
@@ -848,11 +848,16 @@ export const issueEvent = internalMutation({
       !event.taker && connection.config.market !== "export" && (customer.country ?? "BR") === "BR"
         ? await municipalityOf(ctx, customer.city, customer.state)
         : undefined;
+    // The invoice date goes only when the profile's exchange rule takes it (#381); the request
+    // reads the same profile in this transaction, so the two never disagree.
+    const profile = await nfseProfileOf(ctx, connection.companyId);
+    const byInvoice = !!profile && exchangeRuleIn(profile).reference === "invoice";
     const plan = planIssuance({
       config: connection.config,
       charge: event.charge,
       ...(municipalityCode ? { municipalityCode } : {}),
       ...(event.taker ? { taker: event.taker } : {}),
+      ...(byInvoice ? { invoiceDate: invoiceDateOf(event.charge) } : {}),
     });
     if (plan.kind === "pending") {
       await ctx.db.patch("stripeEvents", event._id, {

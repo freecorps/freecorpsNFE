@@ -6,7 +6,7 @@ import { webhookEvents } from "./webhooks.js";
 import { referenceDate, referencePage, referenceLookup, referenceVersion } from "./references.js";
 import { registryLookup } from "./registry.js";
 
-export const apiVersion = "8.0.0";
+export const apiVersion = "9.0.0";
 export const toJsonSchema = z.toJSONSchema;
 export const id = z.string().min(1).max(128);
 const text = z.string();
@@ -495,6 +495,8 @@ export const publicErrorStatus = {
   ISSUANCE_COMPETENCE_FUTURE: 400,
   ISSUANCE_DATE_INVALID: 400,
   ISSUANCE_DATE_FUTURE: 400,
+  ISSUANCE_INVOICE_DATE_REQUIRED: 400,
+  ISSUANCE_INVOICE_DATE_NOT_ALLOWED: 400,
   ISSUANCE_ISSUER_EMAIL_REQUIRED: 400,
   DPS_NUMBER_EXHAUSTED: 409,
   CANCEL_REASON_INVALID: 400,
@@ -694,6 +696,11 @@ export const issuanceRequest = object({
   activityCode: field(80),
   competence: field(16).describe("Mês de competência, AAAA-MM."),
   issueDate: field(16).optional().describe("Data civil da emissão em Brasília, AAAA-MM-DD."),
+  invoiceDate: field(16)
+    .optional()
+    .describe(
+      "Data da fatura da exportação, AAAA-MM-DD, não futura. Exigida quando a regra de câmbio do perfil NFS-e usa a data da fatura como referência da PTAX; recusada nos demais casos.",
+    ),
   issuerEmail: field(160)
     .optional()
     .describe("E-mail do prestador na DPS; opcional quando o perfil NFS-e tem um."),
@@ -747,6 +754,20 @@ export const issuance = object({
   market: z.enum(["domestic", "export"]),
   amount: object({ currency: text, value: exactDecimal }),
   serviceBrl: exactDecimal.nullable(),
+  // Present only where they apply, like `originalId`: an issuance in reais still reads with an
+  // SDK generated before them, which refuses any field it does not know.
+  exchangeRule: object({
+    quote: z.enum(["sale", "purchase"]),
+    rounding: z.enum(["half-up", "truncate"]),
+    reference: z.enum(["issue", "invoice"]),
+  })
+    .optional()
+    .describe(
+      "Regra de câmbio do perfil NFS-e congelada no aceite; só em moeda estrangeira (exportação).",
+    ),
+  invoiceDate: text
+    .optional()
+    .describe("Data da fatura congelada no aceite; só quando a regra de câmbio usa essa data."),
   exchange: object({
     currency: text,
     amount: exactDecimal,

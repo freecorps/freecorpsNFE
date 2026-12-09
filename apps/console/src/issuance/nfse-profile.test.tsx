@@ -164,11 +164,15 @@ it("mostra e edita a regra de câmbio da exportação, com o padrão quando o pe
   expect((screen.getByLabelText("Cotação PTAX") as HTMLSelectElement).value).toBe("sale");
   choose("Cotação PTAX", "purchase");
   choose("Arredondamento em reais", "truncate");
+  expect((screen.getByLabelText("Data de referência da PTAX") as HTMLSelectElement).value).toBe(
+    "issue",
+  );
+  choose("Data de referência da PTAX", "invoice");
   await submit("Salvar perfil");
   expect(state.mutate).toHaveBeenCalledWith(
     "nfseProfiles:save",
     expect.objectContaining({
-      exchangeRule: { quote: "purchase", rounding: "truncate" },
+      exchangeRule: { quote: "purchase", rounding: "truncate", reference: "invoice" },
     }),
   );
 });
@@ -254,6 +258,7 @@ it("valida as regras do servidor em todos os campos de uma vez", () => {
       exchangeQuote: "sale" as const,
       // A recovered draft with a value the selects never offer.
       exchangeRounding: "half-even" as never,
+      exchangeReference: "issue" as const,
       activities: [
         {
           code: "a",

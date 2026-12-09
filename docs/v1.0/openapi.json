@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Freecorps API de documentos",
-    "version": "8.0.0",
+    "version": "9.0.0",
     "description": "IDs públicos são strings opacas. Capabilities não concedem acesso nem seguem os escopos da chave: devolvem o ambiente da chave e os modelos e capacidades que ele atende para ao menos uma das suas empresas; na Produção do site, só as da captura fiscal liberada. Sandbox: importação de NF-e modelo 55 e emissão NFS-e com transporte simulado, sem validade fiscal. Produção no site: só para empresa com a captura fiscal liberada, com a NF-e modelo 55 capturada da distribuição DF-e, a consulta e a exportação desses documentos, webhooks e a conexão de captura; importação, emissão, referências e CNPJ ficam no sandbox. A emissão NFS-e existe só no sandbox: o gate de produção está desligado e nenhuma nota com validade fiscal foi emitida pela plataforma."
   },
   "security": [
@@ -3701,6 +3701,11 @@
                     "type": "string",
                     "maxLength": 16
                   },
+                  "invoiceDate": {
+                    "description": "Data da fatura da exportação, AAAA-MM-DD, não futura. Exigida quando a regra de câmbio do perfil NFS-e usa a data da fatura como referência da PTAX; recusada nos demais casos.",
+                    "type": "string",
+                    "maxLength": 16
+                  },
                   "issuerEmail": {
                     "description": "E-mail do prestador na DPS; opcional quando o perfil NFS-e tem um.",
                     "type": "string",
@@ -5198,6 +5203,8 @@
                   "ISSUANCE_COMPETENCE_FUTURE",
                   "ISSUANCE_DATE_INVALID",
                   "ISSUANCE_DATE_FUTURE",
+                  "ISSUANCE_INVOICE_DATE_REQUIRED",
+                  "ISSUANCE_INVOICE_DATE_NOT_ALLOWED",
                   "ISSUANCE_ISSUER_EMAIL_REQUIRED",
                   "DPS_NUMBER_EXHAUSTED",
                   "CANCEL_REASON_INVALID",
@@ -13586,6 +13593,11 @@
                 "type": "string",
                 "maxLength": 16
               },
+              "invoiceDate": {
+                "description": "Data da fatura da exportação, AAAA-MM-DD, não futura. Exigida quando a regra de câmbio do perfil NFS-e usa a data da fatura como referência da PTAX; recusada nos demais casos.",
+                "type": "string",
+                "maxLength": 16
+              },
               "issuerEmail": {
                 "description": "E-mail do prestador na DPS; opcional quando o perfil NFS-e tem um.",
                 "type": "string",
@@ -13893,6 +13905,30 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "exchangeRule": {
+                    "description": "Regra de câmbio do perfil NFS-e congelada no aceite; só em moeda estrangeira (exportação).",
+                    "type": "object",
+                    "properties": {
+                      "quote": {
+                        "type": "string",
+                        "enum": ["sale", "purchase"]
+                      },
+                      "rounding": {
+                        "type": "string",
+                        "enum": ["half-up", "truncate"]
+                      },
+                      "reference": {
+                        "type": "string",
+                        "enum": ["issue", "invoice"]
+                      }
+                    },
+                    "required": ["quote", "rounding", "reference"],
+                    "additionalProperties": false
+                  },
+                  "invoiceDate": {
+                    "description": "Data da fatura congelada no aceite; só quando a regra de câmbio usa essa data.",
+                    "type": "string"
                   },
                   "exchange": {
                     "anyOf": [
@@ -14319,6 +14355,30 @@
                         }
                       ]
                     },
+                    "exchangeRule": {
+                      "description": "Regra de câmbio do perfil NFS-e congelada no aceite; só em moeda estrangeira (exportação).",
+                      "type": "object",
+                      "properties": {
+                        "quote": {
+                          "type": "string",
+                          "enum": ["sale", "purchase"]
+                        },
+                        "rounding": {
+                          "type": "string",
+                          "enum": ["half-up", "truncate"]
+                        },
+                        "reference": {
+                          "type": "string",
+                          "enum": ["issue", "invoice"]
+                        }
+                      },
+                      "required": ["quote", "rounding", "reference"],
+                      "additionalProperties": false
+                    },
+                    "invoiceDate": {
+                      "description": "Data da fatura congelada no aceite; só quando a regra de câmbio usa essa data.",
+                      "type": "string"
+                    },
                     "exchange": {
                       "anyOf": [
                         {
@@ -14736,6 +14796,30 @@
                     "type": "null"
                   }
                 ]
+              },
+              "exchangeRule": {
+                "description": "Regra de câmbio do perfil NFS-e congelada no aceite; só em moeda estrangeira (exportação).",
+                "type": "object",
+                "properties": {
+                  "quote": {
+                    "type": "string",
+                    "enum": ["sale", "purchase"]
+                  },
+                  "rounding": {
+                    "type": "string",
+                    "enum": ["half-up", "truncate"]
+                  },
+                  "reference": {
+                    "type": "string",
+                    "enum": ["issue", "invoice"]
+                  }
+                },
+                "required": ["quote", "rounding", "reference"],
+                "additionalProperties": false
+              },
+              "invoiceDate": {
+                "description": "Data da fatura congelada no aceite; só quando a regra de câmbio usa essa data.",
+                "type": "string"
               },
               "exchange": {
                 "anyOf": [
@@ -15160,6 +15244,30 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "exchangeRule": {
+                    "description": "Regra de câmbio do perfil NFS-e congelada no aceite; só em moeda estrangeira (exportação).",
+                    "type": "object",
+                    "properties": {
+                      "quote": {
+                        "type": "string",
+                        "enum": ["sale", "purchase"]
+                      },
+                      "rounding": {
+                        "type": "string",
+                        "enum": ["half-up", "truncate"]
+                      },
+                      "reference": {
+                        "type": "string",
+                        "enum": ["issue", "invoice"]
+                      }
+                    },
+                    "required": ["quote", "rounding", "reference"],
+                    "additionalProperties": false
+                  },
+                  "invoiceDate": {
+                    "description": "Data da fatura congelada no aceite; só quando a regra de câmbio usa essa data.",
+                    "type": "string"
                   },
                   "exchange": {
                     "anyOf": [
@@ -16559,7 +16667,7 @@
             "properties": {
               "apiVersion": {
                 "type": "string",
-                "const": "8.0.0"
+                "const": "9.0.0"
               },
               "environment": {
                 "type": "string",

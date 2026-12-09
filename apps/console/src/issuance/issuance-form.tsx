@@ -20,6 +20,7 @@ import {
   foreignCurrencies,
   inputOf,
   issuanceError,
+  invoiceDateUsed,
   rateAllowed,
   routeOf,
   serverMessages,
@@ -287,6 +288,8 @@ function DraftForm({
   const targets = fieldTargets(draft);
   const activity = profile.activities.find((a) => a.code === draft.activityCode);
   const exchangeRule = exchangeRuleIn(profile);
+  const byInvoice = invoiceDateUsed(draft, profile);
+  const exchangeDate = byInvoice ? draft.invoiceDate : draft.issueDate;
 
   useEffect(() => {
     if (!focus || busy) return;
@@ -914,9 +917,22 @@ function DraftForm({
               preview: valuePreview(draft),
               help:
                 draft.market === "export"
-                  ? `Na moeda escolhida, com vírgula para os centavos. A nota converte para reais pela ${exchangeRuleText(exchangeRule, isCalendarDate(draft.issueDate) ? draft.issueDate : undefined)}. A regra vem do perfil de emissão e fica congelada no aceite do pedido; a cotação, na primeira tentativa de envio.`
+                  ? `Na moeda escolhida, com vírgula para os centavos. A nota converte para reais pela ${exchangeRuleText(exchangeRule, isCalendarDate(exchangeDate) ? exchangeDate : undefined)}. A regra vem do perfil de emissão e fica congelada no aceite do pedido; a cotação, na primeira tentativa de envio.`
                   : "Use vírgula para os centavos, como 1500,00.",
             })}
+            {byInvoice &&
+              input(
+                "issuance-invoice-date",
+                "invoiceDate",
+                draft.invoiceDate,
+                (v) => set("invoiceDate", v),
+                {
+                  label: "Data da fatura",
+                  type: "date",
+                  required: true,
+                  help: `Data da fatura enviada ao tomador, até ${formatIsoDate(today)}. A PTAX é a do dia útil anterior a ela.`,
+                },
+              )}
             {showRate &&
               input("issuance-rate", "issRate", draft.issRate, (v) => set("issRate", v), {
                 label: "Alíquota do ISS (%)",

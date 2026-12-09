@@ -1,5 +1,5 @@
 import { v, type Infer } from "convex/values";
-import { exchangeRule } from "./nfseProfileValues";
+import { exchangeQuote, exchangeReference, exchangeRounding } from "./nfseProfileValues";
 import { environment } from "./projectValues";
 
 /**
@@ -97,8 +97,16 @@ export const issuanceInput = v.object({
   activityCode: v.string(),
   /** Competence month, `AAAA-MM`. */
   competence: v.string(),
-  /** Civil date of the issue in Brasília, `AAAA-MM-DD`; today when absent. Also the PTAX reference. */
+  /**
+   * Civil date of the issue in Brasília, `AAAA-MM-DD`; today when absent. Also the PTAX reference,
+   * unless the profile's exchange rule takes the invoice date.
+   */
   issueDate: v.optional(v.string()),
+  /**
+   * Date of the invoice of an export, `AAAA-MM-DD`, not in the future (#381). Required when the
+   * profile's exchange rule takes the invoice date as the PTAX reference, refused otherwise.
+   */
+  invoiceDate: v.optional(v.string()),
   /**
    * E-mail of the provider written in the DPS (`prest/email`). Optional when the NFS-e profile
    * holds one, which is then used; the request's e-mail wins when both exist.
@@ -130,10 +138,15 @@ export const cancellationState = v.union(
 );
 export const rejectionItem = v.object({ code: v.union(v.string(), v.null()), message: v.string() });
 /**
- * Exchange rule of the profile frozen in the snapshot at acceptance (#369). Snapshots frozen
- * before it carry none and convert by the default (sale, half-up).
+ * Exchange rule of the profile frozen in the snapshot at acceptance (#369), with every choice
+ * made. Snapshots frozen before #369 carry none and convert by the default (sale, half-up, issue
+ * date); those frozen before #381 carry no reference, which is the issue date.
  */
-export const frozenExchangeRule = exchangeRule;
+export const frozenExchangeRule = v.object({
+  quote: exchangeQuote,
+  rounding: exchangeRounding,
+  reference: exchangeReference,
+});
 export type FrozenExchangeRule = Infer<typeof frozenExchangeRule>;
 export const exchangeFields = v.object({
   currency: v.string(),
@@ -216,6 +229,8 @@ export const issuanceView = v.object({
   serviceBrl: v.union(v.string(), v.null()),
   /** Rule the conversion follows, frozen at acceptance; null for a service in reais. */
   exchangeRule: v.union(frozenExchangeRule, v.null()),
+  /** Invoice date frozen at acceptance, when the rule takes it as the PTAX reference. */
+  invoiceDate: v.union(v.string(), v.null()),
   exchange: v.union(exchangeFields, v.null()),
   accessKey: v.union(v.string(), v.null()),
   nfseNumber: v.union(v.string(), v.null()),

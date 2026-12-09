@@ -27,7 +27,13 @@ import {
 } from "./nfse-profile-draft";
 import { MunicipalityField, MunicipalityName, TableBoundary } from "./nfse-municipality-field";
 import { DpsNumbering } from "./dps-numbering";
-import { exchangeRuleIn, exchangeRuleText, quoteLabels, roundingLabels } from "./exchange-rule";
+import {
+  exchangeRuleIn,
+  exchangeRuleText,
+  quoteLabels,
+  referenceLabels,
+  roundingLabels,
+} from "./exchange-rule";
 import { todayInBrasilia } from "../lib/format";
 import { draftDifferences, hasDraft, useFormDraft, type DraftScope } from "../lib/form-drafts";
 import { DraftConflictNotice, DraftRecovered } from "../companies/draft-notices";
@@ -80,6 +86,7 @@ const topLabels: Record<string, string> = {
   campinasDpsSeries: "Série da DPS em Campinas",
   exchangeQuote: "Cotação PTAX",
   exchangeRounding: "Arredondamento em reais",
+  exchangeReference: "Data de referência da PTAX",
 };
 const choiceLabels: Record<string, Record<string | number, string>> = {
   opSimpNac: simplesLabels,
@@ -87,6 +94,7 @@ const choiceLabels: Record<string, Record<string | number, string>> = {
   regEspTrib: regimeLabels,
   exchangeQuote: quoteLabels,
   exchangeRounding: roundingLabels,
+  exchangeReference: referenceLabels,
 };
 /** The conflict's comparison in the form's own words. */
 function profileDifferences(theirs: Draft, mine: Draft) {
@@ -281,7 +289,7 @@ function ProfileForm({
       </FormField>
     </div>
   );
-  const choice = <K extends "exchangeQuote" | "exchangeRounding">(
+  const choice = <K extends "exchangeQuote" | "exchangeRounding" | "exchangeReference">(
     id: string,
     label: string,
     key: K,
@@ -405,10 +413,11 @@ function ProfileForm({
         <h3 className="company-form-section__title">Regra de câmbio da exportação</h3>
         <p className="ui-help">
           Vale para serviço faturado em moeda estrangeira: o valor em reais da DPS sai da PTAX do
-          Banco Central, do dia útil anterior à data da emissão. Qual regra a receita de exportação
-          exige não está confirmado; siga a orientação do contador da empresa. O padrão é a cotação
-          de venda, com o valor arredondado ao centavo mais próximo. Cada pedido congela a regra em
-          vigor quando é aceito.
+          Banco Central, do dia útil anterior à data de referência, a da emissão ou a da fatura.
+          Qual regra a receita de exportação exige não está confirmado; siga a orientação do
+          contador da empresa. O padrão é a cotação de venda do dia útil anterior à emissão, com o
+          valor arredondado ao centavo mais próximo. Com a data da fatura, cada pedido de exportação
+          informa essa data. Cada pedido congela a regra em vigor quando é aceito.
         </p>
         <div className="company-form-grid">
           {choice("nfse-exchange-quote", "Cotação PTAX", "exchangeQuote", quoteLabels)}
@@ -417,6 +426,12 @@ function ProfileForm({
             "Arredondamento em reais",
             "exchangeRounding",
             roundingLabels,
+          )}
+          {choice(
+            "nfse-exchange-reference",
+            "Data de referência da PTAX",
+            "exchangeReference",
+            referenceLabels,
           )}
         </div>
       </div>

@@ -311,6 +311,76 @@ describe("POST /v1/issuances", () => {
   });
 });
 
+describe("data da fatura na exportação (#381)", () => {
+  it("exige ou recusa invoiceDate pela regra do perfil e devolve a regra congelada", async () => {
+    const f = await fixture();
+    const profile = await f.t.run(async (ctx) => (await ctx.db.query("nfseProfiles").first())!);
+    const post = (key: string, overrides: Record<string, unknown>) =>
+      f.call("/v1/issuances", { method: "POST", key, body: body(f, overrides) });
+    const exportation = (overrides: Record<string, unknown> = {}) => ({
+      market: "export",
+      issueDate: "2026-10-05",
+      taker: {
+        kind: "foreign",
+        nifAbsence: 2,
+        name: "Example Grocery LLC",
+        address: {
+          country: "US",
+          city: "San Francisco",
+          postalCode: "94105",
+          state: "CA",
+          street: "Market St",
+          number: "548",
+          district: "SoMa",
+        },
+      },
+      amount: { currency: "USD", value: "1000.00" },
+      issRate: undefined,
+      ...overrides,
+    });
+    // Profile on the issue date (the default): the date is refused, in the export too.
+    const refused = await post("fatura-sem-regra", exportation({ invoiceDate: "2026-09-30" }));
+    expect(refused.status).toBe(400);
+    expect((await json(refused)).error).toMatchObject({
+      code: "ISSUANCE_INVOICE_DATE_NOT_ALLOWED",
+      field: "invoiceDate",
+    });
+    await f.t.run((ctx) =>
+      ctx.db.patch("nfseProfiles", profile._id, {
+        exchangeRule: { quote: "purchase", rounding: "truncate", reference: "invoice" },
+      }),
+    );
+    const missing = await post("sem-fatura", exportation());
+    expect((await json(missing)).error).toMatchObject({
+      code: "ISSUANCE_INVOICE_DATE_REQUIRED",
+      field: "invoiceDate",
+    });
+    expect(
+      await errorCode(await post("fatura-br", exportation({ invoiceDate: "30/09/2026" }))),
+    ).toBe("400:ISSUANCE_DATE_INVALID");
+    expect(await errorCode(await post("nacional-fatura", { invoiceDate: "2026-09-30" }))).toBe(
+      "400:ISSUANCE_INVOICE_DATE_NOT_ALLOWED",
+    );
+    expect(await f.t.run((ctx) => ctx.db.query("dpsSequences").collect())).toEqual([]);
+    const accepted = await post("com-fatura", exportation({ invoiceDate: "2026-09-30" }));
+    expect(accepted.status).toBe(202);
+    const { issuance } = routes.createIssuance.output.parse(await accepted.json()).data;
+    expect(issuance).toMatchObject({
+      invoiceDate: "2026-09-30",
+      exchangeRule: { quote: "purchase", rounding: "truncate", reference: "invoice" },
+    });
+    await drive(f.t, issuance.operationId);
+    const done = routes.getIssuance.output.parse(await (await get(f, issuance.id)).json()).data;
+    // The Tuesday before the invoice date, not the Friday before the issue date.
+    expect(done.exchange).toMatchObject({ quoteDate: "2026-09-29", rate: "5.431500" });
+    // A service in reais carries neither field, so an SDK generated before 9.0.0 still reads it.
+    const domestic = await post("nacional", {});
+    const inReais = routes.createIssuance.output.parse(await domestic.json()).data.issuance;
+    expect(inReais).not.toHaveProperty("exchangeRule");
+    expect(inReais).not.toHaveProperty("invoiceDate");
+  });
+});
+
 describe("perfil NFS-e na API", () => {
   it("usa o e-mail do perfil e lista o que falta para Campinas", async () => {
     const f = await fixture();

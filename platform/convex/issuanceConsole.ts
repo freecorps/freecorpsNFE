@@ -260,6 +260,8 @@ export const resubmission = query({
     return {
       activityCode: snapshot.activity.code,
       competence: snapshot.competence,
+      // The invoice date is the invoice's, not the request's: the correction keeps it (#381).
+      ...(snapshot.invoiceDate ? { invoiceDate: snapshot.invoiceDate } : {}),
       issuerEmail: snapshot.issuer.email,
       market: snapshot.market,
       taker: takerInput(snapshot.taker),

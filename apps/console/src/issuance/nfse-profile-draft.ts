@@ -15,7 +15,7 @@ import {
 import { IBSCBS_RULES } from "../../../../packages/fiscal-nfse/src/ibsCbs";
 import type { TaxRegime } from "../../../../packages/fiscal-nfse/src/route";
 import type { FieldErrors } from "../lib/field";
-import { exchangeRuleIn, type ExchangeRule } from "./exchange-rule";
+import { exchangeRuleIn, type ExchangeRule, type FullExchangeRule } from "./exchange-rule";
 
 // Draft of the NFS-e issuance profile: labels, conversion from and to the saved profile, the
 // client-side validation and the mapping of server rejections to fields. No React here.
@@ -48,6 +48,7 @@ export type Draft = {
   campinasDpsSeries: string;
   exchangeQuote: ExchangeRule["quote"];
   exchangeRounding: ExchangeRule["rounding"];
+  exchangeReference: FullExchangeRule["reference"];
   activities: Activity[];
 };
 export const MAX_ACTIVITIES = 50;
@@ -146,6 +147,7 @@ export function draftOf(profile: Profile | null): Draft {
     campinasDpsSeries: profile?.campinasDpsSeries ?? "",
     exchangeQuote: exchangeRuleIn(profile).quote,
     exchangeRounding: exchangeRuleIn(profile).rounding,
+    exchangeReference: exchangeRuleIn(profile).reference,
     activities: profile?.activities.map(({ ibsCbs, cTribMunAtSefin, ...a }) => ({
       ...a,
       nbs: a.nbs ?? "",
@@ -174,6 +176,7 @@ export function argsOf(draft: Draft) {
     exchangeRule: {
       quote: draft.exchangeQuote,
       rounding: draft.exchangeRounding,
+      reference: draft.exchangeReference,
     },
     activities: draft.activities.map(
       ({
@@ -335,6 +338,7 @@ const profileFieldLabels: Array<[id: string, label: string]> = [
   ["nfse-email", "E-mail do prestador"],
   ["nfse-exchange-quote", "Cotação PTAX"],
   ["nfse-exchange-rounding", "Arredondamento em reais"],
+  ["nfse-exchange-reference", "Data de referência da PTAX"],
 ];
 /** Element id → label, in form order, for the error summary. */
 export function fieldOrder(draft: Draft): Array<[string, string]> {
@@ -381,7 +385,8 @@ export function validateProfile(draft: Draft, companyState: string): FieldErrors
   // The selects only offer valid values; this mirrors the server for a recovered draft.
   if (
     !["sale", "purchase"].includes(draft.exchangeQuote) ||
-    !["half-up", "truncate"].includes(draft.exchangeRounding)
+    !["half-up", "truncate"].includes(draft.exchangeRounding) ||
+    !["issue", "invoice"].includes(draft.exchangeReference)
   )
     errors["nfse-exchange-quote"] = profileMessages.INVALID_EXCHANGE_RULE!;
   const codes = new Set<string>();
