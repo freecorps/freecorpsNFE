@@ -1,4 +1,6 @@
 // D05: purge after restoring into an empty deployment. Synthetic data and local worktrees only.
+// Two decisions come back from the register: a D01 closure, whose guard keeps the fiscal class,
+// and a closure without guard (ADR 0014, §4), which loses it at once and keeps `commercial`.
 // Usage: `bun scripts/backup/prove-closure-restore.mjs prepare`, then
 // `bun scripts/backup/prove-closure-restore.mjs restore <absolute path of the fresh platform worktree>`.
 import assert from "node:assert/strict";
@@ -222,9 +224,27 @@ const rowsOf = (inv, table, organizationId) =>
   (inv.rows[table] ?? []).filter(
     (row) => row.organizationId === organizationId || row._id === organizationId,
   );
-// Child rows carry no organizationId; only the closed organization has any in this dataset.
+// Child rows carry no organizationId; only the two closed organizations have any in this dataset.
 const childrenOf = (inv, table) => inv.rows[table] ?? [];
 const stable = (rows) => sha(JSON.stringify(convexToJson(rows)));
+// Fiscal descendants without organizationId, as `testing/closureProof:inventory` collects them.
+const FISCAL_CHILDREN = [
+  ["documentVersions", "fiscalDocuments", "documentId"],
+  ["documentItems", "documentVersions", "versionId"],
+  ["documentFiscalEvidence", "fiscalDocuments", "documentId"],
+  ["documentListings", "fiscalDocuments", "documentId"],
+  ["importFiles", "imports", "importId"],
+  ["operationAttempts", "operations", "operationId"],
+  ["operationAudit", "operations", "operationId"],
+  ["operationProofDocuments", "operations", "operationId"],
+];
+const keysOf = (rowsByTable) =>
+  Object.entries(rowsByTable).flatMap(([table, rows]) => rows.map((row) => `${table}:${row._id}`));
+const storageOf = (rowsByTable) =>
+  Object.values(rowsByTable)
+    .flat()
+    .flatMap((row) => [row.storageId, row.contentStorageId])
+    .filter(Boolean);
 
 const mode = process.argv[2];
 const receipt = {
@@ -244,10 +264,13 @@ try {
     const cnpj = processNfe(invoice).normalized.document.issuer.document;
     const closed = await organization(`closure05-${randomUUID()}`, cnpj);
     const kept = await organization(`closure05-${randomUUID()}`, cnpj);
+    const unguarded = await organization(`closure05-${randomUUID()}`, cnpj);
     const documents = [
       await importXml(closed.scope, closed.secret, "invoice-authorized"),
       await importXml(closed.scope, closed.secret, "event-110111"),
       await importXml(kept.scope, kept.secret, "invoice-authorized"),
+      await importXml(unguarded.scope, unguarded.secret, "invoice-authorized"),
+      await importXml(unguarded.scope, unguarded.secret, "event-110111"),
     ];
     // An export of the organization to close; its files are an excluded class.
     const job = await api(closed.secret, "/v1/exports", "POST", {
@@ -271,7 +294,17 @@ try {
       shortUntil,
       excluded: false,
     });
-    const ids = [closed.scope.organizationId, kept.scope.organizationId];
+    // Same rows as the D01 closure, Production copy included: without guard, Production keeps nothing.
+    await call(source, "mutation", "testing/closureProof:seed", {
+      ...unguarded.scope,
+      shortUntil,
+      excluded: true,
+    });
+    const ids = [
+      closed.scope.organizationId,
+      kept.scope.organizationId,
+      unguarded.scope.organizationId,
+    ];
     // Imports finish their projection in the background; wait until the rows settle.
     let before = await inventory(source, ids);
     for (let i = 0; ; i++) {
@@ -301,14 +334,25 @@ try {
       organizationId: closed.scope.organizationId,
       requestedAt: Date.now() - 31 * DAY,
     });
-    const purged = await until("source purge", async () =>
-      (await decisions(source)).find(
-        (d) => d.organizationId === closed.scope.organizationId && d.state === "purged",
-      ),
-    );
+    // The closure of ADR 0014, §4: its window already ran, so the purge starts at once.
+    await call(source, "mutation", "testing/closureProof:closeNow", {
+      organizationId: unguarded.scope.organizationId,
+      requestedAt: Date.now(),
+      withoutGuard: true,
+    });
+    const purgedOf = (organizationId) =>
+      until("source purge", async () =>
+        (await decisions(source)).find(
+          (d) => d.organizationId === organizationId && d.state === "purged",
+        ),
+      );
+    const purged = await purgedOf(closed.scope.organizationId);
+    const purgedUnguarded = await purgedOf(unguarded.scope.organizationId);
+    assert.equal(purged.withoutGuard, false);
+    assert.equal(purgedUnguarded.withoutGuard, true);
     // The off-database register: ids and dates only.
     const register = join(custodyDirectory, "decisions.json");
-    writeFileSync(register, JSON.stringify([purged]), { mode: 0o600 });
+    writeFileSync(register, JSON.stringify([purged, purgedUnguarded]), { mode: 0o600 });
     const state = {
       codeSha: receipt.codeSha,
       snapshot,
@@ -319,6 +363,7 @@ try {
       registerSha256: sha(readFileSync(register)),
       closed: closed.scope,
       kept: kept.scope,
+      unguarded: unguarded.scope,
       before: JSON.stringify(convexToJson(before)),
       shortUntil,
       snapshotStarted,
@@ -329,10 +374,20 @@ try {
       snapshotSha256: state.snapshotSha256,
       registerSha256: state.registerSha256,
       exported,
-      sourcePurge: { removed: purged.removed, onTime: purged.purgedAt <= purged.purgeBy },
+      sourcePurge: {
+        removed: purged.removed,
+        onTime: purged.purgedAt <= purged.purgeBy,
+        withoutGuard: {
+          removed: purgedUnguarded.removed,
+          onTime: purgedUnguarded.purgedAt <= purgedUnguarded.purgeBy,
+        },
+      },
       dataset: {
         excludedRows: EXCLUDED.reduce(
-          (n, t) => n + rowsOf(before, t, closed.scope.organizationId).length,
+          (n, t) =>
+            n +
+            rowsOf(before, t, closed.scope.organizationId).length +
+            rowsOf(before, t, unguarded.scope.organizationId).length,
           0,
         ),
         documents: before.rows.fiscalDocuments.length,
@@ -355,7 +410,26 @@ try {
     const before = jsonToConvex(JSON.parse(state.before));
     const C = state.closed.organizationId,
       K = state.kept.organizationId,
-      ids = [C, K];
+      U = state.unguarded.organizationId,
+      ids = [C, K, U];
+    const classes = await call(destination, "query", "testing/closureProof:classes", {});
+    /** The fiscal rows of an organization in an inventory, with their descendants. */
+    const fiscalRowsOf = (inv, org) => {
+      const owned = {};
+      for (const table of Object.keys(inv.rows))
+        if (classes[table] === "fiscal") owned[table] = rowsOf(inv, table, org);
+      for (const [table, parent, field] of FISCAL_CHILDREN) {
+        const parents = new Set((owned[parent] ?? []).map((row) => row._id));
+        owned[table] = (inv.rows[table] ?? []).filter((row) => parents.has(row[field]));
+      }
+      return owned;
+    };
+    const presentIn = async (keys) =>
+      new Set(
+        keys.length
+          ? await call(destination, "query", "testing/closureProof:present", { keys })
+          : [],
+      );
     const started = Date.now();
     const imported = cli(
       destination,
@@ -364,8 +438,10 @@ try {
     );
     const restored = await inventory(destination, ids);
     assert.equal(stable(restored), stable(before), "Restored rows or files differ from snapshot");
-    // The decision made after the snapshot is absent from the restored data.
-    assert.ok(!(await decisions(destination)).some((d) => d.organizationId === C));
+    // The decisions made after the snapshot are absent from the restored data.
+    assert.ok(
+      !(await decisions(destination)).some((d) => d.organizationId === C || d.organizationId === U),
+    );
     await until("short deadlines", async () => Date.now() > state.shortUntil + 1000, 400);
     const lost = await missingJobs(destination);
     assert.ok(lost.missing >= 3, `Expected lost jobs, found ${JSON.stringify(lost)}`);
@@ -381,22 +457,39 @@ try {
           ...(decision.withoutGuard ? { withoutGuard: true } : {}),
         }),
       );
-    assert.deepEqual(reapplied, ["closing"]);
-    const purge = await until("destination purge", async () =>
-      (await decisions(destination)).find((d) => d.organizationId === C && d.state === "purged"),
-    );
+    assert.deepEqual(reapplied, ["closing", "closing"]);
+    const purgedIn = (organizationId) =>
+      until("destination purge", async () =>
+        (await decisions(destination)).find(
+          (d) => d.organizationId === organizationId && d.state === "purged",
+        ),
+      );
+    const purge = await purgedIn(C);
+    const unguardedPurge = await purgedIn(U);
+    assert.equal(unguardedPurge.withoutGuard, true);
+    assert.equal(unguardedPurge.exportUntil, unguardedPurge.requestedAt);
+    // The fiscal class of the closure without guard leaves right after its purge.
+    const fiscalOf = (inv, org) =>
+      Object.keys(inv.rows)
+        .filter((table) => classes[table] === "fiscal")
+        .reduce((n, table) => n + rowsOf(inv, table, org).length, 0);
     const after = await until("expired retention rows", async () => {
       const inv = await inventory(destination, ids);
       const expired =
         (inv.rows.operationalAudit ?? []).some((row) => row.action === "proof.expired") ||
         (inv.rows.apiUsageEvents ?? []).some((row) => row.createdAt < started - 30 * DAY) ||
-        inv.totals.accessRecords !== before.totals.accessRecords - 2;
+        // One expired access record per seeded organization, and every one in `ids` is seeded.
+        inv.totals.accessRecords !== before.totals.accessRecords - ids.length ||
+        fiscalOf(inv, U) > 0;
       return expired ? null : inv;
     });
 
-    // Eligible classes of the closed organization are gone, in tables and files.
+    // Eligible classes of both closed organizations are gone, in tables and files.
     const remaining = Object.fromEntries(
-      EXCLUDED.map((table) => [table, rowsOf(after, table, C).length]),
+      EXCLUDED.map((table) => [
+        table,
+        rowsOf(after, table, C).length + rowsOf(after, table, U).length,
+      ]),
     );
     for (const table of CHILDREN) {
       if (table !== "exportTickets")
@@ -416,10 +509,107 @@ try {
       assert.equal(stable(rowsOf(after, table, C)), stable(rowsOf(before, table, C)), table);
     for (const artifact of rowsOf(before, "documentArtifacts", C))
       assert.ok(files.has(artifact.storageId), "Conserved original missing");
+    // Without guard, the fiscal class goes, Production included, and `commercial` keeps its rows.
+    const unguardedTables = Object.keys(before.rows).filter(
+      (table) => rowsOf(before, table, U).length > 0,
+    );
+    // The capacity inventory follows the stored files: a removed original takes its row and stock.
+    // Same for the bytes counted per database row (`capacityRecords`, keyed `<table>:<id>`).
+    const FOLLOW_FILES = ["capacityFiles", "capacityRecords", "capacityTotals"];
+    const commercialTables = unguardedTables.filter(
+      (table) =>
+        classes[table] === "commercial" &&
+        !RETENTION.includes(table) &&
+        !FOLLOW_FILES.includes(table),
+    );
+    const unguardedFiscal = fiscalRowsOf(before, U);
+    const fiscalTables = Object.keys(unguardedFiscal).filter(
+      (table) => unguardedFiscal[table].length > 0,
+    );
+    for (const table of [
+      "fiscalDocuments",
+      "documentArtifacts",
+      "documentVersions",
+      "documentFiscalEvidence",
+      "documentListings",
+      "imports",
+      "importFiles",
+      "operations",
+      "operationAttempts",
+      "operationAudit",
+      "certificateAudit",
+    ])
+      assert.ok(fiscalTables.includes(table), `The dataset needs ${table} without guard`);
+    assert.ok(
+      rowsOf(before, "fiscalDocuments", U).some((row) => row.environment === "production"),
+      "The dataset needs a Production document without guard",
+    );
+    assert.ok(commercialTables.includes("usageEvents"), "The dataset needs usage without guard");
+    // Asked by id: a child whose parent is gone would not show in the inventory.
+    const leftover = await presentIn(keysOf(unguardedFiscal));
+    assert.equal(
+      leftover.size,
+      0,
+      `Fiscal rows survived: ${JSON.stringify([...leftover].slice(0, 5))}`,
+    );
+    // The D01 guard keeps every fiscal row of its closure, descendants included.
+    const conservedKeys = keysOf(fiscalRowsOf(before, C));
+    assert.equal((await presentIn(conservedKeys)).size, conservedKeys.length, "D01 fiscal rows");
+    for (const id of storageOf(fiscalRowsOf(before, C)))
+      assert.ok(files.has(id), "Conserved fiscal file missing");
+    for (const table of commercialTables)
+      assert.equal(stable(rowsOf(after, table, U)), stable(rowsOf(before, table, U)), table);
+    // A file also held by another organization stays; any other leaves with the row.
+    const othersHold = new Set([
+      ...storageOf(fiscalRowsOf(before, C)),
+      ...storageOf(fiscalRowsOf(before, K)),
+    ]);
+    const unguardedFiles = storageOf(unguardedFiscal).filter((id) => !othersHold.has(id));
+    assert.ok(unguardedFiles.length > 0, "The dataset needs files only the unguarded holds");
+    for (const id of unguardedFiles) assert.ok(!files.has(id), "Unguarded fiscal file survived");
+    const trackedBefore = rowsOf(before, "capacityFiles", U);
+    const released = trackedBefore.filter((row) => !files.has(row.storageId));
+    assert.ok(released.length > 0, "The dataset needs tracked originals without guard");
+    assert.equal(
+      stable(rowsOf(after, "capacityFiles", U)),
+      stable(trackedBefore.filter((row) => files.has(row.storageId))),
+      "capacityFiles",
+    );
+    const recordsBefore = rowsOf(before, "capacityRecords", U);
+    const alive = await presentIn(recordsBefore.map((row) => row.key));
+    const releasedRecords = recordsBefore.filter((row) => !alive.has(row.key));
+    assert.ok(
+      releasedRecords.some((row) => classes[row.key.split(":")[0]] === "fiscal"),
+      "The dataset needs counted fiscal rows without guard",
+    );
+    assert.equal(
+      stable(rowsOf(after, "capacityRecords", U)),
+      stable(recordsBefore.filter((row) => alive.has(row.key))),
+      "capacityRecords",
+    );
+    const totalOf = (inv, period, metric) =>
+      rowsOf(inv, "capacityTotals", U).find(
+        (row) => row.period === period && row.metric === metric,
+      );
+    for (const row of rowsOf(before, "capacityTotals", U)) {
+      const now = totalOf(after, row.period, row.metric);
+      assert.ok(now, `capacityTotals ${row.period} ${row.metric}`);
+      if (row.period !== "stock") assert.equal(stable(now), stable(row), "capacityTotals");
+      else if (row.metric === "filesBytes" || row.metric === "temporaryBytes") {
+        const kind = row.metric === "filesBytes" ? "original" : "temporary";
+        const freed = released
+          .filter((file) => (file.kind ?? "original") === kind)
+          .reduce((n, file) => n + file.size, 0);
+        assert.equal(now.committed, row.committed - freed, `capacityTotals ${row.metric}`);
+      } else if (row.metric === "databaseBytes") {
+        const freed = releasedRecords.reduce((n, record) => n + record.size, 0);
+        assert.equal(now.committed, row.committed - freed, "capacityTotals databaseBytes");
+      } else assert.equal(stable(now), stable(row), `capacityTotals ${row.metric}`);
+    }
     const totals = (inv, org) =>
       rowsOf(inv, "apiUsageTotals", org).reduce((n, row) => n + row.count, 0) +
       rowsOf(inv, "apiUsageEvents", org).length;
-    // REST receipts were compacted without losing a count, for both organizations.
+    // REST receipts were compacted without losing a count, for every organization.
     for (const org of ids) {
       assert.equal(totals(after, org), totals(before, org));
       assert.equal(rowsOf(after, "apiUsageEvents", org).length, 1);
@@ -442,6 +632,12 @@ try {
       requestedAt: purge.requestedAt,
     });
     assert.equal(again, "purged");
+    const againUnguarded = await call(destination, "mutation", "organizationClosure:reapply", {
+      organizationId: U,
+      requestedAt: unguardedPurge.requestedAt,
+      withoutGuard: true,
+    });
+    assert.equal(againUnguarded, "purged");
     await delay(5000);
     const repeated = await inventory(destination, ids);
     assert.equal(
@@ -470,10 +666,21 @@ try {
         exportFilesRemoved: exportFiles.length,
         conservedTables: CONSERVED,
       },
+      purgeWithoutGuard: {
+        removed: unguardedPurge.removed,
+        requestedAt: unguardedPurge.requestedAt,
+        exportUntil: unguardedPurge.exportUntil,
+        purgedAt: unguardedPurge.purgedAt,
+        fiscalRemoved: fiscalTables,
+        fiscalFilesRemoved: unguardedFiles.length,
+        commercialKept: commercialTables,
+        capacityFilesReleased: released.length,
+        capacityRecordsReleased: releasedRecords.length,
+      },
       retention: {
         expiredTelemetryRemoved: true,
         restReceiptsCompacted: true,
-        expiredAccessRecordsRemoved: 2,
+        expiredAccessRecordsRemoved: ids.length,
       },
       repeatedProcessingUnchanged: true,
       finalSha256: stable(after),

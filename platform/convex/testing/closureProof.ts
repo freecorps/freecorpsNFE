@@ -6,6 +6,7 @@ import { requireLocalProof } from "./operationProof";
 import { armRetention } from "../lib/operationalRetention";
 import { arm as armAccess } from "../accessRecords";
 import { startClosure } from "../organizationClosure";
+import { retentionClass } from "../lib/retentionClasses";
 
 /** D05 proof. Only synthetic organizations created by `prove-closure-restore` can be changed. */
 const PREFIX = "closure05-";
@@ -250,13 +251,52 @@ export const seed = internalMutation({
   },
 });
 
-/** The decision made after the snapshot, with an elapsed window so the purge starts at once. */
+/**
+ * The decision made after the snapshot, with an elapsed window so the purge starts at once. With
+ * `withoutGuard`, the closure of ADR 0014, §4: no window and no D01 guard of the fiscal class.
+ */
 export const closeNow = internalMutation({
-  args: { organizationId: v.id("organizations"), requestedAt: v.number() },
+  args: {
+    organizationId: v.id("organizations"),
+    requestedAt: v.number(),
+    withoutGuard: v.optional(v.literal(true)),
+  },
   returns: v.id("organizationClosures"),
   handler: async (ctx, args) => {
     await proofOrganization(ctx, args.organizationId);
     return startClosure(ctx, { ...args, requestedBy: "proof:closure05" });
+  },
+});
+
+/** The retention class of each table, so the proof checks the classes the code decides. */
+export const classes = internalQuery({
+  args: {},
+  returns: v.record(v.string(), v.string()),
+  handler: async () => {
+    requireLocalProof();
+    return { ...retentionClass };
+  },
+});
+
+/**
+ * Which of the given `<table>:<id>` keys still name a row. A child whose parent is gone no longer
+ * shows in `inventory`, so the proof asks for it by id.
+ */
+export const present = internalQuery({
+  args: { keys: v.array(v.string()) },
+  returns: v.array(v.string()),
+  handler: async (ctx, args) => {
+    requireLocalProof();
+    const tables = new Set<string>(Object.keys(schema.tables));
+    const found: string[] = [];
+    for (const key of args.keys) {
+      const [table, id] = key.split(":");
+      if (!table || !id || !tables.has(table)) throw new Error("CLOSURE_PROOF_KEY");
+      const name = table as TableNames;
+      const normalized = ctx.db.normalizeId(name, id);
+      if (normalized && (await ctx.db.get(name, normalized))) found.push(key);
+    }
+    return found;
   },
 });
 
@@ -292,6 +332,15 @@ export const inventory = internalQuery({
       ["exportTickets", "documentExports", "exportId"],
       ["webhookDeliveries", "webhookEndpoints", "endpointId"],
       ["webhookAttempts", "webhookDeliveries", "deliveryId"],
+      // Fiscal descendants, which a closure without guard removes with their parents.
+      ["documentVersions", "fiscalDocuments", "documentId"],
+      ["documentItems", "documentVersions", "versionId"],
+      ["documentFiscalEvidence", "fiscalDocuments", "documentId"],
+      ["documentListings", "fiscalDocuments", "documentId"],
+      ["importFiles", "imports", "importId"],
+      ["operationAttempts", "operations", "operationId"],
+      ["operationAudit", "operations", "operationId"],
+      ["operationProofDocuments", "operations", "operationId"],
     ] as const) {
       const parents = owned(parent);
       const mine = (await ctx.db.query(table).take(LIMIT)).filter((row) =>
