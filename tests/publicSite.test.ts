@@ -859,6 +859,33 @@ describe("distribuição pública estática", () => {
     }
   });
 
+  it("lê título e descrição em qualquer ordem de atributos e escapa o & solto", () => {
+    const shell = (head: string) =>
+      `<!doctype html><html><head>${head}</head><body><div id="public-site"><!-- public-site --></div></body></html>`;
+    const page = parse(
+      publicSitePlugin("https://fiscal.example").transformIndexHtml(
+        shell(
+          `<meta content='NF-e & NFS-e, "rápido"' name='description'><title>Notas &amp; XML</title>`,
+        ),
+        home,
+      ),
+    );
+    const og = (name: string) =>
+      page.querySelector(`meta[property="og:${name}"]`)?.getAttribute("content");
+    expect(og("title")).toBe("Notas & XML");
+    expect(og("description")).toBe('NF-e & NFS-e, "rápido"');
+    // JSON inside HTML: nothing in the block reads as markup.
+    const block = page.querySelector('script[type="application/ld+json"]')!.textContent!;
+    expect(block).not.toMatch(/[<>&]/);
+    expect(JSON.parse(block)["@graph"]).toHaveLength(3);
+    expect(() =>
+      publicSitePlugin("").transformIndexHtml(
+        "<html><title>Sem fim</title><body><!-- public-site --></body></html>",
+        home,
+      ),
+    ).toThrow(/sem <\/head>/);
+  });
+
   it("recusa, com ou sem origem, guia publicado sem descrição", () => {
     const docs = docsFixture();
     try {

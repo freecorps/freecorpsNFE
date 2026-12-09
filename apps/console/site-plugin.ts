@@ -16,16 +16,29 @@ export function publication(origin: string | undefined) {
 
 const siteName = "Freecorps Fiscal";
 
-// The page's own <title> and description, as the HTML already escapes them, so the
-// link previews (Open Graph, X) repeat what the search result shows. Only `"` still
-// needs escaping inside an attribute.
+// The page's own <title> and description, so the link previews (Open Graph, X) repeat
+// what the search result shows. The guides come escaped by React; the landing's
+// index.html is written by hand, so a bare `&` and any `"` are escaped here, and
+// entities already in place stay as they are.
 function pageSummary(html: string, path: string) {
   // Only the head: the landing's map draws SVG <title>s in the body.
-  const head = html.slice(0, html.indexOf("</head>"));
+  const end = html.indexOf("</head>");
+  if (end < 0) throw new Error(`Página pública sem </head>: ${path}`);
+  const head = html.slice(0, end);
   const title = /<title>([^<]+)<\/title>/.exec(head)?.[1];
-  const description = /<meta\s+name="description"\s+content="([^"]+)"/.exec(head)?.[1];
-  if (!title || !description) throw new Error(`Página pública sem título ou descrição: ${path}`);
-  const attribute = (value: string) => value.trim().replaceAll('"', "&quot;");
+  // Attributes in any order and with either quote.
+  const description = [...head.matchAll(/<meta\b[^>]*>/g)]
+    .map(([tag]) => tag)
+    .filter((tag) => /\bname=["']description["']/.test(tag))
+    .map((tag) => /\bcontent=(?:"([^"]*)"|'([^']*)')/.exec(tag))
+    .map((match) => match?.[1] ?? match?.[2])[0];
+  if (!title?.trim() || !description?.trim())
+    throw new Error(`Página pública sem título ou descrição: ${path}`);
+  const attribute = (value: string) =>
+    value
+      .trim()
+      .replace(/&(?!#?\w+;)/g, "&amp;")
+      .replaceAll('"', "&quot;");
   return { title: attribute(title), description: attribute(description) };
 }
 
@@ -86,10 +99,11 @@ export function structuredData(origin: string) {
       publisher: { "@id": organization },
     },
   ];
-  // `<` escaped so no text can close the element early.
-  const json = JSON.stringify({ "@context": "https://schema.org", "@graph": graph }).replaceAll(
-    "<",
-    "\\u003c",
+  // `<`, `>`, `&` and the line separators escaped, as for any JSON inside HTML: no text
+  // closes the element early or reads as markup.
+  const json = JSON.stringify({ "@context": "https://schema.org", "@graph": graph }).replace(
+    /[<>&\u2028\u2029]/g,
+    (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
   );
   return `<script type="application/ld+json">${json}</script>`;
 }
