@@ -3,7 +3,10 @@
 // phases span their years, the bars show what is left of ICMS and ISS, and
 // "hoje" is placed from the date the page is rendered. The axis is decoration
 // (aria-hidden); the phase list carries the same facts as text, and is all
-// that shows on phones.
+// that shows on phones. The full timeline, with the legal sources, is the
+// /docs/reforma-tributaria guide (#422); this section is its summary.
+
+import { Arrow } from "./shell.tsx";
 
 const FIRST_YEAR = 2026;
 const MONTHS = 8 * 12; // January 2026 to December 2033
@@ -30,7 +33,7 @@ const phases = [
     end: 12,
     range: "2026",
     title: "Ano de teste",
-    text: "CBS 0,9% e IBS 0,1% destacados na nota.",
+    text: "CBS 0,9% e IBS 0,1%, em caráter de teste.",
   },
   {
     id: "cbs",
@@ -46,7 +49,7 @@ const phases = [
     end: 84,
     range: "2029 a 2032",
     title: "Transição",
-    text: "ICMS e ISS caem um décimo por ano enquanto o IBS sobe. Até 2032, a nota leva os dois sistemas.",
+    text: "ICMS e ISS caem um décimo por ano enquanto o IBS sobe. Até 2032, os dois sistemas convivem.",
   },
   {
     id: "final",
@@ -54,7 +57,7 @@ const phases = [
     end: MONTHS,
     range: "2033",
     title: "Modelo final",
-    text: "IBS e CBS integrais. ICMS e ISS extintos.",
+    text: "IBS integral, ao lado da CBS. ICMS e ISS extintos.",
   },
 ];
 
@@ -115,8 +118,11 @@ export function Reform({ date = new Date() }: { date?: Date }) {
           <h3 id="reform-title">A Reforma Tributária, ano a ano</h3>
         </div>
         <p>
-          Oito anos de transição, de 2026 a 2033. Acompanhar cada etapa na nota está em construção;
-          a plataforma ainda não calcula tributos.
+          Oito anos de transição, de 2026 a 2033, em resumo. A plataforma não calcula tributos.
+          <a className="link reform-more" href="/docs/reforma-tributaria">
+            Cronograma completo e fontes legais
+            <Arrow />
+          </a>
         </p>
       </header>
 
@@ -168,8 +174,8 @@ export function Reform({ date = new Date() }: { date?: Date }) {
         <div>
           <dt>Grupo IBSCBS na DPS</dt>
           <dd>
-            Na emissão do sandbox pelo canal de Campinas, CST e cClassTrib vêm do cadastro de cada
-            atividade, sem valores calculados.
+            Na emissão de NFS-e, CST e cClassTrib vêm do cadastro de cada atividade, sem valores
+            calculados.
           </dd>
         </div>
       </dl>

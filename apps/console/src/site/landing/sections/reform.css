@@ -43,6 +43,11 @@
   color: var(--muted);
   font-size: 17px;
 }
+.reform-more {
+  display: flex;
+  width: fit-content;
+  margin-top: 10px;
+}
 
 .reform-y1 {
   --reform-y: 1;

@@ -63,7 +63,7 @@ chamada, conceitos, ajuda e condições de acesso), Guias (importação pelo
 painel, consulta pelo DANFE, importação pela API, webhooks, emissão NFS-e,
 captura), Referência (contrato, referência da API, SDK, agentes de IA), Termos
 fiscais (chave de acesso, DANFE, XML da NF-e modelo 55, diferença entre NF-e e
-NFS-e) e Produto (instalação, licenças, privacidade da consulta CNPJ).
+NFS-e, cronograma da Reforma Tributária) e Produto (instalação, licenças, privacidade da consulta CNPJ).
 A página inicial começa pela escolha da tarefa
 (#515): importar XML pelo painel, integrar pela API, capturar NF-e ou
 emitir NFS-e, com os ambientes separados; a tabela de
@@ -277,7 +277,12 @@ e de um plano atribuído e que parte das NF-e capturadas chega só como resumo; 
 dois caminhos de começar, painel ou API. Stripe, Reforma Tributária e
 instalação própria ficam depois, num grupo "Em construção e outros caminhos"
 (`#em-construcao`) em escala menor, com as ilustrações preservadas e acesso
-pela cobertura e pelo rodapé. A reorganização não mediu conversão.
+pela cobertura e pelo rodapé. A reorganização não mediu conversão. A seção
+da Reforma Tributária é o resumo do guia `/docs/reforma-tributaria` (#422),
+página indexável com o cronograma ano a ano, quanto resta de ICMS e ISS, o
+que a plataforma faz com os campos da reforma e as fontes legais (EC 132/2023,
+LC 214/2025, Ato Conjunto RFB/CGIBS nº 4/2026); nem a seção nem o guia
+prometem cálculo de IBS, CBS, ICMS ou ISS.
 
 A página inicial anuncia só capacidades demonstradas, com a cobertura aceita
 da [tabela de promessas](#promessas-e-evidências) (decisão do responsável em

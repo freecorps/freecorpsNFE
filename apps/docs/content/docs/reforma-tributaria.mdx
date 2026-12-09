@@ -1,0 +1,58 @@
+---
+title: "Reforma Tributária: cronograma de IBS e CBS de 2026 a 2033"
+description: O cronograma da Reforma Tributária ano a ano. IBS e CBS em teste em 2026, a CBS em 2027, a queda de ICMS e ISS de 2029 a 2032 e o modelo final em 2033, com as fontes legais.
+---
+
+A Reforma Tributária do consumo cria dois tributos sobre bens e serviços. A CBS, federal, substitui PIS e Cofins. O IBS, de estados e municípios, substitui ICMS e ISS. O IPI fica zerado, salvo na Zona Franca de Manaus, e um tributo novo, o Imposto Seletivo, incide sobre bens e serviços prejudiciais à saúde ou ao meio ambiente. A transição vai de 2026 a 2033, pelas regras da Emenda Constitucional 132/2023 e da Lei Complementar 214/2025.
+
+<Callout title="A plataforma não calcula tributos">
+  A Freecorps Fiscal não calcula IBS, CBS, ICMS, ISS nem Imposto Seletivo. Esta página resume o
+  cronograma da lei; o que a plataforma faz com os campos da reforma nas notas está em [Na nota
+  fiscal](#nota-fiscal).
+</Callout>
+
+## Cronograma ano a ano [#cronograma]
+
+| Ano         | Fase         | O que muda                                                                                                                                                                             |
+| ----------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026        | Ano de teste | CBS a 0,9% e IBS a 0,1%, em caráter de teste. ICMS, ISS, PIS e Cofins seguem como antes.                                                                                               |
+| 2027        | CBS em vigor | A CBS passa a ser cobrada e PIS e Cofins são extintos. O IPI vai a zero, exceto para os produtos com industrialização incentivada na Zona Franca de Manaus. Começa o Imposto Seletivo. |
+| 2027 e 2028 | IBS de teste | O IBS segue a 0,1% (0,05% estadual e 0,05% municipal), e a alíquota da CBS é reduzida em 0,1 ponto percentual.                                                                         |
+| 2029 a 2032 | Transição    | ICMS e ISS caem um décimo por ano enquanto o IBS passa a ser cobrado em proporção crescente. Os dois sistemas convivem.                                                                |
+| 2033        | Modelo final | IBS integral, ao lado da CBS, integral desde 2027. ICMS e ISS são extintos.                                                                                                            |
+
+## Quanto resta de ICMS e ISS [#icms-iss]
+
+De 2029 a 2032, as alíquotas de ICMS e ISS são fixadas como uma fração das alíquotas atuais. Os benefícios fiscais do ICMS caem na mesma proporção.
+
+| Ano            | ICMS e ISS: quanto resta da alíquota atual |
+| -------------- | ------------------------------------------ |
+| 2026 a 2028    | 100%                                       |
+| 2029           | 90%                                        |
+| 2030           | 80%                                        |
+| 2031           | 70%                                        |
+| 2032           | 60%                                        |
+| 2033 em diante | 0%, tributos extintos                      |
+
+## O ano de teste, 2026 [#2026]
+
+Em 2026, a CBS a 0,9% e o IBS a 0,1% servem para que fisco e contribuintes testem os novos campos e a apuração; cada documento fiscal tem prazo próprio para levar esses campos (veja [Na nota fiscal](#nota-fiscal)). O valor da CBS e do IBS pode ser compensado com PIS e Cofins devidos, e a LC 214/2025 dispensa o recolhimento de quem cumpre as obrigações acessórias do período. A carga de ICMS, ISS, PIS e Cofins não muda.
+
+## Na nota fiscal [#nota-fiscal]
+
+A reforma acrescenta grupos e eventos aos leiautes da NF-e e da NFS-e. O que a plataforma faz com eles:
+
+- **NF-e importada.** O "Valor total da NF-e com IBS / CBS / IS" vem em `declaredTotals.vNFTot`, como declarado no XML, sem cálculo ([Importar XML pela API](/docs/importar-xml)). Os eventos do fornecedor criados pela reforma são aceitos na importação e na [captura](/docs/captura-nfe).
+- **NFS-e emitida.** O grupo IBSCBS da DPS é obrigatório pelo Ato Conjunto RFB/CGIBS nº 4/2026: desde 01/10/2026 para a maior parte dos serviços de quem não é optante do Simples Nacional, desde 01/12/2026 para alguns subitens e a partir de 01/01/2027 para o Simples Nacional. A DPS leva a classificação (indicador da operação, CST e `cClassTrib`) cadastrada em cada atividade da empresa; sem ela, a emissão é recusada antes de reservar número. A exportação com o grupo obrigatório também é recusada, até haver classificação oficial para ela ([Emitir NFS-e](/docs/emitir-nfse)). Os valores de IBS e CBS que o DANFSe mostra são os que constam da NFS-e autorizada.
+
+## O que a plataforma não faz [#limites]
+
+- Não calcula base, alíquota nem valor de IBS, CBS, ICMS, ISS ou Imposto Seletivo.
+- Não escolhe CST nem `cClassTrib`: a classificação de cada atividade vem do cadastro da empresa.
+- Não apura nem recolhe tributos, nem substitui a orientação de um contador.
+
+## Fontes legais [#fontes]
+
+- [Emenda Constitucional nº 132, de 20/12/2023](https://www.planalto.gov.br/ccivil_03/constituicao/emendas/emc/emc132.htm): cria IBS, CBS e Imposto Seletivo e fixa a transição nos arts. 125 a 133 do Ato das Disposições Constitucionais Transitórias.
+- [Lei Complementar nº 214, de 16/01/2025](https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp214.htm): institui IBS, CBS e Imposto Seletivo e regulamenta o ano de teste e a transição.
+- [Ato Conjunto RFB/CGIBS nº 4, de 30/07/2026](https://www.cgibs.gov.br/upload/arquivos/202607/31091735-20260730-16h30-ato-conjunto-rfb-cgibs-na-c2-ba-4-260731-090909.pdf): prazos para informar IBS e CBS nas notas fiscais.
