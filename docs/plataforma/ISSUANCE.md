@@ -453,7 +453,9 @@ exportação traz `invoiceDate` (não futura); sem ela, o pedido é recusado com
 `ISSUANCE_INVOICE_DATE_REQUIRED` antes de reservar número. Fora dessa regra,
 `invoiceDate` é recusada com `ISSUANCE_INVOICE_DATE_NOT_ALLOWED`: no mercado
 interno já na normalização, e na exportação pela data da emissão ao conferir
-o perfil.
+o perfil. A data da fatura só não pode ser futura: pode ser anterior ou
+posterior à `issueDate`, porque a issue #381 pede só essa restrição e a
+prática do contador não define outra.
 
 Na aceitação, `buildSnapshot` congela a regra em `snapshot.exchangeRule`, com
 as três escolhas, e a data da fatura em `snapshot.invoiceDate`; a tentativa

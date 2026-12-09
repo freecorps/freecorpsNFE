@@ -88,7 +88,7 @@ O timeout padrão é de 30 segundos para o conjunto de tentativas (`timeoutMs`).
 
 O SDK confere cada resposta contra os schemas da versão do contrato com que foi gerado, e os objetos são estritos: um campo que ele não conhece faz a chamada falhar com `FreecorpsError` de código `INVALID_RESPONSE`, mesmo quando a API responde com sucesso. Por isso, uma versão major nova do contrato exige atualizar o SDK.
 
-A versão atual é a <ContractVersion />. Ela acrescentou à emissão NFS-e a data da fatura (`invoiceDate`), para a exportação que converte pela PTAX dessa data, e a regra de câmbio congelada no aceite (`exchangeRule`), presente só em moeda estrangeira ([câmbio da exportação](/docs/emitir-nfse#cambio)). A 0.2.0 do npm embute o contrato anterior e recusa com `INVALID_RESPONSE` a emissão em moeda estrangeira; a emissão em reais continua legível. A 0.3.0, ainda não publicada, embute a versão atual. Nenhuma rota nem campo antigo mudou de significado, então o código que já chama o SDK continua o mesmo.
+A versão atual é a <ContractVersion />. Ela acrescentou à emissão NFS-e a data da fatura (`invoiceDate`), para a exportação que converte pela PTAX dessa data, e a regra de câmbio congelada no aceite (`exchangeRule`), presente só em moeda estrangeira ([câmbio da exportação](/docs/emitir-nfse#cambio)). A 0.2.0 do npm embute o contrato anterior: recusa com `INVALID_RESPONSE` toda emissão em moeda estrangeira, inclusive as antigas, e a página da lista de emissões que traz uma delas, e não envia `invoiceDate`. A emissão em reais continua legível. A 0.3.0, ainda não publicada, embute a versão atual. Nenhuma rota nem campo antigo mudou de significado; quem não emite exportação não muda nada no código.
 
 ## Exemplos [#exemplos]
 

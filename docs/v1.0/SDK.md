@@ -87,10 +87,14 @@ A emissão ganha os campos opcionais `exchangeRule` (`quote`, `rounding` e
 `reference`, a regra congelada no aceite, presente em moeda estrangeira) e
 `invoiceDate` (presente quando a regra usa a data da fatura), descritos em
 [ISSUANCE.md](../plataforma/ISSUANCE.md#regra-de-câmbio). Como os objetos de
-resposta são estritos, o SDK 0.2.0 recusa com `INVALID_RESPONSE` a emissão em
-moeda estrangeira; a emissão em reais não traz os campos e continua legível.
-Atualize para o SDK 0.3.0, ainda não publicado, que embute o contrato 9.0.0,
-antes de emitir exportações pela 9.0.0. As demais rotas não mudam.
+resposta são estritos, o SDK 0.2.0 recusa com `INVALID_RESPONSE` toda emissão
+em moeda estrangeira, inclusive as anteriores à 9.0.0, que passam a trazer a
+regra, e a página de `listIssuances` que contém uma delas; os dois códigos de
+erro novos também chegam a ele como `INVALID_RESPONSE`, e `invoiceDate` é
+recusada antes do envio com `INVALID_REQUEST`. A emissão em reais não traz os
+campos e continua legível. Atualize para o SDK 0.3.0, ainda não publicado, que
+embute o contrato 9.0.0, antes de emitir ou ler exportações pela 9.0.0. As
+demais rotas não mudam.
 
 `packages/contracts/src/external.ts` é a única definição editável das estruturas
 REST. Os schemas Zod 4.6.0 validam a borda HTTP e o cliente; `z.infer` deriva os

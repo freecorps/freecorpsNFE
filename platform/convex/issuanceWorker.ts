@@ -432,9 +432,9 @@ async function runIssue(ctx: ActionCtx, claim: Claim): Promise<Outcome> {
       // The rule frozen at acceptance picks the side of the bulletin (#369) and the reference
       // date, the issue date or the invoice date (#381).
       const { currency } = snapshot.amount;
-      const reference = ptaxReferenceDate(snapshot);
       let quote: { rate: string; quoteDate: string };
       try {
+        const reference = ptaxReferenceDate(snapshot);
         quote =
           prep.transport === "simulated"
             ? simulatedPtax(currency, reference, rule.quote)

@@ -127,8 +127,11 @@ Quando a [regra de câmbio](ISSUANCE.md#regra-de-câmbio) do perfil NFS-e usa a
 data da fatura, a exportação automática manda `invoiceDate`, a data em
 Brasília da própria fatura do Stripe: `effective_at`, a data que o PDF da
 fatura imprime; sem ela, `status_transitions.finalized_at`; sem as duas,
-`created`. O Checkout avulso não tem fatura própria e usa a data do
-pagamento, como um evento gravado antes da #381. Com a regra pela data da
+`created`. O Checkout avulso usa a data do pagamento, mesmo quando também gera
+fatura (`invoice_creation`), porque o evento da sessão não traz a data dela; um
+evento gravado antes da #381 também usa a do pagamento. O dia é o civil de
+Brasília: o PDF do Stripe imprime a data no fuso da conta e pode diferir em um
+dia numa fatura emitida à noite. Com a regra pela data da
 emissão, o pedido vai sem `invoiceDate`. A regra é lida no mesmo instante do
 pedido, então a mudança no perfil vale para a próxima emissão, inclusive a de
 um evento retido que for liberado depois.

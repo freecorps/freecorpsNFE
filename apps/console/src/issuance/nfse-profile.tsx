@@ -417,7 +417,8 @@ function ProfileForm({
           Qual regra a receita de exportação exige não está confirmado; siga a orientação do
           contador da empresa. O padrão é a cotação de venda do dia útil anterior à emissão, com o
           valor arredondado ao centavo mais próximo. Com a data da fatura, cada pedido de exportação
-          informa essa data. Cada pedido congela a regra em vigor quando é aceito.
+          informa essa data, inclusive o da integração pela API, que precisa do SDK 0.3.0 ou acima
+          para enviá-la. Cada pedido congela a regra em vigor quando é aceito.
         </p>
         <div className="company-form-grid">
           {choice("nfse-exchange-quote", "Cotação PTAX", "exchangeQuote", quoteLabels)}
