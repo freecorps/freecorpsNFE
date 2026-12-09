@@ -87,10 +87,12 @@ export async function assertEntityCapacity(
 
 /**
  * Admission reserves the whole stock, not an optimistic average. No custody fund is reserved or
- * budgeted any more (ADR 0014 §7); a row written before keeps its `custodyCents` until the narrow
- * phase (#500), and the next reservation rewrites the row without it. The admission window
+ * budgeted any more (ADR 0014 §7). Legacy custody fields stay until the narrow phase (#500): the
+ * next reservation rewrites the allocation row without its `custodyCents`, and the settings row,
+ * only patched here, keeps them until `plans:configure` rewrites it. The admission window
  * (`admissionsUntil`) only gates a new reservation: an organization that already holds the
- * reservation of the offer renews, by card, or moves down after the window closes (#549). A first plan or an upgrade still needs the window open.
+ * reservation of the offer renews, by card, or moves down after the window closes (#549). A first
+ * plan or an upgrade still needs the window open.
  */
 export async function allocatePlan(
   ctx: MutationCtx,
@@ -312,7 +314,8 @@ export async function grantTerm(
  * the term's `tier` in its first term month, which it covers whole. The charge is added to
  * `references`, `paidCents` and `upgrades`; `purchasedAt` stays the annual charge's. The grant
  * goes through `activateCatalogPlan`, whose `allocatePlan` reserves the larger tier's stock in
- * this same transaction, before the plan is raised: any refusal throws and rolls the term back too. The caller has checked the term and the price.
+ * this same transaction, before the plan is raised: any refusal throws and rolls the term back
+ * too. The caller has checked the term and the price.
  */
 export async function upgradeTerm(
   ctx: MutationCtx,

@@ -197,8 +197,9 @@ a regra comercial não deve ser apresentada como bloqueio automático implementa
   ocupado na virada do mês. Trabalho já admitido termina ou reconcilia.
 - Upgrade conserva consumo e cobra a diferença integral entre mensalidades
   quando amplia a franquia do mês corrente. Intermediário para Grande custa
-  R$ 350 adicionais. A Freecorps complementa previamente o aporte em R$ 172;
-  não transfere essa obrigação ao cliente como implantação ou taxa de custódia.
+  R$ 350 adicionais. A proposta previa a Freecorps complementar o aporte em
+  R$ 172, retirado pela
+  [ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md), §7.
 - Downgrade vale no próximo mês se uso, estoque e escopo couberem. Caso contrário,
   exige ajuste contratado ou encerramento, sem apagar histórico para enquadrar.
 - Cancelamento impede renovação, sem multa ou permanência mínima. O período
@@ -224,6 +225,11 @@ cancelamento e eventual reajuste. O catálogo aprovado não altera por si só
 os termos publicados ou os prazos de retenção.
 
 ## Custódia e subsídio antes da admissão
+
+> A [ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md), §7, retirou o
+> aporte de custódia por organização em 09/12/2026: a admissão não reserva nem
+> orça custódia. A tabela e o texto desta seção registram a proposta original;
+> os custos sem o aporte são refeitos na #501.
 
 | Aporte da Freecorps por organização                   |  Gratuito | Intermediário |       Grande |
 | ----------------------------------------------------- | --------: | ------------: | -----------: |

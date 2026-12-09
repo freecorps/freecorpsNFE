@@ -144,7 +144,13 @@ describe("atribuição comercial com policy habilitada", () => {
       reason: f.args.reason,
       before: null,
     });
-    expect(after.settings[0]).toMatchObject({ allocatedFreeMonthlyCents: 0 });
+    // Both organizations' reservations add up in the counters.
+    const stock = f.args.capacity!.filesBytes + f.args.capacity!.exportsBytes;
+    expect(after.settings[0]).toMatchObject({
+      allocatedFilesBytes: 2 * stock,
+      allocatedDatabaseBytes: 2 * f.args.capacity!.databaseBytes,
+      allocatedFreeMonthlyCents: 0,
+    });
     const allocation = after.allocations.find((p) => p.organizationId === f.organizationId);
     expect(allocation).toMatchObject({
       filesBytes: f.args.capacity!.filesBytes + f.args.capacity!.exportsBytes,
@@ -331,8 +337,14 @@ describe("atribuição comercial com policy habilitada", () => {
       expectedVersion: 1,
       commercial: { ...f.args.commercial!, paymentReference: "synthetic-second-receipt" },
     };
+    const reserved = (await persisted(f.t)).settings[0]!;
     expect(await f.t.mutation(internal.usage.assignPlan, next)).toBe(2);
     const state = await persisted(f.t);
+    // A new confirmation of the same offer reserves nothing more.
+    expect(state.settings[0]).toMatchObject({
+      allocatedFilesBytes: reserved.allocatedFilesBytes,
+      allocatedDatabaseBytes: reserved.allocatedDatabaseBytes,
+    });
     expect(state.receipts.map((p) => p.planVersion)).toEqual([1, 2]);
     expect(state.audit).toHaveLength(2);
     expect(JSON.parse(state.audit[1]!.before!)).toMatchObject({ version: 1 });

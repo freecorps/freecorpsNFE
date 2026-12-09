@@ -135,7 +135,7 @@ it("denies enrollment without rollout, unauthorized roles and cross-organization
   ).rejects.toThrow("ACCESS_DENIED");
 });
 
-it("claims permanent free once and reserves capacity and custody exactly once", async () => {
+it("claims permanent free once and reserves capacity exactly once", async () => {
   const f = await fixture();
   await f.configure();
   await f.owner.mutation(api.plans.claimFree, { organizationId: f.organizationId });
