@@ -1,7 +1,8 @@
 # Material de divulgação por entrega
 
-Este material é um rascunho do candidato. Não foi publicado como anúncio,
-tag, release ou pacote. Nome comercial: Freecorps Fiscal, decidido pelo
+Este material é um rascunho do candidato. Dele, só saíram a tag e a release
+do SDK 0.2.0, em 09/12/2026; o resto não foi publicado como anúncio, tag,
+release ou pacote. Nome comercial: Freecorps Fiscal, decidido pelo
 mantenedor em 18/10/2026.
 
 A divulgação segue a [ADR 0011](../adr/0011-entregas-graduais.md). Cada
@@ -21,9 +22,16 @@ Importação não exige certificado fiscal. A captura é uma jornada distinta:
 captura fiscal real por empresa, com ativação pelo dono e sem manifestação.
 Cada empresa a ativa no console, com o certificado A1 dela, e a plataforma só
 lê a distribuição DF-e. A primeira captura real no site foi de uma empresa
-piloto, em 22/10/2026. Emissão com validade fiscal e cálculo tributário não
-fazem parte da oferta disponível. O SDK e as bibliotecas fiscais estão no npm
-desde 01/11/2026, e o código está no repositório público desde 03/11/2026.
+piloto, em 22/10/2026.
+
+A emissão de NFS-e na Sefin Nacional tem validade fiscal para a empresa que
+ativa a emissão real no console; no sandbox, o transporte é simulado e a nota
+sai sem validade fiscal. A única nota de produção até agora foi uma
+exportação de teste, autorizada e cancelada em 08/12/2026 (#6). Emissão de
+NF-e, NFC-e e outros modelos e cálculo tributário não fazem parte da oferta.
+
+O SDK e as bibliotecas fiscais estão no npm desde 01/11/2026 (o SDK na 0.2.0
+desde 08/12/2026), e o código está no repositório público desde 03/11/2026.
 Anunciar cada artefato
 somente depois do aceite e da publicação correspondentes.
 
@@ -38,11 +46,12 @@ declaram licença; remetem a [LICENSING.md](../../LICENSING.md).
 
 Notas da release em
 [releases/freecorpsnfe-sdk-0.2.0.md](releases/freecorpsnfe-sdk-0.2.0.md);
-aceite e recibo da publicação na #149. O texto abaixo cita o que está no npm
-e no ar, mais a release do GitHub: ele sai só depois da tag e da release do
-passo 7 de [release.md](../operacao/release.md#publicar-um-lote-aceito), que
-fazem o link das notas funcionar. Canal e data são do mantenedor; nada foi
-divulgado.
+aceite e recibo da publicação na #149. A tag `freecorpsnfe-sdk-v0.2.0` e a
+[release](https://github.com/freecorps/freecorpsNFE/releases/tag/freecorpsnfe-sdk-v0.2.0)
+saíram em 09/12/2026, pelo passo 7 de
+[release.md](../operacao/release.md#publicar-um-lote-aceito), com a
+autorização do mantenedor na #4. O texto abaixo cita o que está no npm, no ar
+e na release. Canal e data do anúncio são do mantenedor.
 
 > Saiu a 0.2.0 do SDK TypeScript do Freecorps Fiscal.
 >
