@@ -670,6 +670,7 @@ marcá-la, monta a mesma DPS.
 | Local da prestação no país do tomador               | Atividade do perfil (`cPaisPrestacaoFromTaker`)     | Município do prestador        |
 | `cPaisResult` omitido                               | Atividade do perfil (`cPaisResultOmitted`)          | Enviado com o país do tomador |
 | Tributos aproximados (`vTotTribFed`, `vTotTribEst`) | Atividade do perfil (`approxTaxRates`, percentuais) | 0.00                          |
+| Grupo `comExt` (exportação)                         | Atividade do perfil (`comExt`)                      | `COM_EXT_DEFAULTS`            |
 
 A nota de exportação do contador comparada em 08/12/2026
 ([evidência](../v1.0/evidence/6/2026-12-08/README.md#o-que-diverge)) leva
@@ -705,9 +706,24 @@ cerca de 3%; o percentual de cada serviço é da contabilidade (tabela do IBPT,
 por exemplo). A DPS com valores diferentes de zero passa nos dois XSD, mas
 não foi enviada à Sefin nem à IMA por esta plataforma.
 
+O grupo `comExt` da exportação leva os seis códigos da atividade congelada:
+`mdPrestacao`, `vincPrest`, `mecAFComexP`, `mecAFComexT`, `movTempBens` e
+`mdic`; `tpMoeda` e o valor na moeda continuam saindo do pedido. A DPS
+nacional não tem o grupo. O perfil só aceita códigos presentes nas
+enumerações do XSD de produção e no da produção restrita, sem os de
+"desconhecido" (`mdPrestacao` 0, `vincPrest` 9, `mecAFComexP` e `mecAFComexT`
+00, `movTempBens` 0), reservados ao compartilhamento de nota pelo município
+com o ADN, e sem o `mdPrestacao` 5 (consumo no Brasil e no exterior), que só
+a produção restrita conhece e pede uma segunda nota para a parcela nacional
+(`COM_EXT_CHOICES` em `platform/convex/lib/nfseProfileRules.ts`). O teste monta
+a DPS com cada código aceito nos dois XSD. A plataforma não envia o número da
+declaração (`nDI` e `nRE` no XSD de produção, `nDUIMP` e `nDUE` no da
+produção restrita), opcional nos dois, mesmo com `movTempBens` 2 ou 3; uma DPS assim
+não foi enviada ao fisco, e a Sefin pode exigir o número. A nota do contador
+de 08/12/2026 usa os padrões.
+
 Seguem fixos, até a PR do grupo deles: `tribFed` ausente, local da prestação
-na nacional (sempre o município do prestador), `tribISSQN` 1 na nacional e o
-grupo `comExt` com `COM_EXT_DEFAULTS`.
+na nacional (sempre o município do prestador) e `tribISSQN` 1 na nacional.
 
 ## Canal de Campinas
 

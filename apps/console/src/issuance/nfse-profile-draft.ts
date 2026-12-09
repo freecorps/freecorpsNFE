@@ -3,8 +3,12 @@ import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import type { api } from "../../../../platform/convex/_generated/api";
 import {
   approxTaxRate,
+  COM_EXT_DEFAULT_CODES,
+  COM_EXT_FIELDS,
   cTribNacMatchesItem,
   campinasSeries,
+  comExtChoiceValid,
+  type ComExtField,
   stripPunctuation as digits,
   lc116Item,
   municipalityState,
@@ -45,7 +49,7 @@ export type Activity = {
   approxTaxFederal: string;
   approxTaxState: string;
   description: string;
-};
+} & Record<ComExtField, string>;
 export type Draft = {
   municipalRegistration: string;
   issuerEmail: string;
@@ -101,6 +105,8 @@ export const profileMessages: Record<string, string> = {
   CTRIBMUN_REQUIRED:
     "Informe o código de tributação municipal para enviá-lo também à Sefin Nacional.",
   INVALID_EXCHANGE_RULE: "Escolha a cotação e o arredondamento da regra de câmbio.",
+  INVALID_COMEXT:
+    "Escolha os códigos de exportação (comExt) entre as opções da lista; o leiaute não aceita outro valor.",
   INVALID_IBSCBS:
     "A classificação IBS/CBS exige os três campos: indicador da operação (6 dígitos), CST (3 dígitos) e classificação tributária (6 dígitos).",
   ACTIVITIES_REQUIRED: "Cadastre ao menos uma atividade.",
@@ -150,6 +156,7 @@ export const emptyActivity: Activity = {
   ibsCClassTrib: "",
   approxTaxFederal: "",
   approxTaxState: "",
+  ...COM_EXT_DEFAULT_CODES,
   description: "",
 };
 const yes = (option: boolean | undefined) => (option ? ("yes" as const) : ("" as const));
@@ -176,9 +183,13 @@ export function draftOf(profile: Profile | null): Draft {
         cPaisPrestacaoFromTaker,
         cPaisResultOmitted,
         approxTaxRates,
+        comExt,
         ...a
       }) => ({
         ...a,
+        ...COM_EXT_DEFAULT_CODES,
+        ...(comExt &&
+          Object.fromEntries(COM_EXT_FIELDS.map((field) => [field, String(comExt[field])]))),
         nbs: a.nbs ?? "",
         cTribMun: a.cTribMun ?? "",
         cTribMunAtSefin: yes(cTribMunAtSefin),
@@ -225,6 +236,12 @@ export function argsOf(draft: Draft) {
         approxTaxFederal,
         approxTaxState,
         description,
+        mdPrestacao,
+        vincPrest,
+        mecAFComexP,
+        mecAFComexT,
+        movTempBens,
+        mdic,
         ...activity
       }) => ({
         ...activity,
@@ -247,6 +264,15 @@ export function argsOf(draft: Draft) {
               },
             }
           : {}),
+        // Always sent: the server stores the defaults as no group at all.
+        comExt: {
+          mdPrestacao: Number(mdPrestacao),
+          vincPrest: Number(vincPrest),
+          mecAFComexP,
+          mecAFComexT,
+          movTempBens: Number(movTempBens),
+          mdic: Number(mdic),
+        },
         ...(description.trim() ? { description } : {}),
       }),
     ),
@@ -254,7 +280,7 @@ export function argsOf(draft: Draft) {
 }
 
 export const activityFields: Array<{
-  key: Exclude<keyof Activity, "description" | ActivityOption>;
+  key: Exclude<keyof Activity, "description" | ActivityOption | ComExtField>;
   label: string;
   help?: string;
   max: number;
@@ -403,6 +429,18 @@ export const activityOptionLabels = {
   cPaisResultOmitted: "Omitir o país do resultado (cPaisResult)",
 } as const;
 export type ActivityOption = keyof typeof activityOptionLabels;
+/** The export group (`comExt`) of an activity, in the order of the DPS. */
+export const comExtLabels: Record<ComExtField, string> = {
+  mdPrestacao: "Modo de prestação",
+  vincPrest: "Vínculo com o tomador",
+  mecAFComexP: "Mecanismo de apoio do prestador",
+  mecAFComexT: "Mecanismo de apoio do tomador",
+  movTempBens: "Movimentação temporária de bens",
+  mdic: "Envio ao MDIC",
+};
+/** Whether the activity's export group differs from the defaults the DPS always had. */
+export const comExtChanged = (activity: Activity) =>
+  COM_EXT_FIELDS.some((field) => activity[field] !== COM_EXT_DEFAULT_CODES[field]);
 const profileFieldLabels: Array<[id: string, label: string]> = [
   ["nfse-municipality", "Código IBGE do município"],
   ["nfse-registration", "Inscrição municipal"],
@@ -424,6 +462,10 @@ export function fieldOrder(draft: Draft): Array<[string, string]> {
       ...activityFields.map((field): [string, string] => [
         activityId(index, field.key),
         `Atividade ${index + 1}, ${field.label.replace(" (opcional)", "")}`,
+      ]),
+      ...COM_EXT_FIELDS.map((field): [string, string] => [
+        activityId(index, field),
+        `Atividade ${index + 1}, exportação: ${comExtLabels[field].toLowerCase()}`,
       ]),
       [activityId(index, "description"), `Atividade ${index + 1}, descrição padrão`] as [
         string,
@@ -512,6 +554,9 @@ export function validateProfile(draft: Draft, companyState: string): FieldErrors
       const rate = decimalText(activity[key]);
       if (rate && !approxTaxRate(rate)) set(key, profileMessages[code]!);
     }
+    // The selects only offer valid codes; this mirrors the server for a recovered draft.
+    for (const field of COM_EXT_FIELDS)
+      if (!comExtChoiceValid(field, activity[field])) set(field, profileMessages.INVALID_COMEXT!);
     if (activity.description.trim().length > 1000)
       set("description", profileMessages.INVALID_ACTIVITY_DESCRIPTION!);
   });
@@ -540,6 +585,7 @@ const activityTargets: Record<string, keyof Activity> = {
   INVALID_IBSCBS: "ibsCIndOp",
   INVALID_APPROX_TAX_FEDERAL: "approxTaxFederal",
   INVALID_APPROX_TAX_STATE: "approxTaxState",
+  INVALID_COMEXT: "mdPrestacao",
   INVALID_ACTIVITY_DESCRIPTION: "description",
   DUPLICATE_ACTIVITY: "code",
 };
@@ -551,5 +597,13 @@ export function profileErrorField(error: unknown, draft: Draft): string | null {
   if (code === "INVALID_SIMPLES") return draft.opSimpNac === 3 ? "nfse-apuracao" : "nfse-simples";
   if (profileTargets[code]) return profileTargets[code];
   const index = "activity" in data && typeof data.activity === "number" ? data.activity : null;
+  // The export group names the code that failed.
+  const comExtField =
+    code === "INVALID_COMEXT" &&
+    "field" in data &&
+    COM_EXT_FIELDS.includes(data.field as ComExtField)
+      ? (data.field as ComExtField)
+      : null;
+  if (index !== null && comExtField) return activityId(index, comExtField);
   return index !== null && activityTargets[code] ? activityId(index, activityTargets[code]) : null;
 }

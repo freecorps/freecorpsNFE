@@ -6,7 +6,13 @@ import { certificateState } from "./lib/certificateValues";
 import { companyKind } from "./lib/companyValues";
 import { issuanceRelease, issuanceReleaseState } from "./lib/issuanceRelease";
 import { dpsSequencesOf, nfseProfileOf, sequenceView } from "./lib/nfseProfile";
-import { ibsCbsClassification, opSimpNac, regApTribSN, regEspTrib } from "./lib/nfseProfileValues";
+import {
+  comExtChoice,
+  ibsCbsClassification,
+  opSimpNac,
+  regApTribSN,
+  regEspTrib,
+} from "./lib/nfseProfileValues";
 
 /** Last four digits: enough for a person to recognize a CNPJ or fingerprint, never the whole. */
 const suffix = (value: string) => value.slice(-4);
@@ -65,6 +71,7 @@ const summary = v.object({
           cPaisResultOmitted: v.optional(v.boolean()),
           ibsCbs: v.optional(ibsCbsClassification),
           approxTaxRates: v.optional(v.object({ federal: v.string(), state: v.string() })),
+          comExt: v.optional(comExtChoice),
         }),
       ),
     }),
@@ -148,6 +155,7 @@ export const companyFiscal = internalQuery({
           ...(a.cPaisResultOmitted ? { cPaisResultOmitted: true } : {}),
           ...(a.ibsCbs ? { ibsCbs: a.ibsCbs } : {}),
           ...(a.approxTaxRates ? { approxTaxRates: a.approxTaxRates } : {}),
+          ...(a.comExt ? { comExt: a.comExt } : {}),
         })),
       },
       sequences: sequences.map((row) => {

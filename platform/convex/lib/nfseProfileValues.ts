@@ -31,6 +31,21 @@ export const ibsCbsClassification = v.object({
   cst: v.string(),
   cClassTrib: v.string(),
 });
+/**
+ * The choices of the export group `comExt` (DPS 1.01): mode of supply, link between the parties,
+ * trade support mechanism of the provider and of the taker, temporary movement of goods and
+ * whether the note goes to the MDIC. Codes and types as the core package's `ComExt`; the
+ * accepted codes are `COM_EXT_CHOICES` (`nfseProfileRules.ts`).
+ */
+export const comExtChoice = v.object({
+  mdPrestacao: v.number(),
+  vincPrest: v.number(),
+  mecAFComexP: v.string(),
+  mecAFComexT: v.string(),
+  movTempBens: v.number(),
+  mdic: v.number(),
+});
+export type ComExtChoice = Infer<typeof comExtChoice>;
 export const nfseActivity = v.object({
   /** Internal code the integrator uses to pick the activity; unique in the profile. */
   code: v.string(),
@@ -77,6 +92,11 @@ export const nfseActivity = v.object({
    * go as 0.00.
    */
   approxTaxRates: v.optional(v.object({ federal: v.string(), state: v.string() })),
+  /**
+   * Export group `comExt` of the activity (#370): only an export DPS carries it. Absent means
+   * `COM_EXT_DEFAULTS`, and it is stored only when it differs, like a profile saved before.
+   */
+  comExt: v.optional(comExtChoice),
   description: v.optional(v.string()),
 });
 /**
