@@ -55,7 +55,27 @@ caminhos" do `AGENTS.md`.
 
 Revise `git diff origin/main...HEAD` com [code-review](../code-review/SKILL.md).
 Quando a sessão permite subagentes, um revisor independente lê o diff e o
-critério de pronto, sem o seu raciocínio. Some a lente do domínio:
+critério de pronto, sem o seu raciocínio, na medida da régua abaixo.
+
+### Régua de revisão
+
+O revisor custa caro e acha defeito real em código de risco; em diff pequeno
+ou só de texto, a leitura final e os bots bastam. Conte as linhas alteradas
+sem os arquivos gerados e o `bun.lock`.
+
+| O diff | Subagente revisor |
+| --- | --- |
+| Só documentação, ou até cerca de 50 linhas que não tocam código fiscal, de acesso, `platform/convex/` ou o Worker | Nenhum: ficam os bots da PR e a sua leitura final |
+| Caso comum | Uma rodada; a segunda só se a primeira achou defeito bloqueador |
+| Fiscal, Convex de produção ou Worker de produção | Até três rodadas, até uma voltar limpa |
+
+Escolha o modelo pelo papel:
+
+- o mais capaz implementa e revisa código de risco;
+- um intermediário revisa documentação, pesquisa e acompanha o CI;
+- o mais leve tria comentários de bot.
+
+Some a lente do domínio:
 
 | O diff toca | Carregue |
 | --- | --- |
@@ -64,8 +84,8 @@ critério de pronto, sem o seu raciocínio. Some a lente do domínio:
 | Código em `platform/convex/` | `convex-reviewer` e `platform/convex/_generated/ai/guidelines.md` |
 
 Leia o código por trás de cada achado. Corrija os reais; registre o motivo
-dos descartados. O passo termina quando uma leitura nova não traz achado
-real.
+dos descartados. O passo termina quando a sua leitura nova não traz achado
+real e as rodadas da régua se esgotaram ou voltaram limpas.
 
 ## 4. Verifique
 
