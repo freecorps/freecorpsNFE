@@ -109,6 +109,33 @@ These shortened lines are notifications only. An id in `seen` means reported,
 not examined or answered. Read the full bodies from all three streams below
 before deciding what to do with a finding.
 
+## Triage each wake-up first
+
+A watch wakes you on every PR event, and most of them are noise: review bots post a PR-level summary
+and then edit it several times per push ("reviewing…", walkthrough, updated verdict). Answering each
+edit with a full read of the PR, or with a subagent, costs a model run and ends in "nothing to do".
+Before reading anything else, classify the event from what the wake itself says:
+
+- **End the turn without reading the PR** when the event is only:
+  - a new or edited PR-level comment shaped as a summary, walkthrough or verdict of a review — not
+    a question, not a request and not a reply to you — from an author that also posts a review
+    submission or a check for its round, while that round has not completed yet;
+  - a placeholder that a review is in progress;
+  - any check still queued or running, a reviewer's check included;
+  - a non-required check that passed or was skipped, when it is not a reviewer's check.
+- **Act** on everything else: a completed review submission or a reviewer's check finishing (its
+  round is over), a new inline finding, a reply in a thread you answered, a required check that
+  finished (passed or failed), any failed check, a conflict or a new push to `main` that leaves the
+  branch behind, and any question or request, whoever wrote it. An author that writes only PR-level
+  comments has no other end-of-round signal, so its summary edit that carries a verdict or findings
+  is an **Act** event, even after you declared the PR ready.
+
+Find the required checks with `gh pr checks <n> --required` instead of naming them. Skipping a
+summary edit is safe only for a reviewer with another end-of-round signal: its summary and the
+findings inside it are read in full when that review submission or check arrives, and again in
+[Finishing](#finishing). When the wake does not say what changed, one cheap read decides —
+`gh pr checks <n> --required` plus the newest item of each feedback stream — before the full read.
+
 ## Only act on what is newer than the latest push
 
 Anything a reviewer said about a commit you have already replaced may be history — but check it, and
