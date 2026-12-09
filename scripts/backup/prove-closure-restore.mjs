@@ -227,6 +227,24 @@ const rowsOf = (inv, table, organizationId) =>
 // Child rows carry no organizationId; only the two closed organizations have any in this dataset.
 const childrenOf = (inv, table) => inv.rows[table] ?? [];
 const stable = (rows) => sha(JSON.stringify(convexToJson(rows)));
+// Fiscal descendants without organizationId, as `testing/closureProof:inventory` collects them.
+const FISCAL_CHILDREN = [
+  ["documentVersions", "fiscalDocuments", "documentId"],
+  ["documentItems", "documentVersions", "versionId"],
+  ["documentFiscalEvidence", "fiscalDocuments", "documentId"],
+  ["documentListings", "fiscalDocuments", "documentId"],
+  ["importFiles", "imports", "importId"],
+  ["operationAttempts", "operations", "operationId"],
+  ["operationAudit", "operations", "operationId"],
+  ["operationProofDocuments", "operations", "operationId"],
+];
+const keysOf = (rowsByTable) =>
+  Object.entries(rowsByTable).flatMap(([table, rows]) => rows.map((row) => `${table}:${row._id}`));
+const storageOf = (rowsByTable) =>
+  Object.values(rowsByTable)
+    .flat()
+    .flatMap((row) => [row.storageId, row.contentStorageId])
+    .filter(Boolean);
 
 const mode = process.argv[2];
 const receipt = {
@@ -395,6 +413,23 @@ try {
       U = state.unguarded.organizationId,
       ids = [C, K, U];
     const classes = await call(destination, "query", "testing/closureProof:classes", {});
+    /** The fiscal rows of an organization in an inventory, with their descendants. */
+    const fiscalRowsOf = (inv, org) => {
+      const owned = {};
+      for (const table of Object.keys(inv.rows))
+        if (classes[table] === "fiscal") owned[table] = rowsOf(inv, table, org);
+      for (const [table, parent, field] of FISCAL_CHILDREN) {
+        const parents = new Set((owned[parent] ?? []).map((row) => row._id));
+        owned[table] = (inv.rows[table] ?? []).filter((row) => parents.has(row[field]));
+      }
+      return owned;
+    };
+    const presentIn = async (keys) =>
+      new Set(
+        keys.length
+          ? await call(destination, "query", "testing/closureProof:present", { keys })
+          : [],
+      );
     const started = Date.now();
     const imported = cli(
       destination,
@@ -443,6 +478,7 @@ try {
       const expired =
         (inv.rows.operationalAudit ?? []).some((row) => row.action === "proof.expired") ||
         (inv.rows.apiUsageEvents ?? []).some((row) => row.createdAt < started - 30 * DAY) ||
+        // One expired access record per seeded organization, and every one in `ids` is seeded.
         inv.totals.accessRecords !== before.totals.accessRecords - ids.length ||
         fiscalOf(inv, U) > 0;
       return expired ? null : inv;
@@ -477,7 +513,6 @@ try {
     const unguardedTables = Object.keys(before.rows).filter(
       (table) => rowsOf(before, table, U).length > 0,
     );
-    const fiscalTables = unguardedTables.filter((table) => classes[table] === "fiscal");
     // The capacity inventory follows the stored files: a removed original takes its row and stock.
     // Same for the bytes counted per database row (`capacityRecords`, keyed `<table>:<id>`).
     const FOLLOW_FILES = ["capacityFiles", "capacityRecords", "capacityTotals"];
@@ -487,27 +522,48 @@ try {
         !RETENTION.includes(table) &&
         !FOLLOW_FILES.includes(table),
     );
-    for (const table of ["fiscalDocuments", "documentArtifacts", "operations", "certificateAudit"])
+    const unguardedFiscal = fiscalRowsOf(before, U);
+    const fiscalTables = Object.keys(unguardedFiscal).filter(
+      (table) => unguardedFiscal[table].length > 0,
+    );
+    for (const table of [
+      "fiscalDocuments",
+      "documentArtifacts",
+      "documentVersions",
+      "documentItems",
+      "imports",
+      "importFiles",
+      "operations",
+      "certificateAudit",
+    ])
       assert.ok(fiscalTables.includes(table), `The dataset needs ${table} without guard`);
     assert.ok(
       rowsOf(before, "fiscalDocuments", U).some((row) => row.environment === "production"),
       "The dataset needs a Production document without guard",
     );
     assert.ok(commercialTables.includes("usageEvents"), "The dataset needs usage without guard");
-    assert.equal(fiscalOf(after, U), 0);
+    // Asked by id: a child whose parent is gone would not show in the inventory.
+    const leftover = await presentIn(keysOf(unguardedFiscal));
+    assert.equal(
+      leftover.size,
+      0,
+      `Fiscal rows survived: ${JSON.stringify([...leftover].slice(0, 5))}`,
+    );
+    // The D01 guard keeps every fiscal row of its closure, descendants included.
+    const conservedKeys = keysOf(fiscalRowsOf(before, C));
+    assert.equal((await presentIn(conservedKeys)).size, conservedKeys.length, "D01 fiscal rows");
+    for (const id of storageOf(fiscalRowsOf(before, C)))
+      assert.ok(files.has(id), "Conserved fiscal file missing");
     for (const table of commercialTables)
       assert.equal(stable(rowsOf(after, table, U)), stable(rowsOf(before, table, U)), table);
-    // An original also held by another organization stays; any other leaves with the row.
-    const othersHold = new Set(
-      [...rowsOf(after, "documentArtifacts", C), ...rowsOf(after, "documentArtifacts", K)].map(
-        (artifact) => artifact.storageId,
-      ),
-    );
-    const unguardedFiles = rowsOf(before, "documentArtifacts", U)
-      .map((artifact) => artifact.storageId)
-      .filter((id) => id && !othersHold.has(id));
-    assert.ok(unguardedFiles.length > 0, "The dataset needs originals only the unguarded holds");
-    for (const id of unguardedFiles) assert.ok(!files.has(id), "Unguarded original survived");
+    // A file also held by another organization stays; any other leaves with the row.
+    const othersHold = new Set([
+      ...storageOf(fiscalRowsOf(before, C)),
+      ...storageOf(fiscalRowsOf(before, K)),
+    ]);
+    const unguardedFiles = storageOf(unguardedFiscal).filter((id) => !othersHold.has(id));
+    assert.ok(unguardedFiles.length > 0, "The dataset needs files only the unguarded holds");
+    for (const id of unguardedFiles) assert.ok(!files.has(id), "Unguarded fiscal file survived");
     const trackedBefore = rowsOf(before, "capacityFiles", U);
     const released = trackedBefore.filter((row) => !files.has(row.storageId));
     assert.ok(released.length > 0, "The dataset needs tracked originals without guard");
@@ -516,12 +572,8 @@ try {
       stable(trackedBefore.filter((row) => files.has(row.storageId))),
       "capacityFiles",
     );
-    const alive = new Set(
-      Object.entries(after.rows).flatMap(([table, rows]) =>
-        rows.map((row) => `${table}:${row._id}`),
-      ),
-    );
     const recordsBefore = rowsOf(before, "capacityRecords", U);
+    const alive = await presentIn(recordsBefore.map((row) => row.key));
     const releasedRecords = recordsBefore.filter((row) => !alive.has(row.key));
     assert.ok(
       releasedRecords.some((row) => classes[row.key.split(":")[0]] === "fiscal"),
@@ -554,7 +606,7 @@ try {
     const totals = (inv, org) =>
       rowsOf(inv, "apiUsageTotals", org).reduce((n, row) => n + row.count, 0) +
       rowsOf(inv, "apiUsageEvents", org).length;
-    // REST receipts were compacted without losing a count, for both organizations.
+    // REST receipts were compacted without losing a count, for every organization.
     for (const org of ids) {
       assert.equal(totals(after, org), totals(before, org));
       assert.equal(rowsOf(after, "apiUsageEvents", org).length, 1);

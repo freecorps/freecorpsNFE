@@ -701,8 +701,10 @@ enquanto o guardado por mais de 20 linhas da própria organização sai. O
 estouro dos limites da subtransação não tem teste. O ensaio D05
 (`scripts/backup/prove-closure-restore.mjs`) semeia uma cópia de Produção na
 organização encerrada; ela fica fora da remoção antecipada, e o ensaio
-continua conferindo a conservação. O ensaio não foi repetido depois da
-mudança, e nada foi executado fora do `convex-test`.
+continua conferindo a conservação, com as linhas fiscais descendentes e
+seus arquivos. Rodou de novo em 09/12/2026, em dois worktrees locais; a
+remoção antecipada da organização só com Sandbox continua provada só no
+`convex-test`.
 
 ### Encerramento sem guarda (ADR 0014)
 
@@ -741,12 +743,14 @@ documentos fiscais, sem a guarda D01. O primeiro caminho que o usa é o
 - **Arquivo econômico.** Um encerramento sem guarda nunca vai ao pacote frio
   (`ARCHIVE_CLOSURE_NOT_ELIGIBLE`).
 - **Restore.** O ensaio D05 (`scripts/backup/prove-closure-restore.mjs`)
-  encerra uma segunda organização sem guarda depois do snapshot, com cópia
-  de Produção, e reaplica as duas decisões do registro no destino vazio.
-  Confere que a sem guarda perde a classe `fiscal` e os originais dela, com
-  Produção, que a `commercial` fica igual ao snapshot, salvo o inventário de
-  capacidade acima, e que repetir a reaplicação não muda nada. Rodou em
-  09/12/2026, em dois worktrees locais, com dados sintéticos.
+  encerra, depois do snapshot, uma organização no D01 e outra sem guarda,
+  ambas com cópia de Produção, e reaplica as duas decisões do registro no
+  destino vazio. Confere, linha a linha e por id, que a sem guarda perde a
+  classe `fiscal` com as descendentes (versões, itens, arquivos de
+  importação) e os arquivos dela, com Produção; que a `commercial` fica igual
+  ao snapshot, salvo o inventário de capacidade acima; e que repetir a
+  reaplicação não muda nada. Rodou em 09/12/2026, em dois worktrees locais,
+  com dados sintéticos; o recibo fica em `.ci-results/d05/`, fora do Git.
 
 Os encerramentos pedidos pelo Proprietário, pelo operador e pela organização
 só com Sandbox continuam no D01 até a #497 e a #499.

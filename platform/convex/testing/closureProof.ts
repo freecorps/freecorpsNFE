@@ -278,6 +278,28 @@ export const classes = internalQuery({
   },
 });
 
+/**
+ * Which of the given `<table>:<id>` keys still name a row. A child whose parent is gone no longer
+ * shows in `inventory`, so the proof asks for it by id.
+ */
+export const present = internalQuery({
+  args: { keys: v.array(v.string()) },
+  returns: v.array(v.string()),
+  handler: async (ctx, args) => {
+    requireLocalProof();
+    const tables = new Set<string>(Object.keys(schema.tables));
+    const found: string[] = [];
+    for (const key of args.keys) {
+      const [table, id] = key.split(":");
+      if (!table || !id || !tables.has(table)) throw new Error("CLOSURE_PROOF_KEY");
+      const name = table as TableNames;
+      const normalized = ctx.db.normalizeId(name, id);
+      if (normalized && (await ctx.db.get(name, normalized))) found.push(key);
+    }
+    return found;
+  },
+});
+
 const LIMIT = 2000;
 /**
  * Every row that names one of the given organizations or descends from one, the row counts of all
@@ -310,6 +332,15 @@ export const inventory = internalQuery({
       ["exportTickets", "documentExports", "exportId"],
       ["webhookDeliveries", "webhookEndpoints", "endpointId"],
       ["webhookAttempts", "webhookDeliveries", "deliveryId"],
+      // Fiscal descendants, which a closure without guard removes with their parents.
+      ["documentVersions", "fiscalDocuments", "documentId"],
+      ["documentItems", "documentVersions", "versionId"],
+      ["documentFiscalEvidence", "fiscalDocuments", "documentId"],
+      ["documentListings", "fiscalDocuments", "documentId"],
+      ["importFiles", "imports", "importId"],
+      ["operationAttempts", "operations", "operationId"],
+      ["operationAudit", "operations", "operationId"],
+      ["operationProofDocuments", "operations", "operationId"],
     ] as const) {
       const parents = owned(parent);
       const mine = (await ctx.db.query(table).take(LIMIT)).filter((row) =>
