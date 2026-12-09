@@ -211,11 +211,11 @@ export function CompanyGrants({
 /** What a grant reaches in Produção, by the company's releases that opened it on the site. */
 function releasedProductionHelp(releases: { capture: boolean; issuance: boolean } | undefined) {
   if (releases?.capture && releases.issuance)
-    return "A empresa ativou a Captura fiscal e a emissão real (Produção): ali, o aplicativo lê os documentos capturados, acompanha a captura, emite e cancela NFS-e e recebe webhooks. A importação continua só no Sandbox.";
+    return "A empresa ativou a Captura fiscal e a emissão real (Produção): ali, o aplicativo lê os documentos capturados, acompanha a captura, emite e cancela NFS-e e gerencia webhooks. A importação continua só no Sandbox.";
   if (releases?.capture)
-    return "A empresa ativou a Captura fiscal (Produção): ali, o aplicativo lê os documentos capturados, acompanha a captura e recebe webhooks. A importação continua só no Sandbox, e a emissão real não está ativa.";
+    return "A empresa ativou a Captura fiscal (Produção): ali, o aplicativo lê os documentos capturados, acompanha a captura e gerencia webhooks. A importação continua só no Sandbox, e a emissão real não está ativa.";
   if (releases?.issuance)
-    return "A empresa ativou a emissão real (Produção): ali, o aplicativo emite e cancela NFS-e com validade fiscal, lê as notas emitidas e recebe webhooks. A importação continua só no Sandbox, e a Captura fiscal não está ativa.";
+    return "A empresa ativou a emissão real (Produção): ali, o aplicativo emite e cancela NFS-e com validade fiscal, lê as notas emitidas e gerencia webhooks. A importação continua só no Sandbox, e a Captura fiscal não está ativa.";
   // Still loading, or the release changed between the two subscriptions.
   return "A empresa liberou Produção pela Captura fiscal ou pela emissão real. A importação continua só no Sandbox.";
 }
