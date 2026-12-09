@@ -31,7 +31,7 @@ A emissão em `production` existe para a empresa que ativa a emissão real. Ante
 
 Em `production`, o pedido também é recusado antes de reservar número quando a descrição traz o marcador `[simular:` (`ISSUANCE_FIELD_INVALID`, `field` `description`), quando o motivo do cancelamento o traz (`CANCEL_REASON_INVALID`) e quando o município resolve para um canal sem autorização vista em produção (`NFSE_ROUTE_UNSUPPORTED`). A exportação do Simples Nacional com competência a partir de 01/01/2027 também recebe `NFSE_ROUTE_UNSUPPORTED`, até haver classificação oficial do IBS e da CBS para ela.
 
-O que já foi provado em produção: em 08/12/2026, uma NFS-e de teste de exportação do Simples Nacional de Campinas, com tomador sem NIF, pedida pelo painel, foi autorizada pela Sefin Nacional e cancelada. Nota doméstica, com NIF, de outro município ou pedida pela API ainda não tem prova em produção.
+O que já foi provado em produção: em 08/12/2026, uma NFS-e de teste de exportação do Simples Nacional de Campinas, com tomador sem NIF, pedida pelo painel, foi autorizada pela Sefin Nacional e cancelada. Em 09/12/2026, outra igual foi pedida e cancelada pela API REST, com a chave de um projeto, e os webhooks `issuance.authorized` e `issuance.cancelled` chegaram assinados ao receptor de referência, que não repetiu o efeito no reenvio. Nota doméstica, com NIF ou de outro município ainda não tem prova em produção.
 
 Quem administra também desativa a emissão real no mesmo lugar. Desativada, nenhuma nota nova sai e o pedido recebe `ISSUANCE_PRODUCTION_DISABLED`; as notas já emitidas continuam legíveis e canceláveis.
 
