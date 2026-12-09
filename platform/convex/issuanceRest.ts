@@ -52,19 +52,23 @@ const idempotencyKey = (key: string) =>
   /^[\x21-\x7e]{1,128}$/.test(key) ? key : deny("INVALID_REQUEST");
 
 /**
- * Public DTO: no organization id, and no link to a document outside `documents/1` yet.
- * `exchangeRule` (#369) stays in the console: the response objects
- * of the contract are strict, so a new field would make every published SDK refuse the answer
- * (INVALID_RESPONSE) and needs a major of the contract. `exchange` already says the rate used.
+ * Public DTO: no organization id, and no link to a document outside `documents/1` yet. The exchange
+ * rule and the invoice date (#381) go only where they apply, like `originalId`: an issuance in
+ * reais stays readable by an SDK generated before contract 9.0.0, whose response objects are strict.
  */
 function publicIssuance(view: IssuanceView) {
   const {
     organizationId: _organization,
     documentId: _document,
-    exchangeRule: _exchangeRule,
+    exchangeRule,
+    invoiceDate,
     ...rest
   } = view;
-  return rest;
+  return {
+    ...rest,
+    ...(exchangeRule ? { exchangeRule } : {}),
+    ...(invoiceDate ? { invoiceDate } : {}),
+  };
 }
 const accepted = (result: { reused: boolean; issuance: IssuanceView }) =>
   JSON.stringify({ reused: result.reused, issuance: publicIssuance(result.issuance) });

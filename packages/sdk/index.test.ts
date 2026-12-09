@@ -572,6 +572,87 @@ it("exposes the rejected field of an issuance error and does not retry it", asyn
   });
   expect(send).toHaveBeenCalledTimes(1);
 });
+it("sends the invoice date of an export and reads its frozen exchange rule (#381)", async () => {
+  const exportInput = {
+    ...issuanceInput,
+    body: {
+      ...issuanceInput.body,
+      market: "export" as const,
+      invoiceDate: "2026-09-30",
+      taker: {
+        kind: "foreign" as const,
+        nifAbsence: 2,
+        name: "Example Corp",
+        address: {
+          country: "US",
+          city: "San Francisco",
+          postalCode: "94105",
+          state: "CA",
+          street: "Market St",
+          number: "548",
+          district: "N/A",
+        },
+      },
+      amount: { currency: "USD", value: "1000.00" },
+      issRate: undefined,
+    },
+  };
+  const exported = {
+    ...issuanceView,
+    market: "export",
+    amount: { currency: "USD", value: "1000.00" },
+    serviceBrl: null,
+    exchangeRule: { quote: "purchase", rounding: "truncate", reference: "invoice" },
+    invoiceDate: "2026-09-30",
+  };
+  const accepted = { data: { reused: false, issuance: exported }, requestId };
+  const send = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json(accepted, { status: 202 }))
+    .mockResolvedValueOnce(
+      Response.json(
+        {
+          error: {
+            code: "ISSUANCE_INVOICE_DATE_REQUIRED",
+            message: "Informe a data da fatura.",
+            retryable: false,
+            field: "invoiceDate",
+          },
+          requestId,
+        },
+        { status: 400 },
+      ),
+    );
+  const sdk = client(send);
+  await expect(
+    sdk.call("createIssuance", exportInput, { idempotencyKey: "exportacao-1" }),
+  ).resolves.toEqual(accepted);
+  expect(JSON.parse(send.mock.calls[0]![1]!.body as string)).toMatchObject({
+    invoiceDate: "2026-09-30",
+  });
+  const { invoiceDate: _date, ...withoutDate } = exportInput.body;
+  await expect(
+    sdk.call(
+      "createIssuance",
+      { ...exportInput, body: withoutDate },
+      { idempotencyKey: "exportacao-2" },
+    ),
+  ).rejects.toMatchObject({
+    status: 400,
+    code: "ISSUANCE_INVOICE_DATE_REQUIRED",
+    field: "invoiceDate",
+  });
+  // The date is text in AAAA-MM-DD: the client's strict request schema refuses a number before
+  // any fetch (status 0), so the two mocked answers are the only requests sent.
+  await expect(
+    sdk.call(
+      "createIssuance",
+      { ...exportInput, body: { ...exportInput.body, invoiceDate: 20260930 as never } },
+      { idempotencyKey: "exportacao-3" },
+    ),
+  ).rejects.toMatchObject({ status: 0, code: "INVALID_REQUEST" });
+  expect(send).toHaveBeenCalledTimes(2);
+});
 it("exposes the url field of a refused webhook destination (#314)", async () => {
   const send = vi.fn<typeof fetch>().mockResolvedValue(
     Response.json(

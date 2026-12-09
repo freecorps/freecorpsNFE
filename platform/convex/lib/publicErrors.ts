@@ -62,8 +62,12 @@ const messages: Record<string, string> = {
   ISSUANCE_WITHHOLDING_INVALID: "Retenção de ISS não permitida para este pedido.",
   ISSUANCE_COMPETENCE_INVALID: "Competência inválida; use AAAA-MM.",
   ISSUANCE_COMPETENCE_FUTURE: "A competência não pode ser posterior ao mês da emissão.",
-  ISSUANCE_DATE_INVALID: "Data de emissão inválida; use AAAA-MM-DD.",
-  ISSUANCE_DATE_FUTURE: "A data de emissão não pode ser futura.",
+  ISSUANCE_DATE_INVALID: "Data de emissão ou da fatura inválida; use AAAA-MM-DD.",
+  ISSUANCE_DATE_FUTURE: "A data de emissão ou da fatura não pode ser futura.",
+  ISSUANCE_INVOICE_DATE_REQUIRED:
+    "Informe a data da fatura: a regra de câmbio do perfil NFS-e converte pela PTAX dessa data.",
+  ISSUANCE_INVOICE_DATE_NOT_ALLOWED:
+    "A data da fatura só vai na exportação cuja regra de câmbio do perfil NFS-e usa essa data.",
   ISSUANCE_ISSUER_EMAIL_REQUIRED:
     "Informe o e-mail do prestador ou cadastre-o no perfil NFS-e da empresa.",
   DPS_NUMBER_EXHAUSTED: "A numeração da série DPS se esgotou.",

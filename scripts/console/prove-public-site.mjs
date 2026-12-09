@@ -56,8 +56,11 @@ for (const file of files) {
   assert.equal(doc.querySelector("[style]"), null, `${file}: atributo style`);
   // Content React streamed out of place stays hidden without JavaScript.
   assert.equal(doc.querySelector('template[id^="B:"], [hidden][id^="S:"]'), null, file);
-  for (const script of doc.querySelectorAll("script"))
+  // The schema.org block is data the browser never runs, outside the CSP's script-src.
+  for (const script of doc.querySelectorAll('script:not([type="application/ld+json"])'))
     assert.ok(script.getAttribute("src")?.startsWith("/"), `${file}: script inline`);
+  for (const block of doc.querySelectorAll('script[type="application/ld+json"]'))
+    assert.doesNotThrow(() => JSON.parse(block.textContent), `${file}: schema.org inválido`);
   assert.doesNotMatch(html, /[\u2013\u2014]/, `${file}: travessão`);
   for (const element of doc.querySelectorAll("[href], [src]")) {
     const href = element.getAttribute("href") ?? element.getAttribute("src");

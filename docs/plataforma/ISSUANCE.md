@@ -384,18 +384,19 @@ Validators: `issuanceInput`, `issuanceView`, `cancelReason` em
 
 ### `IssuanceInput`
 
-| Campo          | Regra                                                                                                                                                                              |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `activityCode` | `code` de uma atividade do [perfil NFS-e](COMPANIES.md) vigente (sem diferenciar caixa)                                                                                            |
-| `competence`   | `AAAA-MM`. Não pode ser posterior ao mês da emissão. `dCompet` é o último dia do mês ou a data de emissão, o que vier antes (E0015)                                                |
-| `issueDate?`   | `AAAA-MM-DD` em Brasília; padrão hoje. Não pode ser futura. É também a data de referência da PTAX. Data passada usa `T12:00:00-03:00` em `dhEmi`                                   |
-| `issuerEmail?` | E-mail do prestador na DPS (`prest/email`). Opcional se o perfil tem e-mail, que então é usado; o do pedido prevalece                                                              |
-| `market`       | `domestic` ou `export`                                                                                                                                                             |
-| `taker`        | `national` (CPF/CNPJ com dígitos válidos, IBGE, CEP, logradouro, número, bairro) ou `foreign` (`nif` ou `nifAbsence` 1/2, país ISO2 diferente de BR e o endereço completo, abaixo) |
-| `description`  | 1 a 2000 caracteres, sem caracteres de controle                                                                                                                                    |
-| `amount`       | `{ currency, value }`, valor positivo em texto com até 2 casas. `BRL` no mercado interno; `USD`, `CAD`, `EUR` ou `GBP` na exportação                                               |
-| `issRate?`     | Alíquota de ISS da competência em %, texto, maior que 0 e até 5. Até 4 casas, a 3ª e a 4ª só zero: a DPS leva 2 (`TSDec1V2`) e o valor nunca é arredondado                         |
-| `issWithheld`  | ISS retido pelo tomador (`tpRetISSQN` 2). Exige tomador com CNPJ                                                                                                                   |
+| Campo          | Regra                                                                                                                                                                                                                                             |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `activityCode` | `code` de uma atividade do [perfil NFS-e](COMPANIES.md) vigente (sem diferenciar caixa)                                                                                                                                                           |
+| `competence`   | `AAAA-MM`. Não pode ser posterior ao mês da emissão. `dCompet` é o último dia do mês ou a data de emissão, o que vier antes (E0015)                                                                                                               |
+| `issueDate?`   | `AAAA-MM-DD` em Brasília; padrão hoje. Não pode ser futura. É a data de referência da PTAX, salvo quando a [regra de câmbio](#regra-de-câmbio) usa a da fatura. Data passada usa `T12:00:00-03:00` em `dhEmi`                                     |
+| `invoiceDate?` | `AAAA-MM-DD`, data da fatura da exportação; não pode ser futura. Exigida quando a [regra de câmbio](#regra-de-câmbio) usa a data da fatura (`ISSUANCE_INVOICE_DATE_REQUIRED`) e recusada nos demais pedidos (`ISSUANCE_INVOICE_DATE_NOT_ALLOWED`) |
+| `issuerEmail?` | E-mail do prestador na DPS (`prest/email`). Opcional se o perfil tem e-mail, que então é usado; o do pedido prevalece                                                                                                                             |
+| `market`       | `domestic` ou `export`                                                                                                                                                                                                                            |
+| `taker`        | `national` (CPF/CNPJ com dígitos válidos, IBGE, CEP, logradouro, número, bairro) ou `foreign` (`nif` ou `nifAbsence` 1/2, país ISO2 diferente de BR e o endereço completo, abaixo)                                                                |
+| `description`  | 1 a 2000 caracteres, sem caracteres de controle                                                                                                                                                                                                   |
+| `amount`       | `{ currency, value }`, valor positivo em texto com até 2 casas. `BRL` no mercado interno; `USD`, `CAD`, `EUR` ou `GBP` na exportação                                                                                                              |
+| `issRate?`     | Alíquota de ISS da competência em %, texto, maior que 0 e até 5. Até 4 casas, a 3ª e a 4ª só zero: a DPS leva 2 (`TSDec1V2`) e o valor nunca é arredondado                                                                                        |
+| `issWithheld`  | ISS retido pelo tomador (`tpRetISSQN` 2). Exige tomador com CNPJ                                                                                                                                                                                  |
 
 O `taker.document` nacional aceita máscara (pontos, barra, hífen e espaços),
 mas a API pública é estrita quanto à caixa: as letras do CNPJ alfanumérico vão
@@ -435,26 +436,43 @@ exato, arredondado em 2 casas half-up. Nenhum valor passa por ponto flutuante.
 ### Regra de câmbio
 
 O valor em reais de uma exportação (`vServ`) é o valor na moeda original
-multiplicado pela PTAX do dia útil anterior à `issueDate`, em 2 casas. A
-empresa escolhe a regra no
-[perfil NFS-e](COMPANIES.md#perfil-de-emissão-nfs-e) (#369), porque a norma
-exigida para a receita de exportação não está confirmada:
+multiplicado pela PTAX do dia útil anterior a uma data de referência, em 2
+casas. A empresa escolhe a regra no
+[perfil NFS-e](COMPANIES.md#perfil-de-emissão-nfs-e) (#369, #381), porque a
+norma exigida para a receita de exportação não está confirmada:
 
-| Escolha                     | Padrão                             | Alternativa                                  |
-| --------------------------- | ---------------------------------- | -------------------------------------------- |
-| Cotação (`quote`)           | `sale`: `cotacaoVenda` do boletim  | `purchase`: `cotacaoCompra` do mesmo boletim |
-| Arredondamento (`rounding`) | `half-up`: ao centavo mais próximo | `truncate`: descarta além do centavo         |
+| Escolha                          | Padrão                                   | Alternativa                                  |
+| -------------------------------- | ---------------------------------------- | -------------------------------------------- |
+| Cotação (`quote`)                | `sale`: `cotacaoVenda` do boletim        | `purchase`: `cotacaoCompra` do mesmo boletim |
+| Arredondamento (`rounding`)      | `half-up`: ao centavo mais próximo       | `truncate`: descarta além do centavo         |
+| Data de referência (`reference`) | `issue`: a data da emissão (`issueDate`) | `invoice`: a data da fatura (`invoiceDate`)  |
 
-O perfil sem regra converte pelo padrão. Na aceitação, `buildSnapshot`
-congela a regra em `snapshot.exchangeRule`; a tentativa usa a regra
-congelada, e mudar o perfil depois não altera a emissão. Um snapshot
-congelado antes da #369 não tem `exchangeRule` e converte pelo padrão
-(`exchangeRuleOf`, em `lib/issuanceExchange.ts`), a regra de então: o reenvio
-monta a mesma DPS. Serviço em reais não tem regra.
+O perfil sem regra converte pelo padrão, e uma regra salva antes da #381, sem
+`reference`, usa a data da emissão. Com a data da fatura, cada pedido de
+exportação traz `invoiceDate` (não futura); sem ela, o pedido é recusado com
+`ISSUANCE_INVOICE_DATE_REQUIRED` antes de reservar número. Fora dessa regra,
+`invoiceDate` é recusada com `ISSUANCE_INVOICE_DATE_NOT_ALLOWED`: no mercado
+interno já na normalização, e na exportação pela data da emissão ao conferir
+o perfil. A data da fatura só não pode ser futura: pode ser anterior ou
+posterior à `issueDate`, porque a issue #381 pede só essa restrição e a
+prática do contador não define outra.
 
-O detalhe do console mostra a regra congelada; a REST não a expõe, porque os
-objetos de resposta do contrato são estritos e um campo novo faria os SDKs
-publicados recusarem a resposta. `exchange.rate` já traz a taxa usada.
+Na aceitação, `buildSnapshot` congela a regra em `snapshot.exchangeRule`, com
+as três escolhas, e a data da fatura em `snapshot.invoiceDate`; a tentativa
+converte pela regra e pela data congeladas (`ptaxReferenceDate`, em
+`lib/issuanceExchange.ts`), e mudar o perfil depois não altera a emissão. Um
+snapshot congelado antes da #369 não tem `exchangeRule`, e um de antes da #381
+não tem `reference`: os dois convertem pela regra de então, a data da emissão
+(`exchangeRuleOf`), e o reenvio monta a mesma DPS. Serviço em reais não tem
+regra.
+
+O detalhe do console e a REST (desde o contrato 9.0.0) mostram a regra
+congelada (`exchangeRule`) e a data da fatura (`invoiceDate`). Na REST os dois
+campos só aparecem onde se aplicam, como `originalId`: a regra, em moeda
+estrangeira; a data, quando a regra a usa. Assim uma emissão em reais continua
+legível pelo SDK 0.2.0, cujos objetos de resposta são estritos; `exchange.rate` e `exchange.quoteDate` trazem a taxa e o boletim
+usados. A [emissão automática do Stripe](STRIPE.md#data-da-fatura) manda a data
+da fatura só quando a regra a usa.
 
 A Freecorps emitiu com o contador pela PTAX de compra do dia útil anterior à
 data da fatura, com o valor em reais truncado
@@ -462,10 +480,8 @@ data da fatura, com o valor em reais truncado
 prática não cita a norma; por isso a escolha é configurável e o padrão não
 mudou. O [ADR 0004](../adr/0004-motor-de-emissao-nfse.md) fixou a conversão
 pela PTAX de venda; ela segue como padrão, e a de compra é uma escolha da
-empresa, não uma revisão da decisão. A data de referência continua sendo a da
-emissão: converter pela data da fatura pede um campo novo no pedido REST e um
-major do contrato, e fica para a
-[#381](https://github.com/freecorps/freecorpsNFE/issues/381).
+empresa, não uma revisão da decisão. Do mesmo modo, a data da emissão segue
+como referência padrão, e a da fatura é uma escolha da empresa (#381).
 
 ### `IssuanceView`
 
@@ -473,8 +489,9 @@ major do contrato, e fica para a
 `operationId`, `operationState` (estado da operação de emissão),
 `state`, `transport`, `target` (`sefin-nacional` ou `campinas-adn`), `series`, `number`, `dpsId`,
 `issueDate`, `competence`, `market`, `amount` (como pedido), `serviceBrl`,
-`exchangeRule` (`quote` e `rounding`, a [regra de câmbio](#regra-de-câmbio)
-congelada no aceite; `null` em reais; só no console, fora da REST),
+`exchangeRule` (`quote`, `rounding` e `reference`, a
+[regra de câmbio](#regra-de-câmbio) congelada no aceite; `null` em reais),
+`invoiceDate` (a data da fatura congelada quando a regra a usa; senão `null`),
 `exchange` (`currency`, `amount`, `rate`, `quoteDate`, `brlAmount`, `source`,
 `frozenAt`), `accessKey`, `nfseNumber`, `documentId`, `code`, `rejections`
 (`{ code, message }`, até 20), `artifacts` (`dps`, `nfse`, `danfse`,
@@ -537,8 +554,8 @@ de qualquer reenvio.
   emissão; repetir o pedido com a mesma chave devolve a emissão original sem
   consultar o perfil.
 - **PTAX.** Para moeda estrangeira, a primeira tentativa busca a PTAX do dia
-  útil anterior à `issueDate`, na cotação da [regra de câmbio](#regra-de-câmbio)
-  congelada no snapshot (boletim de fechamento, recuo de até 10 dias, taxa em
+  útil anterior à data de referência (`issueDate` ou `invoiceDate`), na cotação
+  da [regra de câmbio](#regra-de-câmbio) congelada no snapshot (boletim de fechamento, recuo de até 10 dias, taxa em
   6 casas), e a congela em `issuances.exchange` antes de montar a DPS. No
   sandbox simulado, a cotação é fixa por moeda e por lado (venda ou compra) e
   o dia útil anterior pula sábado e domingo. Sem cotação, a tentativa é
@@ -992,7 +1009,7 @@ pedido em vez de consultar.
 | `issuanceConsole.context`        | query    | membro                       | Resolve a empresa da URL e do ambiente pedido, `canIssue`, o transporte e, em produção no site, a liberação da empresa para `owner` e `admin`                   |
 | `issuanceConsole.list`           | query    | leitura                      | Página de `IssuanceView` da empresa, de todos os projetos, mais nova primeiro, com o tomador e a origem; filtros opcionais `state`, `from` e `to` (`createdAt`) |
 | `issuanceConsole.detail`         | query    | leitura                      | `IssuanceView`, dados do snapshot (prestador, atividade, tomador, ISS), histórico, `canCancel`, origem                                                          |
-| `issuanceConsole.resubmission`   | query    | leitura                      | O pedido congelado de uma emissão no formato de `IssuanceInput`, sem `issueDate`, para corrigir e pedir de novo                                                 |
+| `issuanceConsole.resubmission`   | query    | leitura                      | O pedido congelado de uma emissão no formato de `IssuanceInput`, sem `issueDate` e com a `invoiceDate` congelada, para corrigir e pedir de novo                 |
 | `issuanceConsole.recentTakers`   | query    | leitura                      | Tomadores das 50 últimas emissões da empresa, um por documento, até oito                                                                                        |
 | `issuanceConsole.request`        | mutation | `owner`, `admin`, `operator` | `requestIssuance` com a chave de idempotência gerada pelo console                                                                                               |
 | `issuanceConsole.cancel`         | mutation | `owner`, `admin`, `operator` | `requestCancellation` com motivo                                                                                                                                |
@@ -1048,9 +1065,13 @@ numa empresa nunca liberada esbarra no acesso (`NOT_FOUND`).
   ("USD 1.000,00"), para 1000 não ser lido como 1,00. Em moeda estrangeira,
   a ajuda junto ao campo descreve a [regra de câmbio](#regra-de-câmbio) do
   perfil (cotação de venda ou de compra do dia útil anterior à data da
-  emissão, valor arredondado ou truncado) e diz que a cotação fica congelada
-  na primeira tentativa de envio. O detalhe mostra a regra congelada no
-  pedido e a PTAX usada, com o lado do boletim, também na cotação simulada.
+  emissão ou da fatura, valor arredondado ou truncado) e diz que a cotação
+  fica congelada na primeira tentativa de envio. Com a regra pela data da
+  fatura, a exportação ganha o campo obrigatório "Data da fatura", e a
+  correção de uma emissão rejeitada o traz preenchido, ao contrário da data da
+  emissão, que volta para hoje. O detalhe mostra a regra congelada no pedido,
+  a data da fatura e a PTAX usada, com o lado do boletim, também na cotação
+  simulada.
 - **Descrição.** Obrigatória no servidor (`normalizeIssuanceInput`) e no
   formulário: vai na DPS como descrição do serviço (`xDescServ`). Com uma
   única atividade, vem preenchida com a descrição da atividade no perfil, e a
@@ -1455,7 +1476,9 @@ está em `publicErrorStatus` (`packages/contracts/src/external.ts`), e
 | `ISSUANCE_WITHHOLDING_INVALID`                   | Retenção na exportação ou com tomador CPF                                                                                                                                                                                                                                                                                                                               |
 | `ISSUANCE_COMPETENCE_INVALID`                    | Competência fora de `AAAA-MM`                                                                                                                                                                                                                                                                                                                                           |
 | `ISSUANCE_COMPETENCE_FUTURE`                     | Competência posterior ao mês da emissão                                                                                                                                                                                                                                                                                                                                 |
-| `ISSUANCE_DATE_INVALID` / `ISSUANCE_DATE_FUTURE` | `issueDate` inválida ou futura                                                                                                                                                                                                                                                                                                                                          |
+| `ISSUANCE_DATE_INVALID` / `ISSUANCE_DATE_FUTURE` | `issueDate` ou `invoiceDate` inválida ou futura; `field` diz qual                                                                                                                                                                                                                                                                                                       |
+| `ISSUANCE_INVOICE_DATE_REQUIRED`                 | Exportação sem `invoiceDate` quando a regra de câmbio usa a data da fatura                                                                                                                                                                                                                                                                                              |
+| `ISSUANCE_INVOICE_DATE_NOT_ALLOWED`              | `invoiceDate` no mercado interno ou com a regra pela data da emissão                                                                                                                                                                                                                                                                                                    |
 | `CERTIFICATE_UNAVAILABLE`                        | Transporte real sem A1 ativo e válido da empresa                                                                                                                                                                                                                                                                                                                        |
 | `ISSUANCE_PROBE_DISABLED`                        | `issuanceProbe.verify` ou `verifyIssued` fora da política do deployment (produção restrita no sandbox; empresa liberada ou retirada, no site, para `producao`)                                                                                                                                                                                                          |
 | `IDEMPOTENCY_CONFLICT`                           | Mesma chave com outro pedido                                                                                                                                                                                                                                                                                                                                            |

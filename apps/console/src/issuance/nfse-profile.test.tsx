@@ -164,11 +164,15 @@ it("mostra e edita a regra de câmbio da exportação, com o padrão quando o pe
   expect((screen.getByLabelText("Cotação PTAX") as HTMLSelectElement).value).toBe("sale");
   choose("Cotação PTAX", "purchase");
   choose("Arredondamento em reais", "truncate");
+  expect((screen.getByLabelText("Data de referência da PTAX") as HTMLSelectElement).value).toBe(
+    "issue",
+  );
+  choose("Data de referência da PTAX", "invoice");
   await submit("Salvar perfil");
   expect(state.mutate).toHaveBeenCalledWith(
     "nfseProfiles:save",
     expect.objectContaining({
-      exchangeRule: { quote: "purchase", rounding: "truncate" },
+      exchangeRule: { quote: "purchase", rounding: "truncate", reference: "invoice" },
     }),
   );
 });
@@ -254,6 +258,7 @@ it("valida as regras do servidor em todos os campos de uma vez", () => {
       exchangeQuote: "sale" as const,
       // A recovered draft with a value the selects never offer.
       exchangeRounding: "half-even" as never,
+      exchangeReference: "payment" as never,
       activities: [
         {
           code: "a",
@@ -278,7 +283,9 @@ it("valida as regras do servidor em todos os campos de uma vez", () => {
     "nfse-email": expect.stringContaining("e-mail"),
     "nfse-series": expect.stringContaining("não pode ser zero"),
     "nfse-campinas-series": expect.stringContaining("10001"),
-    "nfse-exchange-quote": expect.stringContaining("regra de câmbio"),
+    // Each invalid choice points at its own field.
+    "nfse-exchange-rounding": expect.stringContaining("regra de câmbio"),
+    "nfse-exchange-reference": expect.stringContaining("regra de câmbio"),
     "nfse-activity-0-cTribNac": expect.stringContaining("começar pelo item"),
     "nfse-activity-0-ibsCst": "A classificação IBS/CBS exige os três campos.",
   });

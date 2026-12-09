@@ -4,6 +4,7 @@ import type { QueryCtx } from "../_generated/server";
 import {
   DEFAULT_EXCHANGE_RULE,
   type ExchangeRule,
+  type FullExchangeRule,
   type NfseActivity,
   type NfseProfileInput,
 } from "./nfseProfileValues";
@@ -78,25 +79,39 @@ function activity(input: NfseActivity, index: number): NfseActivity {
 
 /**
  * The rule as stored: absent when it is the default, so a profile saved before #369 and one that
- * picks the defaults again are the same profile (no new version).
+ * picks the defaults again are the same profile (no new version). The reference is stored only
+ * when it is the invoice date, so a rule saved before #381 and the same rule with the issue date
+ * are the same, too.
  */
 function storedExchangeRule(input: ExchangeRule | undefined): ExchangeRule | undefined {
   if (!input) return undefined;
+  const rule = fullExchangeRule(input);
   if (
-    !["sale", "purchase"].includes(input.quote) ||
-    !["half-up", "truncate"].includes(input.rounding)
+    !["sale", "purchase"].includes(rule.quote) ||
+    !["half-up", "truncate"].includes(rule.rounding) ||
+    !["issue", "invoice"].includes(rule.reference)
   )
     invalid("INVALID_EXCHANGE_RULE");
-  const rule = { quote: input.quote, rounding: input.rounding };
-  return (Object.keys(DEFAULT_EXCHANGE_RULE) as (keyof ExchangeRule)[]).every(
-    (key) => rule[key] === DEFAULT_EXCHANGE_RULE[key],
+  if (
+    (Object.keys(DEFAULT_EXCHANGE_RULE) as (keyof FullExchangeRule)[]).every(
+      (key) => rule[key] === DEFAULT_EXCHANGE_RULE[key],
+    )
   )
-    ? undefined
-    : rule;
+    return undefined;
+  return {
+    quote: rule.quote,
+    rounding: rule.rounding,
+    ...(rule.reference === "invoice" ? { reference: rule.reference } : {}),
+  };
 }
+const fullExchangeRule = (rule: ExchangeRule): FullExchangeRule => ({
+  quote: rule.quote,
+  rounding: rule.rounding,
+  reference: rule.reference ?? "issue",
+});
 /** The rule in force for a profile (or a profile not yet saved): the stored one or the default. */
-export const exchangeRuleIn = (profile: { exchangeRule?: ExchangeRule } | null) =>
-  profile?.exchangeRule ?? DEFAULT_EXCHANGE_RULE;
+export const exchangeRuleIn = (profile: { exchangeRule?: ExchangeRule } | null): FullExchangeRule =>
+  profile?.exchangeRule ? fullExchangeRule(profile.exchangeRule) : { ...DEFAULT_EXCHANGE_RULE };
 
 /**
  * Server-side normalization of the NFS-e issuing profile. Throws `ConvexError({ code })` on the

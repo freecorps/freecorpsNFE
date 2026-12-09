@@ -244,6 +244,38 @@ describe("validação espelhada do servidor", () => {
     expect(input).not.toHaveProperty("issRate");
   });
 
+  it("pede a data da fatura só na exportação cuja regra a usa, e a manda no pedido", () => {
+    const byInvoice = {
+      ...profile(1),
+      exchangeRule: {
+        quote: "sale" as const,
+        rounding: "half-up" as const,
+        reference: "invoice" as const,
+      },
+    };
+    const draft = valid({
+      market: "export",
+      currency: "USD",
+      value: "1000",
+      foreign: foreignDraft,
+    });
+    expect(validateDraft(draft, byInvoice, NOW)).toEqual({
+      invoiceDate: "Informe a data da fatura.",
+    });
+    expect(validateDraft({ ...draft, invoiceDate: "2026-10-09" }, byInvoice, NOW)).toEqual({
+      invoiceDate: "A data da fatura não pode ser futura (horário de Brasília).",
+    });
+    const dated = { ...draft, invoiceDate: "2026-09-30" };
+    expect(validateDraft(dated, byInvoice, NOW)).toEqual({});
+    expect(inputOf(dated, byInvoice)).toMatchObject({ invoiceDate: "2026-09-30" });
+    // Under the issue-date rule, and in the domestic market, the date never goes.
+    expect(validateDraft(dated, profile(1), NOW)).toEqual({});
+    expect(inputOf(dated, profile(1))).not.toHaveProperty("invoiceDate");
+    expect(inputOf(valid({ invoiceDate: "2026-09-30" }), byInvoice)).not.toHaveProperty(
+      "invoiceDate",
+    );
+  });
+
   it("exige no exterior código postal, estado, logradouro, número e bairro", () => {
     const fields = {
       postalCode: "taker.address.postalCode",
@@ -1154,6 +1186,65 @@ describe("fluxo do detalhe e do formulário", () => {
       },
     });
     expect((args as { idempotencyKey: string }).idempotencyKey).toMatch(/^console-/);
+  });
+
+  it("a correção de uma exportação rejeitada traz de volta a data da fatura", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+    state.queries["nfseProfiles:get"] = {
+      ...profile(1),
+      issuerEmail: "fiscal@prestador.example",
+      exchangeRule: { quote: "sale", rounding: "half-up", reference: "invoice" },
+      version: 1,
+    };
+    state.queries["issuanceConsole:resubmission"] = {
+      activityCode: "licenca",
+      competence: "2026-09",
+      invoiceDate: "2026-09-30",
+      issuerEmail: "fiscal@prestador.example",
+      market: "export",
+      taker: {
+        kind: "foreign",
+        nifAbsence: 2,
+        name: "Example Corp",
+        address: {
+          country: "US",
+          city: "San Francisco",
+          postalCode: "94105",
+          state: "CA",
+          street: "Market St",
+          number: "548",
+          district: "N/A",
+        },
+      },
+      description: "Licença de uso",
+      amount: { currency: "USD", value: "1000.00" },
+      issWithheld: false,
+    };
+    state.mutate.mockResolvedValue({ reused: false, issuanceId: "i9" });
+    render(
+      <IssuanceForm
+        scope={scope}
+        transport="simulated"
+        onCreated={() => {}}
+        onCancel={() => {}}
+        correction={{ issuanceId: "i1", label: "DPS série 1 nº 7" }}
+      />,
+    );
+    const field = screen.getByLabelText("Data da fatura") as HTMLInputElement;
+    expect(field.value).toBe("2026-09-30");
+    // The help of the value names the invoice date the conversion follows.
+    const help = document.getElementById(
+      screen.getByLabelText("Valor do serviço").getAttribute("aria-describedby")!.split(" ")[1]!,
+    )!.textContent;
+    expect(help).toContain("PTAX de venda do dia útil anterior à data da fatura (30/09/2026)");
+    await act(async () => {
+      fireEvent.submit(screen.getByRole("button", { name: /Pedir emissão/ }).closest("form")!);
+    });
+    const [, args] = state.mutate.mock.calls[0]!;
+    expect(args).toMatchObject({
+      input: { market: "export", issueDate: "2026-10-08", invoiceDate: "2026-09-30" },
+    });
   });
 
   it("chama de Descartar o botão que sai do formulário", () => {

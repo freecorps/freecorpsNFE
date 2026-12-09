@@ -10,7 +10,7 @@ import { referenceDataset } from "@freecorps/contracts/references";
 import { registryLookup } from "@freecorps/contracts/registry";
 import { verifyWebhook } from "@freecorps/contracts/webhooks";
 
-assert.equal(apiVersion, "8.0.0");
+assert.equal(apiVersion, "9.0.0");
 assert.deepEqual(roles, membershipRoles);
 assert.ok(webhookEvents.includes("document.received"));
 assert.equal(formatCnpj("11222333000181"), "11.222.333/0001-81");

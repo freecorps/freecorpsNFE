@@ -47,7 +47,8 @@ const companies = await client.companies.list({ limit: 20 });
 ```
 
 Cada recurso da API é uma propriedade do cliente, com um método por operação,
-desde a 0.2.0, publicada no npm em 08/12/2026. `client.call("listCompanies", …)`
+desde a 0.2.0, publicada no npm em 08/12/2026; a 0.3.0, ainda não publicada,
+traz o contrato 9.0.0, com a data da fatura na emissão de exportação. `client.call("listCompanies", …)`
 continua como a forma de baixo nível. O SDK requer Node 22 ou 24. O [guia do SDK](docs/v1.0/SDK.md) cobre retentativas,
 idempotência e verificação de webhooks; o contrato completo está no
 [OpenAPI](docs/v1.0/openapi.json). Não coloque API keys em código, URLs ou

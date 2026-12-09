@@ -126,6 +126,7 @@ export const rules = [
     "LICENSES/",
     ".agents/",
     ".claude/",
+    ".gitar/",
     ".vite-hooks/",
     ".devcontainer/",
     ".vscode/",

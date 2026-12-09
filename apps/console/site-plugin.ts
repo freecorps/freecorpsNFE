@@ -3,6 +3,7 @@ import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Plugin, ViteDevServer } from "vite";
 import { acceptsHtml, isDocsPath, isPagePath } from "./page-request.mjs";
+import { repository } from "./src/site/landing/shell.tsx";
 import { landing } from "./src/site/render.tsx";
 
 export function publication(origin: string | undefined) {
@@ -13,11 +14,98 @@ export function publication(origin: string | undefined) {
   return url.origin;
 }
 
+const siteName = "Freecorps Fiscal";
+
+// The page's own <title> and description, so the link previews (Open Graph, X) repeat
+// what the search result shows. The guides come escaped by React; the landing's
+// index.html is written by hand, so a bare `&` and any `"` are escaped here, and
+// entities already in place stay as they are.
+function pageSummary(html: string, path: string) {
+  // Only the head: the landing's map draws SVG <title>s in the body.
+  const end = html.indexOf("</head>");
+  if (end < 0) throw new Error(`Página pública sem </head>: ${path}`);
+  const head = html.slice(0, end);
+  const title = /<title>([^<]+)<\/title>/.exec(head)?.[1];
+  // Attributes in any order and with either quote.
+  const description = [...head.matchAll(/<meta\b[^>]*>/g)]
+    .map(([tag]) => tag)
+    .filter((tag) => /\bname=["']description["']/.test(tag))
+    .map((tag) => /\bcontent=(?:"([^"]*)"|'([^']*)')/.exec(tag))
+    .map((match) => match?.[1] ?? match?.[2])[0];
+  if (!title?.trim() || !description?.trim())
+    throw new Error(`Página pública sem título ou descrição: ${path}`);
+  const attribute = (value: string) =>
+    value
+      .trim()
+      .replace(/&(?!#?\w+;)/g, "&amp;")
+      .replaceAll('"', "&quot;");
+  return { title: attribute(title), description: attribute(description) };
+}
+
+// No og:image yet: the hero's field is a texture without the name or the offer, so a
+// preview with it says less than the summary card without image.
+// The candidate checks the summary too, so a guide without description fails every
+// build and not only the one that publishes.
 function pageMetadata(html: string, origin: string | null, path: string) {
+  const { title, description } = pageSummary(html, path);
   if (!origin) return html;
+  const url = `${origin}${path}`;
+  const tags = [
+    `<link rel="canonical" href="${url}">`,
+    `<meta property="og:type" content="website">`,
+    `<meta property="og:site_name" content="${siteName}">`,
+    `<meta property="og:locale" content="pt_BR">`,
+    `<meta property="og:url" content="${url}">`,
+    `<meta property="og:title" content="${title}">`,
+    `<meta property="og:description" content="${description}">`,
+    `<meta name="twitter:card" content="summary">`,
+  ];
   return html
     .replace('content="noindex, nofollow, noarchive"', 'content="index, follow"')
-    .replace("</head>", `<link rel="canonical" href="${origin}${path}"></head>`);
+    .replace("</head>", `${tags.join("")}</head>`);
+}
+
+// schema.org data for the landing only: who publishes the site and what the product
+// is. No Offer: the plan catalog is still switched off (pricing.tsx), and an Offer
+// would announce prices as available. A data block, not a script: the CSP's
+// script-src does not apply to it.
+export function structuredData(origin: string) {
+  const organization = `${origin}/#organizacao`;
+  const graph = [
+    {
+      "@type": "Organization",
+      "@id": organization,
+      name: "Freecorps",
+      legalName: "Freecorps Tecnologia da Informação Ltda.",
+      url: `${origin}/`,
+      sameAs: [repository],
+    },
+    {
+      "@type": "WebSite",
+      name: siteName,
+      url: `${origin}/`,
+      inLanguage: "pt-BR",
+      publisher: { "@id": organization },
+    },
+    {
+      "@type": "SoftwareApplication",
+      name: siteName,
+      applicationCategory: "BusinessApplication",
+      operatingSystem: "Web",
+      url: `${origin}/`,
+      inLanguage: "pt-BR",
+      description:
+        "Emissão de NFS-e no padrão nacional e importação de XML de NF-e modelo 55 pelo painel, pela API REST e pelo SDK TypeScript, com o original preservado, itens e valores normalizados e webhooks assinados.",
+      publisher: { "@id": organization },
+    },
+  ];
+  // `<`, `>`, `&` and the line separators escaped, as for any JSON inside HTML: no text
+  // closes the element early or reads as markup.
+  const json = JSON.stringify({ "@context": "https://schema.org", "@graph": graph }).replace(
+    /[<>&\u2028\u2029]/g,
+    (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+  return `<script type="application/ld+json">${json}</script>`;
 }
 
 const pagePath = (file: string) =>
@@ -136,7 +224,14 @@ export function publicSitePlugin(origin = process.env.PUBLIC_SITE_ORIGIN, docs =
     // Only the landing's page; console.html stays noindex and without canonical.
     transformIndexHtml(html: string, context: { path: string }) {
       if (context.path !== "/index.html") return html;
-      return pageMetadata(html.replace("<!-- public-site -->", landing()), publishedOrigin, "/");
+      const page = pageMetadata(
+        html.replace("<!-- public-site -->", landing()),
+        publishedOrigin,
+        "/",
+      );
+      return publishedOrigin
+        ? page.replace("</head>", `${structuredData(publishedOrigin)}</head>`)
+        : page;
     },
     generateBundle(this: Emitter) {
       const files = docsFiles(docs);

@@ -118,18 +118,18 @@ Cada empresa declarada tem no máximo um perfil (`nfseProfiles`, função
 campos em `platform/convex/lib/nfseProfile.ts`; o formulário repete as regras
 só como orientação.
 
-| Campo                    | Regra                                                                                                                                                                         |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Inscrição municipal      | Opcional. Pontos, traços, barras e espaços são removidos; restam até 15 letras ou números. Vai na DPS só pelo canal de Campinas (IMA); a Sefin Nacional não a recebe (E0120). |
-| Código IBGE do município | Sete dígitos, com prefixo de UF válido e da mesma UF do endereço da empresa.                                                                                                  |
-| `opSimpNac`              | 1 não optante, 2 MEI, 3 ME/EPP.                                                                                                                                               |
-| `regApTribSN`            | Obrigatório apenas para ME/EPP (`opSimpNac` 3) e recusado nos demais: 1 tudo pelo Simples, 2 federais pelo Simples e ISSQN fora, 3 tudo fora.                                 |
-| `regEspTrib`             | 0 nenhum, 1 ato cooperado, 2 estimativa, 3 microempresa municipal, 4 notário ou registrador, 5 profissional autônomo, 6 sociedade de profissionais.                           |
-| Série da DPS             | Um a cinco dígitos, diferente de zero, gravada sem zeros à esquerda. É a série da Sefin Nacional.                                                                             |
-| Série da DPS em Campinas | Opcional, de 10001 a 49999 (faixa de integração da Prefeitura, L0022). Usada no canal `campinas-adn`; sem ela, vale a série acima se estiver na faixa.                        |
-| E-mail do prestador      | Opcional, até 80 caracteres. Vai em `prest/email` quando o pedido de emissão não traz `issuerEmail`.                                                                          |
-| Regra de câmbio          | Opcional (`exchangeRule`): cotação PTAX de venda ou de compra e valor em reais arredondado ao centavo ou truncado. Ausente, vale venda, arredondado.                          |
-| Atividades               | Uma a 50 atividades.                                                                                                                                                          |
+| Campo                    | Regra                                                                                                                                                                                                                  |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Inscrição municipal      | Opcional. Pontos, traços, barras e espaços são removidos; restam até 15 letras ou números. Vai na DPS só pelo canal de Campinas (IMA); a Sefin Nacional não a recebe (E0120).                                          |
+| Código IBGE do município | Sete dígitos, com prefixo de UF válido e da mesma UF do endereço da empresa.                                                                                                                                           |
+| `opSimpNac`              | 1 não optante, 2 MEI, 3 ME/EPP.                                                                                                                                                                                        |
+| `regApTribSN`            | Obrigatório apenas para ME/EPP (`opSimpNac` 3) e recusado nos demais: 1 tudo pelo Simples, 2 federais pelo Simples e ISSQN fora, 3 tudo fora.                                                                          |
+| `regEspTrib`             | 0 nenhum, 1 ato cooperado, 2 estimativa, 3 microempresa municipal, 4 notário ou registrador, 5 profissional autônomo, 6 sociedade de profissionais.                                                                    |
+| Série da DPS             | Um a cinco dígitos, diferente de zero, gravada sem zeros à esquerda. É a série da Sefin Nacional.                                                                                                                      |
+| Série da DPS em Campinas | Opcional, de 10001 a 49999 (faixa de integração da Prefeitura, L0022). Usada no canal `campinas-adn`; sem ela, vale a série acima se estiver na faixa.                                                                 |
+| E-mail do prestador      | Opcional, até 80 caracteres. Vai em `prest/email` quando o pedido de emissão não traz `issuerEmail`.                                                                                                                   |
+| Regra de câmbio          | Opcional (`exchangeRule`): cotação PTAX de venda ou de compra, valor em reais arredondado ao centavo ou truncado e data de referência, a da emissão ou a da fatura. Ausente, vale venda, arredondado, data da emissão. |
+| Atividades               | Uma a 50 atividades.                                                                                                                                                                                                   |
 
 Cada atividade tem código interno (até 40 letras, números, `.`, `_` ou `-`,
 único na lista sem diferenciar maiúsculas), rótulo (até 80 caracteres), CNAE
@@ -173,10 +173,12 @@ atividade com `cTribMunAtSefin`. Veja
 [ISSUANCE.md](ISSUANCE.md#canal-de-campinas).
 
 A regra de câmbio vale só para serviço em moeda estrangeira, com a PTAX do dia
-útil anterior à data da emissão. O servidor grava a regra padrão (venda,
-arredondada) como ausência de regra, e o perfil salvo de novo com ela não
-ganha versão. A emissão congela a regra em vigor no aceite. Veja
-[ISSUANCE.md](ISSUANCE.md#regra-de-câmbio).
+útil anterior à data de referência: a da emissão ou, por escolha da empresa, a
+da fatura, que cada pedido de exportação então informa (`invoiceDate`). O
+servidor grava a regra padrão (venda, arredondada, data da emissão) como
+ausência de regra e grava `reference` só quando é a data da fatura: o perfil
+salvo de novo com a regra de antes da #381 não ganha versão. A emissão congela
+a regra em vigor no aceite. Veja [ISSUANCE.md](ISSUANCE.md#regra-de-câmbio).
 
 ### Número inicial da DPS
 

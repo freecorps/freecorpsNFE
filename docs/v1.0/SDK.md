@@ -78,6 +78,24 @@ Como nenhum contrato foi publicado, a mudança fica na 8.0.0
 ([Versionamento](#versionamento)); um SDK gerado antes dela recusa a resposta
 nova com `INVALID_RESPONSE`.
 
+A versão 9.0.0 deixa a exportação converter pela PTAX da data da fatura
+(#381). `createIssuance` aceita o campo opcional `invoiceDate` (`AAAA-MM-DD`,
+não futura), exigido quando a regra de câmbio do perfil NFS-e usa a data da
+fatura e recusado nos demais pedidos, com os erros
+`ISSUANCE_INVOICE_DATE_REQUIRED` e `ISSUANCE_INVOICE_DATE_NOT_ALLOWED` (400).
+A emissão ganha os campos opcionais `exchangeRule` (`quote`, `rounding` e
+`reference`, a regra congelada no aceite, presente em moeda estrangeira) e
+`invoiceDate` (presente quando a regra usa a data da fatura), descritos em
+[ISSUANCE.md](../plataforma/ISSUANCE.md#regra-de-câmbio). Como os objetos de
+resposta são estritos, o SDK 0.2.0 recusa com `INVALID_RESPONSE` toda emissão
+em moeda estrangeira, inclusive as anteriores à 9.0.0, que passam a trazer a
+regra, e a página de `listIssuances` que contém uma delas; os dois códigos de
+erro novos também chegam a ele como `INVALID_RESPONSE`, e `invoiceDate` é
+recusada antes do envio com `INVALID_REQUEST`. A emissão em reais não traz os
+campos e continua legível. Atualize para o SDK 0.3.0, ainda não publicado, que
+embute o contrato 9.0.0, antes de emitir ou ler exportações pela 9.0.0. As
+demais rotas não mudam.
+
 `packages/contracts/src/external.ts` é a única definição editável das estruturas
 REST. Os schemas Zod 4.6.0 validam a borda HTTP e o cliente; `z.infer` deriva os
 tipos TypeScript. `documents.ts` conserva a projeção explícita do modelo fiscal,
@@ -130,7 +148,7 @@ permitidas; mudanças em uma operação/schema existente, inclusive algumas
 mudanças aditivas, exigem incremento major explícito. Isso evita aprovar
 silenciosamente keywords desconhecidas, mas pode recusar mudanças compatíveis.
 Um incremento major não substitui a revisão
-de migração/versionamento da API pelo mantenedor. A versão do contrato é 8.0.0;
+de migração/versionamento da API pelo mantenedor. A versão do contrato é 9.0.0, ainda não publicada;
 documentos usam `documents/1`, e o envelope webhook usa `1`.
 
 A captura NF-e amplia enums de origem com `distribution-xml`, de eventos com
@@ -138,7 +156,7 @@ A captura NF-e amplia enums de origem com `distribution-xml`, de eventos com
 recebeu major 2 conforme essa política conservadora; o suporte documental a
 NFS-e ABRASF elevou o contrato para major 3, a emissão NFS-e, para major 4, o endereço obrigatório do tomador no exterior, para major 5, o evento
 `connection.release_withdrawn`, para major 6, os totais, a finalidade e
-os campos da NT 2026.008 da NF-e, para major 7, e o evento `connection.history_limited`, para major 8. Antes de publicado, o 8.0.0 também recebeu o erro `SOURCE_COOLDOWN` com `error.nextAllowedAt` e o campo `sourceMaxNsu` da conexão NF-e (decisão de 28/10/2026, #600, PR #602), sem outro major. Um tarball 8.0.0 gerado antes da #602 não conhece `sourceMaxNsu` e recusa `getCapture` e `controlCapture` com `INVALID_RESPONSE`; só o pacote gerado depois dela vale como 8.0.0. O 8.0.0 recebeu ainda o erro `ORGANIZATION_ARCHIVED` (409), da organização em custódia fria (ADR 0009, §3), que antes chegava como `SCOPE_DENIED` (403), também sem outro major, pela mesma regra de major não publicado; um tarball anterior recebe essa resposta como `INVALID_RESPONSE`. Pela mesma regra, o 8.0.0 recebeu o campo opcional `originalId` nos documentos, versões, arquivos, importações, operações, emissões e artefatos de emissão e em `resource` do envelope de webhook (ADR 0009, §6, [IDs depois da reativação](#ids-depois-da-reativação)); só um recurso reidratado o traz, e um tarball anterior recusa essa resposta com `INVALID_RESPONSE`, enquanto o verificador de webhook anterior aceita o envelope. Também sem outro major, o 8.0.0 recebeu a rota `downloadDanfe` (`GET /v1/documents/{documentId}/danfe`, #402) e o erro `DANFE_UNAVAILABLE` (409); um tarball anterior recebe esse erro como `INVALID_RESPONSE`. As rotas existentes continuam em `/v1`. O DTO documental
+os campos da NT 2026.008 da NF-e, para major 7, o evento `connection.history_limited`, para major 8, e a data da fatura na emissão, para major 9. Antes de publicado, o 8.0.0 também recebeu o erro `SOURCE_COOLDOWN` com `error.nextAllowedAt` e o campo `sourceMaxNsu` da conexão NF-e (decisão de 28/10/2026, #600, PR #602), sem outro major. Um tarball 8.0.0 gerado antes da #602 não conhece `sourceMaxNsu` e recusa `getCapture` e `controlCapture` com `INVALID_RESPONSE`; só o pacote gerado depois dela vale como 8.0.0. O 8.0.0 recebeu ainda o erro `ORGANIZATION_ARCHIVED` (409), da organização em custódia fria (ADR 0009, §3), que antes chegava como `SCOPE_DENIED` (403), também sem outro major, pela mesma regra de major não publicado; um tarball anterior recebe essa resposta como `INVALID_RESPONSE`. Pela mesma regra, o 8.0.0 recebeu o campo opcional `originalId` nos documentos, versões, arquivos, importações, operações, emissões e artefatos de emissão e em `resource` do envelope de webhook (ADR 0009, §6, [IDs depois da reativação](#ids-depois-da-reativação)); só um recurso reidratado o traz, e um tarball anterior recusa essa resposta com `INVALID_RESPONSE`, enquanto o verificador de webhook anterior aceita o envelope. Também sem outro major, o 8.0.0 recebeu a rota `downloadDanfe` (`GET /v1/documents/{documentId}/danfe`, #402) e o erro `DANFE_UNAVAILABLE` (409); um tarball anterior recebe esse erro como `INVALID_RESPONSE`. As rotas existentes continuam em `/v1`. O DTO documental
 segue em `documents/1`, porque a 7.0.0 só acrescenta campos e não muda o
 significado de nenhum; o envelope de webhook não muda de versão. Consumidores com enum fechado devem atualizar
 o SDK/schema antes de ativar captura ou assinar o novo evento. O 8.0.0

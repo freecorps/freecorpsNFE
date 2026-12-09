@@ -20,6 +20,7 @@ import {
   validMunicipalityCode,
 } from "../../../../platform/convex/lib/nfseProfileRules";
 import { formatMoney, todayInBrasilia } from "../lib/format";
+import { exchangeRuleIn } from "./exchange-rule";
 import { usageErrorMessage } from "../billing/usage-messages";
 
 // Draft of the issuance form, without React: the empty and resubmitted drafts, the validation
@@ -53,6 +54,8 @@ export type Draft = {
   activityCode: string;
   competence: string;
   issueDate: string;
+  /** Export whose exchange rule takes the invoice date (#381); empty otherwise. */
+  invoiceDate: string;
   issuerEmail: string;
   market: "domestic" | "export";
   description: string;
@@ -95,6 +98,7 @@ export function emptyDraft(now = Date.now()): Draft {
     activityCode: "",
     competence: today.slice(0, 7),
     issueDate: today,
+    invoiceDate: "",
     issuerEmail: "",
     market: "domestic",
     description: "",
@@ -151,7 +155,13 @@ export { takerDocumentOf };
 export const takerDocumentType = (document: string) =>
   takerDocumentOf(document).length === 11 ? "CPF" : "CNPJ";
 type RateProfile = Pick<Profile, "opSimpNac"> &
-  Partial<Pick<Profile, "municipalityCode" | "activities">>;
+  Partial<Pick<Profile, "municipalityCode" | "activities" | "exchangeRule">>;
+/**
+ * Whether the request carries the invoice date: an export whose exchange rule converts by the
+ * PTAX of the invoice date (#381). The server refuses the date in any other request.
+ */
+export const invoiceDateUsed = (draft: Draft, profile: RateProfile) =>
+  draft.market === "export" && exchangeRuleIn(profile).reference === "invoice";
 /**
  * Channel the server would resolve for this draft: municipality and regime of the profile,
  * subitem of the chosen activity and issue date. Only a preview; the server resolves it again
@@ -209,6 +219,11 @@ export function validateDraft(
     errors.competence = "Informe a competência no formato mês/ano.";
   else if (draft.competence > (errors.issueDate ? today : draft.issueDate).slice(0, 7))
     errors.competence = "A competência não pode ser posterior ao mês da emissão.";
+  if (invoiceDateUsed(draft, profile)) {
+    if (!isCalendarDate(draft.invoiceDate)) errors.invoiceDate = "Informe a data da fatura.";
+    else if (draft.invoiceDate > today)
+      errors.invoiceDate = "A data da fatura não pode ser futura (horário de Brasília).";
+  }
   // Without an e-mail in the profile, the request must bring one.
   email("issuerEmail", draft.issuerEmail, !profile.issuerEmail);
   text("description", draft.description, 2000);
@@ -314,6 +329,7 @@ export function inputOf(draft: Draft, profile: RateProfile): Input {
   };
   return {
     ...common,
+    ...(invoiceDateUsed(draft, profile) ? { invoiceDate: draft.invoiceDate } : {}),
     market: "export",
     taker: {
       kind: "foreign",
@@ -363,8 +379,12 @@ export const serverMessages: Record<string, string> = {
     "A retenção do ISS exige tomador com CNPJ e não se aplica à exportação.",
   ISSUANCE_COMPETENCE_INVALID: "Informe a competência no formato mês/ano.",
   ISSUANCE_COMPETENCE_FUTURE: "A competência não pode ser posterior ao mês da emissão.",
-  ISSUANCE_DATE_INVALID: "Informe uma data de emissão válida.",
-  ISSUANCE_DATE_FUTURE: "A data da emissão não pode ser futura (horário de Brasília).",
+  ISSUANCE_DATE_INVALID: "Informe uma data válida.",
+  ISSUANCE_DATE_FUTURE: "A data não pode ser futura (horário de Brasília).",
+  ISSUANCE_INVOICE_DATE_REQUIRED:
+    "Informe a data da fatura: a regra de câmbio do perfil de emissão converte pela PTAX dessa data.",
+  ISSUANCE_INVOICE_DATE_NOT_ALLOWED:
+    "A regra de câmbio do perfil de emissão mudou e não usa mais a data da fatura. Recarregue a página e envie de novo.",
   CERTIFICATE_UNAVAILABLE: "A empresa não tem certificado A1 ativo e válido para este envio.",
   IDEMPOTENCY_CONFLICT:
     "Esta tentativa já foi usada para outro pedido. Revise os dados e envie novamente.",
@@ -441,6 +461,7 @@ export function fieldTargets(draft: Draft): Array<[field: string, id: string, la
     ...taker,
     ["amount.currency", "issuance-currency", "Moeda"],
     ["amount.value", "issuance-value", "Valor do serviço"],
+    ["invoiceDate", "issuance-invoice-date", "Data da fatura"],
     ["issRate", "issuance-rate", "Alíquota do ISS"],
     ["issWithheld", "issuance-withheld", "ISS retido pelo tomador"],
   ];
@@ -532,6 +553,8 @@ export function draftFromRequest(
     ...emptyDraft(now),
     activityCode: input.activityCode,
     competence: input.competence,
+    // The invoice's date is the invoice's: unlike the issue date, the correction keeps it.
+    invoiceDate: input.invoiceDate ?? "",
     issuerEmail:
       input.issuerEmail && input.issuerEmail !== profile.issuerEmail ? input.issuerEmail : "",
     market: input.market,

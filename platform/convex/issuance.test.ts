@@ -214,7 +214,7 @@ describe("emissão em sandbox", () => {
       "export-regra",
       exported({ amount: { currency: "USD", value: "1000.09" } }),
     );
-    expect(accepted.issuance.exchangeRule).toEqual(rule);
+    expect(accepted.issuance.exchangeRule).toEqual({ ...rule, reference: "issue" });
     // The profile changes after the acceptance: the frozen rule still decides.
     await f.t.run(async (ctx) => {
       const row = await ctx.db.query("nfseProfiles").first();
@@ -223,7 +223,7 @@ describe("emissão em sandbox", () => {
     await drive(f.t, accepted.issuance.operationId);
     const done = await view(f, accepted.issuance.id);
     expect(done.state).toBe("authorized");
-    expect(done.exchangeRule).toEqual(rule);
+    expect(done.exchangeRule).toEqual({ ...rule, reference: "issue" });
     // 05/10/2026 is a Monday: the bulletin of Friday, 02/10, on the purchase side.
     expect(done.exchange).toMatchObject({
       rate: "5.431500",
@@ -242,7 +242,11 @@ describe("emissão em sandbox", () => {
     // 1000.09 × 5.432100 (venda) = 5432.588889: half-up, 5432.59 (truncado seria 5432.58).
     const current = await request(f, "export-padrao", exported({ amount }));
     const before = await request(f, "export-antigo", exported({ amount }));
-    expect(current.issuance.exchangeRule).toEqual({ quote: "sale", rounding: "half-up" });
+    expect(current.issuance.exchangeRule).toEqual({
+      quote: "sale",
+      rounding: "half-up",
+      reference: "issue",
+    });
     // A snapshot frozen before #369 has no rule at all.
     await f.t.run(async (ctx) => {
       const row = (await ctx.db.get("issuances", before.issuance.id))!;
@@ -253,7 +257,7 @@ describe("emissão em sandbox", () => {
     for (const accepted of [current, before]) {
       await drive(f.t, accepted.issuance.operationId);
       const done = await view(f, accepted.issuance.id);
-      expect(done.exchangeRule).toEqual({ quote: "sale", rounding: "half-up" });
+      expect(done.exchangeRule).toEqual({ quote: "sale", rounding: "half-up", reference: "issue" });
       expect(done.exchange).toMatchObject({ rate: "5.432100", quoteDate: "2026-10-02" });
       const [dps] = await xmlOf(f.t, done.id, "dps");
       vServ.push(/<vServ>([^<]+)<\/vServ>/.exec(dps!)?.[1]);
@@ -262,6 +266,74 @@ describe("emissão em sandbox", () => {
     // A service in reais has no rule.
     const brl = await request(f, "nacional-sem-regra", domestic());
     expect(brl.issuance.exchangeRule).toBeNull();
+  });
+
+  it("converte pela PTAX da data da fatura congelada no aceite e recusa a data fora da regra", async () => {
+    const rule = { quote: "sale", rounding: "half-up", reference: "invoice" } as const;
+    const f = await fixture(undefined, { profile: { exchangeRule: rule } });
+    const amount = { currency: "USD", value: "1000.09" };
+    // The rule takes the invoice date: without it, or with an invalid or future one, no number.
+    expect(await code(request(f, "sem-fatura", exported({ amount })))).toBe(
+      "ISSUANCE_INVOICE_DATE_REQUIRED",
+    );
+    expect(
+      await code(request(f, "fatura-futura", exported({ amount, invoiceDate: "2026-10-09" }))),
+    ).toBe("ISSUANCE_DATE_FUTURE");
+    expect(
+      await code(request(f, "fatura-invalida", exported({ amount, invoiceDate: "2026-02-30" }))),
+    ).toBe("ISSUANCE_DATE_INVALID");
+    // A service in reais never converts: the date is refused whatever the rule.
+    expect(await code(request(f, "nacional-fatura", domestic({ invoiceDate: "2026-09-30" })))).toBe(
+      "ISSUANCE_INVOICE_DATE_NOT_ALLOWED",
+    );
+    expect(await f.t.run((ctx) => ctx.db.query("dpsSequences").collect())).toEqual([]);
+
+    // Wednesday 30/09/2026: the bulletin of Tuesday, 29/09, not the one before the issue date.
+    const accepted = await request(
+      f,
+      "export-fatura",
+      exported({ amount, invoiceDate: "2026-09-30" }),
+    );
+    expect(accepted.issuance).toMatchObject({ exchangeRule: rule, invoiceDate: "2026-09-30" });
+    // The profile goes back to the issue date after the acceptance: the frozen rule still decides.
+    await f.t.run(async (ctx) => {
+      const row = await ctx.db.query("nfseProfiles").first();
+      await ctx.db.patch("nfseProfiles", row!._id, { exchangeRule: undefined });
+    });
+    await drive(f.t, accepted.issuance.operationId);
+    const done = await view(f, accepted.issuance.id);
+    expect(done).toMatchObject({
+      state: "authorized",
+      exchangeRule: rule,
+      invoiceDate: "2026-09-30",
+    });
+    expect(done.exchange).toMatchObject({ quoteDate: "2026-09-29", brlAmount: "5432.59" });
+    // Under the issue-date rule now in force, the same date is refused.
+    expect(
+      await code(request(f, "fatura-recusada", exported({ amount, invoiceDate: "2026-09-30" }))),
+    ).toBe("ISSUANCE_INVOICE_DATE_NOT_ALLOWED");
+  });
+
+  it("snapshot congelado antes da data de referência converte pela data da emissão", async () => {
+    const rule = { quote: "purchase", rounding: "truncate" } as const;
+    const f = await fixture(undefined, { profile: { exchangeRule: rule } });
+    const accepted = await request(
+      f,
+      "export-sem-referencia",
+      exported({ amount: { currency: "USD", value: "1000.09" } }),
+    );
+    // A snapshot frozen before #381 has the rule without a reference.
+    await f.t.run(async (ctx) => {
+      const row = (await ctx.db.get("issuances", accepted.issuance.id))!;
+      const old = JSON.parse(row.snapshot) as { exchangeRule: Record<string, unknown> };
+      delete old.exchangeRule.reference;
+      await ctx.db.patch("issuances", row._id, { snapshot: JSON.stringify(old) });
+    });
+    await drive(f.t, accepted.issuance.operationId);
+    const done = await view(f, accepted.issuance.id);
+    expect(done.exchangeRule).toEqual({ ...rule, reference: "issue" });
+    expect(done.invoiceDate).toBeNull();
+    expect(done.exchange).toMatchObject({ quoteDate: "2026-10-02", brlAmount: "5431.98" });
   });
 
   it("valida o pedido no servidor antes de reservar número", async () => {
