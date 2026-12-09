@@ -1,5 +1,28 @@
 import forge from "node-forge";
-import { constants, createCipheriv, pbkdf2Sync, privateEncrypt, randomBytes } from "node:crypto";
+import {
+  constants,
+  createCipheriv,
+  generateKeyPairSync,
+  pbkdf2Sync,
+  privateEncrypt,
+  randomBytes,
+} from "node:crypto";
+
+/**
+ * Generates a 2048-bit RSA key pair natively via OpenSSL (~15 ms instead of
+ * 1–3 s in pure-JS node-forge) and converts it to forge's key pair shape.
+ */
+function nativeRsaKeyPair(): forge.pki.rsa.KeyPair {
+  const { publicKey, privateKey } = generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+    publicKeyEncoding: { type: "spki", format: "pem" },
+    privateKeyEncoding: { type: "pkcs1", format: "pem" },
+  });
+  return {
+    publicKey: forge.pki.publicKeyFromPem(publicKey),
+    privateKey: forge.pki.privateKeyFromPem(privateKey),
+  };
+}
 
 /**
  * Signs with node:crypto what node-forge would sign in JavaScript: the same
@@ -47,7 +70,7 @@ export function syntheticCertificate(
     cnpjType?: "utf8" | "octet" | "printable";
   } = {},
 ) {
-  keys ??= forge.pki.rsa.generateKeyPair(2048);
+  keys ??= nativeRsaKeyPair();
   const cert = forge.pki.createCertificate(),
     now = options.now ?? Date.now();
   cert.publicKey = keys.publicKey;
@@ -81,9 +104,7 @@ export function syntheticCertificate(
   signer ??= nativeSigner(keys.privateKey);
   cert.sign(signer, forge.md.sha256.create());
   const password = options.password ?? "Synthetic-PFX-77!";
-  const privateKey = options.mismatch
-    ? forge.pki.rsa.generateKeyPair(2048).privateKey
-    : keys.privateKey;
+  const privateKey = options.mismatch ? nativeRsaKeyPair().privateKey : keys.privateKey;
   const p12 = forge.pkcs12.toPkcs12Asn1(privateKey, [cert], password, {
     algorithm: "aes256",
     count: 2048,
@@ -97,7 +118,7 @@ export function syntheticCertificate(
 }
 
 export function syntheticServer(host = "controlled.test") {
-  const pair = forge.pki.rsa.generateKeyPair(2048),
+  const pair = nativeRsaKeyPair(),
     cert = forge.pki.createCertificate();
   cert.publicKey = pair.publicKey;
   cert.serialNumber = "01" + randomBytes(12).toString("hex");

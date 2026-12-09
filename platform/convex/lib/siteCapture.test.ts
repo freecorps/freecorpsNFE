@@ -21,12 +21,13 @@ import {
   respond,
   streamOf,
 } from "../../../tests/helpers/siteCapture";
+import { stubBuildSha } from "../../../tests/helpers/platform";
 
 /**
  * ADR 0007, phase 4: on the hosted site, a released company's production stream reaches the
  * distribution in production through its own policy, never the #50 one. Synthetic transport only.
  */
-vi.mock("../buildInfo", () => ({ buildSha: "a".repeat(40) }));
+stubBuildSha("a".repeat(40));
 
 beforeEach(() => {
   vi.useFakeTimers();

@@ -34,6 +34,9 @@ export const current = query({
  * `null` for a signed-in person who is not an active member, as `organizations.context` answers:
  * the console's shell asks this beside the organization's context, and a member removed with the
  * page open must see "Organização indisponível.", not a failed shell (#4).
+ *
+ * A closed organization still answers while its export lasts: the export page sends the
+ * environment chosen in this selector, and Produção data must stay exportable (#524).
  */
 export const environments = query({
   args: { organizationId: v.id("organizations") },
@@ -44,6 +47,7 @@ export const environments = query({
     if (!member || member.state !== "active") return null;
     const { membership } = await requireMembership(ctx, args.organizationId, {
       archived: "allowed",
+      closed: "export",
     });
     const base = baseEnvironment();
     if (base === "production") return [base];

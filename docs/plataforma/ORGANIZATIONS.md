@@ -176,9 +176,11 @@ vigor ou agendado (`ANNUAL_TERM_ACTIVE`; o anual termina pelo suporte,
 [BILLING.md](BILLING.md#plano-anual)) e registra
 `organization.closure-requested`. Daí em diante, toda função da organização
 responde `ORGANIZATION_CLOSED`, exceto o contexto e a exportação da
-organização. O console mostra o aviso com as datas e só abre a página de
-exportações. Sem owner que consiga entrar, a Freecorps encerra pela função
-interna `organizationClosure.closeByOperator`, recusada para organização com
+organização, com o seletor de ambiente que escolhe o que exportar
+(`deployment.environments`, até o fim da janela). O console mostra o aviso com
+as datas em toda rota e só abre a página de exportações; a casca não pede
+outra função da organização encerrada, como os alertas. Sem owner que consiga
+entrar, a Freecorps encerra pela função interna `organizationClosure.closeByOperator`, recusada para organização com
 plano não encerrado que não seja `free`, recibo ou pedido de plano aguardando
 pagamento, liberação, conexão Stripe ou dado fiscal de produção
 ([checagens](RETENTION.md#encerramento-implementado-d01)). A Freecorps também

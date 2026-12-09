@@ -8,6 +8,7 @@ import {
   skippedAreas as areasIn,
   testProjects,
   vitestProjects,
+  vitestProjectsFor,
 } from "./scripts/lib/test-projects.mjs";
 import { DurationSequencer } from "./tests/setup/sequencer";
 
@@ -67,12 +68,28 @@ const generated = [
   // de ci:typecheck e ci:check.
   "!packages/contracts/dist",
   "!packages/contracts/dist/**",
+  // Saídas temporárias de ci:docs e ci:console recriadas durante o grafo;
+  // apps/docs/dist fica fora desta lista porque ci:console e ci:budget o leem.
+  "!apps/docs/build",
+  "!apps/docs/build/**",
+  "!apps/docs/.react-router",
+  "!apps/docs/.react-router/**",
+  "!apps/console/.wrangler",
+  "!apps/console/.wrangler/**",
 ];
-// ci:sdk:build e ci:sdk compilam packages/sdk/dist ao lado dos testes, que não dependem dele:
-// os testes resolvem os pacotes pelo código-fonte, e o único que cita o dist
-// do SDK o substitui por vi.mock (apps/console/e2e/runner-lifecycle.test.ts).
-// Sem isso, a entrada de uma área dependeria de qual tarefa terminou antes.
-const concurrentBuilds = ["!packages/sdk/dist", "!packages/sdk/dist/**"];
+// ci:sdk:build, ci:sdk, ci:docs e ci:console compilam suas saídas ao lado dos
+// testes, que não dependem delas: os testes resolvem os pacotes pelo código-fonte,
+// e o único que cita o dist do SDK o substitui por vi.mock
+// (apps/console/e2e/runner-lifecycle.test.ts). Sem isso, a entrada de uma área
+// dependeria de qual tarefa terminou antes.
+const concurrentBuilds = [
+  "!packages/sdk/dist",
+  "!packages/sdk/dist/**",
+  "!apps/docs/dist",
+  "!apps/docs/dist/**",
+  "!apps/console/dist",
+  "!apps/console/dist/**",
+];
 // `exclude` de um projeto substitui o padrão do Vitest; preserva o node_modules.
 const exclude = (...patterns: string[]) => ["**/node_modules/**", "**/.git/**", ...patterns];
 // Limites de recurso vêm do ambiente para que vários agentes na mesma máquina
@@ -85,9 +102,21 @@ const timeout = (fallback: number) =>
   Number(process.env.VITEST_TEST_TIMEOUT) ||
   (process.platform === "win32" ? Math.max(fallback, 30_000) : fallback);
 
-// Comando de cada área para o ciclo local, calculado uma vez: cada um percorre
-// os arquivos de teste (vitestProjects).
-const areaCommands = Object.fromEntries(testProjects.map(({ name }) => [name, areaCommand(name)]));
+/**
+ * Extrai os nomes passados em `--project` na linha de comando do Vitest.
+ * Quando um processo roda só uma área (ex.: `vp test run --project packages`),
+ * `vite.config.ts` evita caminhar e ler arquivos `.test.ts` de outras áreas
+ * `shared` — que contaminavam o cache do Vite Task entre áreas independentes.
+ */
+function requestedProjects(argv: string[]) {
+  const names: string[] = [];
+  for (let index = 0; index < argv.length; index++) {
+    const arg = argv[index]!;
+    if (arg === "--project" && argv[index + 1]) names.push(argv[++index]!);
+    else if (arg.startsWith("--project=")) names.push(arg.slice("--project=".length));
+  }
+  return names;
+}
 
 /**
  * As tarefas do Vite Task. `skipped` são as tarefas que a PR pula no modo
@@ -116,7 +145,7 @@ export function runTasks(skipped: string[], finished: string[] | null = null) {
       testProjects.map(({ name }) => [
         `test:${name}`,
         {
-          command: areaCommands[name],
+          command: areaCommand(name),
           // O Vitest grava a ordem dos testes em node_modules/.vite/vitest.
           cache: {
             input: [{ auto: true }, ...generated, ...concurrentBuilds, "!.ci-results/**"],
@@ -322,13 +351,12 @@ export function runTasks(skipped: string[], finished: string[] | null = null) {
       },
     },
     // O gzip dos chunks principais do console fica na faixa dos tetos de budget.json
-    // (scripts/ci/budget.mjs). Compila de novo com o SHA fixo em zeros, para
-    // que o carimbo do commit não mude os bytes, em node_modules/.vite, fora
-    // das entradas. Espera ci:console para não compilar o mesmo projeto ao
-    // mesmo tempo e porque o build copia a documentação de ci:docs.
+    // (scripts/ci/budget.mjs). Compila com o SHA fixo em zeros em
+    // node_modules/.vite/console-budget, fora das entradas e sem colidir com
+    // apps/console/dist, então roda em paralelo com ci:console.
     "ci:budget": {
       command: "node scripts/ci/budget.mjs check",
-      dependsOn: ["ci:console"],
+      dependsOn: ["ci:packages", "ci:docs"],
       cache: {
         input: [{ auto: true }, ...generated, "!apps/console/dist/**"],
         output: [],
@@ -399,6 +427,7 @@ type VitestProject = ReturnType<typeof vitestProjects>[number];
 /** Um projeto em Node (ou jsdom, por arquivo), com a configuração de `test` da raiz. */
 const nodeProject = (project: VitestProject) => ({
   extends: true,
+  ...(project.area === "console" ? { plugins: [consoleReact()] } : {}),
   test: {
     name: project.name,
     include: project.include,
@@ -407,9 +436,15 @@ const nodeProject = (project: VitestProject) => ({
     isolate: project.isolate,
     // terms-of-use.ts: nos testes da plataforma, nenhuma versão dos termos de uso vigora;
     // as suítes dos termos usam a própria (tests/setup/terms-of-use.ts).
+    // build-info.ts: permite stubBuildSha() sem vi.mock("./buildInfo") por arquivo.
+    // console-query-cache.ts: responde pelos mocks de `convex/react` só nos testes do console.
     setupFiles: [
       ...(project.isolate ? [] : ["./tests/setup/file-isolation.ts"]),
       ...(project.area === "platform" ? ["./tests/setup/terms-of-use.ts"] : []),
+      ...(project.area === "platform" || project.area === "benchmark"
+        ? ["./tests/setup/build-info.ts"]
+        : []),
+      ...(project.area === "console" ? ["./tests/setup/console-query-cache.ts"] : []),
     ],
   },
 });
@@ -447,13 +482,18 @@ const browserProject = (project: VitestProject) => ({
   },
 });
 
+const selectedProjects = requestedProjects(process.argv);
+const isVitestProcess = process.env.VITEST === "true" || process.argv.includes("test");
+const scopedVitest =
+  isVitestProcess &&
+  selectedProjects.length > 0 &&
+  !selectedProjects.some(
+    (name) => name === "tooling" || name === "tooling-isolated" || name === "repository",
+  );
+
 export default defineConfig({
-  plugins: [consoleReact()],
   test: {
-    // console-query-cache.ts: o cache de consultas do console responde pelos
-    // mocks de `convex/react` de cada teste, inclusive os da plataforma que
-    // desenham telas do console.
-    setupFiles: ["./tests/setup/offline.ts", "./tests/setup/console-query-cache.ts"],
+    setupFiles: ["./tests/setup/offline.ts"],
     environment: "node",
     forceRerunTriggers,
     ...(maxWorkers
@@ -473,7 +513,7 @@ export default defineConfig({
     // roda sem isolamento por arquivo, e os arquivos dela que usam vi.mock
     // ficam em `<área>-isolated`, com worker novo por arquivo. Uma área
     // `browser` roda no Chromium (`browserProject`).
-    projects: vitestProjects().map((project) =>
+    projects: vitestProjectsFor(scopedVitest ? selectedProjects : null).map((project) =>
       project.browser ? browserProject(project) : nodeProject(project),
     ),
   },
@@ -486,12 +526,16 @@ export default defineConfig({
   // Tarefas que leem o Git para a própria prova, instalam do registro npm num
   // consumidor temporário ou carimbam o commit no recibo nunca usam cache.
   // Ordem em docs/desenvolvimento/ci.md (O grafo `validate`) e tempos em Runners e custo.
-  run: {
-    tasks: runTasks(
-      validateSkip(process.env.CI_VALIDATE_SKIP),
-      finishedAreas(process.env.CI_TESTS_FINISHED),
-    ),
-  },
+  ...(scopedVitest
+    ? {}
+    : {
+        run: {
+          tasks: runTasks(
+            validateSkip(process.env.CI_VALIDATE_SKIP),
+            finishedAreas(process.env.CI_TESTS_FINISHED),
+          ),
+        },
+      }),
   // Hook pre-commit (`.vite-hooks/pre-commit`, `vp staged`): recusa o commit com
   // formatação ou lint errados nos arquivos staged, como `check:changed` faz
   // antes do push (docs/desenvolvimento/ci.md, Hook pre-commit). Nada aqui grava

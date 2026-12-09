@@ -16,13 +16,14 @@ import {
   expireAndRerun,
   moveStream,
 } from "../../tests/helpers/captures";
+import { stubBuildSha } from "../../tests/helpers/platform";
 
 /**
  * Recovery of a capture: uncertain answers, 589, gaps by consNSU, repeated NSU, fences and
  * partially persisted batches.
  * Companies, keys and documents are synthetic; nothing here reaches a tax authority.
  */
-vi.mock("./buildInfo", () => ({ buildSha: "a".repeat(40) }));
+stubBuildSha("a".repeat(40));
 beforeEach(() => {
   vi.useFakeTimers();
   for (const [key, value] of Object.entries({

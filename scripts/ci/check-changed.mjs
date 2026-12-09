@@ -5,9 +5,10 @@
 // "Conferir só o que mudou". Não substitui bun run ci:local.
 //
 //   bun run check:changed [--base <ref>] [--dry-run]
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
+import { promisify } from "node:util";
 import {
   affectedProjects,
   classify,
@@ -67,17 +68,27 @@ if (change.mode === "empty") {
   process.exit(0);
 }
 
+const execFileAsync = promisify(execFile);
+
 /** Arquivos do programa de cada projeto, relativos à raiz, fora de node_modules. */
-function program(project) {
+async function program(project) {
   const tsc = join(root, "node_modules/typescript-7/bin/tsc");
-  const result = spawnSync(process.execPath, [tsc, "-p", project, "--listFilesOnly"], {
-    cwd: root,
-    encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024,
-  });
-  // A lista sai mesmo com erro de tipo; sem ela, o projeto entra por precaução.
-  if (result.error || !result.stdout.trim()) return null;
-  return result.stdout
+  let stdout = "";
+  try {
+    ({ stdout } = await execFileAsync(process.execPath, [tsc, "-p", project, "--listFilesOnly"], {
+      cwd: root,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    }));
+  } catch (error) {
+    // A lista sai mesmo com erro de tipo (exit code != 0); sem stdout, entra por precaução.
+    // maxBuffer estourado ou processo interrompido devolve stdout truncado: trata como desconhecido.
+    if (error?.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" || error?.killed || error?.signal)
+      return null;
+    stdout = typeof error?.stdout === "string" ? error.stdout : "";
+  }
+  if (!stdout.trim()) return null;
+  return stdout
     .split(/\r?\n/)
     .filter((line) => line && !line.includes("/node_modules/"))
     .map((line) => toPosix(relative(root, line)));
@@ -86,14 +97,20 @@ function program(project) {
 let projects = [];
 let workspaces = { changed: [], dependents: [] };
 if (change.mode === "full") {
-  const programs = {};
-  let unknown = false;
-  for (const project of typecheckProjects) {
-    const list = program(project);
-    if (list === null) unknown = true;
-    programs[project] = list ?? [];
+  if (change.everyProject) {
+    projects = [...typecheckProjects];
+  } else {
+    const entries = await Promise.all(
+      typecheckProjects.map(async (project) => [project, await program(project)]),
+    );
+    const programs = {};
+    let unknown = false;
+    for (const [project, list] of entries) {
+      if (list === null) unknown = true;
+      programs[project] = list ?? [];
+    }
+    projects = affectedProjects(change.files, programs, unknown);
   }
-  projects = affectedProjects(change.files, programs, change.everyProject || unknown);
   const boundaries = JSON.parse(
     readFileSync(join(root, "scripts/build/package-boundaries.json"), "utf8"),
   );
@@ -124,8 +141,56 @@ if (options.dryRun) {
   process.exit(0);
 }
 
+function runStepAsync(step) {
+  const started = Date.now();
+  const [command, ...args] = step.command;
+  const bin = command === "vp" ? "bun" : command === "node" ? process.execPath : command;
+  const argv = command === "vp" ? ["x", "vp", ...args] : args;
+  return new Promise((resolve) => {
+    const child = spawn(bin, argv, { cwd: root, stdio: ["ignore", "pipe", "pipe"] });
+    const chunks = [];
+    let settled = false;
+    const settle = (result) => {
+      if (settled) return;
+      settled = true;
+      resolve(result);
+    };
+    child.stdout.on("data", (chunk) => chunks.push(chunk));
+    child.stderr.on("data", (chunk) => chunks.push(chunk));
+    child.on("error", (error) =>
+      settle({
+        name: step.name,
+        passed: false,
+        seconds: (Date.now() - started) / 1000,
+        output: `${step.name}: ${error.message}\n`,
+      }),
+    );
+    child.on("close", (code) =>
+      settle({
+        name: step.name,
+        passed: code === 0,
+        seconds: (Date.now() - started) / 1000,
+        output: Buffer.concat(chunks).toString("utf8"),
+      }),
+    );
+  });
+}
+
 const results = [];
-for (const step of plan) {
+for (let index = 0; index < plan.length; index++) {
+  const step = plan[index];
+  // Projetos de typecheck são independentes entre si e cabem lado a lado.
+  if (step.name.startsWith("typecheck ") && plan[index + 1]?.name.startsWith("typecheck ")) {
+    const batch = [step];
+    while (plan[index + 1]?.name.startsWith("typecheck ")) batch.push(plan[++index]);
+    console.log(`\n▶ ${batch.map((item) => item.name).join(" + ")}`);
+    const settled = await Promise.all(batch.map(runStepAsync));
+    for (const item of settled) {
+      if (item.output.trim()) process.stdout.write(item.output);
+      results.push({ name: item.name, passed: item.passed, seconds: item.seconds });
+    }
+    continue;
+  }
   console.log(`\n▶ ${step.name}`);
   const started = Date.now();
   const [command, ...args] = step.command;
