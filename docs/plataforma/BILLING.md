@@ -1467,9 +1467,11 @@ Sem prova, dependendo de validação operacional:
   valores e metadados, cancelamentos, reembolsos e a configuração corrigida
   do portal, todos com a âncora no dia 1; com o anual cobrado na
   contratação (fatia 2b), as datas e as faturas do anual foram provadas de
-  novo pela [Parte A](#parte-a-executada-em-09122026). Ainda faltam os itens
-  operacionais da conta `live` listados em [Checkout anual](#checkout-anual),
-  [Upgrade do anual](#upgrade-do-anual) e [Rescisão](#rescisão-do-anual).
+  novo pela [Parte A](#parte-a-executada-em-09122026). Os itens listados em
+  [Checkout anual](#checkout-anual), [Upgrade do anual](#upgrade-do-anual) e
+  [Rescisão](#rescisão-do-anual) foram conferidos só no sandbox, como pede
+  cada lista, e não na conta `live`: na ativação de 09/12/2026 nenhuma compra
+  real foi feita, então nenhum deles foi observado com dinheiro real.
 - Smart Retries, Pix desligado e e-mails do Stripe foram configurados no
   painel da conta `live` pelo mantenedor em 09/12/2026, sem demonstração. O
   portal foi conferido pelo `check-billing-stripe`.

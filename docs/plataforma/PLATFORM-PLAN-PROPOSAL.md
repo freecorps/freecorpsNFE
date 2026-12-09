@@ -7,11 +7,13 @@ Consultoria de integração é opcional, a R$ 180/h, mediante contratação pré
 Esta versão substitui a referência assistida de R$ 299/R$ 999 e seu piso de
 R$ 2.490, inclusive as taxas de implantação daquela referência.
 
-**O catálogo permanece desligado para lançamento. Estes preços ainda não são
-ofertados.** O aceite do desenho não prova restauração real, arquivo econômico,
-margem medida nem configuração real dos fundos. Todos esses gates precisam
-ser satisfeitos antes da admissão comercial. Não houve alteração remota de
-assinatura, atribuição ou cobrança neste trabalho.
+**O catálogo e o anual estão ligados na produção desde 09/12/2026**
+([ativação](BILLING.md#ativação-em-produção-em-09122026), #35). Até então, o
+catálogo ficou desligado, e os parágrafos abaixo registram as decisões desse
+período. O aceite do desenho não provou restauração real, arquivo econômico,
+margem medida nem configuração real dos fundos; a
+[ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md) retirou o aporte de
+custódia que dependia desses fundos.
 
 Em 27/10/2026, o mantenedor decidiu manter o catálogo desligado e registrar
 o déficit da guarda quente de organizações abertas como bloqueio de
@@ -27,7 +29,7 @@ fria de organizações abertas, com reidratação sob IDs novos
 aporte maior, revisão de preço ou estoque e reserva mensal de margem. A
 custódia está implementada e desligada, sem prova operacional completa
 ([consolidação na #549](https://github.com/freecorps/freecorpsNFE-arquivo/issues/549#issuecomment-6530738648)).
-O catálogo continua desligado. Em 09/12/2026, a
+O catálogo seguiu desligado. Em 09/12/2026, a
 [ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md) trocou essa custódia
 pela guarda só enquanto a organização está ativa, sem aporte.
 
@@ -44,8 +46,8 @@ até a retirada da importação ABRASF em 02/11/2026. A série D3 já entregou p
 termo, Pix assistido, concessão pela fatura anual do Stripe e Checkout anual
 (#655, #660, #663, #666 e #675), e o upgrade do Intermediário anual para o
 Grande anual. Console e rescisão, com o reembolso, ainda faltam.
-O interruptor anual e o catálogo continuam desligados, sem oferta anual
-([cobrança](BILLING.md#plano-anual)).
+O interruptor anual e o catálogo ficaram desligados até 09/12/2026, quando
+os dois foram ligados na produção ([cobrança](BILLING.md#plano-anual)).
 
 A fonte das cotas é
 [`planCatalog.ts`](../../platform/convex/lib/planCatalog.ts). O modelo
