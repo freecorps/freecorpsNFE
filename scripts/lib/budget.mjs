@@ -118,14 +118,19 @@ export function consoleViolations(ceilings, measured) {
  * comando numa PR que não saiu da faixa não muda o arquivo.
  * @param {Record<string, number> | undefined} ceilings
  * @param {Record<string, number>} measured
+ * @returns {Record<string, number>}
  */
 export function updatedCeilings(ceilings, measured) {
   const outside = new Set(consoleViolations(ceilings, measured).map(({ name }) => name));
   return Object.fromEntries(
-    Object.entries(measured).map(([name, value]) => [
-      name,
-      outside.has(name) ? value + consoleHeadroom(value) : ceilings[name],
-    ]),
+    Object.entries(measured).map(([name, value]) => {
+      const kept = ceilings?.[name];
+      // Fora da lista, o nome tem teto registrado: consoleViolations aponta o ausente.
+      return [
+        name,
+        outside.has(name) || kept === undefined ? value + consoleHeadroom(value) : kept,
+      ];
+    }),
   );
 }
 

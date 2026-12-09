@@ -1,8 +1,9 @@
 # Fragmentos do changelog
 
 Cada PR que muda o que alguém usa acrescenta aqui um arquivo novo,
-`<slug>.md` (letras minúsculas, dígitos e hífen, como `issue-443.md` ou
-`exportacao-ptax-da-fatura.md`), com uma ou mais entradas de lista no formato
+`<slug>.md` com o assunto (letras minúsculas, dígitos e hífen, como
+`exportacao-ptax-da-fatura.md`; o número da issue sozinho colide entre duas PRs
+da mesma issue), com uma ou mais entradas de lista no formato
 da seção "Não publicado" do [CHANGELOG.md](../CHANGELOG.md):
 
 ```markdown
@@ -16,6 +17,7 @@ fragmento; uma entrada já trazida para o `CHANGELOG.md` se corrige lá.
 
 Na publicação, `bun run changelog:collect` traz os fragmentos para o topo de
 "Não publicado", o mais novo primeiro, e os apaga
-([release.md](../docs/operacao/release.md)). `scripts/repo/changelog.test.ts`
-recusa fragmento com nome fora do padrão, com título ou que não começa por
-uma entrada de lista.
+([release.md](../docs/operacao/release.md)). A coleta confere todos antes
+de gravar e recusa fragmento com nome fora do padrão, com título ou que não
+começa por uma entrada de lista. Nenhum teste lê esta pasta, e uma PR de código
+com o seu fragmento continua no grafo reduzido do CI.

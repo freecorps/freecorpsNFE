@@ -478,8 +478,8 @@ O passo não roda no push na `main` nem nas publicações manuais: o aumento é
 julgado uma vez, na PR. Tirar a label depois de o check passar não o reprova;
 quem revisa vê a label e o diff do arquivo. Na PR que criou o arquivo (#245),
 o runner Linux mediu o mesmo total que o Windows. Se um dia os
-dois divergirem, `ci:budget` reprova com os dois valores, e o número do runner
-é o que vale. Uma base que não resolve num commit reprova o passo; só uma base
+dois divergirem a ponto de sair da faixa, `ci:budget` reprova com o teto e o
+medido, e o teto gravado parte do número do runner. Uma base que não resolve num commit reprova o passo; só uma base
 sem `budget.json` passa sem comparar, e mesmo então o arquivo da PR precisa
 ter só tetos numéricos.
 
@@ -488,16 +488,19 @@ mudava `total`: duas PRs do console abertas ao mesmo tempo conflitavam em
 `budget.json`, e cada merge pedia rebase, `budget:update` e outro
 `Validate`. A folga troca esse conflito por uma tolerância: um crescimento
 dentro dela entra sem label e sem diff no arquivo. O limite de baixo da faixa
-mantém o que a igualdade exata protegia: uma redução que não baixa o teto não
-fica guardada como folga para um aumento posterior passar sem label, porque
-o teto passa a `folgado` e o passo reprova.
+limita o que a igualdade exata impedia: uma redução que não baixa o teto fica
+guardada como folga só até duas folgas, cerca de 2% do chunk (uns 17 KB no
+`total`); passou disso, o teto fica `folgado` e o passo reprova. Até esse
+limite, um aumento posterior entra sem label e sem diff no arquivo.
 
-Duas PRs que crescem cada uma dentro da folga entram sem tocar o arquivo, mas
-juntas podem passar do teto: o ruleset não exige PR atualizada, e cada uma foi
-medida sobre a sua base. O `Validate` do push na `main` e a próxima mudança
-do console que roda `ci:budget` reprovam com `acima`; rode `bun run budget:update`, faça commit e, como o
-teto sobe, ponha a label `budget-increase`, explicando na PR de onde veio o
-aumento.
+Duas PRs que mudam o bundle cada uma dentro da faixa entram sem tocar o
+arquivo, mas juntas podem sair dela: o ruleset não exige PR atualizada, e cada
+uma foi medida sobre a sua base. Dois crescimentos podem passar do teto
+(`acima`), e duas reduções podem deixá-lo `folgado`. O `Validate` do push
+na `main` e a próxima mudança do console que roda `ci:budget` reprovam; rode
+`bun run budget:update` e faça commit. Quando o teto sobe, a PR leva a label
+`budget-increase` e explica de onde veio o aumento; baixar o teto não pede
+label. O critério da #443 vale enquanto a soma das PRs paralelas cabe na faixa.
 
 ## Testes
 

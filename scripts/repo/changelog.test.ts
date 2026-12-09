@@ -1,8 +1,5 @@
-import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
-import { CHANGES_DIR, collectChangelog, fragmentEntries } from "../lib/changelog.mjs";
-import { repoRoot } from "../lib/repo-root.mjs";
+import { collectChangelog, fragmentEntries } from "../lib/changelog.mjs";
 
 const changelog = [
   "# Changelog",
@@ -60,13 +57,5 @@ describe("changelog em fragmentos", () => {
     expect(() => collectChangelog("# Changelog\n", [{ name: "a.md", text: "- x" }])).toThrow(
       "Não publicado",
     );
-  });
-
-  it("cada fragmento de changes/ tem nome e formato que a coleta aceita", () => {
-    // Só os fragmentos: o CHANGELOG.md continua documentação, que nenhum teste lê.
-    for (const name of readdirSync(join(repoRoot, CHANGES_DIR)).filter((n) => n !== "README.md"))
-      expect(() =>
-        fragmentEntries(name, readFileSync(join(repoRoot, CHANGES_DIR, name), "utf8")),
-      ).not.toThrow();
   });
 });

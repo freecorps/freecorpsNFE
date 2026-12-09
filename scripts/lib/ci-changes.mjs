@@ -17,7 +17,15 @@ import { testProjects } from "./test-projects.mjs";
  * documentação: o grafo roda. O push na `main` roda o grafo depois do merge, e
  * um teste que passasse a ler um desses arquivos falharia ali.
  */
-export const documentationPaths = ["*.md", "docs/**/*.md", ".agents/**/*.md", ".claude/**/*.md"];
+// changes/*.md são os fragmentos do changelog (#443), que só changelog:collect lê,
+// na publicação: uma PR de código com o seu fragmento continua no grafo reduzido.
+export const documentationPaths = [
+  "*.md",
+  "changes/*.md",
+  "docs/**/*.md",
+  ".agents/**/*.md",
+  ".claude/**/*.md",
+];
 
 /** Markdown que algum teste, build ou prova lê; muda-los roda o grafo. */
 export const consumedDocumentation = [

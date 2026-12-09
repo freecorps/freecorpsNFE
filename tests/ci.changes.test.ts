@@ -32,6 +32,8 @@ it("treats as documentation only the Markdown that no task but formatting reads"
     "docs/plataforma/ISSUANCE.md",
     "docs/README.md",
     "CHANGELOG.md",
+    "changes/README.md",
+    "changes/exportacao-ptax-da-fatura.md",
     "DESIGN.md",
     "CLAUDE.md",
     ".agents/README.md",
