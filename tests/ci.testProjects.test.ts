@@ -9,12 +9,14 @@ import { sanitizeReport } from "../scripts/lib/ci.mjs";
 import { subprocessEnvironment } from "../scripts/lib/subprocess-environment.mjs";
 import {
   areaCommand,
+  areaFiles,
   mocks,
   projectsFor,
   reportSuites,
   suiteFor,
   testProjects,
   vitestProjects,
+  vitestProjectsFor,
 } from "../scripts/lib/test-projects.mjs";
 
 /**
@@ -75,13 +77,19 @@ it("shares workers only in shared areas, and isolates every file that mocks a mo
   );
   for (const project of shared) {
     expect(project.setupFiles?.[0]).toBe("./tests/setup/file-isolation.ts");
-    const isolated = projects.find(({ name }) => name === `${project.name}-isolated`)!;
-    expect(isolated.isolate).toBe(true);
     const files = testFiles.filter((file) => owners(file).includes(project.name));
-    expect(isolated.include.length).toBeGreaterThan(0);
-    for (const file of files) expect(isolated.include.includes(file), file).toBe(mocks(file));
-    for (const file of isolated.include) expect(files).toContain(file);
-    for (const file of isolated.include) expect(project.exclude).toContain(file);
+    const mocked = files.filter((file) => mocks(file));
+    const isolated = projects.find(({ name }) => name === `${project.name}-isolated`);
+    if (mocked.length > 0) {
+      expect(isolated, project.name).toBeDefined();
+      expect(isolated!.isolate).toBe(true);
+      expect(isolated!.include.length).toBeGreaterThan(0);
+      for (const file of files) expect(isolated!.include.includes(file), file).toBe(mocks(file));
+      for (const file of isolated!.include) expect(files).toContain(file);
+      for (const file of isolated!.include) expect(project.exclude).toContain(file);
+    } else {
+      expect(isolated, project.name).toBeUndefined();
+    }
   }
 });
 
@@ -255,10 +263,11 @@ it("runs exactly the area's projects from each CI area task, and every project i
     ran.push(...projectNames);
   }
   // Together the area tasks run every Vitest project, each once.
-  expect(ran.sort()).toEqual(
+  const compare = (a: string, b: string) => a.localeCompare(b);
+  expect(ran.sort(compare)).toEqual(
     vitestProjects()
-      .map(({ name }) => name)
-      .sort(),
+      .map(({ name }) => String(name))
+      .sort(compare),
   );
 });
 
@@ -321,4 +330,31 @@ it("keeps the platform commands on the platform and packages projects", () => {
   expect(read("package.json")["platform:test"]).toBe(
     "vp run test:platform && vp run test:packages",
   );
+});
+
+it("lists every tracked test file of each area in areaFiles, including scripts/build", () => {
+  const tracked = execFileSync("git", ["ls-files", "*.test.ts", "*.test.tsx"], {
+    encoding: "utf8",
+  })
+    .trim()
+    .split("\n")
+    .filter(Boolean);
+  for (const { name } of testProjects) {
+    const owned = tracked.filter((file) => projectsFor(file).some((owner) => owner.name === name));
+    const listed = new Set(areaFiles(name));
+    for (const file of owned) expect(listed.has(file), `${name}: ${file}`).toBe(true);
+  }
+});
+
+it("scopes vitestProjectsFor to matching areas, handles globs and rejects unknown names", () => {
+  expect(vitestProjectsFor(["packages"]).map((p) => p.name)).toEqual(["packages"]);
+  expect(vitestProjectsFor(["platform*"]).map((p) => p.name)).toEqual([
+    "platform",
+    "platform-isolated",
+  ]);
+  expect(vitestProjectsFor(["*"]).map((p) => p.name)).toEqual(vitestProjects().map((p) => p.name));
+  expect(vitestProjectsFor(["!tooling"]).map((p) => p.name)).toEqual(
+    vitestProjects().map((p) => p.name),
+  );
+  expect(vitestProjectsFor(["inexistente"])).toEqual([]);
 });

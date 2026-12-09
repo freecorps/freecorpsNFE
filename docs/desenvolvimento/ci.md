@@ -107,9 +107,9 @@ diz, tarefa a tarefa, se executou ou repetiu um resultado e por quê.
 | `ci:test:<área>`          | `node scripts/ci/ci.mjs test-area <área>`                                         | `ci:packages`                       | sim                       |
 | `ci:tests`                | `node scripts/ci/ci.mjs collect-tests`                                            | cada `ci:test:<área>`               | não: revisão              |
 | `ci:tooling`              | `node .github/scripts/check-tooling.mjs`                                          |                                     | sim                       |
-| `ci:docs`                 | `node apps/docs/scripts/build.mjs`                                                |                                     | sim, só local             |
+| `ci:docs`                 | `node apps/docs/scripts/build.mjs`                                                |                                     | sim                       |
 | `ci:console`              | `node scripts/console/console.mjs package`                                        | `ci:packages`, `ci:sdk`¹, `ci:docs` | sim                       |
-| `ci:budget`               | `node scripts/ci/budget.mjs check`                                                | `ci:console`                        | sim                       |
+| `ci:budget`               | `node scripts/ci/budget.mjs check`                                                | `ci:packages`, `ci:docs`            | sim                       |
 | `ci:auth-worker`          | `node --experimental-strip-types scripts/proofs/prove-auth-worker.mjs`            |                                     | não: Git                  |
 
 ¹ `ci:sdk:build` no [grafo reduzido](#grafo-reduzido), que não roda `ci:sdk`.
@@ -127,9 +127,11 @@ a revisão do checkout. Somadas, levam cerca de 15 a 20 s no runner, lado a lado
 com as demais. `ci:contracts` usa cache com `CONTRACT_BASE` na chave e lê o
 objeto da base pelo Git; o Vite Task não registrou nada dentro de `.git` nos
 clones medidos, e a tarefa, de menos de 1 s, repete quando a base é a mesma.
-`ci:docs` executa em todo run do CI: o build do React Router informa toda
-variável de ambiente como entrada, e `GITHUB_RUN_ID` muda a cada run; a saída
-é a mesma e `ci:console` continua repetindo. `ci:console` lê o Git só para carimbar o SHA em
+`ci:docs` filtra o ambiente passado ao build do React Router com
+`subprocessEnvironment` (`apps/docs/scripts/build.mjs`), sem variáveis voláteis
+como `GITHUB_RUN_ID` ou `ACTIONS_ORCHESTRATION_ID`, e repete do cache também no
+CI. `ci:budget` depende apenas de `ci:packages` e `ci:docs`, rodando em
+paralelo a `ci:console`. `ci:console` lê o Git só para carimbar o SHA em
 `dist/build.json` e no bundle, que o CI nunca publica; `.git` fica fora das
 entradas dela, e uma repetição traz o pacote carimbado com o SHA do run que o
 compilou.
@@ -177,8 +179,9 @@ Actions ainda não foi visto.
 
 Cada área de testes de `scripts/lib/test-projects.mjs` é uma tarefa
 `ci:test:<área>`, que roda os projetos do Vitest dela e grava o recibo
-`.ci-results/tests/<área>.json` (resultado, contagens e o run e o commit em que
-os testes de fato rodaram). O recibo é a saída guardada no cache: uma repetição
+`.ci-results/tests/<área>.json` (resultado, contagens, duração sanitizada, top
+5 arquivos mais lentos e o run e o commit em que os testes de fato rodaram). O
+recibo é a saída guardada no cache: uma repetição
 o restaura para as mesmas entradas. Ele não lê `revision.json`, que muda a cada
 commit. `ci:tests` junta os recibos em `tests.json`, sob a revisão do checkout,
 e reprova se uma área falta, falhou ou contou outro número de arquivos que os
@@ -189,8 +192,9 @@ motivo de cada pendente aceito; área fora da lista aceita zero. Um `skipIf` ou
 aprova. Fora do CI o teto não vale: no Windows ou sem o `age`, outros testes
 ficam pendentes de propósito. `node scripts/ci/ci.mjs identity` apaga os recibos antes do
 grafo, e o passo `approve` só emite `tested_sha` com todas as áreas aprovadas
-nesse `tests.json`. O resumo do job mostra, por área, se ela executou neste
-checkout ou repetiu o resultado de qual run.
+nesse `tests.json`. O resumo do job mostra, por área, duração, se ela executou
+neste checkout ou repetiu o resultado de qual run e os 10 arquivos de teste
+mais lentos do conjunto.
 
 Quando uma tarefa falha, o `vp run` encerra as que ainda estão em execução, que
 aparecem no resumo do grafo com `exit code: 137` e sem resultado; o Vite+ 1.5.1
@@ -518,8 +522,11 @@ label. O critério da #443 vale enquanto a soma das PRs paralelas cabe na faixa.
 
 `scripts/lib/test-projects.mjs` divide a suíte em projetos do Vitest por área,
 que `vite.config.ts` monta com as tarefas `test:<área>` do ciclo local e
-`ci:test:<área>` do grafo. No CI, cada área roda com três workers e timeout de
-60 s por teste, e só quando alguma entrada dela mudou
+`ci:test:<área>` do grafo. No CI, `areaWorkers` em `scripts/lib/ci.mjs` calibra
+os workers por área quando `VITEST_MAX_WORKERS` não é definido (`1` para
+`console-browser` e `repository`, `2` para as demais áreas até 4 vCPUs e `3` em
+máquinas maiores) com timeout de 60 s por teste, evitando contenção quando
+quatro tarefas rodam lado a lado, e só quando alguma entrada dela mudou
 ([Cache do grafo](#cache-do-grafo)); os projetos dão a cada área o seu timeout
 local. `bun run ci:test` ainda roda a suíte inteira num processo só.
 
@@ -645,22 +652,27 @@ passo (#342). Uma biblioteca que falte derruba o `console-browser` ao abrir o
 navegador. Quando escrever um teste de navegador está em
 [testes.md](testes.md#jsdom-ou-navegador).
 
-O projeto `platform` roda sem isolamento por arquivo (`shared` em
+Todas as áreas em Node/jsdom (`platform`, `packages`, `console`, `tooling`,
+`repository` e `benchmark`) rodam sem isolamento por arquivo (`shared: true` em
 `test-projects.mjs`). Com isolamento, cada arquivo ganhava um worker novo e
 o primeiro teste de cada um carregava de novo o grafo de `platform/convex`,
-Better Auth e os componentes, 5 a 7 s dentro do timeout do teste. Sem ele, o
-grafo carrega uma vez por worker. `tests/setup/file-isolation.ts` devolve ao
-arquivo seguinte o worker como um worker novo o receberia: timers reais,
+Better Auth, jsdom e os componentes, 5 a 7 s dentro do timeout do teste. Sem
+ele, o grafo carrega uma vez por worker. `tests/setup/file-isolation.ts` devolve
+ao arquivo seguinte o worker como um worker novo o receberia: timers reais,
 nenhum timer pendente do arquivo anterior, `process.env` original, globais
-de `vi.stubGlobal` desfeitos e spies originais. Uma atribuição direta em
+de `vi.stubGlobal` desfeitos, spies originais, `buildSha` (`tests/setup/build-info.ts`)
+e DOM/storage limpos quando em jsdom. Uma atribuição direta em
 `globalThis` fica, porque apagá-la quebraria um módulo já carregado que a fez
 ao ser importado. `tests/ci.fileIsolation.test.ts` prova isso com dois arquivos num
 worker, que falham sem o setup. `vi.mock` não substitui um módulo que outro
 arquivo do worker já carregou, então os arquivos que mocam, direto ou por um
-helper de `tests/`, vão para `platform-isolated`, com worker novo por
-arquivo. A lista vem da leitura dos arquivos e não precisa de manutenção.
-`vp run test:platform` e o `test` de `platform/` rodam os dois projetos;
-`--project platform` sozinho deixa os isolados de fora.
+helper de `tests/`, vão para `<área>-isolated`, com worker novo por arquivo
+(omitido quando vazio). Em `platform` e `benchmark`, use `stubBuildSha` de
+`tests/helpers/platform.ts` em vez de mockar `./buildInfo`, mantendo o arquivo
+nos workers compartilhados. A lista vem da leitura dos arquivos e não precisa
+de manutenção. `vp run test:<área>` e o `test` de `platform/` rodam os dois
+projetos quando há isolados; `--project platform` sozinho deixa os isolados de
+fora.
 
 Com três workers, como no CI, a área `platform` cai de 32,0 s para 21,9 s
 (mediana de três pares intercalados), e o primeiro teste de cada arquivo de 5
@@ -704,14 +716,15 @@ atravessa `.claude/worktrees/`).
 O que testar, em que camada e como provar uma correção estão em
 [testes.md](testes.md). Durante o desenvolvimento, rode só a área alterada:
 
-| Comando                 | O que roda                                                 |
-| ----------------------- | ---------------------------------------------------------- |
-| `vp run test:<área>`    | Um projeto; repete o resultado aprovado se nada lido mudou |
-| `bun run platform:test` | `test:platform` e `test:packages`                          |
-| `test` de um workspace  | Só aquele workspace; em `platform/`, a área `platform`     |
-| `bun run test:changed`  | Só os testes alcançados pelas mudanças desde `origin/main` |
-| `vp test run <arquivo>` | Um arquivo, sem cache                                      |
-| `vp test run`           | A suíte toda, sem cache                                    |
+| Comando                 | O que roda                                                        |
+| ----------------------- | ----------------------------------------------------------------- |
+| `vp run test:<área>`    | Um projeto; repete o resultado aprovado se nada lido mudou        |
+| `bun run platform:test` | `test:platform` e `test:packages`                                 |
+| `test` de um workspace  | Só aquele workspace; em `platform/`, a área `platform`            |
+| `bun run test:changed`  | Só os testes alcançados pelas mudanças desde `origin/main`        |
+| `bun run test:profile`  | Mede tempos por área, arquivos e testes mais lentos (`--compare`) |
+| `vp test run <arquivo>` | Um arquivo, sem cache                                             |
+| `vp test run`           | A suíte toda, sem cache                                           |
 
 Com vários agentes na mesma máquina, `VITEST_MAX_WORKERS=2` (ou `50%`) divide
 os núcleos e `VITEST_TEST_TIMEOUT` amplia o limite por teste.
@@ -1468,10 +1481,11 @@ comando sai com 1 se alguma falhou:
 | Testes alcançados      | `vp test run --changed <merge-base>`, pelo grafo de imports, nos projetos do Vitest |
 
 O projeto de typecheck entra pelo programa real de cada `tsconfig`
-(`tsc --listFilesOnly`) e não só pelo grafo de pacotes: o console importa
-`platform/convex` por caminho relativo, sem declarar a dependência. Uma mudança
-em `tsconfig*.json`, `package.json` ou `bun.lock`, ou um arquivo de código
-apagado, checa os cinco projetos. O resumo também lista os pacotes de
+(`tsc --listFilesOnly`, descobertos em paralelo) e não só pelo grafo de pacotes:
+o console importa `platform/convex` por caminho relativo, sem declarar a
+dependência. Uma mudança em `tsconfig*.json`, `package.json` ou `bun.lock`, ou
+um arquivo de código apagado, pula a descoberta e checa os cinco projetos em
+paralelo. O resumo também lista os pacotes de
 `scripts/build/package-boundaries.json` alterados e os que dependem deles. Uma
 mudança só de documentação, pela mesma regra do job Validate, roda a formatação
 e os testes que leem toda a documentação. `--dry-run` mostra arquivos, projetos

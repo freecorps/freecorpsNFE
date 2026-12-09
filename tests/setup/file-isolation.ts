@@ -12,7 +12,10 @@ import { afterAll, beforeAll, vi } from "vite-plus/test";
  * `afterAll` daqui roda depois dos do próprio arquivo.
  */
 type Timer = ReturnType<typeof setTimeout>;
-const state = globalThis as typeof globalThis & { __fileTimers?: Set<Timer> };
+const state = globalThis as typeof globalThis & {
+  __fileTimers?: Set<Timer>;
+  __fnfeTestBuildSha?: string | null;
+};
 
 // Uma vez por worker: registra os timers reais que cada arquivo cria. Um timer
 // pendente (uma função agendada do convex-test, por exemplo) dispararia no
@@ -56,6 +59,13 @@ afterAll(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  state.__fnfeTestBuildSha = null;
+  if (typeof document !== "undefined") {
+    document.body.innerHTML = "";
+    document.head.innerHTML = "";
+  }
+  if (typeof localStorage !== "undefined") localStorage.clear();
+  if (typeof sessionStorage !== "undefined") sessionStorage.clear();
   // No lugar, sem trocar o objeto que módulos já carregados podem guardar.
   for (const key of Object.keys(process.env)) if (!(key in env)) delete process.env[key];
   Object.assign(process.env, env);

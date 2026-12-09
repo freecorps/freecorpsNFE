@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { api, internal } from "../_generated/api";
-import { person } from "../../../tests/helpers/platform";
+import { person, stubBuildSha } from "../../../tests/helpers/platform";
 import { fixture as corpus } from "../../../tests/helpers/nfe-corpus";
 import { distributionXml } from "../../../tests/helpers/distribution";
 import {
@@ -21,7 +21,7 @@ import {
   scheduledResume,
 } from "../../../tests/helpers/siteCaptureContinuity";
 
-vi.mock("../buildInfo", () => ({ buildSha: "a".repeat(40) }));
+stubBuildSha("a".repeat(40));
 
 beforeEach(() => {
   vi.useFakeTimers();

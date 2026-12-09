@@ -4,12 +4,13 @@ import { distributionXml, nsu } from "../../tests/helpers/distribution";
 import { fixture as corpus } from "../../tests/helpers/nfe-corpus";
 import type { Id } from "./_generated/dataModel";
 import { setup, human, fixture, claim, persist } from "../../tests/helpers/captures";
+import { stubBuildSha } from "../../tests/helpers/platform";
 
 /**
  * What the source answered: its last NSU, refusals and the 999 attention.
  * Companies, keys and documents are synthetic; nothing here reaches a tax authority.
  */
-vi.mock("./buildInfo", () => ({ buildSha: "a".repeat(40) }));
+stubBuildSha("a".repeat(40));
 beforeEach(() => {
   vi.useFakeTimers();
   for (const [key, value] of Object.entries({

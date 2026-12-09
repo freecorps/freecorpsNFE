@@ -5,12 +5,13 @@ import { consoleProjectFor } from "../../tests/helpers/console";
 import { fixture as corpus } from "../../tests/helpers/nfe-corpus";
 import type { Id } from "./_generated/dataModel";
 import { human, fixture, claim, persist, moveStream } from "../../tests/helpers/captures";
+import { stubBuildSha } from "../../tests/helpers/platform";
 
 /**
  * Who reads and controls a capture, and the transfer of a stream between projects.
  * Companies, keys and documents are synthetic; nothing here reaches a tax authority.
  */
-vi.mock("./buildInfo", () => ({ buildSha: "a".repeat(40) }));
+stubBuildSha("a".repeat(40));
 beforeEach(() => {
   vi.useFakeTimers();
   for (const [key, value] of Object.entries({

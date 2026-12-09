@@ -15,6 +15,7 @@ import { claim, fixture as captureFixture, persist } from "../../tests/helpers/c
 import { distributionXml } from "../../tests/helpers/distribution";
 import {
   platformTest,
+  stubBuildSha,
   usePlatformEnvironment,
   type PlatformTest,
 } from "../../tests/helpers/platform";
@@ -50,7 +51,7 @@ const LIMITS = benchmarkLimits("capacityContention", [
   "exportTotalsWrites",
   "zeroDeltaWrites",
 ] as const);
-vi.mock("./buildInfo", () => ({ buildSha: "a".repeat(40) }));
+stubBuildSha("a".repeat(40));
 usePlatformEnvironment({
   siteUrl: "http://localhost:5191",
   convexSiteUrl: "http://127.0.0.1:3240",

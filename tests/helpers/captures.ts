@@ -11,7 +11,7 @@ import { platformTest, person } from "./platform";
  * Fixtures of the NF-e distribution capture suites (platform/convex/captures*.test.ts): a
  * synthetic company with people and keys, the steps of one capture (claim, raw answer, delivery,
  * batch description, persistence), the expiry of a lease and the move of a stream to another
- * project. Each test file mocks `./buildInfo` and sets the environment and the clock itself.
+ * project. Each test file sets `buildSha` via `stubBuildSha` and sets the environment and the clock itself.
  */
 export const setup = () => platformTest();
 /** A signed-in member of `role` (`person`), with its membership. */

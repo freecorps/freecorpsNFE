@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { capturePlan, person } from "../../../tests/helpers/platform";
+import { capturePlan, person, stubBuildSha } from "../../../tests/helpers/platform";
 import { fixture as corpus } from "../../../tests/helpers/nfe-corpus";
 import { SITE_CAPTURE_ACTION, SITE_CAPTURE_HOURLY_LIMIT } from "./siteCapture";
 import * as certificateRuntime from "./certificateRuntime";
@@ -17,7 +17,7 @@ import {
   streamOf,
 } from "../../../tests/helpers/siteCapture";
 
-vi.mock("../buildInfo", () => ({ buildSha: "a".repeat(40) }));
+stubBuildSha("a".repeat(40));
 
 beforeEach(() => {
   vi.useFakeTimers();

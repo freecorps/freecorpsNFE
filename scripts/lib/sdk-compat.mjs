@@ -144,6 +144,17 @@ export function compareSdk({ previous, next, compatPath, overlay = new Map() }) 
     types: [],
   };
   const files = new Map([...overlay].map(([path, text]) => [resolve(path), text]));
+  // Diretórios ancestrais dos arquivos em overlay, em O(1) para directoryExists.
+  const overlayDirs = new Set();
+  for (const filePath of files.keys()) {
+    let dir = dirname(filePath);
+    while (dir && !overlayDirs.has(dir)) {
+      overlayDirs.add(dir);
+      const parent = dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+  }
   const host = ts.createCompilerHost(options);
   const readFile = host.readFile.bind(host);
   const fileExists = host.fileExists.bind(host);
@@ -152,8 +163,7 @@ export function compareSdk({ previous, next, compatPath, overlay = new Map() }) 
   host.readFile = (path) => files.get(key(path)) ?? readFile(path);
   host.fileExists = (path) => files.has(key(path)) || fileExists(path);
   host.directoryExists = (path) =>
-    [...files.keys()].some((file) => file.startsWith(key(path))) ||
-    (directoryExists ? directoryExists(path) : existsSync(path));
+    overlayDirs.has(key(path)) || (directoryExists ? directoryExists(path) : existsSync(path));
   host.getSourceFile = (path, language) => {
     const text = host.readFile(path);
     if (text === undefined) return undefined;
@@ -232,9 +242,31 @@ export function compareSdk({ previous, next, compatPath, overlay = new Map() }) 
       .toSorted((a, b) => a.localeCompare(b));
     return sha256([`${self}\0${digestOf(file)}`, ...closure].join("\n"));
   };
+  // Arquivos exclusivos de `next` com o mesmo closureKey que um arquivo já
+  // validado de `previous` exportam tipos matematicamente idênticos (mesmo
+  // texto, formato e grafo transitivo de imports, sem declarações globais).
+  // A deduplicação é estritamente unidirecional (next -> previous), fazendo o
+  // TypeScript responder Identical<A, B> em O(1) para rotas inalteradas sem
+  // nunca redirecionar um arquivo de `previous` para `next`.
+  const previousFiles = new Set(entries.map((e) => key(resolve(previous[e]))));
+  for (const path of previousFiles)
+    for (const target of imports.get(path) ?? []) previousFiles.add(target);
+  const canonicalByClosure = new Map();
+  /** @type {Map<string, string>} */
+  const sameAsCanonical = new Map();
+  /** @type {Array<[string, string]>} */
+  const nextClosureCandidates = [];
   for (const file of sources) {
     if (/[\\/]node_modules[\\/]/.test(file.fileName)) continue;
     const checked = declaresGlobals ? null : closureKey(file);
+    if (checked) {
+      const filePath = key(file.fileName);
+      if (previousFiles.has(filePath)) {
+        if (!canonicalByClosure.has(checked)) canonicalByClosure.set(checked, filePath);
+      } else {
+        nextClosureCandidates.push([filePath, checked]);
+      }
+    }
     if (checked && compiled.has(checked)) continue;
     const errors = errorsOf([
       ...first.getSyntacticDiagnostics(file),
@@ -242,6 +274,10 @@ export function compareSdk({ previous, next, compatPath, overlay = new Map() }) 
     ]);
     if (errors.length) throw new Error(`Declaração com erro: ${message(errors[0])}`);
     if (checked) compiled.add(checked);
+  }
+  for (const [filePath, checked] of nextClosureCandidates) {
+    const canonical = canonicalByClosure.get(checked);
+    if (canonical && canonical !== filePath) sameAsCanonical.set(filePath, canonical);
   }
   const checker = first.getTypeChecker();
   const exportsOf = (path) => {
@@ -488,12 +524,13 @@ export function compareSdk({ previous, next, compatPath, overlay = new Map() }) 
 
   // Identical is the compiler's own identity relation: an optional field added or removed, a
   // nested `any` or a changed modifier all make two types different even when each is
-  // assignable to the other.
+  // assignable to the other. Short-circuiting Identical/IsAny avoids running two extra
+  // Assignable checks on the ~99% of checks whose types did not change.
   lines.push(
     "type Assignable<A, B> = [A] extends [B] ? true : false;",
     "type Identical<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;",
     "type IsAny<T> = 0 extends 1 & T ? true : false;",
-    "type Check<A, B> = [Assignable<A, B>, Assignable<B, A>, Identical<A, B>, IsAny<A> | IsAny<B>];",
+    "type Check<A, B> = IsAny<A> extends true ? [false, false, false, true] : IsAny<B> extends true ? [false, false, false, true] : Identical<A, B> extends true ? [true, true, true, false] : [Assignable<A, B>, Assignable<B, A>, false, false];",
     ...checks.flatMap((c, i) => [
       `export type P${i} = ${c.previous};`,
       `export type Q${i} = ${c.next};`,
@@ -502,11 +539,46 @@ export function compareSdk({ previous, next, compatPath, overlay = new Map() }) 
   );
   const compat = lines.join("\n") + "\n";
   files.set(resolve(compatPath), compat);
+  let compatHost = host;
+  let compatRoots = [...roots, resolve(compatPath)];
+  if (sameAsCanonical.size > 0) {
+    const compatResolutions = ts.createModuleResolutionCache(
+      host.getCurrentDirectory(),
+      (path) => host.getCanonicalFileName(path),
+      options,
+    );
+    compatHost = {
+      ...host,
+      getModuleResolutionCache: () => compatResolutions,
+      resolveModuleNameLiterals: (literals, containingFile, redirected, opts, source) =>
+        literals.map((literal) => {
+          const resolution = ts.resolveModuleName(
+            literal.text,
+            containingFile,
+            opts,
+            host,
+            compatResolutions,
+            redirected,
+            ts.getModeForUsageLocation(source, literal, opts),
+          );
+          const target = resolution.resolvedModule?.resolvedFileName;
+          const canonical = target ? sameAsCanonical.get(key(target)) : undefined;
+          if (canonical) {
+            return {
+              ...resolution,
+              resolvedModule: { ...resolution.resolvedModule, resolvedFileName: canonical },
+            };
+          }
+          return resolution;
+        }),
+    };
+    compatRoots = [...new Set(roots.map((r) => sameAsCanonical.get(r) ?? r)), resolve(compatPath)];
+  }
   const program = ts.createProgram({
-    rootNames: [...roots, resolve(compatPath)],
+    rootNames: compatRoots,
     options,
-    host,
-    oldProgram: first,
+    host: compatHost,
+    oldProgram: sameAsCanonical.size > 0 ? undefined : first,
   });
   const file = program.getSourceFile(resolve(compatPath));
   const errors = errorsOf(ts.getPreEmitDiagnostics(program, file));

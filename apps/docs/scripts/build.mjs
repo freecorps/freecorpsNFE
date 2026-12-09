@@ -28,6 +28,7 @@ import {
 import { createRequire } from "node:module";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { subprocessEnvironment } from "../../../scripts/lib/subprocess-environment.mjs";
 import {
   dashPositions,
   flattenPages,
@@ -67,7 +68,14 @@ if (!process.argv.includes("--skip-build")) {
   );
   const cli = join(dirname(manifest), "bin.cjs");
   rmSync(join(app, "build"), { recursive: true, force: true });
-  const result = spawnSync(process.execPath, [cli, "build"], { cwd: app, stdio: "inherit" });
+  // Pass only stable runtime variables to React Router so Vite Task does not
+  // record per-run CI variables (ACTIONS_ORCHESTRATION_ID, GITHUB_RUN_ID) as
+  // cache inputs for ci:docs.
+  const result = spawnSync(process.execPath, [cli, "build"], {
+    cwd: app,
+    env: subprocessEnvironment(process.env),
+    stdio: "inherit",
+  });
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
 

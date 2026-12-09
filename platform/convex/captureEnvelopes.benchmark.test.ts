@@ -1,10 +1,10 @@
 import { appendFileSync } from "node:fs";
-import { expect, it, vi } from "vite-plus/test";
+import { expect, it } from "vite-plus/test";
 import { internal } from "./_generated/api";
 import { fixture as corpus } from "../../tests/helpers/nfe-corpus";
 import { claim, fixture, raw } from "../../tests/helpers/captures";
 import { distributionXml } from "../../tests/helpers/distribution";
-import { usePlatformEnvironment } from "../../tests/helpers/platform";
+import { stubBuildSha, usePlatformEnvironment } from "../../tests/helpers/platform";
 import { benchmarkLimits } from "../../scripts/lib/budget.mjs";
 import {
   appTransactions,
@@ -27,7 +27,7 @@ const LIMITS = benchmarkLimits("captureEnvelopes", [
   "transactionsTouchingTotals",
   "totalsWrites",
 ] as const);
-vi.mock("./buildInfo", () => ({ buildSha: "a".repeat(40) }));
+stubBuildSha("a".repeat(40));
 usePlatformEnvironment({
   siteUrl: "http://localhost:5192",
   convexSiteUrl: "http://127.0.0.1:3241",

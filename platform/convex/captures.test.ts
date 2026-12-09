@@ -12,7 +12,7 @@ import { internalAction, type ActionCtx } from "./_generated/server";
 import { claimFields, outcome } from "./lib/operationValues";
 import { CAPTURE_RESERVED_BYTES } from "./captureProcessing";
 import { PLATFORM_PLANS } from "./lib/planCatalog";
-import { platformTest } from "../../tests/helpers/platform";
+import { platformTest, stubBuildSha } from "../../tests/helpers/platform";
 import {
   fixture,
   claim,
@@ -27,7 +27,7 @@ import {
  * raw answer after a crash.
  * Companies, keys and documents are synthetic; nothing here reaches a tax authority.
  */
-vi.mock("./buildInfo", () => ({ buildSha: "a".repeat(40) }));
+stubBuildSha("a".repeat(40));
 beforeEach(() => {
   vi.useFakeTimers();
   for (const [key, value] of Object.entries({

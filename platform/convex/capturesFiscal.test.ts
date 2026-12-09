@@ -2,7 +2,7 @@ import { beforeEach, afterEach, expect, it, vi } from "vite-plus/test";
 import { internal } from "./_generated/api";
 import { distributionXml, nsu } from "../../tests/helpers/distribution";
 import { consoleProjectFor } from "../../tests/helpers/console";
-import { capturePlan } from "../../tests/helpers/platform";
+import { capturePlan, stubBuildSha } from "../../tests/helpers/platform";
 import { requirePlatformEnvironment } from "./environment";
 import type { FiscalProofPolicy } from "./lib/fiscalProof";
 import * as certificateRuntime from "./lib/certificateRuntime";
@@ -13,7 +13,7 @@ import { fixture, claim } from "../../tests/helpers/captures";
  * proof; and the validation of the public capture commands (`/v1/connections/nfe`).
  * Companies, keys and documents are synthetic; nothing here reaches a tax authority.
  */
-vi.mock("./buildInfo", () => ({ buildSha: "a".repeat(40) }));
+stubBuildSha("a".repeat(40));
 beforeEach(() => {
   vi.useFakeTimers();
   for (const [key, value] of Object.entries({

@@ -5,6 +5,7 @@ import {
   SYNTHETIC_ISSUER_CNPJ,
   person,
   softwareLicense,
+  stubBuildSha,
   usePlatformEnvironment,
 } from "../../tests/helpers/platform";
 import { NOW, fixture, stub } from "../../tests/helpers/issuanceProduction";
@@ -14,7 +15,7 @@ import { NOW, fixture, stub } from "../../tests/helpers/issuanceProduction";
  * A1 envelope, the CNPJ, the address line, the municipal registration or an e-mail. Synthetic
  * company and certificate.
  */
-vi.mock("./buildInfo", () => ({ buildSha: "a".repeat(40) }));
+stubBuildSha("a".repeat(40));
 const loopbackUrls = { siteUrl: "http://localhost:5211", convexSiteUrl: "http://127.0.0.1:3271" };
 usePlatformEnvironment({ ...loopbackUrls, secret: "synthetic-operator-summary", now: NOW });
 afterEach(() => {
