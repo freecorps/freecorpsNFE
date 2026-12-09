@@ -227,8 +227,11 @@ logs HTTP da zona ficam 30 dias; o Ember Mail segue a guarda de 1.826 dias das
 caixas, lidas só pelo mantenedor segundo o relato dele, o que diverge do
 substituto previsto em D02; o Worker de privacidade foi removido; não
 há cópia de diagnóstico aberta. A única mudança foi a retenção do GitHub
-Actions, de 90 para 30 dias, como no repositório arquivado. O VPS não foi
-reaberto: vale a limpeza de 21/10. A tabela por destino, o que a aplicação
+Actions, de 90 para 30 dias, como no repositório arquivado; os runs
+anteriores saem até 09/03/2027. A política publicada já dizia 30 dias desde
+19/10, data da redução no repositório arquivado, e essa divergência é a
+quarta exceção do recibo, com a correção do texto ou o aviso a decidir pelo
+responsável. O VPS não foi reaberto: vale a limpeza de 21/10. A tabela por destino, o que a aplicação
 escreve e o roteiro da próxima conferência estão em
 [Logs dos provedores](OBSERVABILITY.md#logs-dos-provedores-d03).
 [Cloudflare Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/),

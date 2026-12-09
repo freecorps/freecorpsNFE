@@ -298,7 +298,12 @@ Notas:
   todos os workflows, inclusive os de publicação e backup, e qualquer conta do
   GitHub baixa os artefatos enquanto eles existem. O conteúdo fica protegido
   só pela sanitização da saída e dos recibos e pelo mascaramento de segredos
-  do GitHub.
+  do GitHub. A política publicada (versões de 01/11 e 09/11, seção 5) diz 30
+  dias desde 19/10/2026, com os logs anteriores saindo até 17/01/2027. A
+  redução de 19/10 foi no repositório arquivado; este guardou 90 dias até
+  09/12 ([conferência de 08/12](https://github.com/freecorps/freecorpsNFE/pull/377)).
+  O texto publicado não muda aqui: corrigi-lo ou avisar é decisão do
+  responsável, e o recibo registra a divergência como exceção.
 - **VPS.** A conferência de 09/12 não teve acesso ao host. Vale o registro da
   limpeza de 21/10, quando o container, o volume, `_work/`, `_diag/` e a
   configuração do agente do freecorpsNFE foram apagados. Os runners de outros
@@ -310,11 +315,12 @@ Notas:
   [D02](RETENTION.md#canal-de-atendimento-d02), que dão aos dois admins do
   serviço, o responsável e o substituto, a leitura de todas as caixas. Acesso
   menor não excede o aprovado, mas deixa D02 sem substituto na caixa.
-- **Exceções do recibo.** Três pontos não foram vistos no provedor nesta
-  conferência e ficam no recibo com revisão até 09/01/2027: o painel do
+- **Exceções do recibo.** Ficam no recibo, com revisão até 09/01/2027, três
+  pontos não vistos no provedor nesta conferência: o painel do
   `freecorpsnfe-webhook-receiver` (a configuração e o prazo de sete dias vêm
   do `wrangler.example.json` publicado e da documentação), o VPS (vale a
-  limpeza de 21/10) e os membros das caixas do Ember Mail.
+  limpeza de 21/10) e os membros das caixas do Ember Mail. A quarta exceção é
+  a divergência entre o prazo do Actions e a política publicada.
 - **Mudança durante o inventário.** O responsável decidiu reduzir a
   retenção do Actions em 09/12/2026, na própria conferência, depois de ver o
   prazo de 90 dias, como prevê o passo 3. A mudança foi aplicada pela API e

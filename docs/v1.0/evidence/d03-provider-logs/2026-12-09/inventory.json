@@ -31,6 +31,7 @@
   "exceptions": [
     { "destination": "workers-logs-webhook-receiver", "reason": "painel não aberto; configuração pelo wrangler.example.json publicado e prazo de 7 dias pela documentação", "reviewBy": "2027-01-09" },
     { "destination": "vps-runner", "reason": "sem acesso ao host; vale a limpeza de 2026-10-21", "reviewBy": "2027-01-09" },
+    { "destination": "github-actions", "reason": "a política publicada (2026-11-01 e 2026-11-09, seção 5) diz 30 dias desde 19/10/2026, mas a redução de 19/10 foi no repositório arquivado; este guardou 90 dias até 2026-12-09, conferido em 2026-12-08 (#377), e os runs anteriores à mudança saem até 2027-03-09. Corrigir o texto ou avisar é decisão do responsável", "reviewBy": "2027-01-09" },
     { "destination": "ember-mail", "reason": "membros pelo relato do mantenedor, sem GET /inbox/members; diverge do substituto previsto em D02", "reviewBy": "2027-01-09" }
   ],
   "changes": [
