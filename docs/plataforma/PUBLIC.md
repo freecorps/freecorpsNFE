@@ -739,6 +739,87 @@ ativa, pela Sefin Nacional. Títulos de partida, até 30 caracteres:
 
 Palavra, negativo ou texto novo entra nesta seção antes de ir à campanha.
 
+## Conversão dos anúncios (#425)
+
+A conta criada a partir de um clique no Google Ads conta como uma conversão,
+informada pelo servidor. A página não carrega a tag do Google: a CSP continua
+com `script-src 'self'`, e nenhum cookie guarda o clique.
+
+1. **Página de destino.** O anúncio chega com `?gclid=` na landing (`/`) ou
+   num guia (`/docs/*`). Esses endereços passam pelo Worker antes da camada de
+   assets (`adLandingRoutes` em `apps/console/ad-click-links.ts`, menos
+   `/docs/assets/*`). Com um `gclid` válido (letras, dígitos, `-` e `_`, até
+   512 caracteres), o Worker acrescenta o parâmetro a cada link para `/signup`
+   ou `/login` da página; os demais links e as páginas sem `gclid` saem como
+   estão. No endereço da API, essas rotas continuam servindo os arquivos, sem
+   reescrita. Nos guias, o `Link` do app (`apps/docs/app/root.tsx`) faz o
+   mesmo nos links que o navegador monta depois, como o menu do celular.
+2. **Console.** `/signup` e `/login` aceitam `gclid` na busca, repassam-no
+   entre si (Criar conta, Voltar ao login, Entrar) e o enviam em
+   `?gclid=` no `sign-in/email`, fora do corpo do Better Auth. No cadastro,
+   esse login é o que segue a verificação do código.
+3. **Registro.** Num login bem-sucedido com `gclid`, `auth.ts` chama
+   `adConversions.record` com a conta da resposta. O registro só acontece com
+   `FNFE_AD_CONVERSIONS=enabled` (nunca no stack local) e para conta criada há
+   no máximo 24 horas: o login do cadastro segue o código em minutos, e uma
+   conta mais antiga que volta por um anúncio não é cadastro. É um por conta,
+   e outro login, com o mesmo clique ou outro, não muda nada.
+4. **Envio.** Uma action informa a conversão à
+   [Data Manager API](https://developers.google.com/data-manager/api/devguides/events/google-ads/offline/send-events)
+   do Google (`events:ingest`), que o Google exige para integrações novas de
+   conversão offline desde 15/06/2026. O evento leva o `gclid`, o instante de
+   criação da conta, `eventSource: WEB` e um `transactionId` fixo por conta
+   (hash do id, nunca o id). O Google usa o primeiro evento que recebe com um
+   `transactionId` na ação de conversão e não conta outro para ele: repetir
+   depois de um timeout não cria outra conversão. Cada tentativa agenda a
+   seguinte antes de chamar o Google, com 20 segundos de limite por chamada,
+   então uma action que trava ou morre também é repetida. Falha 429, 5xx, de
+   rede ou de prazo repete após 1 minuto, 10 minutos, 1 hora, 6 horas e 1
+   dia; um dia depois da sexta tentativa, desiste (`RETRIES_EXHAUSTED`).
+   Outra recusa encerra na hora com o motivo do Google. Sem as credenciais
+   completas, encerra como `GOOGLE_ADS_NOT_CONFIGURED`, sem chamar o Google;
+   com a chave desligada no meio das tentativas, encerra como
+   `AD_CONVERSIONS_DISABLED`. Um restore encerra os envios pendentes como
+   `RESTORE_INTERRUPTED`, sem chamar o Google: a recuperação roda antes de
+   reaplicar as exclusões de conta. O log registra
+   `adConversion.sent` ou `adConversion.refused` com o motivo, sem `gclid` nem
+   conta.
+
+Variáveis do deployment, todas fora do código e dos logs:
+
+| Variável                            | Conteúdo                                                                 |
+| ----------------------------------- | ------------------------------------------------------------------------ |
+| `FNFE_AD_CONVERSIONS`               | `enabled` liga o registro; qualquer outro valor não guarda clique        |
+| `GOOGLE_ADS_ACCOUNT_ID`             | Conta do Google Ads dona da ação de conversão, 10 dígitos                |
+| `GOOGLE_ADS_LOGIN_ACCOUNT_ID`       | Conta pela qual o usuário OAuth acessa, se for gerente; opcional         |
+| `GOOGLE_ADS_CONVERSION_ACTION_ID`   | Id numérico da ação de conversão do tipo `UPLOAD_CLICKS`                 |
+| `GOOGLE_DATA_MANAGER_CLIENT_ID`     | Cliente OAuth do projeto Google Cloud com a Data Manager API ativa       |
+| `GOOGLE_DATA_MANAGER_CLIENT_SECRET` | Segredo desse cliente                                                    |
+| `GOOGLE_DATA_MANAGER_REFRESH_TOKEN` | Refresh token com o escopo `https://www.googleapis.com/auth/datamanager` |
+
+A retenção está em
+[RETENTION.md](RETENTION.md#inventário-conferido-no-código): o `gclid` sai
+quando o Google responde, e a marca da conta, sem ele, sai 90 dias depois do
+cadastro ou com a exclusão da conta.
+
+Limites conhecidos: um visitante que sai da página de destino por outro link
+perde o clique; um guia aberto por navegação interna depois do primeiro não
+o repassa; só o `gclid` conta, sem `gbraid` e `wbraid` (cliques de apps iOS);
+e o evento vai sem os campos de consentimento, que o Google recomenda para
+tráfego do Espaço Econômico Europeu. O aceite da ingestão não prova a
+atribuição: o Google processa o evento depois, e o resultado aparece no painel
+do Google Ads.
+
+**Estado.** Implementado e desligado. Antes de ligar
+`FNFE_AD_CONVERSIONS`, o mantenedor publica a nova versão da
+[política de privacidade](../termos/README.md) com essa finalidade e cria a
+ação de conversão e as credenciais
+([#425](https://github.com/freecorps/freecorpsNFE/issues/425)). A prova é
+local, com o Google simulado: `platform/convex/adConversions.test.ts`,
+`apps/console/ad-click-links.test.ts`, `apps/console/src/session/login.test.tsx`
+e o `HTMLRewriter` em workerd por
+`scripts/proofs/prove-auth-worker.mjs`.
+
 ## Aceites restantes
 
 A [avaliação por artefato da #83](../licenses/DISTRIBUTION.md) conserva os

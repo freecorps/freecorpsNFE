@@ -283,7 +283,8 @@ nenhum caminho altere o nome sem as cópias.
      são o histórico da organização, e a auditoria aponta para eles por id;
    - apaga no componente `betterAuth` as linhas `session`, `account` e
      `twoFactor` da conta, as `verification` do e-mail e por último a linha
-     `user`; apaga também `validationAccess` e `emailChanges` do
+     `user`; apaga também `validationAccess`, `emailChanges` e a
+     [conversão de anúncio](PUBLIC.md#conversão-dos-anúncios-425) do
      `authUserId`.
 3. **Registrar.** A exclusão escreve no log uma linha `account.deleted`, com
    `authUserId`, data e contagens, sem nome nem e-mail. O operador a copia

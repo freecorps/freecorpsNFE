@@ -28,6 +28,7 @@ vi.mock("./auth", () => ({
   authClient: {
     signIn: { email: vi.fn() },
     signUp: { email: async () => ({ data: {}, error: null }) },
+    emailOtp: { verifyEmail: async () => ({ data: {}, error: null }) },
   },
 }));
 
@@ -248,4 +249,53 @@ describe("cartão das telas de conta sem cadastro", () => {
       expect(page.textContent).not.toContain("validade fiscal");
       expect(screen.getByRole("link", { name: "Voltar ao login" })).toBeTruthy();
     });
+});
+
+describe("clique de anúncio (#425)", () => {
+  const gclid = "Synthetic_gclid-0123456789";
+  const signIn = async () =>
+    vi.mocked((await import("./auth")).authClient.signIn.email).mock.calls.map(([body]) => body);
+
+  it("o login envia o gclid da busca no sign-in, e sem ele envia só e-mail e senha", async () => {
+    for (const search of [{ gclid }, {}, { gclid: "não é um clique" }]) {
+      cleanup();
+      state.search = search;
+      await renderLogin("installation");
+      vi.mocked((await import("./auth")).authClient.signIn.email).mockClear();
+      fireEvent.change(screen.getByLabelText("E-mail"), {
+        target: { value: "ana@example.invalid" },
+      });
+      fireEvent.change(screen.getByLabelText("Senha"), {
+        target: { value: "frase longa de teste 123" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Entrar no painel" }));
+      await vi.waitFor(async () => expect(await signIn()).toHaveLength(1));
+      expect((await signIn())[0]).toEqual({
+        email: "ana@example.invalid",
+        password: "frase longa de teste 123",
+        ...("gclid" in search && search.gclid === gclid
+          ? { fetchOptions: { query: { gclid } } }
+          : {}),
+      });
+    }
+  });
+
+  it("o cadastro leva o gclid ao login que segue a verificação do código", async () => {
+    state.search = { gclid };
+    vi.resetModules();
+    vi.stubEnv("VITE_APP_ENV", "installation");
+    const { AccountForm } = await import("./account-forms");
+    render(createElement(AccountForm, { mode: "signup" }));
+    vi.mocked((await import("./auth")).authClient.signIn.email).mockClear();
+    fireEvent.change(screen.getByLabelText("Seu nome"), { target: { value: "Ana" } });
+    fireEvent.change(screen.getByLabelText("E-mail"), { target: { value: "ana@example.invalid" } });
+    fireEvent.change(screen.getByLabelText("Senha"), {
+      target: { value: "frase longa de teste 123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Criar conta" }));
+    fireEvent.change(await screen.findByLabelText(/Código/), { target: { value: "12345678" } });
+    fireEvent.click(screen.getByRole("button", { name: "Verificar e-mail" }));
+    await vi.waitFor(async () => expect(await signIn()).toHaveLength(1));
+    expect((await signIn())[0]).toMatchObject({ fetchOptions: { query: { gclid } } });
+  });
 });

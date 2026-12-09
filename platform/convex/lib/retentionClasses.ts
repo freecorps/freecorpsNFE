@@ -150,6 +150,8 @@ export const retentionClass = {
   termsOfUseAcceptances: "commercial",
 
   accessRecords: "access",
+  // The account owns it, not an organization; purged by its own job and with the account.
+  adConversions: "control",
   organizationClosures: "decision",
   retentionHolds: "decision",
   registryCache: "cache",

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
+import { adLandingRoutes } from "../../apps/console/ad-click-links.ts";
 import { isPageRequest, serveAsset } from "../../apps/console/asset-fallback.ts";
 import { checkConsoleWorker } from "../lib/console.mjs";
 import { releaseWorker } from "../lib/platform-release.mjs";
@@ -132,6 +133,8 @@ describe("configuração dos assets publicados", () => {
     for (const config of [releaseWorker(target, root), validation, example]) {
       expect(config.assets.not_found_handling).toBe("none");
       expect(config.assets.run_worker_first).toContain("/docs/404");
+      // #425: the landing and the guides pass through the Worker, which carries an ad click.
+      expect(config.assets.run_worker_first).toEqual(expect.arrayContaining(adLandingRoutes));
     }
     expect(() =>
       checkConsoleWorker({

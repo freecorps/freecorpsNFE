@@ -11,6 +11,7 @@
 import type * as access from "../access.js";
 import type * as accessRecords from "../accessRecords.js";
 import type * as account from "../account.js";
+import type * as adConversions from "../adConversions.js";
 import type * as archiveNotice from "../archiveNotice.js";
 import type * as assistedExport from "../assistedExport.js";
 import type * as auth from "../auth.js";
@@ -77,6 +78,8 @@ import type * as keys from "../keys.js";
 import type * as legacyClosures from "../legacyClosures.js";
 import type * as lib_accessSchema from "../lib/accessSchema.js";
 import type * as lib_accountMail from "../lib/accountMail.js";
+import type * as lib_adConversionGoogle from "../lib/adConversionGoogle.js";
+import type * as lib_adConversionSchema from "../lib/adConversionSchema.js";
 import type * as lib_annualTerms from "../lib/annualTerms.js";
 import type * as lib_apiKeyCrypto from "../lib/apiKeyCrypto.js";
 import type * as lib_apiUsageRetention from "../lib/apiUsageRetention.js";
@@ -286,6 +289,7 @@ declare const fullApi: ApiFromModules<{
   access: typeof access;
   accessRecords: typeof accessRecords;
   account: typeof account;
+  adConversions: typeof adConversions;
   archiveNotice: typeof archiveNotice;
   assistedExport: typeof assistedExport;
   auth: typeof auth;
@@ -352,6 +356,8 @@ declare const fullApi: ApiFromModules<{
   legacyClosures: typeof legacyClosures;
   "lib/accessSchema": typeof lib_accessSchema;
   "lib/accountMail": typeof lib_accountMail;
+  "lib/adConversionGoogle": typeof lib_adConversionGoogle;
+  "lib/adConversionSchema": typeof lib_adConversionSchema;
   "lib/annualTerms": typeof lib_annualTerms;
   "lib/apiKeyCrypto": typeof lib_apiKeyCrypto;
   "lib/apiUsageRetention": typeof lib_apiUsageRetention;

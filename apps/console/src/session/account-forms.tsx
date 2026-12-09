@@ -5,6 +5,7 @@ import { api } from "../../../../platform/convex/_generated/api";
 import { authClient } from "./auth";
 import { checkFields, fieldProps, focusFirstError, type FieldErrors } from "./account-validation";
 import { afterLoginHref, rememberEmail, rememberedEmail, safeRedirect } from "./session-handoff";
+import { adClickId } from "../../../../platform/ad-click";
 import { AuthLayout } from "./auth-layout";
 import { local } from "../lib/environment";
 import { Button, buttonClass } from "../ui/button";
@@ -77,8 +78,15 @@ function initialEmail(search: { email?: unknown }) {
 export function AccountForm({ mode }: { mode: Mode }) {
   const capabilities = useQuery(api.account.capabilities);
   const { isAuthenticated, isLoading } = useConvexAuth();
-  const search = useSearch({ strict: false }) as { email?: unknown; redirect?: unknown };
+  const search = useSearch({ strict: false }) as {
+    email?: unknown;
+    redirect?: unknown;
+    gclid?: unknown;
+  };
   const redirect = safeRedirect(search.redirect);
+  // #425: the ad click goes along to the login and with the sign-in that ends the signup.
+  const gclid = adClickId(search.gclid);
+  const forward = { ...(redirect ? { redirect } : {}), ...(gclid ? { gclid } : {}) };
   const navigate = useNavigate();
   const [email, setEmail] = useState(() => initialEmail(search));
   const [busy, setBusy] = useState(false);
@@ -105,7 +113,11 @@ export function AccountForm({ mode }: { mode: Mode }) {
 
   async function enterAfterVerification(password: string) {
     try {
-      const result = await authClient.signIn.email({ email: email.trim(), password });
+      const result = await authClient.signIn.email({
+        email: email.trim(),
+        password,
+        ...(gclid ? { fetchOptions: { query: { gclid } } } : {}),
+      });
       setSignupPassword("");
       if (!result.error) {
         // safeRedirect only lets through internal addresses of the console, built by it.
@@ -225,7 +237,7 @@ export function AccountForm({ mode }: { mode: Mode }) {
     <Link
       className={buttonClass({ variant: "primary", block: true })}
       to="/login"
-      search={redirect ? { redirect } : {}}
+      search={forward}
       onClick={() => rememberEmail(email)}
     >
       Entrar
@@ -254,7 +266,7 @@ export function AccountForm({ mode }: { mode: Mode }) {
               <Link
                 className={buttonClass({ variant: "primary", block: true })}
                 to="/reset-password"
-                search={redirect ? { redirect } : {}}
+                search={forward}
                 onClick={() => rememberEmail(email)}
               >
                 Informar código de recuperação
@@ -375,7 +387,7 @@ export function AccountForm({ mode }: { mode: Mode }) {
           <p className="auth-note">Confira sua caixa de entrada e a pasta de spam.</p>
         ) : null}
         <nav className="auth-links" aria-label="Conta">
-          <Link to="/login" search={redirect ? { redirect } : {}}>
+          <Link to="/login" search={forward}>
             Voltar ao login
           </Link>
           {mode === "reset-password" && <Link to="/forgot-password">Solicitar novo código</Link>}

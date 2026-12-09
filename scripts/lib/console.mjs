@@ -83,7 +83,7 @@ export function checkConsoleWorker(config) {
     config.assets?.not_found_handling !== "none" ||
     config.assets?.binding !== "ASSETS" ||
     JSON.stringify(config.assets?.run_worker_first) !==
-      JSON.stringify(["/api/auth/*", "/docs/404"]) ||
+      JSON.stringify(["/api/auth/*", "/docs/404", "/", "/docs", "/docs/*", "!/docs/assets/*"]) ||
     // Sem `html_handling`: as rotas do painel dependem do padrão, que serve `console.html` em
     // `/console` (apps/console/asset-fallback.ts); com "none", toda rota do painel seria 404.
     Object.keys(config.assets).length !== 4

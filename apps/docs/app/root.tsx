@@ -8,7 +8,9 @@ import {
   Outlet,
   Scripts,
   ScrollRestoration,
+  useLocation,
 } from "react-router";
+import { adClickId, withAdClick } from "../../../platform/ad-click.ts";
 import "./app.css";
 import { SearchDialog } from "./components/search.tsx";
 import { translations } from "./lib/translations.ts";
@@ -16,11 +18,14 @@ import NotFound from "./routes/not-found.tsx";
 
 // Fumadocs links inside /docs navigate with React Router; anything else (the
 // landing, the panel, downloads) is a different application and gets a
-// plain document navigation.
+// plain document navigation. A link to the signup or the login keeps the ad click
+// of the address (#425): the Worker adds it to the links of the served page, and
+// this one adds it to the links the browser renders later, like the phone menu.
 function Link({ href = "#", prefetch, ...props }: ComponentProps<"a"> & { prefetch?: boolean }) {
+  const gclid = adClickId(new URLSearchParams(useLocation().search).get("gclid"));
   if (href === "/docs" || href.startsWith("/docs/"))
     return <RouterLink to={href} prefetch={prefetch ? "intent" : "none"} {...props} />;
-  return <a href={href} {...props} />;
+  return <a href={(gclid && withAdClick(href, gclid)) || href} {...props} />;
 }
 
 export function Layout({ children }: { children: ReactNode }) {
