@@ -9,6 +9,7 @@ import { parse } from "yaml";
 import { publishRevision } from "../lib/validation-deploy.mjs";
 import {
   releaseTarget,
+  hostedBuildEnvironment,
   releaseEnvironment,
   installationRecord,
   bootstrapPreconditions,
@@ -93,6 +94,24 @@ it("preserva HTTPS no release autorizado e mantém o bootstrap sem envio externo
       );
     }
   }
+});
+it("o build do site hospedado é indexável só com a origem aprovada do plano", () => {
+  const target = releaseTarget(plan);
+  const env = hostedBuildEnvironment(
+    { PATH: "/bin", PUBLIC_SITE_ORIGIN: "https://x.example" },
+    target,
+  );
+  // A origem do runner não chega ao build: vale a do plano.
+  expect(env).toEqual({ PATH: "/bin", PUBLIC_SITE_ORIGIN: "https://nfe.freecorps.com.br" });
+  for (const frontend of ["https://other.example.com", "", undefined])
+    expect(() => hostedBuildEnvironment({}, { ...target, frontend })).toThrow(
+      "Approved backoffice address",
+    );
+  expect(() => hostedBuildEnvironment({}, undefined)).toThrow("Approved backoffice address");
+  // O publicador entrega esse ambiente ao build-hosted, o único build que vai ao site.
+  expect(readFileSync(publisher, "utf8")).toMatch(
+    /run\(\s*"scripts\/selfhost\.mjs",\s*\["build-hosted", hostedConfig\],\s*hostedBuildEnvironment\(baseEnv, target\),?\s*\)/,
+  );
 });
 it("reutiliza somente o destino autorizado e mantém produção fiscal bloqueada", () => {
   expect(releaseTarget(plan).deployment).toBe("elated-possum-295");

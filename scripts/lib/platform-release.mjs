@@ -80,6 +80,17 @@ export function releaseTarget(plan) {
     site: `https://${target.deployment}.convex.site`,
   };
 }
+/**
+ * The environment of the hosted build (`selfhost.mjs build-hosted`). The hosted site is the
+ * public origin, so its build opts into indexing (#4; PUBLIC.md, "Indexação e publicação") with
+ * the approved frontend address of `releaseTarget`. A `PUBLIC_SITE_ORIGIN` from the runner never
+ * reaches the build, and a self-hosted `build-hosted` without it stays `noindex`.
+ */
+export function hostedBuildEnvironment(env, target) {
+  if (target?.frontend !== "https://nfe.freecorps.com.br")
+    throw new Error("Approved backoffice address required for the public site origin");
+  return { ...env, PUBLIC_SITE_ORIGIN: target.frontend };
+}
 const cutoverGates = ["legacyReset", "consumerTransition"];
 const installationGates = [...cutoverGates, "authBootstrap"];
 // The installation record is immutable history: the one-time cutover (#84) and

@@ -296,7 +296,9 @@ local" no worktree, "Instalação própria local" no servidor de
 que compila sem `VITE_APP_ENV`. O perfil `installation` não tem rótulo:
 `selfhost.mjs build-hosted` compila com ele tanto o serviço hospedado da
 Freecorps quanto a instalação hospedada de um operador, e nada no build
-distingue os dois. O rótulo nunca afirma disponibilidade fiscal.
+distingue os dois além da origem pública: só o `Deploy production` passa
+`PUBLIC_SITE_ORIGIN`, que torna o site indexável
+([PUBLIC.md](../plataforma/PUBLIC.md#indexação-e-publicação)). O rótulo nunca afirma disponibilidade fiscal.
 
 As telas de conta (`auth-layout.tsx`) não mostram o selo nem outro texto
 fiscal: antes da sessão não há dado na tela, e a importação em sandbox, a
