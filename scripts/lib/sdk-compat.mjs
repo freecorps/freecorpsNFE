@@ -105,16 +105,18 @@ const message = (diagnostic) =>
 //   augments a module or has triple-slash references; then nothing is skipped.
 // Two files that import each other reach the same closure, so the key starts with the checked
 // file: the closure alone would let one of them pass unchecked.
+// The key names each file by its path relative to the checked one, so an identical copy in another
+// directory (a fixture of the published copy) is checked once. An import that resolves elsewhere
+// from the other directory, or not at all, changes that path or drops the file from the key. The
+// key holds the files reached, not the package.json files that guided each resolution: it assumes
+// both directories resolve alike, as the fixtures beside the published copy do. The gate itself
+// compares once per process and never skips.
 const parsed = new Map();
 const compiled = new Set();
 const digests = new WeakMap();
 const digestOf = (file) => {
   let digest = digests.get(file);
-  if (!digest)
-    digests.set(
-      file,
-      (digest = sha256(`${file.fileName}\0${file.impliedNodeFormat}\0${file.text}`)),
-    );
+  if (!digest) digests.set(file, (digest = sha256(`${file.impliedNodeFormat}\0${file.text}`)));
   return digest;
 };
 
@@ -218,12 +220,17 @@ export function compareSdk({ previous, next, compatPath, overlay = new Map() }) 
   );
   const byPath = new Map(sources.map((file) => [key(file.fileName), file]));
   const closureKey = (file) => {
+    const from = dirname(key(file.fileName));
+    const self = relative(from, key(file.fileName));
     const reached = new Set([key(file.fileName)]);
     for (const path of reached) for (const next of imports.get(path) ?? []) reached.add(next);
     const closure = [...reached]
-      .map((path) => (byPath.has(path) ? digestOf(byPath.get(path)) : `${path}\0ausente`))
+      .map((path) => {
+        const at = relative(from, path);
+        return `${at}\0${byPath.has(path) ? digestOf(byPath.get(path)) : "ausente"}`;
+      })
       .toSorted((a, b) => a.localeCompare(b));
-    return sha256([digestOf(file), ...closure].join("\n"));
+    return sha256([`${self}\0${digestOf(file)}`, ...closure].join("\n"));
   };
   for (const file of sources) {
     if (/[\\/]node_modules[\\/]/.test(file.fileName)) continue;
