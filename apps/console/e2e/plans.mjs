@@ -273,10 +273,6 @@ await withLocalBrowser(root, "plans", async () => {
         prior?.databaseBytes ?? 0,
         (prior?.allocatedDatabaseBytes ?? 0) + 10 * 2 ** 30,
       ),
-      custodyCents: Math.max(
-        prior?.custodyCents ?? 0,
-        (prior?.allocatedCustodyCents ?? 0) + 1_000_000,
-      ),
       freeMonthlyCents: Math.max(
         prior?.freeMonthlyCents ?? 0,
         (prior?.allocatedFreeMonthlyCents ?? 0) + 10_000,

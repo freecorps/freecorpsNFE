@@ -41,7 +41,6 @@ async function activate(f: Fixture, overrides: Partial<Capacity> = {}, expired =
     expectedVersion: 0,
     filesBytes: 20 * 2 ** 30,
     databaseBytes: 2 * 2 ** 30,
-    custodyCents: 100_000,
     freeMonthlyCents: 10_000,
     admissionsUntil: NOW + DAY,
     evidence: "synthetic-capacity-regression",

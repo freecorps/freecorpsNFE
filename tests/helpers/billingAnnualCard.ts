@@ -105,11 +105,11 @@ export function annualCardSuite() {
     deliver(f, { type: "invoice.paid", data: { object: { id, customer: CUSTOMER } } });
   const stock = (f: Fixture) =>
     f.t.run(async (ctx) => ({
-      custody: (await ctx.db.query("platformPlanSettings").unique())!.allocatedCustodyCents,
+      files: (await ctx.db.query("platformPlanSettings").unique())!.allocatedFilesBytes,
       allocations: (await ctx.db.query("platformPlanAllocations").collect()).map((row) => [
         row.tier,
         row.filesBytes,
-        row.custodyCents,
+        row.databaseBytes,
       ]),
     }));
   async function runUntil(f: Fixture, at: number) {

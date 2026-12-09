@@ -413,14 +413,17 @@ export const recordTermRefund = internalMutation({
   },
 });
 
-/** Budgets are company funds already set aside, never a projection of future subscriptions. */
+/**
+ * Budgets are company funds already set aside, never a projection of future subscriptions. There
+ * is no custody budget (ADR 0014 §7): the row is rewritten without the retired `custodyCents` and
+ * `allocatedCustodyCents` a row written before may still have.
+ */
 export const configure = internalMutation({
   args: {
     enabled: v.boolean(),
     expectedVersion: v.number(),
     filesBytes: v.number(),
     databaseBytes: v.number(),
-    custodyCents: v.number(),
     freeMonthlyCents: v.number(),
     admissionsUntil: v.number(),
     evidence: v.string(),
@@ -431,13 +434,9 @@ export const configure = internalMutation({
     const prior = await planSettings(ctx);
     if ((prior?.version ?? 0) !== args.expectedVersion) deny("OPERATION_CONFLICT");
     if (
-      [
-        args.filesBytes,
-        args.databaseBytes,
-        args.custodyCents,
-        args.freeMonthlyCents,
-        args.admissionsUntil,
-      ].some((n) => !Number.isSafeInteger(n) || n < 0 || n > 1e15) ||
+      [args.filesBytes, args.databaseBytes, args.freeMonthlyCents, args.admissionsUntil].some(
+        (n) => !Number.isSafeInteger(n) || n < 0 || n > 1e15,
+      ) ||
       args.evidence.length < 8 ||
       args.evidence.length > 500
     )
@@ -447,13 +446,11 @@ export const configure = internalMutation({
     const counters = {
       allocatedFilesBytes: prior?.allocatedFilesBytes ?? 0,
       allocatedDatabaseBytes: prior?.allocatedDatabaseBytes ?? 0,
-      allocatedCustodyCents: prior?.allocatedCustodyCents ?? 0,
       allocatedFreeMonthlyCents: prior?.allocatedFreeMonthlyCents ?? 0,
     };
     if (
       args.filesBytes < counters.allocatedFilesBytes ||
       args.databaseBytes < counters.allocatedDatabaseBytes ||
-      args.custodyCents < counters.allocatedCustodyCents ||
       args.freeMonthlyCents < counters.allocatedFreeMonthlyCents
     )
       deny("QUOTA_EXCEEDED");
@@ -496,7 +493,10 @@ export const configureAnnual = internalMutation({
   },
 });
 
-/** Restored bytes and inventory precede this final transaction. A renewed custody fund precedes access. */
+/**
+ * Restored bytes and inventory precede this final transaction. No custody fund is charged on the
+ * way back (ADR 0014 §7): `allocateOffer` rechecks the stock and the admission window.
+ */
 export const resumeArchived = internalMutation({
   args: { ...scope, archiveVersion: v.number(), expectedSettingsVersion: v.number() },
   returns: v.null(),
@@ -519,24 +519,6 @@ export const resumeArchived = internalMutation({
     if (!plan?.capacity || !plan.catalogTier || !allocation) deny("PLAN_REQUIRED");
     await assertPlanCapacity(ctx, args.organizationId, plan.capacity);
     const terms = isCatalogTier(plan.catalogTier) ? PLATFORM_PLANS[plan.catalogTier] : null;
-    const receipt = terms
-      ? null
-      : await ctx.db
-          .query("platformPlanReceipts")
-          .withIndex("by_organizationId", (q) => q.eq("organizationId", args.organizationId))
-          .order("desc")
-          .first();
-    const extraCustody = terms?.custodyCents ?? receipt?.custodyCents;
-    if (!extraCustody || settings.allocatedCustodyCents + extraCustody > settings.custodyCents)
-      deny("PLAN_UNAVAILABLE");
-    await ctx.db.patch("platformPlanSettings", settings._id, {
-      allocatedCustodyCents: settings.allocatedCustodyCents + extraCustody,
-      updatedAt: Date.now(),
-    });
-    await ctx.db.patch("platformPlanAllocations", allocation._id, {
-      custodyCents: allocation.custodyCents + extraCustody,
-      updatedAt: Date.now(),
-    });
     await ctx.db.patch("coldArchiveRuns", run._id, {
       state: "hot",
       version: run.version + 1,
@@ -545,7 +527,6 @@ export const resumeArchived = internalMutation({
     // Rechecks all limits under the same transaction; any refusal rolls the unfreeze back.
     await allocateOffer(ctx, args.organizationId, plan.catalogTier, {
       capacity: plan.capacity,
-      custodyCents: allocation.custodyCents + extraCustody,
       monthlySubsidyCents: terms?.monthlySubsidyCents ?? 0,
     });
     return null;

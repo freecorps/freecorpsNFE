@@ -518,7 +518,6 @@ export async function seedGuarded(f: Fixture, environment: "sandbox" | "producti
       tier: "free",
       filesBytes: 100,
       databaseBytes: 100,
-      custodyCents: 6000,
       freeMonthlyCents: 1700,
       updatedAt: now,
     });
@@ -541,6 +540,7 @@ export async function seedGuarded(f: Fixture, environment: "sandbox" | "producti
       monthlyCents: 14900,
       baseCostCents: 8000,
       stressCostCents: 9000,
+      // Receipts issued before ADR 0014 §7 keep the custody they paid, as history.
       custodyCents: 10800,
       planVersion: 1,
       createdAt: now,

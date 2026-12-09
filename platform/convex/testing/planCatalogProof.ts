@@ -8,7 +8,6 @@ import { requireLocalProof } from "./operationProof";
 const counters = [
   ["allocatedFilesBytes", "filesBytes"],
   ["allocatedDatabaseBytes", "databaseBytes"],
-  ["allocatedCustodyCents", "custodyCents"],
   ["allocatedFreeMonthlyCents", "freeMonthlyCents"],
 ] as const;
 

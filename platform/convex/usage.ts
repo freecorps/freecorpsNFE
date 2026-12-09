@@ -162,7 +162,6 @@ export const assignPlan = internalMutation({
         monthlyCents: v.number(),
         baseCostCents: v.number(),
         stressCostCents: v.number(),
-        custodyCents: v.number(),
         paymentReference: v.string(),
       }),
     ),
@@ -194,7 +193,7 @@ export const assignPlan = internalMutation({
         args.capacity.companies > 1000 ||
         args.capacity.projects > 1000 ||
         args.capacity.members > 1000 ||
-        [terms.monthlyCents, terms.baseCostCents, terms.stressCostCents, terms.custodyCents].some(
+        [terms.monthlyCents, terms.baseCostCents, terms.stressCostCents].some(
           (n) => !Number.isSafeInteger(n) || n < 1 || n > 1e12,
         ) ||
         terms.monthlyCents * 60 < terms.baseCostCents * 100 ||
@@ -223,7 +222,6 @@ export const assignPlan = internalMutation({
         deny("OPERATION_CONFLICT");
       await allocateOffer(ctx, args.organizationId, "custom", {
         capacity: args.capacity,
-        custodyCents: terms.custodyCents,
         monthlySubsidyCents: 0,
       });
     }

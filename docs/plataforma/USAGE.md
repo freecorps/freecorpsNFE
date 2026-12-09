@@ -358,12 +358,14 @@ para com `QUOTA_EXCEEDED` antes de passar do plano.
 A restauração isolada de uma organização arquivada, base da exportação
 assistida (ADR 0009, §7), não passa por essa admissão. Ela não grava na
 origem, não conta estoque nem consumo e não exige plano ativo. Seu custo, uma
-execução num Convex descartável, fica fora do aporte.
+execução num Convex descartável, fica fora dos orçamentos dos planos.
 
 Os orçamentos globais reservam a capacidade integral dos planos, inclusive
-exportações temporárias e aporte da empresa. Cada proprietário pode obter
-uma organização gratuita; empresas, membros e integrações têm limites. O
-projeto interno do console não consome uma vaga de integração.
+exportações temporárias, e o subsídio do Gratuito. Não há aporte de custódia
+por organização ([ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md),
+§7). Cada proprietário pode obter uma organização gratuita; empresas, membros
+e integrações têm limites. O projeto interno do console não consome uma vaga
+de integração.
 
 O [arquivo econômico](../operacao/arquivo-economico.md) tem gate próprio.
 O ensaio real provou restauração isolada, mas o Convex recusa recriar na origem
@@ -598,7 +600,7 @@ por ticket não criam uma segunda auditoria de API key.
 
 `usage:assignPlan` é mutation **interna**, destinada ao administrador do
 deployment. Com a política comercial ligada, aceita apenas Personalizado,
-com cotas e capacidade finitas, preço, custos base/estresse, aporte e referência
+com cotas e capacidade finitas, preço, custos base/estresse e referência
 de pagamento. Recusa organização encerrada e, do congelamento à remoção e
 durante a reidratação, responde `ORGANIZATION_ARCHIVING`; uma organização já
 arquivada recebe plano ([ADR 0009, §2](../adr/0009-custodia-fria-de-organizacoes-abertas.md#2-a-organização-continua-aberta)). Os planos de catálogo

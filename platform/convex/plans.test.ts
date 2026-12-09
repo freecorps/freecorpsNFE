@@ -28,14 +28,13 @@ async function fixture() {
     }),
   );
   const owner = await person(t, organizationId, "owner");
-  const configure = async (custodyCents = 100000) =>
+  const configure = async (freeMonthlyCents = 10000) =>
     t.mutation(internal.plans.configure, {
       enabled: true,
       expectedVersion: 0,
       filesBytes: 10 * 2 ** 30,
       databaseBytes: 2 ** 30,
-      custodyCents,
-      freeMonthlyCents: 10000,
+      freeMonthlyCents,
       admissionsUntil: Date.now() + 86400000,
       evidence: "synthetic-local-proof",
     });
@@ -136,7 +135,7 @@ it("denies enrollment without rollout, unauthorized roles and cross-organization
   ).rejects.toThrow("ACCESS_DENIED");
 });
 
-it("claims permanent free once and reserves capacity and custody exactly once", async () => {
+it("claims permanent free once and reserves capacity exactly once", async () => {
   const f = await fixture();
   await f.configure();
   await f.owner.mutation(api.plans.claimFree, { organizationId: f.organizationId });
@@ -148,7 +147,6 @@ it("claims permanent free once and reserves capacity and custody exactly once", 
   });
   expect(result.subscription).toMatchObject({ tier: "free", endsAt: null, version: 1 });
   expect(await f.t.run((ctx) => ctx.db.query("platformPlanSettings").unique())).toMatchObject({
-    allocatedCustodyCents: 6000,
     allocatedFreeMonthlyCents: 1700,
     allocatedFilesBytes: 384 * 2 ** 20,
   });
@@ -161,9 +159,46 @@ it("claims permanent free once and reserves capacity and custody exactly once", 
   ).rejects.toThrow("FREE_PLAN_UNAVAILABLE");
 });
 
+it("admits a plan without custody budget and writes no custody field (ADR 0014 §7)", async () => {
+  const f = await fixture();
+  await f.configure();
+  // A settings row written before the custody fund was retired, with the budget all taken.
+  await f.t.run(async (ctx) => {
+    const row = (await ctx.db.query("platformPlanSettings").unique())!;
+    await ctx.db.patch("platformPlanSettings", row._id, {
+      custodyCents: 0,
+      allocatedCustodyCents: 6000,
+    });
+  });
+  await f.owner.mutation(api.plans.claimFree, { organizationId: f.organizationId });
+  const settings = (await f.t.run((ctx) => ctx.db.query("platformPlanSettings").unique()))!;
+  expect(settings).toMatchObject({
+    custodyCents: 0,
+    allocatedCustodyCents: 6000,
+    allocatedFreeMonthlyCents: 1700,
+  });
+  const allocation = await f.t.run((ctx) => ctx.db.query("platformPlanAllocations").unique());
+  expect(allocation).toMatchObject({ tier: "free", freeMonthlyCents: 1700 });
+  expect(allocation).not.toHaveProperty("custodyCents");
+  // Reconfiguring rewrites the row without the retired fields.
+  await f.t.mutation(internal.plans.configure, {
+    enabled: true,
+    expectedVersion: settings.version,
+    filesBytes: settings.filesBytes,
+    databaseBytes: settings.databaseBytes,
+    freeMonthlyCents: settings.freeMonthlyCents,
+    admissionsUntil: settings.admissionsUntil,
+    evidence: "synthetic-without-custody",
+  });
+  const rewritten = (await f.t.run((ctx) => ctx.db.query("platformPlanSettings").unique()))!;
+  expect(rewritten).not.toHaveProperty("custodyCents");
+  expect(rewritten).not.toHaveProperty("allocatedCustodyCents");
+  expect(rewritten).toMatchObject({ allocatedFreeMonthlyCents: 1700 });
+});
+
 it("refuses enrollment without prefunded company cash and rolls back every reservation", async () => {
   const f = await fixture();
-  await f.configure(5999);
+  await f.configure(1699);
   await expect(
     f.owner.mutation(api.plans.claimFree, { organizationId: f.organizationId }),
   ).rejects.toThrow("PLAN_UNAVAILABLE");
@@ -203,7 +238,6 @@ it("enforces entity capacity and cannot disable enforcement to evade quotas", as
       expectedVersion: settings.version,
       filesBytes: settings.filesBytes,
       databaseBytes: settings.databaseBytes,
-      custodyCents: settings.custodyCents,
       freeMonthlyCents: settings.freeMonthlyCents,
       admissionsUntil: 0,
       evidence: "synthetic-disable",
@@ -280,7 +314,6 @@ describe("annual switch", () => {
       expectedVersion: 0,
       filesBytes: 0,
       databaseBytes: 0,
-      custodyCents: 0,
       freeMonthlyCents: 0,
       admissionsUntil: 0,
       evidence: "synthetic-catalog-off",
@@ -352,10 +385,9 @@ describe("annual switch", () => {
       expectedVersion: 2,
       filesBytes: before.filesBytes,
       databaseBytes: before.databaseBytes,
-      custodyCents: before.custodyCents + 1,
-      freeMonthlyCents: before.freeMonthlyCents,
+      freeMonthlyCents: before.freeMonthlyCents + 1,
       admissionsUntil: before.admissionsUntil,
-      evidence: "synthetic-more-custody",
+      evidence: "synthetic-more-subsidy",
     });
     expect(await settings(f)).toMatchObject({ version: 3, annual: before.annual });
     expect(await isOn(f)).toBe(true);
