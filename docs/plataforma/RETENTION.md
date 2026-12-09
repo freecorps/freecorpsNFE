@@ -217,12 +217,15 @@ ser avaliadas por classe conforme os arts. 15, 16 e 18.
 
 Para D03, o inventário de 09/12/2026 fecha a condição para vigorar
 ([#129](https://github.com/freecorps/freecorpsNFE/issues/129);
-[recibo](../v1.0/evidence/d03-provider-logs/2026-12-09/inventory.json)).
-Nenhum destino guarda por mais tempo que o aprovado e não há exportação
-contínua: Workers Logs desligado no `freecorpsnfe-backoffice`, sem Logpush,
+[recibo](../v1.0/evidence/d03-provider-logs/2026-12-09/inventory.json)),
+com três exceções a rever até 09/01/2027: o painel do receptor de webhook, o
+VPS e os membros das caixas do Ember Mail, que não foram vistos no provedor
+([notas](OBSERVABILITY.md#destinos-conferidos)). Nos destinos vistos, nenhum
+guarda por mais tempo que o aprovado e não há exportação contínua: Workers Logs desligado no `freecorpsnfe-backoffice`, sem Logpush,
 Tail Worker nem log stream; o painel Convex guarda só um histórico curto; os
 logs HTTP da zona ficam 30 dias; o Ember Mail segue a guarda de 1.826 dias das
-caixas, lidas só pelo mantenedor; o Worker de privacidade foi removido; não
+caixas, lidas só pelo mantenedor segundo o relato dele, o que diverge do
+substituto previsto em D02; o Worker de privacidade foi removido; não
 há cópia de diagnóstico aberta. A única mudança foi a retenção do GitHub
 Actions, de 90 para 30 dias, como no repositório arquivado. O VPS não foi
 reaberto: vale a limpeza de 21/10. A tabela por destino, o que a aplicação

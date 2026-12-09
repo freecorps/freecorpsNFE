@@ -22,12 +22,18 @@
     { "destination": "tail-workers", "exists": false },
     { "destination": "zone-http-logs", "exists": true, "plan": "zona Free, assinatura Observability da conta", "retention": "30 dias", "access": "2 Super Admin da conta" },
     { "destination": "worker-privacy-mail", "exists": false, "detail": "Worker removido da conta" },
-    { "destination": "ember-mail", "exists": true, "retention": "1826 dias para encerradas e spam, configuração de criação", "access": "só o mantenedor" },
+    { "destination": "ember-mail", "exists": true, "retention": "1826 dias para encerradas e spam, configuração de criação", "access": "só o mantenedor, pelo relato dele" },
     { "destination": "github-actions", "exists": true, "retention": "30 dias (alterado de 90 em 2026-12-09)", "access": "repositório público" },
     { "destination": "vps-runner", "exists": false, "detail": "limpeza de 2026-10-21; host não reaberto nesta conferência; 0 runners próprios no repositório" },
     { "destination": "blacksmith", "exists": false, "detail": "nenhum workflow usa; app ainda instalado na organização" },
     { "destination": "diagnostic-copies", "exists": false, "detail": "nenhuma aberta" }
   ],
-  "exceptions": [],
-  "changes": ["retenção de logs e artefatos do GitHub Actions de 90 para 30 dias"]
+  "exceptions": [
+    { "destination": "workers-logs-webhook-receiver", "reason": "painel não aberto; configuração pelo wrangler.example.json publicado e prazo de 7 dias pela documentação", "reviewBy": "2027-01-09" },
+    { "destination": "vps-runner", "reason": "sem acesso ao host; vale a limpeza de 2026-10-21", "reviewBy": "2027-01-09" },
+    { "destination": "ember-mail", "reason": "membros pelo relato do mantenedor, sem GET /inbox/members; diverge do substituto previsto em D02", "reviewBy": "2027-01-09" }
+  ],
+  "changes": [
+    { "what": "retenção de logs e artefatos do GitHub Actions", "before": "90 dias", "after": "30 dias", "decidedBy": "responsável, na conferência de 2026-12-09, depois de anotado o estado", "readBack": "{\"days\":30}" }
+  ]
 }
