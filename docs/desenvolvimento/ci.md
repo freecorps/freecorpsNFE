@@ -430,17 +430,26 @@ encolheu mudaria o gzip dele em alguns bytes, às vezes para mais, pedindo a
 label sem que ele mudasse. O número medido é, por isso, alguns bytes diferente
 do que o navegador baixa.
 
+O número de cada chunk em `budget.json` é um teto com folga, não a medida:
+`bun run budget:update` grava o medido mais 1% dele, no mínimo 256 bytes
+(`consoleHeadroom` em `scripts/lib/budget.mjs`). A faixa aceita vai do teto
+até duas folgas abaixo dele. Uma PR que muda o bundle dentro da faixa não toca o
+arquivo, e duas PRs do console abertas ao mesmo tempo não conflitam nele (#443).
+
 Duas conferências usam o arquivo:
 
 - **`ci:budget`** (`node scripts/ci/budget.mjs check`) compila o console e
-  exige que o gzip registrado seja igual ao medido, byte a byte. O build real
+  exige que cada gzip medido esteja na faixa do seu teto: reprova o medido
+  acima do teto (`acima`), o teto mais de duas folgas acima do medido
+  (`folgado`) e o chunk que só um dos lados tem. O build real
   carimba o commit no bundle, por inteiro e abreviado, e o hash do chunk mudaria
   o gzip a cada commit; por isso a tarefa compila de novo com o SHA fixo em
   zeros, em `node_modules/.vite/console-budget`. Dois builds do mesmo código
-  dão os mesmos bytes. Toda mudança que altera o bundle, para mais ou para
-  menos, atualiza o arquivo: `bun run budget:update` e commit. Na divergência,
-  o passo imprime a entrada `"console"` medida e a põe no resumo do job, com
-  cada número registrado e medido, pronta para trocar a do arquivo sem rodar o
+  dão os mesmos bytes. A mudança que tira um chunk da faixa, para mais ou para
+  menos, atualiza o arquivo: `bun run budget:update` regrava só os tetos fora
+  da faixa, como medido mais folga, e mantém os demais. Fora da faixa,
+  o passo imprime a entrada `"console"` com os tetos novos e a põe no resumo
+  do job, com cada teto e medido, pronta para trocar a do arquivo sem rodar o
   build. Antes do push, `check:changed` roda a mesma conferência pela tarefa
   `ci:budget:local`, que não espera o pacote de `ci:console`
   ([Conferir só o que mudou](#conferir-só-o-que-mudou)).
@@ -474,19 +483,21 @@ dois divergirem, `ci:budget` reprova com os dois valores, e o número do runner
 sem `budget.json` passa sem comparar, e mesmo então o arquivo da PR precisa
 ter só tetos numéricos.
 
-A igualdade exata fica, e não um teto que aceitaria a redução sem atualizar o
-arquivo. Com teto, uma redução não gravada deixaria o arquivo acima do tamanho
-real, e um aumento posterior até ali passaria sem label e sem aparecer no diff.
-O teto também não teria evitado nenhuma das reprovações que motivaram a
-conferência antes do push (#344): nos cinco runs do `Validate` reprovados só
-por `ci:budget` entre 13/11 e 08/12/2026, ao menos um número tinha subido.
+Até a #443, o arquivo guardava o medido exato, e quase toda mudança no console
+mudava `total`: duas PRs do console abertas ao mesmo tempo conflitavam em
+`budget.json`, e cada merge pedia rebase, `budget:update` e outro
+`Validate`. A folga troca esse conflito por uma tolerância: um crescimento
+dentro dela entra sem label e sem diff no arquivo. O limite de baixo da faixa
+mantém o que a igualdade exata protegia: uma redução que não baixa o teto não
+fica guardada como folga para um aumento posterior passar sem label, porque
+o teto passa a `folgado` e o passo reprova.
 
-Quase toda mudança no console muda `total`, então duas PRs do console abertas
-ao mesmo tempo conflitam em `budget.json`. O conflito é o que impede as duas de
-entrarem com números medidos cada uma sobre a sua base: o ruleset não exige PR
-atualizada. Para resolver, atualize a branch com a `main`, rode
-`bun run budget:update` e faça commit; contra a base nova, o aumento pode
-passar a pedir a label.
+Duas PRs que crescem cada uma dentro da folga entram sem tocar o arquivo, mas
+juntas podem passar do teto: o ruleset não exige PR atualizada, e cada uma foi
+medida sobre a sua base. O `Validate` do push na `main` e a próxima mudança
+do console que roda `ci:budget` reprovam com `acima`; rode `bun run budget:update`, faça commit e, como o
+teto sobe, ponha a label `budget-increase`, explicando na PR de onde veio o
+aumento.
 
 ## Testes
 
@@ -1413,8 +1424,8 @@ documentação, depois o console com o SHA fixo, como `ci:budget` (cerca de
 35 s na primeira vez num worktree); repete do cache enquanto nada que o build
 lê muda, então uma mudança em arquivo que o build não lê, como uma função do
 backend que o console só alcança pelos tipos, custa cerca de 2 s depois da
-primeira. Reprovada, mostra a entrada medida; `bun run budget:update` a
-grava.
+primeira. Reprovada, mostra a entrada com os tetos novos;
+`bun run budget:update` a grava.
 
 `check:changed` não substitui `ci:local`: não roda as provas de consumidor,
 distribuição, contratos, Workers, varredura de credenciais nem os testes que

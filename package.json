@@ -60,6 +60,7 @@
     "test:changed": "vp test run --changed origin/main --passWithNoTests",
     "check:changed": "node scripts/ci/check-changed.mjs",
     "budget:update": "vp run ci:packages && vp run ci:docs && node scripts/ci/budget.mjs write",
+    "changelog:collect": "node scripts/repo/changelog.mjs collect",
     "platform:browser": "node --experimental-strip-types apps/console/e2e/foundation.mjs",
     "platform:worker": "node --experimental-strip-types scripts/proofs/prove-auth-worker.mjs",
     "xml:runtime": "node scripts/fiscal/prove-nfe-runtime.mjs",

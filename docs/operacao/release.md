@@ -93,7 +93,8 @@ publica pacotes nem constitui anúncio de disponibilidade geral.
       Exigir as provas aplicáveis ao escopo anunciado, incluindo piloto no
       navegador e prova fiscal real quando a capacidade depender deles.
       A documentação pública deve refletir somente essa cobertura.
-- [ ] Atualizar CHANGELOG, migrações e documentação de instalação. Confirmar
+- [ ] Trazer os fragmentos de `changes/` com `bun run changelog:collect`,
+      atualizar CHANGELOG, migrações e documentação de instalação. Confirmar
       canal privado de segurança funcional e política de suporte.
 - [ ] Registrar na issue da entrega aprovação da publicação, com artefatos e hashes.
       Só então remover `private` dos artefatos aprovados em mudança revisada,

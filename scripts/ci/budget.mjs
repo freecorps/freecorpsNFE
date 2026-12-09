@@ -1,10 +1,12 @@
 // Orçamento de bundle e benchmarks (budget.json; docs/desenvolvimento/ci.md,
 // Orçamento de bundle e benchmarks). Regras em scripts/lib/budget.mjs.
 //
-//   node scripts/ci/budget.mjs check     o gzip registrado é o medido (ci:budget,
-//                                        ci:budget:local); na divergência, imprime
-//                                        a entrada medida e a põe no resumo do job
-//   node scripts/ci/budget.mjs write     grava o medido (bun run budget:update)
+//   node scripts/ci/budget.mjs check     o gzip medido está na faixa de cada teto
+//                                        (ci:budget, ci:budget:local); fora dela,
+//                                        imprime a entrada com os tetos novos e a
+//                                        põe no resumo do job
+//   node scripts/ci/budget.mjs write     regrava só os tetos fora da faixa
+//                                        (bun run budget:update)
 //   node scripts/ci/budget.mjs compare --base <ref> [--labels a,b]
 //                                        recusa teto maior ou removido sem a label
 //
@@ -19,12 +21,13 @@ import {
   BUDGET_FILE,
   BUDGET_LABEL,
   compareBudget,
-  consoleDrift,
   consoleEntry,
-  driftSummary,
+  consoleViolations,
   measureConsole,
   parseLabels,
   readBudget,
+  updatedCeilings,
+  violationSummary,
 } from "../lib/budget.mjs";
 import { consoleEnvironment } from "../lib/console.mjs";
 import { repoRoot } from "../lib/repo-root.mjs";
@@ -57,25 +60,46 @@ function buildConsole() {
 
 function check() {
   const measured = buildConsole();
-  const drift = consoleDrift(readBudget().console?.gzipBytes, measured);
-  if (drift.length) {
-    for (const { name, recorded, measured: value } of drift)
-      console.error(`${name}: registrado ${recorded ?? "ausente"}, medido ${value ?? "ausente"}`);
-    console.error(`\nEntrada medida para ${BUDGET_FILE}:\n${consoleEntry(measured)}\n`);
+  const ceilings = readBudget().console?.gzipBytes;
+  const violations = consoleViolations(ceilings, measured);
+  if (violations.length) {
+    for (const { name, ceiling, measured: value, problem } of violations)
+      console.error(
+        `${name}: teto ${ceiling ?? "ausente"}, medido ${value ?? "ausente"} (${problem})`,
+      );
+    console.error(
+      `\nEntrada com os tetos novos para ${BUDGET_FILE}:\n${consoleEntry(updatedCeilings(ceilings, measured))}\n`,
+    );
     if (process.env.GITHUB_STEP_SUMMARY)
-      appendFileSync(process.env.GITHUB_STEP_SUMMARY, driftSummary(drift, measured));
+      appendFileSync(
+        process.env.GITHUB_STEP_SUMMARY,
+        violationSummary(violations, ceilings, measured),
+      );
     throw new Error(
-      `${BUDGET_FILE} difere do bundle medido. Rode bun run budget:update e faça commit; um aumento pede a label ${BUDGET_LABEL} na PR.`,
+      `O bundle medido saiu da faixa de ${BUDGET_FILE}. Rode bun run budget:update e faça commit; um teto maior pede a label ${BUDGET_LABEL} na PR.`,
     );
   }
-  console.log(`${BUDGET_FILE}: o gzip do console é o medido (total ${measured.total} bytes)`);
+  console.log(
+    `${BUDGET_FILE}: o gzip do console está na faixa dos tetos (total ${measured.total} de ${ceilings.total} bytes)`,
+  );
 }
 
 function write() {
   const budget = readBudget();
-  budget.console = { gzipBytes: buildConsole() };
+  const measured = buildConsole();
+  const before = budget.console?.gzipBytes;
+  const ceilings = updatedCeilings(before, measured);
+  if (!consoleViolations(before, measured).length) {
+    console.log(`${BUDGET_FILE}: o medido está na faixa de cada teto; nada a gravar`);
+    return;
+  }
+  budget.console = { gzipBytes: ceilings };
   writeFileSync(join(repoRoot, BUDGET_FILE), `${JSON.stringify(budget, null, 2)}\n`);
-  console.log(`${BUDGET_FILE}: gravado o gzip medido (total ${budget.console.gzipBytes.total})`);
+  for (const name of Object.keys(ceilings).filter((key) => before?.[key] !== ceilings[key]))
+    console.log(
+      `${name}: teto ${before?.[name] ?? "ausente"} -> ${ceilings[name]} (medido ${measured[name]})`,
+    );
+  console.log(`${BUDGET_FILE}: tetos fora da faixa regravados`);
 }
 
 /** Rótulos atuais da PR, lidos na hora: uma reexecução vê a label adicionada depois do push. */

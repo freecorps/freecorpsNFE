@@ -109,7 +109,12 @@ export const commands = {
   "budget:update": [
     "plataforma",
     "nenhum",
-    "Grava em budget.json o gzip medido dos chunks principais do console; um aumento pede a label budget-increase na PR",
+    "Regrava em budget.json os tetos do gzip do console que o medido deixou para trás; um teto maior pede a label budget-increase na PR",
+  ],
+  "changelog:collect": [
+    "repositório",
+    "nenhum",
+    'Traz os fragmentos de changes/ para o topo de "Não publicado" no CHANGELOG.md e os apaga',
   ],
   "xml:check": ["pacotes", "nenhum", "Tipos de fiscal-nfe"],
   "xml:test": ["pacotes", "local", "Testes de fiscal-nfe"],

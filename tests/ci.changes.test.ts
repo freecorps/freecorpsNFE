@@ -597,6 +597,8 @@ const mentions: Record<string, string> = {
   "packages/fiscal-nfe/schemas/portal-survey.json -> docs/plataforma/NFE-SCHEMAS.md": "mention",
   // The reason for the single rate rule (#311) cites the DANFE contract, never opened.
   "packages/fiscal-core/display.test.ts -> docs/plataforma/DANFE.md": "mention",
+  // The release command writes the changelog; no task or test runs it (#443).
+  "scripts/repo/changelog.mjs -> CHANGELOG.md": "release",
   // Synthetic paths in classifiers' unit tests.
   "scripts/deploy/platform-unchanged.test.ts -> docs/README.md": "synthetic",
   "scripts/deploy/platform-unchanged.test.ts -> docs/desenvolvimento/ci.md": "synthetic",
