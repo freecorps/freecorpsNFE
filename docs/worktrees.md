@@ -474,7 +474,12 @@ base, e até o primeiro commit uma tarefa recém-começada é indistinguível de
 uma integrada. Ter a própria base como upstream, como faz `git worktree add -b
 x origin/main`, não conta como publicar. A idade vem do arquivo `.git` do
 worktree. O `finish` aplica as mesmas regras ao próprio checkout e recusa a
-branch base.
+branch base, mas não o prazo de sete dias: quem o roda declara a tarefa
+encerrada, então um worktree limpo e sem commits próprios, como o de uma
+verificação que terminou sem PR, conclui na hora. Ele deixa a marca
+`freecorps-finished`, com o nome da branch, no git dir do worktree, e o `prune`
+seguinte também deixa de contar o prazo para ele enquanto o checkout estiver
+nessa branch.
 
 ### Propriedade e encerramento dos processos
 
