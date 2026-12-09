@@ -34,6 +34,31 @@ por área, o que fica fora, orientação para quem usava o serviço anterior,
 estado da distribuição e pendências antes da publicação. As notas não
 declaram licença; remetem a [LICENSING.md](../../LICENSING.md).
 
+## Anúncio do SDK 0.2.0
+
+Notas da release em
+[releases/freecorpsnfe-sdk-0.2.0.md](releases/freecorpsnfe-sdk-0.2.0.md);
+aceite e recibo da publicação na #149. O texto abaixo cita só o que está no
+npm e no ar. Canal e data são do mantenedor; nada foi divulgado.
+
+> Saiu a 0.2.0 do SDK TypeScript do Freecorps Fiscal.
+>
+> Cada recurso da API virou um método do cliente:
+> `client.companies.list({ limit: 20 })` no lugar de
+> `client.call("listCompanies", …)`, e os downloads de XML, DANFE e artefatos
+> da NFS-e ficam no recurso a que pertencem. A mudança é aditiva: quem usa a
+> 0.1.0 atualiza sem mudar código.
+>
+> `npm install @freecorps/freecorpsnfe-sdk`
+>
+> Guia: https://nfe.freecorps.com.br/docs/sdk
+> Notas: https://github.com/freecorps/freecorpsNFE/releases/tag/freecorpsnfe-sdk-v0.2.0
+
+Não afirmar: suporte às emissões em moeda estrangeira do contrato 9.0.0, que
+a 0.2.0 recusa com `INVALID_RESPONSE` (vem na 0.3.0, não publicada), nem
+versões novas de fiscal-core, fiscal-nfe ou fiscal-nfse, que continuam na
+0.1.0.
+
 ## Roteiro de demonstração
 
 Duração prevista de 20 a 25 minutos, em três blocos independentes. Cada bloco
@@ -49,7 +74,7 @@ ser executado de verdade, registre a limitação e pule-o; não simule sucesso.
    Primeiros passos → Explorar demonstração e projeto em sandbox. Gerar a
    chave restrita antes da gravação; não gravar a exibição do segredo.
 3. Pasta com os quatro downloads de `/docs/`, o SDK instalado pelo npm
-   (`@freecorps/freecorpsnfe-sdk` 0.1.0), um túnel HTTPS e o receptor de exemplo. Terminais sem histórico
+   (`@freecorps/freecorpsnfe-sdk` 0.2.0), um túnel HTTPS e o receptor de exemplo. Terminais sem histórico
    de credenciais visível.
 
 ### Bloco 1: do XML ao JSON

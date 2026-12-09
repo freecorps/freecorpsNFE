@@ -151,6 +151,23 @@ publica pacotes nem constitui anúncio de disponibilidade geral.
    instalando do registry; o resultado fica em `.ci-results/83/registry.json`.
 6. Registre o recibo da publicação, `packages/contracts/published.json` e, se o
    lote tem o SDK, `packages/sdk/published.json` numa PR.
+7. Depois do recibo na `main`, a tag e a release de cada pacote do lote. A
+   tag é anotada, chama-se `<nome sem escopo>-v<versão>`
+   (`freecorpsnfe-sdk-v0.2.0`, `fiscal-core-v0.1.0`) e aponta para o
+   `codeSha` do `accepted.json`, de onde saíram os bytes, não para o merge do
+   recibo. As notas ficam em `docs/v1.0/releases/<nome sem escopo>-<versão>.md`,
+   revisadas numa PR antes da tag, e são o corpo da release. Tag, release e
+   anúncio são públicos e não se desfazem: saem só com a autorização do
+   mantenedor registrada na issue da entrega.
+
+   ```bash
+   git tag -a freecorpsnfe-sdk-v0.2.0 1117f2cc99d3f9af21d9b6e4d2776626ab0fe768 -m "@freecorps/freecorpsnfe-sdk 0.2.0"
+   git push origin freecorpsnfe-sdk-v0.2.0
+   gh release create freecorpsnfe-sdk-v0.2.0 --verify-tag --title "@freecorps/freecorpsnfe-sdk 0.2.0" --notes-file docs/v1.0/releases/freecorpsnfe-sdk-0.2.0.md
+   ```
+
+   Os lotes de 01/11/2026 e 03/11/2026 não têm tag; a primeira é a do SDK
+   0.2.0.
 
 Os tarballs não fixam a resolução futura das dependências transitivas.
 `distribution:prove` recusa versões/integridades fora do inventário; um
