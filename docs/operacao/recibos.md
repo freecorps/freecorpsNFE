@@ -28,7 +28,10 @@ tabela (#127), o estado do último recibo era este:
 
 - `restore-second-custodian` e `d03-provider-logs`: sem recibo aqui. O ensaio
   de 02/11/2026 e o inventário de 21/10/2026 estão no repositório arquivado,
-  e o commit deles não existe nesta história.
+  e o commit deles não existe nesta história. O `d03-provider-logs` ganhou
+  recibo aqui com o inventário de 09/12/2026
+  ([recibo](../v1.0/evidence/d03-provider-logs/2026-12-09/inventory.json),
+  #129).
 - `nfse-producao-restrita`: não se aplicava, porque
   `deploy/issuance-production.json` tinha `deployment: null`. Desde a fase 3
   da ADR 0013, sem esse plano, vale sempre, e o teste avisa enquanto não há
