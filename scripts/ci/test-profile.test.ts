@@ -124,6 +124,7 @@ describe("summarizeVitestReport e compareProfiles", () => {
   it("formata durações em ms, s e minutos", () => {
     expect(formatDuration(450)).toBe("450 ms");
     expect(formatDuration(12_345)).toBe("12.35 s");
+    expect(formatDuration(119_960)).toBe("2m 00.0s");
     expect(formatDuration(125_000)).toBe("2m 05.0s");
   });
 

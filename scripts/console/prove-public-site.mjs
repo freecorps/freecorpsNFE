@@ -96,6 +96,9 @@ export function provePublicSite(distPath = "apps/console/dist") {
   return { pages: files.length, links, withoutJavaScript: true, devChunks: 0 };
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+const sameEntry = (entry, current) =>
+  process.platform === "win32" ? entry.toLowerCase() === current.toLowerCase() : entry === current;
+
+if (process.argv[1] && sameEntry(resolve(process.argv[1]), fileURLToPath(import.meta.url))) {
   console.log(JSON.stringify(provePublicSite(process.argv[2] ?? "apps/console/dist")));
 }

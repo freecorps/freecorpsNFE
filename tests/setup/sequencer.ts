@@ -41,7 +41,10 @@ export class DurationSequencer implements TestSequencer {
       if (order !== 0) return order;
       const resultA = cache.getTestSpecificationResult(a);
       const resultB = cache.getTestSpecificationResult(b);
-      if (!resultA || !resultB) return this.sizeOf(b.moduleId) - this.sizeOf(a.moduleId);
+      if (!resultA || !resultB) {
+        if (resultA || resultB) return resultA ? 1 : -1;
+        return this.sizeOf(b.moduleId) - this.sizeOf(a.moduleId);
+      }
       if (resultA.failed !== resultB.failed) return resultA.failed ? -1 : 1;
       return resultB.duration - resultA.duration;
     });

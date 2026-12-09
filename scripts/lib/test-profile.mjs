@@ -82,8 +82,9 @@ export function formatDuration(ms) {
   const abs = Math.abs(ms);
   if (abs < 1000) return `${sign}${Math.round(abs)} ms`;
   if (abs < 60_000) return `${sign}${(abs / 1000).toFixed(2)} s`;
-  const minutes = Math.floor(abs / 60_000);
-  const seconds = ((abs % 60_000) / 1000).toFixed(1).padStart(4, "0");
+  const tenths = Math.round(abs / 100);
+  const minutes = Math.floor(tenths / 600);
+  const seconds = ((tenths % 600) / 10).toFixed(1).padStart(4, "0");
   return `${sign}${minutes}m ${seconds}s`;
 }
 

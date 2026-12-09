@@ -6,10 +6,11 @@ import { vi } from "vite-plus/test";
  * no topo do arquivo, mantendo o arquivo nos workers compartilhados. Por padrão
  * devolve `null`, o mesmo valor de `platform/convex/buildInfo.ts`.
  */
-const state = globalThis as typeof globalThis & { __fnfeTestBuildSha?: string | null };
-
 vi.mock("../../platform/convex/buildInfo", () => ({
   get buildSha() {
-    return state.__fnfeTestBuildSha ?? null;
+    return (
+      (globalThis as typeof globalThis & { __fnfeTestBuildSha?: string | null })
+        .__fnfeTestBuildSha ?? null
+    );
   },
 }));

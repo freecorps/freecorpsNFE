@@ -273,8 +273,7 @@ export function vitestProjectsFor(requested) {
   if (!requested?.length) return vitestProjects();
   const areas = new Set(requested.map((name) => name.replace(/-isolated$/, "")));
   if (areas.has("tooling")) return vitestProjects();
-  const matched = testProjects.filter(({ name }) => areas.has(name));
-  return matched.length ? matched.flatMap(projectsOfArea) : vitestProjects();
+  return testProjects.filter(({ name }) => areas.has(name)).flatMap(projectsOfArea);
 }
 
 /** @type {Readonly<ReturnType<typeof buildAreaProjects>[number][]> | undefined} */

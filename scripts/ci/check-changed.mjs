@@ -82,6 +82,9 @@ async function program(project) {
     }));
   } catch (error) {
     // A lista sai mesmo com erro de tipo (exit code != 0); sem stdout, entra por precaução.
+    // maxBuffer estourado ou processo interrompido devolve stdout truncado: trata como desconhecido.
+    if (error?.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" || error?.killed || error?.signal)
+      return null;
     stdout = typeof error?.stdout === "string" ? error.stdout : "";
   }
   if (!stdout.trim()) return null;
@@ -146,18 +149,24 @@ function runStepAsync(step) {
   return new Promise((resolve) => {
     const child = spawn(bin, argv, { cwd: root, stdio: ["ignore", "pipe", "pipe"] });
     const chunks = [];
+    let settled = false;
+    const settle = (result) => {
+      if (settled) return;
+      settled = true;
+      resolve(result);
+    };
     child.stdout.on("data", (chunk) => chunks.push(chunk));
     child.stderr.on("data", (chunk) => chunks.push(chunk));
     child.on("error", (error) =>
-      resolve({
+      settle({
         name: step.name,
         passed: false,
         seconds: (Date.now() - started) / 1000,
-        output: error.message,
+        output: `${step.name}: ${error.message}\n`,
       }),
     );
     child.on("close", (code) =>
-      resolve({
+      settle({
         name: step.name,
         passed: code === 0,
         seconds: (Date.now() - started) / 1000,

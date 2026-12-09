@@ -483,7 +483,9 @@ const browserProject = (project: VitestProject) => ({
 });
 
 const selectedProjects = requestedProjects(process.argv);
+const isVitestProcess = process.env.VITEST === "true" || process.argv.includes("test");
 const scopedVitest =
+  isVitestProcess &&
   selectedProjects.length > 0 &&
   !selectedProjects.some(
     (name) => name === "tooling" || name === "tooling-isolated" || name === "repository",
