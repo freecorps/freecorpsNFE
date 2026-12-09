@@ -58,7 +58,7 @@ dia.
 A camada quente e a fria da ADR 0010 continuam como estão: a nota fria de uma
 organização ativa segue acessível.
 
-### 2. Inadimplência: bloqueio no vencimento e 60 dias para exportar
+### 2. Inadimplência: bloqueio no vencimento e 70 dias para exportar
 
 Não há carência, como já era desde 28/10/2026
 ([BILLING.md](../plataforma/BILLING.md#políticas-decididas-em-28102026)).
@@ -70,9 +70,10 @@ Contando do vencimento do período pago sem pagamento:
 | Até o dia 70 | Pagamento recuperado reabre o uso. Aviso antes do fim do prazo. As tentativas do Smart Retries cabem nessa janela ([#497](https://github.com/freecorps/freecorpsNFE/issues/497)). |
 | Dia 70       | A organização é encerrada pelo caminho da seção 4.                                                                                                                                |
 
-Os 70 dias somam os 10 dias sem pagamento da prática de mercado e os 60 dias
-de exportação. O dono escolheu bloquear já no vencimento, sem esperar os 10
-dias.
+O prazo final segue a prática de mercado: 10 dias sem pagamento mais 60 dias
+para baixar os XMLs. O dono escolheu bloquear já no vencimento, sem esperar os
+10 dias, e manteve o fim no dia 70. Por isso a janela de exportação na
+inadimplência é de 70 dias, contados do vencimento.
 
 ### 3. Gratuito parado
 
@@ -87,8 +88,8 @@ organização aberta vai mais para o pacote frio da ADR 0009.
 
 Documentos fiscais e cadastros são apagados ao fim da janela de exportação.
 No encerramento pedido pelo Proprietário, a janela continua sendo de 30 dias.
-Na inadimplência e no Gratuito parado, a janela são os 60 dias das seções 2 e
-3, e o encerramento no fim deles já apaga, sem nova janela.
+Na inadimplência, a janela são os 70 dias da seção 2; no Gratuito parado, os
+60 dias da seção 3. O encerramento no fim delas já apaga, sem nova janela.
 
 A Freecorps guarda só o que é obrigação ou defesa dela:
 
@@ -161,7 +162,7 @@ banco, o subsídio mensal do Gratuito e a janela de admissão.
 | [#494](https://github.com/freecorps/freecorpsNFE/issues/494) | Esta ADR e os documentos que a citam     | —         |
 | [#495](https://github.com/freecorps/freecorpsNFE/issues/495) | Termos de uso 1.5                        | #494      |
 | [#496](https://github.com/freecorps/freecorpsNFE/issues/496) | Planos sem aporte, fase widen            | #494      |
-| [#497](https://github.com/freecorps/freecorpsNFE/issues/497) | Inadimplência e 60 dias de exportação    | #495      |
+| [#497](https://github.com/freecorps/freecorpsNFE/issues/497) | Inadimplência e 70 dias de exportação    | #495      |
 | [#498](https://github.com/freecorps/freecorpsNFE/issues/498) | Gratuito parado                          | #495      |
 | [#499](https://github.com/freecorps/freecorpsNFE/issues/499) | Expurgo dos encerrados sob a D01         | #497      |
 | [#500](https://github.com/freecorps/freecorpsNFE/issues/500) | Migração e fase narrow de `custodyCents` | #496      |
