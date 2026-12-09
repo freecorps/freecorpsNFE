@@ -656,9 +656,11 @@ regime e subitem dá o início da obrigação, com fonte.
 
 ## Campos configuráveis da DPS
 
-Parte dos campos da DPS sai fixa do código (`platform/convex/lib/issuanceDps.ts`).
-A #370 os torna configuráveis por grupo, no perfil NFS-e (por atividade,
-quando o campo depende do serviço) ou no pedido. O padrão de cada campo
+A DPS sai de `platform/convex/lib/issuanceDps.ts`. A #370 tornou parte dos
+seus campos configurável, no perfil NFS-e (por atividade, quando o campo
+depende do serviço) ou no pedido (só dado da nota, sem mudar a tributação), e
+registra os demais em [Campos que seguem fixos](#campos-que-seguem-fixos),
+com o motivo. O padrão de cada campo
 continua o de antes, e o snapshot congelado no aceite guarda a atividade
 inteira: uma emissão aceita antes de uma opção existir, ou antes de a empresa
 marcá-la, monta a mesma DPS.
@@ -737,8 +739,22 @@ no da produção restrita; nenhuma DPS com o grupo foi enviada à Sefin nem à I
 por esta plataforma, e se um CST tributável sem base é aceito pelo fisco não
 está provado: a escolha é da contabilidade.
 
-Seguem fixos, até a PR do grupo deles: local da prestação na nacional (sempre o
-município do prestador) e `tribISSQN` 1 na nacional.
+O câmbio da exportação segue a [regra de câmbio](#regra-de-câmbio) do perfil
+(#369).
+
+### Campos que seguem fixos
+
+Três grupos ficam fixos por decisão da #370: cada um muda o cálculo do ISS
+ou exige valores por nota, nenhuma empresa da plataforma precisa dele hoje e
+nenhuma DPS com ele foi autorizada. Cada um vira issue própria quando uma
+empresa precisar; abri-lo pede a DPS validada nos dois XSD e evidência do
+fisco.
+
+| Campo                                                                                                  | Mercado  | Valor fixo                                   | Motivo                                                                                                                                                                                                  |
+| ------------------------------------------------------------------------------------------------------ | -------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tribISSQN` 2 (imunidade, com `tpImunidade`) e 4 (não incidência)                                      | Nacional | `tribISSQN` 1 (tributável)                   | Mudam o cálculo do ISS (sem `pAliq`, `vTotTribMun` 0.00) e a validação do aceite; nenhuma empresa é imune nem tem evidência de autorização. A exportação leva `tribISSQN` 3, que o mercado define.      |
+| Local da prestação em outro município (`cLocPrestacao`)                                                | Nacional | Município do prestador                       | Desloca a incidência e a alíquota do ISS para outro município (LC 116/2003, art. 3º), que o perfil não conhece. Na exportação, o país do tomador é configurável (`cPaisPrestacaoFromTaker`).            |
+| Retenções federais (`vRetCP`, `vRetIRRF`, `vRetCSLL` e PIS/COFINS retidos: bases, alíquotas e valores) | Ambos    | Sem retenção; `tpRetPisCofins` só `0` ou `2` | Dependem do tomador e exigem valores por nota que a plataforma não declara. O `tribFed/piscofins` da atividade leva só `CST` e o tipo de retenção. A retenção do ISS (`tpRetISSQN`) continua no pedido. |
 
 ## Canal de Campinas
 
