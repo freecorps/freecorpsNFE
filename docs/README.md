@@ -92,7 +92,7 @@ define metas de custo para redesenhar a entrada paga.
 | Valores fiscais em decimal exato (texto) | [fiscal-core](../packages/fiscal-core/README.md)                                                                                          |
 | Idempotência e deduplicação              | [OPERATIONS.md](plataforma/OPERATIONS.md), [IMPORTS.md](plataforma/IMPORTS.md) e [WEBHOOKS.md](plataforma/WEBHOOKS.md)                    |
 | Ambientes e gate de produção fiscal      | [ADR 0013](adr/0013-emissao-fiscal-no-site.md), [ISSUANCE.md](plataforma/ISSUANCE.md) e [deploy-producao.md](operacao/deploy-producao.md) |
-| Guarda de dados                          | [RETENTION.md](plataforma/RETENTION.md)                                                                                                   |
+| Guarda de dados                          | [ADR 0014](adr/0014-guarda-so-com-a-conta-ativa.md) e [RETENTION.md](plataforma/RETENTION.md)                                             |
 | Termos e privacidade                     | [termos/](termos/README.md), [PRIVACY-DRAFT.md](v1.0/PRIVACY-DRAFT.md) e [TERMS-DRAFT.md](v1.0/TERMS-DRAFT.md)                            |
 | Visual do console e do site              | [DESIGN.md](../DESIGN.md) e [frontend.md](desenvolvimento/frontend.md)                                                                    |
 | Período das assinaturas e cotas pagas    | [ADR 0012](adr/0012-periodo-por-aniversario.md) e [BILLING.md](plataforma/BILLING.md)                                                     |
