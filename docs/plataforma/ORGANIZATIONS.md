@@ -368,7 +368,7 @@ termos de uso 1.5, seção 5A). Não há carência:
   termo anual pago também não abrem.
 - **Avisos.** Na abertura, e de novo 10 dias antes de `closeAt`, sai um
   e-mail a cada owner e admin ativo, pelo mesmo canal e
-  regras do aviso de arquivamento: o vencimento, a data do fim, o que é
+  regras dos avisos de encerramento: o vencimento, a data do fim, o que é
   apagado, que a guarda dos XML é obrigação do cliente e o caminho de volta.
   Cada e-mail sai uma vez (`dueMail` e `reminderMail`).
 - **Recuperação.** Até `closeAt`, um plano em vigor (a renovação paga pelo
