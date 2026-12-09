@@ -86,10 +86,11 @@ export async function assertEntityCapacity(
 }
 
 /**
- * Admission reserves the whole stock, not an optimistic average. Custody is never recycled by
- * cancellation. The admission window (`admissionsUntil`) only gates a new reservation: an
- * organization that already holds the reservation of the offer renews, by card, or moves
- * down after the window closes (#549). A first plan or an upgrade still needs the window open.
+ * Admission reserves the whole stock, not an optimistic average. No custody fund is reserved or
+ * budgeted any more (ADR 0014 §7); a row written before keeps its `custodyCents` until the narrow
+ * phase (#500), and the next reservation rewrites the row without it. The admission window
+ * (`admissionsUntil`) only gates a new reservation: an organization that already holds the
+ * reservation of the offer renews, by card, or moves down after the window closes (#549). A first plan or an upgrade still needs the window open.
  */
 export async function allocatePlan(
   ctx: MutationCtx,
@@ -104,7 +105,6 @@ export async function allocateOffer(
   tier: CatalogTier | "custom",
   offer: {
     capacity: typeof planCapacity.type;
-    custodyCents: number;
     monthlySubsidyCents: number;
   },
   options: { checkOnly?: boolean } = {},
@@ -122,14 +122,12 @@ export async function allocateOffer(
       offer.capacity.filesBytes + offer.capacity.exportsBytes,
     ),
     databaseBytes: Math.max(prior?.databaseBytes ?? 0, offer.capacity.databaseBytes),
-    custodyCents: Math.max(prior?.custodyCents ?? 0, offer.custodyCents),
     freeMonthlyCents: Math.max(prior?.freeMonthlyCents ?? 0, offer.monthlySubsidyCents),
   };
   const reserves =
     !prior ||
     allocation.filesBytes > prior.filesBytes ||
     allocation.databaseBytes > prior.databaseBytes ||
-    allocation.custodyCents > prior.custodyCents ||
     allocation.freeMonthlyCents > prior.freeMonthlyCents;
   if (reserves && settings.admissionsUntil <= Date.now()) deny("PLAN_UNAVAILABLE");
   const totals = {
@@ -137,8 +135,6 @@ export async function allocateOffer(
       settings.allocatedFilesBytes + allocation.filesBytes - (prior?.filesBytes ?? 0),
     allocatedDatabaseBytes:
       settings.allocatedDatabaseBytes + allocation.databaseBytes - (prior?.databaseBytes ?? 0),
-    allocatedCustodyCents:
-      settings.allocatedCustodyCents + allocation.custodyCents - (prior?.custodyCents ?? 0),
     allocatedFreeMonthlyCents:
       settings.allocatedFreeMonthlyCents +
       allocation.freeMonthlyCents -
@@ -147,7 +143,6 @@ export async function allocateOffer(
   if (
     totals.allocatedFilesBytes > settings.filesBytes ||
     totals.allocatedDatabaseBytes > settings.databaseBytes ||
-    totals.allocatedCustodyCents > settings.custodyCents ||
     totals.allocatedFreeMonthlyCents > settings.freeMonthlyCents
   )
     deny("PLAN_UNAVAILABLE");
@@ -316,10 +311,8 @@ export async function grantTerm(
  * now over `expectedVersion`. The end and the renewal date stay; the upgrade becomes a segment, or
  * the term's `tier` in its first term month, which it covers whole. The charge is added to
  * `references`, `paidCents` and `upgrades`; `purchasedAt` stays the annual charge's. The grant
- * goes through `activateCatalogPlan`, whose
- * `allocatePlan` reserves the larger tier's stock and custody fund (the R$ 172 "aporte" between
- * Intermediário and Grande) in this same transaction, before the plan is raised: any refusal
- * throws and rolls the term back too. The caller has checked the term and the price.
+ * goes through `activateCatalogPlan`, whose `allocatePlan` reserves the larger tier's stock in
+ * this same transaction, before the plan is raised: any refusal throws and rolls the term back too. The caller has checked the term and the price.
  */
 export async function upgradeTerm(
   ctx: MutationCtx,
@@ -899,7 +892,6 @@ export async function purgePlanRecords(
               allocatedFilesBytes: settings.allocatedFilesBytes - row.filesBytes,
               allocatedDatabaseBytes: settings.allocatedDatabaseBytes - row.databaseBytes,
               allocatedFreeMonthlyCents: settings.allocatedFreeMonthlyCents - row.freeMonthlyCents,
-              // The custody fund was spent, not returned to the company by a legal deletion.
               updatedAt: Date.now(),
             });
           return del("platformPlanAllocations")(row);

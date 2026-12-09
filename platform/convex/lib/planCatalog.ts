@@ -53,7 +53,6 @@ export const PLATFORM_PLANS = {
       exportsBytes: 256 * MiB,
       restReads: 2000,
     },
-    custodyCents: 6000,
     monthlySubsidyCents: 1700,
   },
   intermediate: {
@@ -73,7 +72,6 @@ export const PLATFORM_PLANS = {
       exportsBytes: GiB,
       restReads: 10000,
     },
-    custodyCents: 10800,
     monthlySubsidyCents: 0,
   },
   large: {
@@ -93,7 +91,6 @@ export const PLATFORM_PLANS = {
       exportsBytes: 4 * GiB,
       restReads: 50000,
     },
-    custodyCents: 28000,
     monthlySubsidyCents: 0,
   },
 } as const;

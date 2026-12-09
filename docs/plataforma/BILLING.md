@@ -267,7 +267,7 @@ teste, com renovação ancorada no dia 1, precisam ser refeitas
 
 `admissionsUntil`, em `platformPlanSettings`, limita só a **nova reserva** de
 capacidade: o primeiro plano de uma organização e o upgrade, que reservam mais
-estoque, custódia ou subsídio. Quem já tem a reserva da oferta renova, volta
+estoque ou subsídio. Quem já tem a reserva da oferta renova, volta
 ao cartão ou desce de plano depois que a janela fecha. A regra fica em `allocateOffer` (`platform/convex/lib/planCore.ts`),
 que todos os caminhos de contratação e a fatura paga usam. O mantenedor a
 decidiu em 29/10/2026 na #549. Antes, a renovação depois da janela ficava
@@ -764,14 +764,12 @@ decisão 9, e decisão do dono de 30/10/2026). O pedido é o do anual, com
   12:00 UTC. `endsAt`, a
   data de renovação e `purchasedAt` não mudam. A cobrança entra em
   `references`, em `paidCents` e em `upgrades`.
-- **Aporte.** O plano sobe por `activateCatalogPlan`, cujo `allocatePlan`
-  reserva, na mesma transação e antes de conceder, o estoque do Grande e a
-  diferença do aporte de custódia, de R$ 108 para R$ 280: os R$ 172 que a
-  Freecorps complementa ([custódia](PLATFORM-PLAN-PROPOSAL.md#custódia-e-subsídio-antes-da-admissão)).
-  O orçamento de custódia (`platformPlanSettings.custodyCents`), o estoque e
-  a janela de admissão precisam comportar a reserva; senão, nada sobe. A
-  [ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md) retirou o aporte em
-  09/12/2026; o código sai na #496.
+- **Estoque.** O plano sobe por `activateCatalogPlan`, cujo `allocatePlan`
+  reserva, na mesma transação e antes de conceder, o estoque do Grande. O
+  estoque de arquivos e de banco e a janela de admissão precisam comportar a
+  reserva; senão, nada sobe. Não há aporte de custódia: a
+  [ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md) o retirou, e
+  `allocateOffer` deixou de reservá-lo e de recusar por ele.
 - **Renovação.** Passa a ser do Grande anual: a assinatura muda de preço.
 - **Downgrade.** Continua recusado no meio do termo: o Intermediário num
   termo já Grande responde `PLAN_UNAVAILABLE`, e a assinatura anual não
@@ -977,14 +975,14 @@ Intermediário, o que nunca dá menos que manter o upgrade.
   `blocked` com `ANNUAL_TERM_RESCINDED`, e a retomada é recusada com o
   mesmo código.
 
-**Estoque e custódia.** A reserva da organização
+**Estoque.** A reserva da organização
 (`platformPlanAllocations`) não muda na rescisão, no upgrade desfeito nem no
 fim do plano. É o que já acontece no vencimento, no downgrade e no
 encerramento: `allocateOffer` só aumenta a reserva, e só o expurgo legal
-(`purgePlanRecords`) devolve arquivos e banco. O aporte de custódia não
-volta. Os dados já guardados continuam ocupando o estoque, e nada é apagado
-para caber no tier menor; acima dele, as guardas de capacidade recusam
-entradas novas, como depois de qualquer downgrade.
+(`purgePlanRecords`) devolve arquivos e banco. Os dados já guardados
+continuam ocupando o estoque, e nada é apagado para caber no tier menor;
+acima dele, as guardas de capacidade recusam entradas novas, como depois de
+qualquer downgrade.
 
 **Repetição e recusas.** A mesma `key` responde a mesma rescisão ou o
 mesmo upgrade desfeito, sem gravar nada, mesmo com outro `actor` ou
@@ -1330,7 +1328,7 @@ admissão. Do upgrade do anual, em `platform/convex/planTerms.test.ts` e
 `platform/convex/billingAnnualUpgrade.test.ts`: o
 preço pelos meses do termo restantes, contados da âncora, no 1º mês e no
 último, o segmento desde o início do mês do termo ou a troca de `tier`, o
-fim do termo mantido, a reserva dos R$ 172 de custódia, a confirmação e a
+fim do termo mantido, a reserva do estoque do Grande, a confirmação e a
 fatura repetidas, a troca de preço da assinatura anual uma vez, com
 `billing_cycle_anchor: unchanged`, e a renovação no Grande na mesma âncora,
 a troca adiada por "Não renovar" até a retomada, a renovação cobrada abaixo

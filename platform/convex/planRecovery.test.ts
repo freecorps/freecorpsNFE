@@ -57,7 +57,6 @@ function assignment(organizationId: Id<"organizations">): Assignment {
       monthlyCents: 10_000,
       baseCostCents: 6_000,
       stressCostCents: 6_500,
-      custodyCents: 2_500,
       paymentReference: "synthetic-custom-receipt",
     },
   };
@@ -72,7 +71,6 @@ async function fixture() {
     expectedVersion: 0,
     filesBytes: 20 * 2 ** 30,
     databaseBytes: 2 * 2 ** 30,
-    custodyCents: 100_000,
     freeMonthlyCents: 10_000,
     admissionsUntil: MONTH_END,
     evidence: "synthetic-prefunded-admission",
@@ -146,15 +144,19 @@ describe("atribuição comercial com policy habilitada", () => {
       reason: f.args.reason,
       before: null,
     });
-    expect(after.settings[0]).toMatchObject({
-      allocatedCustodyCents: 5_000,
-      allocatedFreeMonthlyCents: 0,
-    });
-    expect(after.allocations.find((p) => p.organizationId === f.organizationId)).toMatchObject({
-      custodyCents: 2_500,
+    expect(after.settings[0]).toMatchObject({ allocatedFreeMonthlyCents: 0 });
+    const allocation = after.allocations.find((p) => p.organizationId === f.organizationId);
+    expect(allocation).toMatchObject({
       filesBytes: f.args.capacity!.filesBytes + f.args.capacity!.exportsBytes,
       databaseBytes: f.args.capacity!.databaseBytes,
     });
+    // No custody fund (ADR 0014 §7): neither the reservation nor the receipt records one.
+    expect(after.settings[0]).not.toHaveProperty("custodyCents");
+    expect(after.settings[0]).not.toHaveProperty("allocatedCustodyCents");
+    expect(allocation).not.toHaveProperty("custodyCents");
+    expect(after.receipts.find((p) => p.organizationId === f.organizationId)).not.toHaveProperty(
+      "custodyCents",
+    );
     expect(after.scheduled).toHaveLength(before.scheduled.length + 1);
     for (const table of ["plans", "receipts", "audit", "allocations", "accounts"] as const)
       expect(after[table].filter((row) => row.organizationId === f.otherId)).toEqual(before[table]);
@@ -268,7 +270,7 @@ describe("atribuição comercial com policy habilitada", () => {
       },
       "INVALID_REQUEST",
     ]);
-  for (const field of ["monthlyCents", "baseCostCents", "stressCostCents", "custodyCents"] as const)
+  for (const field of ["monthlyCents", "baseCostCents", "stressCostCents"] as const)
     for (const value of [0, -1, 1.5, 1e12 + 1])
       invalid.push([
         `${field} inválido: ${value}`,
@@ -300,17 +302,20 @@ describe("atribuição comercial com policy habilitada", () => {
     await refusesAtomically(f.t, () => f.t.mutation(internal.usage.assignPlan, f.args), code);
   });
 
-  it("confere dinheiro disponível antes de assumir custódia", async () => {
+  it("admite sem orçamento de custódia, mesmo com a linha legada esgotada", async () => {
     const f = await fixture();
+    // A settings row written before ADR 0014 §7, whose custody budget is all taken.
     await f.t.run(async (ctx) => {
       const settings = (await ctx.db.query("platformPlanSettings").unique())!;
-      await ctx.db.patch("platformPlanSettings", settings._id, { custodyCents: 2_499 });
+      await ctx.db.patch("platformPlanSettings", settings._id, {
+        custodyCents: 2_499,
+        allocatedCustodyCents: 2_499,
+      });
     });
-    await refusesAtomically(
-      f.t,
-      () => f.t.mutation(internal.usage.assignPlan, f.args),
-      "PLAN_UNAVAILABLE",
-    );
+    expect(await f.t.mutation(internal.usage.assignPlan, f.args)).toBe(1);
+    const state = await persisted(f.t);
+    expect(state.settings[0]).toMatchObject({ custodyCents: 2_499, allocatedCustodyCents: 2_499 });
+    expect(state.allocations[0]).not.toHaveProperty("custodyCents");
   });
 
   it("repetição do recibo não cobra nem altera versão e uma nova confirmação preserva o histórico", async () => {
@@ -331,7 +336,6 @@ describe("atribuição comercial com policy habilitada", () => {
     expect(state.receipts.map((p) => p.planVersion)).toEqual([1, 2]);
     expect(state.audit).toHaveLength(2);
     expect(JSON.parse(state.audit[1]!.before!)).toMatchObject({ version: 1 });
-    expect(state.settings[0]!.allocatedCustodyCents).toBe(2_500);
     await refusesAtomically(
       f.t,
       () =>
@@ -433,7 +437,7 @@ async function archivedFixture(tier: "custom" | "free" = "custom") {
     archiveVersion: 7,
     expectedSettingsVersion: 1,
   };
-  return { ...f, runId, fence, resume, custodyCents: tier === "free" ? 6_000 : 2_500 };
+  return { ...f, runId, fence, resume };
 }
 
 async function inventory(t: PlatformTest, organizationId: Id<"organizations">) {
@@ -472,23 +476,35 @@ describe("proteções de retomada para estado legado sintético", () => {
     );
   });
   it.each(["custom", "free"] as const)(
-    "renova fundo do plano %s, volta a hot e cerca a repetição sem cobrar de novo",
+    "volta o plano %s a hot sem cobrar aporte e cerca a repetição",
     async (tier) => {
       const f = await restoredFixture(tier);
+      // Rows written before ADR 0014 §7: a reservation with its custody and a budget without room.
+      await f.t.run(async (ctx) => {
+        const settings = (await ctx.db.query("platformPlanSettings").unique())!;
+        await ctx.db.patch("platformPlanSettings", settings._id, {
+          custodyCents: 6_000,
+          allocatedCustodyCents: 6_000,
+        });
+        const allocation = (await ctx.db.query("platformPlanAllocations").unique())!;
+        await ctx.db.patch("platformPlanAllocations", allocation._id, { custodyCents: 6_000 });
+      });
       const before = await persisted(f.t);
       await f.t.mutation(internal.plans.resumeArchived, f.resume);
       const after = await persisted(f.t);
       expect(after.archives[0]).toMatchObject({ state: "hot", version: 8 });
       expect(after.settings[0]).toMatchObject({
         version: 1,
-        allocatedCustodyCents: before.settings[0]!.allocatedCustodyCents + f.custodyCents,
+        custodyCents: 6_000,
+        allocatedCustodyCents: 6_000,
         allocatedFilesBytes: before.settings[0]!.allocatedFilesBytes,
         allocatedDatabaseBytes: before.settings[0]!.allocatedDatabaseBytes,
         allocatedFreeMonthlyCents: before.settings[0]!.allocatedFreeMonthlyCents,
       });
-      expect(after.allocations[0]!.custodyCents).toBe(
-        before.allocations[0]!.custodyCents + f.custodyCents,
-      );
+      // The reservation is rewritten without the retired field; nothing else changes.
+      const { custodyCents, ...kept } = before.allocations[0]!;
+      expect(custodyCents).toBe(6_000);
+      expect(after.allocations[0]).toEqual({ ...kept, updatedAt: after.allocations[0]!.updatedAt });
       expect(after.plans).toEqual(before.plans);
       expect(after.receipts).toEqual(before.receipts);
       await refusesAtomically(
@@ -568,22 +584,7 @@ describe("proteções de retomada para estado legado sintético", () => {
     );
   });
 
-  it("exige dinheiro novo, além da custódia já comprometida", async () => {
-    const f = await restoredFixture();
-    await f.t.run(async (ctx) => {
-      const settings = (await ctx.db.query("platformPlanSettings").unique())!;
-      await ctx.db.patch("platformPlanSettings", settings._id, {
-        custodyCents: settings.allocatedCustodyCents + f.custodyCents - 1,
-      });
-    });
-    await refusesAtomically(
-      f.t,
-      () => f.t.mutation(internal.plans.resumeArchived, f.resume),
-      "PLAN_UNAVAILABLE",
-    );
-  });
-
-  it("desfaz hot e fundo adicional quando a última checagem recusa capacidade de membros", async () => {
+  it("desfaz hot quando a última checagem recusa capacidade de membros", async () => {
     const f = await restoredFixture();
     await f.t.run((ctx) =>
       ctx.db.patch("organizations", f.organizationId, {
@@ -619,29 +620,22 @@ describe("proteções de retomada para estado legado sintético", () => {
     },
   );
 
-  it.each([
-    "usagePlans",
-    "platformPlanAllocations",
-    "platformPlanReceipts",
-    "capacityAccounts",
-  ] as const)("não usa %s de outra organização para suprir ausência na atual", async (table) => {
-    const f = await restoredFixture();
-    await f.t.run(async (ctx) => {
-      const row = (await ctx.db.query(table).first())!;
-      await ctx.db.patch(table, row._id, { organizationId: f.otherId });
-    });
-    const error =
-      table === "capacityAccounts"
-        ? "CAPACITY_INVENTORY_REQUIRED"
-        : table === "platformPlanReceipts"
-          ? "PLAN_UNAVAILABLE"
-          : "PLAN_REQUIRED";
-    await refusesAtomically(
-      f.t,
-      () => f.t.mutation(internal.plans.resumeArchived, f.resume),
-      error,
-    );
-  });
+  it.each(["usagePlans", "platformPlanAllocations", "capacityAccounts"] as const)(
+    "não usa %s de outra organização para suprir ausência na atual",
+    async (table) => {
+      const f = await restoredFixture();
+      await f.t.run(async (ctx) => {
+        const row = (await ctx.db.query(table).first())!;
+        await ctx.db.patch(table, row._id, { organizationId: f.otherId });
+      });
+      const error = table === "capacityAccounts" ? "CAPACITY_INVENTORY_REQUIRED" : "PLAN_REQUIRED";
+      await refusesAtomically(
+        f.t,
+        () => f.t.mutation(internal.plans.resumeArchived, f.resume),
+        error,
+      );
+    },
+  );
 
   it("não usa restauração de outra organização e impede atribuição durante a reidratação", async () => {
     const f = await restoredFixture();

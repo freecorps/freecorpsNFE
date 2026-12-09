@@ -563,7 +563,6 @@ it("o Gratuito do catálogo leva a cota de notas para a organização", async ()
     expectedVersion: 0,
     filesBytes: 10 * 2 ** 30,
     databaseBytes: 2 ** 30,
-    custodyCents: 100000,
     freeMonthlyCents: 10000,
     admissionsUntil: Date.now() + 86400000,
     evidence: "synthetic-local-proof",

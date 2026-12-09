@@ -47,7 +47,6 @@ async function fixture() {
       expectedVersion,
       filesBytes: 1000 * 2 ** 30,
       databaseBytes: 100 * 2 ** 30,
-      custodyCents: 1_000_000,
       freeMonthlyCents: 100_000,
       admissionsUntil: Date.now() + 86400000,
       evidence,
@@ -80,21 +79,15 @@ async function fixture() {
     t.run(async (ctx) => {
       const row = await ctx.db.query("platformPlanSettings").unique();
       const allocations = await ctx.db.query("platformPlanAllocations").collect();
-      const sum = (field: "filesBytes" | "databaseBytes" | "custodyCents" | "freeMonthlyCents") =>
+      const sum = (field: "filesBytes" | "databaseBytes" | "freeMonthlyCents") =>
         allocations.reduce((total, a) => total + a[field], 0);
       return {
         counters: [
           row?.allocatedFilesBytes ?? 0,
           row?.allocatedDatabaseBytes ?? 0,
-          row?.allocatedCustodyCents ?? 0,
           row?.allocatedFreeMonthlyCents ?? 0,
         ],
-        allocations: [
-          sum("filesBytes"),
-          sum("databaseBytes"),
-          sum("custodyCents"),
-          sum("freeMonthlyCents"),
-        ],
+        allocations: [sum("filesBytes"), sum("databaseBytes"), sum("freeMonthlyCents")],
       };
     });
   return { t, organizationId, settings, configure, restore, claimFree, createCompany, bookkeeping };
@@ -110,7 +103,7 @@ it("undoes the journey: catalog off, its allocation gone and organizations witho
   expect(during.allocations.some((n) => n > 0)).toBe(true);
   expect(await f.restore(null)).toBe("restored");
   expect(await f.settings()).toBeNull();
-  expect(await f.bookkeeping()).toEqual({ counters: [0, 0, 0, 0], allocations: [0, 0, 0, 0] });
+  expect(await f.bookkeeping()).toEqual({ counters: [0, 0, 0], allocations: [0, 0, 0] });
   await expect(f.createCompany()).resolves.toBeTruthy();
   // A retry after the restore changes nothing.
   expect(await f.restore(null)).toBe("unchanged");

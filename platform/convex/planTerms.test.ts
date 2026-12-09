@@ -70,7 +70,6 @@ async function fixture({ annual = true } = {}) {
     expectedVersion: 0,
     filesBytes: 10 * 2 ** 30,
     databaseBytes: 2 ** 30,
-    custodyCents: 1_000_000,
     freeMonthlyCents: 10000,
     admissionsUntil: Date.UTC(2027, 11, 31),
     evidence: "synthetic-local-proof",
@@ -506,7 +505,7 @@ describe("rescisão do anual pelo suporte e upgrade desfeito em 7 dias", () => {
     f.t.run(async (ctx) => {
       const settings = (await ctx.db.query("platformPlanSettings").unique())!;
       return {
-        settings: [settings.allocatedFilesBytes, settings.allocatedCustodyCents],
+        settings: [settings.allocatedFilesBytes, settings.allocatedDatabaseBytes],
         allocations: await ctx.db.query("platformPlanAllocations").collect(),
       };
     });

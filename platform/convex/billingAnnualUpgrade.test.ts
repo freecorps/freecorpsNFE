@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { api, internal } from "./_generated/api";
 import { person, usePlatformEnvironment } from "../../tests/helpers/platform";
 import { activateCatalogPlan } from "./lib/planCore";
+import { PLATFORM_PLANS } from "./lib/planCatalog";
 import { insertTerm } from "./lib/planTerms";
 import { annualCardSuite } from "../../tests/helpers/billingAnnualCard";
 import {
@@ -19,6 +20,10 @@ import {
   refusal,
   processEvents,
 } from "../../tests/helpers/billing";
+
+/** Files and exports stock a paid tier reserves at admission (`allocateOffer`). */
+const filesStock = (tier: "intermediate" | "large") =>
+  PLATFORM_PLANS[tier].capacity.filesBytes + PLATFORM_PLANS[tier].capacity.exportsBytes;
 
 /**
  * The upgrade of a card annual from Intermediário to Grande (ADR 0012, slice 2b).
@@ -119,10 +124,10 @@ describe("anual por cartão: a fatura vira termo (ADR 0010, decisão 9, e ADR 00
       });
     };
 
-    it("cobra a diferença pelos meses do termo, sobe o plano desde o início do mês do termo, reserva o aporte e a renovação passa a Grande sem mudar a data", async () => {
+    it("cobra a diferença pelos meses do termo, sobe o plano desde o início do mês do termo, reserva o estoque do Grande e a renovação passa a Grande sem mudar a data", async () => {
       const { f, sub, first, term } = await cardTerm();
       expect(term).toMatchObject({ tier: "intermediate", stripeSubscriptionId: sub.id });
-      expect(await stock(f)).toMatchObject({ custody: 10800 });
+      expect(await stock(f)).toMatchObject({ files: filesStock("intermediate") });
       vi.setSystemTime(FEB);
       const { url } = await upgradeCheckout(f);
       expect(url).toMatch(/^https:\/\/checkout\.stripe\.com\//);
@@ -186,8 +191,8 @@ describe("anual por cartão: a fatura vira termo (ADR 0010, decisão 9, e ADR 00
         termId: term._id,
         planVersion: 2,
       });
-      // The custody fund goes from R$ 108 to R$ 280 before the plan is raised.
-      expect(await stock(f)).toMatchObject({ custody: 28000 });
+      // The Grande stock is reserved before the plan is raised; no custody fund (ADR 0014 §7).
+      expect(await stock(f)).toMatchObject({ files: filesStock("large") });
       // The yearly subscription moves to the Grande yearly price once, without proration or
       // a new anchor: the renewal date stays and the next year is Grande.
       expect(switches(f, sub.id)).toEqual([
@@ -367,14 +372,16 @@ describe("anual por cartão: a fatura vira termo (ADR 0010, decisão 9, e ADR 00
         code: "INVOICE_UNEXPECTED",
       });
 
-      // The admission no longer holds the R$ 172 of custody: paid, blocked, nothing raised.
+      // The files budget no longer holds the Grande stock: paid, blocked, nothing raised.
       vi.setSystemTime(OCT);
       const refused = await cardTerm();
       const plan = await refused.f.plan();
       vi.setSystemTime(FEB);
       await refused.f.t.run(async (ctx) => {
         const settings = (await ctx.db.query("platformPlanSettings").unique())!;
-        await ctx.db.patch("platformPlanSettings", settings._id, { custodyCents: 20000 });
+        await ctx.db.patch("platformPlanSettings", settings._id, {
+          filesBytes: settings.allocatedFilesBytes,
+        });
       });
       upgradePaid(refused.f);
       await sync(refused.f);
@@ -384,7 +391,7 @@ describe("anual por cartão: a fatura vira termo (ADR 0010, decisão 9, e ADR 00
       });
       expect(await terms(refused.f)).toEqual([refused.term]);
       expect(await refused.f.plan()).toEqual(plan);
-      expect(await stock(refused.f)).toMatchObject({ custody: 10800 });
+      expect(await stock(refused.f)).toMatchObject({ files: filesStock("intermediate") });
       expect(refused.f.fake.sent(`/v1/subscriptions/${refused.sub.id}`)).toEqual([]);
 
       // A second paid upgrade for a term already Grande: the money waits for a person.
