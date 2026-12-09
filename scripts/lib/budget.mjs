@@ -125,7 +125,8 @@ export function updatedCeilings(ceilings, measured) {
   return Object.fromEntries(
     Object.entries(measured).map(([name, value]) => {
       const kept = ceilings?.[name];
-      // Fora da lista, o nome tem teto registrado: consoleViolations aponta o ausente.
+      // Um nome fora de `outside` já tem teto registrado dentro da faixa, que fica; o teste
+      // de `kept` só estreita o tipo.
       return [
         name,
         outside.has(name) || kept === undefined ? value + consoleHeadroom(value) : kept,

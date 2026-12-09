@@ -27,20 +27,49 @@ export function fragmentEntries(name, text) {
 }
 
 /**
+ * Os arquivos de changes/ que a coleta lê: todos, menos o README.md e os
+ * arquivos ocultos (`.DS_Store`, `.gitkeep`). Um nome fora do padrão continua
+ * na lista para a coleta recusá-lo, em vez de deixar a entrada para trás calada.
+ * @param {string[]} names
+ */
+export function fragmentFiles(names) {
+  return names.filter((name) => name !== "README.md" && !name.startsWith("."));
+}
+
+/**
+ * Fragmentos do mais novo para o mais antigo, pela data (segundos) do commit
+ * que criou cada um; um fragmento sem commit (`at` infinito) vem antes de
+ * todos, e o empate segue o nome.
+ * @template {{ name: string, at: number }} T
+ * @param {T[]} fragments
+ * @returns {T[]}
+ */
+export function newestFirst(fragments) {
+  return [...fragments].sort((a, b) =>
+    a.at === b.at ? a.name.localeCompare(b.name) : b.at - a.at,
+  );
+}
+
+/**
  * O CHANGELOG.md com os fragmentos no topo de "Não publicado", na ordem dada
- * (o mais novo primeiro), antes da primeira entrada que já estava lá.
+ * (o mais novo primeiro), antes da primeira entrada que já estava lá. Um
+ * fragmento cujas entradas já estão no arquivo não entra de novo: repetir a
+ * coleta depois de uma falha ao apagar os fragmentos não duplica nada.
  * @param {string} changelog
  * @param {{ name: string, text: string }[]} fragments
  */
 export function collectChangelog(changelog, fragments) {
-  if (!fragments.length) return changelog;
+  const pending = fragments
+    .map(({ name, text }) => fragmentEntries(name, text))
+    .filter((entries) => !changelog.includes(entries));
+  if (!pending.length) return changelog;
   const lines = changelog.split("\n");
   const heading = lines.indexOf(UNRELEASED_HEADING);
   if (heading === -1) throw new Error(`O CHANGELOG.md não tem a seção "${UNRELEASED_HEADING}"`);
   let at = heading + 1;
   // Depois do título vêm a linha em branco e o parágrafo que explica a seção.
   while (at < lines.length && !lines[at].startsWith("- ") && !lines[at].startsWith("## ")) at += 1;
-  const entries = fragments.map(({ name, text }) => fragmentEntries(name, text)).join("\n");
+  const entries = pending.join("\n");
   const before = lines.slice(0, at);
   const after = lines.slice(at);
   // A seção vazia, seguida da próxima, ganha a linha em branco que a separa dela.

@@ -23,8 +23,13 @@ const LIMITS = benchmarkLimits("documentsList", [
   "positionDatabaseQueries",
 ] as const);
 
+// Relógio fixo: com o real, a versão dos termos de uso que entrou em vigor em 09/12/2026 recusava a
+// importação da organização da fixture (TERMS_OF_USE_REQUIRED), que não a aceitou.
+const NOW = Date.UTC(2026, 10, 20, 15);
+
 beforeEach(() => {
   vi.useFakeTimers();
+  vi.setSystemTime(NOW);
   for (const [key, value] of Object.entries({
     APP_ENV: "development",
     PRODUCT_ENV: "sandbox",

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
-import { collectChangelog, fragmentEntries } from "../lib/changelog.mjs";
+import {
+  collectChangelog,
+  fragmentEntries,
+  fragmentFiles,
+  newestFirst,
+} from "../lib/changelog.mjs";
 
 const changelog = [
   "# Changelog",
@@ -57,5 +62,34 @@ describe("changelog em fragmentos", () => {
     expect(() => collectChangelog("# Changelog\n", [{ name: "a.md", text: "- x" }])).toThrow(
       "Não publicado",
     );
+  });
+
+  it("não traz de novo um fragmento que já está no arquivo", () => {
+    const once = collectChangelog(changelog, [{ name: "a.md", text: "- Nova.\n" }]);
+    const again = collectChangelog(once, [
+      { name: "a.md", text: "- Nova.\n" },
+      { name: "b.md", text: "- Outra.\n" },
+    ]);
+    expect(again.match(/- Nova\./g)).toHaveLength(1);
+    expect(again).toContain("- Outra.\n- Nova.\n");
+    expect(collectChangelog(once, [{ name: "a.md", text: "- Nova." }])).toBe(once);
+  });
+
+  it("lê de changes/ só os fragmentos, sem README.md nem ocultos, e mantém o nome inválido", () => {
+    expect(fragmentFiles(["README.md", ".gitkeep", ".DS_Store", "a.md", "Errado.md"])).toEqual([
+      "a.md",
+      "Errado.md",
+    ]);
+  });
+
+  it("ordena do mais novo para o mais antigo, com o sem commit primeiro e empate pelo nome", () => {
+    const order = newestFirst([
+      { name: "velho.md", at: 100 },
+      { name: "b.md", at: 200 },
+      { name: "a.md", at: 200 },
+      { name: "sem-commit-b.md", at: Number.POSITIVE_INFINITY },
+      { name: "sem-commit-a.md", at: Number.POSITIVE_INFINITY },
+    ]).map(({ name }) => name);
+    expect(order).toEqual(["sem-commit-a.md", "sem-commit-b.md", "a.md", "b.md", "velho.md"]);
   });
 });

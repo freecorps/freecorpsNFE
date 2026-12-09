@@ -3,13 +3,16 @@
 //
 //   node scripts/repo/changelog.mjs collect   (bun run changelog:collect)
 //
+// Só apaga os fragmentos depois de gravar o CHANGELOG.md; se apagar falhar no
+// meio, rodar de novo não duplica as entradas que já entraram.
+//
 // Ordem: o fragmento mais novo primeiro, pela data do commit que o criou; um
 // fragmento ainda sem commit vem antes de todos. Regras em
 // scripts/lib/changelog.mjs.
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { CHANGES_DIR, collectChangelog } from "../lib/changelog.mjs";
+import { CHANGES_DIR, collectChangelog, fragmentFiles, newestFirst } from "../lib/changelog.mjs";
 import { repoRoot } from "../lib/repo-root.mjs";
 
 /** Segundos desde a época do commit que criou o arquivo, ou infinito sem commit. */
@@ -23,18 +26,18 @@ function addedAt(path) {
 }
 
 function collect() {
-  const names = readdirSync(join(repoRoot, CHANGES_DIR)).filter((name) => name !== "README.md");
+  const names = fragmentFiles(readdirSync(join(repoRoot, CHANGES_DIR)));
   if (!names.length) {
     console.log(`${CHANGES_DIR}/ não tem fragmentos; nada a trazer`);
     return;
   }
-  const fragments = names
-    .map((name) => ({
+  const fragments = newestFirst(
+    names.map((name) => ({
       name,
       text: readFileSync(join(repoRoot, CHANGES_DIR, name), "utf8"),
       at: addedAt(`${CHANGES_DIR}/${name}`),
-    }))
-    .sort((a, b) => b.at - a.at || a.name.localeCompare(b.name));
+    })),
+  );
   const file = join(repoRoot, "CHANGELOG.md");
   writeFileSync(file, collectChangelog(readFileSync(file, "utf8"), fragments));
   for (const { name } of fragments) rmSync(join(repoRoot, CHANGES_DIR, name));

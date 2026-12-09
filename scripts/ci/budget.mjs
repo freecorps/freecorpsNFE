@@ -80,7 +80,7 @@ function check() {
     );
   }
   console.log(
-    `${BUDGET_FILE}: o gzip do console está na faixa dos tetos (total ${measured.total} de ${ceilings.total} bytes)`,
+    `${BUDGET_FILE}: o gzip do console está na faixa dos tetos (total ${measured.total} de ${ceilings?.total} bytes)`,
   );
 }
 
