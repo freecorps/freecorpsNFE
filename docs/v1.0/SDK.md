@@ -94,7 +94,10 @@ erro novos também chegam a ele como `INVALID_RESPONSE`, e `invoiceDate` é
 recusada antes do envio com `INVALID_REQUEST`. A emissão em reais não traz os
 campos e continua legível. Atualize para o SDK 0.3.0, ainda não publicado, que
 embute o contrato 9.0.0, antes de emitir ou ler exportações pela 9.0.0. As
-demais rotas não mudam.
+demais rotas não mudam. Ainda na 9.0.0, não publicada, `createIssuance` aceita
+o complemento opcional do endereço do tomador, nacional ou no exterior
+(`taker.address.complement`, até 156 caracteres, #473), que a DPS leva em
+`xCpl`; o SDK 0.2.0 o recusa antes do envio com `INVALID_REQUEST`.
 
 `packages/contracts/src/external.ts` é a única definição editável das estruturas
 REST. Os schemas Zod 4.6.0 validam a borda HTTP e o cliente; `z.infer` deriva os

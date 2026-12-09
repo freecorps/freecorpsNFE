@@ -48,6 +48,7 @@ export interface TomaNacional {
   cep: string; // 8 dígitos
   xLgr: string;
   nro: string;
+  xCpl?: string; // complemento, até 156; ausente, o elemento fica de fora
   xBairro: string;
   email?: string;
 }
@@ -68,6 +69,7 @@ export interface TomaExterior {
   xEstProvReg: string; // até 60
   xLgr: string; // até 255
   nro: string; // até 60
+  xCpl?: string; // complemento, até 156; ausente, o elemento fica de fora
   xBairro: string; // até 60; sem bairro no endereço, a região ou distrito
   email?: string;
 }
@@ -288,10 +290,15 @@ function party(tag: "toma" | "dest", p: DpsToma): XmlNode {
 }
 
 /** Fim de TCEndereco, igual para endNac e endExt. */
-function address(tag: string, p: { xLgr: string; nro: string; xBairro: string }): XmlNode[] {
+function address(
+  tag: string,
+  p: { xLgr: string; nro: string; xCpl?: string; xBairro: string },
+): (XmlNode | undefined)[] {
   return [
     el("xLgr", text(p.xLgr, `${tag}.xLgr`, 255)),
     el("nro", text(p.nro, `${tag}.nro`, 60)),
+    // TSComplementoEndereco: opcional, 1 a 156 caracteres, entre nro e xBairro.
+    p.xCpl === undefined ? undefined : el("xCpl", text(p.xCpl, `${tag}.xCpl`, 156)),
     el("xBairro", text(p.xBairro, `${tag}.xBairro`, 60)),
   ];
 }

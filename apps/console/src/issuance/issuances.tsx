@@ -1177,7 +1177,7 @@ export function IssuanceDetail({
               ["E-mail", taker.email ?? "Não informado"],
               [
                 "Endereço",
-                `${taker.address.street}, ${taker.address.number} · ${taker.address.district} · CEP ${formatCep(taker.address.postalCode)} · IBGE ${taker.address.municipalityCode}`,
+                `${taker.address.street}, ${taker.address.number}${taker.address.complement ? `, ${taker.address.complement}` : ""} · ${taker.address.district} · CEP ${formatCep(taker.address.postalCode)} · IBGE ${taker.address.municipalityCode}`,
               ],
             ])}
           />
@@ -1196,6 +1196,7 @@ export function IssuanceDetail({
                 [
                   taker.address.street,
                   taker.address.number,
+                  taker.address.complement,
                   taker.address.district,
                   taker.address.city,
                   taker.address.state,

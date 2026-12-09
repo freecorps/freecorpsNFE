@@ -662,6 +662,7 @@ const nationalTaker = object({
     postalCode: field(16),
     street: field(512),
     number: field(128),
+    complement: field(320).optional().describe("Complemento do endereço, até 156 caracteres."),
     district: field(128),
   }),
 });
@@ -686,6 +687,7 @@ const foreignTaker = object({
     state: field(128).describe("Estado, província ou região, até 60 caracteres."),
     street: field(512).describe("Logradouro, até 255 caracteres."),
     number: field(128).describe("Número, até 60 caracteres."),
+    complement: field(320).optional().describe("Complemento do endereço, até 156 caracteres."),
     district: field(128).describe(
       "Bairro, até 60 caracteres; sem bairro no endereço, informe a região, o distrito ou N/A.",
     ),

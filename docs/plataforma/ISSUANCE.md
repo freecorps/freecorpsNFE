@@ -396,7 +396,7 @@ Validators: `issuanceInput`, `issuanceView`, `cancelReason` em
 | `invoiceDate?` | `AAAA-MM-DD`, data da fatura da exportação; não pode ser futura. Exigida quando a [regra de câmbio](#regra-de-câmbio) usa a data da fatura (`ISSUANCE_INVOICE_DATE_REQUIRED`) e recusada nos demais pedidos (`ISSUANCE_INVOICE_DATE_NOT_ALLOWED`) |
 | `issuerEmail?` | E-mail do prestador na DPS (`prest/email`). Opcional se o perfil tem e-mail, que então é usado; o do pedido prevalece                                                                                                                             |
 | `market`       | `domestic` ou `export`                                                                                                                                                                                                                            |
-| `taker`        | `national` (CPF/CNPJ com dígitos válidos, IBGE, CEP, logradouro, número, bairro) ou `foreign` (`nif` ou `nifAbsence` 1/2, país ISO2 diferente de BR e o endereço completo, abaixo)                                                                |
+| `taker`        | `national` (CPF/CNPJ com dígitos válidos, IBGE, CEP, logradouro, número, complemento opcional, bairro) ou `foreign` (`nif` ou `nifAbsence` 1/2, país ISO2 diferente de BR e o endereço completo, abaixo)                                          |
 | `description`  | 1 a 2000 caracteres, sem caracteres de controle                                                                                                                                                                                                   |
 | `amount`       | `{ currency, value }`, valor positivo em texto com até 2 casas. `BRL` no mercado interno; `USD`, `CAD`, `EUR` ou `GBP` na exportação                                                                                                              |
 | `issRate?`     | Alíquota de ISS da competência em %, texto, maior que 0 e até 5. Até 4 casas, a 3ª e a 4ª só zero: a DPS leva 2 (`TSDec1V2`) e o valor nunca é arredondado                                                                                        |
@@ -424,11 +424,18 @@ fora do país. Vazio ou longo demais responde `ISSUANCE_FIELD_INVALID` com
 | `state`                  | `xEstProvReg` | 60      |
 | `street`                 | `xLgr`        | 255     |
 | `number`                 | `nro`         | 60      |
+| `complement` (opcional)  | `xCpl`        | 156     |
 | `district`               | `xBairro`     | 60      |
 
 Sem bairro no endereço do exterior, informe a região, o distrito ou `N/A`: o
 tipo do XSD (`TSBairro`) aceita qualquer texto de 1 a 60 caracteres, sem
 espaço nas pontas.
+
+O complemento (`taker.address.complement`) é opcional nos dois mercados e vai
+em `xCpl`, entre `nro` e `xBairro` (#473). Acima de 156 caracteres responde
+`ISSUANCE_FIELD_INVALID` com `field` `taker.address.complement`, antes de
+reservar número; em branco, conta como ausente. Sem ele, o pedido normalizado,
+a comparação da chave de idempotência e a DPS ficam como antes do campo.
 
 Regras de ISS, conferidas com o perfil: não optante (`opSimpNac` 1) informa a
 alíquota; optante do Simples sem retenção não informa (E0625); retenção exige
@@ -657,6 +664,7 @@ marcá-la, monta a mesma DPS.
 | Campo                        | Onde se configura                       | Padrão                        |
 | ---------------------------- | --------------------------------------- | ----------------------------- |
 | `cTribMun` na Sefin Nacional | Atividade do perfil (`cTribMunAtSefin`) | Só o canal de Campinas recebe |
+| `xCpl` do tomador            | Pedido (`taker.address.complement`)     | Ausente                       |
 
 A nota de exportação do contador comparada em 08/12/2026
 ([evidência](../v1.0/evidence/6/2026-12-08/README.md#o-que-diverge)) leva
@@ -666,9 +674,8 @@ um código que o município não parametrizou para o `cTribNac` pode ser
 recusado, e a escolha é da contabilidade. Seguem fixos, até a PR do grupo
 deles: tributos aproximados (`vTotTribFed` e `vTotTribEst` 0.00, sem
 `tribFed`), local da prestação (sempre o município do prestador),
-complemento do endereço do tomador (`xCpl`), `tribISSQN` 1 na nacional,
-`cPaisResult` sempre na exportação e o grupo `comExt` com
-`COM_EXT_DEFAULTS`.
+`tribISSQN` 1 na nacional, `cPaisResult` sempre na exportação e o grupo
+`comExt` com `COM_EXT_DEFAULTS`.
 
 ## Canal de Campinas
 

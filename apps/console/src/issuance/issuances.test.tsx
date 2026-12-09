@@ -8,9 +8,11 @@ import {
   emptyDraft,
   inputOf,
   routeOf,
+  takerDraft,
   validateDraft,
   valuePreview,
   type Draft,
+  type Taker,
 } from "./issuance-draft";
 import { IssuanceForm } from "./issuance-form";
 import type { IssuanceScope } from "./municipality";
@@ -68,6 +70,7 @@ const national: Draft["national"] = {
   postalCode: "01001-000",
   street: "Praça da Sé",
   number: "100",
+  complement: "",
   district: "Sé",
 };
 const valid = (overrides: Partial<Draft> = {}): Draft => ({
@@ -276,6 +279,32 @@ describe("validação espelhada do servidor", () => {
     );
   });
 
+  it("manda o complemento do endereço só quando preenchido, nos dois mercados, até 156", () => {
+    const domesticDraft = valid({ national: { ...national, complement: " Sala  12 " } });
+    expect(validateDraft(domesticDraft, profile(1), NOW)).toEqual({});
+    expect(inputOf(domesticDraft, profile(1))).toMatchObject({
+      taker: { address: { number: "100", complement: "Sala 12", district: "Sé" } },
+    });
+    const blank = inputOf(valid({ national: { ...national, complement: "  " } }), profile(1));
+    expect(blank.taker.address).not.toHaveProperty("complement");
+    const exportDraft = valid({
+      market: "export",
+      currency: "USD",
+      value: "1000",
+      foreign: { ...foreignDraft, complement: "Suite 400" },
+    });
+    expect(inputOf(exportDraft, profile(1))).toMatchObject({
+      taker: { kind: "foreign", address: { complement: "Suite 400" } },
+    });
+    const long = valid({ national: { ...national, complement: "a".repeat(157) } });
+    expect(validateDraft(long, profile(1), NOW)).toEqual({
+      "taker.address.complement": "Use até 156 caracteres.",
+    });
+    // A correction brings the frozen complement back to the form.
+    const frozen = inputOf(domesticDraft, profile(1)).taker as Taker;
+    expect(takerDraft(frozen).national.complement).toBe("Sala 12");
+  });
+
   it("exige no exterior código postal, estado, logradouro, número e bairro", () => {
     const fields = {
       postalCode: "taker.address.postalCode",
@@ -308,6 +337,7 @@ describe("formulário de emissão", () => {
     set("CEP", national.postalCode);
     set("Logradouro", national.street);
     set("Número", national.number);
+    set("Complemento (opcional)", "Sala 12");
     set("Bairro", national.district);
     set("Valor do serviço", "1500,00");
     set("Alíquota do ISS (%)", "2");
@@ -342,6 +372,9 @@ describe("formulário de emissão", () => {
     expect(state.mutate.mock.calls[0]![0]).toBe("issuanceConsole:request");
     expect(first!.idempotencyKey).toMatch(/^console-/);
     expect(second!.idempotencyKey).toBe(first!.idempotencyKey);
+    expect(state.mutate.mock.calls[0]![1]).toMatchObject({
+      input: { taker: { address: { number: "100", complement: "Sala 12", district: "Sé" } } },
+    });
     expect(onCreated).toHaveBeenCalledWith("i1");
   });
 
@@ -506,6 +539,7 @@ const snapshot = {
       state: "CA",
       street: "Market St",
       number: "548",
+      complement: "Suite 400",
       district: "SoMa",
     },
   },
@@ -559,6 +593,9 @@ describe("situação e detalhe", () => {
     expect(screen.getByText("02/10/2026")).toBeTruthy();
     expect(screen.getByRole("note").textContent).toMatch(/sem validade fiscal/);
     expect(screen.getByText("Não exigência do NIF")).toBeTruthy();
+    expect(
+      screen.getByText("Market St · 548 · Suite 400 · SoMa · San Francisco · CA · 94105 · US"),
+    ).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Cancelar NFS-e/ })).toBeNull();
   });
 

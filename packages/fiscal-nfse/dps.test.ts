@@ -64,6 +64,20 @@ describe("buildDps nacional", () => {
     );
   });
 
+  it("complemento do endereço (xCpl) entre nro e xBairro, só quando informado, até 156", () => {
+    const toma = nationalInput.toma as TomaNacional;
+    expect(xml).not.toContain("<xCpl>");
+    const withCpl = buildDps({ ...nationalInput, toma: { ...toma, xCpl: "Sala 12" } }).xml;
+    expect(withCpl).toContain("<nro>115</nro><xCpl>Sala 12</xCpl><xBairro>Centro</xBairro>");
+    expect(
+      buildDps({ ...nationalInput, toma: { ...toma, xCpl: "a".repeat(156) } }).id,
+    ).toBeTruthy();
+    for (const xCpl of ["", "  ", "a".repeat(157)])
+      expect(code(() => buildDps({ ...nationalInput, toma: { ...toma, xCpl } }))).toBe(
+        "DPS_FIELD_INVALID",
+      );
+  });
+
   it("não envia IM do prestador nem alíquota (E0120/E0625)", () => {
     expect(xml).not.toContain("<IM>");
     expect(xml).not.toContain("pAliq");
@@ -284,6 +298,13 @@ describe("exportação (tomador no exterior)", () => {
       const long = { ...toma, [field]: "a".repeat(max + 1) } as TomaExterior;
       expect(code(() => buildDps({ ...exportInput, toma: long }))).toBe("DPS_FIELD_INVALID");
     }
+  });
+
+  it("complemento do endereço no exterior (xCpl) entre nro e xBairro", () => {
+    const toma = { ...(exportInput.toma as TomaExterior), xCpl: "Suite 400" };
+    expect(buildDps({ ...exportInput, toma }).xml).toContain(
+      "<xLgr>Market St</xLgr><nro>548</nro><xCpl>Suite 400</xCpl><xBairro>SoMa</xBairro></end>",
+    );
   });
 
   it("ISS não incidente (tribISSQN=4) sai sem cPaisResult", () => {

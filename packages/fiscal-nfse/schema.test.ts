@@ -198,6 +198,14 @@ describe("DPS no XSD oficial", () => {
       subst: { chSubstda: "3".repeat(50), cMotivo: "99", xMotivo: "Correção sintética" },
     },
     "exportação equivalente à rejeitada em 09/10": rejectedEquivalent,
+    "complemento do endereço (xCpl), nacional": {
+      ...nationalInput,
+      toma: { ...(nationalInput.toma as TomaNacional), xCpl: "c".repeat(156) },
+    },
+    "complemento do endereço (xCpl), exportação": {
+      ...exportInput,
+      toma: { ...(exportInput.toma as TomaExterior), xCpl: "Suite 400" },
+    },
   };
 
   for (const [name, input] of Object.entries(fixtures))
