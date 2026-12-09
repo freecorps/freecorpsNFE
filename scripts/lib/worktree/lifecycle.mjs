@@ -2,7 +2,7 @@
  * Ciclo de vida visto DE FORA: criar, listar, remover e escolher onde os
  * worktrees nascem. São os comandos que rodam de qualquer checkout.
  */
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 
@@ -16,7 +16,7 @@ import {
   unsetConfiguredWorktreesDir,
   WORKTREES_DIR_KEY,
 } from "./location.mjs";
-import { classifyPruneCandidate, parseBranchTracking } from "./merged.mjs";
+import { classifyPruneCandidate, parseBranchTracking, parseMergedPullRequests } from "./merged.mjs";
 import {
   bunExecutable,
   currentRoot,
@@ -392,6 +392,41 @@ function branchIsMerged(branch, base, cwd) {
   }).ok;
 }
 
+/**
+ * Número da PR mergeada na base cujo head contém o commit local da branch, ou
+ * `null`. É a prova do squash, que o `merge-base` não enxerga (veja
+ * `merged.mjs`). O head da PR precisa conter o commit local: um commit feito
+ * depois do merge não entrou em lugar nenhum. O SHA do head costuma estar no
+ * clone pela branch remota; se não estiver, o `merge-base` falha e não há
+ * prova. Sem `gh`, sem login ou sem rede, também não há.
+ */
+function mergedPullRequest(branch, baseBranch, cwd) {
+  const result = spawnSync(
+    "gh",
+    [
+      "pr",
+      "list",
+      "--head",
+      branch,
+      "--base",
+      baseBranch,
+      "--state",
+      "merged",
+      "--json",
+      "number,headRefOid",
+    ],
+    { cwd, encoding: "utf8", stdio: "pipe", windowsHide: true, timeout: 30_000 },
+  );
+  if (result.error || result.status !== 0) return null;
+  const pr = parseMergedPullRequests(result.stdout).find(
+    (candidate) =>
+      tryGit(["merge-base", "--is-ancestor", `refs/heads/${branch}`, candidate.headRefOid], {
+        cwd,
+      }).ok,
+  );
+  return pr?.number ?? null;
+}
+
 function worktreeIsDirty(root) {
   const status = tryGit(["status", "--porcelain"], { cwd: root });
   // Worktree que o git nem consegue ler não é candidato seguro a remoção
@@ -493,6 +528,11 @@ export async function prune(options = {}) {
     // colhidos para quem ainda pode ser removido; as recusas estruturais
     // decidem sozinhas.
     const structural = isCurrent || entry.detached || !entry.branch || isBaseBranch;
+    const running = structural
+      ? false
+      : devIsRunning(worktreePaths(entry.path)) || operationIsRunning(worktreePaths(entry.path));
+    const dirty = structural ? false : worktreeIsDirty(entry.path);
+    const merged = structural ? false : branchIsMerged(entry.branch, base, currentRoot);
     const verdict = classifyPruneCandidate(
       {
         branch: entry.branch,
@@ -500,12 +540,15 @@ export async function prune(options = {}) {
         isMain: false,
         isCurrent,
         isBaseBranch,
-        running: structural
-          ? false
-          : devIsRunning(worktreePaths(entry.path)) ||
-            operationIsRunning(worktreePaths(entry.path)),
-        dirty: structural ? false : worktreeIsDirty(entry.path),
-        merged: structural ? false : branchIsMerged(entry.branch, base, currentRoot),
+        running,
+        dirty,
+        merged,
+        // A consulta ao GitHub é a mais cara: só para quem o git não provou e
+        // nenhuma recusa já decidiu.
+        mergedPullRequest:
+          structural || running || dirty || merged
+            ? null
+            : mergedPullRequest(entry.branch, baseBranch, currentRoot),
         upstream: track?.upstream ?? null,
         gone: track?.gone ?? false,
         fresh: structural ? false : worktreeIsFresh(entry.path),
@@ -593,6 +636,9 @@ export async function finish(options = {}) {
   if (!head.ok || !head.stdout) fail("O worktree está destacado; não há branch para concluir.");
   const branch = head.stdout;
   const track = tracking.get(branch);
+  const isBaseBranch = branch === baseBranch;
+  const dirty = worktreeIsDirty(currentRoot);
+  const merged = branchIsMerged(branch, base, currentRoot);
   const verdict = classifyPruneCandidate(
     {
       branch,
@@ -601,10 +647,12 @@ export async function finish(options = {}) {
       // O próprio worktree é julgado como o prune julgaria os outros: a branch
       // base e uma tarefa recém-criada, sem commits, não são trabalho concluído.
       isCurrent: false,
-      isBaseBranch: branch === baseBranch,
+      isBaseBranch,
       running: false,
-      dirty: worktreeIsDirty(currentRoot),
-      merged: branchIsMerged(branch, base, currentRoot),
+      dirty,
+      merged,
+      mergedPullRequest:
+        isBaseBranch || dirty || merged ? null : mergedPullRequest(branch, baseBranch, currentRoot),
       upstream: track?.upstream ?? null,
       gone: track?.gone ?? false,
       fresh: worktreeIsFresh(currentRoot),

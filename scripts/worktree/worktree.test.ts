@@ -21,7 +21,11 @@ import {
   usage,
 } from "../lib/worktree/cli.mjs";
 import { formatEnvFile, parseEnv } from "../lib/worktree/env-file.mjs";
-import { classifyPruneCandidate, parseBranchTracking } from "../lib/worktree/merged.mjs";
+import {
+  classifyPruneCandidate,
+  parseBranchTracking,
+  parseMergedPullRequests,
+} from "../lib/worktree/merged.mjs";
 import { pruneEntries } from "../lib/worktree/registry.mjs";
 import { expandHome } from "../lib/worktree/location.mjs";
 import { slugifyWorktreeName, worktreePaths } from "../lib/worktree/paths.mjs";
@@ -321,6 +325,7 @@ type FatosDeWorktree = {
   running?: boolean;
   dirty?: boolean;
   merged?: boolean;
+  mergedPullRequest?: number | null;
   upstream?: string | null;
   gone?: boolean;
   fresh?: boolean;
@@ -328,6 +333,9 @@ type FatosDeWorktree = {
 const lerRastreio = parseBranchTracking as (
   output: string,
 ) => Map<string, { upstream: string | null; gone: boolean }>;
+const lerPrsMergeadas = parseMergedPullRequests as (
+  output: string,
+) => Array<{ number: number; headRefOid: string }>;
 const classificar = classifyPruneCandidate as (
   facts: FatosDeWorktree,
   options?: { base?: string },
@@ -357,6 +365,33 @@ describe("parseBranchTracking", () => {
   it("ignora linha vazia e sobrevive a CRLF", () => {
     const branches = lerRastreio("main\torigin/main\t\r\n\r\nfeat/x\t\t\r\n");
     expect([...branches.keys()]).toEqual(["main", "feat/x"]);
+  });
+});
+
+describe("parseMergedPullRequests", () => {
+  const sha = "a".repeat(40);
+
+  it("lê número e SHA do head de cada PR", () => {
+    expect(lerPrsMergeadas(JSON.stringify([{ number: 438, headRefOid: sha }]))).toEqual([
+      { number: 438, headRefOid: sha },
+    ]);
+  });
+
+  // Sem `gh`, sem login ou com resposta estranha, o squash fica sem prova.
+  it("devolve lista vazia para saída que não é lista de PRs", () => {
+    expect(lerPrsMergeadas("")).toEqual([]);
+    expect(lerPrsMergeadas("gh: not logged in")).toEqual([]);
+    expect(lerPrsMergeadas(JSON.stringify({ number: 1 }))).toEqual([]);
+  });
+
+  it("descarta PR sem número inteiro ou com SHA malformado", () => {
+    const saida = JSON.stringify([
+      { number: "438", headRefOid: sha },
+      { number: 439, headRefOid: "--all" },
+      null,
+      { number: 440, headRefOid: sha },
+    ]);
+    expect(lerPrsMergeadas(saida)).toEqual([{ number: 440, headRefOid: sha }]);
   });
 });
 
@@ -403,6 +438,24 @@ describe("classifyPruneCandidate", () => {
   it("deixa a prova de merge vencer o indício quando os dois aparecem", () => {
     const verdict = classificar({ ...candidato, merged: true, gone: true }, base);
     expect(verdict.canDeleteBranch).toBe(true);
+  });
+
+  // O squash merge num repositório que não apaga a branch remota no merge: nem
+  // ancestral nem `gone`. A PR mergeada com o commit local no head é a prova
+  // que sobra, e ela basta para a branch cair junto (#440).
+  it("poda e apaga a branch de um squash provado pela PR mergeada", () => {
+    const verdict = classificar({ ...candidato, mergedPullRequest: 438 }, base);
+    expect(verdict).toEqual({
+      prune: true,
+      canDeleteBranch: true,
+      reason: "entrou em origin/main pela PR #438, mergeada com este commit",
+    });
+  });
+
+  it("deixa alteração não commitada e dev rodando vencerem a PR mergeada", () => {
+    const provada = { ...candidato, mergedPullRequest: 438 };
+    expect(classificar({ ...provada, dirty: true }, base).prune).toBe(false);
+    expect(classificar({ ...provada, running: true }, base).prune).toBe(false);
   });
 
   it("mantém a branch que ainda não foi integrada", () => {
