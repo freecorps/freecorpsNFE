@@ -3,6 +3,7 @@ import { useQuery } from "convex/react";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import type { Deployment, ProductEnvironment } from "./deployment";
+import { NoticeDialog } from "../ui/dialog";
 
 /**
  * O ambiente que o console inteiro mostra e opera (ADR 0007, §1): um seletor "Sandbox" /
@@ -17,6 +18,7 @@ import type { Deployment, ProductEnvironment } from "./deployment";
  *   seletor.
  * - A escolha vale por organização nesta aba do navegador (`sessionStorage`): outra aba, ou o
  *   console reaberto, começa no Sandbox. Ninguém abre o console já em Produção sem ter escolhido.
+ * - Toda troca feita pelo usuário abre um aviso modal dizendo em que ambiente o console está agora.
  */
 export type ProductEnvironmentValue = {
   environment: ProductEnvironment;
@@ -90,6 +92,13 @@ export function ProductEnvironmentProvider({
   );
   // Keyed by organization: another organization reads its own choice.
   const [choices, setChoices] = useState<Record<string, ProductEnvironment>>({});
+  // Keyed by organization too: leaving the organization drops the notice, so
+  // coming back to it does not reopen a switch already past.
+  const [announced, setAnnounced] = useState<{
+    organizationId: string;
+    environment: ProductEnvironment;
+  } | null>(null);
+  if (announced && announced.organizationId !== organizationId) setAnnounced(null);
   const chosen = organizationId ? (choices[organizationId] ?? stored(organizationId)) : null;
   const offered: readonly ProductEnvironment[] | null = !organizationId
     ? [deployment.environment]
@@ -103,11 +112,12 @@ export function ProductEnvironmentProvider({
   });
   const choose = useCallback(
     (next: ProductEnvironment) => {
-      if (!organizationId) return;
+      if (!organizationId || next === environment) return;
       store(organizationId, next);
       setChoices((current) => ({ ...current, [organizationId]: next }));
+      setAnnounced({ organizationId, environment: next });
     },
-    [organizationId],
+    [organizationId, environment],
   );
   const value = useMemo(
     () => ({ environment, offered, choose }),
@@ -117,7 +127,37 @@ export function ProductEnvironmentProvider({
   return (
     <ProductEnvironmentContext.Provider value={value}>
       {children}
+      <EnvironmentSwitchNotice
+        environment={announced?.environment ?? null}
+        onClose={() => setAnnounced(null)}
+      />
     </ProductEnvironmentContext.Provider>
+  );
+}
+
+/** O aviso depois de uma troca: o nome do ambiente e o que ele significa para as notas. */
+export function EnvironmentSwitchNotice({
+  environment,
+  onClose,
+}: {
+  environment: ProductEnvironment | null;
+  onClose: () => void;
+}) {
+  return (
+    <NoticeDialog
+      open={environment !== null}
+      onClose={onClose}
+      // The "Trocar para…" buttons leave with the environment they belonged to.
+      returnFocusTo={() => document.getElementById("main")}
+      title={
+        environment === "production" ? "Você está agora em Produção" : "Você está agora no Sandbox"
+      }
+      description={
+        environment === "production"
+          ? "As notas deste ambiente são reais, com validade fiscal. O console mostra e opera só os dados de Produção."
+          : "A emissão aqui é simulada, sem validade fiscal. O console mostra e opera só os dados do Sandbox."
+      }
+    />
   );
 }
 

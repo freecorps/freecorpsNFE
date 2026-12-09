@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { createRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { Button } from "./button";
-import { ConfirmDialog } from "./dialog";
+import { ConfirmDialog, NoticeDialog } from "./dialog";
 import { Menu, MenuItem, MenuRadioItem } from "./menu";
 import { TabNav, Tabs, tabLinkClass } from "./tabs";
 import { CopyButton } from "./copy-button";
@@ -76,6 +76,35 @@ function DialogHarness({ onConfirm }: { onConfirm: () => Promise<string> }) {
     </>
   );
 }
+
+describe("NoticeDialog", () => {
+  it("prende o resto da página atrás e devolve o foco ao fechar", () => {
+    const root = document.createElement("div");
+    root.id = "root";
+    document.body.append(root);
+    function Harness() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <Button onClick={() => setOpen(true)}>Abrir</Button>
+          <NoticeDialog open={open} onClose={() => setOpen(false)} title="Aviso" settleMs={0} />
+        </>
+      );
+    }
+    render(<Harness />, { container: root });
+    const opener = screen.getByRole("button", { name: "Abrir" });
+    opener.focus();
+    fireEvent.click(opener);
+    const dialog = screen.getByRole("dialog", { name: "Aviso" });
+    expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Entendi" }));
+    expect(root.hasAttribute("inert")).toBe(true);
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(root.hasAttribute("inert")).toBe(false);
+    expect(document.activeElement).toBe(opener);
+    root.remove();
+  });
+});
 
 describe("ConfirmDialog", () => {
   it("abre no Cancelar, prende o Tab, fecha com Esc e devolve o foco a quem abriu", () => {

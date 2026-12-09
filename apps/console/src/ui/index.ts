@@ -15,7 +15,7 @@ export {
 } from "./layout";
 export { DataTable, type Column } from "./data-table";
 export { Checkbox, FormField, Input, Select, Textarea, controlProps } from "./form";
-export { ConfirmDialog } from "./dialog";
+export { ConfirmDialog, NoticeDialog } from "./dialog";
 export { Menu, MenuGroup, MenuHeader, MenuItem, MenuRadioItem, MenuSeparator } from "./menu";
 export { TabNav, Tabs, tabLinkClass, type TabItem } from "./tabs";
 export { CopyButton } from "./copy-button";
