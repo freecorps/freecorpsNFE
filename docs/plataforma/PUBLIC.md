@@ -626,11 +626,14 @@ revisão.
 | Importação de XML  | "importar xml nfe", "leitor de xml nfe"            | `/`                      |
 | Captura            | "baixar xml nfe pelo cnpj"                         | `/docs/captura-nfe`      |
 
-Negativos da campanha: as variantes de emissão de NF-e, com e sem hífen e
-"de" ("emitir nf-e", "emitir nfe", "emissão nf-e", "emissão nfe", "emissão de
-nf-e", "emissão de nfe", "emissor nf-e", "emissor nfe", "emissor de nf-e",
-"emissor de nfe", "gerar nf-e", "gerar nfe"), que a correspondência de frase
-de "api nfe" alcançaria; e "nota fiscal de produto", "nfc-e", "gratuito", "grátis", "emissor gratuito", "sefaz login",
+Negativos dos grupos de NF-e (integração, importação e captura), em
+correspondência ampla: "emitir", "emissão", "emissor" e "gerar". A
+correspondência de frase de "api nfe" alcançaria "api nfe emissão" ou "emissão
+de nfe api"; a palavra solta bloqueia qualquer ordem, com ou sem hífen. O
+grupo de NFS-e não recebe esses negativos, porque emite.
+
+Negativos da campanha: "emitir nf-e", "emissor de nf-e", "nota fiscal de
+produto", "nfc-e", "gratuito", "grátis", "emissor gratuito", "sefaz login",
 "nota fiscal paulista", "segunda via", "cpf", "consulta nfe", "consultar nota
 fiscal", "cancelar nota", "danfe online", "mei", "microempreendedor",
 "sebrae", "receita federal", "prefeitura" e os nomes de outros órgãos
