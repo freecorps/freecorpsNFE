@@ -750,7 +750,9 @@ As demais não estão decididas.
   cerca de 48 MiB; mais as quentes, cerca de 59 a 62 MiB. Em todos os casos
   passa dos 32 MiB.
 - **9. Aporte de custódia** (R$ 60, R$ 108 e R$ 280) e a fórmula do pacote
-  frio.
+  frio. Resolvida em 09/12/2026 pela
+  [ADR 0014](0014-guarda-so-com-a-conta-ativa.md): sai o aporte, e a guarda
+  vale só enquanto a organização está ativa.
 
 ## Alternativas recusadas pelo dono
 

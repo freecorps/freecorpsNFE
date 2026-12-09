@@ -218,7 +218,10 @@ enquanto estiver na mesma página.
   continuam. O Stripe tenta de novo (Smart Retries); o pagamento recuperado
   ativa o mês inteiro, sem pró-rata. Esgotadas as tentativas, a
   assinatura é cancelada pelo Stripe. A tela mostra a fatura aberta com o link
-  de pagamento.
+  de pagamento. Decidido em 09/12/2026 e ainda não implementado
+  ([ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md), #497): leitura e
+  exportação continuam só até o 70º dia depois do vencimento, e então a
+  organização é encerrada sem guarda dos documentos fiscais.
 - **Reembolso e contestação: só sinalizam.** `charge.refunded`,
   `charge.dispute.created` e `charge.dispute.closed` de um Customer conhecido
   ficam em `billingEvents` com `review: true` e aparecem como "Em análise pela
@@ -766,7 +769,9 @@ decisão 9, e decisão do dono de 30/10/2026). O pedido é o do anual, com
   diferença do aporte de custódia, de R$ 108 para R$ 280: os R$ 172 que a
   Freecorps complementa ([custódia](PLATFORM-PLAN-PROPOSAL.md#custódia-e-subsídio-antes-da-admissão)).
   O orçamento de custódia (`platformPlanSettings.custodyCents`), o estoque e
-  a janela de admissão precisam comportar a reserva; senão, nada sobe.
+  a janela de admissão precisam comportar a reserva; senão, nada sobe. A
+  [ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md) retirou o aporte em
+  09/12/2026; o código sai na #496.
 - **Renovação.** Passa a ser do Grande anual: a assinatura muda de preço.
 - **Downgrade.** Continua recusado no meio do termo: o Intermediário num
   termo já Grande responde `PLAN_UNAVAILABLE`, e a assinatura anual não

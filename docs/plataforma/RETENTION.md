@@ -296,6 +296,15 @@ implementação. Não constituem parecer jurídico nem comprovam aplicação.
 
 ### Guarda após o encerramento, D01
 
+> Em 09/12/2026, a [ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md)
+> substituiu a guarda dos documentos fiscais depois do encerramento: XML e PDF
+> ficam guardados só enquanto a organização está ativa, e o encerramento os
+> apaga ao fim da janela de exportação, também para quem já encerrou. As
+> classes da própria Freecorps (comercial, `decision`, acesso e atendimento)
+> mantêm os prazos abaixo. Até a implementação e os termos 1.5 serem
+> publicados ([#492](https://github.com/freecorps/freecorpsNFE/issues/492)),
+> o código segue esta seção.
+
 O contribuinte, cliente da Freecorps, é quem tem a obrigação de guardar os
 documentos fiscais. A Freecorps atua como operadora. A conservação após o
 encerramento segue o prazo decadencial do

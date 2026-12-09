@@ -7,6 +7,11 @@ seguintes. Até a implementação ser publicada e provada, organizações aberta
 conservam todos os registros e originais quentes, como descreve o
 [arquivo econômico](../operacao/arquivo-economico.md).
 
+Em 09/12/2026, a [ADR 0014](0014-guarda-so-com-a-conta-ativa.md) substituiu a
+custódia fria de organizações abertas e o financiamento pelo aporte (§8):
+organização parada recebe aviso e é encerrada depois de 60 dias de
+exportação, sem guarda. O texto abaixo fica como registro da decisão.
+
 ## Contexto
 
 O [arquivo econômico](../operacao/arquivo-economico.md) (`coldArchive.ts`,
