@@ -318,7 +318,7 @@ export function runTasks(skipped: string[], finished: string[] | null = null) {
         untrackedEnv: ["WRANGLER_SEND_METRICS"],
       },
     },
-    // O gzip dos chunks principais do console é o de budget.json
+    // O gzip dos chunks principais do console fica na faixa dos tetos de budget.json
     // (scripts/ci/budget.mjs). Compila de novo com o SHA fixo em zeros, para
     // que o carimbo do commit não mude os bytes, em node_modules/.vite, fora
     // das entradas. Espera ci:console para não compilar o mesmo projeto ao

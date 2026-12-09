@@ -44,7 +44,9 @@ Alterações nos pacotes também exigem `sdk:prove` e `xml:prove` em
 consumidores limpos. `bun run help` mostra a aplicação e o ambiente de cada
 comando. Mudanças de contrato, fluxo ou operação atualizam a documentação na
 mesma PR; mudanças apenas de documentação pedem revisão do diff, links e
-comandos descritos. CI aprovado não comprova autorização fiscal real.
+comandos descritos. A entrada do changelog vai num arquivo novo em
+[changes/](changes/README.md), não no `CHANGELOG.md`. CI aprovado não comprova
+autorização fiscal real.
 
 Contribuições seguem a licença do arquivo de destino: Freecorps 1.0 por padrão,
 MIT apenas no escopo explícito de [LICENSING.md](LICENSING.md). Antes de integrar

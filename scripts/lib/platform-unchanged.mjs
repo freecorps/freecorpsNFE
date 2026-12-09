@@ -19,6 +19,7 @@ export const undeployedPaths = [
   "docs/{adr,desenvolvimento,historico,licenses,operacao,plataforma}/**",
   "docs/*.md",
   "{AGENTS,CLAUDE,CONTRIBUTING,CONTRIBUICOES,CHANGELOG,DESIGN,README,SECURITY}.md",
+  "changes/**",
   "skills-lock.json",
   "t3.json",
 ];

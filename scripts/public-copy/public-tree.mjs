@@ -135,6 +135,7 @@ export const rules = [
     "docs/desenvolvimento/",
     "docs/licenses/",
     "docs/termos/",
+    "changes/",
   ].map((prefix) => ({ prefix, class: "entra", reason: "Código, referência ou configuração" })),
   ...[
     "docs/ARQUITETURA.md",

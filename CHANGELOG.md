@@ -2,6 +2,9 @@
 
 ## Não publicado
 
+Entradas novas entram como fragmentos em [changes/](changes/README.md) e chegam
+aqui na publicação, por `bun run changelog:collect`.
+
 - O DANFE ficou mais legível: rótulos em cinza e um pouco maiores, valores com
   respiro dentro dos campos, itens em corpo 6,5 com cabeçalho sombreado,
   linhas alternadas e divisórias claras, coluna CST/CFOP sem quebra do CFOP e

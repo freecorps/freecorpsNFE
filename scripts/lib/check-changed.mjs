@@ -165,7 +165,7 @@ export function steps(change, { base, projects = [] }) {
       name: "fronteiras dos pacotes",
       command: ["node", "scripts/build/check-package-boundaries.mjs"],
     });
-  // O gzip do console precisa ser o de budget.json (ci:budget no Validate).
+  // O gzip do console precisa estar na faixa dos tetos de budget.json (ci:budget no Validate).
   // Entra quando o programa do console contém um arquivo alterado, o que
   // cobre platform/convex e os pacotes importados por ele, ou quando muda o
   // que o build lê fora desse programa.

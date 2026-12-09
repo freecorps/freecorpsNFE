@@ -1,6 +1,6 @@
 // Orçamento versionado em budget.json (docs/desenvolvimento/ci.md, Orçamento de
-// bundle e benchmarks): o gzip dos chunks principais do console, igual ao
-// medido, e os tetos dos benchmarks da plataforma. Cada número é um teto:
+// bundle e benchmarks): os tetos do gzip dos chunks principais do console, com
+// uma folga acima do medido, e os dos benchmarks da plataforma. Cada número é um teto:
 // maior afrouxa. Uma PR que aumenta ou remove um número precisa da label
 // BUDGET_LABEL; um número novo só aperta e passa.
 import { execFileSync } from "node:child_process";
@@ -75,56 +75,107 @@ export function measureConsole(dist) {
   return measured;
 }
 
+/** Folga mínima, em bytes, de um teto do console: protege os chunks pequenos. */
+export const CONSOLE_MIN_HEADROOM = 256;
+
 /**
- * Diferenças entre o gzip registrado e o medido, nome a nome.
- * @param {Record<string, number>} recorded
- * @param {Record<string, number>} measured
+ * Folga que `budget:update` deixa acima do medido: 1% dele, no mínimo
+ * CONSOLE_MIN_HEADROOM. Uma PR que muda o bundle dentro da folga não toca
+ * budget.json, e duas PRs do console abertas ao mesmo tempo não conflitam no
+ * arquivo (#443).
+ * @param {number} measured
  */
-export function consoleDrift(recorded, measured) {
-  const names = [...new Set([...Object.keys(recorded ?? {}), ...Object.keys(measured)])];
-  return names
-    .filter((name) => recorded?.[name] !== measured[name])
-    .map((name) => ({ name, recorded: recorded?.[name], measured: measured[name] }));
+export function consoleHeadroom(measured) {
+  return Math.max(CONSOLE_MIN_HEADROOM, Math.ceil(measured / 100));
 }
 
 /**
- * A entrada `"console"` de budget.json com o gzip medido, na indentação do
- * arquivo, para trocar a registrada sem rodar o build.
+ * O que cada teto registrado diz do gzip medido, nome a nome: `acima` quando o
+ * medido passou do teto, `folgado` quando o teto ficou mais de duas folgas
+ * acima do medido (uma redução que não baixou o teto deixaria um aumento
+ * posterior entrar sem label e sem diff) e `ausente` quando um lado não tem o
+ * nome. Dentro da faixa, nada aparece.
+ * @param {Record<string, number> | undefined} ceilings
  * @param {Record<string, number>} measured
+ * @returns {{ name: string, ceiling: number | undefined, measured: number | undefined, problem: "acima" | "folgado" | "ausente" }[]}
  */
-export function consoleEntry(measured) {
-  return JSON.stringify({ console: { gzipBytes: measured } }, null, 2)
+export function consoleViolations(ceilings, measured) {
+  const names = [...new Set([...Object.keys(ceilings ?? {}), ...Object.keys(measured)])];
+  return names.flatMap((name) => {
+    const ceiling = ceilings?.[name];
+    const value = measured[name];
+    const row = { name, ceiling, measured: value };
+    if (ceiling === undefined || value === undefined) return [{ ...row, problem: "ausente" }];
+    if (value > ceiling) return [{ ...row, problem: "acima" }];
+    if (ceiling - value > 2 * consoleHeadroom(value)) return [{ ...row, problem: "folgado" }];
+    return [];
+  });
+}
+
+/**
+ * Tetos que `budget:update` grava: o registrado continua quando o medido está
+ * dentro da faixa dele; os demais passam a medido mais a folga. Assim rodar o
+ * comando numa PR que não saiu da faixa não muda o arquivo.
+ * @param {Record<string, number> | undefined} ceilings
+ * @param {Record<string, number>} measured
+ * @returns {Record<string, number>}
+ */
+export function updatedCeilings(ceilings, measured) {
+  const outside = new Set(consoleViolations(ceilings, measured).map(({ name }) => name));
+  return Object.fromEntries(
+    Object.entries(measured).map(([name, value]) => {
+      const kept = ceilings?.[name];
+      // Um nome fora de `outside` já tem teto registrado dentro da faixa, que fica; o teste
+      // de `kept` só estreita o tipo.
+      return [
+        name,
+        outside.has(name) || kept === undefined ? value + consoleHeadroom(value) : kept,
+      ];
+    }),
+  );
+}
+
+/**
+ * A entrada `"console"` de budget.json com os tetos dados, na indentação do
+ * arquivo, para trocar a registrada sem rodar o build.
+ * @param {Record<string, number>} ceilings
+ */
+export function consoleEntry(ceilings) {
+  return JSON.stringify({ console: { gzipBytes: ceilings } }, null, 2)
     .split("\n")
     .slice(1, -1)
     .join("\n");
 }
 
+const problemText = {
+  acima: "acima do teto",
+  folgado: "teto folgado",
+  ausente: "ausente",
+};
+
 /**
- * Resumo em Markdown da divergência, para o resumo do job: cada número
- * registrado e medido, o comando e a entrada medida pronta para copiar.
- * @param {ReturnType<typeof consoleDrift>} drift
+ * Resumo em Markdown do que saiu da faixa, para o resumo do job: cada teto e
+ * medido, o comando e a entrada com os tetos novos pronta para copiar.
+ * @param {ReturnType<typeof consoleViolations>} violations
+ * @param {Record<string, number> | undefined} ceilings
  * @param {Record<string, number>} measured
  */
-export function driftSummary(drift, measured) {
+export function violationSummary(violations, ceilings, measured) {
   const cell = (value) => (value === undefined ? "ausente" : String(value));
-  const delta = ({ recorded, measured: value }) =>
-    recorded === undefined || value === undefined
-      ? "—"
-      : `${value > recorded ? "+" : ""}${value - recorded}`;
   return [
-    `### ${BUDGET_FILE} difere do bundle medido`,
+    `### O bundle medido saiu da faixa de ${BUDGET_FILE}`,
     "",
-    "| Arquivo | Registrado | Medido | Diferença |",
-    "| --- | ---: | ---: | ---: |",
-    ...drift.map(
+    "| Arquivo | Teto | Medido | Situação |",
+    "| --- | ---: | ---: | --- |",
+    ...violations.map(
       (row) =>
-        `| \`${row.name}\` | ${cell(row.recorded)} | ${cell(row.measured)} | ${delta(row)} |`,
+        `| \`${row.name}\` | ${cell(row.ceiling)} | ${cell(row.measured)} | ${problemText[row.problem]} |`,
     ),
     "",
-    `Rode \`bun run budget:update\` e faça commit, ou troque a entrada \`console\` de \`${BUDGET_FILE}\` por esta, medida neste runner. Um aumento pede a label \`${BUDGET_LABEL}\` na PR.`,
+    `Rode \`bun run budget:update\` e faça commit, ou troque a entrada \`console\` de \`${BUDGET_FILE}\` por esta, medida neste runner. Um teto maior pede a label \`${BUDGET_LABEL}\` na PR.`,
     "",
     "```json",
-    consoleEntry(measured),
+    consoleEntry(updatedCeilings(ceilings, measured)),
     "```",
     "",
   ].join("\n");

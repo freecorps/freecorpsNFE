@@ -1,15 +1,15 @@
 {
   "console": {
     "gzipBytes": {
-      "theme.js": 615,
-      "assets/index.js": 218,
-      "assets/console.js": 463,
-      "assets/main.js": 79801,
-      "assets/main.css": 16641,
-      "assets/console-shared.js": 104603,
-      "assets/rolldown-runtime.js": 429,
-      "landing.css": 26913,
-      "total": 865087
+      "theme.js": 871,
+      "assets/index.js": 474,
+      "assets/console.js": 719,
+      "assets/main.js": 80600,
+      "assets/main.css": 16897,
+      "assets/console-shared.js": 105650,
+      "assets/rolldown-runtime.js": 685,
+      "landing.css": 27183,
+      "total": 873738
     }
   },
   "benchmarks": {
