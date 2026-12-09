@@ -109,6 +109,30 @@ These shortened lines are notifications only. An id in `seen` means reported,
 not examined or answered. Read the full bodies from all three streams below
 before deciding what to do with a finding.
 
+## Triage each wake-up first
+
+A watch wakes you on every PR event, and most of them are noise: review bots post a PR-level summary
+and then edit it several times per push ("reviewing…", walkthrough, updated verdict). Answering each
+edit with a full read of the PR, or with a subagent, costs a model run and ends in "nothing to do".
+Before reading anything else, classify the event from what the wake itself says:
+
+- **End the turn without reading the PR** when the event is only:
+  - a new or edited PR-level comment by a reviewer that is a summary, walkthrough or verdict of a
+    review (not a reply to you, not a question);
+  - a placeholder that a review is in progress;
+  - a check that is not required and is still running, or one that passed or was skipped without
+    being a reviewer's check.
+- **Act** on everything else: a completed review submission or the check a reviewer posts finishing
+  (its round is over), a new inline finding, a reply in a thread you answered, a required check
+  that changed state, any failed check, a conflict or a new push to `main` that leaves the branch
+  behind, and a comment from a person.
+
+Find the required checks with `gh pr checks <n> --required` instead of naming them. Skipping a
+summary edit loses nothing: summaries and the findings inside them are read in full when the
+reviewer's round completes (its review submission or its check finishing) and again in
+[Finishing](#finishing). When the wake does not say what changed, one cheap read decides —
+`gh pr checks <n> --required` plus the newest item of each feedback stream — before the full read.
+
 ## Only act on what is newer than the latest push
 
 Anything a reviewer said about a commit you have already replaced may be history — but check it, and
