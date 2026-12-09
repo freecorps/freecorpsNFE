@@ -6,7 +6,7 @@ import { repoUrl } from "../lib/repo-root.mjs";
 import { infrastructureFailures, retryInfrastructureFailure } from "./ci-retry.mjs";
 
 type Step = { name: string; number: number; conclusion: string | null };
-type Job = { name: string; conclusion: string | null; steps: Step[] };
+type Job = { id: number; name: string; conclusion: string | null; steps: Step[] };
 
 // Os nomes que a API dá aos passos de ci.yml: `name:` ou "Run <ação>" quando não há nome.
 const SETUP = [
@@ -26,6 +26,7 @@ const SETUP = [
 function validate(failing?: string, always: Record<string, string> = {}): Job {
   let reached = false;
   return {
+    id: 1,
     name: "Validate",
     conclusion: failing || Object.keys(always).length ? "failure" : "success",
     steps: SETUP.map((name, index) => {
@@ -39,6 +40,14 @@ function validate(failing?: string, always: Record<string, string> = {}): Job {
       return { ...step, conclusion: "success" };
     }),
   };
+}
+
+/** Job reprovado cujo grafo foi cancelado no meio, sem passo reprovado. */
+function interrupted(): Job {
+  const job = validate();
+  job.conclusion = "failure";
+  job.steps[7]!.conclusion = "cancelled";
+  return job;
 }
 
 describe("infrastructureFailures", () => {
@@ -73,13 +82,28 @@ describe("infrastructureFailures", () => {
     ]);
   });
 
-  it("trata como runner perdido o job reprovado sem passo reprovado", () => {
-    const lost = validate();
-    lost.conclusion = "failure";
-    lost.steps[7]!.conclusion = "cancelled";
-    expect(infrastructureFailures([lost])).toEqual([
-      "Validate: job encerrado sem passo reprovado (runner perdido)",
-    ]);
+  it("reenvia o job sem passo reprovado só com a annotation de runner perdido", () => {
+    const lost = interrupted();
+    for (const message of [
+      "The hosted runner: GitHub Actions 12 lost communication with the server.",
+      "The runner has received a shutdown signal.",
+    ])
+      expect(infrastructureFailures([lost], { 1: [message] })).toEqual([
+        "Validate: runner perdido",
+      ]);
+  });
+
+  it("não reenvia o job que estourou o prazo, nem um sem causa conhecida", () => {
+    // Um teste travado leva o job aos 20 minutos e também termina sem passo reprovado.
+    const timeout = "The job has exceeded the maximum execution time of 20m0s";
+    expect(infrastructureFailures([interrupted()], { 1: [timeout] })).toBeNull();
+    expect(
+      infrastructureFailures([interrupted()], {
+        1: [timeout, "The runner has received a shutdown signal."],
+      }),
+    ).toBeNull();
+    expect(infrastructureFailures([interrupted()], { 1: [] })).toBeNull();
+    expect(infrastructureFailures([interrupted()])).toBeNull();
   });
 
   it("não reenvia quando não há job reprovado ou quando um deles falhou pela mudança", () => {
@@ -106,7 +130,7 @@ type Run = {
 };
 
 /** Um run do CI na API do GitHub, com o run mais novo da mesma branch e evento. */
-function fakeRepository(run: Run, jobs: Job[], newest = run.id) {
+function fakeRepository(run: Run, jobs: Job[], newest = run.id, annotations: string[] = []) {
   const calls: string[] = [];
   const queries: URLSearchParams[] = [];
   const request = async (input: string, init?: GithubRequestInit) => {
@@ -119,6 +143,8 @@ function fakeRepository(run: Run, jobs: Job[], newest = run.id) {
       return Response.json({ workflow_runs: [{ id: newest }] });
     }
     if (path === `/actions/runs/${run.id}/attempts/1/jobs`) return Response.json({ jobs });
+    if (path === "/check-runs/1/annotations")
+      return Response.json(annotations.map((message) => ({ message })));
     if (init?.method === "POST" && path === `/actions/runs/${run.id}/rerun-failed-jobs`)
       return new Response(null, { status: 201 });
     return new Response(null, { status: 404 });
@@ -156,6 +182,15 @@ describe("retryInfrastructureFailure", () => {
     });
   });
 
+  it("lê as annotations do job sem passo reprovado e reenvia o runner perdido", async () => {
+    const repo = fakeRepository(failed, [interrupted()], 77, [
+      "The runner has received a shutdown signal.",
+    ]);
+    const result = await retryInfrastructureFailure({ client: repo.client, runId: 77, log: quiet });
+    expect(result.retried).toBe(true);
+    expect(repo.calls).toContain("GET /check-runs/1/annotations");
+  });
+
   it("só lê na simulação", async () => {
     const repo = fakeRepository(failed, [validate("Install pinned age")]);
     const lines: string[] = [];
@@ -174,6 +209,7 @@ describe("retryInfrastructureFailure", () => {
     ["falha de teste", failed, [validate("Build, check and test")], 77],
     ["segunda tentativa", { ...failed, run_attempt: 2 }, [validate("Install pinned age")], 77],
     ["run substituído por push novo", failed, [validate("Install pinned age")], 78],
+    ["job que estourou o prazo", failed, [interrupted()], 77],
     ["outro workflow", { ...failed, path: ".github/workflows/x.yml" }, [], 77],
     ["run cancelado", { ...failed, conclusion: "cancelled" }, [], 77],
   ] as const)("não reenvia: %s", async (_case, run, jobs, newest) => {
@@ -218,7 +254,7 @@ describe("retryInfrastructureFailure", () => {
     const job = workflow.jobs.retry!;
     expect(job.if).toContain("run_attempt == 1");
     expect(job.if).toContain("conclusion == 'failure'");
-    expect(job.permissions).toEqual({ actions: "write", contents: "read" });
+    expect(job.permissions).toEqual({ actions: "write", checks: "read", contents: "read" });
     expect(text).not.toMatch(/secrets\.|head_sha|head_branch/);
     const checkout = job.steps.find((step) => step.uses?.startsWith("actions/checkout@"))!;
     expect(checkout.uses).toMatch(/^actions\/checkout@[0-9a-f]{40}$/);

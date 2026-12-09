@@ -2,7 +2,8 @@
 // Runner perdido, download do Chromium ou do age, setup do Vite+ e checkout falham por motivo
 // alheio à mudança, e o reenvio era manual (#445). Falha de teste, lint, tipos ou build nunca é
 // repetida: só um job cujo primeiro passo reprovado está em INFRA_STEPS, ou que falhou sem passo
-// reprovado (runner perdido), conta como infraestrutura. Só a primeira tentativa é reenviada.
+// reprovado com a annotation de runner perdido, conta como infraestrutura. Só a primeira
+// tentativa é reenviada.
 //   GITHUB_TOKEN=… GITHUB_REPOSITORY=dono/repo RUN_ID=… node scripts/triage/ci-retry.mjs [--dry-run]
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25,25 +26,48 @@ export const INFRA_STEPS = [
 ];
 
 /**
- * @typedef {{ name: string; number: number; conclusion: string | null }} Step
- * @typedef {{ name: string; conclusion: string | null; steps?: Step[] }} Job
+ * O que o GitHub anota num job cujo runner sumiu. Um job que estourou `timeout-minutes` também
+ * termina sem passo reprovado, com "exceeded the maximum execution time": pode ser um teste
+ * travado, e não volta.
  */
+export const RUNNER_LOST = [/lost communication with the server/i, /received a shutdown signal/i];
+const JOB_TIMEOUT = /exceeded the maximum execution time/i;
+
+/**
+ * @typedef {{ name: string; number: number; conclusion: string | null }} Step
+ * @typedef {{ id: number; name: string; conclusion: string | null; steps?: Step[] }} Job
+ */
+
+/** @param {Job} job */
+const firstFailedStep = (job) =>
+  [...(job.steps ?? [])]
+    .sort((a, b) => a.number - b.number)
+    .find((candidate) => candidate.conclusion === "failure");
+
+/** Jobs reprovados sem passo reprovado: a causa está só nas annotations. @param {Job[]} jobs */
+export function jobsWithoutFailedStep(jobs) {
+  return jobs.filter((job) => job.conclusion === "failure" && !firstFailedStep(job));
+}
 
 /**
  * Motivo de infraestrutura de cada job reprovado, ou `null` quando algum falhou por outro motivo.
  * @param {Job[]} jobs
+ * @param {Record<number, string[]>} [annotations] mensagens das annotations de cada job sem passo reprovado
  * @returns {string[] | null}
  */
-export function infrastructureFailures(jobs) {
+export function infrastructureFailures(jobs, annotations = {}) {
   const failed = jobs.filter((job) => job.conclusion === "failure");
   if (failed.length === 0) return null;
   const reasons = [];
   for (const job of failed) {
-    const step = [...(job.steps ?? [])]
-      .sort((a, b) => a.number - b.number)
-      .find((candidate) => candidate.conclusion === "failure");
-    if (!step) reasons.push(`${job.name}: job encerrado sem passo reprovado (runner perdido)`);
-    else if (INFRA_STEPS.some((pattern) => pattern.test(step.name)))
+    const step = firstFailedStep(job);
+    if (!step) {
+      const messages = annotations[job.id] ?? [];
+      if (messages.some((message) => JOB_TIMEOUT.test(message))) return null;
+      if (!messages.some((message) => RUNNER_LOST.some((pattern) => pattern.test(message))))
+        return null;
+      reasons.push(`${job.name}: runner perdido`);
+    } else if (INFRA_STEPS.some((pattern) => pattern.test(step.name)))
       reasons.push(`${job.name}: ${step.name}`);
     else return null;
   }
@@ -81,7 +105,14 @@ export async function retryInfrastructureFailure({
     return done(`substituído pelo run ${newest}; nada a fazer`);
   /** @type {{ jobs: Job[] }} */
   const { jobs } = await client.get(`/actions/runs/${runId}/attempts/1/jobs?per_page=100`);
-  const reasons = infrastructureFailures(jobs);
+  /** @type {Record<number, string[]>} */
+  const annotations = {};
+  for (const job of jobsWithoutFailedStep(jobs)) {
+    /** @type {{ message: string }[]} */
+    const found = await client.list(`/check-runs/${job.id}/annotations?per_page=100`);
+    annotations[job.id] = found.map((annotation) => annotation.message);
+  }
+  const reasons = infrastructureFailures(jobs, annotations);
   if (!reasons) return done("falha da mudança (teste, lint, tipos ou build); não reenvia");
   if (!dryRun) await client.post(`/actions/runs/${runId}/rerun-failed-jobs`, {});
   return done(

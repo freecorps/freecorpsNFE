@@ -1258,13 +1258,16 @@ perdido no meio do job, o setup do Vite+ ou o checkout. O reenvio era manual
 
 O workflow `CI retry` (`.github/workflows/ci-retry.yml`) roda por
 `workflow_run` quando um run do CI termina em `failure` na primeira
-tentativa. Roda o código da `main`, com `actions: write`, sem segredo e sem
+tentativa. Roda o código da `main`, com `actions: write` e `checks: read`, sem segredo e sem
 checkout do código do run. O script (`scripts/triage/ci-retry.mjs`) lê os jobs
 da tentativa e reenvia os jobs reprovados (`rerun-failed-jobs`) só quando cada
 um falhou num passo de preparação da máquina (`Set up job`, checkout,
 setup do Vite+, `Install locked dependencies`, `Install pinned age` ou
-`Install Chromium for the browser tests`) ou terminou sem passo reprovado,
-o sinal de runner perdido. Falha em `Build, check and test` ou em qualquer
+`Install Chromium for the browser tests`) ou terminou sem passo reprovado
+com a annotation de runner perdido ("lost communication with the server" ou
+"received a shutdown signal"). Um job que estourou o `timeout-minutes` também
+termina sem passo reprovado, com "exceeded the maximum execution time", e não
+volta: pode ser um teste travado. Sem annotation conhecida, também não. Falha em `Build, check and test` ou em qualquer
 outro passo nunca é repetida, nem um run que um push mais novo da mesma
 branch substituiu. A segunda tentativa não volta a disparar o reenvio: uma
 falha que se repete fica vermelha para alguém olhar.
@@ -1405,12 +1408,14 @@ validações em paralelo disputavam a CPU e estouravam os timeouts de testes
 sensíveis a carga, como `prove-public-site.test.ts` e `sdk-compat.test.ts`
 (#445); o grafo `validate` sozinho já ocupa todos os núcleos. A que chega
 depois imprime `Validação na fila` com o PID e o checkout da que está rodando,
-e começa quando ela termina. A vaga fica em `freecorpsNFE-validation/slot`, no
-diretório temporário do sistema. Ela regula carga, não protege arquivos: a
-vaga de um processo encerrado (Ctrl+C, terminal fechado) é retomada sozinha
-pela próxima validação. Um checkout que já valida recusa a segunda validação
-antes da fila, pela trava descrita em
-[Roteiros de prova com recibo](#roteiros-de-prova-com-recibo).
+e começa quando ela termina. `ci:local` valida a árvore como ela está ao sair
+da fila, não ao ser chamado. A vaga fica em
+`freecorpsNFE-validation-<usuário>/slot`, no diretório temporário do sistema.
+Ela regula carga, não protege arquivos: a vaga de um processo encerrado
+(Ctrl+C, terminal fechado) é retomada sozinha pela próxima validação. Um
+checkout que já valida recusa a segunda validação antes da fila, pela trava
+descrita em [Roteiros de prova com recibo](#roteiros-de-prova-com-recibo), e
+`ci:prove` recusa a árvore suja também antes da fila.
 
 Ambos aceitam `--base <ref>` e resolvem a base uma vez: o SHA registrado é
 exatamente o passado em `CONTRACT_BASE`. O padrão comum é `origin/main`;
@@ -1620,8 +1625,8 @@ Não a apague apenas pela idade ou pela morte do processo principal: confira
 o encerramento de todos os executores desse checkout, sem outra validação
 concorrente, antes da remoção manual. A recusa diz qual é o caso: validação em
 andamento (com o PID), dono encerrado sem liberar a trava (o PID não existe
-mais ou foi reaproveitado por outro programa) ou trava ilegível. Só o segundo
-caso pede a conferência e a remoção manual; a trava continua lá até isso. A
+mais ou foi reaproveitado por outro programa) ou trava ilegível. Os dois últimos casos pedem a conferência e a remoção
+manual; a trava continua lá até isso. A
 trava do dev é independente.
 
 Compare durações apenas entre execuções com máquina, runtime, revisão e

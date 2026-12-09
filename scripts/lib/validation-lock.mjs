@@ -7,20 +7,15 @@ import { readProcessIdentity } from "./worktree/process-identity.mjs";
 export const VALIDATION_LOCK_TOKEN = "FNFE_VALIDATION_LOCK_TOKEN";
 
 /**
- * Builds e relatórios intermediários pertencem ao checkout, não à tentativa.
- * Não recuperamos uma trava pela morte do dono: seus filhos podem continuar
- * escrevendo. Recuperação manual exige encerrar e conferir TODOS os executores
- * de validação deste checkout antes de remover este diretório. Locks de dev
- * não participam desta exclusão.
- */
-/**
- * Processo registrado ainda vivo. Identidade ilegível de um PID existente conta
- * como vivo; só PID ausente ou reaproveitado por outro programa prova o fim.
+ * Processo registrado ainda vivo. Identidade ilegível de um PID existente,
+ * agora ou quando o dono a gravou, conta como vivo; só PID ausente ou
+ * reaproveitado por outro programa prova o fim.
  * @param {{ pid?: unknown, identity?: unknown }} owner
  */
 export function recordedOwnerIsRunning(owner) {
   const pid = Number(owner.pid);
   if (!Number.isSafeInteger(pid) || !processIsRunning(pid)) return false;
+  if (!owner.identity) return true;
   const identity = readProcessIdentity(pid);
   return !identity || identity === owner.identity;
 }
@@ -65,6 +60,13 @@ export function assertValidationLockFree(root) {
   if (existsSync(directory)) throw unavailable(join(directory, "owner.json"));
 }
 
+/**
+ * Builds e relatórios intermediários pertencem ao checkout, não à tentativa.
+ * Não recuperamos uma trava pela morte do dono: seus filhos podem continuar
+ * escrevendo. Recuperação manual exige encerrar e conferir TODOS os executores
+ * de validação deste checkout antes de remover este diretório. Locks de dev
+ * não participam desta exclusão.
+ */
 export function acquireValidationLock(root, inheritedToken) {
   const parent = join(root, ".ci-results");
   const directory = join(parent, "validation.lock");

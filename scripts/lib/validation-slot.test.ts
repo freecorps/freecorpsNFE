@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { acquireValidationLock } from "./validation-lock.mjs";
+import { acquireValidationLock, recordedOwnerIsRunning } from "./validation-lock.mjs";
 import { acquireValidationSlot, runInValidationQueue } from "./validation-slot.mjs";
 
 let directory: string;
@@ -64,6 +64,30 @@ describe("fila de validações da máquina", () => {
     writeFileSync(join(directory, "slot/owner.json"), contents);
     const release = acquireValidationSlot({ root, directory, wait: neverWait, log: () => {} });
     expect(JSON.parse(owner()).pid).toBe(process.pid);
+    release();
+  });
+
+  it("dono vivo que não conseguiu gravar a identidade continua vivo", () => {
+    expect(recordedOwnerIsRunning({ pid: process.pid, identity: null })).toBe(true);
+    expect(recordedOwnerIsRunning({ pid: 99999999, identity: null })).toBe(false);
+  });
+
+  it("confere a identidade do dono uma vez e depois só o PID", () => {
+    const first = acquireValidationSlot({ root: "outro", directory, wait: neverWait });
+    let checks = 0;
+    let pids = 0;
+    let waits = 0;
+    const release = acquireValidationSlot({
+      root,
+      directory,
+      log: () => {},
+      isRunning: () => (++checks, true),
+      pidExists: () => (++pids, true),
+      wait: () => {
+        if (++waits === 4) first();
+      },
+    });
+    expect([checks, pids]).toEqual([1, 3]);
     release();
   });
 

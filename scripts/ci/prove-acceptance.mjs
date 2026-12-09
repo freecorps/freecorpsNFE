@@ -4,6 +4,7 @@
 // recibos deles continuam em docs/v1.0/evidence (docs/desenvolvimento/ci.md).
 //
 //   bun scripts/ci/prove-acceptance.mjs [--base <ref>] [--output <dir>] [--input <arquivo>]...
+import { execFileSync } from "node:child_process";
 import { acceptanceSteps, proofArguments, runProof } from "../lib/proof-runner.mjs";
 import { repoRoot } from "../lib/repo-root.mjs";
 import { runInValidationQueue } from "../lib/validation-slot.mjs";
@@ -11,6 +12,14 @@ import { runInValidationQueue } from "../lib/validation-slot.mjs";
 if (!process.versions.bun) throw new Error("Use Bun para a prova");
 const root = repoRoot;
 const options = proofArguments(process.argv.slice(2), { output: ".ci-results/acceptance" });
+// A prova recusa árvore suja; recusa antes da fila, não depois da espera.
+if (
+  execFileSync("git", ["status", "--porcelain", "--untracked-files=all"], {
+    cwd: root,
+    encoding: "utf8",
+  }).trim()
+)
+  throw new Error("Faça commit do candidato antes de registrar a prova");
 // Uma validação completa por vez nesta máquina; as outras esperam (#445).
 const receipt = runInValidationQueue(root, () =>
   runProof({

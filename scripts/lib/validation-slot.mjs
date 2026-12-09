@@ -1,8 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { readProcessIdentity } from "./worktree/process-identity.mjs";
+import { processIsRunning } from "./worktree/exec.mjs";
 import { assertValidationLockFree, recordedOwnerIsRunning } from "./validation-lock.mjs";
 
 /**
@@ -17,7 +18,11 @@ import { assertValidationLockFree, recordedOwnerIsRunning } from "./validation-l
  * A vaga só existe com o dono gravado: nasce num diretório próprio e entra por
  * rename, e sai por rename antes de ser apagada.
  */
-export const VALIDATION_SLOT_DIRECTORY = join(tmpdir(), "freecorpsNFE-validation");
+// O nome do usuário separa as filas onde o temporário é compartilhado (/tmp no Linux).
+export const VALIDATION_SLOT_DIRECTORY = join(
+  tmpdir(),
+  `freecorpsNFE-validation-${userInfo().username.replace(/[^\w.-]/g, "_")}`,
+);
 const POLL_MS = 5_000;
 
 /** @param {number} ms */
@@ -36,7 +41,7 @@ function readText(file) {
  * Move a vaga para fora e a apaga só se o dono for o esperado. Se outro
  * processo a trocou no intervalo, devolve-a; falhando, a sobra fica no
  * diretório temporário, sem bloquear ninguém.
- * @param {string} directory @param {string} expected
+ * @param {string} directory @param {string | null} expected
  * @returns {boolean} se a vaga saiu do lugar
  */
 function removeSlot(directory, expected) {
@@ -67,6 +72,7 @@ function removeSlot(directory, expected) {
  *   wait?: (ms: number) => void,
  *   log?: (line: string) => void,
  *   isRunning?: (owner: { pid?: unknown, identity?: unknown }) => boolean,
+ *   pidExists?: (pid: number) => boolean,
  * }} options
  */
 export function acquireValidationSlot({
@@ -75,6 +81,7 @@ export function acquireValidationSlot({
   wait = sleep,
   log = console.log,
   isRunning = recordedOwnerIsRunning,
+  pidExists = processIsRunning,
 }) {
   mkdirSync(directory, { recursive: true });
   const slot = join(directory, "slot");
@@ -89,6 +96,10 @@ export function acquireValidationSlot({
   const claim = join(directory, `claim-${token}`);
   let announced = false;
   let failures = 0;
+  // A identidade do dono é conferida uma vez; enquanto ele não muda, basta o
+  // PID existir. No Windows a conferência abre um PowerShell, carga que a fila
+  // quer evitar sobre a validação em andamento.
+  let verified = "";
   for (;;) {
     mkdirSync(claim, { recursive: true });
     writeFileSync(join(claim, "owner.json"), owner, "utf8");
@@ -100,29 +111,35 @@ export function acquireValidationSlot({
     } catch (error) {
       rmSync(claim, { recursive: true, force: true });
       const current = readText(join(slot, "owner.json"));
-      if (current === null) {
-        // A vaga saiu entre o rename e a leitura; sem ela, a falha é outra.
-        if (!existsSync(slot) && ++failures >= 3) throw error;
+      if (current === null && !existsSync(slot)) {
+        // A vaga saiu entre o rename e a leitura. Sem vaga, o rename falhou
+        // por outro motivo (antivírus segurando o arquivo, permissão).
+        if (++failures >= 10) throw error;
+        wait(POLL_MS / 10);
         continue;
       }
       failures = 0;
-      /** @type {{ pid?: unknown, identity?: unknown, checkout?: unknown } | null} */
+      /** @type {{ pid?: number, identity?: string, checkout?: string } | null} */
       let holder = null;
       try {
-        holder = JSON.parse(current);
+        holder = current === null ? null : JSON.parse(current);
       } catch {
         // Dono ilegível não prova execução; a vaga é retomada abaixo.
       }
-      if (holder && isRunning(holder)) {
+      const alive =
+        holder !== null &&
+        (current === verified ? pidExists(Number(holder.pid)) : isRunning(holder));
+      if (alive && holder) {
+        verified = current ?? "";
         if (!announced)
           log(
-            `Validação na fila: outra validação desta máquina está em andamento (PID ${String(holder.pid)}, ${String(holder.checkout)}). Esta começa quando ela terminar.`,
+            `Validação na fila: outra validação desta máquina está em andamento (PID ${holder.pid ?? "?"}, ${holder.checkout ?? "?"}). Esta começa quando ela terminar.`,
           );
         announced = true;
         wait(POLL_MS);
         continue;
       }
-      log(`Retomando a vaga de uma validação encerrada (PID ${String(holder?.pid ?? "?")}).`);
+      log(`Retomando a vaga de uma validação encerrada (PID ${holder?.pid ?? "?"}).`);
       // Uma vaga que o sistema não deixa mover espera como uma ocupada.
       if (!removeSlot(directory, current)) wait(POLL_MS);
     }
