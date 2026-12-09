@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation } from "convex/react";
 import { useQuery } from "../lib/convex-query";
 import type { FunctionReturnType } from "convex/server";
@@ -463,21 +463,24 @@ function ProfileForm({
                   </div>
                 );
                 if (item.key !== "cTribMun") return field;
-                // The option depends on the municipal code, so it sits right below it.
-                return [
-                  field,
-                  <div key="cTribMunAtSefin">
-                    <Checkbox
-                      id={activityId(index, "cTribMunAtSefin")}
-                      checked={activity.cTribMunAtSefin === "yes"}
-                      onChange={(e) =>
-                        setActivity(index, "cTribMunAtSefin", e.target.checked ? "yes" : "")
-                      }
-                      label={CTRIBMUN_AT_SEFIN_LABEL}
-                      help="Sem esta opção, só o canal de Campinas recebe o código municipal. Confirme com a contabilidade: um código que o município não parametrizou para o serviço pode ser recusado."
-                    />
-                  </div>,
-                ];
+                // The option depends on the municipal code, so it sits right below it; without
+                // `data-span` it takes the whole row, under the NBS and municipal code pair.
+                return (
+                  <Fragment key={item.key}>
+                    {field}
+                    <div>
+                      <Checkbox
+                        id={activityId(index, "cTribMunAtSefin")}
+                        checked={activity.cTribMunAtSefin === "yes"}
+                        onChange={(e) =>
+                          setActivity(index, "cTribMunAtSefin", e.target.checked ? "yes" : "")
+                        }
+                        label={CTRIBMUN_AT_SEFIN_LABEL}
+                        help="Sem esta opção, só o canal de Campinas recebe o código municipal. Confirme com a contabilidade: um código que o município não parametrizou para o serviço pode ser recusado."
+                      />
+                    </div>
+                  </Fragment>
+                );
               })}
               <div>
                 <FormField
