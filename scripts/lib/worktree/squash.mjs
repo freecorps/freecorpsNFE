@@ -16,6 +16,8 @@ import { parseMergedPullRequests } from "./merged.mjs";
  * não há.
  *
  * `runGh` existe para o teste trocar o `gh` sem rede; o git é o de verdade.
+ * O prazo é curto porque o `prune` pergunta uma vez por candidato: um `gh`
+ * pendurado não pode segurar a varredura inteira.
  */
 export function mergedPullRequest(branch, baseBranch, cwd, runGh = spawnSync) {
   const result = runGh(
@@ -32,7 +34,7 @@ export function mergedPullRequest(branch, baseBranch, cwd, runGh = spawnSync) {
       "--json",
       "number,headRefOid",
     ],
-    { cwd, encoding: "utf8", stdio: "pipe", windowsHide: true, timeout: 30_000 },
+    { cwd, encoding: "utf8", stdio: "pipe", windowsHide: true, timeout: 10_000 },
   );
   if (result.error || result.status !== 0) return null;
   const pr = parseMergedPullRequests(result.stdout).find(

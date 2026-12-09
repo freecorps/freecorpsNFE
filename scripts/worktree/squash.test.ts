@@ -18,7 +18,7 @@ const prMergeada = mergedPullRequest as (
   branch: string,
   baseBranch: string,
   cwd: string,
-  runGh: (command: string, args: string[]) => GhResult,
+  runGh: (command: string, args: string[], options: { cwd: string }) => GhResult,
 ) => number | null;
 const precisaPerguntar = needsPullRequestProof as (facts: {
   structural: boolean;
@@ -103,6 +103,32 @@ describe("mergedPullRequest", () => {
     expect(prMergeada("feat/x", "main", repo, gh(prs, 1))).toBeNull();
     const semGh = () => ({ status: 0, stdout: JSON.stringify(prs), error: new Error("ENOENT") });
     expect(prMergeada("feat/x", "main", repo, semGh)).toBeNull();
+  });
+
+  it("pergunta ao gh pelas PRs mergeadas da branch na base, no repositório certo", () => {
+    const chamadas: Array<{ command: string; args: string[]; cwd: string }> = [];
+    prMergeada("feat/x", "main", repo, (command, args, options) => {
+      chamadas.push({ command, args, cwd: options.cwd });
+      return { status: 0, stdout: "[]" };
+    });
+    expect(chamadas).toEqual([
+      {
+        command: "gh",
+        args: [
+          "pr",
+          "list",
+          "--head",
+          "feat/x",
+          "--base",
+          "main",
+          "--state",
+          "merged",
+          "--json",
+          "number,headRefOid",
+        ],
+        cwd: repo,
+      },
+    ]);
   });
 
   it("não prova nada sem PR mergeada", () => {

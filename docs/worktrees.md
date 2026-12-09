@@ -463,7 +463,9 @@ com operação ativa, destacados, da branch base ou do próprio comando.
 Se os commits são ancestrais da base, pode apagar a branch junto. No merge
 squash, a prova é uma PR da branch mergeada na base cujo head contém o commit
 local, consultada com `gh pr list`; ela também deixa a branch cair. Sem `gh`,
-sem login ou sem rede, essa prova não existe. Se apenas o upstream sumiu,
+sem login ou sem rede, essa prova não existe; também não existe quando o
+head da PR não está no clone, como depois de a PR receber commits que nunca
+vieram para cá e de a branch remota ter sumido. Se apenas o upstream sumiu,
 remove o ambiente e mantém a branch com seus commits.
 `--keep-branch` conserva todas as branches; não há `--force` no prune.
 Worktrees sem commits próprios também contam como integrados, exceto nos
