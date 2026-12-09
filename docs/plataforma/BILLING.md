@@ -29,9 +29,10 @@ testes, mas toda contratação passa por `requirePlanAdmissions`: sem
 `platformPlanSettings.enabled` e janela de admissão aberta, nada é vendido.
 Mensal e anual foram exercitados numa conta Stripe de teste, conforme a
 matriz de assinaturas, ainda com a renovação no dia 1. Em 09/12/2026, a
-matriz do período por aniversário rodou com relógios de teste no sandbox,
-sem passar pelo backend
-([Parte A](#parte-a-executada-em-09122026)).
+matriz do período por aniversário rodou com relógios de teste no sandbox
+([Parte A](#parte-a-executada-em-09122026)), e a jornada do console até o
+backend rodou na validação
+([Parte B](#parte-b-executada-em-09122026)).
 Não houve cobrança real nem configuração de cobrança no deployment.
 A viabilidade dos planos foi aprovada com o fechamento da #34, em 03/11/2026.
 Ligar a oferta continua sujeito aos termos e às provas da modalidade na issue
@@ -1408,7 +1409,8 @@ da âncora como a ADR (29/02/2028, 28/02/2029, 2030 e 2031, 29/02/2032). O
 roteiro está em
 [Prova hospedada e ativação do anual](#prova-hospedada-e-ativação-do-anual-35).
 As datas da matriz foram confirmadas no sandbox em 09/12/2026
-([Parte A](#parte-a-executada-em-09122026)); a jornada hospedada ainda não.
+([Parte A](#parte-a-executada-em-09122026)), e a jornada hospedada na
+validação no mesmo dia ([Parte B](#parte-b-executada-em-09122026)).
 
 Em 31/10/2026, usando a API `2025-03-31.basil` e recursos sintéticos:
 
@@ -1442,16 +1444,16 @@ a combinação original.
 
 Sem prova, dependendo de validação operacional:
 
-- Entrega dos webhooks ao backend hospedado e concessão observada pelo console
-  conectado. A prova do mensal acima não autoriza ligar o catálogo.
+- A entrega dos webhooks ao backend hospedado e a concessão observada pelo
+  console conectado foram provadas na validação pela
+  [Parte B](#parte-b-executada-em-09122026). Na produção, ainda não.
 - A matriz de assinaturas
   comprovou no sandbox as faturas anuais e seus upgrades, inclusive datas,
   valores e metadados, cancelamentos, reembolsos e a configuração corrigida
   do portal, todos com a âncora no dia 1; com o anual cobrado na
   contratação (fatia 2b), as datas e as faturas do anual foram provadas de
-  novo pela [Parte A](#parte-a-executada-em-09122026). Ainda faltam a
-  integração hospedada e os itens
-  operacionais listados em [Checkout anual](#checkout-anual),
+  novo pela [Parte A](#parte-a-executada-em-09122026). Ainda faltam os itens
+  operacionais da conta `live` listados em [Checkout anual](#checkout-anual),
   [Upgrade do anual](#upgrade-do-anual) e [Rescisão](#rescisão-do-anual).
 - Smart Retries, portal e e-mails do Stripe dependem da configuração da conta.
 - Tarifas, repasse e Invoicing precisam ser conferidos na conta.
@@ -1463,8 +1465,7 @@ aniversário das fatias 2a e 2b da
 [ADR 0012](../adr/0012-periodo-por-aniversario.md): as datas que o Stripe de
 teste cobra e renova, com relógios de teste, e os eventos entregues a um
 backend hospedado, com a concessão gravada
-e lida pelo console conectado. A parte A rodou em 09/12/2026; a parte B
-ainda não. Tem duas partes: a matriz de
+e lida pelo console conectado. As duas partes rodaram em 09/12/2026. Tem duas partes: a matriz de
 sandbox, só na API do Stripe de teste, e a jornada hospedada, no deployment
 de validação (`modest-seal-118`). As duas usam chave de teste e recursos
 sintéticos; a produção não liga o catálogo só para provar. Cada passo que
@@ -1598,6 +1599,31 @@ arquivo.
     códigos observados e o resultado de
     `node scripts/billing/check-billing-stripe.mjs --key-file <arquivo absoluto> --endpoint <URL do passo 1>`,
     sem chaves nem ids da conta.
+
+#### Parte B executada em 09/12/2026
+
+Os passos 1 a 9 rodaram na validação, publicada em `f27850d`, com a chave de
+teste do sandbox, uma conta sintética `@validation.invalid` dona de duas
+organizações e o cartão de teste 4242. O registro completo está na
+[#35](https://github.com/freecorps/freecorpsNFE/issues/35):
+
+- a conferência da conta passou com `--endpoint` na URL da validação, e o
+  `POST` sem assinatura respondeu 404 sem as variáveis e 400 com elas;
+- o mensal, o anual sobre o mensal, o anual menor recusado com a data, o
+  upgrade no 1º mês (R$ 3.500, com troca de `tier`), a rescisão em 7 dias
+  (reembolso calculado de R$ 4.990, assinatura cancelada sem reembolso
+  automático) e o evento reenviado sem efeito novo deram o resultado
+  descrito nos passos 3 a 8;
+- na limpeza, as duas organizações foram encerradas pelo console, o que
+  cancelou na hora as assinaturas que restavam. O anual foi desligado, a
+  janela de admissão foi fechada e as variáveis foram retiradas.
+
+O backend gravou o resultado certo em todos os passos. A tela teve quatro
+achados registrados na #35, nenhum deles em valor ou concessão: o cartão de
+Cobrança mostra "Sem plano em vigor" por até um minuto depois do pagamento;
+o subtítulo diz "todo mês" com o anual em vigor; depois da rescisão, mostra a
+assinatura mensal que o anual substituiu; e a organização encerrada abre a
+tela genérica de erro em vez do aviso e das exportações.
 
 A renovação anual na jornada hospedada não pode ser antecipada, porque o
 Customer do console não tem relógio: ela fica provada pela parte A e pelos
