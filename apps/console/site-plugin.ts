@@ -121,7 +121,7 @@ const pagePath = (file: string) =>
 // `/docs/assets/*` rule, `wrangler dev` applied neither, and the assets lost
 // both the immutable cache and the `noindex`. `/docs/404.html` redirects to
 // `/docs/404`, so the exact path is enough.
-export function indexableHeaders(headers: string, docsFiles: string[]) {
+export function indexableHeaders(headers: string, docsFiles: string[], origin: string) {
   const noindex = /^ {2}X-Robots-Tag: (.+)$/m.exec(headers)?.[1];
   if (!noindex) throw new Error("public/_headers sem X-Robots-Tag em /*");
   const docs = docsFiles.filter((file) => file.startsWith("docs/"));
@@ -141,11 +141,10 @@ export function indexableHeaders(headers: string, docsFiles: string[]) {
     throw new Error(`Guias que ficariam com noindex: ${shadowed.join(", ")}`);
   return (
     headers +
-    // The landing goes by "/" and by its file, "/index.html": on the deployed Worker (#4) the
-    // exact "/" rule left the root with `noindex`, while `wrangler dev` applied it.
-    // That the deployed asset layer matches the served file is a hypothesis; the proof is the
-    // header of "/" on the published Worker, not the tests here.
-    ["/", "/index.html", "/docs/*"].map((path) => `\n${path}\n  ! X-Robots-Tag\n`).join("") +
+    // The landing goes by its absolute address. With an exact "/" detach, the deployed Worker and
+    // `wrangler dev` 4.172.1 kept the root's `noindex`, as if that rule ran before "/*" (4.152.0
+    // dropped it); the same detach on the public origin's "/" works in both (#4).
+    [`${origin}/`, "/docs/*"].map((path) => `\n${path}\n  ! X-Robots-Tag\n`).join("") +
     hidden.map((path) => `\n${path}\n  X-Robots-Tag: ${noindex}\n`).join("")
   );
 }
@@ -259,7 +258,7 @@ export function publicSitePlugin(origin = process.env.PUBLIC_SITE_ORIGIN, docs =
       this.emitFile({
         type: "asset",
         fileName: "_headers",
-        source: indexableHeaders(headers, [...files.keys()]),
+        source: indexableHeaders(headers, [...files.keys()], publishedOrigin),
       });
       this.emitFile({
         type: "asset",
