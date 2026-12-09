@@ -727,7 +727,10 @@ documentos fiscais, sem a guarda D01. O primeiro caminho que o usa é o
   idempotência, consultas cadastrais e os históricos do gate, do probe e da
   liberação da captura. Recibos (`operationReceipts`) e consultas
   (`registryCalls`) ficam sem a operação e são achados no prazo pelo índice
-  `by_organizationId`.
+  `by_organizationId`. O inventário de capacidade segue o que ele mede: a
+  linha de `capacityFiles` de um original removido, a de `capacityRecords`
+  de uma linha fiscal removida e o estoque correspondente em
+  `capacityTotals` saem junto.
 - **Retenção legal.** Uma retenção ativa segura tudo, como no D01, até ser
   liberada.
 - **Registro.** A linha de encerramento e as retenções seguem a classe
@@ -737,6 +740,13 @@ documentos fiscais, sem a guarda D01. O primeiro caminho que o usa é o
   reaplique a mesma decisão.
 - **Arquivo econômico.** Um encerramento sem guarda nunca vai ao pacote frio
   (`ARCHIVE_CLOSURE_NOT_ELIGIBLE`).
+- **Restore.** O ensaio D05 (`scripts/backup/prove-closure-restore.mjs`)
+  encerra uma segunda organização sem guarda depois do snapshot, com cópia
+  de Produção, e reaplica as duas decisões do registro no destino vazio.
+  Confere que a sem guarda perde a classe `fiscal` e os originais dela, com
+  Produção, que a `commercial` fica igual ao snapshot, salvo o inventário de
+  capacidade acima, e que repetir a reaplicação não muda nada. Rodou em
+  09/12/2026, em dois worktrees locais, com dados sintéticos.
 
 Os encerramentos pedidos pelo Proprietário, pelo operador e pela organização
 só com Sandbox continuam no D01 até a #497 e a #499.

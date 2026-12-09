@@ -77,8 +77,9 @@ guarda das organizações já expurgadas, e reaplique os encerramentos
 registrados fora do banco, conforme
 [Retenção](../plataforma/RETENTION.md#encerramento-implementado-d01).
 `scripts/backup/prove-closure-restore.mjs` ensaia esse fluxo em destino vazio, com
-`prepare` e `restore <worktree-destino>` como acima. O recibo de 07/10 está
-na evidência de D05.
+`prepare` e `restore <worktree-destino>` como acima, com um encerramento D01
+e um [sem guarda](../plataforma/RETENTION.md#encerramento-sem-guarda-adr-0014).
+O recibo de 07/10 está na evidência de D05.
 
 As caixas de privacidade, segurança, suporte e operação ficam no
 [Ember Mail](email.md), fora do snapshot do Convex: um restore não as toca nem
