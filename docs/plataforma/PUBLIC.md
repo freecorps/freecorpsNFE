@@ -493,15 +493,16 @@ O plano de publicação permanece em [release.md](../operacao/release.md).
 
 ## Promessas e evidências
 
-| Mensagem                                             | Evidência ou condição                                                                                                                                                                   |
-| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Importação NF-e 55 sem certificado, XML → itens/JSON | Importação, consulta e quickstart.                                                                                                                                                      |
-| SDK e receptor independente                          | Contrato e SDK; no npm desde 01/11/2026 (recibo).                                                                                                                                       |
-| Webhooks assinados com retentativas                  | Entrega e negativos e ativação hospedada de 07/10; envio depende da instalação, sem garantia de ordem ou efeito exatamente uma vez.                                                     |
-| Captura fiscal de NF-e por empresa, sem manifestação | Rodada de produção da #50 com avanço real do NSU e primeira captura no site, de uma empresa piloto, com recibo de lotes e hashes lido do deployment. Formulação aprovada em 26/10/2026. |
-| Instalação própria                                   | Ensaio Docker, integrado pela #115; #82 encerrada em 05/10/2026 no escopo técnico local, sem backup fora do host nem custódia (#51). O repositório é público desde 03/11/2026.          |
-| Licenças distintas                                   | [Matriz vigente](../../LICENSING.md), integrada pela #116; #83 conserva bloqueios de distribuição.                                                                                      |
-| Contas novas e mesmo endereço                        | Corte concluído. Não há migração dos documentos descartados nem das sessões Clerk.                                                                                                      |
+| Mensagem                                             | Evidência ou condição                                                                                                                                                                            |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Importação NF-e 55 sem certificado, XML → itens/JSON | Importação, consulta e quickstart.                                                                                                                                                               |
+| SDK e receptor independente                          | Contrato e SDK; no npm desde 01/11/2026 (recibo), na 0.2.0 desde 08/12/2026 (#149), com tag e release de 09/12/2026. A 0.2.0 embute o contrato 8.0.0; a API já serve o 9.0.0.                    |
+| Webhooks assinados com retentativas                  | Entrega e negativos e ativação hospedada de 07/10; envio depende da instalação, sem garantia de ordem ou efeito exatamente uma vez.                                                              |
+| Emissão de NFS-e na Sefin Nacional                   | Com validade fiscal só para a empresa que ativa a emissão real (ADR 0013); duas notas de teste em produção, autorizadas e canceladas: 08/12/2026 pelo console (#6) e 09/12/2026 pela API (#388). |
+| Captura fiscal de NF-e por empresa, sem manifestação | Rodada de produção da #50 com avanço real do NSU e primeira captura no site, de uma empresa piloto, com recibo de lotes e hashes lido do deployment. Formulação aprovada em 26/10/2026.          |
+| Instalação própria                                   | Ensaio Docker, integrado pela #115; #82 encerrada em 05/10/2026 no escopo técnico local, sem backup fora do host nem custódia (#51). O repositório é público desde 03/11/2026.                   |
+| Licenças distintas                                   | [Matriz vigente](../../LICENSING.md), integrada pela #116; #83 conserva bloqueios de distribuição.                                                                                               |
+| Contas novas e mesmo endereço                        | Corte concluído. Não há migração dos documentos descartados nem das sessões Clerk.                                                                                                               |
 
 Anunciar a emissão de NFS-e com validade fiscal só por empresa que ativa a
 emissão real, com o sandbox simulado ao lado. Não anunciar emissão de NF-e ou
@@ -615,7 +616,8 @@ com revisão humana e pendências técnicas concluídas;
 o participante externo foi dispensado expressamente. #50 conserva prova
 fiscal real. Desde 31/10, a [ADR 0011](../adr/0011-entregas-graduais.md)
 define aceite na issue de cada entrega; a #51 conserva os registros
-históricos. O merge não comprova publicação ou habilitação. A #85 prepara o material e não deve ser fechada automaticamente
-por uma PR. [Material de lançamento](../v1.0/LAUNCH.md), com roteiro de demonstração
+históricos. O merge não comprova publicação ou habilitação. A #85, migrada para a #4 em
+03/11/2026, preparou o material; a #4 foi encerrada em 09/12/2026 com o
+registro do escopo divulgado. [Material de lançamento](../v1.0/LAUNCH.md), com roteiro de demonstração
 e checklist de divulgação, [rascunho das notas da versão](../v1.0/RELEASE-NOTES.md) e
 evidências desta entrega.
