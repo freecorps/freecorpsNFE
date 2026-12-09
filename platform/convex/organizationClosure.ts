@@ -33,7 +33,8 @@ export async function startClosure(
     requestedBy: string;
     /**
      * ADR 0014, §4: the export window already ran before the closure (the Free idle for 12
-     * months), so the purge starts now and the fiscal data leaves with no D01 guard.
+     * months, the 70th day of delinquency), so the purge starts now and the fiscal data leaves
+     * with no D01 guard.
      */
     withoutGuard?: true;
   },
@@ -88,7 +89,8 @@ export async function armPurge(
 
 /**
  * The closure request every path shares: the owner in the console, the operator and Freecorps
- * after an idle notice (`sandboxClosure.close`). Starts D01 now, or the closure without guard of
+ * after an idle notice (`sandboxClosure.close`) or on the 70th day of delinquency
+ * (`delinquency.check`). Starts D01 now, or the closure without guard of
  * ADR 0014, §4 (`withoutGuard`), and records `organization.closure-requested` with `actor` in the
  * organization's audit. The caller checks who may close and that no closure exists yet.
  */

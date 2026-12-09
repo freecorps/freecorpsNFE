@@ -30,7 +30,8 @@ export const closureTables = {
     // the purge (decision of 27/10/2026). Missing on closures purged before it.
     sandboxOnly: v.optional(v.boolean()),
     // ADR 0014, §4: the closure at the end of an export window already run (the Free idle for 12
-    // months): its fiscal data leaves right after the purge, with no D01 guard. Absent: D01.
+    // months, the 70th day of delinquency): its `fiscal` class leaves right after the purge, with
+    // no D01 guard; the `commercial` class waits for the nominal deadline. Absent: D01.
     withoutGuard: v.optional(v.literal(true)),
     // First instant after the `decision` class: then this row and the holds go as well.
     decisionUntil: v.optional(v.number()),

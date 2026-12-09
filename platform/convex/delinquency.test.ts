@@ -266,6 +266,20 @@ describe("Inadimplência de plano pago", () => {
     expect(exported.state).toBe("running");
     expect((await mailbox(t)).filter((m) => m.mail === "reminder")).toHaveLength(2);
 
+    // A Production total, a `commercial` record of Freecorps itself (ADR 0014, §4).
+    const totalId = await t.run((ctx) =>
+      ctx.db.insert("usageTotals", {
+        organizationId,
+        environment: "production",
+        period: "2026-01",
+        metric: "imports",
+        committed: 1,
+        reserved: 0,
+        updatedAt: Date.now(),
+        startedAt: Date.now(),
+      }),
+    );
+
     // Day 70: Freecorps closes it, purging at once, with no new window and no D01 guard.
     await pass(t, dueAt + 70 * DAY - Date.now());
     await purge(t);
@@ -296,10 +310,12 @@ describe("Inadimplência de plano pago", () => {
         .collect(),
       delinquencies: await ctx.db.query("delinquencies").collect(),
     }));
-    // The fiscal documents went before the guard; the plan, Freecorps' own record, stays.
+    // The fiscal documents went before the guard; the `commercial` class, Freecorps' own records,
+    // stays to the nominal deadline of the guard.
     expect(left.documents).toEqual([]);
     expect(left.plans).toHaveLength(1);
     expect(left.delinquencies).toEqual([]);
+    expect(await t.run((ctx) => ctx.db.get("usageTotals", totalId))).not.toBeNull();
   });
 
   it("pagamento recuperado antes do dia 70 reabre o uso e não encerra", async () => {
