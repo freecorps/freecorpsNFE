@@ -1465,7 +1465,7 @@ aniversário das fatias 2a e 2b da
 [ADR 0012](../adr/0012-periodo-por-aniversario.md): as datas que o Stripe de
 teste cobra e renova, com relógios de teste, e os eventos entregues a um
 backend hospedado, com a concessão gravada
-e lida pelo console conectado. As duas partes rodaram em 09/12/2026. Tem duas partes: a matriz de
+e lida pelo console conectado. Rodou em 09/12/2026. Tem duas partes: a matriz de
 sandbox, só na API do Stripe de teste, e a jornada hospedada, no deployment
 de validação (`modest-seal-118`). As duas usam chave de teste e recursos
 sintéticos; a produção não liga o catálogo só para provar. Cada passo que
