@@ -208,6 +208,21 @@ export function CompanyGrants({
     </>
   );
 }
+/** What a grant reaches in Produção, by the company's releases that opened it on the site. */
+function releasedProductionHelp(releases: { capture: boolean; issuance: boolean } | undefined) {
+  if (releases?.capture && releases.issuance)
+    return "A empresa ativou a Captura fiscal e a emissão real (Produção): ali, o aplicativo lê os documentos capturados, acompanha a captura, emite e cancela NFS-e e gerencia webhooks. A importação continua só no Sandbox.";
+  if (releases?.capture)
+    return "A empresa ativou a Captura fiscal (Produção): ali, o aplicativo lê os documentos capturados, acompanha a captura e gerencia webhooks. A importação continua só no Sandbox, e a emissão real não está ativa.";
+  if (releases?.issuance)
+    return "A empresa ativou a emissão real (Produção): ali, o aplicativo emite e cancela NFS-e com validade fiscal, lê as notas emitidas e gerencia webhooks. A importação continua só no Sandbox, e a Captura fiscal não está ativa.";
+  // Withdrawn between the two subscriptions: Produção leaves the offer next.
+  if (releases)
+    return "A empresa não tem agora liberação que abra Produção. A importação continua só no Sandbox.";
+  // Still loading: a neutral text that denies neither release.
+  return "A empresa liberou Produção pela Captura fiscal ou pela emissão real. A importação continua só no Sandbox.";
+}
+
 function GrantForm({
   org,
   contextKey,
@@ -251,7 +266,7 @@ function GrantForm({
     environments: environments.length,
   });
   const name = companies.results.find((c) => c.id === companyId)?.name ?? current?.name;
-  // Produção is offered on the hosted site while the company's fiscal capture is released.
+  // Produção is offered on the hosted site while the company's fiscal capture or issuance is released.
   const offered = useQuery(
     api.projects.offeredEnvironments,
     companyId
@@ -264,6 +279,17 @@ function GrantForm({
   ) ?? [project.deploymentEnvironment];
   const releasedProduction =
     project.deploymentEnvironment !== "production" && offered.includes("production");
+  // Which release opened Produção: the help says what the grant reaches there (#479).
+  const releases = useQuery(
+    api.projects.productionReleases,
+    companyId && releasedProduction
+      ? {
+          organizationId: org.id,
+          projectId: project.id,
+          companyId: companyId as Id<"companies">,
+        }
+      : "skip",
+  );
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (blocker) return;
@@ -346,7 +372,7 @@ function GrantForm({
         </div>
         <p className="gestao-help">
           {releasedProduction
-            ? "A empresa ativou a Captura fiscal (Produção): ali, o aplicativo lê os documentos capturados, acompanha a captura e recebe webhooks. Importação e emissão continuam só no Sandbox."
+            ? releasedProductionHelp(releases)
             : `Esta instalação atende só ${environmentLabel[project.deploymentEnvironment]}. Chamadas em outro ambiente são recusadas pela API.`}
         </p>
       </fieldset>

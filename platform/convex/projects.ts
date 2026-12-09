@@ -9,6 +9,8 @@ import { cleanText, findCompany } from "./lib/companyAccess";
 import { companyKind } from "./lib/companyValues";
 import { environment, integrationScope, projectState, projectSummary } from "./lib/projectValues";
 import { baseEnvironment, environmentOffered } from "./lib/environmentAccess";
+import { captureReleaseState } from "./lib/fiscalCaptureRelease";
+import { issuanceReleaseState } from "./lib/issuanceRelease";
 import {
   canManageProject,
   integrationActor,
@@ -203,7 +205,7 @@ export const companyGrant = query({
 });
 /**
  * The environments a new grant or key of this project may name for the company: the
- * deployment's, plus Produção on the hosted site while its fiscal capture is released.
+ * deployment's, plus Produção on the hosted site while its fiscal capture or issuance is released.
  */
 export const offeredEnvironments = query({
   args: { ...scope, companyId: v.id("companies") },
@@ -213,6 +215,26 @@ export const offeredEnvironments = query({
       archived: "allowed",
     });
     return companyEnvironments(ctx, await requireGrantableCompany(ctx, membership, args.companyId));
+  },
+});
+/**
+ * Which releases offer Produção for the company on the hosted sandbox: its fiscal capture, its
+ * fiscal issuance, both or neither. The grant form says with it what Produção reaches (#479).
+ */
+export const productionReleases = query({
+  args: { ...scope, companyId: v.id("companies") },
+  returns: v.object({ capture: v.boolean(), issuance: v.boolean() }),
+  handler: async (ctx, args) => {
+    const { membership } = await requireProject(ctx, args.organizationId, args.projectId, {
+      archived: "allowed",
+    });
+    const company = await requireGrantableCompany(ctx, membership, args.companyId);
+    if (baseEnvironment() !== "sandbox" || company.kind !== "declared")
+      return { capture: false, issuance: false };
+    return {
+      capture: (await captureReleaseState(ctx, company)) === "released",
+      issuance: (await issuanceReleaseState(ctx, company)) === "released",
+    };
   },
 });
 /**

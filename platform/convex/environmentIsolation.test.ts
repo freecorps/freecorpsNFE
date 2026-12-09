@@ -15,6 +15,7 @@ import { integrationScopes, releasedProductionScopes } from "../../packages/cont
 import { actor, fixture } from "../../tests/helpers/export-fixture";
 import { CAPTURE_TERMS_VERSION } from "./lib/fiscalCaptureRelease";
 import { sources } from "../../tests/helpers/convex-sources";
+import { production as hostedIssuance } from "../../tests/helpers/issuanceProduction";
 
 /**
  * ADR 0007: the environment is resolved per request. The hosted sandbox serves production only to
@@ -605,6 +606,55 @@ describe("project grants and keys", () => {
     });
     await expect(grant(["sandbox", "production"])).rejects.toThrow("ENVIRONMENT_DENIED");
     await grant(["sandbox"]);
+  });
+
+  it("names the capture and the issuance releases that offer Produção to the grant (#479)", async () => {
+    const f = await fixture();
+    await f.t.run((ctx) => ctx.db.patch("companies", f.scope.companyId, { kind: "declared" }));
+    // The hosted site, where both releases may open Produção.
+    stub({ ...hostedIssuance, FNFE_CAPTURE_FISCAL: "enabled" });
+    const owner = await actor(f);
+    const args = {
+      organizationId: f.scope.organizationId,
+      projectId: f.scope.projectId,
+      companyId: f.scope.companyId,
+    };
+    const releases = () => owner.client.query(api.projects.productionReleases, args);
+    const issuance = (production: boolean) =>
+      f.t.run(async (ctx) => {
+        const prior = await ctx.db
+          .query("issuanceGates")
+          .withIndex("by_companyId", (q) => q.eq("companyId", f.scope.companyId))
+          .unique();
+        if (prior) await ctx.db.patch("issuanceGates", prior._id, { production });
+        else
+          await ctx.db.insert("issuanceGates", {
+            organizationId: f.scope.organizationId,
+            companyId: f.scope.companyId,
+            production,
+            releasedBefore: true,
+            actor: "operator:freecorps",
+            reason: "Liberação sintética da emissão",
+            version: 1,
+            updatedAt: Date.now(),
+          });
+      });
+    expect(await releases()).toEqual({ capture: false, issuance: false });
+    await issuance(true);
+    expect(await releases()).toEqual({ capture: false, issuance: true });
+    expect(await owner.client.query(api.projects.offeredEnvironments, args)).toEqual([
+      "sandbox",
+      "production",
+    ]);
+    await release(f, true);
+    expect(await releases()).toEqual({ capture: true, issuance: true });
+    await issuance(false);
+    expect(await releases()).toEqual({ capture: true, issuance: false });
+    // The general cut closes the issuance release for every company.
+    await issuance(true);
+    vi.stubEnv("FNFE_ISSUANCE_FISCAL", "disabled");
+    expect(await releases()).toEqual({ capture: true, issuance: false });
+    // Isolation between organizations and company grants: publicSurface.test.ts sweeps it.
   });
 });
 
