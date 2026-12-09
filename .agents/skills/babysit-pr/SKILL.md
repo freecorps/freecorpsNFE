@@ -117,18 +117,18 @@ edit with a full read of the PR, or with a subagent, costs a model run and ends 
 Before reading anything else, classify the event from what the wake itself says:
 
 - **End the turn without reading the PR** when the event is only:
-  - a new or edited PR-level summary or walkthrough by a reviewer that also posts a review
-    submission or a check for its round, while that round has not completed yet (not a reply to
-    you, not a question);
+  - a new or edited PR-level comment shaped as a summary, walkthrough or verdict of a review — not
+    a question, not a request and not a reply to you — from an author that also posts a review
+    submission or a check for its round, while that round has not completed yet;
   - a placeholder that a review is in progress;
-  - a check that is not required and is still running, or one that passed or was skipped without
-    being a reviewer's check.
-- **Act** on everything else: a completed review submission or the check a reviewer posts finishing
-  (its round is over), a new inline finding, a reply in a thread you answered, a required check
-  that changed state, any failed check, a conflict or a new push to `main` that leaves the branch
-  behind, and a comment from a person. A reviewer that writes only PR-level comments has no other
-  end-of-round signal, so its summary edit that carries a verdict or findings is an **Act** event,
-  even after you declared the PR ready.
+  - any check still queued or running, or a non-required check that passed or was skipped, unless
+    it is a reviewer's check.
+- **Act** on everything else: a completed review submission or a reviewer's check finishing (its
+  round is over), a new inline finding, a reply in a thread you answered, a required check that
+  finished (passed or failed), any failed check, a conflict or a new push to `main` that leaves the
+  branch behind, and any question or request, whoever wrote it. An author that writes only PR-level
+  comments has no other end-of-round signal, so its summary edit that carries a verdict or findings
+  is an **Act** event, even after you declared the PR ready.
 
 Find the required checks with `gh pr checks <n> --required` instead of naming them. Skipping a
 summary edit is safe only for a reviewer with another end-of-round signal: its summary and the
