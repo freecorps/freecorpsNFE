@@ -224,7 +224,7 @@ jobs:
       # receipt as having no result (#382).
       - name: Finish the test areas the failure interrupted
         if: ${{ !cancelled() && steps.graph.outcome == 'failure' }}
-        timeout-minutes: 10
+        timeout-minutes: 1
         env:
           CI_VALIDATE_SKIP: ${{ steps.changes.outputs.skip }}
           TASK_CACHE: ${{ steps.changes.outputs.cache != 'true' && '--no-cache' || '' }}
