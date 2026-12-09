@@ -488,6 +488,38 @@ it("guarda a regra de câmbio da exportação e trata o padrão como ausente", a
   ).toThrow(expect.objectContaining({ data: { code: "INVALID_EXCHANGE_RULE" } }));
 });
 
+it("guarda a data da fatura como referência e trata a da emissão como regra de antes", async () => {
+  const { t, owner, scope } = await fixture();
+  const save = (exchangeRule: ExchangeRule | undefined, expectedVersion: number) =>
+    owner.client.mutation(api.nfseProfiles.save, {
+      ...scope,
+      ...profile,
+      ...(exchangeRule ? { exchangeRule } : {}),
+      expectedVersion,
+    });
+  const invoice = { quote: "sale", rounding: "half-up", reference: "invoice" } as const;
+  expect(await save(invoice, 0)).toEqual({ version: 1, changed: true });
+  expect((await rows(t))[0]!.exchangeRule).toEqual(invoice);
+  // The issue date is the reference of a rule saved before #381: it is never stored...
+  const before = { quote: "purchase", rounding: "truncate" } as const;
+  expect(await save({ ...before, reference: "issue" }, 1)).toEqual({ version: 2, changed: true });
+  expect((await rows(t))[0]!.exchangeRule).toEqual(before);
+  // ...so the same rule with or without it is the same profile.
+  expect(await save(before, 2)).toEqual({ version: 2, changed: false });
+  // Every default, the issue date included, is no rule at all.
+  expect(await save({ quote: "sale", rounding: "half-up", reference: "issue" }, 2)).toEqual({
+    version: 3,
+    changed: true,
+  });
+  expect((await rows(t))[0]).not.toHaveProperty("exchangeRule");
+  expect(() =>
+    normalizeNfseProfile(
+      { ...profile, exchangeRule: { ...invoice, reference: "payment" as never } },
+      "SP",
+    ),
+  ).toThrow(expect.objectContaining({ data: { code: "INVALID_EXCHANGE_RULE" } }));
+});
+
 describe("número inicial da DPS", () => {
   const seed = async () => {
     const f = await fixture();

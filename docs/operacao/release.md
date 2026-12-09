@@ -32,8 +32,8 @@ usam patch. O contrato REST/OpenAPI tem versão própria e gate de compatibilida
 não deduza sua versão de `0.1.0` do SDK. O SDK também tem gate: `sdk:compat`
 exige o incremento quando a API TypeScript muda ou o contrato sobe de major
 ([Versão do SDK](../v1.0/SDK.md#versão-do-sdk)). Quem publica é o mantenedor,
-por entrega aceita, sem cadência fixa (#135). O contrato está na versão 8.0.0,
-publicada com o SDK em 01/11/2026; cada major desde a 2.0.0 ampliou enums, variantes ou
+por entrega aceita, sem cadência fixa (#135). O contrato está na versão 9.0.0, ainda não publicada; a 8.0.0 foi
+publicada com o SDK em 01/11/2026. Cada major desde a 2.0.0 ampliou enums, variantes ou
 campos obrigatórios. Consumidores com enums fechados precisam seguir a
 migração documentada em [SDK.md](../v1.0/SDK.md#versionamento) e nas
 [notas da versão](../v1.0/RELEASE-NOTES.md).

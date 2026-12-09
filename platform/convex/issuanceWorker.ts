@@ -35,7 +35,7 @@ import { withCertificate } from "./lib/certificateRuntime";
 import { certificateRequest } from "./lib/certificateTransport";
 import { certificateTlsPem } from "./lib/certificateValidation";
 import { dpsInputOf, type FrozenSnapshot } from "./lib/issuanceDps";
-import { exchangeRuleOf } from "./lib/issuanceExchange";
+import { exchangeRuleOf, ptaxReferenceDate } from "./lib/issuanceExchange";
 import { VER_APLIC } from "./lib/issuanceValues";
 import type { Claim } from "./lib/operationCore";
 import { claimFields, outcome } from "./lib/operationValues";
@@ -253,8 +253,8 @@ async function loadXml(
 // PTAX
 
 /**
- * Deterministic sandbox quotation: the rate of the rule's side on the weekday before the issue
- * date, no network. Purchase is a little below sale, as in a real bulletin.
+ * Deterministic sandbox quotation: the rate of the rule's side on the weekday before the
+ * reference date, no network. Purchase is a little below sale, as in a real bulletin.
  */
 const SIMULATED_RATES: Record<PtaxSide, Record<string, string>> = {
   sale: { USD: "5.432100", CAD: "3.987600", EUR: "6.012300", GBP: "7.123400" },
@@ -429,14 +429,16 @@ async function runIssue(ctx: ActionCtx, claim: Claim): Promise<Outcome> {
     let brl = snapshot.serviceBrl ?? prep.exchange?.brlAmount ?? null;
     const rule = exchangeRuleOf(snapshot);
     if (brl === null && rule) {
-      // The rule frozen at acceptance picks the side of the bulletin (#369).
+      // The rule frozen at acceptance picks the side of the bulletin (#369) and the reference
+      // date, the issue date or the invoice date (#381).
       const { currency } = snapshot.amount;
       let quote: { rate: string; quoteDate: string };
       try {
+        const reference = ptaxReferenceDate(snapshot);
         quote =
           prep.transport === "simulated"
-            ? simulatedPtax(currency, snapshot.issueDate, rule.quote)
-            : await ptaxForReference(currency, snapshot.issueDate, rule.quote, olinda);
+            ? simulatedPtax(currency, reference, rule.quote)
+            : await ptaxForReference(currency, reference, rule.quote, olinda);
       } catch {
         // No quotation, no DPS: nothing left for the authority yet.
         return { kind: "transient", code: "PTAX_UNAVAILABLE" };

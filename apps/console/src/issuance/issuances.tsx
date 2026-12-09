@@ -1238,8 +1238,11 @@ export function IssuanceDetail({
               ? ([
                   [
                     "Regra de câmbio",
-                    `${exchangeRuleText(view.exchangeRule, view.issueDate)}. Congelada no pedido.`,
+                    `${exchangeRuleText(view.exchangeRule, view.exchangeRule.reference === "invoice" ? (view.invoiceDate ?? undefined) : view.issueDate)}. Congelada no pedido.`,
                   ],
+                  ...(view.invoiceDate
+                    ? [["Data da fatura", formatIsoDate(view.invoiceDate)] as [string, ReactNode]]
+                    : []),
                 ] as Array<[string, ReactNode]>)
               : []),
             ...(view.exchange

@@ -635,6 +635,56 @@ describe("conexão Stripe", () => {
     expect(snapshot).toMatchObject({ market: "export", taker: { nif: "123456789" } });
   });
 
+  it("envia a data da fatura do Stripe só quando a regra de câmbio do perfil a usa (#381)", async () => {
+    const f = await fixture();
+    const id = await connect(f);
+    const snapshotOf = async () => {
+      const rows = await issuances(f);
+      return JSON.parse(rows[rows.length - 1]!.snapshot) as Record<string, unknown>;
+    };
+    // Profile on the issue date (the default): the request goes without the invoice date.
+    await deliver(f, id, invoicePaid());
+    expect(await snapshotOf()).not.toHaveProperty("invoiceDate");
+    const profile = (await f.t.run((ctx) => ctx.db.query("nfseProfiles").first()))!;
+    await f.t.run((ctx) =>
+      ctx.db.patch("nfseProfiles", profile._id, {
+        exchangeRule: { quote: "sale", rounding: "half-up", reference: "invoice" },
+      }),
+    );
+    // The invoice's own date (`effective_at`, 30/09/2026 in Brasília), not the payment's.
+    const effectiveAt = Math.floor(Date.UTC(2026, 9, 1, 2) / 1000);
+    await deliver(
+      f,
+      id,
+      invoicePaid(
+        { id: "in_2", payment_intent: "pi_4", effective_at: effectiveAt },
+        "evt_invoice_2",
+      ),
+    );
+    expect(await snapshotOf()).toMatchObject({
+      invoiceDate: "2026-09-30",
+      exchangeRule: { reference: "invoice" },
+    });
+    // Without `effective_at`, the finalization date; a checkout has no invoice: the payment date.
+    const finalizedAt = Math.floor(Date.UTC(2026, 9, 6, 15) / 1000);
+    await deliver(
+      f,
+      id,
+      invoicePaid(
+        {
+          id: "in_3",
+          payment_intent: "pi_3",
+          status_transitions: { paid_at: Math.floor(NOW / 1000), finalized_at: finalizedAt },
+        },
+        "evt_invoice_3",
+      ),
+    );
+    expect(await snapshotOf()).toMatchObject({ invoiceDate: "2026-10-06" });
+    await deliver(f, id, checkout());
+    expect(await snapshotOf()).toMatchObject({ invoiceDate: "2026-10-08" });
+    expect((await events(f)).map((e) => e.state)).toEqual(["issued", "issued", "issued", "issued"]);
+  });
+
   it("segura sem gastar número quando falta dado, e libera com o tomador completo", async () => {
     const f = await fixture();
     const id = await connect(f);

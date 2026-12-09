@@ -48,19 +48,24 @@ chamada com ela devolve a mesma emissão, sem reservar outro número.
 }
 ```
 
-| Campo          | Regra                                                                                                |
-| -------------- | ---------------------------------------------------------------------------------------------------- |
-| `activityCode` | O código de uma atividade do perfil de emissão                                                       |
-| `competence`   | `AAAA-MM`, até o mês da emissão                                                                      |
-| `issueDate`    | Opcional, `AAAA-MM-DD` no horário de Brasília. Padrão: hoje. Não pode ser futura                     |
-| `market`       | `domestic` ou `export`                                                                               |
-| `taker`        | `national`, com CPF ou CNPJ válido e endereço, ou `foreign`, com NIF e endereço completo no exterior |
-| `amount`       | Texto com até duas casas. `BRL` no mercado interno; `USD`, `CAD`, `EUR` ou `GBP` na exportação       |
-| `issRate`      | Alíquota de ISS em %, texto, maior que 0 e até 5. Optante do Simples sem retenção não informa        |
-| `issWithheld`  | ISS retido pelo tomador. Exige tomador com CNPJ                                                      |
-| `issuerEmail`  | Opcional quando o perfil já tem o e-mail do prestador                                                |
+| Campo          | Regra                                                                                                     |
+| -------------- | --------------------------------------------------------------------------------------------------------- |
+| `activityCode` | O código de uma atividade do perfil de emissão                                                            |
+| `competence`   | `AAAA-MM`, até o mês da emissão                                                                           |
+| `issueDate`    | Opcional, `AAAA-MM-DD` no horário de Brasília. Padrão: hoje. Não pode ser futura                          |
+| `invoiceDate`  | Só na exportação cuja regra de câmbio usa a data da fatura, e então obrigatória: `AAAA-MM-DD`, não futura |
+| `market`       | `domestic` ou `export`                                                                                    |
+| `taker`        | `national`, com CPF ou CNPJ válido e endereço, ou `foreign`, com NIF e endereço completo no exterior      |
+| `amount`       | Texto com até duas casas. `BRL` no mercado interno; `USD`, `CAD`, `EUR` ou `GBP` na exportação            |
+| `issRate`      | Alíquota de ISS em %, texto, maior que 0 e até 5. Optante do Simples sem retenção não informa             |
+| `issWithheld`  | ISS retido pelo tomador. Exige tomador com CNPJ                                                           |
+| `issuerEmail`  | Opcional quando o perfil já tem o e-mail do prestador                                                     |
 
 Valor e alíquota são sempre texto. Um número JSON é recusado com `INVALID_REQUEST`, nunca arredondado. Erros de regra fiscal trazem um código específico e, quando há, `error.field` com o caminho do campo.
+
+### Câmbio da exportação [#cambio]
+
+Na exportação, o valor em reais da nota sai da PTAX do Banco Central do dia útil anterior a uma data de referência. A regra de câmbio fica no perfil de emissão da empresa, no console: cotação de venda ou de compra, valor arredondado ou truncado no centavo e a data de referência, a da emissão (padrão) ou a da fatura. Com a data da fatura, o pedido de exportação traz `invoiceDate`; sem ela, a API responde `ISSUANCE_INVOICE_DATE_REQUIRED`. Fora dessa regra, `invoiceDate` é recusada com `ISSUANCE_INVOICE_DATE_NOT_ALLOWED`. A emissão em moeda estrangeira devolve a regra congelada no aceite em `exchangeRule` e, quando a regra a usa, a data em `invoiceDate`; mudar o perfil depois não muda a nota.
 
 ## Acompanhar o estado [#estado]
 

@@ -313,6 +313,12 @@ export function normalizeIssuanceInput(input: IssuanceInput) {
   const issueDate = input.issueDate?.trim();
   if (issueDate !== undefined && !isCalendarDate(issueDate))
     invalid("ISSUANCE_DATE_INVALID", "issueDate");
+  const invoiceDate = input.invoiceDate?.trim();
+  if (invoiceDate !== undefined && !isCalendarDate(invoiceDate))
+    invalid("ISSUANCE_DATE_INVALID", "invoiceDate");
+  // Only an export converts by PTAX; whether its rule takes the date, the profile says later.
+  if (invoiceDate !== undefined && input.market !== "export")
+    invalid("ISSUANCE_INVOICE_DATE_NOT_ALLOWED", "invoiceDate");
   const currency = input.amount.currency.trim().toUpperCase();
   if (currency !== "BRL" && !(FOREIGN_CURRENCIES as readonly string[]).includes(currency))
     invalid("ISSUANCE_CURRENCY_UNSUPPORTED", "amount.currency");
@@ -421,6 +427,7 @@ export function normalizeIssuanceInput(input: IssuanceInput) {
     activityCode,
     competence: input.competence.trim(),
     ...(issueDate ? { issueDate } : {}),
+    ...(invoiceDate ? { invoiceDate } : {}),
     ...(issuerEmail ? { issuerEmail } : {}),
     market,
     taker,
@@ -545,6 +552,13 @@ export function buildSnapshot(args: {
     issueDate === today ? dhBrasilia(new Date(args.now)) : `${issueDate}T12:00:00-03:00`;
   // The profile's exchange rule (#369), frozen so a later profile change never moves the value.
   const exchangeRule = request.amount.currency === "BRL" ? null : exchangeRuleIn(profile);
+  // The invoice date goes with the request exactly when the rule takes it (#381).
+  const invoiceDate = exchangeRule?.reference === "invoice" ? request.invoiceDate : undefined;
+  if (exchangeRule?.reference === "invoice" && !invoiceDate)
+    invalid("ISSUANCE_INVOICE_DATE_REQUIRED", "invoiceDate");
+  if (exchangeRule?.reference !== "invoice" && request.invoiceDate !== undefined)
+    invalid("ISSUANCE_INVOICE_DATE_NOT_ALLOWED", "invoiceDate");
+  if (invoiceDate && invoiceDate > today) invalid("ISSUANCE_DATE_FUTURE", "invoiceDate");
   const simples = profile.opSimpNac !== 1;
   const route = resolveRoute({
     municipioIbge: profile.municipalityCode,
@@ -628,6 +642,7 @@ export function buildSnapshot(args: {
     amount: request.amount,
     serviceBrl,
     ...(exchangeRule ? { exchangeRule } : {}),
+    ...(invoiceDate ? { invoiceDate } : {}),
     iss: {
       ...(request.issRate !== undefined ? { rate: request.issRate } : {}),
       withheld: request.issWithheld,
@@ -737,6 +752,7 @@ export async function issuanceView(
     amount: snapshot.amount,
     serviceBrl: snapshot.serviceBrl ?? issuance.exchange?.brlAmount ?? null,
     exchangeRule: exchangeRuleOf(snapshot),
+    invoiceDate: snapshot.invoiceDate ?? null,
     exchange: issuance.exchange ?? null,
     accessKey: issuance.accessKey ?? null,
     nfseNumber: issuance.nfseNumber ?? null,

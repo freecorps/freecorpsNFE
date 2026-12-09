@@ -96,6 +96,12 @@ export const stripeCharge = v.object({
   /** Exact decimal text with 2 places, from Stripe's minor units. */
   amount: v.string(),
   paidAt: v.number(),
+  /**
+   * Invoice only: the invoice's date, as its PDF prints it (`effective_at`, else `finalized_at`,
+   * else `created`), in ms. The export whose exchange rule takes the invoice date converts by it
+   * (#381); a checkout, and an event recorded before, take the payment date.
+   */
+  invoicedAt: v.optional(v.number()),
   items: v.array(v.string()),
   customer: stripeCustomer,
 });

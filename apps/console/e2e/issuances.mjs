@@ -143,12 +143,14 @@ await withLocalBrowser(root, "issuances", async () => {
         postalCode: "01001000",
       },
     });
-    await call("mutation", "nfseProfiles:save", {
+    const profileArgs = {
       organizationId: org.id,
       companyId,
-      expectedVersion: 0,
       municipalityCode: "3550308",
-      opSimpNac: 1,
+      // Simples ME/EPP: since 01/12/2026 a non-opting provider needs the IBS/CBS classification
+      // (Ato Conjunto RFB/CGIBS 4/2026), which this synthetic activity does not carry.
+      opSimpNac: 3,
+      regApTribSN: 1,
       regEspTrib: 0,
       dpsSeries: "1",
       activities: [
@@ -161,11 +163,12 @@ await withLocalBrowser(root, "issuances", async () => {
           description: "Licença de uso de software",
         },
       ],
-    });
+    };
+    await call("mutation", "nfseProfiles:save", { ...profileArgs, expectedVersion: 0 });
     // Console sem projeto: no project or grant; the owner works on the company.
     // Entry through the menu, then the company.
     await page.goto(`${site}/app/${slug}`);
-    await page.getByRole("link", { name: "Emissão NFS-e", exact: true }).click();
+    await page.getByRole("link", { name: "Emissões NFS-e", exact: true }).click();
     await page.getByRole("heading", { name: "Emissão de NFS-e" }).waitFor();
     await page.getByLabel("Empresa prestadora").selectOption(companyId);
     await page.getByText("Ambiente simulado.").waitFor();
@@ -180,7 +183,7 @@ await withLocalBrowser(root, "issuances", async () => {
     await capture("2-validacao");
     report.scenarios.push("client-validation-before-request");
 
-    // Domestic: non-opting provider states the ISS rate.
+    // Domestic: the Simples provider without withholding leaves the ISS rate out (E0625).
     await page.getByLabel("E-mail do prestador").fill("fiscal@jatoba.example");
     await page.getByLabel("CPF ou CNPJ do tomador").fill("11.444.777/0001-61");
     await page.getByLabel("Nome ou razão social").fill("Tomador Sintético Ltda");
@@ -190,7 +193,6 @@ await withLocalBrowser(root, "issuances", async () => {
     await page.getByLabel("Número").fill("100");
     await page.getByLabel("Bairro").fill("Sé");
     await page.getByLabel("Valor do serviço").fill("1.500,00");
-    await page.getByLabel("Alíquota do ISS (%)").fill("2,5");
     await capture("3-formulario-nacional");
     // Double click: one attempt key, one issuance.
     await page.getByRole("button", { name: /Pedir emissão/ }).dblclick();
@@ -242,9 +244,46 @@ await withLocalBrowser(root, "issuances", async () => {
     await capture("5-formulario-exportacao");
     await page.getByRole("button", { name: /Pedir emissão/ }).click();
     await status("Autorizada");
-    await page.getByText(/BRL por USD \(cotação simulada do sandbox\)/).waitFor();
+    await page.getByText(/BRL por USD \(cotação simulada do sandbox, venda\)/).waitFor();
     await capture("6-exportacao-autorizada");
     report.scenarios.push("export-authorized-with-frozen-ptax");
+
+    // #381: the profile converts by the PTAX of the invoice date; the export form asks for it.
+    await call("mutation", "nfseProfiles:save", {
+      ...profileArgs,
+      expectedVersion: 1,
+      exchangeRule: { quote: "purchase", rounding: "truncate", reference: "invoice" },
+    });
+    const invoiceDate = new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10);
+    await page.getByRole("button", { name: /Voltar à lista de emissões/ }).click();
+    await page.getByRole("button", { name: /Nova emissão/ }).click();
+    await page.getByLabel("E-mail do prestador").fill("fiscal@jatoba.example");
+    await page.getByText("Exportação de serviço").click();
+    await page.getByRole("radio", { name: "Não tem NIF" }).check();
+    await page.getByLabel("Motivo da ausência do NIF").selectOption("2");
+    await page.getByLabel("Nome ou razão social").fill("Example Grocery LLC");
+    await page.getByLabel("País (código ISO)").fill("US");
+    await page.getByLabel("Cidade", { exact: true }).fill("San Francisco");
+    await page.getByLabel("Código postal").fill("94105");
+    await page.getByLabel("Estado, província ou região").fill("CA");
+    await page.getByLabel("Logradouro").fill("Market St");
+    await page.getByLabel("Número").fill("548");
+    await page.getByLabel("Bairro").fill("N/A");
+    await page.getByLabel("Moeda", { exact: true }).selectOption("USD");
+    await page.getByLabel("Valor do serviço").fill("2000,00");
+    await page.getByLabel("Descrição do serviço").fill("Software subscription, November 2026");
+    // Without the date, the form refuses before any request.
+    await page.getByRole("button", { name: /Pedir emissão/ }).click();
+    await page.getByText("Informe a data da fatura.").first().waitFor();
+    await page.getByLabel("Data da fatura").fill(invoiceDate);
+    await page.getByText(/PTAX de compra do dia útil anterior à data da fatura/).waitFor();
+    await capture("6b-formulario-exportacao-data-da-fatura");
+    await page.getByRole("button", { name: /Pedir emissão/ }).click();
+    await status("Autorizada");
+    await page.getByText(/BRL por USD \(cotação simulada do sandbox, compra\)/).waitFor();
+    await page.getByText("Data da fatura", { exact: true }).waitFor();
+    await capture("6c-exportacao-pela-data-da-fatura");
+    report.scenarios.push("export-authorized-by-invoice-date-ptax");
 
     // Cancel the domestic one.
     await page.goto(domesticUrl.toString());
@@ -273,7 +312,6 @@ await withLocalBrowser(root, "issuances", async () => {
     await page.getByLabel("Número").fill("5");
     await page.getByLabel("Bairro").fill("Sé");
     await page.getByLabel("Valor do serviço").fill("300,00");
-    await page.getByLabel("Alíquota do ISS (%)").fill("2");
     await page.getByLabel("Descrição do serviço").fill("Consultoria sintética [simular:timeout]");
     await page.getByRole("button", { name: /Pedir emissão/ }).click();
     await page.getByRole("heading", { name: /^(DPS|NFS-e) / }).waitFor();
@@ -309,7 +347,7 @@ await withLocalBrowser(root, "issuances", async () => {
       period: new Date().toISOString().slice(0, 7),
       contextKey: "issuance-e2e",
     });
-    assert.equal(usage.rows.find((row) => row.metric === "issuances").committed, 3);
+    assert.equal(usage.rows.find((row) => row.metric === "issuances").committed, 4);
     report.scenarios.push("usage-shows-issuances");
 
     const list = await call("query", "issuanceConsole:list", {
@@ -318,8 +356,9 @@ await withLocalBrowser(root, "issuances", async () => {
       environment: "sandbox",
       paginationOpts: { numItems: 10, cursor: null },
     });
-    // The double click on the first request produced one issuance only.
-    assert.equal(list.page.length, 3);
+    // The double click on the first request produced one issuance only: domestic, two exports
+    // (issue and invoice date) and the reconciling one.
+    assert.equal(list.page.length, 4);
     // Rejected by the simulator: "Corrigir e emitir de novo" opens the form with the request, and
     // the new request gets another DPS number; the rejected one stays as it was.
     const refused = await call("mutation", "issuanceConsole:request", {
@@ -346,7 +385,6 @@ await withLocalBrowser(root, "issuances", async () => {
         },
         description: "Licença sintética [simular:rejeicao]",
         amount: { currency: "BRL", value: "700.00" },
-        issRate: "2",
         issWithheld: false,
       },
     });
