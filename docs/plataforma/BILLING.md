@@ -28,9 +28,10 @@ regras de Pix das ADRs 0010 e 0012 ficam nelas só como registro da decisão.
 testes, mas toda contratação passa por `requirePlanAdmissions`: sem
 `platformPlanSettings.enabled` e janela de admissão aberta, nada é vendido.
 Mensal e anual foram exercitados numa conta Stripe de teste, conforme a
-matriz de assinaturas, ainda com a renovação no dia 1; a matriz precisa ser
-refeita para o período por aniversário, com relógios de teste
-([Prova do mensal](#prova-do-mensal-no-stripe-de-teste-668)).
+matriz de assinaturas, ainda com a renovação no dia 1. Em 09/12/2026, a
+matriz do período por aniversário rodou com relógios de teste no sandbox,
+sem passar pelo backend
+([Parte A](#parte-a-executada-em-09122026)).
 Não houve cobrança real nem configuração de cobrança no deployment.
 A viabilidade dos planos foi aprovada com o fechamento da #34, em 03/11/2026.
 Ligar a oferta continua sujeito aos termos e às provas da modalidade na issue
@@ -1406,8 +1407,8 @@ fim do mês, volta ao dia da âncora (31/01, 28/02, 31/03) e renova os anos
 da âncora como a ADR (29/02/2028, 28/02/2029, 2030 e 2031, 29/02/2032). O
 roteiro está em
 [Prova hospedada e ativação do anual](#prova-hospedada-e-ativação-do-anual-35).
-Até lá, o período por aniversário do cartão, mensal e anual, está provado só
-com Stripe simulado.
+As datas da matriz foram confirmadas no sandbox em 09/12/2026
+([Parte A](#parte-a-executada-em-09122026)); a jornada hospedada ainda não.
 
 Em 31/10/2026, usando a API `2025-03-31.basil` e recursos sintéticos:
 
@@ -1447,8 +1448,9 @@ Sem prova, dependendo de validação operacional:
   comprovou no sandbox as faturas anuais e seus upgrades, inclusive datas,
   valores e metadados, cancelamentos, reembolsos e a configuração corrigida
   do portal, todos com a âncora no dia 1; com o anual cobrado na
-  contratação (fatia 2b), as datas e as faturas do anual precisam ser
-  provadas de novo. Ainda faltam a integração hospedada e os itens
+  contratação (fatia 2b), as datas e as faturas do anual foram provadas de
+  novo pela [Parte A](#parte-a-executada-em-09122026). Ainda faltam a
+  integração hospedada e os itens
   operacionais listados em [Checkout anual](#checkout-anual),
   [Upgrade do anual](#upgrade-do-anual) e [Rescisão](#rescisão-do-anual).
 - Smart Retries, portal e e-mails do Stripe dependem da configuração da conta.
@@ -1461,7 +1463,8 @@ aniversário das fatias 2a e 2b da
 [ADR 0012](../adr/0012-periodo-por-aniversario.md): as datas que o Stripe de
 teste cobra e renova, com relógios de teste, e os eventos entregues a um
 backend hospedado, com a concessão gravada
-e lida pelo console conectado. Ela nunca rodou. Tem duas partes: a matriz de
+e lida pelo console conectado. A parte A rodou em 09/12/2026; a parte B
+ainda não. Tem duas partes: a matriz de
 sandbox, só na API do Stripe de teste, e a jornada hospedada, no deployment
 de validação (`modest-seal-118`). As duas usam chave de teste e recursos
 sintéticos; a produção não liga o catálogo só para provar. Cada passo que
@@ -1508,6 +1511,32 @@ item avulso, período de teste nem cupom.
    `invoice_creation`, provada na parte B.
 6. **Limpeza.** Apagar os relógios (`DELETE /v1/test_helpers/test_clocks/{id}`),
    o que remove os Customers e as assinaturas deles.
+
+#### Parte A executada em 09/12/2026
+
+Os passos 1 a 6 rodaram no sandbox do Stripe, em modo de teste, com o Stripe
+CLI 1.56.1, a API `2025-03-31.basil` e o cartão de teste `pm_card_visa`. As
+28 conferências passaram, e o registro completo está na
+[#35](https://github.com/freecorps/freecorpsNFE/issues/35):
+
+- cada assinatura teve `billing_cycle_anchor` igual ao `frozen_time` e uma
+  única fatura `subscription_create` paga na criação, de 149000 centavos no
+  anual e 14900 no mensal;
+- o anual de 31/01/2027 renovou em 31/01/2028 e 31/01/2029, e o de
+  31/03/2027 em 31/03/2028. O de 29/02/2028 renovou em 28/02/2029, 2030 e
+  2031 e em 29/02/2032, sem nenhuma linha começando em 28/02/2032;
+- o mensal de 31/01 renovou em 28/02, 31/03 e 30/04/2027, e o de 31/03 em
+  30/04, 31/05 e 30/06/2027;
+- a troca para o Grande anual em 15/05/2027 não cobrou nem creditou nada e
+  manteve `current_period_end` em 31/01/2028. A renovação de 31/01/2028 saiu a
+  499000 centavos;
+- todas as linhas começam e terminam às 10:00:07 UTC, e os três relógios
+  foram apagados no fim.
+
+Na mesma data, a conta de teste tinha o único endpoint ativo na URL da
+validação, com os 11 eventos, e o portal padrão só com cartão e faturas. Isso
+foi lido pelo CLI, sem rodar `check-billing-stripe.mjs`, que pede chave em
+arquivo.
 
 **Parte B: jornada hospedada.**
 
