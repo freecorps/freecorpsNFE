@@ -189,7 +189,8 @@ describe("shell do console", () => {
     expect(
       within(nav).getByRole("link", { name: "Organizações" }).getAttribute("aria-current"),
     ).toBe("page");
-    expect(screen.getByText("Sandbox")).toBeTruthy();
+    const sidebar = screen.getByRole("complementary", { name: "Menu do console" });
+    expect(within(sidebar).getByText("Sandbox")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /menu da conta/ }));
     const themes = screen.getAllByRole("menuitemradio").map((item) => item.textContent);
     expect(themes).toEqual(["Claro", "Escuro", "Sistema"]);
@@ -474,8 +475,21 @@ describe("shell do console", () => {
     onOrganizationPage("/app/equipe/documents", "documents");
     renderShell(<h1>Página</h1>);
     expect(screen.queryByRole("radiogroup", { name: "Ambiente do console" })).toBeNull();
-    expect(screen.getByText("Sandbox")).toBeTruthy();
+    const sidebar = screen.getByRole("complementary", { name: "Menu do console" });
+    expect(within(sidebar).getByText("Sandbox")).toBeTruthy();
     expect(document.querySelector(".app-shell")?.getAttribute("data-environment")).toBe("sandbox");
+  });
+
+  it("o Sandbox mostra a faixa no topo, e Produção a tira", () => {
+    state.environments = ["sandbox", "production"];
+    onOrganizationPage("/app/equipe/documents", "documents");
+    renderShell(<h1>Página</h1>);
+    const banner = () => document.querySelector(".app-env-banner");
+    expect(banner()?.textContent).toContain("A emissão é simulada e não tem validade fiscal.");
+    fireEvent.click(screen.getByRole("radio", { name: "Produção" }));
+    expect(banner()).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "Sandbox" }));
+    expect(banner()).not.toBeNull();
   });
 
   it("o seletor troca o console inteiro e volta ao início da seção", () => {

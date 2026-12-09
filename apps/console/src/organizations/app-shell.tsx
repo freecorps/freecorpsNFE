@@ -704,7 +704,11 @@ const sandboxDeployment: Deployment = {
   confirmed: true,
 };
 
-/** A moldura da casca, marcada com o ambiente escolhido: Produção pinta a faixa do modo fiscal. */
+/**
+ * A moldura da casca, marcada com o ambiente escolhido: Produção pinta o filete do modo fiscal, e o
+ * Sandbox ganha uma faixa fixa no topo, como o modo de teste de um gateway de pagamento, para
+ * ninguém confundir a emissão simulada com a real em nenhuma tela.
+ */
 function ShellFrame({
   drawer,
   collapsed,
@@ -722,7 +726,23 @@ function ShellFrame({
       data-sidebar={collapsed ? "collapsed" : "expanded"}
       data-environment={environment}
     >
+      {environment === "sandbox" && <SandboxBanner />}
       {children}
+    </div>
+  );
+}
+
+/** A faixa do Sandbox. Fala da emissão, não das notas: uma NF-e real importada continua valendo (#108). */
+function SandboxBanner() {
+  return (
+    <div className="app-env-banner">
+      <span className="app-env-banner__name">Sandbox</span>
+      <span className="app-env-banner__message">
+        <span className="app-env-banner__long">
+          Você está testando no Sandbox. A emissão é simulada e não tem validade fiscal.
+        </span>
+        <span className="app-env-banner__short">Emissão simulada, sem validade fiscal</span>
+      </span>
     </div>
   );
 }
