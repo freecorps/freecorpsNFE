@@ -60,16 +60,19 @@ Quer rodar a plataforma na sua própria infraestrutura? Siga a
 ## Algumas notas
 
 > [!WARNING]
-> **A emissão NFS-e existe só em sandbox**, pela API e pelo SDK, com transporte
-> simulado e sem validade fiscal. Produção depende de um gate por empresa, hoje
-> desligado ([ISSUANCE.md](docs/plataforma/ISSUANCE.md)).
+> **A emissão NFS-e tem validade fiscal em produção** para a empresa que ativa
+> a emissão real no console, com o próprio A1; no sandbox, pela API e pelo SDK,
+> o transporte é simulado e a nota sai sem validade fiscal
+> ([ISSUANCE.md](docs/plataforma/ISSUANCE.md)).
 
 O serviço hospedado roda no perfil sandbox, com transporte fiscal e crons
-desligados. A exceção é a captura de NF-e: desde 22/10/2026 ela lê a
-distribuição real da Receita para cada empresa que a ligou no console com o
-próprio A1, em consultas agendadas por stream
+desligados. Há duas exceções, cada uma ligada por empresa no console com o
+próprio A1. A captura de NF-e lê, desde 22/10/2026, a distribuição real da
+Receita em consultas agendadas por stream
 ([ADR 0007](docs/adr/0007-captura-fiscal-no-site.md),
-[runbook](docs/operacao/captura-fiscal.md)). A entrega de webhooks por HTTPS
+[runbook](docs/operacao/captura-fiscal.md)). A emissão de NFS-e vai à Sefin
+Nacional desde 08/12/2026
+([ADR 0013](docs/adr/0013-emissao-fiscal-no-site.md)). A entrega de webhooks por HTTPS
 está ativa desde 07/10/2026.
 
 A importação de lotes NFS-e ABRASF saiu em 02/11/2026; as NFS-e já importadas

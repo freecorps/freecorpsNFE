@@ -258,12 +258,12 @@ export function Stripe() {
       <div className="stripe-inner" data-stripe="">
         <p className="eyebrow">Em construção</p>
         <h3 id="stripe-title" className="later-title">
-          Cobrou no Stripe? A nota vem junto, no sandbox.
+          Cobrou no Stripe? A nota vem junto.
         </h3>
         <p>
           A conexão Stripe pede uma NFS-e para cada invoice.paid e, se você quiser, o cancelamento
-          no reembolso. Hoje só no sandbox, com transporte simulado e nota sem validade fiscal.
-          Nenhum evento real do Stripe passou por ela ainda.
+          no reembolso. No sandbox, a nota sai do simulador; em produção, pela emissão real da
+          empresa. Nenhum evento real do Stripe passou por ela ainda.
         </p>
         <Iso
           figure={terminal()}
@@ -319,7 +319,7 @@ export function Infrastructure() {
             <li>Sandbox sem certificado</li>
             <li>Importação, consulta e webhooks pela API e pelo SDK</li>
             <li>Captura de NF-e em produção para a empresa que a ativa</li>
-            <li>Emissão com validade fiscal desligada</li>
+            <li>Emissão de NFS-e em produção para a empresa que a ativa</li>
           </ul>
         </article>
         <article>
@@ -433,12 +433,11 @@ export function Later() {
         <p className="eyebrow">Fora da primeira tarefa</p>
         <h2 id="later-title">Em construção e outros caminhos.</h2>
         <p>
-          A conexão Stripe emite só no sandbox, sem validade fiscal. A Reforma Tributária ainda não
-          é calculada. A instalação própria roda fora da nuvem da Freecorps e foi ensaiada com
-          Docker.
+          A conexão Stripe ainda não recebeu um evento real. A Reforma Tributária ainda não é
+          calculada. A instalação própria roda fora da nuvem da Freecorps e foi ensaiada com Docker.
         </p>
         <nav className="later-nav" aria-label="Em construção e outros caminhos">
-          <a href="#stripe">Stripe no sandbox</a>
+          <a href="#stripe">Stripe</a>
           <a href="#reforma">Reforma Tributária</a>
           <a href="#infra">Instalação própria e licença</a>
         </nav>

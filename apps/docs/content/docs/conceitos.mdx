@@ -30,7 +30,7 @@ As pessoas entram no painel com e-mail e senha. Ter conta não dá acesso a nada
 
 Cada chave pertence a um único ambiente, `sandbox` ou `production`, e toda chamada repete o ambiente no header `X-Environment`. Um header diferente do ambiente da chave recebe `ENVIRONMENT_DENIED`.
 
-O sandbox do produto, a homologação do fisco e a produção fiscal são coisas diferentes. No ambiente hospedado, importação e emissão rodam só em `sandbox`, e a emissão usa transporte simulado. `production` existe para uma empresa só depois que ela ativa a [captura fiscal](/docs/captura-nfe#ativar) no console, e serve à captura, aos documentos capturados, à exportação e aos webhooks dela. Uma chave de `production` para empresa sem essa ativação recebe `ENVIRONMENT_DENIED`.
+O sandbox do produto, a homologação do fisco e a produção fiscal são coisas diferentes. No ambiente hospedado, a importação roda só em `sandbox`, e a emissão em `sandbox` usa transporte simulado. `production` existe para uma empresa depois que ela ativa no console a [captura fiscal](/docs/captura-nfe#ativar), que serve à captura, aos documentos capturados, à exportação e aos webhooks dela, ou a [emissão real](/docs/emitir-nfse#producao), que emite e cancela NFS-e na Sefin Nacional. Uma chave de `production` para empresa sem a ativação correspondente recebe `ENVIRONMENT_DENIED` ou, na emissão, `NOT_FOUND`.
 
 ## Escopos [#escopos]
 

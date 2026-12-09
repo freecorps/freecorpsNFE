@@ -40,15 +40,19 @@ const guides = Object.fromEntries(
     .filter((file) => file.endsWith(".mdx"))
     .map((file) => [file.replace(/\.mdx$/, ""), readFileSync(join(content, file), "utf8")]),
 );
-// The capture is real, the NFS-e issuance is not (ISSUANCE.md): sandbox only, production gate off,
-// no real note issued. Neither the landing nor the guides say it issues in production, nor date
-// the restricted-production proof (#197) or the first real note (#198).
+// The capture and the NFS-e issuance are real since 22/10 and 08/12/2026 (#6, PUBLIC.md): the
+// issuance runs in production for each company that turns it on, the sandbox simulates the tax
+// authority. Neither the landing nor the guides say the platform issues NF-e, NFC-e or CT-e,
+// open the issuance to everyone, issue through the cities' own systems, or keep the old
+// sandbox-only wording.
 const issuanceClaims = [
-  /emit(e|imos|ir)( a)? (NFS-e|NF-e|notas?)( reais)? em produção/i,
-  /emissão (de NFS-e |real |fiscal )?em produção (?!está desligada)/i,
-  /(NFS-e|nota) (real|com validade fiscal) (emitida|autorizada)/i,
-  /primeira nota real/i,
-  /\b\d{1,2}\/(11|12)\/2026\b|(novembro|dezembro) de 2026/i,
+  /emit(e|imos|ir)( a)? (NF-e|NFC-e|CT-e)\b/i,
+  /emissão (de )?(NF-e|NFC-e|CT-e)\b/i,
+  /emissão[^.\n]{0,40}(aberta|liberada) (a|para) (todas|todos|qualquer)/i,
+  /(emiss|emit)\w*[^.\n]{0,60}(sistemas?( próprios?)? d[ao]s? prefeituras?|campinas-adn|\bIMA\b)/i,
+  /(emiss|emit)\w*[^.\n]{0,40}\bsó (no|em) sandbox|NFS-e nacional só é emitida no sandbox/i,
+  /produção (está |fica )?desligada|validade fiscal desligada|notas emitidas com validade fiscal/i,
+  /únic[ao] (consulta|caminho)[^.\n]{0,40}produção/i,
 ];
 // The repository is public since 03/11/2026 (#267). Neither the landing nor the guides call it
 // private or condition access to it; "privado" next to a package (`@freecorps/contracts`) is not
@@ -271,13 +275,16 @@ describe("distribuição pública estática", () => {
         cell.querySelector(".status"),
         cell.querySelector("h3")?.textContent ?? "",
       ).not.toBeNull();
-    expect(doc.querySelector(".doc-nfse .status")?.textContent).toMatch(/Simulada/);
+    expect(doc.querySelector(".doc-nfse .status")?.textContent).toBe("Disponível");
     expect(doc.querySelector(".doc-cte .status")?.textContent).toBe("Previsto");
     const needs = Array.from(
       doc.querySelectorAll(".needs-list div"),
       (row) => row.textContent ?? "",
     );
-    expect(needs.find((row) => /Emitir NFS-e/.test(row))).toMatch(/Simulada.*sem validade fiscal/s);
+    // The issuance is real since 08/12/2026 (#6), per company, with the sandbox beside it.
+    expect(needs.find((row) => /Emitir NFS-e/.test(row))).toMatch(
+      /Disponível por empresa.*ativação da emissão real.*simulador/s,
+    );
     // Capture in production also needs the Freecorps offer and a plan (PUBLIC.md, access
     // conditions), and every tag names its status in words, not only by its dot.
     const capture = needs.find((row) => /Capturar/.test(row));
@@ -360,7 +367,7 @@ describe("distribuição pública estática", () => {
     // Capture (#427, wording approved by the maintainer on 26/10/2026): real, company by company,
     // turned on by the company in the console and without manifestation; never offered as
     // generally available. Every sentence that mentions it names the company, and production
-    // appears only for the capture. Figure captions (the intake's "CAPTURA" slot) are drawings.
+    // appears only for the capture or the issuance (#6). Figure captions (the intake's "CAPTURA" slot) are drawings.
     const prose = doc.body.cloneNode(true) as HTMLElement;
     for (const svg of prose.querySelectorAll("svg")) svg.remove();
     const sentences = Array.from(prose.querySelectorAll("p, li, dt, dd, h1, h2, h3, figcaption"))
@@ -370,7 +377,9 @@ describe("distribuição pública estática", () => {
     expect(capture.length).toBeGreaterThan(0);
     for (const sentence of capture) expect(sentence).toMatch(/empresa/);
     for (const sentence of sentences.filter((s) => /produção/i.test(s)))
-      expect(sentence).toMatch(/captur/i);
+      expect(sentence).toMatch(
+        /(captur|emiss|NFS-e).*(empresa|teste)|(empresa|teste).*(captur|emiss|NFS-e)/is,
+      );
     expect(text).toMatch(/sem manifestação/);
     expect(text).toMatch(/empresa piloto, em 22\/10\/2026/);
     const cloud = Array.from(
@@ -378,7 +387,13 @@ describe("distribuição pública estática", () => {
       (li) => li.textContent,
     );
     expect(cloud).toContain("Captura de NF-e em produção para a empresa que a ativa");
-    expect(cloud).toContain("Emissão com validade fiscal desligada");
+    expect(cloud).toContain("Emissão de NFS-e em produção para a empresa que a ativa");
+    // The issuance is real since 08/12/2026 (#6), per company, with the sandbox beside it.
+    const stats = Array.from(doc.querySelectorAll("#cobertura .stats div"), (row) =>
+      Array.from(row.children, (cell) => cell.textContent),
+    );
+    expect(stats).toContainEqual(["NFS-e de produção, de teste e cancelada", "1"]);
+    expect(text).toMatch(/autorizada e cancelada pela Sefin Nacional em 08\/12\/2026/);
     for (const claim of [
       /(disponível|aberta|liberada) para (todas as empresas|qualquer empresa|todos)/i,
       /disponibilidade geral|já disponível|lançamento|lançad[ao]/i,

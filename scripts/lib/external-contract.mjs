@@ -102,7 +102,7 @@ export function openApi() {
       title: "Freecorps API de documentos",
       version: apiVersion,
       description:
-        "IDs públicos são strings opacas. Capabilities não concedem acesso nem seguem os escopos da chave: devolvem o ambiente da chave e os modelos e capacidades que ele atende para ao menos uma das suas empresas; na Produção do site, só as da captura fiscal liberada. Sandbox: importação de NF-e modelo 55 e emissão NFS-e com transporte simulado, sem validade fiscal. Produção no site: só para empresa com a captura fiscal liberada, com a NF-e modelo 55 capturada da distribuição DF-e, a consulta e a exportação desses documentos, webhooks e a conexão de captura; importação, emissão, referências e CNPJ ficam no sandbox. A emissão NFS-e existe só no sandbox: o gate de produção está desligado e nenhuma nota com validade fiscal foi emitida pela plataforma.",
+        "IDs públicos são strings opacas. Capabilities não concedem acesso nem seguem os escopos da chave: devolvem o ambiente da chave e os modelos e capacidades que ele atende para ao menos uma das suas empresas; na Produção do site, só as da captura fiscal ou da emissão real liberadas. Sandbox: importação de NF-e modelo 55 e emissão NFS-e com transporte simulado, sem validade fiscal. Produção no site, por empresa: com a captura fiscal liberada, a NF-e modelo 55 capturada da distribuição DF-e, a consulta e a exportação desses documentos, webhooks e a conexão de captura; com a emissão real liberada, a emissão e o cancelamento de NFS-e na Sefin Nacional, com validade fiscal, a consulta dessas notas e webhooks. Importação, referências e CNPJ ficam no sandbox.",
     },
     security: [{ apiKey: [] }],
     paths,

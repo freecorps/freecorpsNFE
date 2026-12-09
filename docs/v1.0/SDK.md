@@ -397,7 +397,8 @@ e o token de upload entram no curl por stdin, sem argumentos de processo ou URL.
 `GET /v1/capabilities` exige chave vigente e ambiente correto. Informa capacidades
 implementadas, não concede permissões nem depende dos escopos da chave. Numa
 chave de sandbox, `models` traz `55` e `nfse`; a NF-e 55 entra por importação,
-e a NFS-e é emitida em sandbox, com transporte simulado. As NFS-e ABRASF
+e a NFS-e é emitida em sandbox, com transporte simulado; numa chave de
+`production`, a empresa que ativou a emissão real emite na Sefin Nacional. As NFS-e ABRASF
 importadas antes de 02/11/2026 continuam legíveis.
 `models` acompanha `capabilities`: `55` aparece com `documents.read`, e `nfse`
 só com `documents.issue`, o único caminho por onde uma NFS-e entra desde a

@@ -60,11 +60,11 @@ o build grava `/docs/search.json` e o navegador busca localmente, sem servidor.
 
 Os guias seguem quatro grupos na navegação: Começar (visão geral, primeira
 chamada, conceitos, ajuda e condições de acesso), Guias (importação pelo
-painel, importação pela API, webhooks, emissão NFS-e no sandbox, captura),
+painel, importação pela API, webhooks, emissão NFS-e, captura),
 Referência (contrato, referência da API, SDK, agentes de IA) e Produto (instalação, licenças,
 privacidade da consulta CNPJ). A página inicial começa pela escolha da tarefa
 (#515): importar XML pelo painel, integrar pela API, capturar NF-e ou
-experimentar a emissão simulada, com os ambientes separados; a tabela de
+emitir NFS-e, com os ambientes separados; a tabela de
 cobertura e as regras da API vêm depois. `importar-pelo-painel` é o guia de
 quem opera sem chave: pré-requisitos, rótulos reais da tela, resultado
 esperado, onde a nota e o original ficam e como recuperar (recusa,
@@ -282,7 +282,8 @@ exemplos, captura anunciada a todos, backup e SLA, entre outras.
 Em 26/10/2026 o mantenedor aprovou a formulação pública da captura: "captura
 fiscal real por empresa, com ativação pelo dono e sem manifestação". Na
 landing, a lista "Na nuvem da Freecorps" diz "Captura de NF-e em produção para
-a empresa que a ativa" e "Emissão com validade fiscal desligada".
+a empresa que a ativa" e, desde 08/12/2026, "Emissão de NFS-e em produção
+para a empresa que a ativa".
 
 A landing e os guias dizem só o que está provado, em tom factual: a captura
 fiscal real de NF-e existe por empresa, em produção; quem administra a empresa
@@ -307,12 +308,14 @@ construção" na tabela da página inicial, a lacuna "em decisão") e confere qu
 decisão do Proprietário sobre a perda. Uma formulação nova muda este
 parágrafo, os textos e o teste juntos.
 
-A captura real não muda a emissão: a NFS-e continua só no sandbox, com o gate
-de produção desligado e nenhuma nota real emitida
-([ISSUANCE.md](ISSUANCE.md)). Landing e guias não dizem que a plataforma
-emite em produção nem dão data para a prova em produção restrita (#197) ou
-para a primeira nota real (#198); os dois testes recusam essas frases e datas
-de novembro ou dezembro de 2026.
+Em 08/12/2026, depois da primeira NFS-e de produção (#6), o mantenedor
+aprovou anunciar a emissão real: landing e guias dizem que a plataforma emite
+NFS-e nacional na Sefin Nacional, por empresa que ativa a emissão real no
+console, e que o sandbox simula o fisco ([ISSUANCE.md](ISSUANCE.md)). A
+landing cita a nota de teste de 08/12/2026 como única prova em produção. Os
+dois testes recusam a emissão de NF-e, NFC-e ou CT-e, a emissão aberta a
+todos, a emissão pelos sistemas próprios das prefeituras e as frases antigas
+de emissão só no sandbox ou desligada.
 
 A página tem tema escuro único e figuras isométricas no estilo iso-glow (MIT, `LICENSES/iso-glow-MIT.txt`),
 uma por módulo em `landing/figures/`, cada uma com o próprio CSS e, quando
@@ -366,8 +369,9 @@ guias a cita numa linha, e o rodapé da landing a lista na coluna Condições,
 ao lado de licenças e da privacidade da consulta CNPJ.
 
 A página só repete condições registradas: conta e organização abertas pelo
-cadastro; importação e emissão simulada só no sandbox; a captura de NF-e como
-único caminho em produção, por empresa, quando a Freecorps a oferece no
+cadastro; importação só no sandbox; a emissão de NFS-e simulada no sandbox e,
+em produção, para a empresa cujo `owner` ou `admin` ativa a emissão real; a
+captura de NF-e em produção, por empresa, quando a Freecorps a oferece no
 ambiente e `owner` ou `admin` a ativa, com consulta, exportação e webhooks dos
 documentos capturados e plano atribuído pela Freecorps
 ([USAGE.md](USAGE.md#ambientes)); termos de uso e política de privacidade
@@ -477,9 +481,9 @@ O plano de publicação permanece em [release.md](../operacao/release.md).
 | Licenças distintas                                   | [Matriz vigente](../../LICENSING.md), integrada pela #116; #83 conserva bloqueios de distribuição.                                                                                      |
 | Contas novas e mesmo endereço                        | Corte concluído. Não há migração dos documentos descartados nem das sessões Clerk.                                                                                                      |
 
-Não anunciar emissão com validade fiscal de nenhum modelo: a emissão NFS-e
-aparece apenas como sandbox simulado, sem validade fiscal e com a produção
-desligada. Também não anunciar emissão de NF-e ou NFC-e, cálculo tributário,
+Anunciar a emissão de NFS-e com validade fiscal só por empresa que ativa a
+emissão real, com o sandbox simulado ao lado. Não anunciar emissão de NF-e ou
+NFC-e, cálculo tributário,
 captura de NFS-e, importação de lotes NFS-e ABRASF (retirada em 02/11/2026,
 [IMPORTS.md](IMPORTS.md#lotes-nfs-e-abrasf-retirados)), importação de NFS-e
 nacional ou outros leiautes municipais,

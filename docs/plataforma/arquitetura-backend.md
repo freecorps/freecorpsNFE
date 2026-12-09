@@ -269,8 +269,10 @@ Há dois eixos de ambiente, e toda operação conhece ambos:
   `platform/convex/environmentIsolation.test.ts` › "keeps a production
   deployment fixed: production only, never per company"). Um de base `sandbox`
   atende `production` só para empresa com captura fiscal liberada
-  (`platform/convex/lib/fiscalCaptureRelease.ts`) e só para captura, documentos,
-  webhooks e monitores; importação, emissão, cadastro, referências e
+  (`platform/convex/lib/fiscalCaptureRelease.ts`), para captura, documentos,
+  webhooks e monitores, ou com a emissão real liberada ao menos uma vez
+  (`issuancePurposes` em `platform/convex/lib/environmentAccess.ts`), para
+  emitir, cancelar e ler as NFS-e; importação, cadastro, referências e
   certificados nunca (prova: `platform/convex/environmentIsolation.test.ts` ›
   "opens production for a released company only for the capture and its
   documents"). Depois de retirada a liberação, sobra só a leitura do que foi

@@ -286,10 +286,10 @@ const documents: {
   },
   {
     cls: "doc-nfse",
-    status: "simulated",
+    status: "available",
     name: "NFS-e Nacional",
-    code: "DPS 1.01 · sandbox",
-    body: "Emissão e cancelamento só no sandbox, com transporte simulado e nota sem validade fiscal.",
+    code: "DPS · Sefin Nacional",
+    body: "Emissão e cancelamento na Sefin Nacional, para a empresa que ativa a emissão real no painel, com o certificado A1 dela. No sandbox, um simulador responde no lugar do fisco.",
     figure: desk(),
     label: "Mesa com um laptop mostrando o envio de uma DPS.",
   },
@@ -326,10 +326,10 @@ export function Documents() {
   return (
     <section className="documents" id="documentos" aria-labelledby="documents-title">
       <div className="section-head">
-        <h2 id="documents-title">Um modelo disponível, um simulado.</h2>
+        <h2 id="documents-title">Um modelo importado, um emitido.</h2>
         <p>
-          A NF-e modelo 55 importa de verdade. A NFS-e nacional só é emitida no sandbox, sem
-          validade fiscal. Os outros modelos aparecem marcados como previstos.
+          A NF-e modelo 55 importa de verdade. A NFS-e nacional é emitida na Sefin Nacional pela
+          empresa que ativa a emissão real. Os outros modelos aparecem marcados como previstos.
         </p>
       </div>
       <ul className="bento">
@@ -358,9 +358,11 @@ export function Coverage() {
         <div className="coverage-copy">
           <h2 id="coverage-title">Cobertura, sem arredondar.</h2>
           <p>
-            Hoje a plataforma importa NF-e modelo 55. A primeira captura real de NF-e foi de uma
-            empresa piloto, em 22/10/2026. A emissão de NFS-e existe só no sandbox, com transporte
-            simulado. A transmissão às SEFAZ e às prefeituras está em construção.
+            Hoje a plataforma importa NF-e modelo 55 e emite NFS-e nacional para a empresa que ativa
+            a emissão real. A primeira captura real de NF-e foi de uma empresa piloto, em
+            22/10/2026. A primeira NFS-e de produção, uma exportação de teste do Simples de
+            Campinas, foi autorizada e cancelada pela Sefin Nacional em 08/12/2026. A transmissão às
+            SEFAZ e aos sistemas próprios das prefeituras está em construção.
           </p>
           <dl className="stats">
             <div>
@@ -368,12 +370,12 @@ export function Coverage() {
               <dd>1</dd>
             </div>
             <div>
-              <dt>emitido só no sandbox</dt>
+              <dt>modelo emitido</dt>
               <dd>1</dd>
             </div>
             <div>
-              <dt>notas emitidas com validade fiscal</dt>
-              <dd>0</dd>
+              <dt>NFS-e de produção, de teste e cancelada</dt>
+              <dd>1</dd>
             </div>
           </dl>
         </div>
@@ -422,9 +424,9 @@ const needs: { path: string; status: Status; statusText?: string; body: string }
   },
   {
     path: "Emitir NFS-e",
-    status: "simulated",
-    statusText: "Simulada",
-    body: "Só no sandbox, com transporte simulado e nota sem validade fiscal.",
+    status: "available",
+    statusText: "Disponível por empresa",
+    body: "O perfil de emissão e o certificado A1 da empresa, e a ativação da emissão real no painel por quem a administra, com o aceite dos termos. No sandbox, um simulador responde no lugar do fisco.",
   },
 ];
 

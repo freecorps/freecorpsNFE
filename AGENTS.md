@@ -8,9 +8,10 @@ ABRASF importadas até 02/11/2026 ficam só para leitura. Tudo que o usuário v�
 Worker Cloudflare, que também serve `https://api.nfe.freecorps.com.br`) fala
 com `platform/convex`, com pacotes em `packages/*` e sessões Better Auth.
 Índice em [docs/README.md](docs/README.md); contrato REST em
-[API-REFERENCE.md](docs/v1.0/API-REFERENCE.md). **A emissão NFS-e existe só em
-sandbox, com transporte simulado e sem validade fiscal**; a produção fica atrás
-de um gate por empresa, desligado ([ISSUANCE.md](docs/plataforma/ISSUANCE.md)).
+[API-REFERENCE.md](docs/v1.0/API-REFERENCE.md). **A emissão NFS-e tem
+validade fiscal em produção** para a empresa que ativa a emissão real no
+console; no sandbox o transporte é simulado e a nota sai sem validade fiscal
+([ISSUANCE.md](docs/plataforma/ISSUANCE.md)).
 O backoffice legado saiu na #345 e não é contrato da plataforma.
 
 ## O que o freecorpsNFE não pode perder
