@@ -172,6 +172,18 @@ describe("configuração dos assets publicados", () => {
     api: "https://api.nfe.example",
     site: "https://site.example",
   };
+  it("publica a instalação só nos domínios do operador, sem subdomínio workers.dev", () => {
+    const example = JSON.parse(
+      readFileSync(new URL("deploy/selfhost/wrangler.example.json", repoUrl), "utf8"),
+    );
+    // A copy of the example is what an operator publishes; a workers.dev host would answer
+    // outside the origins the proxy checks and the backend trusts.
+    for (const config of [releaseWorker(target, root), example]) {
+      expect(config.workers_dev).toBe(false);
+      expect(config.preview_urls).toBe(false);
+    }
+  });
+
   it("deixa o fallback ao Worker em todos os Workers do console", () => {
     const validation = JSON.parse(
       readFileSync(new URL("apps/console/wrangler.json", repoUrl), "utf8"),
