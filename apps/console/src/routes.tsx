@@ -29,7 +29,6 @@ import {
   MEMBERS_PAGE_SIZE,
   PROJECTS_PAGE_SIZE,
   auditArgs,
-  clock,
   companiesListArgs,
   companyArgs,
   companyContextArgs,
@@ -39,6 +38,7 @@ import {
   defaultAuditFilters,
   exportsListArgs,
   firstPageArgs,
+  alertsArgs,
   homeSummaryArgs,
   membersArgs,
   onboardingArgs,
@@ -49,6 +49,7 @@ import {
   soleCompanyArgs,
   usageArgs,
 } from "./lib/page-queries";
+import { hourClock } from "./organizations/pending-items";
 import { Notice } from "./lib/route-errors";
 import { HomeLink } from "./organizations/home-link";
 import { Frame, PagePending, RouteError, SessionMessage } from "./session/session-layout";
@@ -359,10 +360,16 @@ const organizationHomeRoute = createRoute({
   validateSearch: (search: Record<string, unknown>): { tarefa?: ConsoleTask } => ({
     tarefa: parseTask(search.tarefa),
   }),
-  // The summary and the company of "Recentes" (`usePrewarmRecent` asks the rest on the page).
+  // The summary, the pending items (the bell's subscription, usually open already) and the
+  // company of "Recentes" (`usePrewarmRecent` asks the rest on the page).
   loader: organizationLoader((scope) => {
-    prewarm(api.consoleHome.summary, homeSummaryArgs(scope, clock()));
-    if (scope.org.capabilities.readDocuments) prewarmCompanyChoice(scope, {});
+    // The bell's hour, which the page reads too (`useHourClock`).
+    const now = hourClock();
+    prewarm(api.consoleHome.summary, homeSummaryArgs(scope, now));
+    if (scope.org.capabilities.readDocuments) {
+      prewarm(api.consoleHome.alerts, alertsArgs(scope, now));
+      prewarmCompanyChoice(scope, {});
+    }
   }),
 });
 const organizationSettingsRoute = createRoute({

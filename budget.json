@@ -27,9 +27,17 @@
       "positionDatabaseQueries": 105
     },
     "consoleHome": {
-      "bytesRead": 16777216,
-      "documentsRead": 32000,
-      "databaseQueries": 4096
+      "bytesRead": 3810000,
+      "documentsRead": 3407,
+      "databaseQueries": 109,
+      "alertsBytesRead": 5555000,
+      "alertsDocumentsRead": 4549,
+      "alertsDatabaseQueries": 2362
+    },
+    "consoleHomeInvalidation": {
+      "summaryRunsPerImport": 11,
+      "alertsRunsPerImport": 45,
+      "captureReleaseReadsPerCompany": 1
     },
     "exports": {
       "maxReadRows": 91,

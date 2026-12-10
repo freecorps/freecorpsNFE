@@ -50,10 +50,8 @@ const summary = {
     issuances: { authorized: 0, processing: 0, rejected: 0, cancelled: 0 },
     received: 1,
     production: null,
-    failedImports: 0,
     partial: false,
   },
-  pending: [],
   tasks: {
     import: { complete: true, steps: [], demonstrationCompanyId: null },
     issue: { complete: true, steps: [] },
@@ -61,6 +59,8 @@ const summary = {
     integrate: { complete: true, steps: [] },
   },
 };
+/** `consoleHome.alerts`: nothing pending; the Início asks it with the summary (#569). */
+const alerts = { pending: [], total: 0, failedImports: 0, partial: false };
 const document = {
   id: "d1",
   model: "55",
@@ -101,6 +101,7 @@ describe("primeiras consultas na mesma ida (#564)", () => {
     localStorage.setItem(storageKey(owner.id), company.id);
     const convex = server();
     convex.answer(api.consoleHome.summary, summary);
+    convex.answer(api.consoleHome.alerts, alerts);
     convex.answer(api.documents.list, page([document]));
     convex.answer(api.imports.recent, []);
     await using screen = await render(<OrganizationStart org={owner} contextKey="k" />, {
@@ -114,6 +115,7 @@ describe("primeiras consultas na mesma ida (#564)", () => {
   it("o Início sem empresa lembrada espera só a empresa única, uma ida a mais", async () => {
     const convex = server();
     convex.answer(api.consoleHome.summary, summary);
+    convex.answer(api.consoleHome.alerts, alerts);
     convex.answer(api.documents.list, page([document]));
     convex.answer(api.imports.recent, []);
     await using screen = await render(<OrganizationStart org={owner} contextKey="k" />, {

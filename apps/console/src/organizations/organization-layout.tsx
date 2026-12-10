@@ -17,6 +17,7 @@ import {
   type OrganizationView,
 } from "./organization-scope";
 import {
+  pageContextKey,
   useOrganizationEntry,
   useRoutedOrganizationView,
   type OrganizationEntry,
@@ -110,7 +111,7 @@ function OrganizationContext({
     if (membershipId && membershipVersion !== undefined)
       claimDrafts({ membershipId, membershipVersion });
   }, [membershipId, membershipVersion]);
-  const key = org ? `${contextKey}:${org.membershipVersion}` : contextKey;
+  const key = org ? pageContextKey(contextKey, org) : contextKey;
   const scope = useMemo(() => (org ? { org, contextKey: key } : null), [org, key]);
   // The route loaders ask for a page's first queries with this scope while its code arrives.
   useShownOrganizationScope(leaving || org?.closure ? null : scope);

@@ -809,7 +809,7 @@ Na cota de notas do Gratuito, prova que a consulta sai com 99 notas, pausa com
 inteira, com resumo, XML completo e evento da mesma chave contando uma nota.
 A conclusão do processamento entregue de novo não conta nota, e `captures.get`
 devolve `countsNotes` e, só quando as notas do mês da pausa chegaram ao
-limite, `notesQuota`; o Início (`consoleHome.summary`) devolve `notesQuota` no
+limite, `notesQuota`; o Início (`consoleHome.alerts`) devolve `notesQuota` no
 item `capture-attention`. Uma pausa do Gratuito por `bytes` não leva `notesQuota`.
 `platform/convex/freeNotes.test.ts` prova o mesmo na importação em Produção,
 além da mesma chave em duas empresas, do reenvio e do reprocessamento sem nova

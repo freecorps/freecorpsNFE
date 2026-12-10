@@ -354,16 +354,16 @@ it("o Início lista uma vez cada lote com XML recusado e acompanha o resultado a
 
   const now = Date.now();
   const home = (actor: typeof owner, organizationId = f.scope.organizationId) =>
-    actor.query(api.consoleHome.summary, {
+    actor.query(api.consoleHome.alerts, {
       organizationId,
       monthStart: now - 86_400_000,
       asOf: now + 60_000,
       contextKey: "imports-507",
     });
   const pendingImports = async () => {
-    const summary = await home(owner);
-    const items = summary.pending.filter((item) => item.kind === "import-failed");
-    return { count: summary.month!.failedImports, records: items.map((item) => item.recordId) };
+    const alerts = await home(owner);
+    const items = alerts.pending.filter((item) => item.kind === "import-failed");
+    return { count: alerts.failedImports, records: items.map((item) => item.recordId) };
   };
   // Each batch once, linked to itself; the screen's rule agrees on every batch.
   const listed = [mixed.importId, waiting.importId, refused.importId];
@@ -392,7 +392,7 @@ it("o Início lista uma vez cada lote com XML recusado e acompanha o resultado a
     suffix: "other-home-507",
   });
   const outsider = await person(f.t, other.organizationId, "owner");
-  expect((await home(outsider, other.organizationId)).month!.failedImports).toBe(0);
+  expect((await home(outsider, other.organizationId)).failedImports).toBe(0);
   await expect(home(outsider)).rejects.toThrow();
   // An operation whose response lacks the code (written before it carried one) reads the version.
   const refusedOperation = (await f.t.run((ctx) => ctx.db.get("importFiles", refused.fileIds[0]!)))!

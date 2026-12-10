@@ -36,6 +36,8 @@ const world = vi.hoisted(() => {
     asked: [] as Array<{ slug: string; contextKey: string }>,
     /** Every other subscription, by function name. */
     subscribed: [] as string[],
+    /** The arguments of each `consoleHome.alerts` render, serialized. */
+    alerts: [] as string[],
     navigate: vi.fn(),
     /** What the router's outlet shows below the layout; a heading unless a test sets a page. */
     page: null as null | (() => React.ReactNode),
@@ -115,6 +117,7 @@ vi.mock("convex/react", async () => {
       const closure = Object.values(now.contexts).find((org) => org?.id === organizationId)
         ?.closure as { state: string } | null | undefined;
       world.subscribed.push(name);
+      if (name === "consoleHome:alerts") world.alerts.push(JSON.stringify(args));
       if (closure && (name !== "deployment:environments" || closure.state !== "closing"))
         throw new Error("ORGANIZATION_CLOSED");
       if (name === "deployment:environments") return ["sandbox"];
@@ -142,6 +145,10 @@ vi.mock("./archive-notice", () => ({
 }));
 
 import { useParams } from "@tanstack/react-router";
+import { useQuery } from "convex/react";
+import { api } from "../../../../platform/convex/_generated/api";
+import { alertsArgs } from "../lib/page-queries";
+import { useHourClock } from "./pending-items";
 import { AppShell } from "./app-shell";
 import { OrganizationLayout } from "./organization-layout";
 import { prewarmOrganization } from "./organization-prewarm";
@@ -238,6 +245,7 @@ beforeEach(() => {
   });
   world.asked.length = 0;
   world.subscribed.length = 0;
+  world.alerts.length = 0;
   world.navigate = vi.fn();
   world.page = null;
   discardDrafts();
@@ -481,6 +489,20 @@ describe("a organização encerrada no shell (#524)", () => {
     expect(await offered()).toEqual({ menu: true, actions: true, exports: true });
     serve({ contexts: { equipe, jatoba: closed("closing") } });
     expect(await offered()).toEqual({ menu: false, actions: false, exports: true });
+  });
+
+  it("o Início e o sino pedem as pendências com os mesmos argumentos, uma assinatura só (#569)", () => {
+    // The Início's call, as `OrganizationStart` makes it: the page's scope and the shared clock.
+    function HomeAlerts() {
+      const scope = useOrganizationScope();
+      useQuery(api.consoleHome.alerts, alertsArgs(scope, useHourClock()));
+      return null;
+    }
+    world.page = () => <HomeAlerts />;
+    world.set(route("/app/equipe", "overview"));
+    openConsole();
+    expect(new Set(world.alerts).size).toBe(1);
+    expect(world.alerts.length).toBeGreaterThan(1);
   });
 
   it("a organização aberta continua com o sino e o seletor", () => {

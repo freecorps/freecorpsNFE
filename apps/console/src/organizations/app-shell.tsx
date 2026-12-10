@@ -16,6 +16,7 @@ import { api } from "../../../../platform/convex/_generated/api";
 import type { Organization } from "./organizations";
 import {
   OrganizationEntryProvider,
+  pageContextKey,
   useOpenOrganizationEntry,
   useRoutedOrganizationView,
 } from "./organization-entry";
@@ -778,7 +779,10 @@ export function AppShell({
             <div className="app-head">
               {organization ? <OrganizationSwitcher value={organization} /> : <Brand />}
               {account && !closure && organization?.org.capabilities.readDocuments && (
-                <AlertsBell org={organization.org} contextKey={organization.contextKey} />
+                <AlertsBell
+                  org={organization.org}
+                  contextKey={pageContextKey(organization.contextKey, organization.org)}
+                />
               )}
             </div>
             <button type="button" className="app-search" onClick={() => setPalette(true)}>

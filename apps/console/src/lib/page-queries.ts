@@ -86,6 +86,11 @@ export const homeSummaryArgs = (
   { org, contextKey }: Scope,
   { monthStart, asOf }: ReturnType<typeof clock>,
 ) => ({ organizationId: org.id, monthStart, asOf, contextKey });
+/**
+ * `consoleHome.alerts`, of the Início and of the shell's bell: the same arguments in both, so
+ * they share one subscription (#569).
+ */
+export const alertsArgs = homeSummaryArgs;
 /** How many rows of each list "Recentes" of the Início shows; the full list is one click away. */
 export const RECENT_ROWS = 5;
 /** `documents.list` of "Recentes"; `imports.recent` takes the company scope as it is. */

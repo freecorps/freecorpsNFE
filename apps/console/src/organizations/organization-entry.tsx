@@ -15,6 +15,14 @@ import type { Organization } from "./organizations";
  * in the same render. Moving between pages of the organization keeps it; another address, a
  * disconnect or a reconnect is another entry, with a fresh query key.
  */
+/**
+ * The query key of the organization's pages: the entry's key and the membership's version, so
+ * another role or grant asks again. The shell's bell uses it too, so the bell and the Início
+ * share one `consoleHome.alerts` subscription (#569).
+ */
+export const pageContextKey = (contextKey: string, org: Pick<Organization, "membershipVersion">) =>
+  `${contextKey}:${org.membershipVersion}`;
+
 export type OrganizationEntry = {
   /** `slug:connectionCount`: the layout remounts its forms and queries when it changes. */
   key: string;
