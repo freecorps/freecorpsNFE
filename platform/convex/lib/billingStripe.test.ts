@@ -86,6 +86,13 @@ describe("leitura do Stripe", () => {
       "invalid_request_error",
       "STRIPE_402_invalid_request_error",
     ]);
+    // Up to 64 characters is a code; 65 is not.
+    const longest = "x".repeat(64);
+    expect(await refuse({ code: longest })).toEqual([longest, `STRIPE_402_${longest}`]);
+    expect(await refuse({ code: "x".repeat(65), type: "invalid_request_error" })).toEqual([
+      "invalid_request_error",
+      "STRIPE_402_invalid_request_error",
+    ]);
     expect(await refuse({ code: text, type: "x".repeat(65) })).toEqual([
       "ERROR",
       "STRIPE_402_ERROR",

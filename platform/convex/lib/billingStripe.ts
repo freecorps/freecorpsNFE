@@ -47,7 +47,6 @@ export function billingConfig(installation: boolean): BillingConfig | null {
   return { secretKey: secretKey!, webhookSecret: webhookSecret!, livemode };
 }
 
-/** A Stripe answer that is not a success. `status` 0 is a transport failure or timeout. */
 /**
  * Shape of the codes a failure keeps: Stripe's own (`resource_missing`, `card_error`) and ours
  * (`TRANSPORT`). Anything else in the answer is free text and never reaches logs or the database.
@@ -56,6 +55,7 @@ const STRIPE_CODE = /^[A-Za-z0-9_]{1,64}$/;
 const isStripeCode = (value: unknown): value is string =>
   typeof value === "string" && STRIPE_CODE.test(value);
 
+/** A Stripe answer that is not a success. `status` 0 is a transport failure or timeout. */
 export class StripeApiError extends Error {
   readonly status: number;
   readonly code: string;
