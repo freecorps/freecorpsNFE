@@ -23,6 +23,16 @@ import { apiSlug } from "../apps/docs/app/lib/openapi.ts";
 import { publicErrorStatus } from "../packages/contracts/src/external.ts";
 import { validateAccessKey } from "../packages/fiscal-core/src/accessKey.ts";
 import { webhookEvents } from "../packages/contracts/src/webhooks.ts";
+import { normalizeNfe, parseNfeModel } from "../packages/fiscal-nfe/src/index.ts";
+import { exampleXml, NfeView } from "../apps/docs/app/components/xml-viewer.tsx";
+import {
+  decodeNfeXml,
+  problemMessage,
+  readNfe,
+  VIEWER_MAX_BYTES,
+  ViewerError,
+} from "../apps/docs/app/lib/nfe-viewer.ts";
+import { formatBRL, formatBRLExact, groupKey } from "../apps/console/src/lib/format.ts";
 // The project already uses jsdom at runtime; this test needs only its document surface.
 const { JSDOM }: { JSDOM: new (html: string) => { window: { document: Document } } } =
   createRequire(import.meta.url)("jsdom");
@@ -1167,5 +1177,176 @@ describe("arquivos de /developer/", () => {
       expect(res.passed, path).toBe(true);
       expect(res.body, path).toBeUndefined();
     }
+  });
+});
+
+// The viewer of /docs/visualizar-xml-nfe (#423) reads the visitor's XML in the browser. It shows the
+// fields the platform's parser hands to the console, with the console's formatters, and the
+// visitor's file never leaves the page.
+describe("visualizador de XML de NF-e", () => {
+  const { DOMParser: JsdomParser } = new JSDOM("<!doctype html>").window as unknown as {
+    DOMParser: typeof DOMParser;
+  };
+  const parseXml = (xml: string) => new JsdomParser().parseFromString(xml, "application/xml");
+  const view = (bytes: Uint8Array) => readNfe(decodeNfeXml(bytes), parseXml);
+  const fixtures = "tests/fixtures/nfe/4.00";
+  const demoPath = "apps/console/public/examples/nfe-demonstracao.xml";
+  const invoices = [
+    demoPath,
+    ...readdirSync(fixtures)
+      .filter((file) => /^invoice-.*\.xml$/.test(file))
+      .map((file) => join(fixtures, file)),
+  ];
+  const problem = (bytes: Uint8Array) => {
+    try {
+      view(bytes);
+    } catch (error) {
+      if (error instanceof ViewerError) return error.problem;
+      throw error;
+    }
+    return null;
+  };
+  const bytesOf = (text: string) => new TextEncoder().encode(text);
+
+  it("mostra os mesmos campos que o parser da plataforma entrega ao console", () => {
+    expect(invoices.length).toBeGreaterThan(5);
+    // No fixture declares vNFTot (NT 2025.002); the example with it covers that total.
+    const withTaxes = join(tmpdir(), `nfe-vnftot-${process.pid}.xml`);
+    writeFileSync(
+      withTaxes,
+      readFileSync(demoPath, "utf8").replace("</ICMSTot>", "</ICMSTot><vNFTot>30.12</vNFTot>"),
+    );
+    for (const path of [...invoices, withTaxes]) {
+      const bytes = new Uint8Array(readFileSync(path));
+      const parsed = normalizeNfe(parseNfeModel(bytes)).document;
+      if (parsed.kind !== "invoice") throw new Error(`${path} não é uma NF-e completa`);
+      const viewed = view(bytes);
+      const declared = (field: { declared: string } | null) => field?.declared ?? null;
+      expect(viewed.key, path).toBe(parsed.key);
+      expect(viewed.environment, path).toBe(parsed.environment);
+      expect([viewed.number, viewed.series, viewed.issuedAt, viewed.operation], path).toEqual([
+        parsed.number,
+        parsed.series,
+        parsed.issuedAt,
+        parsed.operation,
+      ]);
+      for (const [mine, theirs] of [
+        [viewed.issuer, parsed.issuer],
+        [viewed.recipient, parsed.recipient],
+      ] as const)
+        expect(mine && [mine.kind, mine.document, mine.name, mine.stateRegistration], path).toEqual(
+          theirs && [theirs.kind, theirs.document, theirs.name, theirs.stateRegistration],
+        );
+      expect(viewed.items, path).toEqual(
+        parsed.products.map((item) => ({
+          item: item.item,
+          code: item.code,
+          description: item.description,
+          ncm: item.ncm,
+          cfop: item.cfop,
+          unit: item.unit,
+          quantity: item.quantity.declared,
+          unitPrice: item.unitPrice.declared,
+          total: item.total.declared,
+        })),
+      );
+      expect(viewed.total, path).toBe(parsed.total.declared);
+      const totals = Object.fromEntries(
+        parsed.totals
+          .filter((field) => field.path.startsWith("ICMSTot."))
+          .map((field) => [field.path.slice("ICMSTot.".length), declared(field.value as never)]),
+      );
+      // Every ICMSTot field the parser reads is shown, with the same declared text.
+      expect(Object.fromEntries(viewed.totals.map(({ tag, value }) => [tag, value])), path).toEqual(
+        totals,
+      );
+      const taxTotal = parsed.totals.find((field) => field.path === "vNFTot");
+      expect(viewed.totalWithTaxes, path).toBe(taxTotal ? declared(taxTotal.value as never) : null);
+    }
+    rmSync(withTaxes);
+  });
+
+  it("escreve itens e totais com os formatos do console", () => {
+    const nfe = view(new Uint8Array(readFileSync(demoPath)));
+    const page = parse(renderToStaticMarkup(createElement(NfeView, { name: "exemplo.xml", nfe })));
+    const text = page.body.textContent ?? "";
+    // documents.tsx: total in BRL, unit price with every declared place, quantity as declared.
+    expect(text).toContain("1. PRODUTO SINTETICO");
+    expect(text).toContain(formatBRL("24.69"));
+    expect(formatBRL("24.69")).toMatch(/^R\$\s24,69$/);
+    expect(text).toContain(formatBRLExact("12.3456789012"));
+    expect(formatBRLExact("12.3456789012")).toMatch(/^R\$\s12,3456789012$/);
+    expect(text).toContain("2,0000 UN");
+    expect(text).toContain(groupKey(nfe.key));
+    expect(text).toContain("12/09/2026");
+    expect(text).toContain("sem validade fiscal");
+    expect(page.querySelector(`a[href="${taskEntryHref("importar")}"]`)).not.toBeNull();
+  });
+
+  it("recusa o que não é uma NF-e modelo 55 sem repetir o conteúdo do arquivo", () => {
+    const fixture = (name: string) => new Uint8Array(readFileSync(join(fixtures, name)));
+    const demo = readFileSync(demoPath, "utf8");
+    expect(problem(fixture("summary-authorized.xml"))).toBe("summary");
+    expect(problem(fixture("event-110111.xml"))).toBe("event");
+    expect(problem(fixture("doctype.xml"))).toBe("unsafe");
+    expect(problem(fixture("malformed.xml"))).toBe("malformed");
+    expect(problem(fixture("invalid-utf8.xml"))).toBe("encoding");
+    expect(problem(bytesOf(demo.replace("<mod>55</mod>", "<mod>65</mod>")))).toBe("model");
+    expect(problem(bytesOf(demo.replace("<qCom>2.0000</qCom>", "<qCom>2,5</qCom>")))).toBe("field");
+    expect(problem(bytesOf(`<?xml version="1.0" encoding="ISO-8859-1"?>${demo}`))).toBe("encoding");
+    expect(problem(new Uint8Array(VIEWER_MAX_BYTES + 1))).toBe("too-large");
+    // The parser's checks: calendar date, repeated item, check digit, one of CNPJ and CPF.
+    expect(problem(fixture("invalid-calendar.xml"))).toBe("field");
+    const item = /<det nItem="1">.*?<\/det>/s.exec(demo)![0];
+    expect(problem(bytesOf(demo.replace(item, item + item)))).toBe("field");
+    expect(problem(bytesOf(demo.replaceAll("123456788", "123456787")))).toBe("field");
+    expect(
+      problem(bytesOf(demo.replace("<CNPJ>12ABC34501DE35</CNPJ>", "<CPF>52998224725</CPF>"))),
+    ).toBeNull();
+    expect(
+      problem(
+        bytesOf(
+          demo.replace(
+            "<CNPJ>12ABC34501DE35</CNPJ>",
+            "<CNPJ>12ABC34501DE35</CNPJ><CPF>52998224725</CPF>",
+          ),
+        ),
+      ),
+    ).toBe("field");
+    // A protocol of another key keeps the note readable but never shows its status.
+    expect(view(fixture("protocol-mismatch.xml")).protocol).toEqual({ matches: false });
+    expect(view(fixture("invoice-authorized.xml")).protocol).toMatchObject({
+      matches: true,
+      status: "100",
+    });
+    expect(problem(bytesOf("<nota>texto</nota>"))).toBe("not-nfe");
+    for (const name of ["summary", "event", "unsafe", "malformed", "field"] as const) {
+      const message = problemMessage(new ViewerError(name, "qCom"));
+      expect(message).not.toMatch(/PRODUTO|SINTETICO|<\w/);
+    }
+  });
+
+  it("não envia, grava nem registra o arquivo do visitante", () => {
+    const sources = [
+      "apps/docs/app/lib/nfe-viewer.ts",
+      "apps/docs/app/components/xml-viewer.tsx",
+    ].map((path) => readFileSync(path, "utf8"));
+    for (const source of sources) {
+      expect(source).not.toMatch(
+        /XMLHttpRequest|sendBeacon|WebSocket|EventSource|localStorage|sessionStorage|indexedDB|caches\.|postMessage|console\.\w+\(|<form\b|action=/,
+      );
+      // The only request is the public example, a GET of a file of the site itself.
+      expect([...source.matchAll(/\bfetch\(([^)]*)\)/g)].map((match) => match[1])).toEqual(
+        source.includes("fetch(") ? ["exampleXml"] : [],
+      );
+    }
+    expect(exampleXml).toBe("/examples/nfe-demonstracao.xml");
+    const page = guides["visualizar-xml-nfe"]!;
+    expect(page).toContain("<XmlViewer />");
+    expect(page).toMatch(/lido só neste navegador: nada é enviado, gravado ou registrado/);
+    expect(page).toContain(`href="${taskEntryHref("importar")}"`);
+    const meta = JSON.parse(readFileSync(join(content, "meta.json"), "utf8")).pages as string[];
+    expect(meta.indexOf("visualizar-xml-nfe")).toBeGreaterThan(meta.indexOf("---Guias---"));
+    expect(meta.indexOf("visualizar-xml-nfe")).toBeLessThan(meta.indexOf("---Referência---"));
   });
 });

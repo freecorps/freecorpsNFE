@@ -80,6 +80,11 @@ const renderers: Record<string, (data: PlaceholderData) => string> = {
   Ui: ({ children }) => `**${children.trim()}**`,
   ul: ({ children }) => block(children.trim().replace(/\n\s*\n/g, "\n")),
   WebhookEvents: () => list(events),
+  // The viewer reads the visitor's file in the browser only; the Markdown points to the page.
+  XmlViewer: () =>
+    block(
+      "O visualizador roda no navegador: abra `/docs/visualizar-xml-nfe` como página HTML. O arquivo escolhido é lido ali e não é enviado.",
+    ),
 };
 for (const name of markdownElements)
   if (!renderers[name]) throw new Error(`Elemento sem renderização em Markdown: ${name}`);

@@ -1,0 +1,29 @@
+---
+title: Visualizar XML de NF-e online
+description: Abra o XML de uma NF-e modelo 55 no navegador e veja emitente, destinatário, itens e totais, sem criar conta. O arquivo é lido no seu computador e não é enviado a nenhum servidor.
+---
+
+Tem o XML de uma NF-e e quer ver o que ele diz? Escolha o arquivo abaixo. **O XML é lido só neste navegador: nada é enviado, gravado ou registrado.**
+
+<XmlViewer />
+
+## O que aparece [#o-que-aparece]
+
+- **Dados da nota:** chave de acesso em grupos de quatro, número, série, data de emissão, natureza da operação, valor total e, quando o arquivo traz o protocolo (`nfeProc`), o código de situação que veio com ele.
+- **Emitente e destinatário:** nome, CNPJ ou CPF, inscrição estadual, município e UF.
+- **Itens:** descrição, código, NCM, CFOP, quantidade, valor unitário e total de cada item.
+- **Totais:** os valores do grupo `ICMSTot`, como base e valor do ICMS, produtos, frete, desconto, IPI e o valor total da NF-e.
+
+Os valores aparecem como o XML os declara, com as casas decimais exatas e sem cálculo tributário. Os formatos são os mesmos do painel da plataforma: totais em reais, valor unitário com todas as casas e datas sem conversão de fuso.
+
+## O que ele não faz [#limites]
+
+O visualizador lê o arquivo; ele não comprova que a nota vale. Ele não confere o XML contra o schema da Sefaz, não verifica a assinatura digital e não consulta a situação da nota. O protocolo mostrado é o que está dentro do arquivo. Para saber se a NF-e foi autorizada ou cancelada, consulte a chave no Portal da NF-e, como descreve [Consultar NF-e pelo DANFE](/docs/consultar-danfe).
+
+Ele aceita o XML de uma NF-e modelo 55 no leiaute 4.00, com ou sem protocolo, de até 2 MB e em UTF-8. O resumo (`resNFe`), os eventos e a NFC-e (modelo 65) são recusados com o motivo. Para entender as partes do arquivo, veja [O que é o XML da NF-e modelo 55](/docs/xml-nfe-modelo-55) e [O que é a chave de acesso](/docs/chave-de-acesso).
+
+Sem um XML à mão, use <Ui>Usar a nota de exemplo</Ui>: ela abre a nota fictícia de `/examples/nfe-demonstracao.xml`, a mesma dos guias, com CNPJ e chave sintéticos.
+
+## Guardar a nota [#guardar]
+
+O que o visualizador mostra some quando você fecha a página. Para guardar o XML original, consultar os itens depois e entregar a nota ao seu sistema pela API, <a href="/signup?redirect=%2Fconsole%3Ftarefa%3Dimportar">crie uma conta</a>: o painel abre na importação, e o passo a passo está em [Importar XML pelo painel](/docs/importar-pelo-painel). Na importação, a plataforma confere o schema e a assinatura e guarda o arquivo como chegou.
