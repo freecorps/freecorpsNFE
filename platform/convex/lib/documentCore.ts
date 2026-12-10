@@ -200,7 +200,8 @@ export async function versionInfo(
 /**
  * The four listings of a document (situation or `*`, source or `*`), written only where they
  * changed: a listing whose filter, company, environment and date stay is kept as it is, so a
- * projection that changes nothing touches neither the table nor the count of the list.
+ * projection that changes nothing touches neither the table, the count of the list nor the
+ * document.
  */
 export async function updateListings(ctx: MutationCtx, doc: Doc<"fiscalDocuments">) {
   const rows = await ctx.db
@@ -243,7 +244,10 @@ export async function updateListings(ctx: MutationCtx, doc: Doc<"fiscalDocuments
       filterKey,
       date: doc.createdAt,
     });
-  await patchFiscal(ctx, "fiscalDocuments", doc._id, { listedAt: Date.now() });
+  // `listedAt` is when the document first entered the lists, the moment the Início counts the
+  // month by: set once, never rewritten by a later projection (#572).
+  if (doc.listedAt === undefined)
+    await patchFiscal(ctx, "fiscalDocuments", doc._id, { listedAt: Date.now() });
 }
 
 /** The published version of a document, or `versionId` of the same document when given. */

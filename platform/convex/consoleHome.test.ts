@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { CAPTURE_TERMS_VERSION } from "./lib/fiscalCaptureRelease";
+import { actor, documentsFixture } from "../../tests/helpers/documents";
 import { platformTest, signedIn, type PlatformTest } from "../../tests/helpers/platform";
 
 /**
@@ -532,6 +533,43 @@ describe("Início do console", () => {
     );
     expect(await step(s.owner)).toMatchObject({ key: "key", state: "done" });
     expect(await step(s.admin)).toMatchObject({ key: "key", state: "done" });
+  });
+});
+
+describe("documentos do mês depois de uma reprojeção (#572)", () => {
+  it("conta a nota pelo mês em que chegou, não pelo mês em que foi reprocessada", async () => {
+    const LAST_MONTH = Date.UTC(2026, 8, 1);
+    vi.setSystemTime(LAST_MONTH + 19 * DAY);
+    const f = await documentsFixture();
+    const imported = await f.importXml();
+    const documentId = imported.file.documentId!;
+    const listedAt = () =>
+      f.t.run(
+        async (ctx) =>
+          (await ctx.db.get("fiscalDocuments", documentId as Id<"fiscalDocuments">))!.listedAt,
+      );
+    const arrived = await listedAt();
+    expect(arrived).toBeGreaterThanOrEqual(LAST_MONTH);
+    expect(arrived).toBeLessThan(MONTH_START);
+
+    // In the next month the console asks for the document's projection again, with nothing changed.
+    vi.setSystemTime(NOW);
+    const owner = await actor(f.t, f.scope.organizationId, "owner");
+    await owner.client.mutation(api.documents.rebuild, { ...f.queryScope, documentId });
+    await f.rebuild(documentId);
+    expect(await listedAt()).toBe(arrived);
+
+    const month = async (monthStart: number, asOf: number) =>
+      (
+        await owner.client.query(api.consoleHome.summary, {
+          organizationId: f.scope.organizationId,
+          monthStart,
+          asOf,
+          contextKey,
+        })
+      ).month?.received;
+    expect(await month(MONTH_START, NOW)).toBe(0);
+    expect(await month(LAST_MONTH, MONTH_START - 1)).toBe(1);
   });
 });
 
