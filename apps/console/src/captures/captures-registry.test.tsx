@@ -109,6 +109,8 @@ describe("captura", () => {
     expect(sync.disabled).toBe(true);
     const reason = document.getElementById(sync.getAttribute("aria-describedby")!)!;
     expect(reason.textContent).toContain(formatDateTimeSeconds(NOW + 3600_000));
+    // O prazo sai com os segundos: o botão libera no instante exato, não no começo do minuto.
+    expect(formatDateTimeSeconds(NOW + 3600_000)).toMatch(/^\d{2}\/\d{2}\/\d{4}, \d{2}:\d{2}:00$/);
     // Pausing stays available while the source window is closed.
     expect(
       (screen.getByRole("button", { name: "Pausar captura" }) as HTMLButtonElement).disabled,
