@@ -276,6 +276,16 @@ que todos os caminhos de contratação e a fatura paga usam. O mantenedor a
 decidiu em 29/10/2026 na #549. Antes, a renovação depois da janela ficava
 `blocked` para a equipe, já paga.
 
+Os totais reservados (`allocated*`) ficam na mesma linha global de
+`platformPlanSettings`. Entre as contratações, só a nova reserva (primeiro
+plano ou upgrade) os grava, serializada contra o estoque exato; fora delas, só
+o expurgo legal e `plans:configure` gravam a linha. A renovação, a descida e a
+volta ao cartão mantêm a reserva e apenas leem a linha, então renovações de
+organizações diferentes não conflitam nela entre si; uma renovação só é
+refeita quando outra organização reserva no mesmo instante (#573; prova: `platform/convex/billingReconcileContention.test.ts`
+› "conciliações concorrentes de organizações diferentes renovam sem escrever na
+linha global de totais").
+
 ## Plano anual
 
 O anual dá 12 meses pelo preço de 10
