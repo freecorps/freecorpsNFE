@@ -13,6 +13,7 @@ import {
   referenceVersion,
 } from "./references.js";
 import { registryLookup } from "./registry.js";
+import { fiscalStatuses } from "./labels.js";
 
 export const apiVersion = "9.0.0";
 export const toJsonSchema = z.toJSONSchema;
@@ -27,7 +28,7 @@ export const exactDecimal = z
   .string()
   .regex(/^-?\d+(?:\.\d+)?$/)
   .describe("Decimal exato, preservado como string; nunca converter para ponto flutuante.");
-export const fiscalStatus = z.enum(["unknown", "authorized", "cancelled", "denied", "conflict"]);
+export const fiscalStatus = z.enum(fiscalStatuses);
 const party = object({
   kind: z.enum(["CPF", "CNPJ"]),
   document: text,

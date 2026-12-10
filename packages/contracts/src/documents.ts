@@ -3,7 +3,6 @@ import { decimal } from "@freecorps/fiscal-core";
 export const documentContractVersion = "documents/1" as const;
 import type { z } from "zod";
 import {
-  fiscalStatus,
   documentSummary,
   documentVersion,
   fiscalSituation,
@@ -16,8 +15,15 @@ import {
   nfeItem,
   documentModel,
 } from "./external.js";
-export const fiscalStatuses = fiscalStatus.options;
-export type FiscalStatus = z.infer<typeof fiscalStatus>;
+import { nfePaymentMeansLabels, nfePaymentTypeLabels } from "./labels.js";
+export {
+  fiscalStatuses,
+  nfePaymentMeansLabels,
+  nfePaymentMeansLabelsSource,
+  nfePaymentTypeLabels,
+  nfePaymentTypeLabelsSource,
+  type FiscalStatus,
+} from "./labels.js";
 export const documentModels = documentModel.options;
 export type DocumentModel = z.infer<typeof documentModel>;
 /**
@@ -80,22 +86,6 @@ function nt2026008<K extends string>(value: unknown, keys: readonly K[]) {
   >;
 }
 /**
- * `gPgto/tpMeioPgto` codes of the IT DFe 2026.001 v1.01 ("meios de pagamento", published on
- * 2026-08-25, page 3), with its descriptions verbatim, minus the asterisk on 23 and 24 ("Novos
- * códigos que serão atualizados na tabela nacional"). The XSD only checks two digits; the IT
- * provides for the rejection of any other code at authorization, a rule the platform does not
- * evaluate. New codes arrive by updates of the IT, so this table names its version.
- */
-export const nfePaymentMeansLabelsSource = "IT DFe 2026.001 v1.01";
-export const nfePaymentMeansLabels: Readonly<Record<string, string>> = {
-  "15": "Boleto",
-  "17": "Pix QRCode",
-  "18": "TED",
-  "20": "PIX chave ou QRCode estático",
-  "23": "Pix automático",
-  "24": "TEF / booktransfer",
-};
-/**
  * NT 2026.006 `gPgtoVinc`, read by nfe-parser/6. As with `nt2026008`, a stored version without
  * it gives `null`; inside, `gPgtoVinc: null` is a group the XML omits. `tpMeioPgtoLabel` is
  * derived here, never stored: a code outside the IT table keeps its value with a `null` label.
@@ -120,38 +110,6 @@ function nt2026006(value: unknown) {
     }),
   };
 }
-/**
- * `detPag/tPag` codes of the national "Tabela de Meios de pagamento" published on the NF-e portal
- * on 2026-03-06 (XLSX, SHA-256 f85d4a6d…8a2d), column "Descrição", verbatim without the trailing
- * spaces of 05 and 24. The XSD only checks two digits; a code outside the table keeps its value
- * with a `null` label.
- */
-export const nfePaymentTypeLabelsSource = "Tabela de Meios de Pagamento de 06/03/2026";
-export const nfePaymentTypeLabels: Readonly<Record<string, string>> = {
-  "01": "Dinheiro",
-  "02": "Cheque",
-  "03": "Cartão de Crédito",
-  "04": "Cartão de Débito",
-  "05": "Cartão da Loja (Private Label), Crediário Digital, Outros Crediários",
-  "10": "Vale Alimentação",
-  "11": "Vale Refeição",
-  "12": "Vale Presente",
-  "13": "Vale Combustível",
-  "14": "Duplicata Mercantil",
-  "15": "Boleto Bancário",
-  "16": "Depósito Bancário",
-  "17": "Pagamento Instantâneo (PIX) - Dinâmico",
-  "18": "TED (Transferência Eletrônica Disponível)",
-  "19": "Programa de fidelidade, Cashback, Crédito Virtual",
-  "20": "Pagamento Instantâneo (PIX) - Estático",
-  "21": "Crédito em Loja",
-  "22": "Pagamento Eletrônico não Informado - falha de hardware do sistema emissor",
-  "23": "Pagamento Instantâneo (PIX) - Automático",
-  "24": 'TEF - "Book Transfer"',
-  "90": "Sem Pagamento",
-  "91": "Pagamento Posterior",
-  "99": "Outros",
-};
 /**
  * `infNFe/pag`, read by nfe-parser/9. A stored version without it was processed earlier: `null`
  * asks for reprocessing. `tPagLabel` is derived here, never stored.

@@ -5,13 +5,14 @@ import { useQuery } from "../lib/convex-query";
 import { usePrewarm } from "../lib/prewarm";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
+import type { DocumentModel } from "@freecorps/contracts/documents";
+// The labels module has no zod: importing values from `documents` would bring the REST schemas.
 import {
   fiscalStatuses,
   nfePaymentMeansLabelsSource,
   nfePaymentTypeLabelsSource,
-  type DocumentModel,
   type FiscalStatus,
-} from "@freecorps/contracts/documents";
+} from "@freecorps/contracts/labels";
 import { api } from "../../../../platform/convex/_generated/api";
 import { useContent } from "./content";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
