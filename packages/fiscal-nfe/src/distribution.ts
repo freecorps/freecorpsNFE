@@ -6,7 +6,7 @@
  */
 import { gunzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
-import { normalizeCnpj } from "@freecorps/fiscal-core";
+import { normalizeCnpj, validateAccessKey } from "@freecorps/fiscal-core";
 import { child, children, decodeXml, dom, fail, NFE_NS, serialize, text, value } from "./xml.js";
 import { validateDistributionSchema } from "./schema.js";
 
@@ -22,12 +22,18 @@ export const DISTRIBUTION_ENDPOINTS = {
   sandbox: "https://hom1.nfe.fazenda.gov.br/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx",
   production: "https://www1.nfe.fazenda.gov.br/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx",
 } as const;
+/**
+ * `distNSU` reads the queue from a cursor and `consNSU` asks one NSU; `consChNFe` asks one NF-e by
+ * its access key (NT 2014.002 §3.6), outside the queue: its answer moves no cursor.
+ */
 export type DistributionRequest = {
   cnpj: string;
   environment: "sandbox" | "production";
-  nsu: string;
-  mode?: "distNSU" | "consNSU";
-};
+} & (
+  | { mode?: "distNSU" | "consNSU"; nsu: string; accessKey?: never }
+  | { mode: "consChNFe"; accessKey: string; nsu?: never }
+);
+export type DistributionMode = NonNullable<DistributionRequest["mode"]>;
 /**
  * `eventType` is the `tpEvento` of a `resEvento` or `procEventoNFe` envelope, read without
  * depending on the parser accepting that event (#29); `null` for any other envelope or when the
@@ -53,14 +59,25 @@ export function normalizeNsu(input: string): string {
 export function distributionRequest(input: DistributionRequest) {
   const cnpj = normalizeCnpj(input.cnpj);
   if (!cnpj || cnpj !== input.cnpj) return fail("DISTRIBUTION_CNPJ_INVALID");
-  const nsu = normalizeNsu(input.nsu);
   const mode = input.mode ?? "distNSU";
   if (
-    !["distNSU", "consNSU"].includes(mode) ||
+    !["distNSU", "consNSU", "consChNFe"].includes(mode) ||
     !Object.hasOwn(DISTRIBUTION_ENDPOINTS, input.environment)
   )
     return fail("DISTRIBUTION_REQUEST_INVALID");
-  const data = `<distDFeInt xmlns="${NFE_NS}" versao="1.01"><tpAmb>${input.environment === "production" ? "1" : "2"}</tpAmb><CNPJ>${cnpj}</CNPJ><${mode}><${mode === "distNSU" ? "ultNSU" : "NSU"}>${nsu}</${mode === "distNSU" ? "ultNSU" : "NSU"}></${mode}></distDFeInt>`;
+  let query: string;
+  if (mode === "consChNFe") {
+    // The XSD only checks the characters; the key's own rules (check digit, model 55, issuer) fail
+    // here, before a query that would spend the hourly limit the NT shares with `consNSU`.
+    const key = typeof input.accessKey === "string" ? validateAccessKey(input.accessKey) : null;
+    if (!key?.ok) return fail("DISTRIBUTION_ACCESS_KEY_INVALID");
+    query = `<consChNFe><chNFe>${key.key}</chNFe></consChNFe>`;
+  } else {
+    const nsu = normalizeNsu(input.nsu ?? "");
+    const field = mode === "distNSU" ? "ultNSU" : "NSU";
+    query = `<${mode}><${field}>${nsu}</${field}></${mode}>`;
+  }
+  const data = `<distDFeInt xmlns="${NFE_NS}" versao="1.01"><tpAmb>${input.environment === "production" ? "1" : "2"}</tpAmb><CNPJ>${cnpj}</CNPJ>${query}</distDFeInt>`;
   validateDistributionSchema(data, "distDFeInt");
   const service = "http://www.portalfiscal.inf.br/nfe/wsdl/NFeDistribuicaoDFe";
   return {
@@ -72,10 +89,15 @@ export function distributionRequest(input: DistributionRequest) {
     body: `<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><nfeDistDFeInteresse xmlns="${service}"><nfeDadosMsg>${data}</nfeDadosMsg></nfeDistDFeInteresse></soap:Body></soap:Envelope>`,
   };
 }
-/** Interpretation has no cursor, clock, retry policy or implicit network access. */
+/**
+ * Interpretation has no cursor, clock, retry policy or implicit network access. In the queue modes
+ * every envelope sits at or below the answer's `ultNSU`; a `consChNFe` answer is outside the queue,
+ * so that bound does not apply and its `ultNSU`/`maxNSU` are no cursor for the caller.
+ */
 export function parseDistribution(
   bytes: Uint8Array,
   environment: DistributionRequest["environment"],
+  mode: DistributionMode = "distNSU",
 ): DistributionResponse {
   if (bytes.byteLength > DISTRIBUTION_LIMITS.response) return fail("DISTRIBUTION_RESPONSE_LIMIT");
   const document = dom(decodeXml(bytes));
@@ -139,7 +161,9 @@ export function parseDistribution(
   });
   if (
     envelopes.some(
-      (e, i) => (i > 0 && e.nsu <= envelopes[i - 1]!.nsu) || (lastNsu !== null && e.nsu > lastNsu),
+      (e, i) =>
+        (i > 0 && e.nsu <= envelopes[i - 1]!.nsu) ||
+        (mode !== "consChNFe" && lastNsu !== null && e.nsu > lastNsu),
     )
   )
     return fail("DISTRIBUTION_SEQUENCE_INVALID");
@@ -182,5 +206,5 @@ export async function distribute<Credential>(
   },
 ) {
   const raw = await input.transport(distributionRequest(input), input.credential);
-  return { raw, ...parseDistribution(raw, input.environment) };
+  return { raw, ...parseDistribution(raw, input.environment, input.mode) };
 }

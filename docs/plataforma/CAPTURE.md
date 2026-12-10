@@ -87,8 +87,13 @@ interpretação e `distribute` com transporte e credencial opaca injetados.
 Reutiliza XML protegido, XSD e corpus da validação XML. Não lê Convex, cofre, relógio,
 ambiente global ou cursor persistido; não agenda nem autoriza. Repetir as
 mesmas entradas produz o mesmo resultado. Um serviço NF-e não exigiu criar
-ou renomear pacote. `ci:boundaries` impede dependências da plataforma nos
-pacotes independentes; `xml:prove` instala tarballs fora do monorepo e testa
+ou renomear pacote. O conector monta e lê também `consChNFe`, a consulta de
+uma NF-e pela chave (#547): valida a chave com `validateAccessKey` antes do
+envio e, como a resposta fica fora da fila, não limita o NSU dos envelopes
+pelo `ultNSU` dela nem confere a chave dos envelopes, que fica com o
+chamador. Nenhum fluxo da plataforma envia `consChNFe` ainda; a operação de
+recuperação por chave é a #548. `ci:boundaries` impede dependências da
+plataforma nos pacotes independentes; `xml:prove` instala tarballs fora do monorepo e testa
 distribuição sem conta SaaS.
 
 Limites: resposta 2 MiB, até 50 envelopes, 2 MiB por envelope expandido,
