@@ -1,8 +1,9 @@
 # Escritas fora do caminho de leitura REST (#568)
 
-Medição de 10/12/2026 no Convex local do worktree, sobre a base `a003f2e8`
-("antes") e a branch da #568 ("depois"), com o mesmo backend e a mesma
-máquina. Os números absolutos são do backend local, sem a rede até a nuvem;
+Medição de 10/12/2026 no Convex local do worktree: as funções da `main`
+("antes") e as da branch da #568 ("depois"), publicadas em sequência no mesmo
+backend, uma rodada logo após a outra, para a carga da máquina pesar igual nas
+duas. Os números absolutos são do backend local, sem a rede até a nuvem;
 servem para comparar as duas revisões, não para prever a latência do
 hospedado.
 
@@ -38,15 +39,16 @@ escreve".
 
 | Rota                  | Antes (mediana) | Depois (mediana) | Antes (p90) | Depois (p90) |
 | --------------------- | --------------: | ---------------: | ----------: | -----------: |
-| `getOperation`        |           196,7 |            127,1 |       260,3 |        151,7 |
-| `getCapabilities`     |           135,5 |            132,5 |       145,2 |        143,2 |
-| `listDocuments (404)` |           187,3 |            177,7 |       214,5 |        192,3 |
+| `getOperation`        |           153,9 |             79,6 |       167,4 |        103,4 |
+| `getCapabilities`     |            80,7 |             79,0 |       112,7 |        104,0 |
+| `listDocuments (404)` |           113,2 |            112,2 |       144,4 |        138,3 |
 
-`getOperation` deixa de rodar como mutation e cai cerca de 35%. Nas outras
-rotas a diferença local é a telemetria sem a segunda autenticação da chave;
-no hospedado soma-se a mutation de registro de acesso que deixou de existir.
-O máximo de 2174,7 ms de `listDocuments` no "depois" é uma amostra isolada
-(p90 de 192,3 ms).
+`getOperation` deixa de rodar como mutation e cai quase pela metade. Nas
+outras rotas a diferença local fica no ruído: localmente a telemetria custa o
+mesmo, e a mutation de registro de acesso que deixou de existir só roda no
+hospedado, com IP assinado. Uma rodada anterior, com a máquina mais carregada,
+deu a mesma direção (`getOperation` de 196,7 para 127,1 ms de mediana; as
+outras rotas a menos de 10 ms uma da outra).
 
 ## Transações por chamada
 
