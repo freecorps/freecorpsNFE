@@ -347,6 +347,8 @@ it("rewrites only the listings a projection changed", async () => {
     f.t.run(async (ctx) => updateListings(ctx, (await ctx.db.get("fiscalDocuments", doc!._id))!)),
   );
   expect(same.documentListings ?? 0).toBe(0);
+  // Nor the document: the listings write no `listedAt` over the one it already has (#572).
+  expect(same.fiscalDocuments ?? 0).toBe(0);
   expect(await rows()).toEqual(before);
   // A new status rewrites its two keys and keeps the two of every status.
   const changed = await written(() => cancel(f, [doc!._id]));
