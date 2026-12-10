@@ -15,7 +15,9 @@
     "_console-shared.js",
     "src/main.tsx",
     "src/session/protected-layout.tsx",
-    "src/session/console-home.tsx"
+    "src/session/console-home.tsx",
+    "src/organizations/organization-layout.tsx",
+    "src/organizations/organization-home.tsx"
   ],
   "/app": [
     "console.html",
