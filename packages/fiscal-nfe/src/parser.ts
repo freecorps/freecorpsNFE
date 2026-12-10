@@ -20,9 +20,11 @@ import {
   PARSER_VERSION,
   type DeclaredTaxField,
   type EventReceipt,
+  type Invoice,
   type NfeModel,
   type ParsedNfe,
   type Party,
+  type PaymentDetail,
   type PaymentLink,
   type Protocol,
   type Source,
@@ -180,6 +182,84 @@ function paymentLinks(node: Element, supported: Supported) {
     };
   });
 }
+/** `TString` of the NF-e layout with the element's length bounds, as one expression. */
+function latin1Text(minimum: 1 | 2, maximum: number): RegExp {
+  const inner = `[\\u0020-\\u00FF]{0,${maximum - 2}}[\\u0021-\\u00FF]`;
+  return new RegExp(
+    minimum === 1 ? `^[\\u0021-\\u00FF](?:${inner})?$` : `^[\\u0021-\\u00FF]${inner}$`,
+  );
+}
+const cnpj = /^[A-Z0-9]{12}\d{2}$/;
+/** `TUfEmi`: the 27 states; `EX` is not a payment state. */
+const issuerState =
+  /^(?:AC|AL|AM|AP|BA|CE|DF|ES|GO|MA|MG|MS|MT|PA|PB|PE|PI|PR|RJ|RN|RO|RR|RS|SC|SE|SP|TO)$/;
+/** `TData`: a calendar date of the 2000s, as the XSD pattern admits. */
+function calendarDate(node: Element, name: string): string | null {
+  const result = value(node, name, true);
+  if (result === null) return null;
+  const [year, month, day] = checked(result, /^20\d{2}-\d{2}-\d{2}$/, name)
+    .split("-")
+    .map(Number);
+  const calendar = new Date(Date.UTC(year!, month! - 1, day!));
+  if (calendar.getUTCMonth() + 1 !== month || calendar.getUTCDate() !== day)
+    return fail("XML_FIELD_INVALID", name);
+  return result;
+}
+function optionalCode(node: Element, name: string, pattern: RegExp): string | null {
+  const result = value(node, name, true);
+  return result === null ? null : checked(result, pattern, name);
+}
+/**
+ * `infNFe/pag` (group YA), read as declared. Shapes follow PL_010g: up to 100 `detPag`, `vPag`
+ * and `vTroco` as `TDec_1302`, codes with their digits. Which codes a payment may use, and the
+ * rules the SEFAZ applies to the group, are not evaluated here.
+ */
+function payments(node: Element | null, supported: Supported): Invoice["payment"] {
+  if (!node) return { detPag: [], vTroco: null };
+  const details = children(node, "detPag");
+  if (details.length > 100) return fail("XML_LIMIT_EXCEEDED", "detPag");
+  supported(node, ["detPag", "vTroco"], "infNFe.pag");
+  return {
+    detPag: details.map((detail): PaymentDetail => {
+      const card = child(detail, "card", true);
+      const CNPJPag = optionalCode(detail, "CNPJPag", cnpj),
+        UFPag = optionalCode(detail, "UFPag", issuerState);
+      // The XSD declares CNPJPag and UFPag as one optional sequence: both or neither.
+      if ((CNPJPag === null) !== (UFPag === null)) return fail("XML_FIELD_INVALID", "UFPag");
+      supported(
+        detail,
+        ["indPag", "tPag", "xPag", "vPag", "dPag", "CNPJPag", "UFPag", "card"],
+        "infNFe.pag.detPag",
+      );
+      if (card)
+        supported(
+          card,
+          ["tpIntegra", "CNPJ", "tBand", "cAut", "CNPJReceb", "idTermPag"],
+          "infNFe.pag.detPag.card",
+        );
+      return {
+        indPag: optionalCode(detail, "indPag", /^[01]$/),
+        tPag: checked(text(detail, "tPag"), /^\d{2}$/, "tPag"),
+        xPag: optionalCode(detail, "xPag", latin1Text(2, 60)),
+        vPag: decimalField(detail, "vPag"),
+        dPag: calendarDate(detail, "dPag"),
+        CNPJPag,
+        UFPag,
+        card: card
+          ? {
+              tpIntegra: checked(text(card, "tpIntegra"), /^[12]$/, "tpIntegra"),
+              CNPJ: optionalCode(card, "CNPJ", cnpj),
+              tBand: optionalCode(card, "tBand", /^\d{2}$/),
+              cAut: optionalCode(card, "cAut", latin1Text(1, 128)),
+              CNPJReceb: optionalCode(card, "CNPJReceb", cnpj),
+              idTermPag: optionalCode(card, "idTermPag", latin1Text(1, 40)),
+            }
+          : null,
+      };
+    }),
+    vTroco: optionalDecimal(node, "vTroco"),
+  };
+}
 function protocol(node: Element): Protocol {
   return {
     key: text(node, "chNFe"),
@@ -261,7 +341,8 @@ function parseXml(xml: string, source: Source, originalSha256: string): ParsedNf
     const items = new Set<string>();
     const dest = child(info, "dest", true),
       total = required(info, "total"),
-      paymentLink = child(info, "gPgtoVinc", true);
+      paymentLink = child(info, "gPgtoVinc", true),
+      payment = child(info, "pag", true);
     const protocolRoot = root.localName === "nfeProc" ? child(root, "protNFe", true) : null;
     supported(nfe, ["infNFe"], "NFe");
     if (root.localName === "nfeProc") supported(root, ["NFe", "protNFe"], "nfeProc");
@@ -271,7 +352,7 @@ function parseXml(xml: string, source: Source, originalSha256: string): ParsedNf
         ["chNFe", "tpAmb", "cStat", "nProt", "dhRecbto", "digVal"],
         "protNFe.infProt",
       );
-    supported(info, ["ide", "emit", "dest", "det", "total", "gPgtoVinc"], "infNFe");
+    supported(info, ["ide", "emit", "dest", "det", "total", "pag", "gPgtoVinc"], "infNFe");
     supported(emit, ["CNPJ", "CPF", "xNome", "IE"], "infNFe.emit");
     supported(
       ide,
@@ -312,6 +393,7 @@ function parseXml(xml: string, source: Source, originalSha256: string): ParsedNf
       totals: fields(total),
       nt2026008: { vProdLiqTot: optionalDecimal(total, "vProdLiqTot") },
       nt2026006: { gPgtoVinc: paymentLink ? paymentLinks(paymentLink, supported) : null },
+      payment: payments(payment, supported),
       products: detail.map((det) => {
         const product = required(det, "prod"),
           taxes = child(det, "imposto", true);

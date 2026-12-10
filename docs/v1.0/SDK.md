@@ -111,6 +111,17 @@ recusa com `INVALID_RESPONSE` o documento, as versões e a página da lista que
 trazem uma NFC-e, e a resposta de `getCapabilities`. Um `switch` exaustivo sobre `model` precisa de um caso
 para `"65"` ou de um ramo padrão; o enum continua crescendo de forma aditiva.
 
+Ainda na 9.0.0, a NF-e completa ganha `payment` (#13): o grupo `pag`, com um
+item por `detPag` (`indPag`, `tPag`, `tPagLabel`, `xPag`, `vPag`, `dPag`,
+`CNPJPag`, `UFPag` e `card`) e o `vTroco`. `vPag` e `vTroco` são decimais
+exatos em texto, como os demais valores; `payment: null` indica versão
+processada antes do `nfe-parser/9`
+([DOCUMENTS.md](../plataforma/DOCUMENTS.md#informações-de-pagamento-pag)). Como
+os objetos de resposta são estritos, o SDK 0.2.0 recusa com
+`INVALID_RESPONSE` toda resposta que traz o payload de uma NF-e ou NFC-e
+completa, inclusive de versões anteriores, que passam a trazer
+`payment: null`; o SDK 0.3.0 embute o campo.
+
 `packages/contracts/src/external.ts` é a única definição editável das estruturas
 REST. Os schemas Zod 4.6.0 validam a borda HTTP e o cliente; `z.infer` deriva os
 tipos TypeScript. `documents.ts` conserva a projeção explícita do modelo fiscal,

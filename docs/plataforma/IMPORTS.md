@@ -256,7 +256,8 @@ Desde a #540, a importação aceita a NFC-e modelo 65 completa, como `NFe` ou
 NF-e e passa pelas mesmas etapas: XSD do PL_010g, identidade, assinatura e
 evidência do protocolo. O documento sai com `model: "65"` e o mesmo
 `payload.kind: "invoice"` da NF-e 55, inclusive os grupos `IBSCBS` e
-`IBSCBSTot` da NT 2025.002 e o `gPgtoVinc`, lidos como declarados. O grupo
+`IBSCBSTot` da NT 2025.002, o `gPgtoVinc` e o grupo de pagamento `pag`,
+lidos como declarados. O grupo
 `infNFeSupl`, com o QR code do cupom, fica no XML original e aparece em
 `unsupportedFields` como não projetado, sem recusar a nota.
 

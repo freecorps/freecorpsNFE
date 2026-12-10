@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ExportDocument } from "../exports/exports";
 import { useMutation } from "convex/react";
 import { useQuery } from "../lib/convex-query";
@@ -8,6 +8,7 @@ import type { FunctionReturnType } from "convex/server";
 import {
   fiscalStatuses,
   nfePaymentMeansLabelsSource,
+  nfePaymentTypeLabelsSource,
   type DocumentModel,
   type FiscalStatus,
 } from "@freecorps/contracts/documents";
@@ -1118,6 +1119,20 @@ function invoiceFields(data: Invoice) {
         data.nt2026008?.vProdLiqTot,
       ],
     ]),
+    // Before nfe-parser/9 the payment group was not read: say so, as for the purpose.
+    ...(data.payment === null
+      ? [
+          {
+            key: "payment",
+            term: <FieldTerm label="Informações de pagamento" tag="pag" />,
+            value: (
+              <span className="fiscal-absent">
+                Não extraídas nesta versão. Reprocesse o documento para lê-las do XML original.
+              </span>
+            ),
+          },
+        ]
+      : []),
     // A version from before nfe-parser/6 cannot say whether the XML has the group: say so, as
     // for the purpose. An XML without the group shows nothing; one with it gets its own card.
     ...(data.nt2026006 === null
@@ -1206,6 +1221,136 @@ function PaymentLinks({ links }: { links: PaymentLink[] }) {
         </ul>
       ) : (
         <p className="ui-help">O XML declara o grupo sem nenhum pagamento.</p>
+      )}
+    </Card>
+  );
+}
+type Payment = NonNullable<Invoice["payment"]>;
+const paymentTerms: Record<"0" | "1", string> = { "0": "À vista", "1": "A prazo" };
+/**
+ * `infNFe/pag` as declared: one entry per `detPag`, in the XML order, with the national table's
+ * description beside the code. Optional elements the XML omits are left out, not shown as zero.
+ */
+function Payments({ payment }: { payment: Payment }) {
+  const unlisted = `Fora da ${nfePaymentTypeLabelsSource}`;
+  const optional = (key: string, label: string, tag: string, value: ReactNode | null) =>
+    value === null ? [] : [{ key, term: <FieldTerm label={label} tag={tag} />, value }];
+  const mono = (value: string | null) =>
+    value === null ? null : <span className="ui-mono">{value}</span>;
+  const cnpj = (value: string | null) =>
+    value === null ? null : <span className="ui-mono">{formatCnpj(value)}</span>;
+  return (
+    <Card
+      title="Informações de pagamento"
+      description={
+        <>
+          Grupo <span className="ui-mono">pag</span> da NF-e, como declarado no XML. Não confirma
+          pagamento nem liquidação.
+        </>
+      }
+    >
+      {payment.detPag.length ? (
+        <ul className="fiscal-list">
+          {payment.detPag.map((detail, index) => (
+            <li key={index} className="fiscal-item">
+              <h3 className="fiscal-item__title">Forma de pagamento {index + 1}</h3>
+              <DescriptionList
+                className="fiscal-figures"
+                items={[
+                  {
+                    key: "type",
+                    term: <FieldTerm label="Forma de pagamento" tag="tPag" />,
+                    value: codeValue({ code: detail.tPag, label: detail.tPagLabel }, unlisted),
+                  },
+                  ...optional("description", "Descrição do meio de pagamento", "xPag", detail.xPag),
+                  {
+                    key: "amount",
+                    term: <FieldTerm label="Valor do pagamento" tag="vPag" />,
+                    value: <span className="fiscal-num">{formatBRL(detail.vPag)}</span>,
+                  },
+                  ...optional(
+                    "term",
+                    "Indicador da forma de pagamento",
+                    "indPag",
+                    detail.indPag === null ? null : paymentTerms[detail.indPag],
+                  ),
+                  ...optional(
+                    "date",
+                    "Data do pagamento",
+                    "dPag",
+                    detail.dPag === null ? null : formatIsoDate(detail.dPag),
+                  ),
+                  ...optional(
+                    "transactional",
+                    "CNPJ transacional do pagamento",
+                    "CNPJPag",
+                    detail.CNPJPag === null ? null : (
+                      <>
+                        {cnpj(detail.CNPJPag)} · {detail.UFPag}
+                      </>
+                    ),
+                  ),
+                  ...(detail.card
+                    ? [
+                        {
+                          key: "integration",
+                          term: <FieldTerm label="Tipo de integração" tag="tpIntegra" />,
+                          value:
+                            detail.card.tpIntegra === "1"
+                              ? "Integrado ao sistema de automação"
+                              : "Não integrado ao sistema de automação",
+                        },
+                        ...optional(
+                          "institution",
+                          "CNPJ da instituição de pagamento",
+                          "CNPJ",
+                          cnpj(detail.card.CNPJ),
+                        ),
+                        ...optional(
+                          "brand",
+                          "Bandeira da operadora de cartão",
+                          "tBand",
+                          mono(detail.card.tBand),
+                        ),
+                        ...optional(
+                          "authorization",
+                          "Número de autorização",
+                          "cAut",
+                          mono(detail.card.cAut),
+                        ),
+                        ...optional(
+                          "beneficiary",
+                          "CNPJ do beneficiário do pagamento",
+                          "CNPJReceb",
+                          cnpj(detail.card.CNPJReceb),
+                        ),
+                        ...optional(
+                          "terminal",
+                          "Identificador do terminal de pagamento",
+                          "idTermPag",
+                          mono(detail.card.idTermPag),
+                        ),
+                      ]
+                    : []),
+                ]}
+              />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="ui-help">O XML não declara nenhuma forma de pagamento.</p>
+      )}
+      {payment.vTroco === null ? null : (
+        <DescriptionList
+          className="fiscal-figures"
+          items={[
+            {
+              key: "change",
+              term: <FieldTerm label="Valor do troco" tag="vTroco" />,
+              value: <span className="fiscal-num">{formatBRL(payment.vTroco)}</span>,
+            },
+          ]}
+        />
       )}
     </Card>
   );
@@ -1334,10 +1479,12 @@ function DocumentData({ detail }: { detail: Detail }) {
       </div>
     </Card>
   );
-  return paymentLinks ? (
+  const payment = data.kind === "invoice" ? data.payment : null;
+  return payment || paymentLinks ? (
     <div className="fiscal-stack">
       {card}
-      <PaymentLinks links={paymentLinks} />
+      {payment ? <Payments payment={payment} /> : null}
+      {paymentLinks ? <PaymentLinks links={paymentLinks} /> : null}
     </div>
   ) : (
     card
