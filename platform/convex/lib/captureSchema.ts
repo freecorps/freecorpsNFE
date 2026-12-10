@@ -2,7 +2,13 @@ import { defineTable } from "convex/server";
 import { v } from "convex/values";
 import { archiveOriginFields } from "./coldArchiveSchema";
 import { scopeFields } from "./operationValues";
-import { captureAlertDelivery, captureAlertKind, captureMode, captureState } from "./captureValues";
+import {
+  captureAlertDelivery,
+  captureAlertKind,
+  captureBatchMode,
+  captureMode,
+  captureState,
+} from "./captureValues";
 export const captureTables = {
   captureProofResponses: defineTable({
     ...archiveOriginFields,
@@ -76,8 +82,14 @@ export const captureTables = {
     streamId: v.id("captureStreams"),
     operationId: v.id("operations"),
     ownerVersion: v.number(),
-    requestNsu: v.string(),
-    mode: captureMode,
+    /** The NSU a stream query asked; absent on a key recovery's batch (#548). */
+    requestNsu: v.optional(v.string()),
+    mode: captureBatchMode,
+    /**
+     * The key a `consChNFe` asked (#548). Its answer's `ultNSU` and `maxNSU` are not a cursor and
+     * are never written here: `lastNsu` and `maxNsu` stay absent on such a batch.
+     */
+    accessKey: v.optional(v.string()),
     rawId: v.id("_storage"),
     rawHash: v.string(),
     status: v.optional(v.string()),

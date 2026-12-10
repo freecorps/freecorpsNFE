@@ -99,6 +99,8 @@ const unreachedFromA: Record<string, string> = {
   "GET /v1/issuances/{issuanceId}": foreignIssuances,
   "POST /v1/issuances/{issuanceId}/cancellation":
     "exige o snapshot completo da emissão; issuanceRest.test.ts, 'nega cancelar por outro projeto, por chave revogada e com concessão sem documents:cancel'",
+  "POST /v1/connections/nfe/recover":
+    "exige a captura ativada da empresa; capturesKey.test.ts, 'isola a recuperação por organização, projeto, empresa, escopo e ambiente, inclusive na resposta deduplicada'",
   "GET /v1/references/municipalities": references,
   "GET /v1/references/municipalities/{code}": references,
   "GET /v1/references/ncm": references,

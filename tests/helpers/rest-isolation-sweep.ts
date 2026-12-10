@@ -124,6 +124,8 @@ const patternSamples: Record<string, string> = {
   "^[^/\\\\\\x00-\\x1f\\x7f]{1,180}\\.[xX][mM][lL]$": "nota.xml",
   "^\\d{1,13}(?:\\.\\d{1,2})?$": "1.00",
   "^\\d{1,2}(?:\\.\\d{1,4})?$": "2.00",
+  // A synthetic NF-e key with a valid check digit (the corpus's), for a key recovery (#548).
+  "^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$": "35260911222333000181550010000000691123456787",
 };
 
 const selectorOf = (op: string, name: string) =>

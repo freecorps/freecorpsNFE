@@ -18,7 +18,7 @@ import { route as webhookRoute } from "./webhookRest";
 import { route as capabilityRoute } from "./capabilityRest";
 import { route as referenceRoute } from "./referenceRest";
 import { route as registryRoute } from "./registryRest";
-import { route as captureRoute } from "./captureRest";
+import { route as captureRoute, recoverRoute } from "./captureRest";
 import { route as stripeRoute } from "./stripeRest";
 import { route as billingRoute } from "./billingRest";
 
@@ -31,6 +31,7 @@ http.route({ path: "/v1/export-download", method: "GET", handler: exportDownload
 http.route({ path: "/v1/export-download", method: "OPTIONS", handler: exportDownloadRoute });
 http.route({ path: "/v1/connections/nfe", method: "GET", handler: captureRoute });
 http.route({ path: "/v1/connections/nfe", method: "POST", handler: captureRoute });
+http.route({ path: "/v1/connections/nfe/recover", method: "POST", handler: recoverRoute });
 http.route({ pathPrefix: "/v1/registry/cnpj/", method: "GET", handler: registryRoute });
 http.route({ pathPrefix: "/v1/registry/cnpj/", method: "POST", handler: registryRoute });
 http.route({ pathPrefix: "/v1/references/", method: "GET", handler: referenceRoute });

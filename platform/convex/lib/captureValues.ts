@@ -65,6 +65,16 @@ export const deferralAudit = v.union(
  */
 export const attemptUsageKey = (op: Doc<"operations">) => `${firstId(op)}:${op.fence}`;
 export const captureMode = v.union(v.literal("distNSU"), v.literal("consNSU"));
+/**
+ * The query a `captureBatches` row answers: the stream's `distNSU` or `consNSU`, or the
+ * `consChNFe` of a key recovery (#548), which only that operation reads.
+ */
+export const captureBatchMode = v.union(captureMode, v.literal("consChNFe"));
+/**
+ * Matches the connector's 2 MiB response + 16 MiB expanded envelope ceiling: what a query reserves
+ * in bytes and file capacity before it leaves.
+ */
+export const CAPTURE_RESERVED_BYTES = 18 * 1024 * 1024;
 export const captureTask = {
   name: "connections.sync",
   workload: "capture",
@@ -74,6 +84,28 @@ export const captureTask = {
   checkpoint: "captureProcessing:checkpoint",
   onSucceeded: "captureProcessing:published",
 } as const;
+/**
+ * Recovery of one NF-e by its access key (#548): one `consChNFe` for the company's capture stream
+ * in the environment, outside the queue. It never moves the stream's checkpoint, cursor, `maxNSU`
+ * nor mode; it shares the stream's `consNSU` budget (`recoverySlot`), the site's gates and the
+ * vault. Its envelopes become originals and documents like the stream's (`captureKeyProcessing`).
+ */
+export const captureKeyTask = {
+  name: "connections.recover",
+  workload: "capture",
+  scope: "connections:write",
+  executor: "captureKeyWorker:execute",
+  reconciler: "captureKeyWorker:execute",
+  checkpoint: "captureKeyProcessing:checkpoint",
+} as const;
+/** `captureAudit` action of a `consChNFe` reserved by a key recovery, counted in the budget. */
+export const KEY_QUERY_STARTED = "key_query_started";
+/** Whether `task` is exactly `captureKeyTask`, every field: a partial task never is. */
+export function isCaptureKey(task: Partial<Doc<"operations">["task"]>) {
+  return (Object.keys(captureKeyTask) as (keyof typeof captureKeyTask)[]).every(
+    (field) => task[field] === captureKeyTask[field],
+  );
+}
 /**
  * Processing of a document the capture already stored (`captureEnvelopes.artifactId`): the
  * import executor reads the stored XML and publishes the document, with no source query and no

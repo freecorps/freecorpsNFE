@@ -92,6 +92,22 @@ A captura em Produção exige um plano vigente atribuído pela Freecorps, com co
 
 Uma nota pode chegar só como resumo (`resNFe`), com `completeness: "summary"`: chave, emitente e valor, sem itens. A Receita pode liberar o XML completo depois que a empresa registra a Ciência da Operação, fora da plataforma, e ele pode chegar numa consulta seguinte. No console, a nota aparece como <Ui>Só resumo, sem itens</Ui>, e o filtro <Ui>Conteúdo: Só resumo, sem itens</Ui> lista só essas notas.
 
+## Recuperar uma NF-e pela chave [#chave]
+
+Quando uma nota ainda não chegou pela fila, ou chegou só como resumo, <Op id="recoverCapture" /> pede essa nota à Receita pela chave de acesso de 44 posições (`consChNFe`). Envie `companyId`, `accessKey` e o cabeçalho `Idempotency-Key`; a chave precisa de `connections:write`, do ambiente e da empresa concedidos, e a empresa precisa de uma captura iniciada pelo mesmo projeto no ambiente. A resposta traz o `operationId`. Acompanhe a operação: o resultado fica em `result`, com `outcome`:
+
+| `outcome`          | O que aconteceu                                                                           |
+| ------------------ | ----------------------------------------------------------------------------------------- |
+| `document`         | A Receita entregou a nota completa                                                        |
+| `summary`          | Só o resumo: o XML completo depende da Ciência da Operação, que a plataforma não registra |
+| `events`           | Só eventos da nota                                                                        |
+| `not_found`        | A Receita não tem essa chave para o CNPJ (137)                                            |
+| `blocked`          | Bloqueio por consumo indevido (656): a captura espera uma hora                            |
+| `unavailable`      | Outra rejeição da Receita, com o código em `status`                                       |
+| `already_captured` | A nota completa já estava guardada, em `documentId`; nada foi consultado                  |
+
+O que chega vira documento como qualquer item capturado, e a mesma nota recebida de novo, pela chave ou pela fila, continua sendo um documento só. A recuperação não move o `checkpoint` nem o cursor da captura. Ela divide com as [buscas de lacunas](#lacunas) o limite de 6 consultas por hora (3 no dia seguinte a um 656); acima dele, a operação espera com `SOURCE_COOLDOWN`. Cada consulta conta na cota de capturas, como as da fila. Se um registro da resposta for de outra chave, a operação falha com `SOURCE_KEY_MISMATCH` e nada vira documento. No `sandbox`, termina com `FISCAL_TRANSPORT_DISABLED`, sem consultar nem cobrar.
+
 ## Estados e códigos [#codigos]
 
 <Op id="getCapture" /> traz `state` (`active`, `paused` ou `attention`) e `code`, o motivo. Quando a

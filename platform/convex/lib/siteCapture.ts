@@ -1,6 +1,6 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
-import { captureTask, isCaptureProcessing } from "./captureValues";
+import { captureTask, isCaptureKey, isCaptureProcessing } from "./captureValues";
 import { certificateHead, certificateUsable } from "./certificateAccess";
 import { baseEnvironment } from "./environmentAccess";
 import {
@@ -56,6 +56,21 @@ export function isSiteCapture(op: Doc<"operations">) {
 }
 
 /**
+ * A production query of the source on the hosted site: the stream's (`isSiteCapture`) or a key
+ * recovery's (#548). Both pass the same gates before the vault opens (`siteCaptureDecision`) and
+ * count in the same hourly ceiling; only the stream's has a release source, continuations and an
+ * attention of the stream.
+ */
+export function isSiteCaptureQuery(op: Doc<"operations">) {
+  return (
+    isSiteCapture(op) ||
+    (requirePlatformEnvironment().installation &&
+      op.environment === "production" &&
+      isCaptureKey(op.task))
+  );
+}
+
+/**
  * How long a capture waits before checking the general stop again: the source's own shortest
  * window at the end of the queue, so a resume costs at most what a normal cycle already waits,
  * and each recheck is one claim per company per hour.
@@ -74,7 +89,8 @@ export type SiteCaptureDecision =
     };
 
 /**
- * Whether this production capture operation may query the source now. Refusals carry the code
+ * Whether this production capture operation (the stream's or a key recovery's) may query the source
+ * now. Refusals carry the code
  * the operation pauses with. The hourly ceiling defers instead, to the end of its window, and so
  * does the Freecorps general stop (#424), by `HALT_RECHECK_MS`: a temporary stop of Freecorps
  * never puts the customer's stream in attention nor asks the customer to resume it. A release
@@ -86,7 +102,7 @@ export async function siteCaptureDecision(
   certificateId: Id<"certificates"> | undefined,
   now = Date.now(),
 ): Promise<SiteCaptureDecision> {
-  if (!isSiteCapture(op) || baseEnvironment() !== "sandbox" || !siteCaptureProfile())
+  if (!isSiteCaptureQuery(op) || baseEnvironment() !== "sandbox" || !siteCaptureProfile())
     return { allowed: false, code: "FISCAL_TRANSPORT_DISABLED" };
   const company = await ctx.db.get("companies", op.companyId);
   let streamId: Id<"captureStreams"> | undefined;

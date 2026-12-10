@@ -203,6 +203,8 @@ const upward: Record<string, string> = {
     "o fim de um plano pago agenda a inadimplência, que encerra pelo domínio do encerramento (ADR 0014, §2)",
   "captureWorker -> testing/captureProof":
     "em desenvolvimento com o fisco desligado, o worker lê o lote sintético da prova local",
+  "captureKeyWorker -> testing/captureProof":
+    "a recuperação por chave (#548) lê a mesma resposta sintética da prova local, como o worker da captura",
 };
 
 /**

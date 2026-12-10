@@ -94,6 +94,7 @@ const routes: Record<string, Expected> = {
   "GET /v1/companies/*": key(),
   "GET /v1/connections/nfe": key(),
   "POST /v1/connections/nfe": key(),
+  "POST /v1/connections/nfe/recover": key(),
   "GET /v1/document-artifacts": key(),
   "GET /v1/document-artifacts/*": key(),
   "GET /v1/documents": key(),
@@ -328,7 +329,7 @@ it("gives every HTTP route a credential class and refuses each one without crede
   expect(keys).toEqual(
     expect.arrayContaining(["GET /health", "POST /api/auth/*", "GET /v1/documents"]),
   );
-  expect(Object.values(routes).filter((route) => route.credential === "chave")).toHaveLength(33);
+  expect(Object.values(routes).filter((route) => route.credential === "chave")).toHaveLength(34);
   expect(await audit(http, routes)).toEqual([]);
 });
 

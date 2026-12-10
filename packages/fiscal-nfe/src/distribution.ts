@@ -195,6 +195,38 @@ export function envelopeEventType(xml: string): string | null {
     return null;
   }
 }
+/**
+ * The access key an envelope is about, read shallowly so the caller of a `consChNFe` can check
+ * every envelope against the key it asked for (#548): `chNFe` of a `resNFe` or `resEvento`; in a
+ * `nfeProc`, the `infNFe` `Id` and the `chNFe` of its protocol; in a `procEventoNFe`, the `chNFe`
+ * of the event and of its return. When a document carries the key more than once, every copy must
+ * agree. Any other root, a missing key or a disagreement is `null`, never an error: the caller
+ * refuses what it cannot confirm.
+ */
+export function envelopeAccessKey(xml: Uint8Array): string | null {
+  try {
+    const root = dom(decodeXml(xml)).documentElement!;
+    if (root.namespaceURI !== NFE_NS) return null;
+    const keys: (string | null)[] = [];
+    const field = (node: Element | null, local: string) =>
+      keys.push(node ? value(node, local, true) : null);
+    if (root.localName === "resNFe" || root.localName === "resEvento") field(root, "chNFe");
+    else if (root.localName === "nfeProc") {
+      const info = child(child(root, "NFe")!, "infNFe");
+      const id = info!.getAttribute("Id") ?? "";
+      keys.push(id.startsWith("NFe") ? id.slice(3) : null);
+      field(child(child(root, "protNFe")!, "infProt"), "chNFe");
+    } else if (root.localName === "procEventoNFe") {
+      field(child(child(root, "evento")!, "infEvento"), "chNFe");
+      const answer = child(root, "retEvento", true);
+      if (answer) field(child(answer, "infEvento"), "chNFe");
+    } else return null;
+    const first = keys[0];
+    return first && keys.every((key) => key === first) ? first : null;
+  } catch {
+    return null;
+  }
+}
 /** Credentials are opaque to the connector and live only in the caller's transport. */
 export async function distribute<Credential>(
   input: DistributionRequest & {

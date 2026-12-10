@@ -17,6 +17,7 @@ import {
   CAPTURE_HOUR,
   captureAlertDelivery,
   captureAlertKind,
+  captureBatchMode,
   captureMode,
   captureState,
 } from "./lib/captureValues";
@@ -185,9 +186,11 @@ export const reportFailure = internalMutation({
  * `maxNSU`, which tell a harmless 589 from a gap. NSUs, never the CNPJ.
  */
 const batchSummary = v.object({
-  mode: captureMode,
+  // Always a stream's batch (its current operation's), never a key recovery's: the wider mode
+  // and the nullable NSU only follow the table (#548).
+  mode: captureBatchMode,
   status: v.union(v.string(), v.null()),
-  requestNsu: v.string(),
+  requestNsu: v.union(v.string(), v.null()),
   lastNsu: v.union(v.string(), v.null()),
   maxNsu: v.union(v.string(), v.null()),
 });
@@ -196,7 +199,7 @@ function summaryOf(batch: Doc<"captureBatches"> | null): Infer<typeof batchSumma
     ? {
         mode: batch.mode,
         status: batch.status ?? null,
-        requestNsu: batch.requestNsu,
+        requestNsu: batch.requestNsu ?? null,
         lastNsu: batch.lastNsu ?? null,
         maxNsu: batch.maxNsu ?? null,
       }
