@@ -25,8 +25,8 @@ import {
   type Tone,
 } from "../ui/layout";
 import { EXPORTS_PAGE_SIZE, exportsListArgs } from "../lib/page-queries";
+import { formatDateTime } from "../lib/format";
 
-const date = (value: number) => new Date(value).toLocaleString("pt-BR");
 const states = {
   queued: "Na fila",
   running: "Processando",
@@ -165,7 +165,7 @@ export function describeExport(job: ListedJob, organizationName: string) {
   if (job.selection.kind === "organization")
     return {
       title: "Todos os documentos da organização",
-      detail: `${organizationName}: documentos publicados até ${date(job.createdAt)}.`,
+      detail: `${organizationName}: documentos publicados até ${formatDateTime(job.createdAt)}.`,
     };
   const d = job.description;
   return d
@@ -407,8 +407,8 @@ function ExportRow({
             className="fiscal-figures"
             items={[
               { key: "environment", term: "Ambiente", value: environmentNames[job.environment] },
-              { key: "created", term: "Solicitada em", value: date(job.createdAt) },
-              { key: "expires", term: "Disponível até", value: date(job.expiresAt) },
+              { key: "created", term: "Solicitada em", value: formatDateTime(job.createdAt) },
+              { key: "expires", term: "Disponível até", value: formatDateTime(job.expiresAt) },
               {
                 key: "parts",
                 term: "Partes preparadas",

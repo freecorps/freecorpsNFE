@@ -1143,7 +1143,10 @@ seguem as mesmas regras, e o preço unitário sai com todas as casas, como no
 DANFE. A alíquota sai por `formatRate`, como no DANFE e no DANFSe (`2.5000`
 vira `2,50%`); o console não completa casas em quantidade, e `formatBRL`
 arredonda totais para centavos de propósito. `formatDateTime` e as demais
-funções de epoch são para instantes do sistema, no fuso do navegador. Mensagens
+funções de epoch são para instantes do sistema, no fuso do navegador; prazo
+contratado em UTC (vigência do plano, período de cota) sai por
+`formatUtcInstant`, igual em qualquer fuso. A forma da palavra para uma
+contagem sai de `plural`, com 0 no plural ("0 arquivos"). Mensagens
 de erro por código do servidor passam por `messageForError` (`errors.ts`), com
 a tabela de cada área. CNPJ alfanumérico aceita letras e não usa teclado
 exclusivamente numérico.

@@ -32,7 +32,13 @@ import { ActionFailure, CopyButton, OriginLabel, useNow } from "../lib/product-c
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Organization } from "../organizations/organizations";
-import { formatDate, formatDateRange, formatDateTime, formatShortDateTime } from "../lib/format";
+import {
+  formatDate,
+  formatDateRange,
+  formatDateTime,
+  formatDateTimeSeconds,
+  formatShortDateTime,
+} from "../lib/format";
 import {
   Button,
   buttonClass,
@@ -62,8 +68,8 @@ function actionError(e: unknown, production: boolean) {
     "Não foi possível concluir a ação. Confira seu acesso e tente novamente."
   );
 }
-const date = (time: number | null) =>
-  time ? new Date(time).toLocaleString("pt-BR") : "Ainda não ocorreu";
+/** Com segundos: o botão libera no instante exato, não no começo do minuto. */
+const date = (time: number | null) => (time ? formatDateTimeSeconds(time) : "Ainda não ocorreu");
 type Scope = {
   organizationId: Id<"organizations">;
   companyId: Id<"companies">;

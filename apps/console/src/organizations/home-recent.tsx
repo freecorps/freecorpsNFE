@@ -18,7 +18,7 @@ import {
   soleCompanyArgs,
 } from "../lib/page-queries";
 import { documentName, FiscalStatusLabel } from "../documents/document-labels";
-import { formatBRL, formatShortDateTime } from "../lib/format";
+import { formatBRL, formatShortDateTime, plural } from "../lib/format";
 import { batchSummary } from "../imports/import-summary";
 import type { Organization } from "./organizations";
 import { FormField, Select } from "../ui/form";
@@ -26,7 +26,6 @@ import { Card, SkeletonBlock, StatusBadge, type Tone } from "../ui/layout";
 
 const badgeTone = (tone: ReturnType<typeof batchSummary>["tone"]): Tone =>
   tone === "pending" ? "neutral" : tone;
-const plural = (count: number, one: string, many: string) => (count === 1 ? one : many);
 
 /**
  * Asks for the queries of "Recentes" while the Início waits for its summary, instead of after it

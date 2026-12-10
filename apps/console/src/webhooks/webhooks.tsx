@@ -16,6 +16,7 @@ import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import type { Organization } from "../organizations/organizations";
 import { More } from "../lib/load-more";
+import { formatDateTimeSeconds } from "../lib/format";
 import { Feedback, SectionLink } from "../projects/project-sections";
 import { OneTimeSecret, scopeLabels } from "../projects/integration-controls";
 import { useAsyncAction, useSecretOnce } from "../lib/async-action";
@@ -61,10 +62,9 @@ const states: Record<Delivery["state"], [Tone, string]> = {
   failed: ["danger", "Falha"],
   paused: ["neutral", "Pausada"],
 };
+/** Com segundos: tentativas do mesmo minuto ficam em ordem legível. */
 function date(value: number | null) {
-  return value === null
-    ? "—"
-    : new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "medium" }).format(value);
+  return value === null ? "—" : formatDateTimeSeconds(value);
 }
 /** The refusal of the destination URL, shown on the URL field instead of above the buttons. */
 export const urlRefused =

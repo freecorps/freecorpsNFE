@@ -118,11 +118,18 @@ export function countryName(code: string): string {
   }
 }
 
+/**
+ * A forma da palavra para a contagem: singular só para 1, plural para 0 e para os demais, como
+ * se fala no Brasil ("0 arquivos", "1 arquivo", "2 arquivos"). Devolve só a palavra; quem chama
+ * põe o número.
+ */
+export const plural = (count: number, one: string, many: string) => (count === 1 ? one : many);
+
 /** CEP de oito dígitos "13010000" → "13010-000"; outro texto volta como veio. */
 export const formatCep = (cep: string) => cep.replace(/^(\d{5})(\d{3})$/, "$1-$2");
 
 /**
- * Epoch em milissegundos → "02/10/2026 14:03", no fuso do navegador. Para instantes do
+ * Epoch em milissegundos → "02/10/2026, 14:03", no fuso do navegador. Para instantes do
  * sistema (criação, eventos, tentativas); data e hora fiscal do XML usam `formatIsoDate`.
  */
 export function formatDateTime(ms: number): string {
@@ -130,7 +137,7 @@ export function formatDateTime(ms: number): string {
 }
 
 /**
- * Epoch em milissegundos → "02/10/2026 14:03:27", no mesmo fuso de `formatDateTime`. Para
+ * Epoch em milissegundos → "02/10/2026, 14:03:27", no mesmo fuso de `formatDateTime`. Para
  * históricos em que a ordem de eventos do mesmo minuto precisa ficar legível.
  */
 export function formatDateTimeSeconds(ms: number): string {
