@@ -120,6 +120,77 @@ function nt2026006(value: unknown) {
     }),
   };
 }
+/**
+ * `detPag/tPag` codes of the national "Tabela de Meios de pagamento" published on the NF-e portal
+ * on 2026-03-06 (XLSX, SHA-256 f85d4a6d…8a2d), column "Descrição", verbatim without the trailing
+ * spaces of 05 and 24. The XSD only checks two digits; a code outside the table keeps its value
+ * with a `null` label.
+ */
+export const nfePaymentTypeLabelsSource = "Tabela de Meios de Pagamento de 06/03/2026";
+export const nfePaymentTypeLabels: Readonly<Record<string, string>> = {
+  "01": "Dinheiro",
+  "02": "Cheque",
+  "03": "Cartão de Crédito",
+  "04": "Cartão de Débito",
+  "05": "Cartão da Loja (Private Label), Crediário Digital, Outros Crediários",
+  "10": "Vale Alimentação",
+  "11": "Vale Refeição",
+  "12": "Vale Presente",
+  "13": "Vale Combustível",
+  "14": "Duplicata Mercantil",
+  "15": "Boleto Bancário",
+  "16": "Depósito Bancário",
+  "17": "Pagamento Instantâneo (PIX) - Dinâmico",
+  "18": "TED (Transferência Eletrônica Disponível)",
+  "19": "Programa de fidelidade, Cashback, Crédito Virtual",
+  "20": "Pagamento Instantâneo (PIX) - Estático",
+  "21": "Crédito em Loja",
+  "22": "Pagamento Eletrônico não Informado - falha de hardware do sistema emissor",
+  "23": "Pagamento Instantâneo (PIX) - Automático",
+  "24": 'TEF - "Book Transfer"',
+  "90": "Sem Pagamento",
+  "91": "Pagamento Posterior",
+  "99": "Outros",
+};
+/**
+ * `infNFe/pag`, read by nfe-parser/9. A stored version without it was processed earlier: `null`
+ * asks for reprocessing. `tPagLabel` is derived here, never stored.
+ */
+function payment(value: unknown) {
+  if (value === undefined) return null;
+  const input = object(value);
+  if (!Array.isArray(input.detPag) || input.detPag.length > 100)
+    throw new Error("DOCUMENT_INVALID");
+  return {
+    detPag: input.detPag.map((entry: unknown) => {
+      const detail = object(entry);
+      const tPag = text(detail.tPag, 2);
+      const card = detail.card === null ? null : object(detail.card);
+      return {
+        indPag: detail.indPag === null ? null : choice(detail.indPag, ["0", "1"]),
+        tPag,
+        tPagLabel: label(nfePaymentTypeLabels, tPag),
+        xPag: nullable(detail.xPag),
+        vPag: exact(detail.vPag),
+        dPag: nullable(detail.dPag),
+        CNPJPag: nullable(detail.CNPJPag),
+        UFPag: nullable(detail.UFPag),
+        card:
+          card === null
+            ? null
+            : {
+                tpIntegra: choice(card.tpIntegra, ["1", "2"]),
+                CNPJ: nullable(card.CNPJ),
+                tBand: nullable(card.tBand),
+                cAut: nullable(card.cAut),
+                CNPJReceb: nullable(card.CNPJReceb),
+                idTermPag: nullable(card.idTermPag),
+              },
+      };
+    }),
+    vTroco: optionalExact(input.vTroco),
+  };
+}
 function party(value: unknown) {
   const input = object(value);
   return {
@@ -262,6 +333,7 @@ export function projectNfePayload(value: unknown) {
       totals,
       nt2026008: nt2026008(input.nt2026008, ["vProdLiqTot"]),
       nt2026006: nt2026006(input.nt2026006),
+      payment: payment(input.payment),
       protocol:
         p === null
           ? null

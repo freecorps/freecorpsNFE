@@ -14728,6 +14728,145 @@
                             ],
                             "description": "Campos da NT 2026.006, validados pelo PL_010g. null: versão processada antes do parser nfe-parser/6; reprocessar o documento os extrai do XML original."
                           },
+                          "payment": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "detPag": {
+                                    "maxItems": 100,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "indPag": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": ["0", "1"]
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ],
+                                          "description": "detPag/indPag, \"Indicador da Forma de Pagamento\": 0, à vista; 1, a prazo; null quando o XML não o informa."
+                                        },
+                                        "tPag": {
+                                          "type": "string",
+                                          "pattern": "^\\d{2}$",
+                                          "description": "detPag/tPag, \"Forma de Pagamento\", com os dois dígitos declarados. O XSD só confere o formato; um código fora da tabela nacional continua aqui como declarado."
+                                        },
+                                        "tPagLabel": {
+                                          "description": "Descrição de tPag na Tabela de Meios de Pagamento nacional publicada em 06/03/2026; null para código fora dela. Derivada do código, não declarada no XML.",
+                                          "type": ["string", "null"]
+                                        },
+                                        "xPag": {
+                                          "description": "detPag/xPag, \"Descrição do Meio de Pagamento\", como declarada; null quando o XML não a informa.",
+                                          "type": ["string", "null"]
+                                        },
+                                        "vPag": {
+                                          "type": "string",
+                                          "pattern": "^-?\\d+(?:\\.\\d+)?$",
+                                          "description": "detPag/vPag, \"Valor do Pagamento\", como declarado."
+                                        },
+                                        "dPag": {
+                                          "description": "detPag/dPag, \"Data do Pagamento\" (AAAA-MM-DD), como declarada; null quando o XML não a informa.",
+                                          "type": ["string", "null"]
+                                        },
+                                        "CNPJPag": {
+                                          "description": "detPag/CNPJPag, \"CNPJ transacional do pagamento\", como declarado; null quando o XML não o informa.",
+                                          "type": ["string", "null"]
+                                        },
+                                        "UFPag": {
+                                          "description": "detPag/UFPag, UF do CNPJ transacional; informada só junto de CNPJPag.",
+                                          "type": ["string", "null"]
+                                        },
+                                        "card": {
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "tpIntegra": {
+                                                  "type": "string",
+                                                  "enum": ["1", "2"],
+                                                  "description": "card/tpIntegra, \"Tipo de Integração do processo de pagamento com o sistema de automação da empresa\": 1, integrado; 2, não integrado."
+                                                },
+                                                "CNPJ": {
+                                                  "description": "card/CNPJ, \"CNPJ da instituição de pagamento\".",
+                                                  "type": ["string", "null"]
+                                                },
+                                                "tBand": {
+                                                  "description": "card/tBand, \"Bandeira da operadora de cartão\", com os dois dígitos declarados.",
+                                                  "type": ["string", "null"]
+                                                },
+                                                "cAut": {
+                                                  "description": "card/cAut, \"Número de autorização da operação com cartões, PIX, boletos e outros pagamentos eletrônicos\".",
+                                                  "type": ["string", "null"]
+                                                },
+                                                "CNPJReceb": {
+                                                  "description": "card/CNPJReceb, \"CNPJ do beneficiário do pagamento\".",
+                                                  "type": ["string", "null"]
+                                                },
+                                                "idTermPag": {
+                                                  "description": "card/idTermPag, \"Identificador do terminal de pagamento\".",
+                                                  "type": ["string", "null"]
+                                                }
+                                              },
+                                              "required": [
+                                                "tpIntegra",
+                                                "CNPJ",
+                                                "tBand",
+                                                "cAut",
+                                                "CNPJReceb",
+                                                "idTermPag"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ],
+                                          "description": "detPag/card, \"Grupo de Cartões, PIX, Boletos e outros Pagamentos Eletrônicos\"; null quando o XML não o informa."
+                                        }
+                                      },
+                                      "required": [
+                                        "indPag",
+                                        "tPag",
+                                        "tPagLabel",
+                                        "xPag",
+                                        "vPag",
+                                        "dPag",
+                                        "CNPJPag",
+                                        "UFPag",
+                                        "card"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    "description": "infNFe/pag/detPag, \"Grupo de detalhamento da forma de pagamento\", um item por detPag, na ordem do XML. Vazio só num XML sem o grupo pag ou com o grupo sem detPag, que o XSD recusa."
+                                  },
+                                  "vTroco": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "pattern": "^-?\\d+(?:\\.\\d+)?$",
+                                        "description": "Decimal exato, preservado como string; nunca converter para ponto flutuante."
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "description": "pag/vTroco, \"Valor do Troco\", como declarado; null quando o XML não o informa."
+                                  }
+                                },
+                                "required": ["detPag", "vTroco"],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Informações de pagamento da NF-e (grupo pag), como declaradas. Não confirmam pagamento nem liquidação. null: versão processada antes do parser nfe-parser/9; reprocessar o documento as extrai do XML original."
+                          },
                           "protocol": {
                             "anyOf": [
                               {
@@ -14782,6 +14921,7 @@
                           "totals",
                           "nt2026008",
                           "nt2026006",
+                          "payment",
                           "protocol"
                         ],
                         "additionalProperties": false
@@ -16877,6 +17017,145 @@
                             ],
                             "description": "Campos da NT 2026.006, validados pelo PL_010g. null: versão processada antes do parser nfe-parser/6; reprocessar o documento os extrai do XML original."
                           },
+                          "payment": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "detPag": {
+                                    "maxItems": 100,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "indPag": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": ["0", "1"]
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ],
+                                          "description": "detPag/indPag, \"Indicador da Forma de Pagamento\": 0, à vista; 1, a prazo; null quando o XML não o informa."
+                                        },
+                                        "tPag": {
+                                          "type": "string",
+                                          "pattern": "^\\d{2}$",
+                                          "description": "detPag/tPag, \"Forma de Pagamento\", com os dois dígitos declarados. O XSD só confere o formato; um código fora da tabela nacional continua aqui como declarado."
+                                        },
+                                        "tPagLabel": {
+                                          "description": "Descrição de tPag na Tabela de Meios de Pagamento nacional publicada em 06/03/2026; null para código fora dela. Derivada do código, não declarada no XML.",
+                                          "type": ["string", "null"]
+                                        },
+                                        "xPag": {
+                                          "description": "detPag/xPag, \"Descrição do Meio de Pagamento\", como declarada; null quando o XML não a informa.",
+                                          "type": ["string", "null"]
+                                        },
+                                        "vPag": {
+                                          "type": "string",
+                                          "pattern": "^-?\\d+(?:\\.\\d+)?$",
+                                          "description": "detPag/vPag, \"Valor do Pagamento\", como declarado."
+                                        },
+                                        "dPag": {
+                                          "description": "detPag/dPag, \"Data do Pagamento\" (AAAA-MM-DD), como declarada; null quando o XML não a informa.",
+                                          "type": ["string", "null"]
+                                        },
+                                        "CNPJPag": {
+                                          "description": "detPag/CNPJPag, \"CNPJ transacional do pagamento\", como declarado; null quando o XML não o informa.",
+                                          "type": ["string", "null"]
+                                        },
+                                        "UFPag": {
+                                          "description": "detPag/UFPag, UF do CNPJ transacional; informada só junto de CNPJPag.",
+                                          "type": ["string", "null"]
+                                        },
+                                        "card": {
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "tpIntegra": {
+                                                  "type": "string",
+                                                  "enum": ["1", "2"],
+                                                  "description": "card/tpIntegra, \"Tipo de Integração do processo de pagamento com o sistema de automação da empresa\": 1, integrado; 2, não integrado."
+                                                },
+                                                "CNPJ": {
+                                                  "description": "card/CNPJ, \"CNPJ da instituição de pagamento\".",
+                                                  "type": ["string", "null"]
+                                                },
+                                                "tBand": {
+                                                  "description": "card/tBand, \"Bandeira da operadora de cartão\", com os dois dígitos declarados.",
+                                                  "type": ["string", "null"]
+                                                },
+                                                "cAut": {
+                                                  "description": "card/cAut, \"Número de autorização da operação com cartões, PIX, boletos e outros pagamentos eletrônicos\".",
+                                                  "type": ["string", "null"]
+                                                },
+                                                "CNPJReceb": {
+                                                  "description": "card/CNPJReceb, \"CNPJ do beneficiário do pagamento\".",
+                                                  "type": ["string", "null"]
+                                                },
+                                                "idTermPag": {
+                                                  "description": "card/idTermPag, \"Identificador do terminal de pagamento\".",
+                                                  "type": ["string", "null"]
+                                                }
+                                              },
+                                              "required": [
+                                                "tpIntegra",
+                                                "CNPJ",
+                                                "tBand",
+                                                "cAut",
+                                                "CNPJReceb",
+                                                "idTermPag"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ],
+                                          "description": "detPag/card, \"Grupo de Cartões, PIX, Boletos e outros Pagamentos Eletrônicos\"; null quando o XML não o informa."
+                                        }
+                                      },
+                                      "required": [
+                                        "indPag",
+                                        "tPag",
+                                        "tPagLabel",
+                                        "xPag",
+                                        "vPag",
+                                        "dPag",
+                                        "CNPJPag",
+                                        "UFPag",
+                                        "card"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    "description": "infNFe/pag/detPag, \"Grupo de detalhamento da forma de pagamento\", um item por detPag, na ordem do XML. Vazio só num XML sem o grupo pag ou com o grupo sem detPag, que o XSD recusa."
+                                  },
+                                  "vTroco": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "pattern": "^-?\\d+(?:\\.\\d+)?$",
+                                        "description": "Decimal exato, preservado como string; nunca converter para ponto flutuante."
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "description": "pag/vTroco, \"Valor do Troco\", como declarado; null quando o XML não o informa."
+                                  }
+                                },
+                                "required": ["detPag", "vTroco"],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Informações de pagamento da NF-e (grupo pag), como declaradas. Não confirmam pagamento nem liquidação. null: versão processada antes do parser nfe-parser/9; reprocessar o documento as extrai do XML original."
+                          },
                           "protocol": {
                             "anyOf": [
                               {
@@ -16931,6 +17210,7 @@
                           "totals",
                           "nt2026008",
                           "nt2026006",
+                          "payment",
                           "protocol"
                         ],
                         "additionalProperties": false
@@ -19288,6 +19568,145 @@
                                   ],
                                   "description": "Campos da NT 2026.006, validados pelo PL_010g. null: versão processada antes do parser nfe-parser/6; reprocessar o documento os extrai do XML original."
                                 },
+                                "payment": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "detPag": {
+                                          "maxItems": 100,
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "indPag": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "string",
+                                                    "enum": ["0", "1"]
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ],
+                                                "description": "detPag/indPag, \"Indicador da Forma de Pagamento\": 0, à vista; 1, a prazo; null quando o XML não o informa."
+                                              },
+                                              "tPag": {
+                                                "type": "string",
+                                                "pattern": "^\\d{2}$",
+                                                "description": "detPag/tPag, \"Forma de Pagamento\", com os dois dígitos declarados. O XSD só confere o formato; um código fora da tabela nacional continua aqui como declarado."
+                                              },
+                                              "tPagLabel": {
+                                                "description": "Descrição de tPag na Tabela de Meios de Pagamento nacional publicada em 06/03/2026; null para código fora dela. Derivada do código, não declarada no XML.",
+                                                "type": ["string", "null"]
+                                              },
+                                              "xPag": {
+                                                "description": "detPag/xPag, \"Descrição do Meio de Pagamento\", como declarada; null quando o XML não a informa.",
+                                                "type": ["string", "null"]
+                                              },
+                                              "vPag": {
+                                                "type": "string",
+                                                "pattern": "^-?\\d+(?:\\.\\d+)?$",
+                                                "description": "detPag/vPag, \"Valor do Pagamento\", como declarado."
+                                              },
+                                              "dPag": {
+                                                "description": "detPag/dPag, \"Data do Pagamento\" (AAAA-MM-DD), como declarada; null quando o XML não a informa.",
+                                                "type": ["string", "null"]
+                                              },
+                                              "CNPJPag": {
+                                                "description": "detPag/CNPJPag, \"CNPJ transacional do pagamento\", como declarado; null quando o XML não o informa.",
+                                                "type": ["string", "null"]
+                                              },
+                                              "UFPag": {
+                                                "description": "detPag/UFPag, UF do CNPJ transacional; informada só junto de CNPJPag.",
+                                                "type": ["string", "null"]
+                                              },
+                                              "card": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "tpIntegra": {
+                                                        "type": "string",
+                                                        "enum": ["1", "2"],
+                                                        "description": "card/tpIntegra, \"Tipo de Integração do processo de pagamento com o sistema de automação da empresa\": 1, integrado; 2, não integrado."
+                                                      },
+                                                      "CNPJ": {
+                                                        "description": "card/CNPJ, \"CNPJ da instituição de pagamento\".",
+                                                        "type": ["string", "null"]
+                                                      },
+                                                      "tBand": {
+                                                        "description": "card/tBand, \"Bandeira da operadora de cartão\", com os dois dígitos declarados.",
+                                                        "type": ["string", "null"]
+                                                      },
+                                                      "cAut": {
+                                                        "description": "card/cAut, \"Número de autorização da operação com cartões, PIX, boletos e outros pagamentos eletrônicos\".",
+                                                        "type": ["string", "null"]
+                                                      },
+                                                      "CNPJReceb": {
+                                                        "description": "card/CNPJReceb, \"CNPJ do beneficiário do pagamento\".",
+                                                        "type": ["string", "null"]
+                                                      },
+                                                      "idTermPag": {
+                                                        "description": "card/idTermPag, \"Identificador do terminal de pagamento\".",
+                                                        "type": ["string", "null"]
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "tpIntegra",
+                                                      "CNPJ",
+                                                      "tBand",
+                                                      "cAut",
+                                                      "CNPJReceb",
+                                                      "idTermPag"
+                                                    ],
+                                                    "additionalProperties": false
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ],
+                                                "description": "detPag/card, \"Grupo de Cartões, PIX, Boletos e outros Pagamentos Eletrônicos\"; null quando o XML não o informa."
+                                              }
+                                            },
+                                            "required": [
+                                              "indPag",
+                                              "tPag",
+                                              "tPagLabel",
+                                              "xPag",
+                                              "vPag",
+                                              "dPag",
+                                              "CNPJPag",
+                                              "UFPag",
+                                              "card"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          "description": "infNFe/pag/detPag, \"Grupo de detalhamento da forma de pagamento\", um item por detPag, na ordem do XML. Vazio só num XML sem o grupo pag ou com o grupo sem detPag, que o XSD recusa."
+                                        },
+                                        "vTroco": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "pattern": "^-?\\d+(?:\\.\\d+)?$",
+                                              "description": "Decimal exato, preservado como string; nunca converter para ponto flutuante."
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ],
+                                          "description": "pag/vTroco, \"Valor do Troco\", como declarado; null quando o XML não o informa."
+                                        }
+                                      },
+                                      "required": ["detPag", "vTroco"],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "Informações de pagamento da NF-e (grupo pag), como declaradas. Não confirmam pagamento nem liquidação. null: versão processada antes do parser nfe-parser/9; reprocessar o documento as extrai do XML original."
+                                },
                                 "protocol": {
                                   "anyOf": [
                                     {
@@ -19342,6 +19761,7 @@
                                 "totals",
                                 "nt2026008",
                                 "nt2026006",
+                                "payment",
                                 "protocol"
                               ],
                               "additionalProperties": false
@@ -21008,6 +21428,145 @@
                                   ],
                                   "description": "Campos da NT 2026.006, validados pelo PL_010g. null: versão processada antes do parser nfe-parser/6; reprocessar o documento os extrai do XML original."
                                 },
+                                "payment": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "detPag": {
+                                          "maxItems": 100,
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "indPag": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "string",
+                                                    "enum": ["0", "1"]
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ],
+                                                "description": "detPag/indPag, \"Indicador da Forma de Pagamento\": 0, à vista; 1, a prazo; null quando o XML não o informa."
+                                              },
+                                              "tPag": {
+                                                "type": "string",
+                                                "pattern": "^\\d{2}$",
+                                                "description": "detPag/tPag, \"Forma de Pagamento\", com os dois dígitos declarados. O XSD só confere o formato; um código fora da tabela nacional continua aqui como declarado."
+                                              },
+                                              "tPagLabel": {
+                                                "description": "Descrição de tPag na Tabela de Meios de Pagamento nacional publicada em 06/03/2026; null para código fora dela. Derivada do código, não declarada no XML.",
+                                                "type": ["string", "null"]
+                                              },
+                                              "xPag": {
+                                                "description": "detPag/xPag, \"Descrição do Meio de Pagamento\", como declarada; null quando o XML não a informa.",
+                                                "type": ["string", "null"]
+                                              },
+                                              "vPag": {
+                                                "type": "string",
+                                                "pattern": "^-?\\d+(?:\\.\\d+)?$",
+                                                "description": "detPag/vPag, \"Valor do Pagamento\", como declarado."
+                                              },
+                                              "dPag": {
+                                                "description": "detPag/dPag, \"Data do Pagamento\" (AAAA-MM-DD), como declarada; null quando o XML não a informa.",
+                                                "type": ["string", "null"]
+                                              },
+                                              "CNPJPag": {
+                                                "description": "detPag/CNPJPag, \"CNPJ transacional do pagamento\", como declarado; null quando o XML não o informa.",
+                                                "type": ["string", "null"]
+                                              },
+                                              "UFPag": {
+                                                "description": "detPag/UFPag, UF do CNPJ transacional; informada só junto de CNPJPag.",
+                                                "type": ["string", "null"]
+                                              },
+                                              "card": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "tpIntegra": {
+                                                        "type": "string",
+                                                        "enum": ["1", "2"],
+                                                        "description": "card/tpIntegra, \"Tipo de Integração do processo de pagamento com o sistema de automação da empresa\": 1, integrado; 2, não integrado."
+                                                      },
+                                                      "CNPJ": {
+                                                        "description": "card/CNPJ, \"CNPJ da instituição de pagamento\".",
+                                                        "type": ["string", "null"]
+                                                      },
+                                                      "tBand": {
+                                                        "description": "card/tBand, \"Bandeira da operadora de cartão\", com os dois dígitos declarados.",
+                                                        "type": ["string", "null"]
+                                                      },
+                                                      "cAut": {
+                                                        "description": "card/cAut, \"Número de autorização da operação com cartões, PIX, boletos e outros pagamentos eletrônicos\".",
+                                                        "type": ["string", "null"]
+                                                      },
+                                                      "CNPJReceb": {
+                                                        "description": "card/CNPJReceb, \"CNPJ do beneficiário do pagamento\".",
+                                                        "type": ["string", "null"]
+                                                      },
+                                                      "idTermPag": {
+                                                        "description": "card/idTermPag, \"Identificador do terminal de pagamento\".",
+                                                        "type": ["string", "null"]
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "tpIntegra",
+                                                      "CNPJ",
+                                                      "tBand",
+                                                      "cAut",
+                                                      "CNPJReceb",
+                                                      "idTermPag"
+                                                    ],
+                                                    "additionalProperties": false
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ],
+                                                "description": "detPag/card, \"Grupo de Cartões, PIX, Boletos e outros Pagamentos Eletrônicos\"; null quando o XML não o informa."
+                                              }
+                                            },
+                                            "required": [
+                                              "indPag",
+                                              "tPag",
+                                              "tPagLabel",
+                                              "xPag",
+                                              "vPag",
+                                              "dPag",
+                                              "CNPJPag",
+                                              "UFPag",
+                                              "card"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          "description": "infNFe/pag/detPag, \"Grupo de detalhamento da forma de pagamento\", um item por detPag, na ordem do XML. Vazio só num XML sem o grupo pag ou com o grupo sem detPag, que o XSD recusa."
+                                        },
+                                        "vTroco": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "pattern": "^-?\\d+(?:\\.\\d+)?$",
+                                              "description": "Decimal exato, preservado como string; nunca converter para ponto flutuante."
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ],
+                                          "description": "pag/vTroco, \"Valor do Troco\", como declarado; null quando o XML não o informa."
+                                        }
+                                      },
+                                      "required": ["detPag", "vTroco"],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "description": "Informações de pagamento da NF-e (grupo pag), como declaradas. Não confirmam pagamento nem liquidação. null: versão processada antes do parser nfe-parser/9; reprocessar o documento as extrai do XML original."
+                                },
                                 "protocol": {
                                   "anyOf": [
                                     {
@@ -21062,6 +21621,7 @@
                                 "totals",
                                 "nt2026008",
                                 "nt2026006",
+                                "payment",
                                 "protocol"
                               ],
                               "additionalProperties": false

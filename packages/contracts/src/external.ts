@@ -170,6 +170,75 @@ export const nfePayload = z.discriminatedUnion("kind", [
       .describe(
         "Campos da NT 2026.006, validados pelo PL_010g. null: versão processada antes do parser nfe-parser/6; reprocessar o documento os extrai do XML original.",
       ),
+    payment: object({
+      detPag: z
+        .array(
+          object({
+            indPag: z
+              .enum(["0", "1"])
+              .nullable()
+              .describe(
+                'detPag/indPag, "Indicador da Forma de Pagamento": 0, à vista; 1, a prazo; null quando o XML não o informa.',
+              ),
+            tPag: text
+              .regex(/^\d{2}$/)
+              .describe(
+                'detPag/tPag, "Forma de Pagamento", com os dois dígitos declarados. O XSD só confere o formato; um código fora da tabela nacional continua aqui como declarado.',
+              ),
+            tPagLabel: nullableText.describe(
+              "Descrição de tPag na Tabela de Meios de Pagamento nacional publicada em 06/03/2026; null para código fora dela. Derivada do código, não declarada no XML.",
+            ),
+            xPag: nullableText.describe(
+              'detPag/xPag, "Descrição do Meio de Pagamento", como declarada; null quando o XML não a informa.',
+            ),
+            vPag: exactDecimal.describe('detPag/vPag, "Valor do Pagamento", como declarado.'),
+            dPag: nullableText.describe(
+              'detPag/dPag, "Data do Pagamento" (AAAA-MM-DD), como declarada; null quando o XML não a informa.',
+            ),
+            CNPJPag: nullableText.describe(
+              'detPag/CNPJPag, "CNPJ transacional do pagamento", como declarado; null quando o XML não o informa.',
+            ),
+            UFPag: nullableText.describe(
+              "detPag/UFPag, UF do CNPJ transacional; informada só junto de CNPJPag.",
+            ),
+            card: object({
+              tpIntegra: z
+                .enum(["1", "2"])
+                .describe(
+                  'card/tpIntegra, "Tipo de Integração do processo de pagamento com o sistema de automação da empresa": 1, integrado; 2, não integrado.',
+                ),
+              CNPJ: nullableText.describe('card/CNPJ, "CNPJ da instituição de pagamento".'),
+              tBand: nullableText.describe(
+                'card/tBand, "Bandeira da operadora de cartão", com os dois dígitos declarados.',
+              ),
+              cAut: nullableText.describe(
+                'card/cAut, "Número de autorização da operação com cartões, PIX, boletos e outros pagamentos eletrônicos".',
+              ),
+              CNPJReceb: nullableText.describe(
+                'card/CNPJReceb, "CNPJ do beneficiário do pagamento".',
+              ),
+              idTermPag: nullableText.describe(
+                'card/idTermPag, "Identificador do terminal de pagamento".',
+              ),
+            })
+              .nullable()
+              .describe(
+                'detPag/card, "Grupo de Cartões, PIX, Boletos e outros Pagamentos Eletrônicos"; null quando o XML não o informa.',
+              ),
+          }),
+        )
+        .max(100)
+        .describe(
+          'infNFe/pag/detPag, "Grupo de detalhamento da forma de pagamento", um item por detPag, na ordem do XML. Vazio só num XML sem o grupo pag ou com o grupo sem detPag, que o XSD recusa.',
+        ),
+      vTroco: exactDecimal
+        .nullable()
+        .describe('pag/vTroco, "Valor do Troco", como declarado; null quando o XML não o informa.'),
+    })
+      .nullable()
+      .describe(
+        "Informações de pagamento da NF-e (grupo pag), como declaradas. Não confirmam pagamento nem liquidação. null: versão processada antes do parser nfe-parser/9; reprocessar o documento as extrai do XML original.",
+      ),
     protocol: protocol.nullable(),
   }),
   object({

@@ -39,6 +39,29 @@ const paymentLink = v.object({
   CNPJReceb: v.string(),
   CNPJBasePSP: v.string(),
 });
+/** `pag/detPag`, at most 100 per NF-e (PL_010g); `vPag` is the exact decimal text. */
+const paymentDetail = v.object({
+  indPag: v.union(v.literal("0"), v.literal("1"), v.null()),
+  tPag: v.string(),
+  /** Derived from the national payment means table of 2026-03-06; null outside it. */
+  tPagLabel: textOrNull,
+  xPag: textOrNull,
+  vPag: v.string(),
+  dPag: textOrNull,
+  CNPJPag: textOrNull,
+  UFPag: textOrNull,
+  card: v.union(
+    v.object({
+      tpIntegra: v.union(v.literal("1"), v.literal("2")),
+      CNPJ: textOrNull,
+      tBand: textOrNull,
+      cAut: textOrNull,
+      CNPJReceb: textOrNull,
+      idTermPag: textOrNull,
+    }),
+    v.null(),
+  ),
+});
 const eventFields = {
   key: v.string(),
   author: party,
@@ -64,6 +87,7 @@ export const nfePayload = v.union(
     totals: v.array(tax),
     nt2026008: v.union(v.object({ vProdLiqTot: textOrNull }), v.null()),
     nt2026006: v.union(v.object({ gPgtoVinc: v.union(v.array(paymentLink), v.null()) }), v.null()),
+    payment: v.union(v.object({ detPag: v.array(paymentDetail), vTroco: textOrNull }), v.null()),
     protocol: v.union(
       v.null(),
       v.object({
