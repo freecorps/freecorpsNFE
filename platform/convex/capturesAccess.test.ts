@@ -6,6 +6,7 @@ import { fixture as corpus } from "../../tests/helpers/nfe-corpus";
 import type { Id } from "./_generated/dataModel";
 import { human, fixture, claim, persist, moveStream } from "../../tests/helpers/captures";
 import { stubBuildSha } from "../../tests/helpers/platform";
+import { laneSums } from "../../tests/helpers/capacityLanes";
 
 /**
  * Who reads and controls a capture, and the transfer of a stream between projects.
@@ -364,7 +365,7 @@ it("a received stream opens the destination's capacity account ready, and the or
         accounts: mine(await ctx.db.query("capacityAccounts").collect()).map((row) => row.ready),
         files: mine(await ctx.db.query("capacityFiles").collect()).map((row) => row.size),
         records: mine(await ctx.db.query("capacityRecords").collect()).map((row) => row.size),
-        totals: mine(await ctx.db.query("capacityTotals").collect()).map(
+        totals: laneSums(mine(await ctx.db.query("capacityTotals").collect())).map(
           (row) => `${row.period}/${row.metric} ${row.committed}+${row.reserved}`,
         ),
       };
@@ -425,7 +426,7 @@ it("a recount after a transfer counts each batch in the organization that record
         records: mine(await ctx.db.query("capacityRecords").collect())
           .map((row) => `${row.key} ${row.size}`)
           .sort(),
-        totals: mine(await ctx.db.query("capacityTotals").collect())
+        totals: laneSums(mine(await ctx.db.query("capacityTotals").collect()))
           .filter((row) => row.period === "stock" && (row.committed !== 0 || row.reserved !== 0))
           .map((row) => `${row.metric} ${row.committed}+${row.reserved}`)
           .sort(),
