@@ -17,6 +17,7 @@ import {
   type Destination,
 } from "../console-task";
 import type { Organization } from "./organizations";
+import { useOrganizationScope } from "./organization-scope";
 import { HomeRecent, usePrewarmRecent } from "./home-recent";
 import { homeSummaryArgs } from "../lib/page-queries";
 import { clock, pendingTarget, type Pending } from "./pending-items";
@@ -633,4 +634,9 @@ export function OrganizationStart({ org, contextKey }: { org: Organization; cont
       )}
     </Page>
   );
+}
+/** `/app/$organizationSlug`: the organization's home, in the Início's own chunk. */
+export function OrganizationOverviewRoute() {
+  const { org, contextKey } = useOrganizationScope();
+  return <OrganizationStart org={org} contextKey={contextKey} />;
 }

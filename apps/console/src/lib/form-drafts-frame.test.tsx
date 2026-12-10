@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
-import { OrganizationFrame } from "../organizations/organizations";
+import { OrganizationFrame } from "../organizations/organization-layout";
 import {
   OrganizationEntryProvider,
   useOpenOrganizationEntry,

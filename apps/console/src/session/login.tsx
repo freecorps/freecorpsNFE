@@ -12,6 +12,7 @@ import { Pending } from "./session-layout";
 import { Button } from "../ui/button";
 import { Callout } from "../ui/layout";
 import { FormField, Input } from "../ui/form";
+import { preloadWhenIdle } from "../lib/when-idle";
 
 /** Replaces the address with an internal one already checked (`safeRedirect`, `homeHref`). */
 function NavigateHref({ href }: { href: string }) {
@@ -41,6 +42,18 @@ export function Login() {
   const [error, setError] = useState("");
   const [errors, setErrors] = useState<FieldErrors>({});
   const [busy, setBusy] = useState(false);
+  // The shell and the organization's Início, where the sign-in leads, are their own chunks
+  // (#566): they download while the person types, so entering does not wait for them.
+  useEffect(
+    () =>
+      preloadWhenIdle(
+        () => import("./protected-layout"),
+        () => import("./console-home"),
+        () => import("../organizations/organization-layout"),
+        () => import("../organizations/organization-home"),
+      ),
+    [],
+  );
   if (isLoading) return <Pending />;
   // Straight to the work: the page that sent the person here (with its query), the last
   // organization of this browser, or the console home, which finds the only one.

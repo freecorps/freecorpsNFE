@@ -91,7 +91,8 @@ vi.mock("@tanstack/react-router", async (original) => ({
       children as never,
     ),
 }));
-import { PagePending, Pending, ProtectedLayout } from "./session-layout";
+import { PagePending, Pending } from "./session-layout";
+import { ProtectedLayout } from "./protected-layout";
 import { PageSkeleton } from "../ui/layout";
 import { discardDrafts, hasDraft, useFormDraft } from "../lib/form-drafts";
 

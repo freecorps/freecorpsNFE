@@ -50,16 +50,9 @@ import {
   usageArgs,
 } from "./lib/page-queries";
 import { Notice } from "./lib/route-errors";
-import { HomeLink } from "./organizations/app-shell";
-import {
-  Frame,
-  PagePending,
-  ProtectedLayout,
-  RouteError,
-  SessionMessage,
-} from "./session/session-layout";
+import { HomeLink } from "./organizations/home-link";
+import { Frame, PagePending, RouteError, SessionMessage } from "./session/session-layout";
 import { Login } from "./session/login";
-import { Diagnostics, Overview } from "./session/console-home";
 import { buttonClass } from "./ui/button";
 import { SandboxOnly } from "./lib/sandbox-only";
 
@@ -204,7 +197,10 @@ const accountRoutes = (
 const authenticatedRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: "authenticated",
-  component: ProtectedLayout,
+  // The shell, its menu and the session check in their own chunk (#566): the login and the
+  // account screens do not download them. console-entry.ts asks for it with main on the pages
+  // behind the login.
+  component: lazyRouteComponent(() => import("./session/protected-layout"), "ProtectedLayout"),
 });
 const consoleRoute = createRoute({
   getParentRoute: () => authenticatedRoute,
@@ -214,12 +210,12 @@ const overviewRoute = createRoute({
   getParentRoute: () => consoleRoute,
   path: "/",
   validateSearch: taskOnTheWay,
-  component: Overview,
+  component: lazyRouteComponent(() => import("./session/console-home"), "Overview"),
 });
 const diagnosticsRoute = createRoute({
   getParentRoute: () => consoleRoute,
   path: "/diagnostico",
-  component: Diagnostics,
+  component: lazyRouteComponent(() => import("./session/console-home"), "Diagnostics"),
 });
 const componentsRoute = createRoute({
   getParentRoute: () => consoleRoute,
@@ -277,7 +273,10 @@ function PrototypeRoute() {
 const invitationRoute = createRoute({
   getParentRoute: () => authenticatedRoute,
   path: "/accept-invitation",
-  component: lazyRouteComponent(() => import("./organizations/organizations"), "AcceptInvitation"),
+  component: lazyRouteComponent(
+    () => import("./organizations/accept-invitation"),
+    "AcceptInvitation",
+  ),
 });
 const accountRoute = createRoute({
   getParentRoute: () => authenticatedRoute,
@@ -334,14 +333,17 @@ const organizationsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/",
   validateSearch: taskOnTheWay,
-  component: lazyRouteComponent(() => import("./organizations/organizations"), "OrganizationHome"),
+  component: lazyRouteComponent(
+    () => import("./organizations/organization-list"),
+    "OrganizationHome",
+  ),
 });
 /** The organization: authorized once by its layout, kept across its pages. */
 const organizationRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "$organizationSlug",
   component: lazyRouteComponent(
-    () => import("./organizations/organizations"),
+    () => import("./organizations/organization-layout"),
     "OrganizationLayout",
   ),
 });
@@ -350,7 +352,7 @@ const organizationHomeRoute = createRoute({
   path: "/",
   ...view("overview"),
   component: lazyRouteComponent(
-    () => import("./organizations/organizations"),
+    () => import("./organizations/organization-home"),
     "OrganizationOverviewRoute",
   ),
   // The task the Início guides (#510); an unknown value is ignored.
@@ -368,7 +370,7 @@ const organizationSettingsRoute = createRoute({
   path: "settings/$section",
   ...view("settings"),
   component: lazyRouteComponent(
-    () => import("./organizations/organizations"),
+    () => import("./organizations/organization-settings"),
     "OrganizationSettingsRoute",
   ),
   loader: organizationLoader<{ organizationSlug: string; section: string }>((scope, _s, params) => {

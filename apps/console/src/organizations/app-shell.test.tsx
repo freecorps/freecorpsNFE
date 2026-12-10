@@ -2,7 +2,16 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useSyncExternalStore } from "react";
 import { getFunctionName } from "convex/server";
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
+import {
+  beforeAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vite-plus/test";
 
 const state = vi.hoisted(() => ({
   navigate: vi.fn(),
@@ -184,6 +193,8 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("shell do console", () => {
+  // The palette and the help are lazy chunks (#566): imported once, before `findBy` waits for them.
+  beforeAll(() => Promise.all([import("./shell-palette"), import("./shortcuts-help")]));
   it("o indicador leva o perfil do build no texto e no título, quando há um", () => {
     renderShell();
     const badge = document.querySelector(".app-env");
@@ -219,26 +230,27 @@ describe("shell do console", () => {
   });
 
   describe("Aceitar convite segue o e-mail de convites (#538)", () => {
-    function offered() {
+    async function offered() {
       const nav = screen.getByRole("navigation", { name: "Navegação do console" });
       const link = within(nav).queryByRole("link", { name: "Aceitar convite" });
       fireEvent.click(screen.getByRole("button", { name: /menu da conta/ }));
       const item = screen.queryByRole("menuitem", { name: "Aceitar convite" });
       fireEvent.keyDown(document.activeElement!, { key: "Escape" });
       fireEvent.keyDown(window, { key: "k", metaKey: true });
-      fireEvent.change(screen.getByRole("combobox", { name: "Buscar telas e ações" }), {
+      // The palette arrives in its own chunk (#566).
+      fireEvent.change(await screen.findByRole("combobox", { name: "Buscar telas e ações" }), {
         target: { value: "aceitar convite" },
       });
       const option = screen.queryByRole("option", { name: /Aceitar convite/ });
       return { link: !!link, menu: !!item, palette: !!option };
     }
 
-    it("com e-mail, a lateral, o menu da conta e a paleta oferecem o convite", () => {
+    it("com e-mail, a lateral, o menu da conta e a paleta oferecem o convite", async () => {
       renderShell();
-      expect(offered()).toEqual({ link: true, menu: true, palette: true });
+      expect(await offered()).toEqual({ link: true, menu: true, palette: true });
     });
 
-    it("sem e-mail, nenhum deles oferece o convite", () => {
+    it("sem e-mail, nenhum deles oferece o convite", async () => {
       state.capabilities = {
         registration: false,
         emailRecovery: false,
@@ -246,13 +258,13 @@ describe("shell do console", () => {
         emailChange: false,
       };
       renderShell();
-      expect(offered()).toEqual({ link: false, menu: false, palette: false });
+      expect(await offered()).toEqual({ link: false, menu: false, palette: false });
     });
 
-    it("enquanto o servidor não respondeu, a entrada continua", () => {
+    it("enquanto o servidor não respondeu, a entrada continua", async () => {
       state.capabilities = undefined;
       renderShell();
-      expect(offered()).toEqual({ link: true, menu: true, palette: true });
+      expect(await offered()).toEqual({ link: true, menu: true, palette: true });
     });
   });
 
@@ -316,11 +328,11 @@ describe("shell do console", () => {
     });
   });
 
-  it("⌘K abre a paleta com as ações do papel; Enter navega", () => {
+  it("⌘K abre a paleta com as ações do papel; Enter navega", async () => {
     onOrganizationPage("/app/equipe/documents", "documents");
     renderShell(<h1>Página</h1>);
     fireEvent.keyDown(window, { key: "k", metaKey: true });
-    const input = screen.getByRole("combobox", { name: "Buscar telas e ações" });
+    const input = await screen.findByRole("combobox", { name: "Buscar telas e ações" });
     fireEvent.change(input, { target: { value: "nova emissao" } });
     fireEvent.keyDown(input, { key: "Enter" });
     expect(state.navigate).toHaveBeenCalledWith({
@@ -330,17 +342,17 @@ describe("shell do console", () => {
     });
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.keyDown(window, { key: "K", ctrlKey: true });
-    expect(screen.getByRole("dialog", { name: "Buscar ou ir para" })).toBeTruthy();
+    expect(await screen.findByRole("dialog", { name: "Buscar ou ir para" })).toBeTruthy();
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "membros" } });
     // Operator does not manage members: the palette follows the same menu by role.
     expect(screen.queryByRole("option", { name: /Membros/ })).toBeNull();
   });
 
-  it("a paleta mostra o atalho de cada tela, marca a aberta e troca de organização", () => {
+  it("a paleta mostra o atalho de cada tela, marca a aberta e troca de organização", async () => {
     onOrganizationPage("/app/equipe/documents", "documents");
     renderShell(<h1>Documentos</h1>);
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
-    const documents = screen.getByRole("option", { name: /^Documentos/ });
+    const documents = await screen.findByRole("option", { name: /^Documentos/ });
     expect(documents.textContent).toContain("Aberta");
     expect([...documents.querySelectorAll("kbd")].map((kbd) => kbd.textContent)).toEqual([
       "G",
@@ -357,19 +369,19 @@ describe("shell do console", () => {
     });
   });
 
-  it("a paleta abre com os comandos usados por último no topo, sem repeti-los", () => {
+  it("a paleta abre com os comandos usados por último no topo, sem repeti-los", async () => {
     onOrganizationPage("/app/equipe/documents", "documents");
     renderShell(<h1>Documentos</h1>);
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
-    fireEvent.change(screen.getByRole("combobox"), { target: { value: "exportacoes" } });
+    fireEvent.change(await screen.findByRole("combobox"), { target: { value: "exportacoes" } });
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
-    const recent = screen.getByRole("group", { name: "Recentes" });
+    const recent = await screen.findByRole("group", { name: "Recentes" });
     expect(within(recent).getByRole("option", { name: /Exportações/ })).toBeTruthy();
     expect(screen.getAllByRole("option", { name: /^Exportações/ })).toHaveLength(1);
   });
 
-  it("G depois uma letra navega; num campo de texto ou com um diálogo aberto, não", () => {
+  it("G depois uma letra navega; num campo de texto ou com um diálogo aberto, não", async () => {
     onOrganizationPage("/app/equipe/documents", "documents");
     renderShell(<input aria-label="Filtro" />);
     fireEvent.keyDown(window, { key: "g" });
@@ -388,7 +400,7 @@ describe("shell do console", () => {
     fireEvent.keyDown(window, { key: "m" });
     expect(state.navigate).not.toHaveBeenCalled();
     fireEvent.keyDown(window, { key: "?" });
-    const help = screen.getByRole("dialog", { name: "Atalhos de teclado" });
+    const help = await screen.findByRole("dialog", { name: "Atalhos de teclado" });
     expect(within(help).getByText("Importar XML")).toBeTruthy();
     expect(within(help).queryByText("Membros")).toBeNull();
     fireEvent.keyDown(window, { key: "g" });
