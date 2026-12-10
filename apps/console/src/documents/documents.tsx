@@ -805,6 +805,13 @@ const modelDetail: Record<
       "A situação fiscal desta NFS-e não foi consultada. Reprocessar relê o lote original completo.",
   },
 };
+/**
+ * An imported XML carries its own signature and protocol: the platform checks that the signature
+ * matches the embedded certificate, not the ICP-Brasil chain nor who issued the protocol. Only
+ * the distribution comes from the SEFAZ itself.
+ */
+const IMPORTED_TRUST_HELP =
+  "No XML importado, a assinatura confere com o certificado embutido, mas a cadeia ICP-Brasil e a origem do protocolo não são verificadas.";
 function DocumentDetail({
   org,
   scope,
@@ -927,7 +934,12 @@ function DocumentDetail({
             <p>{rebuildError}</p>
           </Callout>
         ) : null}
-        <p className="ui-help">{modelDetail[detail.model].situationHelp}</p>
+        <p className="ui-help">
+          {modelDetail[detail.model].situationHelp}
+          {detail.model !== "nfse" && detail.summary.source === "imported-xml"
+            ? ` ${IMPORTED_TRUST_HELP}`
+            : ""}
+        </p>
         {detail.summary.projectionState !== "ready" ? (
           <Callout tone="info" role="status">
             <p>
