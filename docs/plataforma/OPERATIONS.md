@@ -10,7 +10,9 @@ O blob de conteúdo de cada versão publicada (ADR 0010, B4) passa por
 `contentPool`, com 2, inclusive nas novas tentativas do writer. Cada writer
 regrava os totais de estoque da organização em `capacityTotals`; sem o
 limite, um lote importado disparava um writer por versão ao mesmo tempo, e os
-conflitos de escrita nessas linhas esgotavam as retentativas.
+conflitos de escrita nessas linhas esgotavam as retentativas. Desde a #579 os
+totais ficam em faixas ([USAGE.md](USAGE.md#estoque-e-tráfego)), e os writers
+só disputam uma linha quando sorteiam a mesma faixa.
 Estes limites são por deployment e carga, não por organização.
 
 ## Identidade e autorização

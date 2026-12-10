@@ -21,6 +21,7 @@ import {
 } from "../../tests/helpers/coldTier";
 import { actor } from "../../tests/helpers/export-fixture";
 import { capturePlan, usePlatformEnvironment } from "../../tests/helpers/platform";
+import { laneSums } from "../../tests/helpers/capacityLanes";
 
 usePlatformEnvironment({
   siteUrl: "http://localhost:5190",
@@ -694,7 +695,7 @@ describe("cold tier passage in slices (#163)", () => {
       const records = await ctx.db.query("capacityRecords").collect();
       const files = await ctx.db.query("capacityFiles").collect();
       const total = async (metric: "databaseBytes" | "filesBytes") =>
-        (await ctx.db.query("capacityTotals").collect()).find(
+        laneSums(await ctx.db.query("capacityTotals").collect()).find(
           (row) => row.metric === metric && row.period === "stock",
         )?.committed ?? 0;
       const sum = (rows: Array<{ size: number }>) => rows.reduce((n, row) => n + row.size, 0);
@@ -928,7 +929,7 @@ describe("cold tier passage in slices (#163)", () => {
         records: (await ctx.db.query("capacityRecords").collect())
           .map((r) => `${r.key}=${r.size}`)
           .sort(byText),
-        totals: (await ctx.db.query("capacityTotals").collect())
+        totals: laneSums(await ctx.db.query("capacityTotals").collect())
           .map((r) => `${r.metric}/${r.period}=${r.committed}+${r.reserved}`)
           .sort(byText),
         drops: (await ctx.db.system.query("_scheduled_functions").collect()).filter((job) =>

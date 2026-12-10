@@ -42,8 +42,11 @@
       "captureTransactionsTouchingTotals": 43,
       "captureTotalsWrites": 178,
       "exportTransactionsTouchingTotals": 6,
-      "exportTotalsWrites": 14,
-      "zeroDeltaWrites": 0
+      "exportTotalsWrites": 35,
+      "zeroDeltaWrites": 0,
+      "importHottestLane": 13,
+      "captureHottestLane": 10,
+      "exportHottestLane": 3
     },
     "captureEnvelopes": {
       "appTransactions": 6,
@@ -58,7 +61,7 @@
       "transactionsTouchingTotals": 6,
       "totalsWrites": 130,
       "noteBookkeepingTransactions": 2,
-      "sliceRanges": 451,
+      "sliceRanges": 483,
       "sliceReads": 355
     }
   }

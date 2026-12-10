@@ -18,6 +18,7 @@ import {
   usePlatformEnvironment,
   type PlatformTest,
 } from "../../../tests/helpers/platform";
+import { laneSums } from "../../../tests/helpers/capacityLanes";
 
 const NOW = Date.UTC(2026, 9, 27, 12);
 usePlatformEnvironment({
@@ -291,7 +292,7 @@ describe("capacidade pelo período do plano", () => {
       reserveCapacity(ctx, organizationId, "restReads", "leitura-2", 1),
     );
     expect(later.period).toBe("2026-11-15T14:30:00.000Z");
-    const totals = await t.run((ctx) => ctx.db.query("capacityTotals").collect());
+    const totals = laneSums(await t.run((ctx) => ctx.db.query("capacityTotals").collect()));
     expect(
       totals
         .filter((row) => row.metric === "restReads")

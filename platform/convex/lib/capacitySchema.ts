@@ -30,15 +30,29 @@ export const capacityTables = {
     organizationId: v.id("organizations"),
     period: v.string(),
     metric: capacityMetric,
+    /** The lane of the total (#579); absent is lane 0, every total written before the lanes. */
+    lane: v.optional(v.number()),
     committed: v.number(),
     reserved: v.number(),
+    /** Units of the plan limit set aside for this lane, valid only under `grant`. */
+    allowance: v.optional(v.number()),
+    grant: v.optional(v.string()),
     updatedAt: v.number(),
-  }).index("by_organizationId_and_period_and_metric", ["organizationId", "period", "metric"]),
+  })
+    .index("by_organizationId_and_period_and_metric", ["organizationId", "period", "metric"])
+    .index("by_organizationId_and_period_and_metric_and_lane", [
+      "organizationId",
+      "period",
+      "metric",
+      "lane",
+    ]),
   capacityEvents: defineTable({
     organizationId: v.id("organizations"),
     key: v.string(),
     metric: capacityMetric,
     period: v.string(),
+    /** The lane that holds the reservation; commit and release settle it there. */
+    lane: v.optional(v.number()),
     quantity: v.number(),
     remaining: v.number(),
     state: v.union(v.literal("reserved"), v.literal("committed"), v.literal("released")),

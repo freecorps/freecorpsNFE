@@ -658,11 +658,10 @@ As escritas são síncronas, na transação de quem escreve. Como a chave é a d
 os documentos novos de uma empresa entram no mesmo canto da árvore e se
 serializam nela, como já fazem no índice; o modo assíncrono do componente
 evitaria isso ao custo de uma contagem atrasada, e não é usado. Hoje isso não
-cria um gargalo novo, porque essas escritas já se serializam por organização
-em `capacityTotals`. Quando a #67 tirar as escritas de listagem de
-`capacityTotals`, a borda direita da árvore passa a ser o ponto de
-serialização de cada empresa; se a contenção aparecer, o modo assíncrono do
-componente é a alternativa.
+cria um gargalo novo, porque essas escritas se serializavam por organização
+em `capacityTotals`. Desde que a #579 dividiu esses totais em faixas, a borda
+direita da árvore passa a ser o ponto de serialização de cada empresa; se a
+contenção aparecer, o modo assíncrono do componente é a alternativa.
 
 `documentFiscalEvidence` materializa cada variante de `nfe-status/1` por
 SHA-256 original e fingerprint da interpretação canônica do próprio pacote

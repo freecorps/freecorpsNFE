@@ -568,6 +568,11 @@ de conflitos, que só os insights do deployment mostram. `capacityContention.ben
 importações, captura e exportações concorrentes da mesma organização (#67) e
 afirma em `budget.json` os tetos de transações, de transações que tocam
 `capacityTotals`, de gravações nessa tabela e de gravações sem movimento (zero).
+Como os totais ficam em faixas (#579), afirma também o teto da faixa mais
+disputada (`hottestLane`): quantas transações leram ou gravaram uma mesma
+faixa, contando como leitura de todas as faixas a transação que lê o total
+inteiro (`wideReads`). O sorteio das faixas usa semente fixa, então a medida se
+repete.
 Na captura, afirma também que uma conta de capacidade pronta, inclusive a
 aberta pela ativação (#309), só é lida: nenhuma gravação em `capacityAccounts`.
 O teto de transações conta só as funções do app (`appTransactions`), sem o
