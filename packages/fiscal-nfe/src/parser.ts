@@ -106,8 +106,9 @@ function code(node: Element, name: string, pattern: RegExp): string | null {
 }
 /**
  * GTIN as declared. The XSD admits an empty element (`[0-9]{0}`), which `value` would refuse, and
- * the parser does not check the pattern: a malformed code is kept for the XSD step to report,
- * so an original accepted before nfe-parser/9 is not refused when reprocessed.
+ * the parser does not check the pattern: a malformed code is kept for the XSD step to report, so
+ * a code alone never turns an original accepted before nfe-parser/9 into a refusal. A nested
+ * element or text over the limit is refused like any other declared field; the XSD refuses both.
  */
 function gtin(node: Element, name: string): string | null {
   const found = child(node, name, true);

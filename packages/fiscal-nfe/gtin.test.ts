@@ -70,6 +70,11 @@ describe("GTIN of the commercial and tributary units", () => {
       expect(processed.checks.xsd.code).toBe("XSD_INVALID");
     },
   );
+  it("reads the GTIN of an NFC-e 65 the same way", () => {
+    const document = parseNfeModel(fixture("nfce-authorized")).document;
+    if (document.kind !== "invoice") throw new Error("invoice required");
+    expect(document.products[0]!.gtin).toEqual({ commercial: "SEM GTIN", tributary: "SEM GTIN" });
+  });
   it("refuses an element nested inside the code, like any other declared text", () => {
     expect(() => parseNfeModel(Buffer.from(withGtin("<x>1</x>", "SEM GTIN")))).toThrow(
       expect.objectContaining({ code: "XML_FIELD_INVALID", field: "cEAN" }),

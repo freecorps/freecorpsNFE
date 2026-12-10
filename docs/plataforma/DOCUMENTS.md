@@ -469,7 +469,11 @@ verificador: recusar o código no parser faria um original já aceito virar
 recusa ao ser reprocessado, e as regras de GTIN da NT 2021.003 têm cronograma
 por grupo de mercadoria, que não vale como bloqueio de importação histórica. O
 XSD continua recusando o que está fora do padrão, com o efeito de sempre sobre
-a situação fiscal. A plataforma não consulta o Cadastro Centralizado de GTIN
+a situação fiscal. Como em todo campo declarado, um elemento dentro de `cEAN` ou `cEANTrib`, ou um
+texto acima de 10.000 caracteres, recusa a importação com `XML_FIELD_INVALID`;
+o XSD também recusa esses XML, e reprocessar um original assim, aceito antes
+do `nfe-parser/9`, dá uma versão recusada, com a anterior preservada no
+histórico. A plataforma não consulta o Cadastro Centralizado de GTIN
 (CCG): `gtin` é o que o emitente declarou, nunca um resultado de verificação
 cadastral.
 
