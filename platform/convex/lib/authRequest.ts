@@ -169,10 +169,26 @@ export async function prepareAuthRequest(
   });
 }
 
+/** Account mail one address may receive per UTC day, across every route and IP. */
+export const ACCOUNT_MAIL_PER_DAY = 10;
+
 export async function limitAccountMail(ctx: GenericCtx<DataModel>, email: string) {
   if (!("runMutation" in ctx)) throw new Error("Account mail requires a write context");
-  return limiter.limit(ctx, "account-mail", {
-    key: await digest(email.trim().toLowerCase()),
+  const key = await digest(email.trim().toLowerCase());
+  const minute = await limiter.limit(ctx, "account-mail", {
+    key,
     config: { kind: "fixed window", rate: 3, capacity: 3, period: 60_000, start: 0 },
+  });
+  if (!minute.ok) return minute;
+  // The minute window alone still lets one inbox receive thousands of messages a day.
+  return limiter.limit(ctx, "account-mail-day", {
+    key,
+    config: {
+      kind: "fixed window",
+      rate: ACCOUNT_MAIL_PER_DAY,
+      capacity: ACCOUNT_MAIL_PER_DAY,
+      period: 86_400_000,
+      start: 0,
+    },
   });
 }
