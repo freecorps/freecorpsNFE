@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { hashApiKey } from "./lib/apiKeyCrypto";
+import { denialCode, requireMembership } from "./lib/organizationAccess";
 import { companyGrant, platformTest, signedIn, stubBuildSha } from "../../tests/helpers/platform";
 import { transactionLedger } from "../../tests/helpers/transactionLedger";
 
@@ -169,4 +170,45 @@ it("deployment.environments lê o usuário e o vínculo uma vez (#570)", async (
       "deployment:environments",
     ),
   ).toEqual(once);
+});
+
+it("operations.control lê o usuário e o vínculo uma vez antes de recusar registro de integração (#570)", async () => {
+  const s = await scope();
+  const result = { code: null as unknown };
+  expect(
+    await reads(
+      s,
+      async () => {
+        result.code = await s.client
+          .mutation(api.operations.control, {
+            operationId: s.operationId,
+            action: "pause",
+            expectedGeneration: 1,
+          })
+          .then(
+            () => null,
+            (error: { data?: { code?: string } }) => error.data?.code,
+          );
+      },
+      "operations:control",
+    ),
+  ).toEqual(once);
+  expect(result.code).toBe("INTEGRATION_RECORD");
+});
+
+it("um vínculo provado com opções mais fracas não dispensa a checagem pedida (#570)", async () => {
+  const s = await scope();
+  const outcome = await s.client.run(async (ctx) => {
+    const archived = await requireMembership(ctx, s.scope.organizationId, { archived: "allowed" });
+    const strict = await requireMembership(ctx, s.scope.organizationId);
+    // The membership lapses after both proofs: only a check that runs again sees it.
+    await ctx.db.patch("memberships", s.membershipId, { state: "removed" });
+    const reused = await requireMembership(ctx, s.scope.organizationId, {}, strict);
+    const refused = await requireMembership(ctx, s.scope.organizationId, {}, archived).then(
+      () => null,
+      (error: unknown) => denialCode(error),
+    );
+    return { reused: reused === strict, refused };
+  });
+  expect(outcome).toEqual({ reused: true, refused: "ACCESS_DENIED" });
 });
