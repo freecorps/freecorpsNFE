@@ -210,7 +210,8 @@ Copie `deploy/selfhost/wrangler.example.json` para
 `deploy/selfhost/wrangler.local.jsonc`, ignorado pelo Git. Ajuste nome,
 conta do operador e as três origens
 em `vars`, mantendo a referência ao Worker e ao build. Associe ao Worker o
-host do console e o de `API_ORIGIN`. Cadastre `AUTH_PROXY_SECRET` como secret
+host do console e o de `API_ORIGIN`. O exemplo mantém `workers_dev` e
+`preview_urls` desligados: o Worker responde só nesses domínios. Cadastre `AUTH_PROXY_SECRET` como secret
 do Worker. O proxy confere origem e IP da borda, remove cabeçalhos de
 encaminhamento fornecidos pelo cliente e assina cada pedido. O backend recusa
 autenticação e chamadas REST que contornem o proxy.
