@@ -11,8 +11,6 @@
   },
   "dependencies": {
     "@convex-dev/better-auth": "0.12.5",
-    "@fontsource/geist": "5.3.0",
-    "@fontsource/geist-mono": "5.3.0",
     "@freecorps/contracts": "workspace:*",
     "@tanstack/react-router": "1.170.46",
     "better-auth": "1.6.33",

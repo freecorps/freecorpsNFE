@@ -13,6 +13,7 @@ import { utils, type LocatorSelectors } from "vite-plus/test/browser";
 import { OrganizationQueryCache } from "../src/lib/convex-query";
 // Os estilos do console na ordem de src/main.tsx: o teste vê o layout, a visibilidade e o foco
 // que a pessoa vê. As fontes ficam de fora; o navegador desenha com a fonte de reserva.
+import "../src/ui/fonts.css";
 import "../src/ui/tokens.css";
 import "../src/ui/ui.css";
 import "../src/organizations/app-shell.css";
