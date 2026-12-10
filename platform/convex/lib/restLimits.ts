@@ -4,6 +4,7 @@ import type { ActionCtx, MutationCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { recordAudit } from "./operationalAudit";
 import { retryRestAdmission } from "./restAdmission";
+import { ipBucket } from "../../auth-transport";
 
 const limiter = new RateLimiter(components.rateLimiter);
 
@@ -65,4 +66,26 @@ export async function recordRestRefusal(
       code: "RATE_LIMITED",
       status: 429,
     });
+}
+
+/** Unknown or expired tickets (download or upload) one client address may present per minute. */
+export const TICKET_MISSES_PER_MINUTE = 30;
+const ticketMisses = (ip: string) => ({
+  key: ipBucket(ip),
+  config: {
+    kind: "fixed window" as const,
+    rate: TICKET_MISSES_PER_MINUTE,
+    capacity: TICKET_MISSES_PER_MINUTE,
+    period: 60_000,
+    start: 0,
+  },
+});
+/** Seconds the address waits because it spent its misses, or 0; reads without spending. */
+export async function ticketMissWait(ctx: ActionCtx, ip: string) {
+  const result = await limiter.check(ctx, "ticket-miss", ticketMisses(ip));
+  return result.ok ? 0 : Math.max(1, Math.ceil(result.retryAfter / 1000));
+}
+/** Counts one unknown or expired ticket for the address. Valid tickets never come here. */
+export async function countTicketMiss(ctx: ActionCtx, ip: string) {
+  await limiter.limit(ctx, "ticket-miss", ticketMisses(ip));
 }

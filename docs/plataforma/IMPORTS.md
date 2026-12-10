@@ -16,15 +16,15 @@ integração não enxerga lotes criados pelo painel, e o painel lê mas não alt
 lotes de integração (envio, confirmação, cancelamento, reprocessamento e
 retomada respondem `INTEGRATION_RECORD`).
 
-| Método e caminho                                       | Entrada e resultado                                                                                                                     |
-| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /v1/imports`                                     | `Idempotency-Key`; JSON com `companyId` e `files`, cada arquivo com `name`, `size`, `sha256`. Retorna `importId`, `fileIds` e `reused`. |
-| `GET /v1/imports/{importId}`                           | Estado e resultado completo por arquivo, sem URL de download ou ID de storage.                                                          |
-| `POST /v1/imports/{importId}/files/{fileId}/upload`    | Emite URL do endpoint de envio e token restrito ao arquivo por até 15 minutos.                                                          |
-| `POST /v1/import-upload`                               | Bytes originais com `X-Upload-Token`. Confere tamanho e SHA-256 antes de armazenar e revalida acesso ao vincular.                       |
-| `POST /v1/imports/{importId}/files/{fileId}/confirm`   | Confere metadados privados, aceita uma operação e invalida o token. Repetição recupera a operação inicial.                              |
-| `POST /v1/imports/{importId}/files/{fileId}/reprocess` | `Idempotency-Key`; aceita processamento do original existente na versão atual.                                                          |
-| `GET /v1/imports/{importId}/files/{fileId}/history`    | Até dez versões recentes, retornando somente as concluídas com operação bem-sucedida.                                                   |
+| Método e caminho                                       | Entrada e resultado                                                                                                                                                                                         |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /v1/imports`                                     | `Idempotency-Key`; JSON com `companyId` e `files`, cada arquivo com `name`, `size`, `sha256`. Retorna `importId`, `fileIds` e `reused`.                                                                     |
+| `GET /v1/imports/{importId}`                           | Estado e resultado completo por arquivo, sem URL de download ou ID de storage.                                                                                                                              |
+| `POST /v1/imports/{importId}/files/{fileId}/upload`    | Emite URL do endpoint de envio e token restrito ao arquivo por até 15 minutos.                                                                                                                              |
+| `POST /v1/import-upload`                               | Bytes originais com `X-Upload-Token`. Confere tamanho e SHA-256 antes de armazenar e revalida acesso ao vincular. Recusas contam no limite por endereço das rotas de ticket ([DOCUMENTS.md](DOCUMENTS.md)). |
+| `POST /v1/imports/{importId}/files/{fileId}/confirm`   | Confere metadados privados, aceita uma operação e invalida o token. Repetição recupera a operação inicial.                                                                                                  |
+| `POST /v1/imports/{importId}/files/{fileId}/reprocess` | `Idempotency-Key`; aceita processamento do original existente na versão atual.                                                                                                                              |
+| `GET /v1/imports/{importId}/files/{fileId}/history`    | Até dez versões recentes, retornando somente as concluídas com operação bem-sucedida.                                                                                                                       |
 
 Respostas aceitas usam HTTP 200 e envelope `data`. A confirmação aceita
 trabalho assíncrono; o cliente acompanha seu estado. JSON é limitado a 16 KiB.

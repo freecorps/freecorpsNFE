@@ -12,7 +12,7 @@ function routeName(request: Request) {
     return null;
   }
 }
-import { admitRestRequest } from "./restLimits";
+import { admitRestRequest, countTicketMiss, ticketMissWait } from "./restLimits";
 import { apiProxyHeaders, verifyApiRequest } from "../../auth-transport";
 import { requirePlatformEnvironment } from "../environment";
 import { deny } from "./organizationAccess";
@@ -199,6 +199,29 @@ export function jsonRoute(
   });
 }
 
+/**
+ * Only an unknown or expired ticket counts as a miss. Other refusals (capacity, file checks,
+ * revoked access) come from someone who held a real ticket and are not counted.
+ */
+async function ticketMissed(response: Response) {
+  if (response.status === 404) return true;
+  if (response.status !== 409) return false;
+  try {
+    const body: unknown = await response.clone().json();
+    const error = body && typeof body === "object" && "error" in body ? body.error : null;
+    return (
+      !!error && typeof error === "object" && "code" in error && error.code === "UPLOAD_EXPIRED"
+    );
+  } catch {
+    return false;
+  }
+}
+
+const ticketTransport = (transport: string | undefined) =>
+  transport === "documentDownload" ||
+  transport === "exportDownload" ||
+  transport === "importUpload";
+
 /** Allocate the reference before validation, and never accept a caller supplied correlation ID. */
 export function observedAction(
   handler: (ctx: ActionCtx, request: Request) => Promise<Observed>,
@@ -213,6 +236,8 @@ export function observedAction(
     headers.set("X-Request-Id", requestId);
     const request = new Request(original, { headers });
     let observed: Observed;
+    // The signed client address of a ticket call: its unknown tickets count against it.
+    let ticketIp: string | null = null;
     try {
       // Calls through the public REST address carry the client IP signed by the Worker.
       // An installation refuses direct calls; elsewhere they stay accepted without a record.
@@ -222,6 +247,36 @@ export function observedAction(
       if (proxied || installation) {
         ip = proxied && accounts.proxy ? await verifyApiRequest(original, accounts.secret) : null;
         if (!ip) return errorJson(requestId, refusal("INVALID_REQUEST"));
+      }
+      // The tickets are anonymous: an address that keeps presenting unknown ones waits before any
+      // lookup. Only the installation has a trusted address; elsewhere direct calls carry none and
+      // stay unlimited here, as before. Preflights carry no ticket.
+      if (ip && ticketTransport(transport) && request.method !== "OPTIONS") {
+        const wait = await ticketMissWait(ctx, ip);
+        if (wait > 0) {
+          // Refused before the shared log below: keep the refusals of this abuse visible.
+          console.info(
+            JSON.stringify({
+              type: "http",
+              requestId,
+              route: transport,
+              status: 429,
+              durationMs: Date.now() - started,
+            }),
+          );
+          const origin = request.headers.get("Origin");
+          return errorJson(requestId, refusal("RATE_LIMITED"), {
+            "Retry-After": String(wait),
+            ...(origin && origin === siteUrl
+              ? {
+                  "Access-Control-Allow-Origin": origin,
+                  Vary: "Origin",
+                  "Access-Control-Expose-Headers": "Retry-After, X-Request-Id",
+                }
+              : {}),
+          });
+        }
+        ticketIp = ip;
       }
       let actor: string | undefined;
       // Admission precedes parsing, domain IO and per-request telemetry.
@@ -299,6 +354,12 @@ export function observedAction(
     } catch {
       /* Do not copy paths or parser errors into logs. */
     }
+    if (ticketIp && (await ticketMissed(response)))
+      try {
+        await countTicketMiss(ctx, ticketIp);
+      } catch {
+        console.warn(JSON.stringify({ type: "ticket_limit_unavailable", requestId }));
+      }
     const durationMs = Date.now() - started;
     console.info(
       JSON.stringify({ type: "http", requestId, route, status: response.status, durationMs }),
