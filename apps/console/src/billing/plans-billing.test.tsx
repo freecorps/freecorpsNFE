@@ -673,7 +673,7 @@ it("o subtítulo descreve a renovação do ciclo da assinatura", () => {
   expect(screen.queryByText(/todo mês/)).toBeNull();
 });
 
-it("a mensal substituída pelo anual rescindido não aparece como renovável", () => {
+it("a mensal substituída pelo anual rescindido não aparece como renovável", async () => {
   // The monthly kept its renewal cancelled when the annual replaced it; the rescission of the
   // annual ended the plan, and Stripe still lists the monthly until its old period end.
   const cancelled = {
@@ -724,6 +724,16 @@ it("a mensal substituída pelo anual rescindido não aparece como renovável", (
   show();
   expect(screen.getByRole("button", { name: "Retomar renovação" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: /no cartão$/ })).toBeNull();
+  // The server has the last word on a monthly an annual replaced (#555).
+  state.results["billing:changeRenewal"] = () =>
+    Promise.reject(new ConvexError({ code: "SUBSCRIPTION_REPLACED" }));
+  fireEvent.click(screen.getByRole("button", { name: "Retomar renovação" }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+  });
+  expect(screen.getByRole("alert").textContent).toContain(
+    "Esta assinatura mensal foi substituída por um plano anual.",
+  );
   cleanup();
   // A plan granted after `asOf` is not in force yet: the monthly stays until the card asks again.
   state.data = { ...subscribed({ subscription: cancelled }), plan: null, planStartsAt: NOV };
