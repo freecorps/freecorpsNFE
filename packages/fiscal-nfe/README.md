@@ -141,6 +141,14 @@ recusado, e a descrição é derivada na projeção pública
 `fiscalEvidenceIdentity`, para que reprocessar um original não mude o
 fingerprint gravado por versões anteriores do parser.
 
+O `nfe-parser/9` lê o grupo `pag` em `payment`: um item por `detPag`
+(`indPag`, `tPag`, `xPag`, `vPag`, `dPag`, `CNPJPag`, `UFPag` e `card`), até
+100, e o `vTroco`. `vPag` e `vTroco` são decimais exatos, normalizados com
+escala 2; códigos, CNPJs e textos ficam como declarados, nos formatos do
+PL_010g, e o XML fora deles é recusado com `XML_FIELD_INVALID`. Um XML sem o
+grupo dá `detPag: []`, e o XSD o recusa. `payment` também fica fora de
+`fiscalEvidenceIdentity`.
+
 `processNfe` registra parsing, XSD, identidade, normalização, integridade da
 assinatura, confiança da cadeia, validade temporal, consistência da evidência
 fiscal e confiança da origem separadamente. Uma etapa não executada permanece
