@@ -101,6 +101,7 @@ export const retentionClass = {
   documentDanfes: "closure",
   operationalAudit: "closure",
   operationalMonitors: "closure",
+  operationalMonitorRuns: "closure",
   operationalAlerts: "closure",
   operationalNotifications: "closure",
   operationalFailures: "closure",

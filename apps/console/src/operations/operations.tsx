@@ -9,6 +9,8 @@ import type { Doc, Id } from "../../../../platform/convex/_generated/dataModel";
 import type { Organization } from "../organizations/organizations";
 import { integrationRecordMessage } from "../companies/company-context";
 import { formatDateTime } from "../lib/format";
+import { useMinute } from "../lib/product-components";
+import { sampleValue } from "./metric-value";
 import { actionLabel, actorLabel, codeLabel } from "./operation-labels";
 import { More } from "../lib/load-more";
 import {
@@ -210,6 +212,7 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
     operationsOverviewArgs({ org, contextKey }),
   );
   const audit = useAudit(org, contextKey);
+  const minute = useMinute();
   const remove = useMutation(api.observability.remove);
   const [removeError, setRemoveError] = useState("");
   const reference = referenceFrom(useSearch({ strict: false }));
@@ -330,8 +333,10 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
                 description={
                   <>
                     Projeto: {names.project(m.projectId) ?? "projeto sem nome disponível"} ·
-                    Responsável: {names.actor(m.ownerMembershipId)} · Última avaliação:{" "}
-                    {m.checkedAt ? formatDateTime(m.checkedAt) : "aguardando"}
+                    Responsável: {names.actor(m.ownerMembershipId)} · Avaliado a cada minuto;
+                    {m.checkedAt
+                      ? ` última mudança nas métricas: ${formatDateTime(m.checkedAt)}`
+                      : " aguardando a primeira avaliação"}
                   </>
                 }
                 actions={
@@ -368,30 +373,33 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
                 <div className="ui-stack">
                   {!m.enabled && m.stopped ? <MonitorStopped stopped={m.stopped} /> : null}
                   <dl className="gestao-stats">
-                    {m.metrics.map((sample) => (
-                      <div key={sample.kind}>
-                        <dt>{labels[sample.kind]}</dt>
-                        <dd>
-                          {sample.value === null
-                            ? "Sem medição"
-                            : sample.kind === "lease" || sample.kind === "source"
-                              ? `${sample.capped ? "≥ " : ""}${sample.value}`
-                              : sample.kind === "certificate"
-                                ? `${Math.ceil(sample.value / DAY)} dias`
-                                : `${Math.floor(sample.value / 60_000)} min`}
-                          {sample.sources ? (
-                            <small>
-                              {sample.sources
-                                .map((s) => `${s.source}: ${s.capped ? "≥" : ""}${s.count}`)
-                                .join(" · ")}
-                            </small>
-                          ) : null}
-                          {sample.capped ? (
-                            <small>Observação limitada; não comprova recuperação.</small>
-                          ) : null}
-                        </dd>
-                      </div>
-                    ))}
+                    {m.metrics.map((sample) => {
+                      const value = sampleValue(sample, minute);
+                      return (
+                        <div key={sample.kind}>
+                          <dt>{labels[sample.kind]}</dt>
+                          <dd>
+                            {value === null
+                              ? "Sem medição"
+                              : sample.kind === "lease" || sample.kind === "source"
+                                ? `${sample.capped ? "≥ " : ""}${value}`
+                                : sample.kind === "certificate"
+                                  ? `${Math.ceil(value / DAY)} dias`
+                                  : `${Math.floor(value / 60_000)} min`}
+                            {sample.sources ? (
+                              <small>
+                                {sample.sources
+                                  .map((s) => `${s.source}: ${s.capped ? "≥" : ""}${s.count}`)
+                                  .join(" · ")}
+                              </small>
+                            ) : null}
+                            {sample.capped ? (
+                              <small>Observação limitada; não comprova recuperação.</small>
+                            ) : null}
+                          </dd>
+                        </div>
+                      );
+                    })}
                   </dl>
                   {overview.alerts
                     .filter((a) => a.monitorId === m._id)

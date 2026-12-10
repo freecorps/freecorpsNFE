@@ -589,10 +589,12 @@ documentos recebidos, e lembra que cada consulta enviada conta no limite de
 consultas do plano (com link para Uso e plano para quem administra). No
 Gratuito, em Produção, as consultas não contam: o texto diz que cada nota nova
 recebida conta no limite de notas do plano (`captures.get`, `countsNotes`). A
-query `captures.history` tem o acesso de `captures.get`: lê as 200 linhas mais
-recentes de `captureAudit` do stream, só as da organização atual (uma captura
-recebida por transferência não mostra as consultas da organização de origem),
-e cada consulta começa numa linha `query_started` ou `reconciliation_started`.
+query `captures.history` tem o acesso de `captures.get`: lê `captureAudit` do
+stream pelo índice `by_streamId_and_createdAt`, da linha mais recente para trás,
+e para na décima linha `query_started` ou `reconciliation_started`, onde cada
+consulta começa (#571): só lê as linhas das consultas que mostra, até 200. Para
+também na primeira linha de outra organização: uma captura recebida por
+transferência não mostra as consultas da organização de origem.
 O resultado vem do lote que guardou a resposta (`checkpoint_committed`):
 "Respondida" com os documentos do lote (138 ou 137), "Bloqueada por uma hora"
 (656), "Receita fora do ar" (108 e 109) ou "Recusada (código N)"; sem lote,

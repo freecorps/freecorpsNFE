@@ -89,9 +89,19 @@ Monitores pausados podem ser removidos por owner/admin, liberando a cota;
 a auditoria e as notificações anteriores conservam seu prazo de retenção.
 Somente um monitor existe para a mesma combinação de projeto/empresa/ambiente.
 
-A ativação agenda uma avaliação imediata e, depois, uma por minuto. A geração
-consumida impede que uma chamada repetida crie uma segunda cadeia. Pausar cancela
-o próximo agendamento. Revogar o responsável, projeto ou concessão desativa o
+A ativação agenda uma avaliação imediata e, depois, uma por minuto. A cadeia
+fica em `operationalMonitorRuns`, à parte do monitor (#571): cada avaliação
+consome o `tick` com que foi agendada e agenda a seguinte com o próximo, de modo
+que uma avaliação repetida ou antiga não faz nada e uma chamada sem `tick` (as
+agendadas antes da #571, ou à mão) assume a cadeia cancelando o agendamento
+pendente. O monitor e seus alertas, que o painel de Operações assina, só são
+regravados quando a métrica muda: as métricas de tempo (fila, cursor, webhook e
+certificado) guardam em `anchor` o instante de que contam, o console conta a
+partir dele com o próprio relógio, e `checkedAt` do monitor passa a ser a última
+mudança; a hora da última avaliação fica no `checkedAt` da cadeia. Com 20
+monitores e métricas estáveis, `observability.overview` deixa de rodar de novo a
+cada avaliação (benchmark `consoleSubscriptions`). Pausar cancela o próximo
+agendamento e apaga a cadeia. Revogar o responsável, projeto ou concessão desativa o
 monitor, e o painel diz por quê (#422): a avaliação grava em `stopped` o
 código e a hora, `CAPTURE_RELEASE_WITHDRAWN` quando um monitor de `production`
 parou porque a captura fiscal da empresa foi retirada (no console, pela

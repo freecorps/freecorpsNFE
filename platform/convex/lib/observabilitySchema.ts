@@ -46,6 +46,14 @@ export const metric = v.object({
   capped: v.boolean(),
   target: v.string(),
   sources: v.optional(v.array(sourceFailures)),
+  /**
+   * The instant a time metric counts from (#571): `value` is `now - anchor` for `queue`, `cursor`
+   * and `webhook` and `anchor - now` for `certificate`, at the evaluation that measured it. The
+   * console counts from the anchor, so a metric whose anchor and counts did not move keeps its
+   * stored row and the panel does not run again every minute. Absent when there is nothing to
+   * count from (an empty queue, no stream, no certificate).
+   */
+  anchor: v.optional(v.number()),
 });
 export const observabilityTables = {
   operationalRetention: defineTable({
@@ -92,8 +100,16 @@ export const observabilityTables = {
     enabled: v.boolean(),
     notify: v.boolean(),
     thresholds,
+    /**
+     * The settings' version: `configure` and `remove` compare it with the one the console read,
+     * and an evaluation or a closure that stops the monitor moves it. The minute-by-minute chain
+     * keeps its own fence in `operationalMonitorRuns` (#571), so this one changes only with what
+     * the panel shows.
+     */
     generation: v.number(),
+    /** Written by evaluations before #571; the chain's next run is in `operationalMonitorRuns`. */
     scheduledId: v.optional(v.id("_scheduled_functions")),
+    /** When `metrics` last changed (#571); the evaluation runs every minute regardless. */
     checkedAt: v.optional(v.number()),
     metrics: v.array(metric),
     /**
@@ -107,11 +123,30 @@ export const observabilityTables = {
   })
     .index("by_organizationId", ["organizationId"])
     .index("by_projectId_and_companyId_and_environment", ["projectId", "companyId", "environment"]),
+  /**
+   * The evaluation chain of an enabled monitor (#571), apart from the monitor the console
+   * subscribes to: each evaluation consumes `tick` and schedules the next with `tick + 1`, so a
+   * duplicate or stale scheduled evaluation is a no-op, and writing it every minute runs no
+   * query of the panel again. `checkedAt` is the last evaluation. Gone when the monitor stops.
+   */
+  operationalMonitorRuns: defineTable({
+    monitorId: v.id("operationalMonitors"),
+    organizationId: v.id("organizations"),
+    tick: v.number(),
+    scheduledId: v.id("_scheduled_functions"),
+    checkedAt: v.optional(v.number()),
+  })
+    .index("by_monitorId", ["monitorId"])
+    .index("by_organizationId", ["organizationId"]),
   operationalAlerts: defineTable({
     monitorId: v.id("operationalMonitors"),
     organizationId: v.id("organizations"),
     kind: metricKind,
     state: v.union(v.literal("open"), v.literal("recovered")),
+    /**
+     * The value at the transition. While the alert stays open it follows count metrics; a time
+     * metric only ages (#571), so it is kept until the target or the threshold changes.
+     */
     value: v.number(),
     threshold: v.number(),
     target: v.string(),

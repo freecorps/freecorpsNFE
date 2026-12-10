@@ -156,6 +156,7 @@ import type * as lib_issuanceSchema from "../lib/issuanceSchema.js";
 import type * as lib_issuanceTerms from "../lib/issuanceTerms.js";
 import type * as lib_issuanceValues from "../lib/issuanceValues.js";
 import type * as lib_listingCount from "../lib/listingCount.js";
+import type * as lib_monitorChain from "../lib/monitorChain.js";
 import type * as lib_nfseProfile from "../lib/nfseProfile.js";
 import type * as lib_nfseProfileRules from "../lib/nfseProfileRules.js";
 import type * as lib_nfseProfileSchema from "../lib/nfseProfileSchema.js";
@@ -438,6 +439,7 @@ declare const fullApi: ApiFromModules<{
   "lib/issuanceTerms": typeof lib_issuanceTerms;
   "lib/issuanceValues": typeof lib_issuanceValues;
   "lib/listingCount": typeof lib_listingCount;
+  "lib/monitorChain": typeof lib_monitorChain;
   "lib/nfseProfile": typeof lib_nfseProfile;
   "lib/nfseProfileRules": typeof lib_nfseProfileRules;
   "lib/nfseProfileSchema": typeof lib_nfseProfileSchema;
