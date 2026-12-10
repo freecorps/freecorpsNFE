@@ -222,6 +222,44 @@ it("stock that leaves is taken from any lane, the sum stays exact, and a repeate
   for (const row of await lanes(f)) expect(row.reserved).toBe(0);
 });
 
+it("two reservations in different lanes read and write only their own lane once the limit is spread", async () => {
+  const f = await fixture();
+  const inLane = (lane: number, key: string) => {
+    const random = vi.spyOn(Math, "random").mockReturnValue((lane + 0.5) / 8);
+    return reserve(f, key, 1).finally(() => random.mockRestore());
+  };
+  // The first reservation reads every lane and sets a share of the limit aside in each.
+  await inLane(0, "seed");
+  const ledger = transactionLedger();
+  try {
+    await inLane(2, "two");
+    await inLane(5, "five");
+    const [two, five] = (await ledger.finish(f.t)).filter((tx) =>
+      tx.writes.some((w) => w.table === "capacityTotals"),
+    );
+    const totalsRanges = (tx: typeof two) =>
+      tx!.ranges.filter((r) => r.table === "capacityTotals").map((r) => [r.index, r.eq[3]]);
+    const lane = "by_organizationId_and_period_and_metric_and_lane";
+    // One row read and written each, by its own lane; neither reads the whole total.
+    expect(totalsRanges(two)).toEqual([
+      [lane, 2],
+      [lane, 2],
+    ]);
+    expect(totalsRanges(five)).toEqual([
+      [lane, 5],
+      [lane, 5],
+    ]);
+    const written = (tx: typeof two) =>
+      tx!.writes.filter((w) => w.table === "capacityTotals").map((w) => w.id);
+    expect(written(two)).toHaveLength(1);
+    expect(written(five)).toHaveLength(1);
+    expect(written(two)[0]).not.toBe(written(five)[0]);
+  } finally {
+    ledger.stop();
+  }
+  expect(await stock(f)).toEqual({ committed: 0, reserved: 3 });
+});
+
 async function claims(f: Fixture, keys: string[]) {
   return Promise.all(
     keys.map((key) =>

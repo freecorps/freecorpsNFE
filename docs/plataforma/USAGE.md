@@ -301,9 +301,9 @@ está em `platform/convex/capacityContention.benchmark.test.ts`.
 Cada total de capacidade fica dividido em até 8 faixas (`lane`) de
 `capacityTotals` (#579), como os totais de uso. A faixa 0 é a linha sem
 `lane`, inclusive as gravadas antes das faixas, e o total é a soma delas.
-Cada transação sorteia uma faixa e faz nela todos os seus movimentos de
-capacidade; a reserva guarda a faixa no evento, e a confirmação e a liberação
-voltam a ela. Assim, projeção, checkpoint e as etapas de importação e captura
+Cada transação sorteia uma faixa e faz nela os seus movimentos de capacidade;
+a reserva guarda a faixa no evento, e a confirmação, a liberação e o arquivo
+que consome a reserva voltam a ela. Assim, projeção, checkpoint e as etapas de importação e captura
 da mesma organização gravam linhas diferentes, e só disputam uma linha quando
 sorteiam a mesma faixa. A exatidão do limite segue a regra das faixas de uso:
 uma faixa pode guardar uma parcela do limite (`allowance`), válida só sob a
@@ -317,7 +317,8 @@ mesma faixa. Estoque só medido, como a resposta fiscal já admitida, nunca é
 recusado e gasta primeiro as parcelas, de modo que nenhuma sobra admite além do
 limite. Outra versão da política ou do plano, ou outro limite, anula as parcelas
 anteriores. Com a política desligada não há parcela, e o movimento lê e grava
-só a sua faixa.
+só a sua faixa, salvo a liquidação de uma reserva que a faixa do evento já não
+guarda (abaixo).
 
 O estoque que sai (arquivo apagado, registro que diminui) sai da faixa sorteada
 pela transação, mesmo que outra faixa o tenha recebido. Por isso o `committed`
