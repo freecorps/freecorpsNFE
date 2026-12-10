@@ -426,6 +426,8 @@ export const prepareCheckout = internalMutation({
       archived: "allowed",
     });
     requireManager(membership);
+    // Each one calls Stripe; the same budget as `refresh`, per person.
+    await limitOrganizationAction(ctx, "billing-checkout", user._id, 5);
     await assertPlanChangeable(ctx, args.organizationId);
     const annual = args.cycle === "annual";
     const upgrade = args.start === "upgrade";
@@ -785,10 +787,12 @@ export const prepareRenewal = internalMutation({
   },
   returns: v.object({ subscriptionId: v.string() }),
   handler: async (ctx, args) => {
-    const { membership } = await requireMembership(ctx, args.organizationId, {
+    const { user, membership } = await requireMembership(ctx, args.organizationId, {
       archived: "allowed",
     });
     requireManager(membership);
+    // Each one calls Stripe; the same budget as `refresh`, per person.
+    await limitOrganizationAction(ctx, "billing-renewal", user._id, 5);
     await assertPlanChangeable(ctx, args.organizationId);
     const account = await accountOf(ctx, args.organizationId, args.livemode);
     const subscription = account?.subscription;
@@ -894,10 +898,12 @@ export const portalTarget = internalMutation({
   args: { ...scope, livemode: v.boolean() },
   returns: v.object({ customerId: v.string(), slug: v.string() }),
   handler: async (ctx, args) => {
-    const { membership, organization } = await requireMembership(ctx, args.organizationId, {
+    const { user, membership, organization } = await requireMembership(ctx, args.organizationId, {
       archived: "allowed",
     });
     requireManager(membership);
+    // Each one calls Stripe; the same budget as `refresh`, per person.
+    await limitOrganizationAction(ctx, "billing-portal", user._id, 5);
     const account = await accountOf(ctx, args.organizationId, args.livemode);
     if (!account) return deny("SUBSCRIPTION_REQUIRED");
     return { customerId: account.customerId, slug: organization.slug };
@@ -954,10 +960,12 @@ export const prepareAbandon = internalMutation({
   args: scope,
   returns: v.union(v.null(), v.string()),
   handler: async (ctx, args) => {
-    const { membership } = await requireMembership(ctx, args.organizationId, {
+    const { user, membership } = await requireMembership(ctx, args.organizationId, {
       archived: "allowed",
     });
     requireManager(membership);
+    // Each one calls Stripe; the same budget as `refresh`, per person.
+    await limitOrganizationAction(ctx, "billing-abandon", user._id, 5);
     const row = await openCheckout(ctx, args.organizationId, Date.now());
     if (!row) return null;
     if (!row.sessionId) {

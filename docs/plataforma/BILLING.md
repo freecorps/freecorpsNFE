@@ -1201,6 +1201,11 @@ faturas e sessões abertas do Customer pela API (versão fixada
 - **Entrega perdida:** uma conferência é agendada duas horas depois do fim de
   cada mês pago, e "Conferir pagamento" no console (limitado a 5 por minuto)
   lê o Stripe a qualquer momento.
+- **Limite por pessoa:** cada ação do console que chama o Stripe (assinar,
+  mudar ou cancelar a renovação, abrir o portal, abandonar o checkout e
+  conferir o pagamento) aceita 5 chamadas por minuto por gestor, cada uma com
+  orçamento próprio; acima disso responde `RATE_LIMITED` antes de chamar o
+  Stripe, e o console pede para aguardar um minuto.
 
 Eventos assinados: `checkout.session.completed`, `checkout.session.expired`,
 `invoice.paid`, `invoice.payment_failed`, `invoice.payment_action_required`,
