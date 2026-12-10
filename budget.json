@@ -4,13 +4,13 @@
       "theme.js": 871,
       "assets/index.js": 474,
       "assets/console.js": 719,
-      "assets/main.js": 80600,
+      "assets/main.js": 65048,
       "assets/main.css": 16897,
-      "assets/console-shared.js": 108702,
+      "assets/console-shared.js": 110841,
       "assets/rolldown-runtime.js": 685,
       "assets/landing.css": 7826,
       "assets/landing-below.css": 21572,
-      "total": 893788
+      "total": 906420
     }
   },
   "benchmarks": {

@@ -1,7 +1,7 @@
 # Código do painel dividido por rota (#566)
 
 Medição de 10/12/2026 sobre a base `a384b5a` ("antes") e a branch da #566
-("depois"), no worktree local.
+("depois"), no worktree local. A `main` recebeu depois a #609 e a #613, que não mudam os chunks do painel: o `main.js` e o `console-shared.js` medidos pelo orçamento ficaram com os mesmos bytes.
 
 ## Como foi medido
 
