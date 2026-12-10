@@ -151,10 +151,11 @@ describe("mensal no cartão por aniversário (ADR 0012, fatia 2a)", () => {
       planStartsAt: null,
       changesAt: NOV_10,
     });
-    // The plans card moves its capacity periods to the plan's anchor at that instant too.
+    // The plans card moves its capacity periods from the civil month to the plan's anniversary
+    // months at the anchor, and asks again then.
     const plans = (asOf: number) =>
       owner.query(api.plans.overview, { asOf, organizationId: f.organizationId, contextKey: "k" });
-    expect((await plans(startsAt - 1)).changesAt).toBe(startsAt);
+    expect((await plans(OCT - 1)).changesAt).toBe(OCT);
   });
 
   it("a fatura de uma assinatura fora da lista lê a âncora pelo id; sem âncora, espera a próxima conferência", async () => {

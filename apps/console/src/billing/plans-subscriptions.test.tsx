@@ -137,6 +137,25 @@ it("cinco minutos em Uso e plano mantêm uma assinatura de cada, executada uma v
     expect(JSON.parse(key.split("|")[1]!).asOf).toBe(Date.UTC(2026, 11, 10, 10));
 });
 
+it("um instante já passado na hora cheia é pedido de uma vez, sem esperar", async () => {
+  vi.setSystemTime(Date.UTC(2026, 11, 10, 10, 30));
+  const hour = Date.UTC(2026, 11, 10, 10);
+  // A Checkout that expired at 10:10, between the hour the page asks and now.
+  const expired = hour + 10 * 60_000;
+  const client = new CountingClient((name, args) => {
+    const changesAt = (args.asOf as number) < expired ? expired : null;
+    if (name === "plans:overview") return { ...plans, changesAt };
+    if (name === "billing:overview") return { ...billing, changesAt };
+    return undefined;
+  });
+  await open(client);
+  await wait(0);
+  expect(client.opened.filter((key) => key.includes(`"asOf":${expired}`))).toHaveLength(2);
+  await wait(HOUR);
+  expect(client.runs("plans:overview")).toBe(2);
+  expect(client.runs("billing:overview")).toBe(2);
+});
+
 it("segue o instante que o servidor devolve, e só ele", async () => {
   vi.setSystemTime(Date.UTC(2026, 11, 10, 10, 20));
   const hour = Date.UTC(2026, 11, 10, 10);

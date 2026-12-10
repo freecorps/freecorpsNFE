@@ -75,7 +75,7 @@ uma prop, um estado ou o retorno de um hook. Um valor de fora do React lido
 durante o render fica guardado como estava: o relógio (`Date.now()`,
 `new Date()`), a URL (`window.location`), o armazenamento (`localStorage`,
 `sessionStorage`) e variáveis de módulo. Leia esses valores por um hook:
-`useNow(prazo)`, `useServerClock()` ou `useTodayInBrasilia()`
+`useNow(prazo)` ou `useTodayInBrasilia()`
 (`product-components.tsx`) para o relógio, `useLocation` ou `useRouterState` do
 TanStack Router para a URL, e estado ou `useSyncExternalStore` para o
 armazenamento (`subscribeRememberedOrganization` em `session-handoff.ts`).
@@ -83,7 +83,7 @@ armazenamento (`subscribeRememberedOrganization` em `session-handoff.ts`).
 Uma função auxiliar fora do componente que lê o relógio por dentro não resolve
 sozinha: o compilador guarda a chamada pelos argumentos e só chama de novo
 quando um deles muda. Ela serve quando um argumento muda com o tempo (o valor de
-`useNow`, de `useServerClock` ou de um estado que um timer atualiza): `outOfForce` em
+`useNow` ou de um estado que um timer atualiza): `outOfForce` em
 `usage.tsx` recebe o `clock` que avança a cada 30 s. Sem isso, leia o relógio
 por um hook, como `referenceScope` em `municipality.tsx` passou a receber o dia
 de `useTodayInBrasilia()`. Ler esses valores num handler, num efeito ou no

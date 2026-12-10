@@ -293,14 +293,9 @@ export const overview = query({
         ...terms.marks,
         checkout && checkoutEndsAt(checkout),
         // The free claim's admission window, and the period of the capacity totals: its end, or
-        // the anchor or start of a plan granted after `asOf`, where the periods move to it.
+        // the anchor of a plan granted after `asOf`, where the periods move to it.
         ...(enabled
-          ? [
-              settings!.admissionsUntil,
-              quotaPeriod(plan, now).endsAt,
-              plan?.periodAnchor,
-              plan?.startsAt,
-            ]
+          ? [settings!.admissionsUntil, quotaPeriod(plan, now).endsAt, plan?.periodAnchor]
           : []),
       ]),
     };

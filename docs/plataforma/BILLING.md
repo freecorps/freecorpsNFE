@@ -1081,8 +1081,9 @@ pela [ADR 0012](../adr/0012-periodo-por-aniversario.md#consequências), ele
 passou a ser opcional nas funções do console, e só o console anterior a essa
 mudança o lê.
 
-`billing:overview` lê o plano no `asOf` que o console envia, a hora cheia em
-que a tela abriu. Um pagamento concedido depois dela ainda não está em vigor
+`billing:overview` lê o plano no `asOf` que o console envia: a hora cheia em
+que a tela abriu e, depois, cada `changesAt` que chegou. Um pagamento
+concedido depois desse instante ainda não está em vigor
 nele, e a resposta traz `planStartsAt`, o início do plano quando é posterior
 ao `asOf`, e `changesAt`, o próximo instante em que a resposta muda só pelo
 tempo (o início ou o fim do plano, o fim de um termo, a expiração do
