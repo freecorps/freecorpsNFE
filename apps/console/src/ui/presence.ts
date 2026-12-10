@@ -45,7 +45,10 @@ export function usePresence(open: boolean, layer: RefObject<HTMLElement | null>)
  */
 export function useOpenSnapshot<T>(open: boolean, value: T): T {
   const last = useRef(value);
-  // Escrita no render de propósito: o retrato é do mesmo render que pintou a camada aberta.
-  if (open) last.current = value;
+  // Grava depois da pintura: o retrato é o último conteúdo aberto que chegou à tela.
+  useLayoutEffect(() => {
+    if (open) last.current = value;
+  });
+  // Ler o retrato no render de fechamento é o propósito do hook.
   return open ? value : last.current;
 }
