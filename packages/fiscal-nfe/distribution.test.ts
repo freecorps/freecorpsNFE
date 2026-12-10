@@ -1,4 +1,5 @@
 import { expect, it } from "vite-plus/test";
+import { accessKeyDigit } from "@freecorps/fiscal-core";
 import {
   distributionRequest,
   parseDistribution,
@@ -120,4 +121,94 @@ it("reads the event type of event envelopes without depending on the event being
   expect(types(summary.replace(">110111<", "><b>110111</b><"))).toBeNull();
   expect(types(summary.replace("<tpEvento>110111</tpEvento>", ""))).toBeNull();
   expect(types(summary.replace("http://www.portalfiscal.inf.br/nfe", "urn:other"))).toBeNull();
+});
+
+// Synthetic keys: 35 (SP), 2611, issuer, model 55, series 1, number 123, tpEmis 1, code, digit.
+const key = (issuer: string) => {
+  const base = `352611${issuer}55001000000123112345678`;
+  return base + accessKeyDigit(base);
+};
+it("asks one NF-e by access key, alphanumeric issuer included, and refuses a bad key before sending", () => {
+  for (const issuer of ["00000000000191", "12ABC34501DE35"]) {
+    const accessKey = key(issuer);
+    const body = distributionRequest({
+      cnpj: "00000000000191",
+      environment: "production",
+      mode: "consChNFe",
+      accessKey,
+    }).body;
+    expect(body).toContain(
+      `<tpAmb>1</tpAmb><CNPJ>00000000000191</CNPJ><consChNFe><chNFe>${accessKey}</chNFe></consChNFe></distDFeInt>`,
+    );
+    expect(body).not.toContain("NSU");
+  }
+  const good = key("00000000000191");
+  const wrongDigit = good.slice(0, 43) + String((Number(good[43]) + 1) % 10);
+  const lowercase = key("12ABC34501DE35").toLowerCase();
+  const nfce = `${good.slice(0, 20)}65${good.slice(22, 43)}`;
+  for (const accessKey of [wrongDigit, lowercase, nfce + accessKeyDigit(nfce), "", ` ${good}`])
+    expect(() =>
+      distributionRequest({
+        cnpj: "00000000000191",
+        environment: "sandbox",
+        mode: "consChNFe",
+        accessKey,
+      }),
+    ).toThrow("DISTRIBUTION_ACCESS_KEY_INVALID");
+  // A queue mode never takes the key, and the key mode never takes an NSU.
+  expect(() =>
+    distributionRequest({
+      cnpj: "00000000000191",
+      environment: "sandbox",
+      mode: "consChNFe",
+    } as unknown as Parameters<typeof distributionRequest>[0]),
+  ).toThrow("DISTRIBUTION_ACCESS_KEY_INVALID");
+});
+it("reads a key answer outside the queue without bounding its NSU by ultNSU", async () => {
+  // The key query is not a cursor read: the envelope's NSU may sit above the answer's ultNSU.
+  const answer = distributionXml({
+    last: 5,
+    max: 5,
+    envelopes: [{ nsu: 900, xml: fixture("invoice-authorized"), schema: "procNFe_v4.00.xsd" }],
+  });
+  expect(() => parseDistribution(answer, "sandbox")).toThrow("DISTRIBUTION_SEQUENCE_INVALID");
+  expect(() => parseDistribution(answer, "sandbox", "consNSU")).toThrow(
+    "DISTRIBUTION_SEQUENCE_INVALID",
+  );
+  const read = parseDistribution(answer, "sandbox", "consChNFe");
+  expect(read).toMatchObject({ status: "138", lastNsu: nsu(5), envelopes: [{ nsu: nsu(900) }] });
+  expect(Buffer.from(read.envelopes[0]!.xml).equals(fixture("invoice-authorized"))).toBe(true);
+  // The other checks hold: environment, repeated NSU and the source's refusals.
+  expect(() =>
+    parseDistribution(distributionXml({ environment: "1" }), "sandbox", "consChNFe"),
+  ).toThrow("ENVIRONMENT");
+  expect(() =>
+    parseDistribution(
+      distributionXml({
+        envelopes: [
+          { nsu: 7, xml: "<ok/>" },
+          { nsu: 7, xml: "<ok/>" },
+        ],
+      }),
+      "sandbox",
+      "consChNFe",
+    ),
+  ).toThrow("DISTRIBUTION_DUPLICATE_NSU");
+  expect(
+    parseDistribution(distributionXml({ status: "656" }), "sandbox", "consChNFe"),
+  ).toMatchObject({ status: "656", envelopes: [] });
+  const requests: string[] = [];
+  const result = await distribute({
+    cnpj: "00000000000191",
+    environment: "sandbox",
+    mode: "consChNFe",
+    accessKey: key("00000000000191"),
+    credential: null,
+    transport: async (request) => {
+      requests.push(request.body);
+      return answer;
+    },
+  });
+  expect(requests).toHaveLength(1);
+  expect(result.envelopes.map((e) => e.nsu)).toEqual([nsu(900)]);
 });
