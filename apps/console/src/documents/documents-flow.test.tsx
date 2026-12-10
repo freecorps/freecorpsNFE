@@ -341,6 +341,41 @@ it("shows the real origin of a captured document in its data", () => {
   expect(screen.queryByText("XML importado")).toBeNull();
 });
 
+it("says what an imported XML's authorization does not prove, and not for a captured one", () => {
+  state.search = { ...state.search, document: "document" };
+  const detail = (source: "imported-xml" | "distribution-xml") => ({
+    model: "55",
+    summary: { ...captured, source, fiscalStatus: "authorized" },
+    payload: {
+      kind: "event",
+      type: "110111",
+      sequence: 1,
+      occurredAt: "2026-10-03T09:00:00-03:00",
+      author: { document: "11222333000181" },
+    },
+    version: {
+      id: "version",
+      source,
+      sha256: "ab".repeat(32),
+      processorVersion: "1",
+      parserVersion: "1",
+      normalizerVersion: "1",
+    },
+    previousFiscalSituation: null,
+    fiscalSituation: null,
+  });
+  state.queries["documents:canProcess"] = false;
+  state.queries["documents:detail"] = detail("imported-xml");
+  const view = render(<Documents org={org} contextKey="test" />);
+  expect(
+    screen.getByText(/cadeia ICP-Brasil e a origem do protocolo não são verificadas/),
+  ).toBeTruthy();
+  expect(screen.queryByText(/assinatura válida/i)).toBeNull();
+  state.queries["documents:detail"] = detail("distribution-xml");
+  view.rerender(<Documents org={org} contextKey="test" />);
+  expect(screen.queryByText(/cadeia ICP-Brasil/)).toBeNull();
+});
+
 const detailFixture = {
   contractVersion: "documents/1",
   model: "55",
