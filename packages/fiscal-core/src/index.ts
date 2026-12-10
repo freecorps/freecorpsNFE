@@ -14,6 +14,7 @@ export {
   accessKeyStates,
   validateAccessKey,
   type AccessKeyIssuer,
+  type AccessKeyModel,
   type AccessKeyParts,
   type AccessKeyReason,
   type AccessKeyResult,

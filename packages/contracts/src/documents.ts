@@ -19,6 +19,13 @@ export const fiscalStatuses = fiscalStatus.options;
 export type FiscalStatus = z.infer<typeof fiscalStatus>;
 export const documentModels = documentModel.options;
 export type DocumentModel = z.infer<typeof documentModel>;
+/**
+ * The model a stored key belongs to: the NFS-e key is prefixed, an access key carries the model
+ * in positions 21 and 22 (#540). Index lookups by key ask here, never assume 55.
+ */
+export function documentModelOfKey(key: string): DocumentModel {
+  return key.startsWith("nfse:") ? "nfse" : key.slice(20, 22) === "65" ? "65" : "55";
+}
 export type PublicFiscalSituation = z.infer<typeof fiscalSituation>;
 export type PublicDocumentSummary = z.infer<typeof documentSummary>;
 export type PublicDocumentVersion = z.infer<typeof documentVersion>;
@@ -226,9 +233,11 @@ export function projectNfeItem(value: unknown) {
 export function projectNfePayload(value: unknown) {
   const input = object(value),
     key = text(input.key, 44);
-  if (!/^[0-9A-Z]{44}$/.test(key) || key.slice(20, 22) !== "55")
-    throw new Error("DOCUMENT_MODEL_INVALID");
   const kind = choice(input.kind, ["invoice", "summary", "event", "event-summary"]);
+  // Only a full note may be an NFC-e 65 (#540); summaries and events come from the NF-e 55 flows.
+  const model = key.slice(20, 22);
+  if (!/^[0-9A-Z]{44}$/.test(key) || !(model === "55" || (model === "65" && kind === "invoice")))
+    throw new Error("DOCUMENT_MODEL_INVALID");
   if (kind === "invoice") {
     const p = input.protocol === null ? null : object(input.protocol);
     const total = exact(input.total),

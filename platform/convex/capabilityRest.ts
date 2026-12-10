@@ -28,12 +28,14 @@ const capabilityPurposes = [
   ["registry.read", "registry:read"],
 ] as const satisfies readonly (readonly [string, EnvironmentPurpose])[];
 /**
- * The capability that brings each model in: NF-e 55 is read (imported or captured), NFS-e only
+ * The capability that brings each model in: NF-e 55 is read (imported or captured), NFC-e 65 only
+ * arrives by import (#540), which a released company's production never serves, NFS-e only
  * arrives by issuance, which the site's production never serves. The ABRASF import that also
  * brought it in was retired on 2026-11-02; its notes stay read-only.
  */
 const modelCapabilities: Record<DocumentModel, (typeof capabilityPurposes)[number][0]> = {
   "55": "documents.read",
+  "65": "documents.import",
   nfse: "documents.issue",
 };
 

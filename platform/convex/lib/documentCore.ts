@@ -123,10 +123,17 @@ export type DocumentCard = Pick<
  * Whether a published version of the model has a DANFE (#402). The console ticket and the download
  * both ask here, and a model added to `documentModels` fails to compile until it answers.
  */
-export const modelHasDanfe: Record<DocumentModel, boolean> = { "55": true, nfse: false };
+export const modelHasDanfe: Record<DocumentModel, boolean> = {
+  "55": true,
+  // The DANFE NFC-e is another layout; the generator refuses it (#540).
+  "65": false,
+  nfse: false,
+};
 /** The number a summary or an event reads from the key (#462); only the NF-e key carries one. */
 const numberFromKey: Record<DocumentModel, (key: string) => string | null> = {
   "55": (key) => accessKeyNumber(key)?.number ?? null,
+  // Only full notes arrive as model 65, and they carry nNF; no summary or event reads its key.
+  "65": () => null,
   nfse: () => null,
 };
 /** The card of a version from its inline `result`, as the writer (B4) stores it. */

@@ -40,7 +40,7 @@ export function validateIdentity(xml: string, parsed: ParsedNfe): CheckResult {
     const doc = parsed.document,
       key = doc.key;
     // The key's own rules live in fiscal-core; the issue date is compared before its CNPJ/CPF.
-    const checked = validateAccessKey(key);
+    const checked = validateAccessKey(key, parsed.metadata.model === "65" ? ["65"] : ["55"]);
     if (!checked.ok && checked.reason !== "issuer") return invalid(checked.code);
     if (
       (doc.kind === "invoice" || doc.kind === "summary") &&
@@ -61,7 +61,7 @@ export function validateIdentity(xml: string, parsed: ParsedNfe): CheckResult {
         doc.issuedAt.slice(2, 4) +
         doc.issuedAt.slice(5, 7) +
         issuer +
-        "55" +
+        text(ide, "mod") +
         doc.series.padStart(3, "0") +
         doc.number.padStart(9, "0") +
         text(ide, "tpEmis") +

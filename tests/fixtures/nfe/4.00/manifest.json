@@ -233,6 +233,62 @@
       }
     },
     {
+      "id": "nfce-authorized",
+      "path": "nfce-authorized.xml",
+      "sha256": "8c12a1a874ad9f6559c83267a8c4a362151ad3a94cac2b6130ce815b04e1e1d3",
+      "origin": "scripts/fiscal/generate-nfe-corpus.mjs",
+      "expected": {
+        "parsing": "passed",
+        "xsd": "passed",
+        "signature": "passed",
+        "identity": "passed",
+        "normalization": "passed",
+        "certificateTrust": "not_checked",
+        "originTrust": "not_checked",
+        "certificateTime": "passed",
+        "fiscalEvidence": "passed"
+      },
+      "expectedCodes": {
+        "parsing": "XML_PARSED",
+        "xsd": "XSD_VALID",
+        "identity": "NFE_IDENTITY_VALID",
+        "normalization": "NORMALIZATION_VALID",
+        "signature": "SIGNATURE_INTEGRITY_VALID",
+        "certificateTrust": "CERTIFICATE_CHAIN_NOT_CHECKED",
+        "certificateTime": "CERTIFICATE_VALID_AT_EVALUATION",
+        "originTrust": "FISCAL_ORIGIN_NOT_AUTHENTICATED",
+        "fiscalEvidence": "PRESERVED_FISCAL_CLAIM_CONSISTENT"
+      }
+    },
+    {
+      "id": "nfce-key-model-mismatch",
+      "path": "nfce-key-model-mismatch.xml",
+      "sha256": "71ee9be80c285bc6c1831e34caeb752f58a7715d567572a7f3ab963d3becf767",
+      "origin": "scripts/fiscal/generate-nfe-corpus.mjs",
+      "expected": {
+        "parsing": "failed",
+        "xsd": "not_checked",
+        "signature": "not_checked",
+        "identity": "not_checked",
+        "normalization": "not_checked",
+        "certificateTrust": "not_checked",
+        "originTrust": "not_checked",
+        "certificateTime": "not_checked",
+        "fiscalEvidence": "not_checked"
+      },
+      "expectedCodes": {
+        "parsing": "XML_FIELD_INVALID",
+        "xsd": "NOT_CHECKED",
+        "identity": "NOT_CHECKED",
+        "normalization": "NOT_CHECKED",
+        "signature": "NOT_CHECKED",
+        "certificateTrust": "NOT_CHECKED",
+        "certificateTime": "NOT_CHECKED",
+        "originTrust": "FISCAL_ORIGIN_NOT_AUTHENTICATED",
+        "fiscalEvidence": "NOT_CHECKED"
+      }
+    },
+    {
       "id": "summary-authorized",
       "path": "summary-authorized.xml",
       "sha256": "c85983e1545b6c17a00807bc4f54a72c85a603a42cde3d23bdf3716dc3c0b305",

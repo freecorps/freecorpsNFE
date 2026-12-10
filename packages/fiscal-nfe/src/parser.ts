@@ -234,6 +234,8 @@ function parseXml(xml: string, source: Source, originalSha256: string): ParsedNf
     }
   };
   let document: NfeModel, schema: { id: string; version: string; package: string };
+  // Summaries and events come from the NF-e 55 flows; only a full note may be an NFC-e 65 (#540).
+  let model: "55" | "65" = "55";
   if (root.localName === "NFe" || root.localName === "nfeProc") {
     const nfe = root.localName === "NFe" ? root : required(root, "NFe");
     const info = required(nfe, "infNFe"),
@@ -244,12 +246,16 @@ function parseXml(xml: string, source: Source, originalSha256: string): ParsedNf
       (root.localName === "nfeProc" && root.getAttribute("versao") !== "4.00")
     )
       return fail("XML_SCHEMA_UNSUPPORTED");
-    if (text(ide, "mod") !== "55") return fail("XML_MODEL_UNSUPPORTED");
+    const declared = text(ide, "mod");
+    if (declared !== "55" && declared !== "65") return fail("XML_MODEL_UNSUPPORTED");
+    model = declared;
     const key = checked(
       info.getAttribute("Id") ?? "",
       /^NFe[0-9]{6}[A-Z0-9]{12}[0-9]{26}$/,
       "Id",
     ).slice(3);
+    // The key carries the model too: a 55 key on an NFC-e would deduplicate against the wrong note.
+    if (key.slice(20, 22) !== model) return fail("XML_FIELD_INVALID", "mod");
     const detail = children(info, "det");
     if (!detail.length || detail.length > LIMITS.items) return fail("XML_LIMIT_EXCEEDED", "det");
     const items = new Set<string>();
@@ -509,7 +515,7 @@ function parseXml(xml: string, source: Source, originalSha256: string): ParsedNf
   }
   return {
     metadata: {
-      model: "55",
+      model,
       source,
       originalSha256,
       versions: {

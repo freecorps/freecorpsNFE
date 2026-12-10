@@ -79,7 +79,7 @@ function stepCopy(task: ConsoleTask, key: Step["key"]): StepCopy {
       return {
         title: "Importar o primeiro XML",
         done: "A empresa já tem um documento importado.",
-        todo: "Envie um XML de NF-e modelo 55.",
+        todo: "Envie um XML de NF-e (modelo 55) ou NFC-e (modelo 65).",
         role: `${writers} importa o primeiro XML.`,
       };
     case "certificate":

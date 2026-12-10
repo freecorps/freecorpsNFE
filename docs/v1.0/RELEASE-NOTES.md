@@ -76,7 +76,11 @@ rotas continuam legíveis. O 9.0.0 também traz a tabela de CFOP em
 `/v1/references/cfop` (#545) e as tabelas do IBS/CBS em
 `/v1/references/cst-ibs-cbs`, `/v1/references/cclasstrib` e
 `/v1/references/ccredpres` (#546), sem mudar as respostas de municípios, NCM e
-CFOP.
+CFOP. O enum `model` ganha `"65"` (NFC-e importada, #540), com o mesmo
+payload da NF-e 55; a 0.2.0 recusa com `INVALID_RESPONSE` o documento e a
+página da lista que trazem uma NFC-e e a resposta de `getCapabilities`, e um
+`switch` exaustivo sobre
+`model` precisa do caso novo ou de um ramo padrão.
 A 0.3.0, que embute o 9.0.0, não foi publicada;
 ela também roda no Cloudflare Workers sem `fetch` adaptado (#472).
 

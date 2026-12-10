@@ -385,19 +385,20 @@ it("uma NF-e recusada com tpAmb 1 marca o original, que conta como Produção e 
 });
 
 it("um XML recusado antes da nota normalizada guarda a marca dos bytes, e sem ela conta como Produção", async () => {
-  const nfce = await (async () => {
+  const refused = await (async () => {
     const f = await fixture(),
       owner = await actor(f);
     await f.t.run((ctx) => ctx.db.patch("fiscalDocuments", f.documentId, { tpAmb: "2" }));
-    // An NFC-e is refused by the parser, with no document: only its bytes say Produção.
+    // A model outside the import is refused by the parser, with no document: only its bytes
+    // say Produção.
     const { artifact, codes } = await importRefused(
       f,
-      otherIssuer("1").replace("<mod>55</mod>", "<mod>65</mod>"),
+      otherIssuer("1").replace("<mod>55</mod>", "<mod>57</mod>"),
     );
     return { artifact, codes, closure: await closeAndPurge(f, owner) };
   })();
-  expect([nfce.codes, nfce.artifact.tpAmb]).toEqual([["XML_MODEL_UNSUPPORTED"], "1"]);
-  expect(nfce.closure.sandboxOnly).toBe(false);
+  expect([refused.codes, refused.artifact.tpAmb]).toEqual([["XML_MODEL_UNSUPPORTED"], "1"]);
+  expect(refused.closure.sandboxOnly).toBe(false);
   // A file the parser could not read is not known to hold no note.
   const f = await fixture(),
     owner = await actor(f);

@@ -348,7 +348,7 @@ describe("GET /v1/capabilities", () => {
     await release(f, true);
     expect(await capabilities(f, "sandbox")).toEqual({
       environment: "sandbox",
-      models: ["55", "nfse"],
+      models: ["55", "65", "nfse"],
       capabilities: all,
     });
   });
@@ -390,7 +390,7 @@ describe("GET /v1/capabilities", () => {
     stub(proofProfile);
     expect(await capabilities(f, "production")).toEqual({
       environment: "production",
-      models: ["55", "nfse"],
+      models: ["55", "65", "nfse"],
       capabilities: all,
     });
   });

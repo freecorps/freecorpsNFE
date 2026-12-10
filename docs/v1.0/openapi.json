@@ -3886,7 +3886,7 @@
               "anyOf": [
                 {
                   "type": "string",
-                  "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}55[0-9]{22}$"
+                  "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(55|65)[0-9]{22}$"
                 },
                 {
                   "type": "string",
@@ -14017,7 +14017,7 @@
                 "anyOf": [
                   {
                     "type": "string",
-                    "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}55[0-9]{22}$"
+                    "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(55|65)[0-9]{22}$"
                   },
                   {
                     "type": "string",
@@ -14063,13 +14063,14 @@
                     },
                     "model": {
                       "type": "string",
-                      "enum": ["55", "nfse"]
+                      "enum": ["55", "65", "nfse"],
+                      "description": "Modelo do documento: 55 (NF-e), 65 (NFC-e, desde #540) ou nfse. A lista cresce de forma aditiva; trate um valor desconhecido sem falhar."
                     },
                     "key": {
                       "anyOf": [
                         {
                           "type": "string",
-                          "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}55[0-9]{22}$"
+                          "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(55|65)[0-9]{22}$"
                         },
                         {
                           "type": "string",
@@ -14106,7 +14107,7 @@
                           "type": "null"
                         }
                       ],
-                      "description": "O mesmo total do payload; na NF-e 55 é vNF, nunca vNFTot. null em eventos."
+                      "description": "O mesmo total do payload; na NF-e 55 e na NFC-e 65 é vNF, nunca vNFTot. null em eventos."
                     },
                     "completeness": {
                       "type": "string",
@@ -14232,7 +14233,8 @@
               },
               "model": {
                 "type": "string",
-                "enum": ["55", "nfse"]
+                "enum": ["55", "65", "nfse"],
+                "description": "Modelo do documento: 55 (NF-e), 65 (NFC-e, desde #540) ou nfse. A lista cresce de forma aditiva; trate um valor desconhecido sem falhar."
               },
               "summary": {
                 "type": "object",
@@ -14250,13 +14252,14 @@
                   },
                   "model": {
                     "type": "string",
-                    "enum": ["55", "nfse"]
+                    "enum": ["55", "65", "nfse"],
+                    "description": "Modelo do documento: 55 (NF-e), 65 (NFC-e, desde #540) ou nfse. A lista cresce de forma aditiva; trate um valor desconhecido sem falhar."
                   },
                   "key": {
                     "anyOf": [
                       {
                         "type": "string",
-                        "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}55[0-9]{22}$"
+                        "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(55|65)[0-9]{22}$"
                       },
                       {
                         "type": "string",
@@ -14293,7 +14296,7 @@
                         "type": "null"
                       }
                     ],
-                    "description": "O mesmo total do payload; na NF-e 55 é vNF, nunca vNFTot. null em eventos."
+                    "description": "O mesmo total do payload; na NF-e 55 e na NFC-e 65 é vNF, nunca vNFTot. null em eventos."
                   },
                   "completeness": {
                     "type": "string",
@@ -14359,7 +14362,7 @@
                           },
                           "key": {
                             "type": "string",
-                            "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}55[0-9]{22}$"
+                            "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(55|65)[0-9]{22}$"
                           },
                           "environment": {
                             "type": "string",
@@ -14715,7 +14718,7 @@
                                 "properties": {
                                   "key": {
                                     "type": "string",
-                                    "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}55[0-9]{22}$"
+                                    "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(55|65)[0-9]{22}$"
                                   },
                                   "environment": {
                                     "type": "string",
@@ -14775,7 +14778,7 @@
                           },
                           "key": {
                             "type": "string",
-                            "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}55[0-9]{22}$"
+                            "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(55|65)[0-9]{22}$"
                           },
                           "issuer": {
                             "type": "object",
@@ -14836,7 +14839,7 @@
                           },
                           "key": {
                             "type": "string",
-                            "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}55[0-9]{22}$"
+                            "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(55|65)[0-9]{22}$"
                           },
                           "author": {
                             "type": "object",
@@ -14899,7 +14902,7 @@
                           },
                           "key": {
                             "type": "string",
-                            "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}55[0-9]{22}$"
+                            "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(55|65)[0-9]{22}$"
                           },
                           "author": {
                             "type": "object",
@@ -15001,7 +15004,7 @@
                                 "properties": {
                                   "key": {
                                     "type": "string",
-                                    "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}55[0-9]{22}$"
+                                    "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(55|65)[0-9]{22}$"
                                   },
                                   "environment": {
                                     "type": "string",
@@ -15287,7 +15290,7 @@
                         "anyOf": [
                           {
                             "type": "string",
-                            "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}55[0-9]{22}$"
+                            "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(55|65)[0-9]{22}$"
                           },
                           {
                             "type": "null"
@@ -15375,7 +15378,7 @@
                         "anyOf": [
                           {
                             "type": "string",
-                            "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}55[0-9]{22}$"
+                            "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(55|65)[0-9]{22}$"
                           },
                           {
                             "type": "null"
@@ -15523,7 +15526,8 @@
               },
               "model": {
                 "type": "string",
-                "enum": ["55", "nfse"]
+                "enum": ["55", "65", "nfse"],
+                "description": "Modelo do documento: 55 (NF-e), 65 (NFC-e, desde #540) ou nfse. A lista cresce de forma aditiva; trate um valor desconhecido sem falhar."
               },
               "summary": {
                 "type": "object",
@@ -15541,13 +15545,14 @@
                   },
                   "model": {
                     "type": "string",
-                    "enum": ["55", "nfse"]
+                    "enum": ["55", "65", "nfse"],
+                    "description": "Modelo do documento: 55 (NF-e), 65 (NFC-e, desde #540) ou nfse. A lista cresce de forma aditiva; trate um valor desconhecido sem falhar."
                   },
                   "key": {
                     "anyOf": [
                       {
                         "type": "string",
-                        "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}55[0-9]{22}$"
+                        "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(55|65)[0-9]{22}$"
                       },
                       {
                         "type": "string",
@@ -15584,7 +15589,7 @@
                         "type": "null"
                       }
                     ],
-                    "description": "O mesmo total do payload; na NF-e 55 é vNF, nunca vNFTot. null em eventos."
+                    "description": "O mesmo total do payload; na NF-e 55 e na NFC-e 65 é vNF, nunca vNFTot. null em eventos."
                   },
                   "completeness": {
                     "type": "string",
@@ -15650,7 +15655,7 @@
                           },
                           "key": {
                             "type": "string",
-                            "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}55[0-9]{22}$"
+                            "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(55|65)[0-9]{22}$"
                           },
                           "environment": {
                             "type": "string",
@@ -16006,7 +16011,7 @@
                                 "properties": {
                                   "key": {
                                     "type": "string",
-                                    "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}55[0-9]{22}$"
+                                    "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(55|65)[0-9]{22}$"
                                   },
                                   "environment": {
                                     "type": "string",
@@ -16066,7 +16071,7 @@
                           },
                           "key": {
                             "type": "string",
-                            "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}55[0-9]{22}$"
+                            "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(55|65)[0-9]{22}$"
                           },
                           "issuer": {
                             "type": "object",
@@ -16127,7 +16132,7 @@
                           },
                           "key": {
                             "type": "string",
-                            "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}55[0-9]{22}$"
+                            "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(55|65)[0-9]{22}$"
                           },
                           "author": {
                             "type": "object",
@@ -16190,7 +16195,7 @@
                           },
                           "key": {
                             "type": "string",
-                            "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}55[0-9]{22}$"
+                            "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(55|65)[0-9]{22}$"
                           },
                           "author": {
                             "type": "object",
@@ -16292,7 +16297,7 @@
                                 "properties": {
                                   "key": {
                                     "type": "string",
-                                    "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}55[0-9]{22}$"
+                                    "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(55|65)[0-9]{22}$"
                                   },
                                   "environment": {
                                     "type": "string",
@@ -16578,7 +16583,7 @@
                         "anyOf": [
                           {
                             "type": "string",
-                            "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}55[0-9]{22}$"
+                            "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(55|65)[0-9]{22}$"
                           },
                           {
                             "type": "null"
@@ -16666,7 +16671,7 @@
                         "anyOf": [
                           {
                             "type": "string",
-                            "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}55[0-9]{22}$"
+                            "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(55|65)[0-9]{22}$"
                           },
                           {
                             "type": "null"
@@ -17206,7 +17211,7 @@
                             },
                             "key": {
                               "type": "string",
-                              "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}55[0-9]{22}$"
+                              "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(55|65)[0-9]{22}$"
                             },
                             "environment": {
                               "type": "string",
@@ -17562,7 +17567,7 @@
                                   "properties": {
                                     "key": {
                                       "type": "string",
-                                      "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}55[0-9]{22}$"
+                                      "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(55|65)[0-9]{22}$"
                                     },
                                     "environment": {
                                       "type": "string",
@@ -17622,7 +17627,7 @@
                             },
                             "key": {
                               "type": "string",
-                              "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}55[0-9]{22}$"
+                              "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(55|65)[0-9]{22}$"
                             },
                             "issuer": {
                               "type": "object",
@@ -17683,7 +17688,7 @@
                             },
                             "key": {
                               "type": "string",
-                              "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}55[0-9]{22}$"
+                              "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(55|65)[0-9]{22}$"
                             },
                             "author": {
                               "type": "object",
@@ -17746,7 +17751,7 @@
                             },
                             "key": {
                               "type": "string",
-                              "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}55[0-9]{22}$"
+                              "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(55|65)[0-9]{22}$"
                             },
                             "author": {
                               "type": "object",
@@ -17848,7 +17853,7 @@
                                   "properties": {
                                     "key": {
                                       "type": "string",
-                                      "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}55[0-9]{22}$"
+                                      "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(55|65)[0-9]{22}$"
                                     },
                                     "environment": {
                                       "type": "string",
@@ -18083,7 +18088,7 @@
                                 },
                                 "key": {
                                   "type": "string",
-                                  "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}55[0-9]{22}$"
+                                  "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(55|65)[0-9]{22}$"
                                 },
                                 "environment": {
                                   "type": "string",
@@ -18439,7 +18444,7 @@
                                       "properties": {
                                         "key": {
                                           "type": "string",
-                                          "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}55[0-9]{22}$"
+                                          "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(55|65)[0-9]{22}$"
                                         },
                                         "environment": {
                                           "type": "string",
@@ -18499,7 +18504,7 @@
                                 },
                                 "key": {
                                   "type": "string",
-                                  "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}55[0-9]{22}$"
+                                  "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(55|65)[0-9]{22}$"
                                 },
                                 "issuer": {
                                   "type": "object",
@@ -18560,7 +18565,7 @@
                                 },
                                 "key": {
                                   "type": "string",
-                                  "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}55[0-9]{22}$"
+                                  "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(55|65)[0-9]{22}$"
                                 },
                                 "author": {
                                   "type": "object",
@@ -18623,7 +18628,7 @@
                                 },
                                 "key": {
                                   "type": "string",
-                                  "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}55[0-9]{22}$"
+                                  "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(55|65)[0-9]{22}$"
                                 },
                                 "author": {
                                   "type": "object",
@@ -18725,7 +18730,7 @@
                                       "properties": {
                                         "key": {
                                           "type": "string",
-                                          "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}55[0-9]{22}$"
+                                          "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(55|65)[0-9]{22}$"
                                         },
                                         "environment": {
                                           "type": "string",
@@ -22352,7 +22357,8 @@
                 "type": "array",
                 "items": {
                   "type": "string",
-                  "enum": ["55", "nfse"]
+                  "enum": ["55", "65", "nfse"],
+                  "description": "Modelo do documento: 55 (NF-e), 65 (NFC-e, desde #540) ou nfse. A lista cresce de forma aditiva; trate um valor desconhecido sem falhar."
                 }
               },
               "capabilities": {
