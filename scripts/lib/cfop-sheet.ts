@@ -37,7 +37,8 @@ function readZip(bytes: Uint8Array) {
     if (raw.length !== compressed) throw new Error("XLSX_INVALID_ZIP");
     let data: Buffer;
     if (method === 0) data = Buffer.from(raw);
-    else if (method === 8) data = inflateRawSync(raw, { maxOutputLength: size });
+    // `maxOutputLength` must be at least 1; an empty deflated part still has its size and CRC checked.
+    else if (method === 8) data = inflateRawSync(raw, { maxOutputLength: Math.max(size, 1) });
     else throw new Error("XLSX_UNSUPPORTED_COMPRESSION");
     if (data.length !== size || crc32(data) !== crc) throw new Error("XLSX_CORRUPT_ENTRY");
     files.set(name, data);
@@ -57,7 +58,8 @@ function decodeXml(text: string) {
 }
 /** Concatenated `<t>` runs of a shared string or inline string, keeping rich-text pieces. */
 function textOf(xml: string) {
-  return [...xml.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)]
+  // Phonetic runs (`<rPh>`) are reading aids, not part of the text.
+  return [...xml.replace(/<rPh\b[\s\S]*?<\/rPh>/g, "").matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)]
     .map((m) => decodeXml(m[1] ?? ""))
     .join("");
 }
@@ -128,8 +130,10 @@ function sheetDate(value: string | undefined) {
   if (value === undefined) return null;
   const br = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value.trim());
   if (br) return `${br[3]}-${br[2]}-${br[1]}`;
-  if (!/^\d+$/.test(value) || Number(value) < 61) throw new Error("CFOP_INVALID_DATE");
-  return new Date(Date.UTC(1899, 11, 30) + Number(value) * 86_400_000).toISOString().slice(0, 10);
+  // A date cell may carry a time fraction; the day is the integer part.
+  if (!/^\d+(\.\d+)?$/.test(value) || Number(value) < 61) throw new Error("CFOP_INVALID_DATE");
+  const day = Math.floor(Number(value));
+  return new Date(Date.UTC(1899, 11, 30) + day * 86_400_000).toISOString().slice(0, 10);
 }
 
 export function parseCfopSheet(bytes: Uint8Array): ReferenceEntry[] {

@@ -11,7 +11,7 @@ import type {
   ReferenceManifest,
 } from "../../packages/contracts/src/references";
 import { municipalitySource, ncmSource } from "../../packages/contracts/src/references";
-import { cfopSourceVersion, parseCfopSheet } from "./cfop-sheet";
+import { cfopSourceVersion, parseCfopSheet } from "../lib/cfop-sheet";
 
 const output = process.argv[2] ?? ".reference-data";
 const sources = {

@@ -103,7 +103,9 @@ const row = (code: string, extra: Partial<Record<number, string | number | null>
 
 describe("planilha de CFOP do portal", () => {
   it("lê colunas pelo cabeçalho, datas seriais e indicadores, com entidades XML", () => {
-    const rows = parseCfopSheet(sheet([row("9901"), row("9902", { 2: "31/12/2026", 13: null })]));
+    const rows = parseCfopSheet(
+      sheet([row("9901"), row("9902", { 1: 38718.5, 2: "31/12/2026", 13: null })]),
+    );
     expect(rows).toEqual([
       {
         code: "9901",
@@ -125,7 +127,7 @@ describe("planilha de CFOP do portal", () => {
           indExcIBSCBS: 1,
         },
       },
-      expect.objectContaining({ code: "9902", validTo: "2026-12-31" }),
+      expect.objectContaining({ code: "9902", validFrom: "2006-01-01", validTo: "2026-12-31" }),
     ]);
     expect(rows[1]?.details?.note).toBeNull();
     for (const parsed of rows) expect(referenceEntry.parse(parsed)).toEqual(parsed);
