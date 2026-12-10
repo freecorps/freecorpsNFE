@@ -17,8 +17,13 @@ import {
 import { splitStreet } from "./lib/stripeAddress";
 import { normalizeIssuanceInput } from "./lib/issuanceCore";
 import { canonicalEntries, sha256 } from "./lib/referenceDataset";
-import type { StripeCharge, StripeConnectionConfig } from "./lib/stripeValues";
+import {
+  MAX_EVENT_BYTES,
+  type StripeCharge,
+  type StripeConnectionConfig,
+} from "./lib/stripeValues";
 import { platformTest, type PlatformTest, person } from "../../tests/helpers/platform";
+import { chunked } from "../../tests/helpers/http";
 
 /**
  * Stripe connection (ADR 0006). Every customer, id and secret is synthetic; the issuances run on
@@ -649,6 +654,40 @@ describe("conexão Stripe", () => {
       body: "{}",
     });
     expect(unknown.status).toBe(404);
+  });
+
+  it("recusa corpo acima do limite sem tamanho declarado, mesmo assinado, sem pôr o guia em erro", async () => {
+    const f = await fixture();
+    const id = await connect(f);
+    const pulled = { bytes: 0 };
+    const post = async (event: object) => {
+      const body = JSON.stringify(event);
+      pulled.bytes = 0;
+      const response = await f.t.fetch(`/v1/stripe/connections/${id}/events`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "stripe-signature": sign(body) },
+        body: chunked(body, pulled),
+        duplex: "half",
+      } as RequestInit);
+      return { status: response.status, body: (await response.json()) as { code: string } };
+    };
+    expect(
+      await post({ ...invoicePaid({}, "evt_big"), pad: "x".repeat(4 * MAX_EVENT_BYTES) }),
+    ).toEqual({
+      status: 413,
+      body: { code: "EVENT_TOO_LARGE" },
+    });
+    // Reading stops at the cap; the rest of the body is never pulled.
+    expect(pulled.bytes).toBeLessThan(MAX_EVENT_BYTES + 2 * 65_536);
+    expect(await events(f)).toEqual([]);
+    const [listed] = await f.owner.query(api.stripe.listConnections, {
+      organizationId: f.where.organizationId,
+      projectId: f.where.projectId,
+    });
+    expect(listed).toMatchObject({ lastFailureAt: null, lastFailureCode: null });
+    // The same path still takes a small event sent in chunks.
+    expect((await post(invoicePaid({}, "evt_small"))).status).toBe(200);
+    expect(await events(f)).toHaveLength(1);
   });
 
   it("chamada sem assinatura é recusada sem pôr o guia em erro (#395)", async () => {

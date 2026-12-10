@@ -167,7 +167,9 @@ Cada evento com assinatura válida vira uma linha de `stripeEvents`,
 deduplicada pelo id do Stripe. A resposta é 200 depois do registro, seja qual
 for o resultado; 400 para assinatura ou corpo inválido; 404 para conexão sem
 segredo ou inexistente; 413 (`EVENT_TOO_LARGE`) para corpo acima de 1 MB
-(`MAX_EVENT_BYTES`). Tipos fora da lista recebem 200 e não são gravados.
+(`MAX_EVENT_BYTES`), contado nos bytes lidos: a leitura para no limite, com ou
+sem `Content-Length`, antes de conferir a assinatura ou registrar falha no
+guia. Tipos fora da lista recebem 200 e não são gravados.
 
 | Estado         | Significado                                                 |
 | -------------- | ----------------------------------------------------------- |

@@ -19,7 +19,7 @@ run-name: "NFS-e fiscal: ${{ inputs.operation }}"
 # Without approval, and only a person in authorizedActors of deploy/issuance-gate.json may trigger
 # it. The Convex call of each operation is fixed in scripts/lib/nfse-fiscal.mjs; the runner refuses
 # an input the chosen operation does not take. The company comes only by its Convex id, because
-# the inputs of a run are public. A /health that does not confirm the site only warns for
+# the inputs of a run are public. A deployment summary that does not confirm the site only warns for
 # emergency_withdraw and refuses the others. If GitHub or Actions is down, the alternative is
 # removing FNFE_ISSUANCE_FISCAL from the site in the Convex dashboard, which cuts the real issuance
 # of every company (docs/operacao/emissao-nfse.md).

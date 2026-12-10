@@ -71,12 +71,12 @@ a lista do que o compilador pula e a suíte do console.
 
 ## Patches e componentes modificados
 
-Um pacote roda com patch, aplicado pelo `patchedDependencies` da raiz:
-`@convex-dev/better-auth`.
-[patches/README.md](../patches/README.md) registra o motivo, a
-prova antes de retirá-lo e a próxima revisão. Um patch amarra o pacote à
-versão exata do manifest; subir essa versão exige portar o patch ou
-retirá-lo com equivalente comprovado.
+Hoje nenhum pacote roda com patch. Quando um entrar, pelo
+`patchedDependencies` da raiz, [patches/README.md](../patches/README.md)
+registra o motivo, a prova antes de retirá-lo e a próxima revisão, e guarda o
+histórico dos que saíram. Um patch amarra o pacote à versão exata do
+manifest; subir essa versão exige portar o patch ou retirá-lo com equivalente
+comprovado.
 
 O rate-limiter da plataforma não é patch: é o pacote do workspace
 [packages/convex-rate-limiter](../packages/convex-rate-limiter/README.md),
@@ -122,6 +122,30 @@ servidor e não os predicados combinados afetados pelo advisory. Com a
 aposentadoria do backoffice na #345, `@clerk/clerk-react` deixou de ser
 dependência direta; o lock ainda o registra como peer opcional do `convex`. A
 plataforma usa Better Auth.
+
+Em 10/12/2026, Better Auth subiu de 1.6.33 para 1.7.30 e
+`@convex-dev/better-auth` de 0.12.5 para 0.13.1, que exige
+`better-auth >=1.7.25 <1.8`. A linha 1.7 corrige os avisos da 1.6 nos plugins
+de magic link, OAuth proxy e device authorization, que a plataforma não liga
+(`platform/convex/auth.ts` usa só `convex`, `crossDomain` e `emailOTP`). O
+schema do componente 0.13.1 deixa de declarar as tabelas `oauthApplication`,
+`oauthAccessToken` e `oauthConsent`, do plugin de provedor OAuth, que a
+plataforma nunca ligou. O patch do componente saiu na mesma mudança
+([patches/README.md](../patches/README.md#better-auth-retirado)).
+
+Na mesma data, `overrides.ws = "8.23.2"` passou a valer para todo o
+repositório. `convex` 1.49.0 e o Miniflare do Wrangler fixam `ws` 8.21.0, e o
+`@vitest/browser` resolvia 8.22.1; a 8.23.0 corrige
+[GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr). O
+`ws` só roda em Node (CLI do Convex, Miniflare, Vitest em navegador); o
+console usa o WebSocket do navegador. Retire o override quando `convex`,
+Miniflare e Vitest resolverem 8.23.0 ou mais novo, repetindo a auditoria.
+
+Fica um aviso conhecido: o Miniflare do Wrangler 4.152.0 fixa `undici`
+7.29.1, abaixo da 7.30.1 corrigida. Ele só atende ao simulador local do
+Worker e ao dry-run do CI, sem chegar ao Worker publicado nem ao Convex; a
+correção vem na próxima atualização do Wrangler, cujo Miniflare já resolve
+`undici` 8.
 
 O override de sharp entrou quando Wrangler 4.130.0 trazia Miniflare
 5.20260908.0-alpha, que fixava sharp 0.35.2; a versão 0.35.4 aplicava a

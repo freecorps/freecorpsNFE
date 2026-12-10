@@ -659,7 +659,10 @@ próprias, e nenhuma abre nada sem empresa liberada:
 - `FNFE_CAPTURE_FISCAL=enabled`: empresas podem ligar a captura;
 - `FNFE_CAPTURE_TRANSPORT=sefaz`: o adaptador real responde por elas.
 
-`/health` informa `captureFiscal: "enabled"` só com as duas. Cada consulta é
+O resumo do deployment
+([`operatorSummary:deployment`](../operacao/deploy-producao.md#perfil-e-chaves-fiscais-do-site),
+com a deploy key; o `/health` público do site só diz `status` e `sha`)
+informa `captureFiscal: "enabled"` só com as duas. Cada consulta é
 autorizada de novo em `captureProcessing.prepare`, antes de reservar janela
 ou cota, e em `certificateUse.authorize`, antes de abrir o cofre: empresa
 declarada de organização aberta, liberação ativa, stream da própria empresa
@@ -914,8 +917,8 @@ Ela não libera nem retira empresa e não pede nada ao cliente:
 
 A operação `resume` desfaz a parada, sem aprovação como o
 desbloqueio, e não abre nada sozinho nem reagenda: a próxima checagem de
-cada stream consulta, em até uma hora. `/health` informa `captureFiscal:
-"halted"` enquanto a parada vale. Os adiamentos não contam como falha da
+cada stream consulta, em até uma hora. O resumo do deployment informa
+`captureFiscal: "halted"` enquanto a parada vale. Os adiamentos não contam como falha da
 fonte nos monitores operacionais.
 
 O corte por variável é outra coisa, e o gate o confere antes da parada
@@ -958,12 +961,12 @@ Uma consulta já enviada termina e grava a resposta sem o transporte; sem
 reconcilia primeiro.
 
 O runner (`scripts/deploy/capture-release.mjs`) lê do GitHub quem disparou, confere
-o `/health` do site e chama `captureRelease:set` ou `captureRelease:setHalt`;
-na lista (operação `list`), `captureSupervisor:survey`
+o resumo do deployment (`operatorSummary:deployment`) e chama
+`captureRelease:set` ou `captureRelease:setHalt`; na lista (operação `list`), `captureSupervisor:survey`
 ([visão interna](#supervisão-e-alertas-422)).
-A emergência e a parada geral seguem com aviso quando o `/health` não
-confirma o site; o desbloqueio e a retomada recusam
-([runbook](../operacao/captura-fiscal.md#health-ruim)). Nada dentro do
+A emergência e a parada geral seguem com aviso quando o resumo do
+deployment não confirma o site; o desbloqueio e a retomada recusam
+([runbook](../operacao/captura-fiscal.md#resumo-do-deployment-sem-confirmação)). Nada dentro do
 Convex prova que a chamada veio do workflow: quem tem a deploy key ou o
 painel do deployment consegue chamar a função interna. O controle é
 operacional.
@@ -1284,7 +1287,7 @@ Ligar e desligar no dia a dia: [captura-fiscal.md](../operacao/captura-fiscal.md
 3. Gravar `FNFE_CAPTURE_FISCAL=enabled` no deployment do site para que a
    seção apareça no console e as empresas possam ligar.
 4. Gravar `FNFE_CAPTURE_TRANSPORT=sefaz` só quando a primeira empresa
-   estiver pronta, e conferir `captureFiscal: "enabled"` no `/health`.
+   estiver pronta, e conferir `captureFiscal: "enabled"` no resumo do deployment.
 5. O corte de emergência de tudo é a parada geral pelo GitHub
    (`capture-fiscal.yml`, operação `halt`) ou, sem o GitHub, remover qualquer uma das
    duas no painel do Convex.

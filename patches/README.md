@@ -1,60 +1,46 @@
 # Patches de dependências
 
-Bun aplica o patch deste diretório pelo `patchedDependencies` do
-`package.json` da raiz e pelo lockfile.
+Hoje nenhum pacote roda com patch. Quando um entrar, Bun o aplica pelo
+`patchedDependencies` do `package.json` da raiz e pelo lockfile, e esta
+página registra o motivo, a prova antes de retirá-lo e a próxima revisão.
 
 ## Licença e aviso de modificação
 
-O pacote é Apache-2.0, e o `LICENSE` dele continua no pacote
-instalado. O patch é modificação feita pela Freecorps e fica sob a
-mesma Apache-2.0. Por decisão do
-mantenedor de 20/10/2026, cada patch é o aviso de modificação exigido pela
-cláusula 4(b): ele lista os arquivos alterados, e esta tabela registra autoria
-e data.
+Por decisão do mantenedor de 20/10/2026, cada patch é o aviso de modificação
+exigido pela cláusula 4(b) da Apache-2.0 quando o pacote tem essa licença: ele
+lista os arquivos alterados, e uma tabela nesta seção registra pacote,
+arquivos e data de cada patch em uso. O `LICENSE` do pacote continua no
+pacote instalado, e o patch, modificação feita pela Freecorps, fica sob a
+mesma licença. Alterar um patch atualiza a data na tabela.
 
-| Pacote                           | Arquivos alterados pelo patch                                                                         | Desde      |
-| -------------------------------- | ----------------------------------------------------------------------------------------------------- | ---------- |
-| `@convex-dev/better-auth@0.12.5` | `dist/react/index.d.ts`, `dist/react/index.js`, `src/component/schema.ts`, `dist/component/schema.js` | 16/11/2026 |
+## Better Auth (retirado)
 
-Alterar um patch atualiza a data nesta tabela.
+De 16/11/2026 a 10/12/2026, `patches/@convex-dev%2Fbetter-auth@0.12.5.patch`
+alterou `dist/react/index.d.ts`, `dist/react/index.js`,
+`src/component/schema.ts` e `dist/component/schema.js` do componente, com
+Better Auth fixado em 1.6.33:
 
-## Correção de tipos do Better Auth
-
-`@convex-dev/better-auth@0.12.5` declara as opções do cliente React com um tipo
-de plugin. A inferência de sessão resulta em `never` com Better Auth recente.
-O patch corrige `dist/react/index.d.ts`, preservando os tipos específicos
-dos plugins.
-
-## Token do provider React por sessão
-
-Em `dist/react/index.js` da 0.12.5, o hook que o `ConvexBetterAuthProvider`
-entrega ao Convex é memoizado uma vez e guarda o `initialToken` do primeiro
-render. Uma aba aberta com esse token continuava autenticada no Convex depois
-que a sessão acabava, por exemplo quando outra aba saía: o evento `storage`
-pedia a sessão de novo, o Better Auth respondia `null`, e o provider seguia
-devolvendo o token antigo (#250). O patch troca `useUseAuthFromBetterAuth`
-pelo da 0.13.0, que guarda o token em ref, associado ao `sessionId` do JWT, e
-deixa de considerar a aba autenticada quando a sessão some. O resto do arquivo
-é igual nas duas versões. `apps/console/src/session/auth.test.tsx` abre o provider
-com o token antecipado, simula a saída em outra aba e falha sem o patch.
-
-O mesmo patch acrescenta o índice `lastRequest` à tabela `rateLimit` do
-componente, em `src/component/schema.ts` e `dist/component/schema.js`, usado
-pela rotina descrita em [OBSERVABILITY.md](../docs/plataforma/OBSERVABILITY.md).
+- **Tipos do cliente React.** A 0.12.5 declarava as opções do cliente React
+  com um tipo de plugin, e a inferência de sessão resultava em `never`.
+- **Token do provider React por sessão.** O hook que o
+  `ConvexBetterAuthProvider` entrega ao Convex era memoizado uma vez e
+  guardava o `initialToken` do primeiro render: uma aba seguia autenticada no
+  Convex depois que a sessão acabava em outra aba (#250). O patch trouxe o
+  hook da 0.13.0, que guarda o token em ref, associado ao `sessionId` do JWT.
+- **Índice `rateLimit.lastRequest`**, usado pela rotina de limpeza descrita em
+  [OBSERVABILITY.md](../docs/plataforma/OBSERVABILITY.md).
 
 Base: [issue upstream #420](https://github.com/get-convex/better-auth/issues/420)
 e [correção proposta #396](https://github.com/get-convex/better-auth/pull/396).
-Mantemos Better Auth `1.6.33` fixado, sem retornar a versões anteriores para
-contornar o erro. Bun aplica o patch pelo `patchedDependencies` e pelo lockfile.
-O build do console no CI verifica a compatibilidade sem casts no aplicativo.
 
-A 0.13.0 do componente, publicada em 04/11/2026, já traz as três correções:
-o tipo `AuthClient` passa a ser estrutural, o token do provider fica por
-sessão, e o índice `lastRequest` está em `src` e `dist`. Ela exige
-`better-auth >=1.7.16 <1.8`, e a plataforma fixa a 1.6.33. Por decisão da #142,
-o patch fica até a migração para Better Auth 1.7; essa migração sobe o componente para a 0.13.0 e retira o patch na mesma PR,
-depois do build do console, dos testes de autenticação e da consulta de
-limpeza de OBSERVABILITY.md.
+Como decidido na #142, o patch saiu na migração para Better Auth 1.7: Better
+Auth 1.7.30 com o componente 0.13.1, que publica as três correções (o tipo
+`AuthClient` passou a ser estrutural, o token do provider fica por sessão e o
+índice `lastRequest` está em `src` e `dist`). Provas da retirada:
+`bun run build` sem casts no aplicativo,
+`apps/console/src/session/auth.test.tsx`, que abre o provider com o token
+antecipado, simula a saída em outra aba e falha com o hook antigo, e os testes
+de autenticação da plataforma.
 
 ## Arquivos guardados por actions no convex-test (retirado)
 
@@ -89,13 +75,11 @@ data, o rate-limiter deixou de ser patch: o código, com as mudanças, foi para
 [packages/convex-rate-limiter](../packages/convex-rate-limiter/README.md),
 que também guarda as regras de mudança e rollback dos contadores.
 
-| Pacote                    | Por que permanece                                                                                            | Próxima revisão                                       | Prova antes de retirar ou portar                                                                                                                   |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@convex-dev/better-auth` | Tipos do cliente React sem `never`, token do provider por sessão e índice `rateLimit.lastRequest` da limpeza | Migração para Better Auth 1.7 com o componente 0.13.0 | `bun run build`, testes de autenticação (incluindo `apps/console/src/session/auth.test.tsx`) e a consulta de limpeza de OBSERVABILITY.md sem aviso |
-
-Ao retirar o patch do Better Auth, confira que o índice `lastRequest` continua
-no schema publicado: a rotina de limpeza o consulta, e ele nunca pode sumir
-enquanto ela depender dele.
+Em 10/12/2026, o patch do Better Auth saiu com a migração para a 1.7
+([Better Auth (retirado)](#better-auth-retirado)). O índice
+`rateLimit.lastRequest` continua no schema publicado, agora pelo próprio
+componente: a rotina de limpeza o consulta, e ele nunca pode sumir enquanto
+ela depender dele.
 
 ## Cache do console
 

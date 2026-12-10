@@ -328,8 +328,9 @@ Para restaurar em um deployment novo:
    `bunx convex env remove FNFE_CAPTURE_TRANSPORT` e repita a conferência.
 
 4. Importe com `convex import --replace <snapshot.zip>`, conferindo o alvo.
-5. Antes de abrir o acesso, confira de novo: o `/health` do deployment
-   restaurado responde `captureFiscal: "disabled"`. Qualquer outro valor
+5. Antes de abrir o acesso, confira de novo, com a deploy key do passo 3:
+   `bunx convex run operatorSummary:deployment` no deployment restaurado
+   responde `captureFiscal: "disabled"`. Qualquer outro valor
    (`enabled`, `halted`) quer dizer que uma das variáveis voltou; volte ao
    passo 3.
 6. Siga o [roteiro de D05](../plataforma/RETENTION.md#prova-de-d05) antes de liberar o acesso.

@@ -1156,8 +1156,9 @@ em vigor no `asOf`.
 `STRIPE_BILLING_WEBHOOK_SECRET` (tolerância de 5 minutos), lê só os seletores
 (id, tipo, modo, Customer, cobrança) e registra o evento uma vez por id. A
 resposta é 200 depois do registro; 400 para assinatura ou corpo inválido; 404
-sem cobrança configurada; 413 acima de 1 MB. Tipos fora da lista recebem 200 e
-não são gravados. Evento de outro modo (teste num deployment real, ou o
+sem cobrança configurada; 413 acima de 1 MB, contado nos bytes lidos (a leitura
+para no limite, com ou sem `Content-Length`) e antes da assinatura. Tipos fora
+da lista recebem 200 e não são gravados. Evento de outro modo (teste num deployment real, ou o
 contrário) fica `ignored` com `LIVEMODE_MISMATCH`.
 
 O processamento não confia no conteúdo do evento: lê de novo assinaturas,
@@ -1175,8 +1176,11 @@ faturas e sessões abertas do Customer pela API (versão fixada
   `incomplete` que termina depois não apaga a `active` (#401).
 - **Timeout ou falha do Stripe:** o evento fica `received` e tenta de novo com
   espera crescente (1 min, 4 min, 16 min… até 6 h), até 8 tentativas, e então
-  `failed`, com o motivo em `error`. Uma configuração de cobrança inválida
-  segue o mesmo caminho, com `BILLING_CONFIG_INVALID`. Criação de Customer,
+  `failed`, com o motivo em `error`: `STRIPE_<status>_<código>`, em que o
+  código é o `code` ou o `type` da resposta do Stripe quando tem até 64 letras,
+  dígitos ou `_`, ou `ERROR`; o texto `message` do Stripe não é gravado nem
+  logado. Uma configuração de cobrança inválida segue o mesmo caminho, com
+  `BILLING_CONFIG_INVALID`. Criação de Customer,
   Checkout e troca de preço usam chave de idempotência, então repetir depois
   de um timeout não cria outro objeto.
 - **Conferência que falha:** a conferência agendada, e a de um evento que

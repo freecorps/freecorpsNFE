@@ -158,8 +158,8 @@ hora para nova notificação; a configuração não altera a fila fiscal.
    autorizada no ambiente próprio, aguarde validação e confira versão ativa.
    Não compartilhar PFX, senha ou XML para identificar o incidente.
 5. Autenticação: verificar avisos de consulta sem índice e leitura da limpeza
-   `rateLimit.lastRequest`. O patch da versão 0.12.5 acrescenta esse índice,
-   preservando o índice por chave, limites, contadores e janelas existentes.
+   `rateLimit.lastRequest`. O componente `@convex-dev/better-auth` declara
+   esse índice (0.13.1 no lockfile), ao lado do índice por chave.
 6. Publicação com defeito: não tem monitor próprio. Reverta pelo procedimento
    de [Reverter uma publicação](../operacao/deploy-producao.md#reverter-uma-publicação):
    o revert entra por PR, mantém o schema do Convex que a produção já usa e

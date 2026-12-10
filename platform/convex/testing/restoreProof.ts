@@ -27,9 +27,6 @@ export const assertEmpty = internalQuery({
       "account",
       "verification",
       "twoFactor",
-      "oauthApplication",
-      "oauthAccessToken",
-      "oauthConsent",
       "jwks",
       "rateLimit",
     ] as const) {

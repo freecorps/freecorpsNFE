@@ -75,27 +75,21 @@ http.route({
   path: "/health",
   method: "GET",
   handler: httpAction(async (ctx) => {
+    const headers = { "Cache-Control": "no-store" };
     try {
-      const { appEnv, productEnv, fiscalEnv, issuanceFiscal, captureFiscal } =
-        requirePlatformEnvironment();
-      // `halted`: both variables open the capture, but the persisted general stop closes it (#424).
-      const halted =
-        captureFiscal === "enabled" &&
-        (await ctx.runQuery(internal.captureRelease.haltState, {})).halted;
-      return Response.json(
-        {
-          status: "ok",
-          appEnv,
-          productEnv,
-          fiscalEnv,
-          issuanceFiscal,
-          captureFiscal: halted ? "halted" : captureFiscal,
-          sha: buildSha,
-        },
-        { headers: { "Cache-Control": "no-store" } },
-      );
+      // The installation profile is the only one that may open the real issuance and capture
+      // (ADR 0007, ADR 0013): anonymously it says only that it is up and which revision it serves,
+      // and the profile and switches are for whoever holds the deploy key
+      // (`operatorSummary:deployment`). Development and validation never open either
+      // (`requirePlatformEnvironment` keeps both switches off there) and keep describing
+      // themselves.
+      if (!requirePlatformEnvironment().installation)
+        return Response.json(await ctx.runQuery(internal.operatorSummary.deployment, {}), {
+          headers,
+        });
+      return Response.json({ status: "ok", sha: buildSha }, { headers });
     } catch {
-      return Response.json({ status: "misconfigured" }, { status: 503 });
+      return Response.json({ status: "misconfigured" }, { status: 503, headers });
     }
   }),
 });

@@ -1395,16 +1395,15 @@ Bun `1.4.0`, Node `24.22.1`, Vite+ `1.5.1` e dependências resolvidas pelo
 não usa cache de dependências e executa `vp install --frozen-lockfile` em runner
 novo. O único cache é o do Vite Task ([Cache do grafo](#cache-do-grafo)). Um
 checkout limpo precisa compilar, e as publicações manuais rodam o grafo com
-`--no-cache`. O patch de tipos do Better Auth também é aplicado pelo lockfile.
+`--no-cache`.
 
-A atualização de dependências mantém Better Auth em 1.6.x, conforme o peer
+A atualização de dependências mantém Better Auth em 1.7.x, conforme o peer
 do adaptador Convex, e React/tipos em 19.2.x; mudar de linha fica separado.
 TypeScript 6 continua disponível para os scripts que usam sua API JavaScript;
 o alias `typescript-7` atende às checagens nativas. Os tipos do Node seguem a
 linha 24 do CI. Vite+ e seu alias `vite` avançam juntos, com `oxfmt`, `oxlint`
 e `oxlint-tsgolint` na versão exata que o Vite+ exige; a linha 1.x traz o
-Vitest 5. Mudanças de linha do plugin React e xmldom ficam separadas. O
-adaptador `@convex-dev/better-auth` preserva a versão do patch local em `patchedDependencies`.
+Vitest 5. Mudanças de linha do plugin React e xmldom ficam separadas.
 
 A regra anterior pedia OS, arquitetura, Node, Bun e hash do lockfile na chave de
 qualquer cache. Ela valia para um cache que o Actions restaura sem conferir o
@@ -1715,8 +1714,9 @@ confere o próprio alvo antes de escrever:
   antes de qualquer chamada de rede. Os outros roteiros abaixo não passam por
   esse helper nem por esse teste.
 - `prove-hosted-rate-limits.mjs` exige a credencial do operador da instalação
-  `elated-possum-295`, confere que o `/health` público serve o SHA informado
-  com `appEnv: installation` e `productEnv: sandbox`, e só cria orçamentos
+  `elated-possum-295`, confere que o `/health` público serve o SHA informado,
+  lê com a mesma credencial `operatorSummary:deployment` (`appEnv:
+  installation` e `productEnv: sandbox`) e só cria orçamentos
   sintéticos com prefixo aleatório no componente `rateLimiter`. No fim, reseta
   cada um e confere que nenhum ficou com a configuração de partições. O
   [README do componente](../../packages/convex-rate-limiter/README.md) a exige

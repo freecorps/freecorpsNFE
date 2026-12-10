@@ -47,14 +47,23 @@ export function billingConfig(installation: boolean): BillingConfig | null {
   return { secretKey: secretKey!, webhookSecret: webhookSecret!, livemode };
 }
 
+/**
+ * Shape of the codes a failure keeps: Stripe's own (`resource_missing`, `card_error`) and ours
+ * (`TRANSPORT`). Anything else in the answer is free text and never reaches logs or the database.
+ */
+const STRIPE_CODE = /^[A-Za-z0-9_]{1,64}$/;
+const isStripeCode = (value: unknown): value is string =>
+  typeof value === "string" && STRIPE_CODE.test(value);
+
 /** A Stripe answer that is not a success. `status` 0 is a transport failure or timeout. */
 export class StripeApiError extends Error {
   readonly status: number;
   readonly code: string;
   constructor(status: number, code: string) {
-    super(`STRIPE_${status}_${code}`);
+    const safe = isStripeCode(code) ? code : "ERROR";
+    super(`STRIPE_${status}_${safe}`);
     this.status = status;
-    this.code = code;
+    this.code = safe;
   }
   /** Will not change on retry: a 4xx other than 409/429, or an answer we refuse to use. */
   get definitive() {
@@ -95,7 +104,9 @@ export async function stripeApi(
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     const error = obj(obj(body)?.error);
-    throw new StripeApiError(response.status, str(error?.code) ?? str(error?.type) ?? "ERROR");
+    // Only the code or type, never `message`: it can echo the request and is not ours to store.
+    const code = [error?.code, error?.type].find(isStripeCode) ?? "ERROR";
+    throw new StripeApiError(response.status, code);
   }
   const json = obj(body);
   if (!json) throw new StripeApiError(response.status, "MALFORMED");

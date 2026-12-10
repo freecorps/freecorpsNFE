@@ -199,9 +199,9 @@ describe("documentos já recebidos depois da retirada", () => {
         runId: "4242",
         runAttempt: 1,
       });
-      expect(
-        ((await (await f.t.fetch("/health")).json()) as { captureFiscal: string }).captureFiscal,
-      ).toBe("halted");
+      expect((await f.t.query(internal.operatorSummary.deployment, {})).captureFiscal).toBe(
+        "halted",
+      );
       if (withdrawn) await withdraw(f, owner);
       await expectAvailable(f, owner, children);
     }

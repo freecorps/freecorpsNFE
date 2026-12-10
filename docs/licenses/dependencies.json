@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "lockSha256": "c6e73d6e7393f0fe0c08037c89ff186fe90446cd3b2da0d5b8096b8070080072",
+  "lockSha256": "4e47ade4091948aa2263709df6f051a0d88e8647ec7520c146c31939b4cc9c8f",
   "method": "Exact registry manifests matched to every locked tarball integrity, including optional platforms and development tools. License declarations require the review in LICENSING.md; this is not a compatibility verdict.",
   "packages": [
     {
@@ -210,90 +210,74 @@
       "direct": []
     },
     {
-      "id": "@better-auth/core@1.6.33",
+      "id": "@better-auth/core@1.7.30",
       "declaredLicense": "MIT",
-      "source": "https://registry.npmjs.org/%40better-auth%2Fcore/1.6.33",
-      "integrity": "sha512-DTadFTdcEad+IAmcJAEVGjD+6wtjt8BkLqmfBdRK+AeYOHaKy/gwtSlmxDuHKfsRaOmn1P8/gtEi/L5wVeEojQ==",
+      "source": "https://registry.npmjs.org/%40better-auth%2Fcore/1.7.30",
+      "integrity": "sha512-Pt9k3Ovf23BTkBIJWmcC0DQtnE+5tkL6Tw5mIRCBQcd3qEos+Bfac23FYYlRM+vN3h8T3Fk6vuAuUGdInPNV/w==",
       "repository": "git+https://github.com/better-auth/better-auth.git",
       "direct": []
     },
     {
-      "id": "@better-auth/drizzle-adapter@1.6.33",
+      "id": "@better-auth/drizzle-adapter@1.7.30",
       "declaredLicense": "MIT",
-      "source": "https://registry.npmjs.org/%40better-auth%2Fdrizzle-adapter/1.6.33",
-      "integrity": "sha512-/BXRx0FoqoWKV3LZLWjnPJHHGvXEZro7goVzzV7K7ZPZG+PbBa+HYN+eJuXSMFb3JCwJEhW+JNLHWekzHQnTLA==",
+      "source": "https://registry.npmjs.org/%40better-auth%2Fdrizzle-adapter/1.7.30",
+      "integrity": "sha512-aj59o3KfdnzlgFpoCEg0cgLTCqxq0o5i9YGhjMb4d9csvCCxmIzO/4KA22d+qYtk4bFraFE4nscRQg1pcKbtWA==",
       "repository": "git+https://github.com/better-auth/better-auth.git",
       "direct": []
     },
     {
-      "id": "@better-auth/kysely-adapter@1.6.33",
+      "id": "@better-auth/kysely-adapter@1.7.30",
       "declaredLicense": "MIT",
-      "source": "https://registry.npmjs.org/%40better-auth%2Fkysely-adapter/1.6.33",
-      "integrity": "sha512-CUYXGxJhx29iilmCr2jdzWBGg/Iq1XjghGlRO15N5SsR+hz8KOGob57UFMVtHEQAhN3tcdgJNllx/ZLmNCyO/A==",
+      "source": "https://registry.npmjs.org/%40better-auth%2Fkysely-adapter/1.7.30",
+      "integrity": "sha512-Nu/wJ0cWyzm6XNwlEJnyS8JkabwDGz5QAdXsxYcN3pUWZYYSLYI5pmeVpn32DS+0NTieachiaHYHNTQk9SjaMA==",
       "repository": "git+https://github.com/better-auth/better-auth.git",
       "direct": []
     },
     {
-      "id": "@better-auth/memory-adapter@1.6.33",
+      "id": "@better-auth/memory-adapter@1.7.30",
       "declaredLicense": "MIT",
-      "source": "https://registry.npmjs.org/%40better-auth%2Fmemory-adapter/1.6.33",
-      "integrity": "sha512-vw8uuW+zWUd4TLNnmtlwIiUb4jcj/mAopKWohv7ojDR6Esha7ZkM6EsW8W1PVdRhAfLiHeGqh0RvNtFm5mNDjQ==",
+      "source": "https://registry.npmjs.org/%40better-auth%2Fmemory-adapter/1.7.30",
+      "integrity": "sha512-0I1KKw0nISSo0W8lwMPdZf8dv13vQ1AKlwpwoB+1L6UOBG5YjXjD1blePFNB9KGYDQ+FqS1Xt9xHIG5QtrbcUg==",
       "repository": "git+https://github.com/better-auth/better-auth.git",
       "direct": []
     },
     {
-      "id": "@better-auth/mongo-adapter@1.6.33",
+      "id": "@better-auth/mongo-adapter@1.7.30",
       "declaredLicense": "MIT",
-      "source": "https://registry.npmjs.org/%40better-auth%2Fmongo-adapter/1.6.33",
-      "integrity": "sha512-JxAENypnmQbYcNboePWafLaP2egLgKQYoKPnZ8dNvaV50/h/dSlBDn1KaUrEMkJWjRXQ2rwgJzUl2yvGxQUZow==",
+      "source": "https://registry.npmjs.org/%40better-auth%2Fmongo-adapter/1.7.30",
+      "integrity": "sha512-ShSBIT0PtmjMql4HWtGB/QhwE16eF9fRb3bqXz7gCf5nHIh1Qd5Vq+NotMiHWP7m8Mdqy67ftUHcw2bi69MQ6w==",
       "repository": "git+https://github.com/better-auth/better-auth.git",
       "direct": []
     },
     {
-      "id": "@better-auth/prisma-adapter@1.6.33",
+      "id": "@better-auth/prisma-adapter@1.7.30",
       "declaredLicense": "MIT",
-      "source": "https://registry.npmjs.org/%40better-auth%2Fprisma-adapter/1.6.33",
-      "integrity": "sha512-wloYc35VpI7tjuWgOckB4GVX8y0Ow12ER5CfSqc55K88BefgRtR3brruZ9GhHSll+ZIxjf/0p5IGa+z8rKUR2Q==",
+      "source": "https://registry.npmjs.org/%40better-auth%2Fprisma-adapter/1.7.30",
+      "integrity": "sha512-PwdWdJrhe51dH5SX1h0LvLVMao9IXEfeXhGGCGmEk9cOTC9wCUT/N16xditxFDSnehkFIJoeyoy3dj3HFu2FwQ==",
       "repository": "git+https://github.com/better-auth/better-auth.git",
       "direct": []
     },
     {
-      "id": "@better-auth/telemetry@1.6.33",
+      "id": "@better-auth/telemetry@1.7.30",
       "declaredLicense": "MIT",
-      "source": "https://registry.npmjs.org/%40better-auth%2Ftelemetry/1.6.33",
-      "integrity": "sha512-k8BmE90sWIXlst84zyvCjWoXuftdujCmevlDDI86zXg81Pl+F2AZFPZFXzWkqaNmecnUjbm9bohNGCY6JonWQQ==",
+      "source": "https://registry.npmjs.org/%40better-auth%2Ftelemetry/1.7.30",
+      "integrity": "sha512-lTHM9/lDjzJ8qXgYH6TxcrPJ0yPKOZuQxFwNjTt7aaKi6iv4yP7szc/tHycswieg+ePhiSjBkqmzJLI5QbGllA==",
       "repository": "git+https://github.com/better-auth/better-auth.git",
       "direct": []
     },
     {
-      "id": "@better-auth/utils@0.4.2",
+      "id": "@better-auth/utils@0.5.2",
       "declaredLicense": "MIT",
-      "source": "https://registry.npmjs.org/%40better-auth%2Futils/0.4.2",
-      "integrity": "sha512-AUxrvu+HaaODsUyzDxFgwd/8RZ1yZaYo42LXKSrU2oGgR38pS1ij8nqQKNgtTWoYGpNevNXtCfgTy6loHveW9A==",
+      "source": "https://registry.npmjs.org/%40better-auth%2Futils/0.5.2",
+      "integrity": "sha512-EGmQ2H+kKxmGoCZdRJTwQXQfTxN7N8x+ILYxRv42EscBNtHIyvSTRzeB/8GNfq26O3AK0ypqGhLc2cVQAyw7og==",
       "repository": "git+https://github.com/better-auth/utils.git",
       "direct": []
     },
     {
-      "id": "@better-auth/utils@0.5.0",
+      "id": "@better-fetch/fetch@1.3.3",
       "declaredLicense": "MIT",
-      "source": "https://registry.npmjs.org/%40better-auth%2Futils/0.5.0",
-      "integrity": "sha512-BL8W4EfIZFwlu0r54m3v1ztjDhu6dDe/amLTm0xybmbZaNgYUqhD3SjpAsnq0q8YD6/ki4iwIgxJNLP/N3TxiA==",
-      "repository": "git+https://github.com/better-auth/utils.git",
-      "direct": []
-    },
-    {
-      "id": "@better-fetch/fetch@1.3.1",
-      "declaredLicense": "MIT",
-      "source": "https://registry.npmjs.org/%40better-fetch%2Ffetch/1.3.1",
-      "integrity": "sha512-ABkD1WhyfPZprKRQI3bhATjeiFuNWC9PXhfGWqL+sg/gKrM977oFrYkdb4msM3hgUGonr7KlOsOFT5TU2rht9g==",
-      "repository": "git+https://github.com/better-auth/better-fetch.git",
-      "direct": []
-    },
-    {
-      "id": "@better-fetch/fetch@1.3.2",
-      "declaredLicense": "MIT",
-      "source": "https://registry.npmjs.org/%40better-fetch%2Ffetch/1.3.2",
-      "integrity": "sha512-Gs7n99b5tqUC6cQAPbV0uED3IraHB6xQbHLQ/C3l7ZFafHScOx9pQ+DYmP5blbLFShVWLqxNUlI9wi4xU/X+ow==",
+      "source": "https://registry.npmjs.org/%40better-fetch%2Ffetch/1.3.3",
+      "integrity": "sha512-U6SlDt/GUWtK2JAxS/NhdoYTEim+EL1G5byz2TUj83KjLZBUpYzb5SmX0aXaCnbGkAjFKnV/o/0+cyXMbEcqqg==",
       "repository": "git+https://github.com/better-auth/better-fetch.git",
       "direct": []
     },
@@ -414,11 +398,11 @@
       "direct": []
     },
     {
-      "id": "@convex-dev/better-auth@0.12.5",
+      "id": "@convex-dev/better-auth@0.13.1",
       "declaredLicense": "Apache-2.0",
-      "source": "https://registry.npmjs.org/%40convex-dev%2Fbetter-auth/0.12.5",
-      "integrity": "sha512-YFUbGk04OlINno9FpOTNZN67AP+kSQsblfep5zs1f/WTgMWjD5FymU6rSSh3mu52gukmDNnBJTjC/lj4QRpjlQ==",
-      "repository": "git+https://github.com/get-convex/better-auth.git",
+      "source": "https://registry.npmjs.org/%40convex-dev%2Fbetter-auth/0.13.1",
+      "integrity": "sha512-xztRo6i9SyJJXklvmeXpnSuxAsvOMgd4WwGjCT48WO/jdlRTYOGvvuctdRN19Ebvg6Lk/AflxBGE7+HUvwIyXg==",
+      "repository": "git+https://github.com/convex/better-auth.git",
       "direct": [
         {
           "workspace": "apps/console",
@@ -1486,14 +1470,6 @@
       "source": "https://registry.npmjs.org/%40nodable%2Fentities/3.1.0",
       "integrity": "sha512-LsS/DjHr+uDM647Gru/cA8+J3a3HfhttwCKLyuoyN7yXTFCxKBtSgMQBvrW9yNPa2/zDRUNuGPaH5QUFoa4arQ==",
       "repository": "git+https://github.com/nodable/val-parsers.git",
-      "direct": []
-    },
-    {
-      "id": "@opentelemetry/semantic-conventions@1.43.0",
-      "declaredLicense": "Apache-2.0",
-      "source": "https://registry.npmjs.org/%40opentelemetry%2Fsemantic-conventions/1.43.0",
-      "integrity": "sha512-eSYWTm620tTk45EKSedaUL8MFYI8hW164hIXsgIHyxu3VobUB3fFCu5t0hQby6OoWRPsG1KkKUG2M5UadiLiVg==",
-      "repository": "git+https://github.com/open-telemetry/opentelemetry-js.git",
       "direct": []
     },
     {
@@ -3705,10 +3681,10 @@
       "direct": []
     },
     {
-      "id": "better-auth@1.6.33",
+      "id": "better-auth@1.7.30",
       "declaredLicense": "MIT",
-      "source": "https://registry.npmjs.org/better-auth/1.6.33",
-      "integrity": "sha512-QkVKOmJw/LQ3HjIib2wx2Td0xB9EuPgw0ARYPKeFu3niN0VSBW32j4QwfewFZOQi5Hb/jOB6U+wdvtBhF7+URw==",
+      "source": "https://registry.npmjs.org/better-auth/1.7.30",
+      "integrity": "sha512-bUt7ZTJzSMkfWRclG1BQavhI4JQnPyucsnL35e27se8n6hUcr7j08oZ7bO4jiT7A58D/4iQLF0d4+u2i/0ifeA==",
       "repository": "git+https://github.com/better-auth/better-auth.git",
       "direct": [
         {
@@ -3724,10 +3700,10 @@
       ]
     },
     {
-      "id": "better-call@1.4.0",
+      "id": "better-call@1.4.6",
       "declaredLicense": "MIT",
-      "source": "https://registry.npmjs.org/better-call/1.4.0",
-      "integrity": "sha512-bBKOT4vv1kZLDgxVePdilk/Jwkn+dtRRsmi3DzHcDP+WnswyVl6dR59l2HEeP/0cB+bDoopASAesWDPIdd/zZA==",
+      "source": "https://registry.npmjs.org/better-call/1.4.6",
+      "integrity": "sha512-tJ3lkMFeQProwiuZiQApwgVmYmBfXM4sAP7HxMsnAFtl4NWZhamG+RGoMNgHwGYkmcB+3eWyo3vgt4sWUUSdQA==",
       "repository": "git+https://github.com/better-auth/better-call.git",
       "direct": []
     },
@@ -6155,14 +6131,6 @@
       "direct": []
     },
     {
-      "id": "remeda@2.53.0",
-      "declaredLicense": "MIT",
-      "source": "https://registry.npmjs.org/remeda/2.53.0",
-      "integrity": "sha512-1jeHr8AUMB3r089AOmaiHBPAcGTep27JCbMt8MeXXXquDkO3h2N4CtuK++4Oas8mulCUiOUDeZqN+ssrcatKlw==",
-      "repository": "git+https://github.com/remeda/remeda.git",
-      "direct": []
-    },
-    {
       "id": "require-directory@2.1.1",
       "declaredLicense": "MIT",
       "source": "https://registry.npmjs.org/require-directory/2.1.1",
@@ -6933,18 +6901,10 @@
       "direct": []
     },
     {
-      "id": "ws@8.21.0",
+      "id": "ws@8.23.2",
       "declaredLicense": "MIT",
-      "source": "https://registry.npmjs.org/ws/8.21.0",
-      "integrity": "sha512-Vsp28b7DRcimFQvrqu2Wek3z1iYxDCWqHYB8Qsnk/S4RfaCQzPGPyBNuVjJV3cd6UiKtUtp6sNM77gWvzcCH+g==",
-      "repository": "git+https://github.com/websockets/ws.git",
-      "direct": []
-    },
-    {
-      "id": "ws@8.22.1",
-      "declaredLicense": "MIT",
-      "source": "https://registry.npmjs.org/ws/8.22.1",
-      "integrity": "sha512-oyL6OPYme/CmiFvNuGzeoxCJ4nOrZE2O1FwM9MWM1AsGri6nLXB2pg+lNA8aLeXMSav0J6eIVS1j6vUPzUtK9g==",
+      "source": "https://registry.npmjs.org/ws/8.23.2",
+      "integrity": "sha512-k8Zc7HsqpROHbKpQHKLrwhmxCjtQjinQaM0+9KTmMvwl+kKvLKS3DZWvJYcBVcc1bRX0lo9T0zgVwmmclQ9V7g==",
       "repository": "git+https://github.com/websockets/ws.git",
       "direct": []
     },
