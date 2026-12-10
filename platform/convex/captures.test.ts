@@ -554,6 +554,7 @@ it("an NSU repeated in the same slice reuses its envelope and deletes the repeat
         nsu: e.nsu,
         schema: e.schema,
         sha256: e.sha256,
+        eventType: e.eventType,
         size: e.xml.length,
         storageId: await store(e.xml),
       })),
@@ -678,6 +679,7 @@ it("refuses a slice whose own items cross the reserved bytes, with nothing writt
       nsu: e.nsu,
       schema: e.schema,
       sha256: e.sha256,
+      eventType: e.eventType,
       size: e.xml.length,
       storageId: await f.t.run((ctx) => ctx.storage.store(new Blob([Uint8Array.from(e.xml)]))),
     })),
@@ -714,6 +716,7 @@ it("refuses a slice that does not start at the batch's next position (#163)", as
       nsu: e.nsu,
       schema: e.schema,
       sha256: e.sha256,
+      eventType: e.eventType,
       size: e.xml.length,
       storageId: await f.t.run((ctx) => ctx.storage.store(new Blob([Uint8Array.from(e.xml)]))),
     })),
@@ -935,4 +938,85 @@ it("capture activated in an organization with earlier fiscal data keeps the acco
     code: "CAPACITY_INVENTORY_REQUIRED",
     uncertain: false,
   });
+});
+
+it("records the event type of each event envelope, even one the parser does not accept (#29)", async () => {
+  const f = await fixture();
+  await f.command("activate");
+  const token = await claim(f);
+  // Series 610 comes from the tax authority and has no package in the portal: still counted.
+  const unsupported = Buffer.from(
+    corpus("event-summary")
+      .toString()
+      .replace("<tpEvento>110111</tpEvento>", "<tpEvento>610600</tpEvento>"),
+  );
+  const bytes = distributionXml({
+    envelopes: [
+      { nsu: 1, xml: corpus("summary-authorized") },
+      { nsu: 2, xml: corpus("event-summary"), schema: "resEvento_v1.01.xsd" },
+      { nsu: 3, xml: unsupported, schema: "resEvento_v1.01.xsd" },
+      { nsu: 4, xml: corpus("event-112110"), schema: "procEventoNFe_v1.00.xsd" },
+    ],
+  });
+  await persist(f, token, bytes);
+  const envelopes = await f.t.run((ctx) => ctx.db.query("captureEnvelopes").collect());
+  expect(
+    envelopes
+      .map(({ nsu, eventType }) => ({ nsu, eventType: eventType ?? null }))
+      .sort((a, b) => a.nsu.localeCompare(b.nsu)),
+  ).toEqual([
+    { nsu: nsu(1), eventType: null },
+    { nsu: nsu(2), eventType: "110111" },
+    { nsu: nsu(3), eventType: "610600" },
+    { nsu: nsu(4), eventType: "112110" },
+  ]);
+  // A non-event envelope keeps the document without the field, like those saved before #29.
+  expect(envelopes.find((e) => e.nsu === nsu(1))).not.toHaveProperty("eventType");
+});
+
+it("refuses a slice whose event type is not six digits and accepts one without the type (#29)", async () => {
+  const f = await fixture();
+  await f.command("activate");
+  const token = await claim(f);
+  const bytes = distributionXml({ envelopes: [{ nsu: 1, xml: corpus("event-summary") }] });
+  const batchId = await raw(f, token, bytes);
+  await describeBatch(f, token, batchId, bytes);
+  const [e] = parseDistribution(bytes, "sandbox").envelopes;
+  for (const eventType of ["11011", "1101110", "<tpEvento>", ""]) {
+    const storageId = await f.t.run((ctx) =>
+      ctx.storage.store(new Blob([Uint8Array.from(e!.xml)])),
+    );
+    await expect(
+      f.t.mutation(internal.captureProcessing.envelopes, {
+        ...token,
+        batchId,
+        from: 0,
+        items: [
+          {
+            nsu: e!.nsu,
+            schema: e!.schema,
+            sha256: e!.sha256,
+            eventType,
+            size: e!.xml.length,
+            storageId,
+          },
+        ],
+      }),
+    ).rejects.toThrow("OPERATION_CONFLICT");
+  }
+  expect(await persisted(f)).toMatchObject({ envelopes: 0, entries: 0, artifacts: 0 });
+  // A worker started before #29 was deployed sends no type: the slice is saved without it.
+  const storageId = await f.t.run((ctx) => ctx.storage.store(new Blob([Uint8Array.from(e!.xml)])));
+  expect(
+    await f.t.mutation(internal.captureProcessing.envelopes, {
+      ...token,
+      batchId,
+      from: 0,
+      items: [
+        { nsu: e!.nsu, schema: e!.schema, sha256: e!.sha256, size: e!.xml.length, storageId },
+      ],
+    }),
+  ).toEqual({ saved: 1, stop: null });
+  const [saved] = await f.t.run((ctx) => ctx.db.query("captureEnvelopes").collect());
+  expect(saved).not.toHaveProperty("eventType");
 });

@@ -105,6 +105,15 @@ retomada; `captureBatches` guarda bruto/hash e `captureEnvelopes` guarda
 NSU/schema/hash/artefato. Depois de todos os envelopes persistidos, a
 transação de checkpoint agenda processamento documental e registra auditoria.
 
+**Tipo do evento** (#29). Em envelope `resEvento` ou `procEventoNFe`, o
+parser da distribuição lê o `tpEvento` com uma leitura rasa, sem depender de o
+evento ser aceito pelo processamento documental, e `captureEnvelopes` o guarda
+em `eventType`, só com seis dígitos. O campo é opcional: falta nos outros
+envelopes, no evento sem tipo legível e em todo envelope gravado antes da #29;
+o preenchimento do histórico fica com a #38. Tipo fora do formato nunca falha a
+resposta (o envelope segue sem o campo), e a mutation recusa a fatia que o
+traga. Não guarda dado de contribuinte e não muda a REST.
+
 **Envelopes em fatias** (#163). O worker grava os envelopes de uma resposta em
 fatias de 16 (`CAPTURE_ENVELOPE_SLICE`): guarda os arquivos da fatia, até 8 ao
 mesmo tempo, e chama `captureProcessing.envelopes`, que grava a fatia inteira
@@ -1300,8 +1309,12 @@ sem payload remoto, e saída não zero.
 7. **Recibo sanitizado.** `receipt` grava `public-receipt.json` na pasta
    privada a partir de uma lista fechada de campos: SHA aprovado e publicado,
    alvo, serviço, ambiente fiscal, autorização, janela, chamadas autorizadas,
-   estado da operação, `cStat`, modo, NSUs, hash e tamanho do bruto, hashes e
-   schemas dos envelopes, checkpoint e estado de desligamento. Não copia CNPJ,
+   estado da operação, `cStat`, modo, NSUs, hash e tamanho do bruto, hashes,
+   schemas e tipo do evento (`eventType`) dos envelopes, contagem de envelopes
+   por tipo de evento (`eventTypes`), checkpoint e estado de desligamento. O
+   formato é `freecorps.fiscal-proof-receipt/2` desde a #29; o `/1` não tinha
+   o tipo, e envelope gravado antes dela sai com `eventType: null`, fora da
+   contagem. Não copia CNPJ,
    razão social, IDs, storage, XML, senha, token ou chave; se algum desses
    valores aparecer, falha com `RECEIPT_NOT_SANITIZED`. O operador revisa o
    arquivo, guarda-o com os recibos da #50 pela regra de
@@ -1368,7 +1381,7 @@ motivo para manifestar.
 
 **Dados.** Os envelopes são documentos fiscais reais da empresa. Ficam no
 deployment dedicado e no snapshot restrito, nunca no Git ou no CI. Só o
-recibo sanitizado, com NSUs, schemas e hashes, vai para
+recibo sanitizado, com NSUs, schemas, hashes e tipos de evento, vai para
 `docs/v1.0/evidence/50/`. Apagar o deployment depende de decisão do
 mantenedor, registrada no README da rodada.
 
