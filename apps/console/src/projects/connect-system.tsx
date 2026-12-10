@@ -37,6 +37,7 @@ import {
   errorText,
   text,
 } from "./project-common";
+import { projectArgs } from "../lib/page-queries";
 
 // "Conectar meu sistema" (#512): project, company grants and a key in one guided path, through the
 // same mutations as the separate screens. Only the project id goes in the address; every step is
@@ -575,7 +576,7 @@ function ProjectStep({ org }: { org: Organization }) {
 }
 
 function ConnectProject({ org, contextKey, projectId }: Props & { projectId: string }) {
-  const project = useQuery(api.projects.get, { organizationId: org.id, projectId, contextKey });
+  const project = useQuery(api.projects.get, projectArgs({ org, contextKey }, projectId));
   const [arrival] = useState(() => {
     const reused = arrivals.get(projectId);
     arrivals.delete(projectId);

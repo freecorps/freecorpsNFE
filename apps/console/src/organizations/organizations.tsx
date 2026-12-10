@@ -75,6 +75,7 @@ import {
 } from "./invitation-companies";
 import { ArchiveNotice, SandboxClosureNotice } from "./archive-notice";
 import { claimDrafts, discardDrafts, useHasDrafts } from "../lib/form-drafts";
+import { MEMBERS_PAGE_SIZE, membersArgs } from "../lib/page-queries";
 
 export type Organization = NonNullable<FunctionReturnType<typeof api.organizations.context>>;
 const labels = membershipRoleLabels;
@@ -613,8 +614,8 @@ function MemberActions({
 function Members({ org, contextKey }: { org: Organization; contextKey: string }) {
   const { results, status, loadMore } = useCachedPaginatedQuery(
     api.organizations.members,
-    { organizationId: org.id, contextKey },
-    { initialNumItems: 20 },
+    membersArgs({ org, contextKey }),
+    { initialNumItems: MEMBERS_PAGE_SIZE },
   );
   const removeMember = useMutation(api.organizations.removeMember);
   // The invitation code only reaches the person by e-mail (#538): without account e-mail the

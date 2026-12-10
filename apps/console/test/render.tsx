@@ -44,14 +44,46 @@ type Call = { kind: "query" | "mutation" | "action"; name: string; args: Args };
 type Handler = (args: Args) => unknown;
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+/** O cliente Convex distingue assinaturas pelo nome e pelos argumentos serializados, em ordem. */
+const subscriptionKey = (name: string, args: Args) => `${name}:${JSON.stringify(args)}`;
 
 /**
  * O servidor Convex do teste. Uma consulta sem resposta fica carregando (`undefined`), como na
  * primeira assinatura. `answer` responde, e a tela recebe a resposta pela assinatura, como receberia
  * do servidor; uma resposta `Error` vira o erro da consulta. Mutations e actions ficam em `calls`
  * e respondem pelo `handle` da função, ou com `null`.
+ *
+ * Com `roundTrips`, a resposta só chega na ida e volta seguinte ao pedido (assinatura ou
+ * `prewarmQuery`): `screen.roundTrip()` entrega juntas as consultas pedidas desde a anterior, como
+ * o servidor responde a um lote do WebSocket. Contar as idas até a tela preencher mede uma
+ * cascata de consultas sem relógio (docs/desenvolvimento/frontend.md, "Consultas antecipadas").
  */
 export class FakeConvex {
+  readonly #roundTrips: boolean;
+  #asked = new Set<string>();
+  #arrived = new Set<string>();
+  #ready = new Set<string>();
+  constructor({ roundTrips = false }: { roundTrips?: boolean } = {}) {
+    this.#roundTrips = roundTrips;
+  }
+  /** Com `roundTrips`: `query` já chegou antes da tela (o deployment, a sessão) e responde na hora. */
+  ready(query: FunctionReference<"query">) {
+    this.#ready.add(getFunctionName(query));
+  }
+  /** Uma ida e volta ao servidor: chegam as consultas pedidas e ainda sem resposta. Devolve quantas. */
+  deliver() {
+    let delivered = 0;
+    for (const key of this.#asked)
+      if (!this.#arrived.has(key)) {
+        this.#arrived.add(key);
+        delivered += 1;
+      }
+    for (const listener of this.#listeners) listener();
+    return delivered;
+  }
+  #ask(name: string, args: Args) {
+    if (this.#roundTrips) this.#asked.add(subscriptionKey(name, args));
+  }
   /**
    * Cada `watchQuery` do cliente, na ordem: nome da função e argumentos. O `convex/react` pede de
    * novo a cada desenho e o cache pede mais uma vez, então a mesma assinatura se repete; afirme
@@ -83,6 +115,12 @@ export class FakeConvex {
   }
 
   #result(name: string, args: Args) {
+    if (
+      this.#roundTrips &&
+      !this.#ready.has(name) &&
+      !this.#arrived.has(subscriptionKey(name, args))
+    )
+      return undefined;
     const answer = this.#answers.findLast(
       (candidate) =>
         candidate.name === name &&
@@ -102,6 +140,7 @@ export class FakeConvex {
   watchQuery(query: FunctionReference<"query">, args: Args = {}) {
     const name = getFunctionName(query);
     this.subscriptions.push({ name, args });
+    this.#ask(name, args);
     return {
       onUpdate: (callback: () => void) => {
         const listener = () => callback();
@@ -137,7 +176,10 @@ export class FakeConvex {
   action(fn: FunctionReference<"action">, args?: Args) {
     return this.#call("action", fn, args);
   }
-  prewarmQuery() {}
+  /** O `prewarmQuery` do cliente: pede a consulta sem assinar, na mesma ida das assinaturas. */
+  prewarmQuery({ query, args = {} }: { query: FunctionReference<"query">; args?: Args }) {
+    this.#ask(getFunctionName(query), args);
+  }
   connectionState() {
     return { isWebSocketConnected: true, hasInflightRequests: false, connectionCount: 1 };
   }
@@ -152,6 +194,11 @@ export interface Rendered extends LocatorSelectors, AsyncDisposable {
   readonly convex: FakeConvex;
   /** O router da tela: `router.state.location` diz para onde ela navegou. */
   readonly router: AnyRouter;
+  /**
+   * Com `FakeConvex({ roundTrips: true })`: uma ida e volta ao servidor, com o desenho e os efeitos
+   * que as respostas disparam. Devolve quantas consultas chegaram.
+   */
+  roundTrip(): Promise<number>;
 }
 
 /**
@@ -204,6 +251,13 @@ export async function render(
     container,
     convex,
     router,
+    async roundTrip() {
+      let delivered = 0;
+      await acting(() => {
+        delivered = convex.deliver();
+      });
+      return delivered;
+    },
     async [Symbol.asyncDispose]() {
       await acting(() => root.unmount());
       container.remove();

@@ -1,0 +1,156 @@
+import { beforeEach, describe, expect, it } from "vite-plus/test";
+import { api } from "../../../../platform/convex/_generated/api";
+import { FakeConvex, render, type Rendered } from "../../test/render";
+import { OrganizationStart } from "../organizations/organization-home";
+import { Issuances } from "../issuance/issuances";
+import type { Organization } from "../organizations/organizations";
+import { storageKey } from "./page-queries";
+
+/**
+ * How many round trips to the server a page takes to fill, with `FakeConvex({ roundTrips: true })`:
+ * each round trip answers, together, every query asked since the previous one, as the server does
+ * with a batch of the WebSocket. A query asked only after another answered costs one more round
+ * trip, about 150 ms measured from São Paulo (#564).
+ */
+const owner: Organization = {
+  id: "org" as Organization["id"],
+  name: "Equipe Ipê",
+  slug: "equipe",
+  role: "owner",
+  membershipId: "m" as Organization["membershipId"],
+  membershipVersion: 1,
+  memberCount: 3,
+  ownerCount: 1,
+  closure: null,
+  termsOfUse: null,
+  capabilities: {
+    manageOrganization: true,
+    manageMembers: true,
+    manageIntegrations: true,
+    operateDocuments: true,
+    readDocuments: true,
+  },
+};
+const company = {
+  id: "c1",
+  name: "Ipê Serviços Ltda",
+  cnpj: "11444777000161",
+  kind: "declared",
+  canRead: true,
+  canWrite: true,
+  canManage: true,
+};
+const page = <T,>(rows: T[]) => ({ page: rows, isDone: true, continueCursor: "" });
+const summary = {
+  environment: "sandbox",
+  companies: { count: 1, truncated: false },
+  month: {
+    issuances: { authorized: 0, processing: 0, rejected: 0, cancelled: 0 },
+    received: 1,
+    production: null,
+    failedImports: 0,
+    partial: false,
+  },
+  pending: [],
+  tasks: {
+    import: { complete: true, steps: [], demonstrationCompanyId: null },
+    issue: { complete: true, steps: [] },
+    capture: { complete: true, steps: [] },
+    integrate: { complete: true, steps: [] },
+  },
+};
+const document = {
+  id: "d1",
+  model: "55",
+  number: "4821",
+  issuer: "Fornecedor Sintético Ltda",
+  issuedAt: null,
+  importedAt: Date.UTC(2026, 11, 1, 15),
+  total: "150.00",
+  fiscalStatus: "authorized",
+};
+
+/** The server of these tests: the deployment answered before the page, as the shell asks it. */
+function server() {
+  const convex = new FakeConvex({ roundTrips: true });
+  convex.ready(api.deployment.current);
+  convex.answer(api.deployment.current, { environment: "sandbox" });
+  convex.answer(api.companies.list, page([company]));
+  convex.answer(api.consoleCompany.context, company);
+  convex.answer(api.consoleCompany.sole, company);
+  return convex;
+}
+/** Round trips until `filled` holds; stops at `max` so a page that never fills fails the test. */
+async function roundTripsUntil(screen: Rendered, filled: () => boolean, max = 6) {
+  let trips = 0;
+  while (!filled() && trips < max) {
+    await screen.roundTrip();
+    trips += 1;
+  }
+  return trips;
+}
+const shows = (screen: Rendered, text: string) => () =>
+  (screen.container.textContent ?? "").includes(text);
+
+describe("primeiras consultas na mesma ida (#564)", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("o Início com empresa lembrada mostra os recentes na primeira ida", async () => {
+    localStorage.setItem(storageKey(owner.id), company.id);
+    const convex = server();
+    convex.answer(api.consoleHome.summary, summary);
+    convex.answer(api.documents.list, page([document]));
+    convex.answer(api.imports.recent, []);
+    await using screen = await render(<OrganizationStart org={owner} contextKey="k" />, {
+      convex,
+      path: "/app/equipe",
+    });
+    expect(await roundTripsUntil(screen, shows(screen, "NF-e 4821"))).toBe(1);
+    await expect.element(screen.getByText("Nenhuma importação nesta empresa ainda.")).toBeVisible();
+  });
+
+  it("o Início sem empresa lembrada espera só a empresa única, uma ida a mais", async () => {
+    const convex = server();
+    convex.answer(api.consoleHome.summary, summary);
+    convex.answer(api.documents.list, page([document]));
+    convex.answer(api.imports.recent, []);
+    await using screen = await render(<OrganizationStart org={owner} contextKey="k" />, {
+      convex,
+      path: "/app/equipe",
+    });
+    expect(await roundTripsUntil(screen, shows(screen, "NF-e 4821"))).toBe(2);
+  });
+
+  it("Emissões com a empresa da URL mostra a lista na primeira ida", async () => {
+    const convex = server();
+    convex.answer(api.issuanceConsole.context, {
+      companyId: company.id,
+      company: { name: company.name, cnpj: company.cnpj, demonstration: false },
+      canIssue: true,
+      transport: "simulated",
+      productionGate: null,
+    });
+    convex.answer(api.nfseProfiles.get, null);
+    convex.answer(api.issuanceConsole.list, page([]));
+    await using screen = await render(<Issuances org={owner} contextKey="k" />, {
+      convex,
+      path: `/app/equipe/issuances?company=${company.id}`,
+    });
+    expect(await roundTripsUntil(screen, shows(screen, "Nenhuma emissão desta empresa"))).toBe(1);
+  });
+
+  it("Emissões de uma empresa sem acesso mostra só a recusa, nunca a lista pedida antes", async () => {
+    const convex = server();
+    // The server refuses the company: no confirmation, and the list asked ahead fails.
+    convex.answer(api.consoleCompany.context, null);
+    convex.answer(api.issuanceConsole.list, new Error("NOT_FOUND"));
+    await using screen = await render(<Issuances org={owner} contextKey="k" />, {
+      convex,
+      path: "/app/equipe/issuances?company=alheia",
+    });
+    expect(await roundTripsUntil(screen, shows(screen, "Empresa indisponível"))).toBe(1);
+    await screen.roundTrip();
+    expect(shows(screen, "Nenhuma emissão")()).toBe(false);
+    expect(convex.subscriptions.some((entry) => entry.name === "issuanceConsole:list")).toBe(false);
+  });
+});

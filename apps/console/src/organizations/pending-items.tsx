@@ -9,18 +9,8 @@ import type { Organization } from "./organizations";
  */
 export type Pending = FunctionReturnType<typeof api.consoleHome.alerts>["pending"][number];
 
-/**
- * The month and the clock come from the browser: the query does not read the time. The hour is
- * rounded so the subscription stays the same while the page is open.
- */
-export function clock() {
-  const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
-  return {
-    monthStart,
-    asOf: Math.max(monthStart, Math.floor(now.getTime() / 3_600_000) * 3_600_000),
-  };
-}
+/** The Início's month and clock, shared with the route's prewarm (`page-queries.ts`). */
+export { clock } from "../lib/page-queries";
 
 /** A tela que resolve a pendência: a emissão, a importação ou a aba da empresa. */
 export function pendingTarget(org: Organization, item: Pending) {

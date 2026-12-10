@@ -8,6 +8,8 @@ const state = vi.hoisted(() => ({
   queries: {} as Record<string, unknown>,
   args: {} as Record<string, unknown>,
   search: {} as Record<string, unknown>,
+  /** What the page asked ahead (`usePrewarm`), by function name. */
+  prewarmed: [] as Array<{ name: string; args: unknown }>,
 }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({
@@ -43,12 +45,23 @@ vi.mock("@tanstack/react-router", () => ({
     return <p data-navigate={query ? `${path}?${query}` : path} />;
   },
 }));
+// The real `usePrewarm` (the setup mocks it), asking through `useConvex` below.
+vi.unmock("../lib/prewarm");
 vi.mock("convex/react", async (original) => ({
   ...(await original<typeof import("convex/react")>()),
   ConvexReactClient: class {
     connectionState() {}
     prewarmQuery() {}
   },
+  useConvex: () => ({
+    prewarmQuery: ({
+      query,
+      args,
+    }: {
+      query: Parameters<typeof getFunctionName>[0];
+      args: unknown;
+    }) => state.prewarmed.push({ name: getFunctionName(query), args }),
+  }),
   useQuery: (fn: Parameters<typeof getFunctionName>[0], args: unknown) => {
     state.args[getFunctionName(fn)] = args;
     return args === "skip" ? undefined : state.queries[getFunctionName(fn)];
@@ -67,6 +80,7 @@ beforeEach(() => {
   localStorage.clear();
   state.search = {};
   state.args = {};
+  state.prewarmed = [];
   state.queries = {
     // Operador da plataforma: o papel de `validationAccess`.
     "access:session": { name: "Ana Sintética", email: "ana@example.invalid", role: "operator" },
@@ -95,6 +109,21 @@ describe("início do console por perfil (#517)", () => {
       for (const text of ["Validação", "validar", "ambiente de teste", "Integrações fiscais"])
         expect(page.textContent).not.toContain(text);
     });
+
+  it("pede a organização a abrir junto da sessão, não depois dela (#564)", async () => {
+    localStorage.setItem("fnfe:console-organization", "equipe");
+    delete state.queries["access:session"];
+    const page = await renderHome("installation");
+    expect(page.querySelector("[data-navigate]")).toBeNull();
+    expect(state.prewarmed).toEqual([
+      { name: "organizations:landing", args: { remembered: "equipe" } },
+    ]);
+    // The validation console keeps its own page and asks nothing of the organizations.
+    cleanup();
+    state.prewarmed = [];
+    await renderHome("");
+    expect(state.prewarmed).toEqual([]);
+  });
 
   it("sem organização a abrir, vai à lista de organizações", async () => {
     state.queries["organizations:landing"] = null;

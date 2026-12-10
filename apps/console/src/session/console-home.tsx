@@ -5,6 +5,7 @@ import { api } from "../../../../platform/convex/_generated/api";
 import { taskSearch } from "../console-task";
 import { rememberedOrganization } from "./session-handoff";
 import { Notice } from "../lib/route-errors";
+import { usePrewarm } from "../lib/prewarm";
 import { validationProfile, version } from "../lib/environment";
 import { Pending } from "./session-layout";
 import { buttonClass } from "../ui/button";
@@ -17,6 +18,10 @@ import { Card, DescriptionList, Page, PageHeader, StatusBadge } from "../ui/layo
  */
 export function Overview() {
   const current = useQuery(api.access.session);
+  // Where to go is asked together with the session, not after it answered (#564): outside the
+  // validation profile, `HomeRedirect` subscribes to the same arguments.
+  const [remembered] = useState(rememberedOrganization);
+  usePrewarm(api.organizations.landing, validationProfile ? "skip" : { remembered });
   if (current === undefined) return <Pending />;
   return validationProfile && current?.role ? <ValidationOverview /> : <HomeRedirect />;
 }

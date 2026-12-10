@@ -25,14 +25,24 @@ import {
 import {
   AUDIT_PAGE_SIZE,
   COMPANIES_PAGE_SIZE,
+  EXPORTS_PAGE_SIZE,
+  MEMBERS_PAGE_SIZE,
+  PROJECTS_PAGE_SIZE,
   auditArgs,
+  clock,
   companiesListArgs,
   companyArgs,
   companyContextArgs,
   usageAsOf,
   defaultAuditFilters,
+  exportsListArgs,
   firstPageArgs,
+  homeSummaryArgs,
+  membersArgs,
+  onboardingArgs,
   operationsOverviewArgs,
+  projectArgs,
+  projectsListArgs,
   rememberedCompany,
   soleCompanyArgs,
   usageArgs,
@@ -345,6 +355,11 @@ const organizationHomeRoute = createRoute({
   validateSearch: (search: Record<string, unknown>): { tarefa?: ConsoleTask } => ({
     tarefa: parseTask(search.tarefa),
   }),
+  // The summary and the company of "Recentes" (`usePrewarmRecent` asks the rest on the page).
+  loader: organizationLoader((scope) => {
+    prewarm(api.consoleHome.summary, homeSummaryArgs(scope, clock()));
+    if (scope.org.capabilities.readDocuments) prewarmCompanyChoice(scope, {});
+  }),
 });
 const organizationSettingsRoute = createRoute({
   getParentRoute: () => organizationRoute,
@@ -354,6 +369,10 @@ const organizationSettingsRoute = createRoute({
     () => import("./organizations/organizations"),
     "OrganizationSettingsRoute",
   ),
+  loader: organizationLoader<{ organizationSlug: string; section: string }>((scope, _s, params) => {
+    if (params.section === "members" && scope.org.capabilities.manageMembers)
+      prewarm(api.organizations.members, firstPageArgs(membersArgs(scope), MEMBERS_PAGE_SIZE));
+  }),
 });
 const companiesPage = organizationPage(
   () => import("./companies/companies"),
@@ -387,6 +406,7 @@ const onboardingRoute = createRoute({
     () => import("./companies/onboarding"),
     (m, { org, contextKey }) => <m.Onboarding org={org} contextKey={contextKey} />,
   ),
+  loader: organizationLoader((scope) => prewarm(api.onboarding.get, onboardingArgs(scope))),
 });
 const operationsRoute = createRoute({
   getParentRoute: () => organizationRoute,
@@ -439,6 +459,9 @@ const exportsRoute = createRoute({
     // A new context entry (or membership version) drops the downloads of the previous one.
     (m, { org, contextKey }) => <m.Exports key={contextKey} org={org} />,
   ),
+  loader: organizationLoader((scope) =>
+    prewarm(api.exports.list, firstPageArgs(exportsListArgs(scope), EXPORTS_PAGE_SIZE)),
+  ),
 });
 const referencesRoute = createRoute({
   getParentRoute: () => organizationRoute,
@@ -466,12 +489,28 @@ const developerRoute = createRoute({
   path: "developer/$developerSection",
   ...view("developer"),
   component: developerPage,
+  // Only for those `Projects` opens the area to; "Conectar meu sistema" without a project lists
+  // none. An unknown section only leaves the answer unclaimed.
+  loader: organizationLoader<{ organizationSlug: string; developerSection: string }>(
+    (scope, _search, { developerSection: section }) => {
+      if (section !== "connect" && scope.org.capabilities.manageIntegrations)
+        prewarm(api.projects.list, firstPageArgs(projectsListArgs(scope), PROJECTS_PAGE_SIZE));
+    },
+  ),
 });
 const projectRoute = createRoute({
   getParentRoute: () => organizationRoute,
   path: "developer/$developerSection/$projectId",
   ...view("developer"),
   component: developerPage,
+  loader: organizationLoader<{
+    organizationSlug: string;
+    developerSection: string;
+    projectId: string;
+  }>((scope, _search, params) => {
+    if (scope.org.capabilities.manageIntegrations)
+      prewarm(api.projects.get, projectArgs(scope, params.projectId));
+  }),
   validateSearch: (
     search: Record<string, unknown>,
   ): { company?: string; endpoint?: string; env?: "sandbox" | "production" } => ({

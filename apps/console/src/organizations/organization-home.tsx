@@ -17,7 +17,8 @@ import {
   type Destination,
 } from "../console-task";
 import type { Organization } from "./organizations";
-import { HomeRecent } from "./home-recent";
+import { HomeRecent, usePrewarmRecent } from "./home-recent";
+import { homeSummaryArgs } from "../lib/page-queries";
 import { clock, pendingTarget, type Pending } from "./pending-items";
 import { pendingText } from "./pending-text";
 import { buttonClass } from "../ui/button";
@@ -606,13 +607,11 @@ function HomeSections({
 }
 
 export function OrganizationStart({ org, contextKey }: { org: Organization; contextKey: string }) {
-  const [{ monthStart, asOf }] = useState(clock);
-  const summary = useQuery(api.consoleHome.summary, {
-    organizationId: org.id,
-    monthStart,
-    asOf,
-    contextKey,
-  });
+  const [now] = useState(clock);
+  const { monthStart } = now;
+  const summary = useQuery(api.consoleHome.summary, homeSummaryArgs({ org, contextKey }, now));
+  // "Recentes" mounts once the summary answered; its queries go out now, in the same round trip.
+  usePrewarmRecent(org, contextKey);
   // No action in the header: the task's next step, below, is the action, said once.
   const [task, choose] = useTask(org);
   return (
