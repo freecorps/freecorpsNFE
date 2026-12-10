@@ -418,6 +418,9 @@ describe("termos de uso baixados sob demanda (#566)", () => {
   const pending = { version: "termos-de-uso-2026-12-10", effectiveAt: Date.UTC(2027, 0, 9, 3) };
 
   it("o layout mostra o aviso de versão pendente quando o servidor o aponta", async () => {
+    // Before the version takes effect, fixed: only the date is faked, so `findBy` keeps its timers.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(pending.effectiveAt - 86_400_000);
     state.params = { organizationSlug: "equipe" };
     state.context = {
       id: "org",

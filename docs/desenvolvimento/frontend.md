@@ -576,10 +576,12 @@ O `main` espera essas respostas por até 500 ms depois de carregar
 token. Até o primeiro render, o `console.html` mostra o aviso "Carregando o
 painel…" no fundo do tema. Com sessão guardada, o render seguinte já é a
 moldura com o esqueleto da página; sem ela, o mesmo esqueleto aparece sem a
-moldura até a tela de sessão. Fora do login e das telas de conta, o
-`console-entry.ts` pede junto do `main` o chunk do layout protegido e, em
-`/app`, o da lista de organizações ou o do layout da organização (com o do
-Início em `/app/<endereço>`). No build, o `console.html` declara
+moldura até a tela de sessão. Nas páginas atrás do login (`/console`, `/app`,
+`/account`, `/accept-invitation` e `/termos/captura-fiscal`), o
+`console-entry.ts` pede junto do `main` o chunk do layout protegido; em
+`/app`, também o da lista de organizações, e em `/app/<endereço>` o do layout
+da organização, com o do Início na raiz dela. `/console` pede as próprias
+páginas, o layout e o Início da organização, para onde redireciona. No build, o `console.html` declara
 `modulepreload` do `main` e dos chunks que ele importa, `preload` do
 `main.css` (preload, e não folha, para não atrasar o aviso) e `preconnect` à
 origem do Convex (`console-preload.ts`), que adianta ao menos a resolução do

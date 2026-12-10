@@ -827,6 +827,7 @@ export function AppShell({
           </main>
         </ShellFrame>
       </ProductEnvironmentProvider>
+      {/* One boundary each: the help arriving never hides an open palette, nor the reverse. */}
       <Suspense fallback={null}>
         {palette && (
           <ShellPalette
@@ -836,6 +837,8 @@ export function AppShell({
             onClose={() => setPalette(false)}
           />
         )}
+      </Suspense>
+      <Suspense fallback={null}>
         {help && <ShortcutsHelp open onClose={() => setHelp(false)} sections={shortcutSections} />}
       </Suspense>
     </OrganizationEntryProvider>
