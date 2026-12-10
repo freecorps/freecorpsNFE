@@ -610,7 +610,7 @@ it("a cobrança fala só do cartão", () => {
 
 // #528: what the card shows right after paying or rescinding. "Now" is 10/10/2026 at 12:00:30 UTC.
 it("segue a concessão paga dentro do minuto consultado, sem “Sem plano em vigor”", async () => {
-  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
   const minute = Date.UTC(2026, 9, 10, 12);
   const granted = minute + 20_000;
   vi.setSystemTime(minute + 30_000);
@@ -625,26 +625,41 @@ it("segue a concessão paga dentro do minuto consultado, sem “Sem plano em vig
   await act(async () => {
     show();
   });
+  await act(async () => {
+    vi.advanceTimersByTime(0);
+  });
   expect(asked).toContain(minute);
   expect(asked.at(-1)).toBe(granted);
   expect(screen.queryByText("Sem plano em vigor")).toBeNull();
   expect(screen.getByText("Intermediário, até 10/11/2026 às 12:00 UTC")).toBeTruthy();
 });
 
-it("não segue um início que ainda não chegou", async () => {
-  vi.useFakeTimers({ toFake: ["Date"] });
+it("um início ainda no futuro pelo relógio do navegador é seguido quando chega", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
   const minute = Date.UTC(2026, 9, 10, 12);
+  // The browser clock is 5 s behind the server that granted the plan.
+  const granted = minute + 35_000;
   vi.setSystemTime(minute + 30_000);
   const asked: number[] = [];
   state.data = ({ asOf }: { asOf: number }) => {
     asked.push(asOf);
-    return overview({ planStartsAt: minute + 60 * 60_000 });
+    const base = subscribed();
+    return asOf >= granted ? base : { ...base, plan: null, planStartsAt: granted };
   };
   await act(async () => {
     show();
   });
+  await act(async () => {
+    vi.advanceTimersByTime(4_000);
+  });
   expect(new Set(asked)).toEqual(new Set([minute]));
   expect(screen.getByText("Sem plano em vigor")).toBeTruthy();
+  // At the start, before the minute turns, the card asks again.
+  await act(async () => {
+    vi.advanceTimersByTime(1_000);
+  });
+  expect(asked.at(-1)).toBe(granted);
+  expect(screen.getByText("Intermediário, até 10/11/2026 às 12:00 UTC")).toBeTruthy();
 });
 
 it("o subtítulo descreve a renovação do ciclo da assinatura", () => {

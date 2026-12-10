@@ -122,25 +122,21 @@ export function PlanBilling({ org, contextKey }: { org: Organization; contextKey
     </ErrorBoundary>
   );
 }
-/**
- * The start of a plan granted after `asOf` that has already passed: a payment confirmed within
- * the minute the page asked about (#528). Null otherwise. The clock is read here, not in the
- * component, where the React Compiler would keep the first render's (#166), as in `usage.tsx`.
- */
-function followAsOf(data: BillingOverview, asOf: number) {
-  const start = data.planStartsAt;
-  return start !== null && start > asOf && start <= Date.now() ? start : null;
-}
 function BillingQuery({ org }: { org: Organization }) {
   // The server's query never reads the clock (#45): the page passes the minute, or the start of a
-  // plan granted within it, so "Plano e período" follows the grant as the Usage page does.
+  // plan granted within it, so "Plano e período" follows the grant as the Usage page does (#528).
   const minute = useMinute();
   const [granted, setGranted] = useState(0);
   const asOf = Math.max(minute, granted);
   const data = useSettled(useQuery(api.billing.overview, { organizationId: org.id, asOf }), org.id);
-  // Ajustado durante o render; o início só segue depois de `asOf`, então a troca termina.
-  const follow = data ? followAsOf(data, asOf) : null;
-  if (follow !== null) setGranted(follow);
+  // A timer until the start, not a check in the render: a browser clock a few seconds behind the
+  // server would otherwise wait for the next minute. Each start is after `asOf`, so it ends.
+  const start = data?.planStartsAt ?? null;
+  useEffect(() => {
+    if (start === null || start <= asOf) return;
+    const timer = setTimeout(() => setGranted(start), Math.max(start - Date.now(), 0));
+    return () => clearTimeout(timer);
+  }, [start, asOf]);
   if (data === undefined)
     return (
       <p className="gestao-help" aria-busy="true">
