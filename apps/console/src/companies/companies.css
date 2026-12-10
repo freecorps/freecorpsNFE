@@ -495,8 +495,13 @@
     list-style: none;
   }
   /* As últimas consultas ocupam a largura toda, abaixo dos três grupos (#433). */
-  .capture-groups > .capture-history {
+  .capture-groups > .capture-history,
+  .capture-groups > .capture-recovery {
     grid-column: 1 / -1;
+  }
+  /* A chave da recuperação (#549) cabe inteira no campo, sem empurrar o botão. */
+  .capture-recovery .ui-input {
+    max-width: 44rem;
   }
   .capture-history > .ui-help {
     margin: 0;

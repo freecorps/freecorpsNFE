@@ -108,6 +108,8 @@ Quando uma nota ainda não chegou pela fila, ou chegou só como resumo, <Op id="
 
 O que chega vira documento como qualquer item capturado, e a mesma nota recebida de novo, pela chave ou pela fila, continua sendo um documento só. A recuperação não move o `checkpoint` nem o cursor da captura. Ela divide com as [buscas de lacunas](#lacunas) o limite de 6 consultas por hora (3 no dia seguinte a um 656); acima dele, a operação espera com `SOURCE_COOLDOWN`. Cada consulta conta na cota de capturas, como as da fila. Se um registro da resposta for de outra chave, a operação falha com `SOURCE_KEY_MISMATCH` e nada vira documento. No `sandbox`, termina com `FISCAL_TRANSPORT_DISABLED`, sem consultar nem cobrar.
 
+No console, `owner`, `admin` ou `operator` cola a chave em <Ui>Recuperar NF-e pela chave</Ui>, na aba Captura da empresa, numa captura iniciada pelo console. Espaços e pontos do DANFE podem ficar, e uma chave inválida é recusada antes do envio. O painel acompanha a operação até o desfecho e leva à nota em Documentos.
+
 ## Estados e códigos [#codigos]
 
 <Op id="getCapture" /> traz `state` (`active`, `paused` ou `attention`) e `code`, o motivo. Quando a
