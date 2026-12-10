@@ -65,7 +65,8 @@ function failure(error: { code?: string; status?: number }, mode: Mode) {
   if (error.status === 503 || error.code === "ACCOUNT_EMAIL_UNAVAILABLE")
     return "O envio de e-mail está indisponível agora. Aguarde alguns minutos e solicite um novo código.";
   if (error.status === 429)
-    return "Muitas tentativas. Aguarde um minuto antes de tentar novamente.";
+    // The recipient's budget has a minute and a day window: a minute is not always enough.
+    return "Muitas tentativas para este e-mail. Aguarde antes de tentar novamente: há limite por minuto e por dia.";
   if (mode === "verify-email" || mode === "reset-password")
     return "Código inválido, expirado ou já utilizado. Confira os dados ou solicite outro código.";
   return "Não foi possível concluir. Confira os dados; se já tiver uma conta, use a recuperação de senha.";

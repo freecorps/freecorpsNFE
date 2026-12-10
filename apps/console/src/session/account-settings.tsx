@@ -18,7 +18,8 @@ const messages: Record<string, string> = {
   CONFIRMATION_MISMATCH: "Digite o e-mail da conta exatamente como aparece acima.",
   ACCOUNT_HAS_MEMBERSHIPS:
     "Sua conta ainda participa de uma organização. Saia de todas antes de excluir a conta.",
-  RATE_LIMITED: "Muitas tentativas. Aguarde um minuto e tente novamente.",
+  RATE_LIMITED:
+    "Muitas tentativas. Aguarde antes de tentar novamente: os códigos por e-mail têm limite por minuto e por dia.",
   EMAIL_UNVERIFIED: "Verifique seu e-mail antes de continuar.",
   UNAUTHENTICATED: "Sua sessão terminou. Entre novamente para continuar.",
 };
