@@ -94,6 +94,7 @@ define metas de custo para redesenhar a entrada paga.
 | Idempotência e deduplicação              | [OPERATIONS.md](plataforma/OPERATIONS.md), [IMPORTS.md](plataforma/IMPORTS.md) e [WEBHOOKS.md](plataforma/WEBHOOKS.md)                    |
 | Ambientes e gate de produção fiscal      | [ADR 0013](adr/0013-emissao-fiscal-no-site.md), [ISSUANCE.md](plataforma/ISSUANCE.md) e [deploy-producao.md](operacao/deploy-producao.md) |
 | Documentos fiscais além da NF-e 55       | [ADR 0015](adr/0015-documentos-fiscais-alem-da-nfe-55.md) e [IMPORTS.md](plataforma/IMPORTS.md)                                           |
+| Emissão de NF-e 55                       | [ADR 0016](adr/0016-primeira-emissao-nfe-55.md)                                                                                           |
 | Guarda de dados                          | [ADR 0014](adr/0014-guarda-so-com-a-conta-ativa.md) e [RETENTION.md](plataforma/RETENTION.md)                                             |
 | Termos e privacidade                     | [termos/](termos/README.md), [PRIVACY-DRAFT.md](v1.0/PRIVACY-DRAFT.md) e [TERMS-DRAFT.md](v1.0/TERMS-DRAFT.md)                            |
 | Visual do console e do site              | [DESIGN.md](../DESIGN.md) e [frontend.md](desenvolvimento/frontend.md)                                                                    |
