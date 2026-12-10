@@ -9,7 +9,7 @@ import {
   InvitationCompanyPicker,
   sentMessage,
 } from "./invitation-companies";
-import { AcceptInvitation } from "./organizations";
+import { AcceptInvitation } from "./accept-invitation";
 
 const state = vi.hoisted(() => ({
   companies: [] as Array<{ id: string; name: string; cnpj: string }>,

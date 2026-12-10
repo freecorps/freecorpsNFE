@@ -1,4 +1,6 @@
 // Componentes base do console. Regras de uso em docs/desenvolvimento/frontend.md ("Sistema visual").
+// A paleta de comandos fica fora: só o shell a usa, num chunk baixado sob demanda (#566), e o
+// barril a levaria ao chunk compartilhado que toda página baixa.
 export { Button, IconButton, buttonClass, type ButtonSize, type ButtonVariant } from "./button";
 export {
   Callout,
@@ -20,7 +22,6 @@ export { Menu, MenuGroup, MenuHeader, MenuItem, MenuRadioItem, MenuSeparator } f
 export { TabNav, Tabs, tabLinkClass, type TabItem } from "./tabs";
 export { CopyButton } from "./copy-button";
 export { CursorPager, NumberedPager, firstPage, type PageCursor } from "./pagination";
-export { CommandPalette, filterCommands, type Command } from "./command-palette";
 export { Icon, type IconName } from "./icons";
 export { useTheme, setThemePreference, themeLabels, type ThemePreference } from "./theme";
 export { Disclosure } from "./disclosure";

@@ -42,10 +42,26 @@ documento cobre a implementação do console.
   inicializa (CSS, tema, link de convite, token antecipado e render);
   `convex-client.ts` cria o cliente Convex; `routes.tsx` compõe a árvore de
   rotas, os loaders de consulta antecipada e o router; `session-layout.tsx`
-  tem o quadro raiz, o erro de rota e o layout protegido; `login.tsx` e
+  tem o quadro raiz, o erro de rota e as telas de sessão;
+  `protected-layout.tsx` tem o layout protegido, com o shell; `login.tsx` e
   `console-home.tsx` têm o login e as páginas de `/console`. A dependência
   segue em um sentido só: `main.tsx` → `routes.tsx` → layouts e páginas; nenhum
   deles importa `main.tsx` ou `routes.tsx`.
+- Cada rota baixa só o próprio código (#566). O `main` leva React, o router, o
+  login e as telas de sessão; o layout protegido (shell, lateral e conferência
+  da sessão), as páginas de `/console`, a lista de organizações
+  (`organization-list.tsx`), o layout da organização
+  (`organization-layout.tsx`), o Início (`organization-home.tsx`), Membros e
+  Configurações (`organization-settings.tsx`), o aceite de convite
+  (`accept-invitation.tsx`) e cada página são chunks preguiçosos, cada um com o
+  seu `lazyRouteComponent`. `organizations.tsx` guarda só o tipo
+  `Organization` e o endereço sugerido. O texto dos termos de uso sai do
+  layout: o aviso de aceite pendente é `lazy` e só baixa quando o servidor
+  diz que há versão a aceitar. A paleta de comandos e a ajuda de atalhos
+  (`shell-palette.tsx`, `shortcuts-help.tsx`) baixam com o navegador ocioso ou
+  no primeiro uso. Um import estático novo entre esses módulos junta os chunks
+  de novo: confira com a medição por rota de
+  [docs/v1.0/evidence/566](../v1.0/evidence/566/README.md).
 
 ### React Compiler
 
@@ -94,7 +110,7 @@ confira as leituras de relógio, URL e armazenamento no render dela: hoje
 `todayInBrasilia()` em `DraftForm` (`issuance-form.tsx`) e em `ProfileForm`
 (`nfse-profile.tsx`), `Date.now()` em `PlanCatalog` (`plans.tsx`) e
 `window.location`, `browserSessionHint()` e `hasPendingInvitation()` em
-`ProtectedLayout` (`session-layout.tsx`) só estão certos porque essas funções
+`ProtectedLayout` (`protected-layout.tsx`) só estão certos porque essas funções
 são puladas.
 
 Com o compilador, um pai que renderiza de novo com as mesmas props devolve os
@@ -560,8 +576,13 @@ O `main` espera essas respostas por até 500 ms depois de carregar
 token. Até o primeiro render, o `console.html` mostra o aviso "Carregando o
 painel…" no fundo do tema. Com sessão guardada, o render seguinte já é a
 moldura com o esqueleto da página; sem ela, o mesmo esqueleto aparece sem a
-moldura até a tela de sessão. Em `/app`,
-o chunk de organizações sai junto do `main`. O cliente Convex abre a conexão
+moldura até a tela de sessão. Fora do login e das telas de conta, o
+`console-entry.ts` pede junto do `main` o chunk do layout protegido e, em
+`/app`, o da lista de organizações ou o do layout da organização (com o do
+Início em `/app/<endereço>`). No build, o `console.html` declara
+`modulepreload` do `main` e dos chunks que ele importa, `preload` do
+`main.css` (preload, e não folha, para não atrasar o aviso) e `preconnect` à
+origem do Convex (`console-preload.ts`). O cliente Convex abre a conexão
 na avaliação do `main` e reutiliza o primeiro token até perto do vencimento
 (`initialAuthTokenReuse`).
 

@@ -143,7 +143,7 @@ vi.mock("./archive-notice", () => ({
 
 import { useParams } from "@tanstack/react-router";
 import { AppShell } from "./app-shell";
-import { OrganizationLayout } from "./organizations";
+import { OrganizationLayout } from "./organization-layout";
 import { prewarmOrganization } from "./organization-prewarm";
 import { useOrganizationScope } from "./organization-scope";
 import { discardDrafts, hasDraft, useFormDraft, type DraftScope } from "../lib/form-drafts";
@@ -462,22 +462,23 @@ describe("a organização encerrada no shell (#524)", () => {
   });
 
   /** What the shell offers to create: the "Novo" menu and the palette's groups. */
-  function offered() {
+  async function offered() {
     const menu = !!screen.queryByRole("button", { name: /^Novo/ });
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
-    const palette = screen.getByRole("dialog");
+    // The palette arrives in its own chunk (#566).
+    const palette = await screen.findByRole("dialog");
     const actions = !!within(palette).queryByRole("group", { name: "Ações" });
     const exports = !!within(palette).queryByRole("option", { name: /Exportações/ });
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
     return { menu, actions, exports };
   }
 
-  it("encerrada, o menu Novo e a paleta não oferecem criação, e a paleta segue levando às exportações (#529)", () => {
+  it("encerrada, o menu Novo e a paleta não oferecem criação, e a paleta segue levando às exportações (#529)", async () => {
     world.set(route("/app/jatoba/documents", "documents"));
     openConsole();
-    expect(offered()).toEqual({ menu: true, actions: true, exports: true });
+    expect(await offered()).toEqual({ menu: true, actions: true, exports: true });
     serve({ contexts: { equipe, jatoba: closed("closing") } });
-    expect(offered()).toEqual({ menu: false, actions: false, exports: true });
+    expect(await offered()).toEqual({ menu: false, actions: false, exports: true });
   });
 
   it("a organização aberta continua com o sino e o seletor", () => {

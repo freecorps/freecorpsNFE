@@ -1,5 +1,6 @@
 import { defineConfig } from "vite-plus";
 import { thirdPartyNotices } from "../../scripts/lib/bundle-notices.mjs";
+import { consolePreload } from "./console-preload.ts";
 import { developerPlugin } from "./developer-plugin.ts";
 import { shadersPlugin } from "./shaders-plugin.ts";
 import { consoleReact } from "./react-compiler.ts";
@@ -17,6 +18,7 @@ export default defineConfig({
     shadersPlugin(),
     worktreePlugin(),
     zxingPlugin(),
+    consolePreload(),
     thirdPartyNotices("third-party-notices.txt"),
   ],
   build: {

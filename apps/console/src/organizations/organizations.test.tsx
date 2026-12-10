@@ -2,13 +2,10 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
-import {
-  OrganizationHome,
-  OrganizationFrame,
-  OrganizationSettingsRoute,
-  organizationSlugPattern,
-  suggestSlug,
-} from "./organizations";
+import { organizationSlugPattern, suggestSlug } from "./organizations";
+import { OrganizationFrame } from "./organization-layout";
+import { OrganizationHome } from "./organization-list";
+import { OrganizationSettingsRoute } from "./organization-settings";
 import { OrganizationEntryProvider, useOpenOrganizationEntry } from "./organization-entry";
 
 /** The shell opens the organization's entry (`organization-entry.tsx`); without it, the test does. */

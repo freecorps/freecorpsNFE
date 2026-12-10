@@ -103,13 +103,11 @@ import { OrganizationNavigation } from "./organization-navigation";
 import { OrganizationStart } from "./organization-home";
 import { AccountForm } from "../session/account-forms";
 import { taskEntryHref, taskOnTheWay, taskSearch } from "../console-task";
-import {
-  AcceptInvitation,
-  OrganizationFrame,
-  OrganizationHome,
-  OrganizationSettingsRoute,
-  type Organization,
-} from "./organizations";
+import type { Organization } from "./organizations";
+import { AcceptInvitation } from "./accept-invitation";
+import { OrganizationFrame } from "./organization-layout";
+import { OrganizationHome } from "./organization-list";
+import { OrganizationSettingsRoute } from "./organization-settings";
 import { OrganizationEntryProvider, useOpenOrganizationEntry } from "./organization-entry";
 
 /** The shell opens the organization's entry (`organization-entry.tsx`); without it, the test does. */
