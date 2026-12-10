@@ -16,6 +16,7 @@ import { cardBilling } from "./lib/billingCore";
 import { activeTerm } from "./lib/planTerms";
 import { archiveStatus } from "./lib/coldArchiveCore";
 import { UNGUARDED_CLOSURE_FROM } from "./lib/unguardedClosure";
+import { stopMonitorChain } from "./lib/monitorChain";
 
 // Rows removed per transaction. Each batch continues through the scheduler until nothing is left.
 const BATCH = 200;
@@ -381,12 +382,7 @@ export const revoke = internalMutation({
       result = monitors;
       for (const monitor of monitors.page) {
         if (!monitor.enabled) continue;
-        if (
-          monitor.scheduledId &&
-          (await ctx.db.system.get("_scheduled_functions", monitor.scheduledId))?.state.kind ===
-            "pending"
-        )
-          await ctx.scheduler.cancel(monitor.scheduledId);
+        await stopMonitorChain(ctx, monitor);
         await ctx.db.patch("operationalMonitors", monitor._id, {
           enabled: false,
           generation: monitor.generation + 1,
@@ -696,6 +692,15 @@ async function purgeBatch(ctx: MutationCtx, organizationId: Id<"organizations">,
             .withIndex("by_organizationId_and_state", (q) => q.eq("organizationId", organizationId))
             .take(n),
         del("operationalAlerts"),
+      ),
+    () =>
+      drain<"operationalMonitorRuns">(
+        (n) =>
+          ctx.db
+            .query("operationalMonitorRuns")
+            .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
+            .take(n),
+        del("operationalMonitorRuns"),
       ),
     () =>
       drain<"operationalMonitors">(

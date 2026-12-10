@@ -74,6 +74,22 @@ export function useNow(deadline: number | null | undefined) {
 }
 
 const MINUTE = 60_000;
+const minuteOf = (now: number) => now - (now % MINUTE);
+/**
+ * The browser's clock rounded to the minute, for what the screen shows (a time since, a stale
+ * sample): the render changes when the minute turns, not on every render.
+ */
+export function useMinute() {
+  const [minute, setMinute] = useState(() => minuteOf(Date.now()));
+  useEffect(() => {
+    const timer = setTimeout(
+      () => setMinute(minuteOf(Date.now())),
+      Math.max(minute + MINUTE - Date.now(), 0) + 50,
+    );
+    return () => clearTimeout(timer);
+  }, [minute]);
+  return minute;
+}
 /** The longest wait `setTimeout` keeps; a later instant re-arms when this one fires. */
 const LONGEST_TIMER = 2 ** 31 - 1;
 /**

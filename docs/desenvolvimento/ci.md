@@ -426,7 +426,8 @@ com o 6.0.
 `budget.json`, na raiz, guarda dois tipos de teto: o gzip (nível 9, arquivo a
 arquivo) dos chunks principais do console e os limites que os benchmarks da
 plataforma com teto (`companiesList`, `consoleHome`, `exports`,
-`capacityContention`, `captureEnvelopes` e `coldTierPassage`, em
+`capacityContention`, `captureEnvelopes`, `coldTierPassage` e
+`consoleSubscriptions`, em
 `platform/convex/*.benchmark.test.ts`) afirmam. Cada número é um teto: maior
 afrouxa.
 
@@ -434,8 +435,8 @@ Os chunks principais são o que a primeira visita carrega: `theme.js`
 (clássico e bloqueante no `console.html`), os módulos de entrada da landing
 (`assets/index.js`, do `index.html`) e do painel (`assets/console.js`, do
 `console.html`), o `main.js` e o `main.css` que o painel importa,
-`console-shared.js`, `rolldown-runtime.js` e `assets/landing.css`,
-que só a landing pede (`PRINCIPAL_CHUNKS` em `scripts/lib/budget.mjs`). Os nomes saem sem o hash de
+`console-shared.js`, `rolldown-runtime.js`, `assets/landing.css` e
+`assets/landing-below.css`, que só a landing pede (`PRINCIPAL_CHUNKS` em `scripts/lib/budget.mjs`). Os nomes saem sem o hash de
 conteúdo. `total` soma todo JS e CSS de `assets/`, inclusive os chunks
 preguiçosos das rotas, mais `theme.js`, de modo que crescer
 qualquer um deles aparece ao menos ali.

@@ -6,9 +6,10 @@
       "assets/console.js": 719,
       "assets/main.js": 80600,
       "assets/main.css": 16897,
-      "assets/console-shared.js": 108876,
+      "assets/console-shared.js": 108702,
       "assets/rolldown-runtime.js": 685,
-      "assets/landing.css": 27183,
+      "assets/landing.css": 7826,
+      "assets/landing-below.css": 21572,
       "total": 893788
     }
   },
@@ -63,6 +64,10 @@
       "noteBookkeepingTransactions": 2,
       "sliceRanges": 483,
       "sliceReads": 355
+    },
+    "consoleSubscriptions": {
+      "overviewSteadyReexecutionsPerMinute": 0,
+      "historyAuditRowsRead": 30
     }
   }
 }

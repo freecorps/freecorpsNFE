@@ -487,12 +487,24 @@ export async function monitorDrill(h, state, save, sampleMode) {
     await delay(65000);
     const first = await overview();
     report.capacityWindow.finishedAt = new Date().toISOString();
-    report.capacityWindow.checkedAgesMs = first.monitors.map((m) => Date.now() - m.checkedAt);
+    // The last evaluation is in the chain's run (#571); the monitor changes only with its metrics.
+    const runs = await h.rows(
+      "operationalMonitorRuns",
+      "by_organizationId",
+      { organizationId: s.organizationId },
+      20,
+    );
+    const checkedAt = new Map(runs.map((run) => [run.monitorId, run.checkedAt]));
+    report.capacityWindow.checkedAgesMs = first.monitors.map(
+      (m) => Date.now() - (checkedAt.get(m._id) ?? 0),
+    );
     report.capacityWindow.maxAgeTargetMs = 90000;
     assert.equal(first.monitors.length, 20);
-    assert.ok(first.monitors.every((m) => m.checkedAt && m.metrics.length === 6));
+    assert.ok(first.monitors.every((m) => checkedAt.get(m._id) && m.metrics.length === 6));
     assert.ok(
-      first.monitors.every((m) => m.checkedAt >= Date.parse(report.capacityWindow.startedAt)),
+      first.monitors.every(
+        (m) => checkedAt.get(m._id) >= Date.parse(report.capacityWindow.startedAt),
+      ),
       "Every monitor must evaluate during the full-capacity window",
     );
     assert.ok(

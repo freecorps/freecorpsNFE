@@ -1,7 +1,6 @@
 import { paginationOptsValidator, paginationResultValidator } from "convex/server";
 import { v } from "convex/values";
 import { query, mutation, internalMutation, type QueryCtx } from "./_generated/server";
-import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
 import {
@@ -19,6 +18,7 @@ import {
   defaultThresholds,
   effectiveThresholds,
   operationalMetrics,
+  sameMetrics,
 } from "./lib/operationalMetrics";
 import { authenticateKey } from "./lib/operationAccess";
 import { projectGrant } from "./lib/projectAccess";
@@ -28,6 +28,12 @@ import { humanAccess } from "./lib/operationAccess";
 import { operationSummary } from "./lib/operationValues";
 import { summary } from "./lib/operationCore";
 import { armRetention } from "./lib/operationalRetention";
+import {
+  cancelPending,
+  monitorRun,
+  scheduleEvaluation,
+  stopMonitorChain,
+} from "./lib/monitorChain";
 
 async function manager(ctx: QueryCtx, organizationId: Id<"organizations">) {
   const access = await requireMembership(ctx, organizationId);
@@ -348,7 +354,7 @@ export const configure = mutation({
       ).length >= 20
     )
       deny("RATE_LIMITED");
-    if (existing?.scheduledId) await ctx.scheduler.cancel(existing.scheduledId);
+    if (existing) await stopMonitorChain(ctx, existing);
     const { expectedGeneration, ...fields } = a;
     const generation = expectedGeneration + 1;
     const id =
@@ -366,13 +372,13 @@ export const configure = mutation({
         scheduledId: undefined,
         stopped: undefined,
       });
-    if (a.enabled) {
-      const scheduledId = await ctx.scheduler.runAfter(0, internal.observability.evaluate, {
-        monitorId: id,
-        generation,
-      });
-      await ctx.db.patch("operationalMonitors", id, { scheduledId });
-    }
+    if (a.enabled)
+      await scheduleEvaluation(
+        ctx,
+        { _id: id, organizationId: a.organizationId, generation },
+        0,
+        null,
+      );
     await recordAudit(ctx, {
       organizationId: a.organizationId,
       projectId: a.projectId,
@@ -398,7 +404,7 @@ export const remove = mutation({
     if (!monitor || monitor.organizationId !== a.organizationId) return deny("NOT_FOUND");
     if (monitor.enabled || monitor.generation !== a.expectedGeneration)
       return deny("OPERATION_CONFLICT");
-    if (monitor.scheduledId) await ctx.scheduler.cancel(monitor.scheduledId);
+    await stopMonitorChain(ctx, monitor);
     const alerts = await ctx.db
       .query("operationalAlerts")
       .withIndex("by_monitorId_and_kind", (q) => q.eq("monitorId", monitor._id))
@@ -415,11 +421,27 @@ export const remove = mutation({
   },
 });
 export const evaluate = internalMutation({
-  args: { monitorId: v.id("operationalMonitors"), generation: v.number() },
+  args: {
+    monitorId: v.id("operationalMonitors"),
+    generation: v.number(),
+    /**
+     * The chain's tick this evaluation was scheduled with (#571). Absent on an evaluation
+     * scheduled before #571 or called by hand: that one takes the chain over, cancelling the
+     * evaluation already scheduled, so there is still one chain.
+     */
+    tick: v.optional(v.number()),
+  },
   returns: v.null(),
   handler: async (ctx, a) => {
     const monitor = await ctx.db.get("operationalMonitors", a.monitorId);
     if (!monitor?.enabled || monitor.generation !== a.generation) return null;
+    const run = await monitorRun(ctx, monitor._id);
+    // Each invocation consumes its tick; duplicate or stale scheduled invocations are no-ops.
+    if (a.tick !== undefined && run?.tick !== a.tick) return null;
+    if (a.tick === undefined) {
+      await cancelPending(ctx, run?.scheduledId);
+      await cancelPending(ctx, monitor.scheduledId);
+    }
     const owner = await ctx.db.get("memberships", monitor.ownerMembershipId);
     const project = await ctx.db.get("projects", monitor.projectId);
     const grant = await projectGrant(ctx, monitor.projectId, monitor.companyId);
@@ -444,6 +466,7 @@ export const evaluate = internalMutation({
         (await captureReleaseState(ctx, company)) !== "released"
           ? "CAPTURE_RELEASE_WITHDRAWN"
           : "ACCESS_REVOKED";
+      await stopMonitorChain(ctx, monitor);
       await ctx.db.patch("operationalMonitors", monitor._id, {
         enabled: false,
         generation: monitor.generation + 1,
@@ -476,11 +499,18 @@ export const evaluate = internalMutation({
       if (!firing && sample.capped) continue; // A truncated observation cannot prove recovery.
       if (!firing && previous?.state !== "open") continue;
       if (firing && previous?.state === "open") {
-        await ctx.db.patch("operationalAlerts", previous._id, {
-          value: sample.value,
-          target: sample.target,
-          threshold,
-        });
+        // An open alert is rewritten only when it says something else (#571): the panel reads
+        // it, and a time metric that only aged would run the panel again every minute.
+        if (
+          previous.target !== sample.target ||
+          previous.threshold !== threshold ||
+          (sample.anchor === undefined && previous.value !== sample.value)
+        )
+          await ctx.db.patch("operationalAlerts", previous._id, {
+            value: sample.value,
+            target: sample.target,
+            threshold,
+          });
         continue;
       }
       const state = firing ? ("open" as const) : ("recovered" as const);
@@ -531,18 +561,15 @@ export const evaluate = internalMutation({
         code: sample.kind,
       });
     }
-    // Each invocation consumes its generation; duplicate scheduled invocations become no-ops.
-    const generation = monitor.generation + 1;
-    const scheduledId = await ctx.scheduler.runAfter(60_000, internal.observability.evaluate, {
-      monitorId: monitor._id,
-      generation,
-    });
-    await ctx.db.patch("operationalMonitors", monitor._id, {
-      metrics,
-      checkedAt: now,
-      generation,
-      scheduledId,
-    });
+    // The monitor, which the panel reads, changes only with its metrics (#571); the tick and
+    // the time of this evaluation go to the run.
+    if (!sameMetrics(monitor.metrics, metrics))
+      await ctx.db.patch("operationalMonitors", monitor._id, {
+        metrics,
+        checkedAt: now,
+        scheduledId: undefined,
+      });
+    await scheduleEvaluation(ctx, monitor, 60_000, run, now);
     return null;
   },
 });

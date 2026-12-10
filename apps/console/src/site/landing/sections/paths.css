@@ -1,14 +1,8 @@
-/* The first task (#33): the hero's note, the short demo, the status tags that
-   qualify each capability, what each path needs, the two ways in and the
+/* The first task (#33): the short demo (the hero's note sits in landing.css),
+   the status tags that qualify each capability, what each path needs, the two ways in and the
    quieter group of what is not the first task. Status reads by its text and
    shape first: a lit dot for what is available, a dashed border for what is
    simulated, a hollow ring for what is planned. Phosphor stays on what is live. */
-
-.hero-note {
-  max-width: 44ch;
-  color: var(--muted-hi);
-  font-size: 15px;
-}
 
 /* Status tags */
 .status {

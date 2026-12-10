@@ -149,6 +149,8 @@ export const captureTables = {
     createdAt: v.number(),
   })
     .index("by_streamId", ["streamId"])
+    // The console's last queries (#571) read back from now to the tenth query start.
+    .index("by_streamId_and_createdAt", ["streamId", "createdAt"])
     .index("by_streamId_and_action_and_createdAt", ["streamId", "action", "createdAt"]),
   /**
    * Current fiscal capture release per company on a sandbox-based deployment (ADR 0007, §2 and
