@@ -79,6 +79,41 @@ describe("portal de cartão e faturas", () => {
     ).toBe("RATE_LIMITED");
   });
 
+  it("limita checkout e mudança de renovação por gestor, cada um no próprio orçamento", async () => {
+    const f = await fixture();
+    const start = () =>
+      code(
+        f.owner.action(api.billing.checkout, {
+          organizationId: f.organizationId,
+          tier: "intermediate",
+          key: "limit-checkout-key",
+        }),
+      );
+    // The same intention answers the open session; each call still spends the budget.
+    for (let i = 0; i < 5; i++) expect(await start()).toBe("OK");
+    expect(await start()).toBe("RATE_LIMITED");
+    expect(f.fake.sent("/v1/checkout/sessions")).toHaveLength(1);
+    const g = await fixture();
+    const { customer } = await startCard(g);
+    const sub = g.fake.subscribe(customer, "intermediate");
+    g.fake.invoice(startInvoice(customer, sub.id, g.organizationId, 14900));
+    await deliver(g, { type: "invoice.paid", data: { object: { id: "in_1", customer } } });
+    await processEvents(g);
+    const change = (value: "cancel" | "resume") =>
+      code(
+        g.owner.action(api.billing.changeRenewal, {
+          organizationId: g.organizationId,
+          change: value,
+        }),
+      );
+    for (let i = 0; i < 5; i++)
+      expect(await change(i % 2 ? "resume" : "cancel")).not.toBe("RATE_LIMITED");
+    const sent = g.fake.state.calls.length;
+    expect(await change("cancel")).toBe("RATE_LIMITED");
+    // The refusal comes before any call to Stripe.
+    expect(g.fake.state.calls).toHaveLength(sent);
+  });
+
   it.each([
     ["subscription_cancel", true],
     ["subscription_update", true],
