@@ -249,6 +249,8 @@ it("refuses unsigned calls, forged IPs and foreign origins before creating an ac
     "Local mailbox unavailable",
   );
 });
+// A hundred password checks reach the account-wide ceiling; under the parallel suite they take
+// longer than the default 30 seconds.
 it("limits password sign-ins per account and IP range, under an account-wide ceiling", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(Date.UTC(2026, 11, 10, 3));
@@ -283,7 +285,7 @@ it("limits password sign-ins per account and IP range, under an account-wide cei
   } finally {
     vi.useRealTimers();
   }
-});
+}, 60_000);
 
 it("atomically limits parallel clients and shares an IPv6 /64 bucket", async () => {
   const t = platformTest();
