@@ -12,6 +12,7 @@ import {
   unclassifiedArtifact,
   nfePayload,
   nfsePayload,
+  ctePayload,
   nfeItem,
   documentModel,
 } from "./external.js";
@@ -24,7 +25,10 @@ export type DocumentModel = z.infer<typeof documentModel>;
  * in positions 21 and 22 (#540). Index lookups by key ask here, never assume 55.
  */
 export function documentModelOfKey(key: string): DocumentModel {
-  return key.startsWith("nfse:") ? "nfse" : key.slice(20, 22) === "65" ? "65" : "55";
+  if (key.startsWith("nfse:")) return "nfse";
+  const model = key.slice(20, 22);
+  // CT-e 57 and CT-e OS 67 carry the model in the same positions (#560).
+  return model === "65" || model === "57" || model === "67" ? model : "55";
 }
 export type PublicFiscalSituation = z.infer<typeof fiscalSituation>;
 export type PublicDocumentSummary = z.infer<typeof documentSummary>;
@@ -397,9 +401,158 @@ export function projectNfePayload(value: unknown) {
           },
   };
 }
+const cteParty = (value: unknown) => (value === null ? null : party(value));
+function ctePlace(value: unknown) {
+  if (value === null) return null;
+  const input = object(value);
+  return {
+    municipalityCode: text(input.municipalityCode, 7),
+    municipality: text(input.municipality),
+    state: text(input.state, 2),
+  };
+}
+function keys(value: unknown) {
+  if (!Array.isArray(value) || value.length > 10_000) throw new Error("DOCUMENT_INVALID");
+  return value.map((entry) => text(entry, 44));
+}
+/**
+ * CT-e 57 and CT-e OS 67 (#560), stored with `kind` "transport" or "transport-event". Explicit
+ * allowlist, as `projectNfePayload`: the key must name the model of a CT-e.
+ */
+export function projectCtePayload(value: unknown) {
+  const input = object(value),
+    key = text(input.key, 44);
+  const kind = choice(input.kind, ["transport", "transport-event"]);
+  if (!/^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(57|67)[0-9]{22}$/.test(key))
+    throw new Error("DOCUMENT_MODEL_INVALID");
+  const environment = choice(input.environment, ["1", "2"]);
+  if (kind === "transport") {
+    const values = object(input.values),
+      taker = object(input.taker),
+      ibs = input.ibsCbs === null ? null : object(input.ibsCbs),
+      sn = ibs === null || ibs.simpleNational === null ? null : object(ibs.simpleNational),
+      p = input.protocol === null ? null : object(input.protocol);
+    if (!Array.isArray(values.components) || values.components.length > 990)
+      throw new Error("DOCUMENT_INVALID");
+    return {
+      kind,
+      key,
+      environment,
+      number: text(input.number, 9),
+      series: text(input.series, 3),
+      issuedAt: text(input.issuedAt),
+      cfop: text(input.cfop, 4),
+      operation: text(input.operation),
+      purpose: text(input.purpose, 1),
+      modal: text(input.modal, 2),
+      serviceType: text(input.serviceType, 1),
+      start: ctePlace(input.start),
+      end: ctePlace(input.end),
+      issuer: party(input.issuer),
+      sender: cteParty(input.sender),
+      shipper: cteParty(input.shipper),
+      receiver: cteParty(input.receiver),
+      recipient: cteParty(input.recipient),
+      taker: {
+        role: taker.role === null ? null : choice(taker.role, ["0", "1", "2", "3", "4"]),
+        party: cteParty(taker.party),
+      },
+      values: {
+        total: exact(values.total),
+        net: optionalExact(values.net),
+        receivable: exact(values.receivable),
+        components: values.components.map((entry: unknown) => {
+          const component = object(entry);
+          return { name: text(component.name), value: exact(component.value) };
+        }),
+      },
+      taxes: taxes(input.taxes),
+      ibsCbs:
+        ibs === null
+          ? null
+          : {
+              cst: text(ibs.cst, 3),
+              classification: text(ibs.classification, 6),
+              base: optionalExact(ibs.base),
+              ibsState: optionalExact(ibs.ibsState),
+              ibsMunicipality: optionalExact(ibs.ibsMunicipality),
+              ibs: optionalExact(ibs.ibs),
+              cbs: optionalExact(ibs.cbs),
+              simpleNational:
+                sn === null ? null : { ibs: optionalExact(sn.ibs), cbs: optionalExact(sn.cbs) },
+            },
+      documentTotal: optionalExact(input.documentTotal),
+      nfeKeys: keys(input.nfeKeys),
+      complementedKeys: keys(input.complementedKeys),
+      protocol:
+        p === null
+          ? null
+          : {
+              key: text(p.key, 44),
+              environment: choice(p.environment, ["1", "2"]),
+              status: text(p.status),
+              number: nullable(p.number),
+              receivedAt: text(p.receivedAt),
+            },
+    };
+  }
+  const c = input.cancellation === null ? null : object(input.cancellation);
+  const correction = input.correction === null ? null : object(input.correction);
+  const disagreement = input.disagreement === null ? null : object(input.disagreement);
+  const withdrawal =
+    input.disagreementCancellation === null ? null : object(input.disagreementCancellation);
+  const receipt = input.receipt === null ? null : object(input.receipt);
+  if (correction !== null && (!Array.isArray(correction.items) || correction.items.length > 990))
+    throw new Error("DOCUMENT_INVALID");
+  return {
+    kind,
+    key,
+    environment,
+    author: party(input.author),
+    type: text(input.type, 6),
+    sequence: text(input.sequence, 3),
+    occurredAt: text(input.occurredAt),
+    description: text(input.description),
+    cancellation:
+      c === null ? null : { protocolNumber: text(c.protocolNumber), reason: text(c.reason) },
+    correction:
+      correction === null
+        ? null
+        : {
+            items: (correction.items as unknown[]).map((entry) => {
+              const item = object(entry);
+              return {
+                group: text(item.group),
+                field: text(item.field),
+                value: text(item.value),
+                item: nullable(item.item),
+              };
+            }),
+            conditions: text(correction.conditions),
+          },
+    disagreement: disagreement === null ? null : { observation: text(disagreement.observation) },
+    disagreementCancellation:
+      withdrawal === null ? null : { protocolNumber: text(withdrawal.protocolNumber) },
+    receipt:
+      receipt === null
+        ? null
+        : {
+            key: nullable(receipt.key),
+            environment: choice(receipt.environment, ["1", "2"]),
+            type: nullable(receipt.type),
+            sequence: nullable(receipt.sequence),
+            status: text(receipt.status),
+            number: nullable(receipt.number),
+            registeredAt: nullable(receipt.registeredAt),
+          },
+  };
+}
 export function projectDocumentPayload(value: unknown) {
-  if (object(value).kind === "service-invoice") return nfsePayload.parse(value);
+  const kind = object(value).kind;
+  if (kind === "service-invoice") return nfsePayload.parse(value);
+  if (kind === "transport" || kind === "transport-event") return projectCtePayload(value);
   return projectNfePayload(value);
 }
+export type PublicCtePayload = z.infer<typeof ctePayload>;
 export type PublicNfePayload = z.infer<typeof nfePayload>;
 export type PublicNfeItem = z.infer<typeof nfeItem>;

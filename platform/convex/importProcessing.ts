@@ -195,6 +195,31 @@ export const stage = internalMutation({
     return { versionId, writtenItems: 0 };
   },
 });
+/**
+ * Whether the company already holds, in the operation's environment, a published document under
+ * `fiscalKey`. A CT-e event the taker imports names only the issuer (#560); holding the CT-e is
+ * what ties the event to the company.
+ */
+export const holdsDocument = internalMutation({
+  args: { ...claimFields, fiscalKey: v.string() },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const op = await activeClaim(ctx, args);
+    if (!op || !(await executionAllowed(ctx, op))) return false;
+    const doc = await ctx.db
+      .query("fiscalDocuments")
+      .withIndex("by_organizationId_companyId_environment_model_fiscalKey", (q) =>
+        q
+          .eq("organizationId", op.organizationId)
+          .eq("companyId", op.companyId)
+          .eq("environment", op.environment)
+          .eq("model", documentModelOfKey(args.fiscalKey))
+          .eq("fiscalKey", args.fiscalKey),
+      )
+      .unique();
+    return doc?.publishedVersionId !== undefined;
+  },
+});
 export const items = internalMutation({
   args: {
     ...claimFields,
@@ -438,7 +463,9 @@ async function publishVersion(
         code = "DUPLICATE";
       else if (
         version.completeness === doc.completeness &&
-        (version.kind === "invoice" || version.kind === "service-invoice")
+        (version.kind === "invoice" ||
+          version.kind === "service-invoice" ||
+          version.kind === "transport")
       )
         code = "ARTIFACT_CONFLICT";
     }

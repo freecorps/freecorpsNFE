@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
 import { accessKeyDigit, decimal } from "@freecorps/fiscal-core";
-import { normalizeCte, parseCteModel, processCte, type ProcessedCte } from "./src/cte";
+import {
+  cteEvidenceIdentity,
+  deriveCteSituation,
+  normalizeCte,
+  parseCteModel,
+  processCte,
+  type ProcessedCte,
+} from "./src/cte";
 import { processNfe, SCHEMA_CATALOGS } from "./src/index";
 import {
   cte,
@@ -406,6 +413,71 @@ describe("recusas de leiaute", () => {
     expect(parsed).toEqual(before);
     expect(() => normalizeCte(normalizeCte(parsed) as never)).toThrow(
       "NORMALIZATION_INPUT_UNSUPPORTED",
+    );
+  });
+});
+
+describe("situação fiscal do CT-e", () => {
+  const authorized = () => run(processed(signedCte(cte())));
+  it("reads the authorization, then the linked cancellation, from preserved evidence", () => {
+    const own = authorized();
+    expect(deriveCteSituation([own])).toMatchObject({
+      ruleVersion: "cte-status/1",
+      key: cteKey("57"),
+      reportedStatus: "authorized",
+      liveConsultation: false,
+      conflicts: [],
+    });
+    const cancel = run(event());
+    // Arrival order never matters: the cancellation alone already says cancelled.
+    expect(deriveCteSituation([cancel]).reportedStatus).toBe("cancelled");
+    expect(deriveCteSituation([cancel, own])).toEqual(deriveCteSituation([own, cancel]));
+    expect(deriveCteSituation([own, cancel]).reportedStatus).toBe("cancelled");
+  });
+
+  it("ignores events that do not change the situation and unlinked receipts", () => {
+    const own = authorized();
+    const correction = run(event({ type: "110110" }));
+    const unlinked = run(
+      event({
+        receipt: `<retEventoCTe versao="4.00"><infEvento><tpAmb>2</tpAmb><verAplic>synthetic</verAplic><cOrgao>35</cOrgao><cStat>136</cStat><xMotivo>EVENTO SINTETICO</xMotivo><chCTe>${cteKey("57")}</chCTe><tpEvento>110111</tpEvento><xEvento>EVENTO</xEvento><nSeqEvento>1</nSeqEvento><dhRegEvento>2026-09-13T10:01:00-03:00</dhRegEvento><nProt>135260000000071</nProt></infEvento></retEventoCTe>`,
+      }),
+    );
+    const situation = deriveCteSituation([own, correction, unlinked]);
+    expect(situation.reportedStatus).toBe("authorized");
+    expect(situation.excluded.map((entry) => entry.reason)).toEqual([
+      "EVENT_DOES_NOT_CHANGE_FISCAL_STATUS",
+      "EVENT_DOES_NOT_CHANGE_FISCAL_STATUS",
+    ]);
+  });
+
+  it("reports denial, an unsigned or unprotocoled CT-e and a cancellation of another protocol", () => {
+    expect(deriveCteSituation([run(processed(signedCte(cte()), "57", "110"))]).reportedStatus).toBe(
+      "denied",
+    );
+    const bare = deriveCteSituation([run(signedCte(cte()))]);
+    expect([bare.reportedStatus, bare.excluded[0]?.reason]).toEqual([
+      "unknown",
+      "FISCAL_EVIDENCE_ABSENT_OR_INVALID",
+    ]);
+    const otherProtocol = run(
+      event({
+        detail:
+          "<evCancCTe><descEvento>Cancelamento</descEvento><nProt>135260000000999</nProt><xJust>CANCELAMENTO SINTETICO DE TESTE</xJust></evCancCTe>",
+      }),
+    );
+    const conflict = deriveCteSituation([authorized(), otherProtocol]);
+    expect([conflict.reportedStatus, conflict.conflicts]).toEqual([
+      "conflict",
+      ["CANCELLATION_PROTOCOL_CONFLICT"],
+    ]);
+  });
+
+  it("keeps the same fingerprint for the same bytes and refuses evidence without an original", () => {
+    const xml = processed(signedCte(cte()));
+    expect(cteEvidenceIdentity(run(xml))).toBe(cteEvidenceIdentity(run(xml)));
+    expect(() => deriveCteSituation([{ ...authorized(), metadata: null }])).toThrow(
+      "FISCAL_EVIDENCE_ID_INVALID",
     );
   });
 });

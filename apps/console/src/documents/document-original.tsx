@@ -12,6 +12,8 @@ export const kindLabels: Record<string, string> = {
   summary: "Resumo",
   event: "Evento",
   "event-summary": "Resumo de evento",
+  transport: "CT-e completo",
+  "transport-event": "Evento do CT-e",
 };
 /**
  * The preserved original of a document version or of a file without a document: download it, or
@@ -52,7 +54,7 @@ export function Original({
         <p className="ui-help">
           O download preserva o XML original completo, incluindo todas as NFS-e do lote.
         </p>
-      ) : kind !== "invoice" ? (
+      ) : kind !== "invoice" && kind !== "transport" ? (
         <p className="ui-help">
           O original é um {kindLabels[kind]?.toLowerCase()}. Não contém o XML completo da nota.
         </p>

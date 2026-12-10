@@ -99,7 +99,7 @@ export function summary(
     issuer: card.issuer,
     total: card.total,
     completeness:
-      card.kind === "invoice" || card.kind === "service-invoice"
+      card.kind === "invoice" || card.kind === "service-invoice" || card.kind === "transport"
         ? ("full-xml" as const)
         : card.kind === "summary"
           ? ("summary" as const)
@@ -127,13 +127,23 @@ export const modelHasDanfe: Record<DocumentModel, boolean> = {
   "55": true,
   // The DANFE NFC-e is another layout; the generator refuses it (#540).
   "65": false,
+  // The DACTE stays out of the CT-e import (#560, ADR 0015, decision 4).
+  "57": false,
+  "67": false,
   nfse: false,
 };
-/** The number a summary or an event reads from the key (#462); only the NF-e key carries one. */
+/** nCT of positions 26 to 34 of a CT-e key, for a document known only by its events (#560). */
+function cteNumber(key: string) {
+  const digits = key.slice(25, 34);
+  return /^[0-9]{9}$/.test(digits) && digits !== "000000000" ? digits.replace(/^0+/, "") : null;
+}
+/** The number a summary or an event reads from the key (#462); the NFS-e key carries none. */
 const numberFromKey: Record<DocumentModel, (key: string) => string | null> = {
   "55": (key) => accessKeyNumber(key)?.number ?? null,
   // Only full notes arrive as model 65, and they carry nNF; no summary or event reads its key.
   "65": () => null,
+  "57": cteNumber,
+  "67": cteNumber,
   nfse: () => null,
 };
 /** The card of a version from its inline `result`, as the writer (B4) stores it. */
@@ -142,6 +152,15 @@ export function cardOf(
   version: Doc<"documentVersions">,
 ): DocumentCard {
   const data = payload(version);
+  if (data.kind === "transport" || data.kind === "transport-event")
+    return {
+      kind: data.kind,
+      issuedAt: data.kind === "transport" ? data.issuedAt : null,
+      number: data.kind === "transport" ? data.number : numberFromKey[doc.model](doc.fiscalKey),
+      issuer: data.kind === "transport" ? data.issuer.name : null,
+      total: data.kind === "transport" ? data.values.total : null,
+      source: sourceOf(version),
+    };
   return {
     kind: data.kind,
     issuedAt:
@@ -161,17 +180,21 @@ export function cardOf(
       data.kind === "invoice" || data.kind === "summary" || data.kind === "service-invoice"
         ? data.total
         : null,
-    source:
-      (
-        JSON.parse(version.result!) as {
-          metadata?: { source?: "imported-xml" | "distribution-xml" };
-        }
-      ).metadata?.source ?? "imported-xml",
+    source: sourceOf(version),
     // Always present on an event card written since B5. One without it, written before, is read
     // inline instead, and the cleanup keeps its inline copy (`clearInlineContent`). The 07/12/2026
     // reading found none left; the data shows it, not the code.
     ...(data.kind === "event" ? { cancellation: Boolean(data.cancellation && data.receipt) } : {}),
   };
+}
+function sourceOf(version: Doc<"documentVersions">) {
+  return (
+    (
+      JSON.parse(version.result!) as {
+        metadata?: { source?: "imported-xml" | "distribution-xml" };
+      }
+    ).metadata?.source ?? "imported-xml"
+  );
 }
 export async function versionInfo(
   ctx: QueryCtx,

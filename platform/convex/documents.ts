@@ -417,6 +417,11 @@ export async function documentVersions(
     (args.kind && !["event", "event-summary"].includes(args.kind))
   )
     return deny("INVALID_REQUEST");
+  // A CT-e's full events are stored as `transport-event` (#560); the `event` filter brings them.
+  const kind =
+    args.kind === "event" && (doc.model === "57" || doc.model === "67")
+      ? "transport-event"
+      : args.kind;
   const binding = `${doc._id}:${args.kind ?? "*"}`;
   let cursor: string | null = null;
   if (args.cursor) {
@@ -428,11 +433,11 @@ export async function documentVersions(
       return deny("INVALID_CURSOR");
     }
   }
-  const query = args.kind
+  const query = kind
     ? ctx.db
         .query("documentVersions")
         .withIndex("by_documentId_kind_publishedAt", (q) =>
-          q.eq("documentId", doc._id).eq("kind", args.kind!).gt("publishedAt", 0),
+          q.eq("documentId", doc._id).eq("kind", kind).gt("publishedAt", 0),
         )
     : ctx.db
         .query("documentVersions")

@@ -52,7 +52,7 @@ Só a nota com protocolo autorizado prova que a Sefaz aceitou a nota. Um XML edi
 
 - **Importa.** Pelo painel ou pela API, você envia o XML (nota completa, resumo ou evento) e recebe um documento normalizado, com itens, eventos e valores em decimal exato ([Importar XML pelo painel](/docs/importar-pelo-painel)). No serviço hospedado, a importação roda no ambiente de teste.
 - **Guarda o original.** O arquivo fica byte a byte como chegou, com <Ui>Baixar original</Ui> no documento. Importar o mesmo arquivo de novo não cria outra nota.
-- **Recusa o que não é NF-e 55.** NFC-e, CT-e, MDF-e e NFS-e são recusados com o motivo, e um XML cuja chave não confere com o conteúdo, com `IDENTITY_INVALID` ([quando um XML é recusado](/docs/importar-pelo-painel#recusado)).
+- **Lê a NF-e 55 por este leiaute.** NFC-e 65, CT-e 57 e CT-e OS 67 também entram pela importação; MDF-e e NFS-e são recusados com o motivo, e um XML cuja chave não confere com o conteúdo, com `IDENTITY_INVALID` ([quando um XML é recusado](/docs/importar-pelo-painel#recusado)).
 - **Recebe do fisco.** A [captura de NF-e](/docs/captura-nfe) busca as notas destinadas ao CNPJ da empresa pela distribuição DF-e, em produção, para a empresa que a ativa. Parte delas chega só como resumo.
 
 Para ver o exemplo virar documento, <a href="/signup?redirect=%2Fconsole%3Ftarefa%3Dimportar">crie uma conta</a> e importe-o na empresa de demonstração, sem certificado. O arquivo completo também está para baixar: <a href="/examples/nfe-demonstracao.xml" download>nfe-demonstracao.xml</a>.

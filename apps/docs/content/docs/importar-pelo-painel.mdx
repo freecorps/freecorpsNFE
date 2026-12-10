@@ -33,7 +33,7 @@ No menu, em <Ui>Trabalho fiscal</Ui>, abra <Ui>Importar XML</Ui>. No campo <Ui>E
 
 Na empresa de demonstração, clique em <Ui>Importar o XML de exemplo</Ui>. O painel busca a NF-e sintética e a envia como enviaria um arquivo seu; nada precisa ser baixado. Se preferir conferir o arquivo antes, o link <Ui>baixe o XML sintético</Ui> entrega o mesmo XML.
 
-Com arquivos seus, arraste os XMLs para a área <Ui>Arraste os XMLs aqui ou escolha os arquivos</Ui> ou clique nela para escolhê-los. Valem de 1 a 20 arquivos por importação, com até 2 MiB cada: NF-e modelo 55 (nota completa, resumo ou evento). ZIP não é aceito. Depois clique em <Ui>Importar arquivos</Ui>.
+Com arquivos seus, arraste os XMLs para a área <Ui>Arraste os XMLs aqui ou escolha os arquivos</Ui> ou clique nela para escolhê-los. Valem de 1 a 20 arquivos por importação, com até 2 MiB cada: NF-e modelo 55 (nota completa, resumo ou evento), NFC-e modelo 65, CT-e modelo 57 e CT-e OS modelo 67, com os eventos deles. ZIP não é aceito. Depois clique em <Ui>Importar arquivos</Ui>.
 
 Enquanto os arquivos são lidos, o botão mostra <Ui>Lendo arquivos…</Ui>; durante o envio, cada arquivo mostra a própria barra de progresso. Mantenha a aba aberta até o fim do envio.
 
@@ -75,7 +75,7 @@ Uma recusa fica na importação, com o original guardado, e não bloqueia os out
 | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `COMPANY_MISMATCH`                                                              | O XML não tem a empresa escolhida no papel exigido (veja [Antes de começar](#requisitos)). Escolha a empresa certa e importe de novo. O XML de exemplo só vale para a empresa de demonstração.                                           |
 | `XML_MALFORMED`, `XML_ENCODING_UNSUPPORTED`                                     | O arquivo está truncado, corrompido ou fora de UTF-8. Obtenha o XML original de novo, sem abrir e salvar por um editor que mude a codificação.                                                                                           |
-| `XML_MODEL_UNSUPPORTED`, `XML_NAMESPACE_UNSUPPORTED`, `NFSE_LAYOUT_UNSUPPORTED` | Não é NF-e modelo 55. NFC-e, CT-e, MDF-e e NFS-e, inclusive lotes ABRASF, não fazem parte da importação.                                                                                                                                 |
+| `XML_MODEL_UNSUPPORTED`, `XML_NAMESPACE_UNSUPPORTED`, `NFSE_LAYOUT_UNSUPPORTED` | Não é NF-e 55, NFC-e 65, CT-e 57 nem CT-e OS 67. MDF-e e NFS-e, inclusive lotes ABRASF, não fazem parte da importação.                                                                                                                   |
 | `XML_TOO_LARGE`, `XML_UNSAFE`                                                   | O arquivo passa de 2 MiB ou usa DTD e entidades. Envie o XML como o fisco o entregou.                                                                                                                                                    |
 | `IDENTITY_INVALID`                                                              | A chave de acesso não confere com o conteúdo. O arquivo foi alterado; obtenha o original.                                                                                                                                                |
 | `XML_SCHEMA_UNSUPPORTED`, `XML_EVENT_UNSUPPORTED`                               | A versão do leiaute ou o tipo de evento ainda não é lido. Depois de uma atualização do leitor, <Ui>Reprocessar recusas técnicas</Ui>, na seção <Ui>Arquivos sem documento reconhecido</Ui> de <Ui>Documentos</Ui>, reabre essas recusas. |
@@ -107,7 +107,7 @@ Se a linha disser que o acesso mudou, seu papel ou o acesso da empresa foi alter
 
 - Até 20 arquivos por importação e 2 MiB por arquivo. ZIP não é aceito.
 - Cada arquivo confirmado conta no uso do plano do ambiente da importação, em arquivos e bytes, inclusive o do exemplo, os recusados e os já importados antes. Quem administra a organização acompanha o saldo em <Ui>Uso e plano</Ui>.
-- Só NF-e modelo 55. A importação de lotes NFS-e ABRASF foi retirada: um lote ABRASF é recusado com `XML_NAMESPACE_UNSUPPORTED`. As NFS-e importadas antes continuam em <Ui>Documentos</Ui> só para leitura, com consulta, download e exportação. A NFS-e nacional e outros leiautes municipais não fazem parte da importação.
+- Só NF-e 55, NFC-e 65, CT-e 57 e CT-e OS 67. O CT-e não tem DACTE. A importação de lotes NFS-e ABRASF foi retirada: um lote ABRASF é recusado com `XML_NAMESPACE_UNSUPPORTED`. As NFS-e importadas antes continuam em <Ui>Documentos</Ui> só para leitura, com consulta, download e exportação. A NFS-e nacional e outros leiautes municipais não fazem parte da importação.
 
 ## Próximos passos [#proximos]
 

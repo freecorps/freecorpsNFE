@@ -9,8 +9,13 @@ import {
   nfePurposeLabels,
   projectNfePayload,
   projectNfeItem,
+  projectCtePayload,
+  projectDocumentPayload,
+  documentModelOfKey,
 } from "./src/documents";
-import { nfeItem, nfePayload } from "./src/external";
+import { ctePayload, nfeItem, nfePayload } from "./src/external";
+import { processCte } from "../fiscal-nfe/src/cte";
+import { cte, cteKey, event, processed, signedCte } from "../fiscal-nfe/tests/cteFixtures";
 import { processNfe } from "../fiscal-nfe/src/index";
 import { fixture } from "../../tests/helpers/nfe-corpus";
 
@@ -291,6 +296,29 @@ describe("NT 2026.006 gPgtoVinc in the public projection", () => {
     expect(nfePayload.parse(payload)).toEqual(payload);
   });
 });
+
+it("projects a stored CT-e and its event through the public CT-e payload only (#560)", () => {
+  const stored = (xml: string) => {
+    const doc = processCte(Buffer.from(xml)).normalized!.document;
+    return { ...doc, kind: doc.kind === "event" ? "transport-event" : "transport" };
+  };
+  const transport = projectDocumentPayload({ ...stored(processed(signedCte(cte()))), secret: 1 });
+  expect(ctePayload.parse(transport)).toEqual(transport);
+  expect(JSON.stringify(transport)).not.toMatch(/secret|"model"|digest/);
+  expect(transport).toMatchObject({ kind: "transport", values: { total: "1234.56" } });
+  const cancel = projectDocumentPayload(stored(event()));
+  expect(ctePayload.parse(cancel)).toMatchObject({ kind: "transport-event", type: "110111" });
+  // An NF-e key under a CT-e payload, or a CT-e under the NF-e one, is not a stored shape.
+  const nfeKey = cteKey("57").slice(0, 20) + "55" + cteKey("57").slice(22);
+  expect(() => projectCtePayload({ ...stored(processed(signedCte(cte()))), key: nfeKey })).toThrow(
+    "DOCUMENT_MODEL_INVALID",
+  );
+  expect(() => projectNfePayload({ ...stored(event()), kind: "event" })).toThrow(
+    "DOCUMENT_MODEL_INVALID",
+  );
+  expect([cteKey("57"), cteKey("67"), nfeKey].map(documentModelOfKey)).toEqual(["57", "67", "55"]);
+});
+
 describe("NF-e payment group (pag) in the public projection", () => {
   const authorized = fixture("invoice-authorized").toString();
   const group = "<pag><detPag><tPag>01</tPag><vPag>24.69</vPag></detPag></pag>";

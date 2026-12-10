@@ -10,6 +10,7 @@ import { readBatch } from "./exportSource";
 import { fixture as xmlFixture } from "../../tests/helpers/nfe-corpus";
 import { keepInline, writeContent } from "../../tests/helpers/document-footprint";
 import { platformTest } from "../../tests/helpers/platform";
+import { cte, processed, signedCte } from "../../packages/fiscal-nfe/tests/cteFixtures";
 const hash = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 beforeEach(() => {
   vi.useFakeTimers();
@@ -1007,4 +1008,27 @@ it("exports the payload and the items from the content blob (ADR 0010, B5)", asy
   expect(rows.filter((row) => row.type === "item").length).toBeGreaterThan(0);
   expect(text).not.toContain("ADULTERADO");
   expect(text).not.toContain("$content");
+});
+
+it("exports a CT-e with its own payload and original, without items (#560)", async () => {
+  const bytes = new Uint8Array(Buffer.from(processed(signedCte(cte()))));
+  const f = await fixture({}, bytes),
+    job = await f.create("export-cte");
+  expect((await f.finish(job.id)).state).toBe("succeeded");
+  const part = await f.part(job.id),
+    response = await f.download(await f.ticket(part.id));
+  const rows = gunzipSync(new Uint8Array(await response.arrayBuffer()))
+    .toString()
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  expect(rows.find((row) => row.type === "original").content).toBe(
+    Buffer.from(bytes).toString("base64"),
+  );
+  expect(rows.some((row) => row.type === "item")).toBe(false);
+  expect(rows.find((row) => row.type === "version").payload).toMatchObject({
+    kind: "transport",
+    values: { total: "1234.56" },
+    ibsCbs: { cbs: "11.11" },
+  });
 });

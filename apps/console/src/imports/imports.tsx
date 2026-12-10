@@ -372,7 +372,7 @@ export function Imports({ org, contextKey }: { org: Organization; contextKey: st
       <PageHeader
         eyebrow={`Documentos / ${environmentNames[environment]}`}
         title="Importar XML"
-        description="Envie até 20 XMLs de NF-e (modelo 55) ou NFC-e (modelo 65), com até 2 MiB cada."
+        description="Envie até 20 XMLs de NF-e (modelo 55), NFC-e (65), CT-e (57) ou CT-e OS (67), e eventos deles, com até 2 MiB cada."
         actions={
           <Link
             to="/app/$organizationSlug/imports/danfe"

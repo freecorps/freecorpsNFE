@@ -46,6 +46,7 @@ import {
   formatBRL,
   formatBRLExact,
   formatCnpj,
+  formatCpf,
   formatDateTime,
   formatDecimal,
   formatIsoDate,
@@ -765,8 +766,8 @@ const tabIds = ["dados", "itens", "eventos", "arquivos", "json"] as const;
 type TabId = (typeof tabIds)[number];
 /**
  * What the detail offers for each model, as on the server: the DANFE exists only for NF-e 55; the
- * rebuild from evidence, for NF-e 55 and NFC-e 65 (#540). A model added to `documentModels` fails to compile here until it
- * answers.
+ * rebuild from evidence, for NF-e 55, NFC-e 65 (#540), CT-e 57 and CT-e OS 67 (#560), whose
+ * DACTE stays out. A model added to `documentModels` fails to compile here until it answers.
  */
 const modelDetail: Record<
   DocumentModel,
@@ -783,6 +784,18 @@ const modelDetail: Record<
     rebuild: true,
     situationHelp:
       "Essa situação vem das evidências preservadas. Reprocessar o XML não realiza uma nova consulta à SEFAZ.",
+  },
+  "57": {
+    danfe: false,
+    rebuild: true,
+    situationHelp:
+      "Essa situação vem do protocolo e do cancelamento preservados. Reprocessar o XML não realiza uma nova consulta à SEFAZ.",
+  },
+  "67": {
+    danfe: false,
+    rebuild: true,
+    situationHelp:
+      "Essa situação vem do protocolo e do cancelamento preservados. Reprocessar o XML não realiza uma nova consulta à SEFAZ.",
   },
   nfse: {
     danfe: false,
@@ -1007,6 +1020,95 @@ function PublicJson({ detail }: { detail: Detail }) {
   );
 }
 type Invoice = Extract<Detail["payload"], { kind: "invoice" }>;
+type Transport = Extract<Detail["payload"], { kind: "transport" }>;
+type CteParty = NonNullable<Transport["sender"]>;
+/** `toma3/toma` and `toma4/toma` of the pinned CT-e 4.00 XSD. */
+const takerRoles: Record<string, string> = {
+  "0": "Remetente",
+  "1": "Expedidor",
+  "2": "Recebedor",
+  "3": "Destinatário",
+  "4": "Outro",
+};
+/** `tpCTe` of the pinned CT-e 4.00 XSD. */
+const ctePurposes: Record<string, string> = {
+  "0": "CT-e normal",
+  "1": "CT-e complementar",
+  "3": "CT-e substituto",
+};
+const partyText = (party: CteParty) =>
+  `${party.name ?? "Nome não informado"} · ${party.kind === "CNPJ" ? formatCnpj(party.document) : formatCpf(party.document)}`;
+/** CT-e 57 and CT-e OS 67 (#560): the service, its values and IBS/CBS as declared. */
+function transportFields(data: Transport) {
+  const missing = <span className="fiscal-absent">Não informado no XML</span>;
+  const place = (value: Transport["start"]) =>
+    value ? `${value.municipality} / ${value.state}` : missing;
+  return [
+    {
+      key: "operation",
+      term: <FieldTerm label="Natureza da operação" tag="natOp" />,
+      value: data.operation,
+    },
+    {
+      key: "purpose",
+      term: <FieldTerm label="Tipo do CT-e" tag="tpCTe" />,
+      value: codeValue({ code: data.purpose, label: ctePurposes[data.purpose] ?? null }),
+    },
+    { key: "cfop", term: <FieldTerm label="CFOP" tag="CFOP" />, value: data.cfop },
+    {
+      key: "taker",
+      term: <FieldTerm label="Tomador do serviço" tag="toma" />,
+      value: data.taker.party
+        ? `${partyText(data.taker.party)}${data.taker.role ? ` (${takerRoles[data.taker.role]})` : ""}`
+        : missing,
+    },
+    {
+      key: "start",
+      term: <FieldTerm label="Início da prestação" tag="xMunIni" />,
+      value: place(data.start),
+    },
+    {
+      key: "end",
+      term: <FieldTerm label="Fim da prestação" tag="xMunFim" />,
+      value: place(data.end),
+    },
+    {
+      key: "total",
+      term: <FieldTerm label="Valor total da prestação" tag="vTPrest" />,
+      value: <span className="fiscal-num">{formatBRL(data.values.total)}</span>,
+    },
+    {
+      key: "receivable",
+      term: <FieldTerm label="Valor a receber" tag="vRec" />,
+      value: <span className="fiscal-num">{formatBRL(data.values.receivable)}</span>,
+    },
+    ...declaredValues([
+      ["Valor total líquido da prestação", "vTPrestLiq", data.values.net],
+      ["Base de cálculo do IBS/CBS", "vBC", data.ibsCbs?.base],
+      ["Valor do IBS", "vIBS", data.ibsCbs?.ibs],
+      ["Valor da CBS", "vCBS", data.ibsCbs?.cbs],
+      ["Valor total do documento fiscal", "vTotDFe", data.documentTotal],
+    ]),
+    ...(data.nfeKeys.length
+      ? [
+          {
+            key: "nfe",
+            term: <FieldTerm label="NF-e transportadas" tag="infNFe/chave" />,
+            value: (
+              <ul className="fiscal-key-choices">
+                {data.nfeKeys.map((key, index) => (
+                  // A key may repeat: the XSD does not forbid it.
+                  <li key={index} className="fiscal-key">
+                    <code>{groupKey(key)}</code>
+                  </li>
+                ))}
+              </ul>
+            ),
+          },
+        ]
+      : []),
+  ];
+}
 /**
  * A field read from the XML: the official description in pt-BR, and the tag under it as quiet
  * mono text, always in the same place, so a wrapped label never moves the tag or the value.
@@ -1376,42 +1478,52 @@ function DocumentData({ detail }: { detail: Detail }) {
     },
   ];
   const specific =
-    data.kind === "invoice" || data.kind === "summary" || data.kind === "service-invoice"
+    data.kind === "transport"
       ? [
           {
             key: "issuer",
             term: "Emitente",
-            value: (
-              <>
-                {data.issuer.name} ·{" "}
-                <span className="ui-mono">{formatCnpj(data.issuer.document)}</span>
-              </>
-            ),
+            value: partyText(data.issuer),
           },
           { key: "issued", term: "Data de emissão", value: formatIsoDate(data.issuedAt) },
-          ...(data.kind === "invoice"
-            ? invoiceFields(data)
-            : [
-                {
-                  key: "total",
-                  term: "Total declarado",
-                  value: <span className="fiscal-num">{formatBRL(data.total)}</span>,
-                },
-              ]),
+          ...transportFields(data),
         ]
-      : [
-          {
-            key: "event",
-            term: "Tipo / sequência do evento",
-            value: `${data.type} / ${data.sequence}`,
-          },
-          { key: "occurred", term: "Ocorrência", value: data.occurredAt },
-          {
-            key: "author",
-            term: "Autor",
-            value: <span className="ui-mono">{data.author.document}</span>,
-          },
-        ];
+      : data.kind === "invoice" || data.kind === "summary" || data.kind === "service-invoice"
+        ? [
+            {
+              key: "issuer",
+              term: "Emitente",
+              value: (
+                <>
+                  {data.issuer.name} ·{" "}
+                  <span className="ui-mono">{formatCnpj(data.issuer.document)}</span>
+                </>
+              ),
+            },
+            { key: "issued", term: "Data de emissão", value: formatIsoDate(data.issuedAt) },
+            ...(data.kind === "invoice"
+              ? invoiceFields(data)
+              : [
+                  {
+                    key: "total",
+                    term: "Total declarado",
+                    value: <span className="fiscal-num">{formatBRL(data.total)}</span>,
+                  },
+                ]),
+          ]
+        : [
+            {
+              key: "event",
+              term: "Tipo / sequência do evento",
+              value: `${data.type} / ${data.sequence}`,
+            },
+            { key: "occurred", term: "Ocorrência", value: data.occurredAt },
+            {
+              key: "author",
+              term: "Autor",
+              value: <span className="ui-mono">{data.author.document}</span>,
+            },
+          ];
   const paymentLinks = data.kind === "invoice" ? data.nt2026006?.gPgtoVinc : null;
   const card = (
     <Card title="Dados do documento">
@@ -1508,6 +1620,10 @@ function Items({ scope, detail }: { scope: Scope; detail: Detail }) {
       <Card title="Itens">
         {detail.payload.kind === "summary" ? (
           <SummaryOnly />
+        ) : detail.payload.kind === "transport" || detail.payload.kind === "transport-event" ? (
+          <p className="ui-help">
+            O CT-e não tem itens: os valores da prestação e as NF-e transportadas estão em Dados.
+          </p>
         ) : (
           <p className="ui-help">Este artefato não contém os itens de uma NF-e completa.</p>
         )}
@@ -1629,7 +1745,10 @@ function Versions({
                 }}
               >
                 <option value="event">Evento completo</option>
-                <option value="event-summary">Resumo de evento</option>
+                {/* Event summaries come only from the NF-e distribution. */}
+                {detail.model === "55" ? (
+                  <option value="event-summary">Resumo de evento</option>
+                ) : null}
               </Select>
             </FormField>
           </div>
@@ -1669,7 +1788,9 @@ function Versions({
                         },
                       ]}
                     />
-                    {payload.kind === "event" || payload.kind === "event-summary" ? (
+                    {payload.kind === "event" ||
+                    payload.kind === "event-summary" ||
+                    payload.kind === "transport-event" ? (
                       <p>
                         Evento {payload.type}, sequência {payload.sequence}, ocorrido em{" "}
                         {payload.occurredAt}.
