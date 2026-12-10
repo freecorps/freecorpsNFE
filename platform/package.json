@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "@convex-dev/aggregate": "0.4.0",
-    "@convex-dev/better-auth": "0.12.5",
+    "@convex-dev/better-auth": "0.13.1",
     "@convex-dev/migrations": "0.3.9",
     "@convex-dev/workpool": "0.4.13",
     "@freecorps/contracts": "workspace:*",
@@ -19,7 +19,7 @@
     "@freecorps/fiscal-nfe": "workspace:*",
     "@freecorps/fiscal-nfse": "workspace:*",
     "@freecorps/mail-sdk": "0.1.1",
-    "better-auth": "1.6.33",
+    "better-auth": "1.7.30",
     "convex": "1.49.0",
     "convex-helpers": "0.1.129",
     "fflate": "0.8.3",

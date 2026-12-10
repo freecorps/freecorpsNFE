@@ -301,10 +301,8 @@ console novo. Para testar autenticação remota, usar a URL de validação; loca
 não faz parte das origens confiáveis. Para desenvolvimento local da nova
 plataforma, usar o perfil `platform` dos [scripts de worktree](../worktrees.md).
 
-Better Auth `1.6.33` e `@convex-dev/better-auth` `0.12.5` estão fixados no lockfile.
-Um [patch](../../patches/README.md) corrige a inferência de tipos do provider
-React, traz da 0.13.0 o cache de token por sessão desse provider e acrescenta
-um índice ao schema do componente.
+Better Auth `1.7.30` e `@convex-dev/better-auth` `0.13.1` estão fixados no
+lockfile, sem patch ([histórico](../../patches/README.md#better-auth-retirado)).
 
 `baseURL` usa `https://modest-seal-118.convex.site`. `trustedOrigins`, CORS e
 callbacks relativos aceitam apenas o painel indicado acima. Login usa e-mail e
