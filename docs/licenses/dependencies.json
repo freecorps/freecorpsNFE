@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "lockSha256": "4e47ade4091948aa2263709df6f051a0d88e8647ec7520c146c31939b4cc9c8f",
+  "lockSha256": "792b4ca5f13e9be48336209d066cab43000ef35e7c22d6070c09db90650e7464",
   "method": "Exact registry manifests matched to every locked tarball integrity, including optional platforms and development tools. License declarations require the review in LICENSING.md; this is not a compatibility verdict.",
   "packages": [
     {
@@ -5901,6 +5901,11 @@
       "integrity": "sha512-1ca71Zgiu6ORjHqFBDpnSMTR2ReToX4l1Au1VFLyVeBTFavzQnv5JxMFr3ukHVKpSrSA2MCk0lNJSykjUfz7Zg==",
       "repository": "git://github.com/soldair/node-qrcode.git",
       "direct": [
+        {
+          "workspace": "apps/console",
+          "kind": "dependencies",
+          "dependency": "qrcode"
+        },
         {
           "workspace": "packages/fiscal-nfse",
           "kind": "dependencies",

@@ -51,6 +51,25 @@ const knownRoutes = new Set([
   "/email-otp/request-password-reset",
   "/email-otp/reset-password",
   "/forget-password/email-otp",
+  "/two-factor/enable",
+  "/two-factor/disable",
+  "/two-factor/get-totp-uri",
+  "/two-factor/verify-totp",
+  "/two-factor/verify-backup-code",
+  "/two-factor/generate-backup-codes",
+]);
+/** Routes that check a password or a second-factor code: the tightest IP window. */
+const credentialRoutes = new Set([
+  "/sign-in/email",
+  "/sign-up/email",
+  "/change-password",
+  "/change-email",
+  "/two-factor/enable",
+  "/two-factor/disable",
+  "/two-factor/get-totp-uri",
+  "/two-factor/verify-totp",
+  "/two-factor/verify-backup-code",
+  "/two-factor/generate-backup-codes",
 ]);
 
 export const accountInitiationRoutes = new Set([
@@ -127,11 +146,7 @@ export async function prepareAuthRequest(
   if (!("runMutation" in ctx)) return Response.json({ code: "AUTH_UNAVAILABLE" }, { status: 503 });
   const requestedRoute = path.replace(/^\/api\/auth/, "");
   const route = knownRoutes.has(requestedRoute) ? requestedRoute : "other";
-  const max = route.includes("email-otp")
-    ? 3
-    : ["/sign-in/email", "/sign-up/email", "/change-password", "/change-email"].includes(route)
-      ? 5
-      : 30;
+  const max = route.includes("email-otp") ? 3 : credentialRoutes.has(route) ? 5 : 30;
   const result = await limiter.limit(ctx, "auth-request", {
     key: await digest(`${ip ? ipBucket(ip) : "no-trusted-ip"}|${route}`),
     config: { kind: "fixed window", rate: max, period: 60_000, capacity: max, start: 0 },

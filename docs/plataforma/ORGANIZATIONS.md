@@ -22,6 +22,21 @@ renovação da sessão não conta como login. Sem isso, o servidor recusa com
 console então pede a senha da conta, entra de novo e repete a ação uma vez
 (`apps/console/src/session/recent-login.tsx`).
 
+A verificação em duas etapas é opcional para cada pessoa, em "Minha conta":
+um aplicativo autenticador (TOTP, plugin `twoFactor` do Better Auth) e dez
+códigos de recuperação de uso único, guardados cifrados. Ativar, desativar e
+gerar novos códigos pedem a senha; a ativação só termina quando o primeiro
+código do aplicativo confere. Com ela ativa, `/sign-in/email` não abre sessão:
+responde `twoFactorRedirect` e o console pede o código do aplicativo ou um
+código de recuperação, inclusive no diálogo de login recente. Dez códigos
+errados seguidos bloqueiam a verificação por 15 minutos (padrão do plugin), e
+as rotas `/two-factor/*` que conferem senha ou código têm a janela de cinco
+pedidos por minuto e IP. Código por e-mail não é segundo fator aqui: o servidor
+recusa `/two-factor/send-otp`, `/two-factor/verify-otp` e a ativação com
+`method: "otp"` (`TWO_FACTOR_METHOD_UNAVAILABLE`). Quem perde o aplicativo e
+os códigos de recuperação não recupera a conta sozinho pelo e-mail: a
+recuperação de senha não desliga o segundo fator.
+
 ## Matriz do recorte B02/F01
 
 | Operação                                                           | Owner | Admin | Developer | Operator | Viewer |

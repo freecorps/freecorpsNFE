@@ -27,6 +27,7 @@ vi.mock("convex/react", async (original) => ({
 vi.mock("./auth", () => ({
   authClient: {
     signIn: { email: vi.fn() },
+    twoFactor: { verifyTotp: vi.fn(), verifyBackupCode: vi.fn() },
     signUp: { email: async () => ({ data: {}, error: null }) },
     emailOtp: { verifyEmail: async () => ({ data: {}, error: null }) },
   },
@@ -297,5 +298,47 @@ describe("clique de anúncio (#425)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Verificar e-mail" }));
     await vi.waitFor(async () => expect(await signIn()).toHaveLength(1));
     expect((await signIn())[0]).toMatchObject({ fetchOptions: { query: { gclid } } });
+  });
+});
+
+describe("verificação em duas etapas no login", () => {
+  it("depois da senha, pede o código do aplicativo ou um código de recuperação", async () => {
+    await renderLogin("installation");
+    const { authClient: client } = await import("./auth");
+    vi.mocked(client.signIn.email).mockResolvedValueOnce({
+      data: { twoFactorRedirect: true, twoFactorMethods: ["totp"] },
+      error: null,
+    } as never);
+    vi.mocked(client.twoFactor.verifyTotp).mockResolvedValueOnce({
+      data: null,
+      error: { status: 401 },
+    } as never);
+    fireEvent.change(screen.getByLabelText("E-mail"), { target: { value: "ana@example.invalid" } });
+    fireEvent.change(screen.getByLabelText("Senha"), {
+      target: { value: "frase longa de teste 123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Entrar no painel" }));
+    const field = await screen.findByLabelText("Código do aplicativo autenticador");
+    fireEvent.change(field, { target: { value: "123 456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar e entrar" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Código incorreto ou expirado. Confira e tente de novo.",
+    );
+    expect(vi.mocked(client.twoFactor.verifyTotp)).toHaveBeenCalledWith({ code: "123456" });
+    fireEvent.click(screen.getByRole("button", { name: "Usar um código de recuperação" }));
+    vi.mocked(client.twoFactor.verifyBackupCode).mockResolvedValueOnce({
+      data: {},
+      error: null,
+    } as never);
+    fireEvent.change(screen.getByLabelText("Código de recuperação"), {
+      target: { value: " abcde-12345 " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar e entrar" }));
+    await vi.waitFor(() =>
+      expect(vi.mocked(client.twoFactor.verifyBackupCode)).toHaveBeenCalledWith({
+        code: "abcde-12345",
+      }),
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

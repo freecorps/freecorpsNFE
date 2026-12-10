@@ -13,6 +13,7 @@ import { Button } from "../ui/button";
 import { Callout } from "../ui/layout";
 import { FormField, Input } from "../ui/form";
 import { preloadWhenIdle } from "../lib/when-idle";
+import { SecondFactorField, verifySecondFactor } from "./second-factor";
 
 /** Replaces the address with an internal one already checked (`safeRedirect`, `homeHref`). */
 function NavigateHref({ href }: { href: string }) {
@@ -42,6 +43,10 @@ export function Login() {
   const [error, setError] = useState("");
   const [errors, setErrors] = useState<FieldErrors>({});
   const [busy, setBusy] = useState(false);
+  // After the password of an account with a second factor: the code step of the same sign-in.
+  const [secondStep, setSecondStep] = useState(false);
+  const [code, setCode] = useState("");
+  const [backup, setBackup] = useState(false);
   // The shell and the organization's Início, where the sign-in leads, are their own chunks
   // (#566): they download while the person types, so entering does not wait for them.
   useEffect(
@@ -79,6 +84,12 @@ export function Login() {
         password,
         ...(gclid ? { fetchOptions: { query: { gclid } } } : {}),
       });
+      if (!result.error && result.data && "twoFactorRedirect" in result.data) {
+        setCode("");
+        setBackup(false);
+        setSecondStep(true);
+        return;
+      }
       if (result.error) {
         rememberEmail(email);
         setError(
@@ -95,7 +106,70 @@ export function Login() {
       setBusy(false);
     }
   }
+  async function submitCode(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!code.trim()) return;
+    setBusy(true);
+    setError("");
+    try {
+      // Success sets the session: `isAuthenticated` then leads to the page above.
+      setError(await verifySecondFactor(code, backup));
+    } catch {
+      setError("Não foi possível conectar. Verifique sua conexão e tente novamente.");
+    } finally {
+      setBusy(false);
+    }
+  }
   const forward = { ...(redirect ? { redirect } : {}), ...(gclid ? { gclid } : {}) };
+  if (secondStep)
+    return (
+      <AuthLayout>
+        <section className="auth-card" aria-labelledby="login-title">
+          <p className="auth-card__eyebrow">Sua conta</p>
+          <h1 id="login-title" className="auth-card__title">
+            Confirme que é você.
+          </h1>
+          <p className="auth-card__description">
+            Sua conta usa verificação em duas etapas. Informe o código do aplicativo autenticador.
+          </p>
+          <form className="ui-form" onSubmit={submitCode} aria-busy={busy} noValidate>
+            <SecondFactorField
+              id="second-factor"
+              code={code}
+              setCode={setCode}
+              backup={backup}
+              setBackup={setBackup}
+              disabled={busy}
+            />
+            {error && (
+              <Callout tone="danger" role="alert">
+                <p>{error}</p>
+              </Callout>
+            )}
+            <Button
+              type="submit"
+              variant="primary"
+              block
+              loading={busy}
+              loadingLabel="Confirmando…"
+            >
+              Confirmar e entrar
+            </Button>
+            <Button
+              variant="ghost"
+              block
+              disabled={busy}
+              onClick={() => {
+                setSecondStep(false);
+                setError("");
+              }}
+            >
+              Voltar
+            </Button>
+          </form>
+        </section>
+      </AuthLayout>
+    );
   return (
     <AuthLayout>
       <section className="auth-card" aria-labelledby="login-title">

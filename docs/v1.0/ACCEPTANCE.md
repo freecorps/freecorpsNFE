@@ -58,6 +58,14 @@ por senha nos últimos 15 minutos; `keys.test.ts`, `certificates.test.ts` e
 repetição no console. A troca de token do Convex depois do novo login não tem
 prova automatizada no navegador.
 
+A verificação em duas etapas (TOTP e códigos de recuperação) é opcional por
+pessoa. `hostedAuth.test.ts` › "asks an enrolled person for the authenticator
+code or a single-use backup code" prova a ativação confirmada pelo primeiro
+código, o login sem sessão até o código, o código errado, o código de
+recuperação de uso único e a recusa do código por e-mail; `two-factor.test.tsx`,
+`login.test.tsx` e `recent-login.test.tsx` provam as telas. Nenhum aplicativo
+autenticador real foi usado contra o site hospedado.
+
 Código implementado, publicação em um ambiente e aceite são estados distintos.
 Um contrato documentado ou um teste local não comprova a jornada inteira,
 compatibilidade com todas as fontes fiscais ou prontidão de produção. A tabela

@@ -3,6 +3,7 @@ import { authClient } from "./auth";
 import { errorCode } from "../lib/errors";
 import { ConfirmDialog } from "../ui/dialog";
 import { FormField, Input } from "../ui/form";
+import { SecondFactorField, verifySecondFactor } from "./second-factor";
 
 /** Code the server answers when the action needs a password login from the last 15 minutes. */
 export const RECENT_LOGIN_REQUIRED = "RECENT_LOGIN_REQUIRED";
@@ -24,6 +25,11 @@ export function useRecentLogin() {
   const field = useRef<HTMLInputElement>(null);
   const [password, setPassword] = useState("");
   const [asking, setAsking] = useState(false);
+  // An account with a second factor: after the password, the same dialog asks the code.
+  const [step, setStep] = useState<"password" | "code">("password");
+  const [code, setCode] = useState("");
+  const [backup, setBackup] = useState(false);
+  const keepOpen = useRef(false);
   const answer = useRef<((confirmed: boolean) => void) | null>(null);
   const switched = useRef<{ from: string | null; resolve: () => void } | null>(null);
 
@@ -45,6 +51,9 @@ export function useRecentLogin() {
       const confirmed = await new Promise<boolean>((resolve) => {
         answer.current = resolve;
         setPassword("");
+        setCode("");
+        setBackup(false);
+        setStep("password");
         setAsking(true);
       });
       if (!confirmed) throw error;
@@ -58,13 +67,31 @@ export function useRecentLogin() {
   }
 
   async function confirm() {
-    if (!password) return "Digite sua senha.";
+    if (step === "password" ? !password : !code.trim()) return "Preencha o campo para continuar.";
     const switchedSession = new Promise<void>((resolve) => {
       switched.current = { from: sessionId, resolve };
       setTimeout(resolve, SESSION_SWITCH_MS);
     });
     try {
+      if (step === "code") {
+        const failure = await verifySecondFactor(code, backup);
+        if (failure) {
+          switched.current = null;
+          return failure;
+        }
+        await switchedSession;
+        setPassword("");
+        setCode("");
+        settle(true);
+        return "";
+      }
       const result = await authClient.signIn.email({ email, password });
+      if (!result.error && result.data && "twoFactorRedirect" in result.data) {
+        switched.current = null;
+        keepOpen.current = true;
+        setStep("code");
+        return "";
+      }
       if (result.error) {
         switched.current = null;
         if (result.error.status === 429)
@@ -87,6 +114,11 @@ export function useRecentLogin() {
     <ConfirmDialog
       open={asking}
       onOpenChange={(open) => {
+        // The password opened the code step: the dialog stays for it.
+        if (!open && keepOpen.current) {
+          keepOpen.current = false;
+          return;
+        }
         setAsking(open);
         if (!open) {
           setPassword("");
@@ -99,19 +131,29 @@ export function useRecentLogin() {
       busyLabel="Confirmando…"
       tone="primary"
       initialFocus={() => field.current}
-      confirmDisabled={!password}
+      confirmDisabled={step === "password" ? !password : !code.trim()}
       onConfirm={confirm}
     >
-      <FormField id={fieldId} label="Senha da conta">
-        <Input
-          ref={field}
+      {step === "password" ? (
+        <FormField id={fieldId} label="Senha da conta">
+          <Input
+            ref={field}
+            id={fieldId}
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+          />
+        </FormField>
+      ) : (
+        <SecondFactorField
           id={fieldId}
-          type="password"
-          autoComplete="current-password"
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
+          code={code}
+          setCode={setCode}
+          backup={backup}
+          setBackup={setBackup}
         />
-      </FormField>
+      )}
     </ConfirmDialog>
   );
   return { guard, dialog };
