@@ -87,16 +87,16 @@ export function children(node: Element, local?: string, ns = NFE_NS): Element[] 
       (!local || (n as Element).localName === local),
   );
 }
-export function child(node: Element, local: string, optional = false): Element | null {
-  const found = children(node, local);
+export function child(node: Element, local: string, optional = false, ns = NFE_NS): Element | null {
+  const found = children(node, local, ns);
   if (found.length > 1 || (!optional && !found.length)) return fail("XML_FIELD_INVALID", local);
   return found[0] ?? null;
 }
-export function required(node: Element, local: string): Element {
-  return child(node, local)!;
+export function required(node: Element, local: string, ns = NFE_NS): Element {
+  return child(node, local, false, ns)!;
 }
-export function value(node: Element, local: string, optional = false): string | null {
-  const found = child(node, local, optional);
+export function value(node: Element, local: string, optional = false, ns = NFE_NS): string | null {
+  const found = child(node, local, optional, ns);
   if (!found) return null;
   if (Array.from(found.childNodes).some((n) => n.nodeType === 1))
     return fail("XML_FIELD_INVALID", local);
@@ -104,8 +104,8 @@ export function value(node: Element, local: string, optional = false): string | 
   if (!text || text.length > 10_000) return fail("XML_FIELD_INVALID", local);
   return text;
 }
-export function text(node: Element, local: string): string {
-  return value(node, local)!;
+export function text(node: Element, local: string, ns = NFE_NS): string {
+  return value(node, local, false, ns)!;
 }
 export function serialize(node: Node): string {
   return new XMLSerializer().serializeToString(node);

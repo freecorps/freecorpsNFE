@@ -1,0 +1,218 @@
+{
+  "version": 1,
+  "retrievedAt": "2026-12-10",
+  "sources": [
+    {
+      "id": "cte-4.00-nt2026005",
+      "source": "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=jLXuXo1j17A%3D",
+      "archiveSha256": "9e0610eacbe5d83d61fead11582c3d33a70ce204db9465221b1de6832992424c",
+      "nested": null
+    }
+  ],
+  "files": [
+    {
+      "path": "cte-4.00-nt2026005/cte_v4.00.xsd",
+      "sourceArchive": "cte-4.00-nt2026005",
+      "archivePath": "PL_CTe_400_NT2026.005 RTC SN_1.00/cte_v4.00.xsd",
+      "sha256": "39d01ef5afad8a44102871561c92dfc58be9fdd761f320ceb1f8cb136ebff320",
+      "declaredEncoding": "UTF-8",
+      "decodedEncoding": "UTF-8",
+      "runtimeUtf8Sha256": "39d01ef5afad8a44102871561c92dfc58be9fdd761f320ceb1f8cb136ebff320"
+    },
+    {
+      "path": "cte-4.00-nt2026005/procCTe_v4.00.xsd",
+      "sourceArchive": "cte-4.00-nt2026005",
+      "archivePath": "PL_CTe_400_NT2026.005 RTC SN_1.00/procCTe_v4.00.xsd",
+      "sha256": "f8646422637971c40589d78a02e11aa23f5c472a77ad68955809c9ccea61fe5b",
+      "declaredEncoding": "UTF-8",
+      "decodedEncoding": "UTF-8",
+      "runtimeUtf8Sha256": "f8646422637971c40589d78a02e11aa23f5c472a77ad68955809c9ccea61fe5b"
+    },
+    {
+      "path": "cte-4.00-nt2026005/cteOS_v4.00.xsd",
+      "sourceArchive": "cte-4.00-nt2026005",
+      "archivePath": "PL_CTe_400_NT2026.005 RTC SN_1.00/cteOS_v4.00.xsd",
+      "sha256": "5a473367ef036c71c8829985207a933c9c3155daf2a281c132def6d05b499403",
+      "declaredEncoding": "UTF-8",
+      "decodedEncoding": "UTF-8",
+      "runtimeUtf8Sha256": "5a473367ef036c71c8829985207a933c9c3155daf2a281c132def6d05b499403"
+    },
+    {
+      "path": "cte-4.00-nt2026005/procCTeOS_v4.00.xsd",
+      "sourceArchive": "cte-4.00-nt2026005",
+      "archivePath": "PL_CTe_400_NT2026.005 RTC SN_1.00/procCTeOS_v4.00.xsd",
+      "sha256": "f14a40e59b0547d9394e4b1bb185bd7955b4d6d12deb7f85fa3241404f1e3eff",
+      "declaredEncoding": "UTF-8",
+      "decodedEncoding": "UTF-8",
+      "runtimeUtf8Sha256": "f14a40e59b0547d9394e4b1bb185bd7955b4d6d12deb7f85fa3241404f1e3eff"
+    },
+    {
+      "path": "cte-4.00-nt2026005/cteTiposBasico_v4.00.xsd",
+      "sourceArchive": "cte-4.00-nt2026005",
+      "archivePath": "PL_CTe_400_NT2026.005 RTC SN_1.00/cteTiposBasico_v4.00.xsd",
+      "sha256": "8052be3eed4bb54f3e0e4881b589b65b34bf0d63aa333ef286235de088968ca3",
+      "declaredEncoding": "UTF-8",
+      "decodedEncoding": "UTF-8",
+      "runtimeUtf8Sha256": "8052be3eed4bb54f3e0e4881b589b65b34bf0d63aa333ef286235de088968ca3"
+    },
+    {
+      "path": "cte-4.00-nt2026005/tiposGeralCTe_v4.00.xsd",
+      "sourceArchive": "cte-4.00-nt2026005",
+      "archivePath": "PL_CTe_400_NT2026.005 RTC SN_1.00/tiposGeralCTe_v4.00.xsd",
+      "sha256": "c34c9e5a120f528c17153d2224e0452819c50c708d8d96b77dfc505c4f76c201",
+      "declaredEncoding": "UTF-8",
+      "decodedEncoding": "UTF-8",
+      "runtimeUtf8Sha256": "c34c9e5a120f528c17153d2224e0452819c50c708d8d96b77dfc505c4f76c201"
+    },
+    {
+      "path": "cte-4.00-nt2026005/DFeTiposBasicos_v1.00.xsd",
+      "sourceArchive": "cte-4.00-nt2026005",
+      "archivePath": "PL_CTe_400_NT2026.005 RTC SN_1.00/DFeTiposBasicos_v1.00.xsd",
+      "sha256": "7b830cec8bcf2f6fc4336d5e946b3d1a37fa65be5309f206042c6cad4e709016",
+      "declaredEncoding": "UTF-8",
+      "decodedEncoding": "UTF-8",
+      "runtimeUtf8Sha256": "7b830cec8bcf2f6fc4336d5e946b3d1a37fa65be5309f206042c6cad4e709016"
+    },
+    {
+      "path": "cte-4.00-nt2026005/xmldsig-core-schema_v1.01.xsd",
+      "sourceArchive": "cte-4.00-nt2026005",
+      "archivePath": "PL_CTe_400_NT2026.005 RTC SN_1.00/xmldsig-core-schema_v1.01.xsd",
+      "sha256": "8ce2a385b593c85acf09cb03521f9e730dad2b2e6a5d02cc6f5b688ca94ce230",
+      "declaredEncoding": "utf-8",
+      "decodedEncoding": "utf-8",
+      "runtimeUtf8Sha256": "dc6573efbb3bbf10b06a7434144fddadc003d2ddb309a180a3c764464854cafd"
+    },
+    {
+      "path": "cte-4.00-nt2026005/cteModalRodoviario_v4.00.xsd",
+      "sourceArchive": "cte-4.00-nt2026005",
+      "archivePath": "PL_CTe_400_NT2026.005 RTC SN_1.00/cteModalRodoviario_v4.00.xsd",
+      "sha256": "f7f80a8cbbeb62ceb785cc62ca4af9983b125b8f45e98e97c7a928e395647292",
+      "declaredEncoding": "UTF-8",
+      "decodedEncoding": "UTF-8",
+      "runtimeUtf8Sha256": "f7f80a8cbbeb62ceb785cc62ca4af9983b125b8f45e98e97c7a928e395647292"
+    },
+    {
+      "path": "cte-4.00-nt2026005/cteModalRodoviarioOS_v4.00.xsd",
+      "sourceArchive": "cte-4.00-nt2026005",
+      "archivePath": "PL_CTe_400_NT2026.005 RTC SN_1.00/cteModalRodoviarioOS_v4.00.xsd",
+      "sha256": "134d26f53e475dc08932ec95331213edcb64bae749d92314d8bc880eacec52b4",
+      "declaredEncoding": "UTF-8",
+      "decodedEncoding": "UTF-8",
+      "runtimeUtf8Sha256": "134d26f53e475dc08932ec95331213edcb64bae749d92314d8bc880eacec52b4"
+    },
+    {
+      "path": "cte-4.00-nt2026005/cteModalAereo_v4.00.xsd",
+      "sourceArchive": "cte-4.00-nt2026005",
+      "archivePath": "PL_CTe_400_NT2026.005 RTC SN_1.00/cteModalAereo_v4.00.xsd",
+      "sha256": "c383586a73ae8e8c9eda444faeb8219a8e049429bb4cf27bf4ef5cc1f7638c40",
+      "declaredEncoding": "UTF-8",
+      "decodedEncoding": "UTF-8",
+      "runtimeUtf8Sha256": "c383586a73ae8e8c9eda444faeb8219a8e049429bb4cf27bf4ef5cc1f7638c40"
+    },
+    {
+      "path": "cte-4.00-nt2026005/cteModalAquaviario_v4.00.xsd",
+      "sourceArchive": "cte-4.00-nt2026005",
+      "archivePath": "PL_CTe_400_NT2026.005 RTC SN_1.00/cteModalAquaviario_v4.00.xsd",
+      "sha256": "606686017e7b79d7fe4ee16b96723832f73949081b99fec2817547e933c6a423",
+      "declaredEncoding": "UTF-8",
+      "decodedEncoding": "UTF-8",
+      "runtimeUtf8Sha256": "606686017e7b79d7fe4ee16b96723832f73949081b99fec2817547e933c6a423"
+    },
+    {
+      "path": "cte-4.00-nt2026005/cteModalFerroviario_v4.00.xsd",
+      "sourceArchive": "cte-4.00-nt2026005",
+      "archivePath": "PL_CTe_400_NT2026.005 RTC SN_1.00/cteModalFerroviario_v4.00.xsd",
+      "sha256": "d9de99d222d6a7c8a0234382a293bc14e60b5ee156dee1fc900f56da5ffed45c",
+      "declaredEncoding": "UTF-8",
+      "decodedEncoding": "UTF-8",
+      "runtimeUtf8Sha256": "d9de99d222d6a7c8a0234382a293bc14e60b5ee156dee1fc900f56da5ffed45c"
+    },
+    {
+      "path": "cte-4.00-nt2026005/cteModalDutoviario_v4.00.xsd",
+      "sourceArchive": "cte-4.00-nt2026005",
+      "archivePath": "PL_CTe_400_NT2026.005 RTC SN_1.00/cteModalDutoviario_v4.00.xsd",
+      "sha256": "d6690a955ec52bc8a7bdfaa75dde51daf950f6f7deb7ff88685f923fe890c3f8",
+      "declaredEncoding": "UTF-8",
+      "decodedEncoding": "UTF-8",
+      "runtimeUtf8Sha256": "d6690a955ec52bc8a7bdfaa75dde51daf950f6f7deb7ff88685f923fe890c3f8"
+    },
+    {
+      "path": "cte-4.00-nt2026005/cteMultiModal_v4.00.xsd",
+      "sourceArchive": "cte-4.00-nt2026005",
+      "archivePath": "PL_CTe_400_NT2026.005 RTC SN_1.00/cteMultiModal_v4.00.xsd",
+      "sha256": "deac2b6be5000affdc89e5cfaedbae82519da9c95a1b0c55c8e1f7d1db20ab34",
+      "declaredEncoding": "UTF-8",
+      "decodedEncoding": "UTF-8",
+      "runtimeUtf8Sha256": "deac2b6be5000affdc89e5cfaedbae82519da9c95a1b0c55c8e1f7d1db20ab34"
+    },
+    {
+      "path": "cte-4.00-nt2026005/eventoCTe_v4.00.xsd",
+      "sourceArchive": "cte-4.00-nt2026005",
+      "archivePath": "PL_CTe_400_NT2026.005 RTC SN_1.00/eventoCTe_v4.00.xsd",
+      "sha256": "936aa018cf1b30cfbac4bebb226ea34cd1195512d156250b8eedf52196bcfd6c",
+      "declaredEncoding": "UTF-8",
+      "decodedEncoding": "UTF-8",
+      "runtimeUtf8Sha256": "936aa018cf1b30cfbac4bebb226ea34cd1195512d156250b8eedf52196bcfd6c"
+    },
+    {
+      "path": "cte-4.00-nt2026005/procEventoCTe_v4.00.xsd",
+      "sourceArchive": "cte-4.00-nt2026005",
+      "archivePath": "PL_CTe_400_NT2026.005 RTC SN_1.00/procEventoCTe_v4.00.xsd",
+      "sha256": "a8dba6b75c36234b019a98017b3da0122ab19739f992a742e9cb9ec8b6abef3f",
+      "declaredEncoding": "UTF-8",
+      "decodedEncoding": "UTF-8",
+      "runtimeUtf8Sha256": "a8dba6b75c36234b019a98017b3da0122ab19739f992a742e9cb9ec8b6abef3f"
+    },
+    {
+      "path": "cte-4.00-nt2026005/eventoCTeTiposBasico_v4.00.xsd",
+      "sourceArchive": "cte-4.00-nt2026005",
+      "archivePath": "PL_CTe_400_NT2026.005 RTC SN_1.00/eventoCTeTiposBasico_v4.00.xsd",
+      "sha256": "bd42e4a63cfff5670f65a9aa4517c7a087ee2c42c39abd77e4c4c9a1a7ed4bae",
+      "declaredEncoding": "UTF-8",
+      "decodedEncoding": "UTF-8",
+      "runtimeUtf8Sha256": "bd42e4a63cfff5670f65a9aa4517c7a087ee2c42c39abd77e4c4c9a1a7ed4bae"
+    },
+    {
+      "path": "cte-4.00-nt2026005/evCancCTe_v4.00.xsd",
+      "sourceArchive": "cte-4.00-nt2026005",
+      "archivePath": "PL_CTe_400_NT2026.005 RTC SN_1.00/evCancCTe_v4.00.xsd",
+      "sha256": "ac4c0b6007944a112b9a061c656872d2c959e4ee9673a0c6673d84ab4c9fbb03",
+      "declaredEncoding": "UTF-8",
+      "decodedEncoding": "UTF-8",
+      "runtimeUtf8Sha256": "ac4c0b6007944a112b9a061c656872d2c959e4ee9673a0c6673d84ab4c9fbb03"
+    },
+    {
+      "path": "cte-4.00-nt2026005/evCCeCTe_v4.00.xsd",
+      "sourceArchive": "cte-4.00-nt2026005",
+      "archivePath": "PL_CTe_400_NT2026.005 RTC SN_1.00/evCCeCTe_v4.00.xsd",
+      "sha256": "b3c16caf63d53d2c3740767921f2b271f8328e38796d9e81d12d4d312b04c706",
+      "declaredEncoding": "UTF-8",
+      "decodedEncoding": "UTF-8",
+      "runtimeUtf8Sha256": "b3c16caf63d53d2c3740767921f2b271f8328e38796d9e81d12d4d312b04c706"
+    },
+    {
+      "path": "cte-4.00-nt2026005/evPrestDesacordo_v4.00.xsd",
+      "sourceArchive": "cte-4.00-nt2026005",
+      "archivePath": "PL_CTe_400_NT2026.005 RTC SN_1.00/evPrestDesacordo_v4.00.xsd",
+      "sha256": "74dd96739ac7ddb2131ba11ab05e926fd2f600cc2c6480b128245339aec2612a",
+      "declaredEncoding": "UTF-8",
+      "decodedEncoding": "UTF-8",
+      "runtimeUtf8Sha256": "74dd96739ac7ddb2131ba11ab05e926fd2f600cc2c6480b128245339aec2612a"
+    },
+    {
+      "path": "cte-4.00-nt2026005/evCancPrestDesacordo_v4.00.xsd",
+      "sourceArchive": "cte-4.00-nt2026005",
+      "archivePath": "PL_CTe_400_NT2026.005 RTC SN_1.00/evCancPrestDesacordo_v4.00.xsd",
+      "sha256": "1f179f21bf369b415a9360c5dc21b78c3f90b6870cf2375dc5761eaff893f6b4",
+      "declaredEncoding": "UTF-8",
+      "decodedEncoding": "UTF-8",
+      "runtimeUtf8Sha256": "1f179f21bf369b415a9360c5dc21b78c3f90b6870cf2375dc5761eaff893f6b4"
+    }
+  ],
+  "redistribution": {
+    "license": "not-explicitly-stated",
+    "source": "Official CT-e portal archive (state finance secretariats and Receita Federal)",
+    "xmldsig": "W3C Software Notice and License 19980720, full text in LICENSING.md",
+    "decision": "Redistributed unmodified under the 2026-10-20 maintainer decision for official schemas; see LICENSING.md"
+  }
+}

@@ -1,12 +1,13 @@
 {
   "name": "@freecorps/fiscal-nfe",
   "version": "0.1.0",
-  "description": "Independent NF-e parsing, versioned normalization and technical validation",
+  "description": "Independent NF-e and CT-e parsing, versioned normalization and technical validation",
   "license": "SEE LICENSE IN LICENSING.md",
   "files": [
     "dist",
     "README.md",
     "schemas/manifest.json",
+    "schemas/cte/manifest.json",
     "LICENSE",
     "NOTICE",
     "LICENSING.md",
@@ -25,6 +26,10 @@
     "./distribution": {
       "types": "./dist/distribution.d.ts",
       "default": "./dist/distribution.js"
+    },
+    "./cte": {
+      "types": "./dist/cte.d.ts",
+      "default": "./dist/cte.js"
     }
   },
   "publishConfig": {

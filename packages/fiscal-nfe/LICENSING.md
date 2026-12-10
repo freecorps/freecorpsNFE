@@ -24,6 +24,14 @@ PL 010d_v1.03 (10/07/2026), na mesma condição. O pacote dos eventos publica
 publicado. A decisão sobre cada pacote do portal está em
 `docs/plataforma/NFE-SCHEMAS.md`.
 
+Em 10/12/2026 entraram, na mesma condição, os XSDs do CT-e e do CT-e OS do
+pacote "PL_CTe_400 NT 2026.005 RTC SN v1.00" publicado no Portal Nacional do
+CT-e (https://www.cte.fazenda.gov.br), elaborados pelas Secretarias de Fazenda
+e pela Receita Federal. O artefato os incorpora em `dist/cte/schemas.json`;
+origem, hashes e conversões estão em `schemas/cte/manifest.json`, e a decisão
+sobre cada pacote do portal em `docs/plataforma/CTE-SCHEMAS.md`. O portal
+também não declara licença para esses arquivos.
+
 ### XMLDSig
 
 `xmldsig-core-schema_v1.01.xsd`, repetido em cada pacote de liberação, é uma

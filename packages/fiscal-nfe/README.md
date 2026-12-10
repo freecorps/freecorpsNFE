@@ -1,7 +1,7 @@
 # @freecorps/fiscal-nfe
 
-Parsing específico de NF-e 55, normalização versionada e validação técnica
-offline em Node. Nenhuma API exige conta, variáveis do SaaS ou Convex.
+Parsing específico de NF-e 55 e, no subcaminho `/cte`, de CT-e 57 e CT-e OS
+67, com normalização versionada e validação técnica offline em Node. Nenhuma API exige conta, variáveis do SaaS ou Convex.
 O conector de distribuição DF-e (`distributionRequest`, `parseDistribution` e
 `distribute`) recebe transporte e credencial do chamador; a fronteira está
 descrita em `docs/plataforma/CAPTURE.md`, na documentação da plataforma. Ele
@@ -13,10 +13,11 @@ envio. Passe o mesmo `mode` a `parseDistribution`: na resposta de
 envelope fica com o chamador: `envelopeAccessKey` a lê de resumos, NF-e
 processadas e eventos e devolve `null` quando não consegue confirmá-la.
 
-A entrada principal reexporta tudo. Dois subcaminhos carregam menos:
+A entrada principal reexporta tudo da NF-e. Três subcaminhos carregam menos:
 `@freecorps/fiscal-nfe/distribution` traz só o conector de distribuição, com o
 XML protegido e o XSD, sem `xml-crypto`, `pdf-lib` nem a normalização; e
-`@freecorps/fiscal-nfe/danfe` traz o gerador de DANFE ([DANFE](#danfe)).
+`@freecorps/fiscal-nfe/danfe` traz o gerador de DANFE ([DANFE](#danfe)); e
+`@freecorps/fiscal-nfe/cte` traz a leitura do CT-e ([CT-e e CT-e OS](#ct-e-e-ct-e-os)).
 
 > [!WARNING]
 > Este componente exige atenção reforçada nas próximas integrações. A revisão
@@ -48,7 +49,10 @@ verificação. Não há um booleano que declare validade fiscal.
 ## Responsabilidade e migração
 
 O pacote se chama `fiscal-nfe` porque schema, chave, tributos e eventos
-pertencem à NF-e. Não é uma biblioteca XML genérica. `fiscal-core` contém somente CNPJ (também usado pelos contratos),
+pertencem à NF-e. Não é uma biblioteca XML genérica. O CT-e entra como
+subcaminho próprio, com catálogo, chave e eventos dele, porque reaproveita a
+leitura protegida do XML e a conferência da assinatura; nada do CT-e muda o
+resultado da NF-e. `fiscal-core` contém somente CNPJ (também usado pelos contratos),
 decimais exatos e tipos de resultados/versões compartilhados. Não antecipamos
 um modelo universal, `br-documents` ou um pacote de fixtures sem consumidor.
 
@@ -246,6 +250,29 @@ da importação: sem assinatura XML válida e protocolo completo da mesma chave 
 ambiente, o PDF sai com "SEM VALOR FISCAL". Denegação, cancelamento, conflito e
 homologação também são marcados. Leiaute, marcas, limites e
 fontes estão em `docs/plataforma/DANFE.md`, na documentação da plataforma.
+
+## CT-e e CT-e OS
+
+`@freecorps/fiscal-nfe/cte` lê CT-e modelo 57 e CT-e OS modelo 67 do leiaute
+4.00 (`CTe`, `cteProc`, `CTeOS`, `cteOSProc`) e os eventos de cancelamento
+110111, carta de correção 110110, prestação em desacordo 610110 e o
+cancelamento dela 610111 (`eventoCTe`, `procEventoCTe`).
+
+```js
+import { processCte, parseCteModel, normalizeCte } from "@freecorps/fiscal-nfe/cte";
+
+const result = processCte(originalBytes, { evaluatedAt: "2026-09-12T15:00:00Z" });
+// result.checks: as mesmas etapas de processNfe; result.normalized.document.kind:
+// "transport" (CT-e e CT-e OS, com `model`) ou "event".
+```
+
+O payload traz participantes, tomador, valores da prestação, impostos com
+caminho (`taxes`), o resumo de IBS/CBS (`ibsCbs`, `documentTotal`) e as
+chaves de NF-e transportadas, com cada decimal como `ExactDecimal`. O catálogo
+de XSDs é separado do da NF-e (`schemas/cte/manifest.json`). Esquemas
+fixados, campos lidos, recusas e limites estão em
+`docs/plataforma/CTE-SCHEMAS.md`. A situação fiscal do CT-e e o DACTE ainda
+não existem.
 
 ## Corpus, XSDs e provas
 

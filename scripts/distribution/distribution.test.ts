@@ -167,6 +167,39 @@ describe("distribuição aceita na #83", () => {
       ).toThrow("hashes do manifesto");
     },
   );
+  it("confere o catálogo do CT-e contra o próprio manifesto, ao lado do da NF-e", () => {
+    const name = "@freecorps/fiscal-nfe";
+    const xsd = "<xs:schema/>";
+    const hash = createHash("sha256").update(xsd).digest("hex");
+    const cte = (recorded = hash) => [
+      { path: "dist/cte/schemas.json", bytes: Buffer.from(JSON.stringify({ "v4/c.xsd": xsd })) },
+      {
+        path: "schemas/cte/manifest.json",
+        bytes: Buffer.from(
+          JSON.stringify({
+            files: [{ path: "v4/c.xsd", sha256: hash, runtimeUtf8Sha256: recorded }],
+          }),
+        ),
+      },
+    ];
+    const report = checkPackageFiles([...withSchemas(name), ...cte()], name);
+    expect(report.embeddedSchemas).toEqual(["dist/schemas.json", "dist/cte/schemas.json"]);
+    expect(() =>
+      checkPackageFiles(
+        [...withSchemas(name), ...cte().filter((f) => f.path !== "schemas/cte/manifest.json")],
+        name,
+      ),
+    ).toThrow("sem manifesto");
+    expect(() =>
+      checkPackageFiles(
+        [...withSchemas(name), ...cte().filter((f) => f.path !== "dist/cte/schemas.json")],
+        name,
+      ),
+    ).toThrow("sem manifesto");
+    expect(() => checkPackageFiles([...withSchemas(name), ...cte("0".repeat(64))], name)).toThrow(
+      "hashes do manifesto",
+    );
+  });
   it("recusa XSD NFS-e (CC BY-ND) alterado na cópia distribuída; NF-e registra a conversão", () => {
     const adjusted = [
       "<xs:schema/>",
