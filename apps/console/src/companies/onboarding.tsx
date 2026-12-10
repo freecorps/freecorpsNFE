@@ -21,13 +21,14 @@ import {
 } from "../ui";
 import { Loading, More, errorText } from "./company-feedback";
 import { CREATE_ANCHOR } from "./company-form";
+import { onboardingArgs } from "../lib/page-queries";
 
 // First steps of the organization: how to start, the company followed and the first import.
 
 type ScopeProps = { org: Organization; contextKey: string };
 
 export function Onboarding({ org, contextKey }: ScopeProps) {
-  const state = useQuery(api.onboarding.get, { organizationId: org.id, contextKey });
+  const state = useQuery(api.onboarding.get, onboardingArgs({ org, contextKey }));
   if (state === undefined)
     return (
       <Page>

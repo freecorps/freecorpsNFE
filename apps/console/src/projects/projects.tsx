@@ -21,6 +21,7 @@ import { CompanyGrants, type GrantSelection } from "./project-grants";
 import { Keys } from "./project-keys";
 import { useAsyncAction } from "../lib/async-action";
 import { type Props, type Project, errorText, Loading, text } from "./project-common";
+import { PROJECTS_PAGE_SIZE, projectArgs, projectsListArgs } from "../lib/page-queries";
 
 type ProjectRow = FunctionReturnType<typeof api.projects.list>["page"][number];
 export function Projects({
@@ -65,8 +66,8 @@ export function Projects({
 function ProjectList({ org, contextKey, section }: Props & { section: string }) {
   const { results, status, loadMore } = usePaginatedQuery(
     api.projects.list,
-    { organizationId: org.id, contextKey },
-    { initialNumItems: 20 },
+    projectsListArgs({ org, contextKey }),
+    { initialNumItems: PROJECTS_PAGE_SIZE },
   );
   const create = useMutation(api.projects.create),
     navigate = useNavigate();
@@ -217,7 +218,7 @@ function ProjectContext({
   projectId,
   section,
 }: Props & { projectId: string; section: string }) {
-  const project = useQuery(api.projects.get, { organizationId: org.id, projectId, contextKey });
+  const project = useQuery(api.projects.get, projectArgs({ org, contextKey }, projectId));
   const [companyId, select] = useState(""),
     [saved, setSaved] = useState("");
   if (project === undefined)

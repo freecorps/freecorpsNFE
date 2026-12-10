@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import { RouterProvider } from "@tanstack/react-router";
 import { homeDestination } from "../e2e/m0-headings.mjs";
+import { clock } from "./lib/page-queries";
 
 /**
  * The real route tree of the console (`routes.tsx`), with the Convex hooks answering as an
@@ -201,3 +202,71 @@ it("navegar entre páginas da organização mantém o shell, o seletor e o conte
     within(sidebar).getByRole("link", { name: "Freecorps Fiscal, início" }).getAttribute("href"),
   ).toBe("/app/equipe");
 });
+
+it("as páginas da organização pedem a primeira consulta enquanto o código chega (#564)", async () => {
+  // The module's router: the provider loads the address the test sends it to.
+  render(<RouterProvider router={router} />);
+  await go("/app/equipe/documents");
+  await screen.findByRole("heading", { level: 1, name: "Documentos fiscais" });
+  // What each route's loader asks, on hover or focus of its link, before the page's code ran.
+  async function preload(to: string, params: Record<string, string> = {}) {
+    state.prewarmed = [];
+    await act(async () => {
+      await router.preloadRoute({ to, params: { organizationSlug: "equipe", ...params } } as never);
+    });
+    return state.prewarmed.filter((entry) => entry.name !== "organizations:context");
+  }
+  const firstPage = (numItems: number) => ({ paginationOpts: { numItems, cursor: null, id: 0 } });
+  const home = await preload("/app/$organizationSlug");
+  const key = home[0]?.args.contextKey as string;
+  expect(key).toMatch(/:1$/);
+  const { monthStart, asOf } = clock();
+  expect(home).toContainEqual({
+    name: "consoleHome:summary",
+    args: { organizationId: "org", monthStart, asOf, contextKey: key },
+  });
+  expect(home).toContainEqual({
+    name: "companies:list",
+    args: { organizationId: "org", contextKey: key, ...firstPage(20) },
+  });
+  expect(home.map((entry) => entry.name)).toContain("consoleCompany:sole");
+  expect(await preload("/app/$organizationSlug/settings/$section", { section: "members" })).toEqual(
+    [
+      {
+        name: "organizations:members",
+        args: { organizationId: "org", contextKey: key, ...firstPage(20) },
+      },
+    ],
+  );
+  // The organization's own settings ask nothing of the members.
+  expect(
+    await preload("/app/$organizationSlug/settings/$section", { section: "organization" }),
+  ).toEqual([]);
+  expect(await preload("/app/$organizationSlug/onboarding")).toEqual([
+    { name: "onboarding:get", args: { organizationId: "org", contextKey: key } },
+  ]);
+  expect(await preload("/app/$organizationSlug/exports")).toEqual([
+    { name: "exports:list", args: { organizationId: "org", ...firstPage(10) } },
+  ]);
+  expect(
+    await preload("/app/$organizationSlug/developer/$developerSection", {
+      developerSection: "projects",
+    }),
+  ).toEqual([
+    { name: "projects:list", args: { organizationId: "org", contextKey: key, ...firstPage(20) } },
+  ]);
+  // "Conectar meu sistema" without a project lists none.
+  expect(
+    await preload("/app/$organizationSlug/developer/$developerSection", {
+      developerSection: "connect",
+    }),
+  ).toEqual([]);
+  expect(
+    await preload("/app/$organizationSlug/developer/$developerSection/$projectId", {
+      developerSection: "keys",
+      projectId: "p1",
+    }),
+  ).toEqual([
+    { name: "projects:get", args: { organizationId: "org", projectId: "p1", contextKey: key } },
+  ]);
+}, 60_000);
