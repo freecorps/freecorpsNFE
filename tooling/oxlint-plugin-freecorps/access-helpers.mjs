@@ -19,7 +19,7 @@ export const checks = {
     "memberAccess",
     "humanAccess",
   ],
-  "lib/organizationAccess": ["requireUser", "requireMembership", "requireRecentLogin"],
+  "lib/organizationAccess": ["requireUser", "requireMembership"],
   "lib/projectAccess": ["integrationActor", "requireProject"],
   "lib/stripeAccess": ["connectionAccess"],
   "lib/webhookAccess": [
@@ -78,6 +78,7 @@ export const utilities = {
     "audit",
     "withdrawMembership",
     "limitOrganizationAction",
+    "requireRecentLogin",
     "boundedPagination",
   ],
   "lib/projectAccess": [

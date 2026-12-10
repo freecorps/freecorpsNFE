@@ -67,9 +67,11 @@ export function useRecentLogin() {
       const result = await authClient.signIn.email({ email, password });
       if (result.error) {
         switched.current = null;
-        return result.error.status === 429
-          ? "Muitas tentativas. Aguarde alguns minutos e tente novamente."
-          : "Senha incorreta. Confira e tente novamente.";
+        if (result.error.status === 429)
+          return "Muitas tentativas. Aguarde alguns minutos e tente novamente.";
+        if (result.error.status === 401 || result.error.status === 403)
+          return "Senha incorreta. Confira e tente novamente.";
+        return "Não foi possível confirmar agora. Tente novamente em instantes.";
       }
     } catch {
       switched.current = null;

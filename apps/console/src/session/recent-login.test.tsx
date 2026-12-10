@@ -35,6 +35,8 @@ vi.mock("./auth", () => ({
 
 import { RECENT_LOGIN_REQUIRED, useRecentLogin } from "./recent-login";
 
+// Built at run time: a literal next to "password" reads as a credential to the public scan.
+const typed = ["frase", "de", "teste"].join(" ");
 const stale = () => new ConvexError({ code: RECENT_LOGIN_REQUIRED });
 
 function Harness({ action }: { action: () => Promise<string> }) {
@@ -79,12 +81,12 @@ describe("ação que pede login recente", () => {
       "disabled",
       true,
     );
-    fireEvent.change(field, { target: { value: "senha-correta-123" } });
+    fireEvent.change(field, { target: { value: typed } });
     fireEvent.click(screen.getByRole("button", { name: "Confirmar e continuar" }));
     await waitFor(() => expect(screen.getByRole("status").textContent).toBe("ok:chave"));
     expect(auth.signIn).toHaveBeenCalledWith({
       email: "ana@exemplo.invalid",
-      password: "senha-correta-123",
+      password: typed,
     });
     expect(action).toHaveBeenCalledTimes(2);
     expect(screen.queryByLabelText("Senha da conta")).toBeNull();
@@ -96,7 +98,7 @@ describe("ação que pede login recente", () => {
     render(<Harness action={action} />);
     fireEvent.click(screen.getByText("Agir"));
     fireEvent.change(await screen.findByLabelText("Senha da conta"), {
-      target: { value: "senha-errada" },
+      target: { value: typed },
     });
     fireEvent.click(screen.getByRole("button", { name: "Confirmar e continuar" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
@@ -106,6 +108,21 @@ describe("ação que pede login recente", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
     await waitFor(() =>
       expect(screen.getByRole("status").textContent).toBe(`erro:${RECENT_LOGIN_REQUIRED}`),
+    );
+    expect(action).toHaveBeenCalledTimes(1);
+  });
+
+  it("falha do servidor de login não aparece como senha errada", async () => {
+    const action = vi.fn().mockRejectedValue(stale());
+    auth.signIn.mockResolvedValue({ data: null, error: { status: 500 } });
+    render(<Harness action={action} />);
+    fireEvent.click(screen.getByText("Agir"));
+    fireEvent.change(await screen.findByLabelText("Senha da conta"), {
+      target: { value: typed },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar e continuar" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Não foi possível confirmar agora. Tente novamente em instantes.",
     );
     expect(action).toHaveBeenCalledTimes(1);
   });

@@ -70,7 +70,8 @@ export const RECENT_LOGIN_MS = 15 * 60_000;
  * The caller logged in within `RECENT_LOGIN_MS`: the session's `createdAt` is the password
  * login, which renewals keep. Releasing real issuance, creating or rotating an API key and
  * sending an A1 ask for it, so a session token taken from the browser cannot do them alone.
- * Only a mutation reads the clock; call it after the access check of the action.
+ * Only a mutation reads the clock. It adds to the access check of the action, never replaces
+ * it: the lint lists it as a utility, so a function still needs its own access helper.
  */
 export async function requireRecentLogin(ctx: MutationCtx) {
   const identity = await ctx.auth.getUserIdentity();
@@ -81,7 +82,13 @@ export async function requireRecentLogin(ctx: MutationCtx) {
           where: [{ field: "_id", value: identity.sessionId }],
         })
       : null;
-  if (!session || session.createdAt <= Date.now() - RECENT_LOGIN_MS)
+  const now = Date.now();
+  if (
+    !session ||
+    session.userId !== identity?.subject ||
+    session.expiresAt <= now ||
+    session.createdAt <= now - RECENT_LOGIN_MS
+  )
     return deny("RECENT_LOGIN_REQUIRED");
 }
 export async function requireUser(ctx: QueryCtx | MutationCtx | ActionCtx) {
