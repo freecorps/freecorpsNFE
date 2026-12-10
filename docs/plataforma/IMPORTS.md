@@ -305,8 +305,10 @@ recebedor, destinatário ou tomador; no CT-e OS, emitente ou tomador. Fora
 disso, `COMPANY_MISMATCH`. Um evento é da empresa quando ela é o autor ou o
 emitente da chave, ou quando ela já guarda o CT-e daquela chave no mesmo
 ambiente: o tomador importa o cancelamento do emitente depois do CT-e. O
-cancelamento importado antes do CT-e é recusado com `COMPANY_MISMATCH`;
-reenvie-o depois.
+cancelamento processado antes de o CT-e ser publicado é recusado com
+`COMPANY_MISMATCH`, inclusive no mesmo lote, em que cada arquivo é uma
+operação própria e a ordem não é garantida; "Reprocessar recusas técnicas"
+não o pega. Reenvie o XML do evento depois que o CT-e aparecer em Documentos.
 
 A situação fiscal segue a regra `cte-status/1`: o protocolo 100 ou 150
 autoriza, 110 ou 301 denega, e o cancelamento 110111 com recibo 135 cancela.

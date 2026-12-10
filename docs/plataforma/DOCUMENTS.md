@@ -22,19 +22,19 @@ projeto nem concessão ([ADR 0005](../adr/0005-console-sem-projeto.md)).
 Owner/admin/operator consultam e reprocessam; viewer consulta; developer lê
 pelas integrações, não pelo painel.
 
-| Método e caminho                           | Conteúdo                                                                                                   |
-| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| `GET /v1/documents`                        | `page`, `nextCursor`, `indexing`; filtros `status`, `source`, `from`, `to`, `key`, `limit`, `cursor`       |
-| `GET /v1/documents/{id}`                   | Envelope documental `documents/1`, `model` `55`, `65` ou `nfse`, resumo, payload, versão e situação fiscal |
-| `GET /v1/documents/{id}/json`              | O mesmo DTO público do detalhe; aceita `versionId` histórico                                               |
-| `GET /v1/documents/{id}/items`             | Itens da `versionId` obrigatória, com cursor e valores exatos                                              |
-| `GET /v1/documents/{id}/events`            | Histórico paginado de `kind=event` (padrão) ou `event-summary`                                             |
-| `GET /v1/documents/{id}/versions`          | Versões publicadas, origem e payload, incluindo resultados anteriores                                      |
-| `GET /v1/documents/{id}/files`             | Artefatos originais distintos com nome, tamanho, SHA-256 e disponibilidade                                 |
-| `GET /v1/document-artifacts`               | Originais sem documento reconhecido e respectivo diagnóstico                                               |
-| `GET /v1/document-artifacts/{id}/original` | Bytes originais como attachment, autorização revalidada antes de responder                                 |
-| `GET /v1/documents/{id}/danfe`             | PDF do DANFE da NF-e 55 como attachment, gerado na primeira chamada ([DANFE](#danfe))                      |
-| `POST /v1/documents/{id}/reprocess`        | JSON vazio e `Idempotency-Key`; HTTP 202 com `operationId`, `reused` e `Location` da operação              |
+| Método e caminho                           | Conteúdo                                                                                                               |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `GET /v1/documents`                        | `page`, `nextCursor`, `indexing`; filtros `status`, `source`, `from`, `to`, `key`, `limit`, `cursor`                   |
+| `GET /v1/documents/{id}`                   | Envelope documental `documents/1`, `model` `55`, `57`, `65`, `67` ou `nfse`, resumo, payload, versão e situação fiscal |
+| `GET /v1/documents/{id}/json`              | O mesmo DTO público do detalhe; aceita `versionId` histórico                                                           |
+| `GET /v1/documents/{id}/items`             | Itens da `versionId` obrigatória, com cursor e valores exatos                                                          |
+| `GET /v1/documents/{id}/events`            | Histórico paginado de `kind=event` (padrão) ou `event-summary`                                                         |
+| `GET /v1/documents/{id}/versions`          | Versões publicadas, origem e payload, incluindo resultados anteriores                                                  |
+| `GET /v1/documents/{id}/files`             | Artefatos originais distintos com nome, tamanho, SHA-256 e disponibilidade                                             |
+| `GET /v1/document-artifacts`               | Originais sem documento reconhecido e respectivo diagnóstico                                                           |
+| `GET /v1/document-artifacts/{id}/original` | Bytes originais como attachment, autorização revalidada antes de responder                                             |
+| `GET /v1/documents/{id}/danfe`             | PDF do DANFE da NF-e 55 como attachment, gerado na primeira chamada ([DANFE](#danfe))                                  |
+| `POST /v1/documents/{id}/reprocess`        | JSON vazio e `Idempotency-Key`; HTTP 202 com `operationId`, `reused` e `Location` da operação                          |
 
 JSON usa `{ data, requestId }`; erros usam `{ error, requestId }`. Campos de
 query desconhecidos ou duplicados são rejeitados. Datas `from`/`to` são

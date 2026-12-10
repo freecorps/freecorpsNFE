@@ -54,7 +54,7 @@ export function Original({
         <p className="ui-help">
           O download preserva o XML original completo, incluindo todas as NFS-e do lote.
         </p>
-      ) : kind !== "invoice" ? (
+      ) : kind !== "invoice" && kind !== "transport" ? (
         <p className="ui-help">
           O original é um {kindLabels[kind]?.toLowerCase()}. Não contém o XML completo da nota.
         </p>

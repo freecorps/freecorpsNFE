@@ -847,6 +847,24 @@ it("CT-e e CT-e OS do tomador: payload próprio, reenvio, cancelamento do emiten
     },
     fiscalSituation: { ruleVersion: "cte-status/1", reportedStatus: "authorized" },
   });
+  // Held by another company of the organization, or in another environment, the CT-e does not
+  // tie the issuer's event to this company.
+  const docId = documentId as Id<"fiscalDocuments">;
+  const sibling = await f.t.run(async (ctx) => {
+    const { _id, _creationTime, ...company } = (await ctx.db.get("companies", f.scope.companyId))!;
+    return ctx.db.insert("companies", { ...company, cnpj: "00000000000191" });
+  });
+  for (const held of [{ companyId: sibling }, { environment: "production" as const }]) {
+    await f.t.run((ctx) => ctx.db.patch("fiscalDocuments", docId, held));
+    const refused = await f.importXml(cancel);
+    expect([refused.file.code, refused.file.documentId]).toEqual(["COMPANY_MISMATCH", null]);
+    await f.t.run((ctx) =>
+      ctx.db.patch("fiscalDocuments", docId, {
+        companyId: f.scope.companyId,
+        environment: "sandbox",
+      }),
+    );
+  }
   const cancelled = await f.importXml(cancel);
   expect([cancelled.file.code, cancelled.file.documentId]).toEqual(["IMPORTED", documentId]);
   expect((await read()).summary.fiscalStatus).toBe("cancelled");

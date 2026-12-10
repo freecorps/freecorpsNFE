@@ -45,6 +45,7 @@ import {
   formatBRL,
   formatBRLExact,
   formatCnpj,
+  formatCpf,
   formatDateTime,
   formatDecimal,
   formatIsoDate,
@@ -1035,7 +1036,7 @@ const ctePurposes: Record<string, string> = {
   "3": "CT-e substituto",
 };
 const partyText = (party: CteParty) =>
-  `${party.name ?? "Nome não informado"} · ${party.kind === "CNPJ" ? formatCnpj(party.document) : party.document}`;
+  `${party.name ?? "Nome não informado"} · ${party.kind === "CNPJ" ? formatCnpj(party.document) : formatCpf(party.document)}`;
 /** CT-e 57 and CT-e OS 67 (#560): the service, its values and IBS/CBS as declared. */
 function transportFields(data: Transport) {
   const missing = <span className="fiscal-absent">Não informado no XML</span>;
