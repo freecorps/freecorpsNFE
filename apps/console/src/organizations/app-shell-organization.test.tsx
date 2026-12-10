@@ -461,6 +461,25 @@ describe("a organização encerrada no shell (#524)", () => {
     expect(world.subscribed).not.toContain("consoleHome:alerts");
   });
 
+  /** What the shell offers to create: the "Novo" menu and the palette's groups. */
+  function offered() {
+    const menu = !!screen.queryByRole("button", { name: /^Novo/ });
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    const palette = screen.getByRole("dialog");
+    const actions = !!within(palette).queryByRole("group", { name: "Ações" });
+    const exports = !!within(palette).queryByRole("option", { name: /Exportações/ });
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    return { menu, actions, exports };
+  }
+
+  it("encerrada, o menu Novo e a paleta não oferecem criação, e a paleta segue levando às exportações (#529)", () => {
+    world.set(route("/app/jatoba/documents", "documents"));
+    openConsole();
+    expect(offered()).toEqual({ menu: true, actions: true, exports: true });
+    serve({ contexts: { equipe, jatoba: closed("closing") } });
+    expect(offered()).toEqual({ menu: false, actions: false, exports: true });
+  });
+
   it("a organização aberta continua com o sino e o seletor", () => {
     world.set(route("/app/jatoba/documents", "documents"));
     openConsole();

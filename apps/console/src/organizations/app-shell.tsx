@@ -571,7 +571,8 @@ function useCommands(
     const commands: Command[] = [];
     if (organization) {
       const { org, current } = organization;
-      if (org.capabilities.operateDocuments)
+      // A closed organization creates nothing (#529): the palette keeps only its navigation.
+      if (org.capabilities.operateDocuments && !org.closure)
         commands.push(
           {
             id: "action:issuance",
@@ -968,7 +969,7 @@ export function AppShell({
               </kbd>
               <span className="ui-visually-hidden"> ({shortcut})</span>
             </button>
-            {account && organization && <SidebarTools org={organization.org} />}
+            {account && organization && !closure && <SidebarTools org={organization.org} />}
             <div className="app-sidebar__scroll">
               {!account ? (
                 <PendingNavigation />
