@@ -25,6 +25,7 @@ import {
   newIdOf,
   COLD_BUCKET,
 } from "../../tests/helpers/coldArchiveRehydration";
+import { capacityTotal } from "./lib/capacityCore";
 
 /**
  * Only the plan's hot window comes back hot; older notes come back cold (ADR 0010, decision 5,
@@ -356,12 +357,7 @@ async function capacity(t: T, org: Org, filesBytes: number) {
 }
 const filesStock = (t: T, org: Org) =>
   t.run(async (ctx) => {
-    const total = await ctx.db
-      .query("capacityTotals")
-      .withIndex("by_organizationId_and_period_and_metric", (q) =>
-        q.eq("organizationId", org.organizationId).eq("period", "stock").eq("metric", "filesBytes"),
-      )
-      .unique();
+    const total = await capacityTotal(ctx, org.organizationId, "filesBytes", Date.now());
     return (total?.committed ?? 0) + (total?.reserved ?? 0);
   });
 const stored = (t: T, id: string) =>

@@ -813,7 +813,17 @@ export async function rest(f: Fixture, before: Record<string, string[]>) {
     const known = new Set(Object.values(before).flat());
     const rows: Record<string, unknown[]> = {};
     for (const table of guarded)
-      rows[table] = (await ctx.db.query(table).collect()).filter((row) => !known.has(row._id));
+      rows[table] = (await ctx.db.query(table).collect()).filter(
+        (row) =>
+          !known.has(row._id) &&
+          // The closed organization's stock leaves in whichever lane each deletion draws (#579):
+          // its totals may gain lane rows, and stay its own records until the guard ends.
+          !(
+            table === "capacityTotals" &&
+            "organizationId" in row &&
+            row.organizationId === f.scope.organizationId
+          ),
+      );
     rows._storage = (await ctx.db.system.query("_storage").collect())
       .map((file) => file._id)
       .filter((id) => !known.has(id));

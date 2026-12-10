@@ -295,10 +295,50 @@ concorrentes. Uma reserva, confirmação ou liberação que não move nada, como
 confirmação de zero byte depois que o upload consumiu a reserva ou um registro
 fiscal regravado do mesmo tamanho, não lê nem regrava o total nem a conta
 (#67): o estoque não mudou, e um total ausente vale zero. Isso corta
-gravações, não conflitos: na importação e na captura, cada chamada nula divide
-a transação com outra que move estoque na mesma linha, então nenhuma transação
-deixa de ler e gravar o total. A medida está em
-`platform/convex/capacityContention.benchmark.test.ts`.
+gravações, não conflitos; os conflitos caem com as faixas abaixo. A medida
+está em `platform/convex/capacityContention.benchmark.test.ts`.
+
+Cada total de capacidade fica dividido em até 8 faixas (`lane`) de
+`capacityTotals` (#579), como os totais de uso. A faixa 0 é a linha sem
+`lane`, inclusive as gravadas antes das faixas, e o total é a soma delas.
+Cada transação sorteia uma faixa e faz nela todos os seus movimentos de
+capacidade; a reserva guarda a faixa no evento, e a confirmação e a liberação
+voltam a ela. Assim, projeção, checkpoint e as etapas de importação e captura
+da mesma organização gravam linhas diferentes, e só disputam uma linha quando
+sorteiam a mesma faixa. A exatidão do limite segue a regra das faixas de uso:
+uma faixa pode guardar uma parcela do limite (`allowance`), válida só sob a
+concessão que a criou (`grant`: versão da política de planos e plano, versão e
+limite). O consumo contado mais as parcelas válidas não passa do limite, então
+uma checagem ou um acréscimo que cabe na parcela da faixa lê e grava só ela.
+Quando não cabe, a transação lê todas as faixas, recusa se o contado mais a
+quantidade passa do limite e reparte o que sobra, até um oitavo do limite por
+faixa. A checagem (`checkCapacity`) e o movimento ficam na mesma transação, na
+mesma faixa. Estoque só medido, como a resposta fiscal já admitida, nunca é
+recusado e gasta primeiro as parcelas, de modo que nenhuma sobra admite além do
+limite. Outra versão da política ou do plano, ou outro limite, anula as parcelas
+anteriores. Com a política desligada não há parcela, e o movimento lê e grava
+só a sua faixa.
+
+O estoque que sai (arquivo apagado, registro que diminui) sai da faixa sorteada
+pela transação, mesmo que outra faixa o tenha recebido. Por isso o `committed`
+de uma faixa pode ficar negativo; o total, a soma das faixas, não fica, porque
+`capacityFiles`, `capacityRecords` e `capacityEvents` contam cada unidade uma
+vez, e a soma é conferida sempre que todas as faixas são lidas. Reserva e
+parcela nunca ficam negativas: a reserva sai da faixa do evento, ou, se ela não
+a tiver mais (faixas dobradas ou recontadas), da faixa 0 e das outras. Uma
+faixa diferente de 0 que fica vazia é apagada. A recontagem
+(`capacity.reconcile`) grava o estoque recontado na faixa 0 e apaga as outras
+faixas e as parcelas. A prova está em `platform/convex/capacityLanes.test.ts`.
+
+Os campos novos (`lane` e `allowance`/`grant` nos totais, `lane` nos eventos e
+`slot` nos leases de concorrência) são opcionais, mas o schema anterior não os
+declara. Para voltar atrás, defina `FNFE_CAPACITY_LANES=off` no deployment e
+execute `capacityLanes:foldLanes` com `{"stage":"totals","cursor":null}`. Com a
+chave desligada, toda gravação nova vai para a faixa 0 sem parcela, e um lease
+novo não ocupa vaga. O fold soma cada faixa na faixa 0 e remove as parcelas;
+as etapas seguintes, agendadas por ele, tiram `lane` dos eventos e `slot` dos
+leases. Ao terminar, o código anterior pode ser publicado com o deployment em
+uso.
 
 Uma resposta fiscal admitida
 permanece preservada mesmo após vencimento ou mudança do plano. Materialização
@@ -395,6 +435,15 @@ Continuam por organização, sem separação por ambiente, a vigência do plano,
 a concorrência dos leases (`usageLeases`), os orçamentos técnicos de
 admissão (`usage-organization`, `usage-key`) e a proteção das requisições
 REST. Um plano fora da vigência bloqueia os dois ambientes.
+
+Cada lease de concorrência ocupa uma vaga numerada abaixo do limite do plano
+(`concurrency`, 8 sem plano) (#579). Um `claim` procura vaga a partir de uma
+posição derivada da chave e fica com a primeira livre (vazia, vencida ou já
+sua), então dois `claim` da mesma organização só leem os mesmos documentos
+quando passam pela mesma vaga, e a liberação apaga só a sua. Renovar um lease
+ativo não muda a contagem. Enquanto houver lease ativo sem vaga (anterior às
+vagas ou com `FNFE_CAPACITY_LANES=off`) ou numa vaga acima de um limite
+reduzido, o `claim` conta todos os leases ativos, como antes das vagas.
 
 A recusa de cota leva `{ code: "QUOTA_EXCEEDED", metric, environment, period }`
 nos dados internos. O REST conserva o código público `RATE_LIMITED` e a mesma

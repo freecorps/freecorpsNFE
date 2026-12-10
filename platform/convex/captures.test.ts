@@ -21,6 +21,7 @@ import {
   expireAndRerun,
   describeBatch,
 } from "../../tests/helpers/captures";
+import { laneSums } from "../../tests/helpers/capacityLanes";
 
 /**
  * NF-e distribution capture: identity, persistence and publication, quotas, cooldown and the
@@ -820,7 +821,7 @@ it("a refused slice is rolled back with its files, and the watchdog's retry conv
   });
   const capacity = await f.t.run(async (ctx) => {
     const files = await ctx.db.query("capacityFiles").collect();
-    const totals = await ctx.db.query("capacityTotals").collect();
+    const totals = laneSums(await ctx.db.query("capacityTotals").collect());
     return {
       tracked: files.reduce((sum, file) => sum + file.size, 0),
       stock: totals.filter((row) => row.period === "stock" && row.metric === "filesBytes"),
@@ -893,7 +894,7 @@ it("capture activated before any reservation opens a ready capacity account, and
   const capacity = await f.t.run(async (ctx) => {
     const files = await ctx.db.query("capacityFiles").collect();
     const records = await ctx.db.query("capacityRecords").collect();
-    const totals = await ctx.db.query("capacityTotals").collect();
+    const totals = laneSums(await ctx.db.query("capacityTotals").collect());
     const stock = (metric: string) =>
       totals.find((row) => row.period === "stock" && row.metric === metric);
     return {
