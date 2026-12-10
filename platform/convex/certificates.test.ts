@@ -6,7 +6,7 @@ import { consoleProjectFor } from "../../tests/helpers/console";
 import { certificateUsable } from "./lib/certificateAccess";
 import { abandonBeforeEffect, executionAllowed } from "./lib/operationCore";
 import { validatePendingCertificate } from "./certificateWorker";
-import { platformTest, signedIn } from "../../tests/helpers/platform";
+import { loginAgain, platformTest, signedIn } from "../../tests/helpers/platform";
 const ring = {
   active: "v1",
   keys: { v1: randomBytes(32).toString("hex"), v2: randomBytes(32).toString("hex") },
@@ -161,6 +161,25 @@ it("isolates organizations and refuses viewer, removed member and anonymous writ
   await f.t.run((ctx) => ctx.db.patch("memberships", member, { role: "admin", state: "removed" }));
   await expect(stranger.client.query(api.certificates.list, args)).rejects.toThrow();
 });
+it("enviar A1 pede login recente e não reserva nada sem ele", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
+  try {
+    const f = await fixture();
+    vi.setSystemTime(Date.now() + 16 * 60_000);
+    await expect(f.upload()).rejects.toThrow("RECENT_LOGIN_REQUIRED");
+    expect((await f.list()).page).toHaveLength(0);
+    const again = await loginAgain(f.t, f.owner.user._id);
+    await again.action(api.certificateWorker.upload, {
+      ...f.scope,
+      pfx: Uint8Array.from(f.material.pfx).buffer,
+      password: f.material.password.toString(),
+    });
+    expect((await f.list()).page.map((cert) => cert.state)).toEqual(["validating"]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("revoked upload permission cannot activate an already queued validation", async () => {
   const f = await fixture(),
     id = await f.upload();

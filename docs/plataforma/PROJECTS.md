@@ -57,6 +57,8 @@ production; o deployment de validação atende somente sandbox e mantém
   SHA-256, prefixo de identificação e metadados, nunca o segredo original.
 - Criação e rotação devolvem `secretOnce` uma única vez. Listas não retornam
   hash nem segredo. Auditoria conserva ator, alvo, ação e data, sem credenciais.
+- Criação e rotação exigem login por senha nos últimos 15 minutos
+  (`RECENT_LOGIN_REQUIRED`, [Organizações](ORGANIZATIONS.md)).
 - A data de expiração é obrigatória, futura e inteira em milissegundos UTC.
   REST usa o relógio do servidor e recusa exatamente em `expiresAt`.
 - Revogação é idempotente e bloqueia novas chamadas após sua confirmação.

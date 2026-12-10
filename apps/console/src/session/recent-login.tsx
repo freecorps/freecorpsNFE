@@ -1,0 +1,116 @@
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { authClient } from "./auth";
+import { errorCode } from "../lib/errors";
+import { ConfirmDialog } from "../ui/dialog";
+import { FormField, Input } from "../ui/form";
+
+/** Code the server answers when the action needs a password login from the last 15 minutes. */
+export const RECENT_LOGIN_REQUIRED = "RECENT_LOGIN_REQUIRED";
+/** What a form shows when the person closes the password dialog without confirming. */
+export const RECENT_LOGIN_MESSAGE = "Confirme a senha da sua conta para concluir esta ação.";
+/** How long the dialog waits for Convex to switch to the new session before retrying anyway. */
+const SESSION_SWITCH_MS = 5_000;
+
+/**
+ * Wraps an action that the server refuses without a recent login (real issuance release, API
+ * keys, A1 upload). On that refusal it asks the password again, logs in with it, and retries the
+ * action once. Render `dialog` next to the form that calls `guard`.
+ */
+export function useRecentLogin() {
+  const { data } = authClient.useSession();
+  const email = data?.user.email ?? "";
+  const sessionId = data?.session.id ?? null;
+  const fieldId = useId();
+  const field = useRef<HTMLInputElement>(null);
+  const [password, setPassword] = useState("");
+  const [asking, setAsking] = useState(false);
+  const answer = useRef<((confirmed: boolean) => void) | null>(null);
+  const switched = useRef<{ from: string | null; resolve: () => void } | null>(null);
+
+  // Convex sends calls with the new session's token only after the provider sees it; the retry
+  // waits for that switch, then for the provider's own effect in the same commit.
+  useEffect(() => {
+    const waiting = switched.current;
+    if (waiting && sessionId !== waiting.from) {
+      switched.current = null;
+      setTimeout(waiting.resolve, 0);
+    }
+  }, [sessionId]);
+
+  const guard = useCallback(async <T,>(run: () => Promise<T>): Promise<T> => {
+    try {
+      return await run();
+    } catch (error) {
+      if (errorCode(error) !== RECENT_LOGIN_REQUIRED) throw error;
+      const confirmed = await new Promise<boolean>((resolve) => {
+        answer.current = resolve;
+        setPassword("");
+        setAsking(true);
+      });
+      if (!confirmed) throw error;
+      return run();
+    }
+  }, []);
+
+  function settle(confirmed: boolean) {
+    answer.current?.(confirmed);
+    answer.current = null;
+  }
+
+  async function confirm() {
+    if (!password) return "Digite sua senha.";
+    const switchedSession = new Promise<void>((resolve) => {
+      switched.current = { from: sessionId, resolve };
+      setTimeout(resolve, SESSION_SWITCH_MS);
+    });
+    try {
+      const result = await authClient.signIn.email({ email, password });
+      if (result.error) {
+        switched.current = null;
+        return result.error.status === 429
+          ? "Muitas tentativas. Aguarde alguns minutos e tente novamente."
+          : "Senha incorreta. Confira e tente novamente.";
+      }
+    } catch {
+      switched.current = null;
+      return "Não foi possível conectar. Verifique sua conexão e tente novamente.";
+    }
+    await switchedSession;
+    setPassword("");
+    settle(true);
+    return "";
+  }
+
+  const dialog = (
+    <ConfirmDialog
+      open={asking}
+      onOpenChange={(open) => {
+        setAsking(open);
+        if (!open) {
+          setPassword("");
+          settle(false);
+        }
+      }}
+      title="Confirme a senha da sua conta"
+      description="Por segurança, esta ação pede um login feito nos últimos 15 minutos."
+      confirmLabel="Confirmar e continuar"
+      busyLabel="Confirmando…"
+      tone="primary"
+      initialFocus={() => field.current}
+      confirmDisabled={!password}
+      onConfirm={confirm}
+    >
+      <FormField id={fieldId} label="Senha da conta">
+        <Input
+          ref={field}
+          id={fieldId}
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+        />
+      </FormField>
+    </ConfirmDialog>
+  );
+  return { guard, dialog };
+}

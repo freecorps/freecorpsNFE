@@ -4,6 +4,7 @@ import { api } from "../../../../platform/convex/_generated/api";
 import { messageForError } from "../lib/errors";
 import type { Organization } from "../organizations/organizations";
 import { SkeletonBlock } from "../ui/layout";
+import { RECENT_LOGIN_MESSAGE, RECENT_LOGIN_REQUIRED } from "../session/recent-login";
 
 // Types, messages and form helpers shared by the project pages, grants and keys.
 
@@ -26,6 +27,7 @@ const projectMessages: Record<string, string> = {
   ROTATION_ESCALATION: "A rotação deve preservar ou reduzir o acesso e a validade originais.",
   INVALID_OVERLAP: "A coexistência deve ficar entre zero e 24 horas.",
   RATE_LIMITED: "Muitas tentativas. Aguarde um minuto antes de tentar novamente.",
+  [RECENT_LOGIN_REQUIRED]: RECENT_LOGIN_MESSAGE,
 };
 export const errorText = (error: unknown) =>
   messageForError(

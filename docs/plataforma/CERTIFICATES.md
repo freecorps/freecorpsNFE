@@ -17,7 +17,9 @@ inclusive em assinaturas abertas. Demonstração não recebe credenciais. API
 keys não administram o cofre; operações consumidoras usam suas concessões.
 
 O console envia PFX/senha à action autenticada. Limites no servidor: 256 KiB
-de PFX, 1024 bytes de senha e cinco reservas por minuto por organização.
+de PFX, 1024 bytes de senha e cinco reservas por minuto por organização. O
+envio exige login por senha nos últimos 15 minutos (`RECENT_LOGIN_REQUIRED`,
+[Organizações](ORGANIZATIONS.md)).
 Persistência contém apenas envelope cifrado e metadados; nenhuma URL de
 storage expõe PFX. Tarefas agendadas recebem somente IDs. Arquivo/senha saem
 do formulário ao enviar ou sair, sem localStorage/sessionStorage.

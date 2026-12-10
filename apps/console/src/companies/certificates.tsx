@@ -5,6 +5,11 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Organization } from "../organizations/organizations";
 import { useAsyncAction } from "../lib/async-action";
+import {
+  RECENT_LOGIN_MESSAGE,
+  RECENT_LOGIN_REQUIRED,
+  useRecentLogin,
+} from "../session/recent-login";
 import { formatDateTime } from "../lib/format";
 import {
   Button,
@@ -34,6 +39,7 @@ const states: Record<Certificate["state"], string> = {
   expired: "Expirado",
 };
 const messages: Record<string, string> = {
+  [RECENT_LOGIN_REQUIRED]: RECENT_LOGIN_MESSAGE,
   CERTIFICATE_INVALID: "Não foi possível abrir o certificado. Confira o arquivo e a senha.",
   CERTIFICATE_IDENTITY:
     "O CNPJ do certificado precisa corresponder ao CNPJ completo desta empresa.",
@@ -75,6 +81,7 @@ export function uploadErrors(file: File | null, password: string) {
 }
 function Upload({ org, company }: { org: Organization; company: Company }) {
   const upload = useAction(api.certificateWorker.upload);
+  const { guard, dialog } = useRecentLogin();
   const formRef = useRef<HTMLFormElement>(null);
   const { busy, error, run, clearError } = useAsyncAction(errorMessage);
   const [fileName, setFileName] = useState(""),
@@ -112,7 +119,8 @@ function Upload({ org, company }: { org: Organization; company: Company }) {
       try {
         bytes = await (file as File).arrayBuffer();
         if (!current()) return;
-        await upload({ organizationId: org.id, companyId: company.id, pfx: bytes, password });
+        const pfx = bytes;
+        await guard(() => upload({ organizationId: org.id, companyId: company.id, pfx, password }));
       } finally {
         if (bytes) new Uint8Array(bytes).fill(0);
       }
@@ -226,6 +234,7 @@ function Upload({ org, company }: { org: Organization; company: Company }) {
           </Button>
         </div>
       </form>
+      {dialog}
     </Card>
   );
 }

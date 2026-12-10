@@ -179,7 +179,8 @@ A empresa libera e retira a própria emissão real no console
 `issuanceGateEvents`.
 
 - **Liberar** (`issuanceFiscal.enable`): só proprietário ou administrador
-  (`SCOPE_DENIED`), com a chave geral ligada no site
+  (`SCOPE_DENIED`), com login por senha nos últimos 15 minutos
+  (`RECENT_LOGIN_REQUIRED`, [Organizações](ORGANIZATIONS.md)), com a chave geral ligada no site
   (`ISSUANCE_RELEASE_UNAVAILABLE`), empresa declarada
   (`ISSUANCE_DEMONSTRATION_DENIED`), os termos atuais
   (`ISSUANCE_RELEASE_TERMS_REQUIRED`, [termos](../termos/README.md#termos-da-emissão-fiscal)),
