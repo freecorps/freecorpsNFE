@@ -8,6 +8,8 @@ import {
   readCatalogPrices,
   readInvoice,
   readSubscriptions,
+  StripeApiError,
+  stripeApi,
 } from "./billingStripe";
 import { addMonths } from "./annualTerms";
 import {
@@ -60,6 +62,35 @@ describe("leitura do Stripe", () => {
       readSubscriptions({ data: [sub("a", 1, false), sub("b", 2, false)] }, "cus_1"),
     ).toMatchObject({ current: { id: "b" }, duplicates: true });
     expect(readSubscriptions({ data: [sub("a", 1, false)] }, "cus_other").current).toBeNull();
+  });
+
+  it("uma recusa do Stripe guarda só um código fechado, nunca o texto da resposta", async () => {
+    const config = billingConfig(false)!;
+    const refuse = async (error: Json) => {
+      vi.stubGlobal("fetch", async () => Response.json({ error }, { status: 402 }));
+      try {
+        return await stripeApi(config, "GET", "/v1/customers/cus_x").then(() => null);
+      } catch (thrown) {
+        return thrown instanceof StripeApiError ? [thrown.code, thrown.message] : thrown;
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    };
+    expect(await refuse({ code: "resource_missing", message: "No such customer" })).toEqual([
+      "resource_missing",
+      "STRIPE_402_resource_missing",
+    ]);
+    // Free text where a code goes falls back to the type, and then to ERROR.
+    const text = "No such customer: 'cus_x'; a@example.com";
+    expect(await refuse({ code: text, type: "invalid_request_error" })).toEqual([
+      "invalid_request_error",
+      "STRIPE_402_invalid_request_error",
+    ]);
+    expect(await refuse({ code: text, type: "x".repeat(65) })).toEqual([
+      "ERROR",
+      "STRIPE_402_ERROR",
+    ]);
+    expect(new StripeApiError(500, text).message).toBe("STRIPE_500_ERROR");
   });
 
   it("só aceita configuração completa e chave real fora da instalação é recusada", () => {
