@@ -56,7 +56,8 @@ it("limits the public HTTP interface to health and reports invalid configuration
   });
   expect((await t.fetch("/v1/issue", { method: "POST" })).status).toBe(404);
   vi.stubEnv("APP_ENV", "production");
-  expect((await t.fetch("/health")).status).toBe(503);
+  const broken = await t.fetch("/health");
+  expect([broken.status, broken.headers.get("cache-control")]).toEqual([503, "no-store"]);
 });
 
 it("registers no jobs even if a cron environment variable is accidentally enabled", async () => {

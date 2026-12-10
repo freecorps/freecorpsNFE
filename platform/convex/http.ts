@@ -89,7 +89,7 @@ http.route({
         });
       return Response.json({ status: "ok", sha: buildSha }, { headers });
     } catch {
-      return Response.json({ status: "misconfigured" }, { status: 503 });
+      return Response.json({ status: "misconfigured" }, { status: 503, headers });
     }
   }),
 });
