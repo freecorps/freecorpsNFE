@@ -8,6 +8,7 @@ import { integrationRecordMessage } from "../companies/company-context";
 import { useDeployment } from "../lib/deployment";
 import { RefusedFiles } from "../imports/refused-files";
 import { FiscalCapture, SupportReferences, type ReleaseStatus } from "./fiscal-capture";
+import { KeyRecovery, followedSearch, parseFollowed } from "./key-recovery";
 import {
   UNEXPLAINED_STOP,
   captureFailureText,
@@ -284,6 +285,8 @@ function Capture({
   focusStart = false,
   onStartFocused,
   quiet = false,
+  followed = null,
+  onFollow = () => undefined,
 }: {
   scope: Scope;
   stream: Stream | null;
@@ -306,6 +309,9 @@ function Capture({
    * one (DESIGN.md).
    */
   quiet?: boolean;
+  /** The key recovery followed in this environment (#549), from the address. */
+  followed?: Id<"operations"> | null;
+  onFollow?: (operationId: Id<"operations"> | null) => void;
 }) {
   const production = scope.environment === "production";
   const main = quiet ? "secondary" : "primary";
@@ -633,6 +639,20 @@ function Capture({
             now={now}
           />
         </CaptureGroup>
+        {/* Only the console's capture asks by key (`INTEGRATION_RECORD` on an integration's); a
+            followed recovery is read by anyone the server lets read it. */}
+        {(writable && controlled) || followed ? (
+          <CaptureGroup title="Recuperar NF-e pela chave" className="capture-recovery">
+            <KeyRecovery
+              scope={scope}
+              org={org}
+              writable={writable && controlled}
+              notes={!!stream.countsNotes}
+              followed={followed}
+              onFollow={onFollow}
+            />
+          </CaptureGroup>
+        ) : null}
       </div>
       {lost ? (
         <ConfirmDialog
@@ -1302,7 +1322,28 @@ function useStreamClock(stream: Stream | null | undefined): Stream | null | unde
  * that releases it; releasing moves the console to Produção. Produção: the company's release and
  * capture, and what it kept without a recognized document; a company that never had it says so.
  */
-export function Captures({ org, companyId }: { org: Organization; companyId: Id<"companies"> }) {
+export function Captures({
+  org,
+  companyId,
+  recovery,
+  onRecovery,
+}: {
+  org: Organization;
+  companyId: Id<"companies">;
+  /** `?recuperacao=` of the address (#549): the key recovery followed, with its environment. */
+  recovery?: unknown;
+  onRecovery?: (value: string | null) => void;
+}) {
+  // Without an address to keep it (a test, an embedding), the page keeps it while it lives.
+  const [ownRecovery, setOwnRecovery] = useState<string | null>(null);
+  const followed = parseFollowed(onRecovery ? recovery : ownRecovery);
+  const follow = (environment: "sandbox" | "production") => ({
+    followed: followed?.environment === environment ? followed.operationId : null,
+    onFollow: (operationId: Id<"operations"> | null) =>
+      (onRecovery ?? setOwnRecovery)(
+        operationId ? followedSearch({ environment, operationId }) : null,
+      ),
+  });
   // The console controls the company's stream, whichever project activated it; no grant.
   const canRead = org.role !== "developer";
   const ids = { organizationId: org.id, companyId };
@@ -1356,6 +1397,30 @@ export function Captures({ org, companyId }: { org: Organization; companyId: Id<
         <SkeletonBlock label="Carregando captura…" />
       </Card>
     );
+  // An address of the other environment (a link opened in a new tab starts in the Sandbox): said,
+  // with the way there, instead of a recovery that silently is not shown (#549).
+  const shown = inProduction ? "production" : "sandbox";
+  const elsewhere =
+    followed && followed.environment !== shown ? (
+      <Callout
+        tone="info"
+        title={`Recuperação em ${followed.environment === "production" ? "Produção" : "Sandbox"}`}
+        headingLevel={3}
+        actions={
+          offered?.includes(followed.environment) ? (
+            <Button onClick={() => choose(followed.environment)}>
+              {followed.environment === "production"
+                ? "Trocar para Produção"
+                : "Trocar para o Sandbox"}
+            </Button>
+          ) : null
+        }
+      >
+        Este endereço acompanha uma recuperação pela chave{" "}
+        {followed.environment === "production" ? "em Produção" : "no Sandbox"}, e o console está{" "}
+        {inProduction ? "em Produção" : "no Sandbox"}.
+      </Callout>
+    ) : null;
   const productionCard = (
     <ProductionCard
       org={org}
@@ -1365,6 +1430,7 @@ export function Captures({ org, companyId }: { org: Organization; companyId: Id<
       justEnabled={justEnabled}
       onEnabled={() => setJustEnabled(true)}
       onStartFocused={() => setJustEnabled(false)}
+      {...follow("production")}
     />
   );
   if (inProduction)
@@ -1373,6 +1439,7 @@ export function Captures({ org, companyId }: { org: Organization; companyId: Id<
         <p role="status" className="ui-visually-hidden">
           {message}
         </p>
+        {elsewhere}
         {production ? (
           productionCard
         ) : (
@@ -1394,6 +1461,7 @@ export function Captures({ org, companyId }: { org: Organization; companyId: Id<
       <p role="status" className="ui-visually-hidden">
         {message}
       </p>
+      {elsewhere}
       {/* Produção offered and never used: it is released inside Produção, never from here. */}
       {production && !used && offered?.includes("production") ? (
         <Callout
@@ -1418,6 +1486,7 @@ export function Captures({ org, companyId }: { org: Organization; companyId: Id<
           manager={org.capabilities.manageOrganization}
           owner={org.role === "owner"}
           org={org}
+          {...follow("sandbox")}
         />
       </Card>
     </>
@@ -1436,6 +1505,8 @@ function ProductionCard({
   justEnabled,
   onEnabled,
   onStartFocused,
+  followed,
+  onFollow,
 }: {
   org: Organization;
   companyId: Id<"companies">;
@@ -1444,6 +1515,8 @@ function ProductionCard({
   justEnabled: boolean;
   onEnabled: () => void;
   onStartFocused: () => void;
+  followed: Id<"operations"> | null;
+  onFollow: (operationId: Id<"operations"> | null) => void;
 }) {
   const title = useRef<HTMLHeadingElement>(null);
   // While the interval is being changed, saving it is the card's main action.
@@ -1480,6 +1553,8 @@ function ProductionCard({
               focusStart={justEnabled}
               onStartFocused={onStartFocused}
               quiet={editing}
+              followed={followed}
+              onFollow={onFollow}
             />
           </div>
         ) : null}

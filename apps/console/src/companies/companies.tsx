@@ -679,7 +679,7 @@ function DeleteCompany({ org, company, contextKey }: ScopeProps & { company: Com
 function CompanyDetail({ org, company, contextKey }: ScopeProps & { company: Company }) {
   const certificates = useCertificatePage(org, company, contextKey);
   const navigate = useNavigate();
-  const search: { aba?: unknown } = useSearch({ strict: false });
+  const search: { aba?: unknown; recuperacao?: unknown } = useSearch({ strict: false });
   const tabs = companyTabs(company, org.role);
   const active = resolveTab(search.aba, tabs);
   const tablistRef = useRef<HTMLDivElement>(null),
@@ -749,7 +749,20 @@ function CompanyDetail({ org, company, contextKey }: ScopeProps & { company: Com
         );
       case "captura":
         return (
-          <Captures key={`capture:${company.id}:${contextKey}`} org={org} companyId={company.id} />
+          <Captures
+            key={`capture:${company.id}:${contextKey}`}
+            org={org}
+            companyId={company.id}
+            recovery={search.recuperacao}
+            onRecovery={(recuperacao) =>
+              void navigate({
+                to: "/app/$organizationSlug/companies/$companyId",
+                params: { organizationSlug: org.slug, companyId: company.id },
+                search: { ...tabSearch("captura"), ...(recuperacao ? { recuperacao } : {}) },
+                replace: true,
+              })
+            }
+          />
         );
       case "acesso":
         return <Grants org={org} company={company} contextKey={contextKey} />;

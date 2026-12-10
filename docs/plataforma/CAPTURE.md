@@ -421,7 +421,24 @@ operação `connections.recover`; o desfecho fica em `result` da operação
 (`GET /v1/operations/{id}`). No console, a mutation `captures.recoverKey`
 segue a regra das outras ações da captura: escrita para Proprietário,
 Administrador e Operador, só na captura do projeto do console
-(`INTEGRATION_RECORD` na de uma integração); a tela é a #549.
+(`INTEGRATION_RECORD` na de uma integração).
+
+Na aba Captura da empresa (#549), o grupo "Recuperar NF-e pela chave" aparece
+na captura do console para quem pode escrever. O campo aceita a chave como
+está no DANFE: retira espaços, pontos, hífens e barras, passa maiúsculas e
+confere com as mesmas regras de `validateAccessKey` antes do envio, com a
+mensagem que aponta a posição errada. Um pedido sem resposta, repetido com a
+mesma chave, reusa a `Idempotency-Key`; depois do aceite, o próximo pedido
+leva outra. A operação aceita fica no endereço
+(`?aba=captura&recuperacao=<ambiente>:<id>`) e a tela mostra o estado que o
+servidor guarda (`operations.get`): enviando, aguardando janela ou cota,
+conferindo uma resposta perdida, cada `outcome` acima (com o caminho para
+Documentos quando há nota) e as paradas com o motivo; uma região viva diz
+cada estado. Quem só lê vê a recuperação de um endereço, sem o campo; uma
+operação que o servidor não mostra vira um aviso, sem derrubar a aba; e o
+endereço de uma recuperação do outro ambiente (um link de Produção aberto numa
+aba nova, que começa no Sandbox) diz isso e oferece a troca. No Sandbox, o
+texto avisa que a recuperação não consulta a Receita.
 
 A recuperação pertence à captura da empresa no ambiente, em qualquer estado
 (ativa, pausada ou em atenção): sem captura do CNPJ, `NOT_FOUND`. A chave passa por `validateAccessKey` antes de
