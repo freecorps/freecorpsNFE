@@ -327,6 +327,7 @@ export function publicSitePlugin(origin = process.env.PUBLIC_SITE_ORIGIN, docs =
       // or /landing/ would download the font again from the fixed address: the build stops.
       const emitted = (path: string) => copies.has(path.slice(1)) || path.slice(1) in bundle;
       const stylesheets = [
+        [stylesheet.fileName, stylesheet.source] as const,
         ...[...files]
           .filter(([fileName]) => fileName.endsWith(".css"))
           .map(([fileName, bytes]) => [fileName, new TextDecoder().decode(bytes)] as const),
