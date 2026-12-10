@@ -216,6 +216,18 @@ mesmos bytes, marca `PROCESSING_DISAGREEMENT` em vez de manter o efeito do
 evento. As fixtures (`event-*-other-author`) são sintéticas, com CNPJs
 fictícios.
 
+### NF-e emitida por PAA
+
+Uma NF-e emitida por Provedor de Assinatura e Autorização (série 970–989,
+`procEmi=4`) e o cancelamento ou a CC-e dela trazem o grupo `infPAA`, que o
+PL_010g aceita. O `ds:Signature` é do certificado do PAA, não do emitente; a
+importação confere essa assinatura como a de qualquer NF-e e não exige que o
+certificado seja do emitente. A assinatura RSA do `infPAA` e o vínculo com o
+PAA são conferidos pela SVRS e não pela importação: o grupo fica no XML
+original e em `unsupportedFields`. A avaliação do PAA está na
+[ADR 0016](../adr/0016-provedor-de-assinatura-e-autorizacao.md); a prova, em
+`packages/fiscal-nfe/paa.test.ts`.
+
 ### Retorno com descrição longa
 
 O `xEvento` do retorno e do `resEvento` tem até 60 caracteres, e as descrições
