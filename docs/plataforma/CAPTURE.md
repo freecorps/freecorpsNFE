@@ -416,7 +416,7 @@ Uma NF-e que a fila ainda não trouxe, ou que chegou só como resumo, pode ser
 pedida pela chave de acesso: `POST /v1/connections/nfe/recover` com
 `companyId` e `accessKey`, `Idempotency-Key` obrigatória, escopo
 `connections:write` e o ambiente e a empresa concedidos
-(`client.connections.recoverCapture` no SDK). A resposta é `202` com a
+(`client.connections.recoverCapture` no SDK). A resposta é `200` com a
 operação `connections.recover`; o desfecho fica em `result` da operação
 (`GET /v1/operations/{id}`). No console, a mutation `captures.recoverKey`
 segue a regra das outras ações da captura: escrita para Proprietário,

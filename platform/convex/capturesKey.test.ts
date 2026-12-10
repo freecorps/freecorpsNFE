@@ -443,6 +443,10 @@ describe("recuperação por chave com a fonte sintética", () => {
     expect(resultOf(done)).toMatchObject({ outcome: "summary", envelopes: 1, reused: 1 });
     expect(await f.t.run((ctx) => ctx.db.query("documentArtifacts").collect())).toHaveLength(1);
     expect((await streamOf(f, stream.id)).checkpoint).toBe(nsu(1));
+    // The stream's envelope is the key's answer: one logical document, from that one original.
+    await processAll(f);
+    const documents = await f.t.run((ctx) => ctx.db.query("fiscalDocuments").collect());
+    expect(documents.map((document) => document.fiscalKey)).toEqual([KEY]);
   });
 
   it("isola a recuperação por organização, projeto, empresa, escopo e ambiente, inclusive na resposta deduplicada", async () => {
