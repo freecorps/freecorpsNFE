@@ -13,6 +13,7 @@ import {
   SIGN_IN_PER_ACCOUNT_IP,
 } from "./lib/authRequest";
 import { platformTest, type PlatformTest } from "../../tests/helpers/platform";
+import { transactionLedger } from "../../tests/helpers/transactionLedger";
 
 const origin = "https://freecorpsnfe-validation.freecorps.workers.dev";
 const site = "https://modest-seal-118.convex.site";
@@ -623,4 +624,48 @@ it("records date, time and IP of authenticated access and purges them after six 
   expect(await t.mutation(internal.accessRecords.sweep, {})).toBe(2);
   expect(await records()).toEqual([]);
   expect(await t.run((ctx) => ctx.db.query("accessRetention").collect())).toEqual([]);
+});
+it("abrir o painel em paralelo roda no máximo uma mutation de registro por usuário, IP e hora", async () => {
+  const t = platformTest();
+  const otp = await signup(t);
+  expect((await request(t, "/email-otp/verify-email", { email, otp })).status).toBe(200);
+  const login = await request(t, "/sign-in/email", { email, password }, "203.0.113.7");
+  expect(login.status).toBe(200);
+  const cookie = login.headers
+    .get("set-better-auth-cookie")!
+    .match(/__Secure-better-auth\.session_token=[^;,\s]+/)![0];
+  // The console asks for the session and the Convex token together when the panel opens (#580).
+  const open = async (ip: string) => {
+    const responses = await Promise.all([
+      request(t, "/get-session", undefined, ip, cookie),
+      request(t, "/convex/token", undefined, ip, cookie),
+    ]);
+    expect(responses.map((r) => r.status)).toEqual([200, 200]);
+  };
+  const ledger = transactionLedger();
+  try {
+    // Same IP and hour as the sign-in: already recorded, three reloads write nothing.
+    for (let i = 0; i < 3; i++) await open("203.0.113.7");
+    // A new network: two tabs open together, one record. convex-test serializes transactions;
+    // in the deployment two tabs whose reads both precede the insert may each run `record`, which
+    // still converges on one row (its own read-then-insert), at most once per tab.
+    await Promise.all([open("2001:db8::5"), open("2001:db8::5")]);
+    // A session read alone is not an access record; the token the console asks next is.
+    expect((await request(t, "/get-session", undefined, "198.51.100.4", cookie)).status).toBe(200);
+    // The next hour counts again, once.
+    vi.setSystemTime(Date.now() + 3_600_000);
+    await open("203.0.113.7");
+    await open("203.0.113.7");
+    await ledger.finish(t);
+  } finally {
+    ledger.stop();
+  }
+  const mutations = ledger.transactions.filter((tx) =>
+    tx.functions.includes("accessRecords:record"),
+  );
+  expect(mutations).toHaveLength(2);
+  const rows = await t.run((ctx) => ctx.db.query("accessRecords").collect());
+  expect(rows.map(({ ip }) => ip)).toEqual(["203.0.113.7", "2001:db8::5", "203.0.113.7"]);
+  expect(new Set(rows.map(({ userId }) => userId)).size).toBe(1);
+  expect(rows[2]!.hour - rows[0]!.hour).toBe(3_600_000);
 });

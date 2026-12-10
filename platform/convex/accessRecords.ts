@@ -1,10 +1,12 @@
 import { v } from "convex/values";
-import { internalMutation, type MutationCtx } from "./_generated/server";
+import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { clientIp } from "../auth-transport";
 import { DAY } from "./lib/operationalAudit";
 
 const HOUR = 3_600_000;
+/** The hour a record covers; the caller reads the clock, since a query must not (#580). */
+export const accessHour = (at: number) => Math.floor(at / HOUR) * HOUR;
 // Six consecutive months never exceed 184 days.
 export const ACCESS_RETENTION = 184 * DAY;
 
@@ -19,13 +21,35 @@ export async function arm(ctx: MutationCtx, expiresAt: number) {
   else await ctx.db.insert("accessRetention", { nextAt, scheduledId });
 }
 
+/**
+ * Whether the console access of this user, IP and hour is already recorded (#580). The auth
+ * routes read it before `record`, so a session that already counted this hour runs no mutation;
+ * the query stays cached while the row does not change. Same validation as `record`: an input it
+ * would refuse reads as recorded, so nothing is written either.
+ */
+export const recorded = internalQuery({
+  args: { userId: v.string(), ip: v.string(), hour: v.number() },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const ip = clientIp(args.ip);
+    if (!ip || !args.userId || args.userId.length > 64) return true;
+    const existing = await ctx.db
+      .query("accessRecords")
+      .withIndex("by_userId_and_ip_and_hour", (q) =>
+        q.eq("userId", args.userId).eq("ip", ip).eq("hour", args.hour),
+      )
+      .first();
+    return existing !== null;
+  },
+});
+
 export const record = internalMutation({
   args: { userId: v.string(), ip: v.string() },
   returns: v.null(),
   handler: async (ctx, args) => {
     const ip = clientIp(args.ip);
     if (!ip || !args.userId || args.userId.length > 64) return null;
-    const hour = Math.floor(Date.now() / HOUR) * HOUR;
+    const hour = accessHour(Date.now());
     const existing = await ctx.db
       .query("accessRecords")
       .withIndex("by_userId_and_ip_and_hour", (q) =>
@@ -43,7 +67,7 @@ export const recordActor = internalMutation({
   handler: async (ctx, args) => {
     const ip = clientIp(args.ip);
     if (!ip || !/^(key|member):[A-Za-z0-9]{1,64}$/.test(args.actor)) return null;
-    const hour = Math.floor(Date.now() / HOUR) * HOUR;
+    const hour = accessHour(Date.now());
     const existing = await ctx.db
       .query("accessRecords")
       .withIndex("by_actor_and_ip_and_hour", (q) =>
