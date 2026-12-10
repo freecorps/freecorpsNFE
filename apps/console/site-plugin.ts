@@ -3,6 +3,7 @@ import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Plugin, ViteDevServer } from "vite";
 import { acceptsHtml, isDocsPath, isPagePath } from "./page-request.mjs";
+import { hashedCopies, hashedFileName, withHashedUrls } from "./site-assets.ts";
 import { repository } from "./src/site/landing/shell.tsx";
 import { landing } from "./src/site/render.tsx";
 
@@ -178,9 +179,10 @@ export function indexableHeaders(headers: string, docsFiles: string[], origin: s
   );
 }
 
-// The landing's stylesheet: the shared rules, then one file per section
+// The landing's stylesheet: the fonts shared with the panel and the guides
+// (src/ui/fonts.css), the shared rules, then one file per section
 // (src/site/landing/sections/*.css) and per figure (src/site/landing/figures/*.css),
-// served as a single static /landing.css.
+// as a single file. Dev serves it at /landing.css; the build at landingStylesheet().
 export function landingStyles() {
   const dir = new URL("./src/site/landing/", import.meta.url);
   const folder = (name: string) => {
@@ -191,11 +193,28 @@ export function landingStyles() {
       .map((file) => `/* ${name}/${file} */\n${readFileSync(new URL(file, url), "utf8")}`);
   };
   return [
+    readFileSync(new URL("./src/ui/fonts.css", import.meta.url), "utf8"),
     readFileSync(new URL("landing.css", dir), "utf8"),
     ...folder("sections"),
     ...folder("figures"),
   ].join("\n");
 }
+
+// The built landing stylesheet: fonts and poster at their hashed copies, and the file
+// named by its content under /assets/, so the immutable rule covers it (#574).
+export function landingStylesheet() {
+  const source = withHashedUrls(landingStyles());
+  return { fileName: hashedFileName("landing.css", source), source };
+}
+
+// The fonts in public/fonts/, every one served at its hashed copy whether or not a page of
+// this build cites it: the guides come from another build and cite them too.
+const fontsDir = new URL("./public/fonts/", import.meta.url);
+const fontUrls = () =>
+  readdirSync(fontsDir)
+    .filter((file) => file.endsWith(".woff2"))
+    .map((file) => `url(/fonts/${file})`)
+    .join("\n");
 
 // The guides are a separate app (apps/docs, Fumadocs on React Router) built
 // to static files shaped like the site root: docs/** plus docs.data. The
@@ -241,6 +260,7 @@ const contentTypes: Record<string, string> = {
 type Emitter = {
   emitFile(file: { type: "asset"; fileName: string; source: string | Uint8Array }): unknown;
 };
+type Bundle = Record<string, unknown>;
 
 export function publicSitePlugin(origin = process.env.PUBLIC_SITE_ORIGIN, docs = docsOutput) {
   const publishedOrigin = publication(origin);
@@ -256,8 +276,15 @@ export function publicSitePlugin(origin = process.env.PUBLIC_SITE_ORIGIN, docs =
     // Only the landing's page; console.html stays noindex and without canonical.
     transformIndexHtml(html: string, context: { path: string }) {
       if (context.path !== "/index.html") return html;
+      // Dev serves /landing.css itself; the build links the hashed copy (#574).
+      const styles = 'href="/landing.css"';
+      if (building && !html.includes(styles))
+        throw new Error("index.html sem a folha /landing.css");
       const page = pageMetadata(
-        html.replace("<!-- public-site -->", landing()),
+        (building ? html.replace(styles, `href="/${landingStylesheet().fileName}"`) : html).replace(
+          "<!-- public-site -->",
+          landing(),
+        ),
         publishedOrigin,
         "/",
       );
@@ -265,7 +292,7 @@ export function publicSitePlugin(origin = process.env.PUBLIC_SITE_ORIGIN, docs =
         ? page.replace("</head>", `${structuredData(publishedOrigin)}</head>`)
         : page;
     },
-    generateBundle(this: Emitter) {
+    generateBundle(this: Emitter, _options?: unknown, bundle: Bundle = {}) {
       const files = docsFiles(docs);
       // The not-found page answers missing /docs addresses (asset-fallback.ts):
       // it keeps noindex and stays out of the sitemap.
@@ -287,7 +314,39 @@ export function publicSitePlugin(origin = process.env.PUBLIC_SITE_ORIGIN, docs =
                 : html,
         });
       }
-      this.emitFile({ type: "asset", fileName: "landing.css", source: landingStyles() });
+      const stylesheet = landingStylesheet();
+      this.emitFile({ type: "asset", ...stylesheet });
+      // The hashed copies of the fonts and the poster, once each: the panel's fonts.css
+      // and the landing cite the same files.
+      const copies = new Map(hashedCopies(`${fontUrls()}\n${landingStyles()}`));
+      for (const [fileName, source] of copies)
+        if (!(fileName in bundle)) this.emitFile({ type: "asset", fileName, source });
+      // A stylesheet, of the guides or of the panel, that cites an /assets/ address this
+      // build does not emit (a stale docs build, a font removed from public/fonts/, a public
+      // file only the panel cites) would load without it, and one that still cites /fonts/
+      // or /landing/ would download the font again from the fixed address: the build stops.
+      const emitted = (path: string) => copies.has(path.slice(1)) || path.slice(1) in bundle;
+      const stylesheets = [
+        [stylesheet.fileName, stylesheet.source] as const,
+        ...[...files]
+          .filter(([fileName]) => fileName.endsWith(".css"))
+          .map(([fileName, bytes]) => [fileName, new TextDecoder().decode(bytes)] as const),
+        ...Object.entries(bundle).flatMap(([fileName, output]) => {
+          const source = (output as { source?: unknown }).source;
+          return fileName.endsWith(".css") && typeof source === "string"
+            ? [[fileName, source] as const]
+            : [];
+        }),
+      ];
+      for (const [fileName, css] of stylesheets) {
+        const missing = [...css.matchAll(/url\(["']?(\/assets\/[^"')]+)/g)]
+          .map(([, path]) => path!)
+          .filter((path) => !emitted(path));
+        if (missing.length > 0)
+          throw new Error(`${fileName} cita arquivos que o build não emite: ${missing.join(", ")}`);
+        if (/url\(["']?\/(fonts|landing)\//.test(css))
+          throw new Error(`${fileName} cita /fonts/ ou /landing/ em vez da cópia com hash`);
+      }
       if (!publishedOrigin) return;
       const paths = ["/", ...pages.map(pagePath)];
       const headers = readFileSync(new URL("./public/_headers", import.meta.url), "utf8");
@@ -299,7 +358,9 @@ export function publicSitePlugin(origin = process.env.PUBLIC_SITE_ORIGIN, docs =
       this.emitFile({
         type: "asset",
         fileName: "robots.txt",
-        source: `User-agent: *\nDisallow: /\nAllow: /$\nAllow: /docs/\nAllow: /landing.css\nAllow: /landing/\nAllow: /fonts/\nSitemap: ${publishedOrigin}/sitemap.xml\n`,
+        // The landing's stylesheet, fonts and poster are hashed copies under /assets/
+        // (#574): crawlers fetch them by prefix, the rest of /assets/ stays out.
+        source: `User-agent: *\nDisallow: /\nAllow: /$\nAllow: /docs/\nAllow: /assets/landing-\nAllow: /assets/geist-\nAllow: /assets/hero-field-\nAllow: /landing/\nAllow: /fonts/\nSitemap: ${publishedOrigin}/sitemap.xml\n`,
       });
       this.emitFile({
         type: "asset",
@@ -308,8 +369,17 @@ export function publicSitePlugin(origin = process.env.PUBLIC_SITE_ORIGIN, docs =
       });
     },
     configureServer(server: ViteDevServer) {
+      // The guides served below come from the docs build, which cites the hashed copies.
+      const copies = new Map(hashedCopies(`${fontUrls()}\n${landingStyles()}`));
       server.middlewares.use((req, res, next) => {
         const path = new URL(req.url ?? "/", "http://localhost").pathname;
+        const copy = copies.get(path.slice(1));
+        if (copy) {
+          res.setHeader("Content-Type", path.endsWith(".png") ? "image/png" : "font/woff2");
+          res.setHeader("Cache-Control", "no-store");
+          res.end(copy);
+          return;
+        }
         if (path === "/landing.css") {
           res.setHeader("Content-Type", "text/css; charset=utf-8");
           res.setHeader("Cache-Control", "no-store");

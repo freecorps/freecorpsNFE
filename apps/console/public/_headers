@@ -9,28 +9,28 @@
   Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'sha256-vGQdhYJbTuF+M8iCn1IZCHpdkiICocWHDq4qnQF4Rjw='; img-src 'self' data:; font-src 'self'; connect-src 'self' https://modest-seal-118.convex.cloud wss://modest-seal-118.convex.cloud https://modest-seal-118.convex.site; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'
 
 # Vite names every file under /assets/ by its content hash: a new build is a new address, so
-# these never change. The rule above sets no-store for every path; this one detaches it.
+# these never change. The landing's stylesheet and the hashed copies of the fonts and the
+# hero's poster live there too (site-assets.ts). The rule above sets no-store for every path;
+# this one detaches it. The landing (/) and the guides' pages get no-cache from the Worker
+# (asset-fallback.ts): an exact "/" rule here did not reliably follow "/*".
 /assets/*
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
 
 # The docs build (apps/docs) names everything under /docs/assets/ by content hash too, and
-# refuses a file there without one. Pages, search index and Markdown stay no-store.
+# refuses a file there without one. Search index, data and Markdown stay no-store; the
+# guides' pages get no-cache from the Worker.
 # A missing file never reaches these rules: the Worker answers it (asset-fallback.ts).
 /docs/assets/*
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
 
-# Static files whose name is fixed: theme.js is the blocking classic script of index.html,
-# landing.css, /fonts/ and /landing/ are what robots.txt lets crawlers fetch, the docs load
-# the same fonts and /fonts/ holds their licenses, and browsers ask for the favicons by name.
-# no-cache keeps a copy but asks the server first (ETag): an unchanged file costs a 304,
-# a new build is seen on the next visit. Pages, data and downloads stay no-store.
+# Static files whose name is fixed: theme.js is the blocking classic script of console.html,
+# /fonts/ holds the fonts' licenses beside the files, /landing/ the share preview that link
+# previews fetch by name, and browsers ask for the favicons by name. no-cache keeps a copy but
+# asks the server first (ETag): an unchanged file costs a 304, a new build is seen on the next
+# visit. Panel pages, data and downloads stay no-store.
 /theme.js
-  ! Cache-Control
-  Cache-Control: no-cache
-
-/landing.css
   ! Cache-Control
   Cache-Control: no-cache
 

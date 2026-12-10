@@ -12,10 +12,12 @@ import { developerPlugin, developerSources } from "../apps/console/developer-plu
 import {
   indexableHeaders,
   landingStyles,
+  landingStylesheet,
   publicSitePlugin,
   publication,
   sharePreview,
 } from "../apps/console/site-plugin.ts";
+import { hashedFileName, withHashedUrls } from "../apps/console/site-assets.ts";
 import { ContractProvider, ErrorCodes, Operations } from "../apps/docs/app/components/contract.tsx";
 import { contractData } from "../apps/docs/app/lib/contract.server.ts";
 import { baseOptions } from "../apps/docs/app/lib/layout.tsx";
@@ -672,6 +674,22 @@ describe("distribuição pública estática", () => {
     const shell = readFileSync("apps/console/index.html", "utf8");
     const page = publicSitePlugin("").transformIndexHtml(shell, home);
     expect(page).toContain('href="/landing.css"');
+    // The landing does not load the panel's theme script (#574).
+    expect(page).not.toContain("theme.js");
+    // The build links the copy named by its content, under the immutable /assets/.
+    const plugin = publicSitePlugin("");
+    plugin.configResolved({ command: "build" });
+    const built = plugin.transformIndexHtml(shell, home);
+    const { fileName, source } = landingStylesheet();
+    expect(fileName).toMatch(/^assets\/landing-[\w-]{8}\.css$/);
+    expect(built).toContain(`href="/${fileName}"`);
+    expect(built).not.toContain("/landing.css");
+    expect(source).not.toMatch(/url\(\/(fonts|landing)\//);
+    expect(source).toMatch(/url\(\/assets\/geist-latin-400-normal-[\w-]{8}\.woff2\)/);
+    expect(source).toMatch(/url\(\/assets\/hero-field-[\w-]{8}\.png\)/);
+    expect(() => plugin.transformIndexHtml(shell.replace("/landing.css", "/x.css"), home)).toThrow(
+      /sem a folha/,
+    );
     expect(page).toContain("data-landing");
     const styles = landingStyles();
     expect(styles).toContain(".landing {");
@@ -796,9 +814,21 @@ describe("distribuição pública estática", () => {
           "docs/contrato.html",
           "docs/assets/app.js",
           "docs.data",
-          "landing.css",
+          landingStylesheet().fileName,
+          // Every font, cited or not by the landing (the guides and the panel cite them too),
+          // and the hero's poster, under their hashed names (#574).
+          ...readdirSync("apps/console/public/fonts")
+            .filter((file) => file.endsWith(".woff2"))
+            .map((file) =>
+              hashedFileName(file, readFileSync(join("apps/console/public/fonts", file))),
+            ),
+          hashedFileName(
+            "hero-field.png",
+            readFileSync("apps/console/public/landing/hero-field.png"),
+          ),
         ]),
       );
+      expect(candidate.has("landing.css")).toBe(false);
       expect(candidate.has("docs/removida.html")).toBe(false);
       expect(candidate.has("files.json")).toBe(false);
       // One robots meta per guide, written by the build: apps/docs renders none, or React would
@@ -825,6 +855,11 @@ describe("distribuição pública estática", () => {
       expect(og("image")).toBe("https://fiscal.example/landing/share-preview.png");
       expect(candidate.get("docs/contrato.html")).not.toContain("og:");
       expect(published.get("docs/404.html")).not.toContain("og:");
+      // The landing's stylesheet, fonts and poster, and nothing else of /assets/.
+      expect(published.get("robots.txt")).toContain(
+        "Allow: /assets/landing-\nAllow: /assets/geist-\nAllow: /assets/hero-field-\n",
+      );
+      expect(published.get("robots.txt")).not.toMatch(/Allow: \/assets\/\n|landing\.css/);
       const sitemap = published.get("sitemap.xml")!;
       expect(sitemap).toContain("https://fiscal.example/docs/contrato");
       expect(sitemap).not.toMatch(/login|console|prototipo|signup|assets/);
@@ -843,6 +878,83 @@ describe("distribuição pública estática", () => {
       expect(published.get("docs/404.html")).not.toContain("canonical");
       expect(sitemap).not.toContain("/docs/404");
       expect(headers).toContain("\n/docs/404\n  X-Robots-Tag: noindex, nofollow, noarchive\n");
+    } finally {
+      rmSync(docs, { recursive: true, force: true });
+    }
+  });
+
+  it("dá às fontes um endereço só, derivado dos bytes, e recusa guia que cita outro", () => {
+    // One declaration for the landing, the guides and the panel (#574).
+    const fonts = readFileSync("apps/console/src/ui/fonts.css", "utf8");
+    expect(landingStyles().startsWith(fonts)).toBe(true);
+    expect(readFileSync("apps/docs/app/app.css", "utf8")).toContain(
+      '@import "../../console/src/ui/fonts.css";',
+    );
+    expect(readFileSync("apps/console/src/main.tsx", "utf8")).toContain('import "./ui/fonts.css";');
+    for (const file of ["apps/console/src/site/landing/landing.css", "apps/docs/app/app.css"])
+      expect(readFileSync(file, "utf8"), file).not.toContain("@font-face");
+    // The same bytes give the same address in either build; other bytes, another one.
+    expect(hashedFileName("a.woff2", "x")).toBe(hashedFileName("a.woff2", "x"));
+    expect(hashedFileName("a.woff2", "y")).not.toBe(hashedFileName("a.woff2", "x"));
+    const css = withHashedUrls(fonts);
+    expect(css).not.toContain("url(/fonts/");
+    expect(withHashedUrls('a{background:url("/landing/hero-field.png")}')).toMatch(
+      /url\("\/assets\/hero-field-[\w-]{8}\.png"\)/,
+    );
+    const docs = docsFixture();
+    try {
+      const files = JSON.parse(readFileSync(join(docs, "files.json"), "utf8")) as string[];
+      writeFileSync(join(docs, "files.json"), JSON.stringify([...files, "docs/assets/app.css"]));
+      const run = () => publicSitePlugin("", docs).generateBundle.call({ emitFile: () => {} });
+      writeFileSync(join(docs, "docs/assets/app.css"), css);
+      expect(run).not.toThrow();
+      // A stale docs build, or a font removed from public/fonts/: the build stops.
+      writeFileSync(
+        join(docs, "docs/assets/app.css"),
+        `${css}@font-face{src:url(/assets/geist-latin-900-normal-AAAAAAAA.woff2)}`,
+      );
+      expect(run).toThrow(/geist-latin-900-normal-AAAAAAAA/);
+      // A docs build without the swap still cites the fixed address: the font would be
+      // downloaded twice on the site.
+      writeFileSync(join(docs, "docs/assets/app.css"), fonts);
+      expect(run).toThrow(/cita \/fonts\/ ou \/landing\//);
+      // The panel's stylesheet citing a public file the build does not copy (#574).
+      writeFileSync(join(docs, "docs/assets/app.css"), css);
+      const panel = {
+        "assets/main-AbCd1234.css": {
+          type: "asset",
+          source: withHashedUrls("a{background:url(/landing/share-preview.png)}"),
+        },
+      };
+      expect(() =>
+        publicSitePlugin("", docs).generateBundle.call({ emitFile: () => {} }, {}, panel),
+      ).toThrow(/main-AbCd1234\.css cita arquivos que o build não emite: \/assets\/share-preview-/);
+      // Dev serves the docs build, so it answers the hashed copies too.
+      let use: ((req: unknown, res: unknown, next: () => void) => void) | undefined;
+      publicSitePlugin("", docs).configureServer({
+        middlewares: { use: (handler: typeof use) => (use = handler) },
+      } as unknown as Parameters<ReturnType<typeof publicSitePlugin>["configureServer"]>[0]);
+      const font = /\/assets\/geist-latin-400-normal-[\w-]{8}\.woff2/.exec(css)![0];
+      const sent: { type?: string; body?: unknown } = {};
+      use!(
+        { url: font, method: "GET", headers: {} },
+        {
+          setHeader: (name: string, value: string) => {
+            if (name === "Content-Type") sent.type = value;
+          },
+          end: (body: unknown) => (sent.body = body),
+        },
+        () => {
+          throw new Error("não serviu a cópia");
+        },
+      );
+      expect(sent.type).toBe("font/woff2");
+      expect(
+        Buffer.compare(
+          sent.body as Buffer,
+          readFileSync("apps/console/public/fonts/geist-latin-400-normal.woff2"),
+        ),
+      ).toBe(0);
     } finally {
       rmSync(docs, { recursive: true, force: true });
     }
@@ -903,7 +1015,7 @@ describe("distribuição pública estática", () => {
       "/docs/llms.txt",
       "/docs/assets/app-12345678.js",
       "/docs.data",
-      "/landing.css",
+      "/assets/landing-AbCd1234.css",
       "/console",
     ])
       expect(robots(many, path), path).toBe(noindex);

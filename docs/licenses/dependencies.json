@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "lockSha256": "8ace0e119e03cc12cfda0a63bc12b650cc7a3378f53d1eabf757692fde92bddb",
+  "lockSha256": "c6e73d6e7393f0fe0c08037c89ff186fe90446cd3b2da0d5b8096b8070080072",
   "method": "Exact registry manifests matched to every locked tarball integrity, including optional platforms and development tools. License declarations require the review in LICENSING.md; this is not a compatibility verdict.",
   "packages": [
     {
@@ -1019,34 +1019,6 @@
       "integrity": "sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==",
       "repository": "git+https://github.com/floating-ui/floating-ui.git",
       "direct": []
-    },
-    {
-      "id": "@fontsource/geist-mono@5.3.0",
-      "declaredLicense": "OFL-1.1",
-      "source": "https://registry.npmjs.org/%40fontsource%2Fgeist-mono/5.3.0",
-      "integrity": "sha512-UtJ1BBBCVpMYdIcW7nEB45UAoAw5M53ZXs2t0ciPW+IokuAAIc56M8+kW5tXbRJCTpDw4XTtU7proT6NdQAHTg==",
-      "repository": "git+https://github.com/fontsource/font-files.git",
-      "direct": [
-        {
-          "workspace": "apps/console",
-          "kind": "dependencies",
-          "dependency": "@fontsource/geist-mono"
-        }
-      ]
-    },
-    {
-      "id": "@fontsource/geist@5.3.0",
-      "declaredLicense": "OFL-1.1",
-      "source": "https://registry.npmjs.org/%40fontsource%2Fgeist/5.3.0",
-      "integrity": "sha512-u03ftlfVwb05uijq2jGDJ03/HKGqMKaNFk7KOhkpBUex8+BhrAOfMs/XciJ2UUNUX9fEsZbZQld/RWMA2oFU7g==",
-      "repository": "git+https://github.com/fontsource/font-files.git",
-      "direct": [
-        {
-          "workspace": "apps/console",
-          "kind": "dependencies",
-          "dependency": "@fontsource/geist"
-        }
-      ]
     },
     {
       "id": "@freecorps/mail-sdk@0.1.1",

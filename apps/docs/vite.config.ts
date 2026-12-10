@@ -7,6 +7,7 @@ import { rehypeCodeDefaultOptions } from "fumadocs-core/mdx-plugins/rehype-code"
 import { fumadocsMdx } from "fumadocs-mdx/vite";
 import { defineConfig, type Plugin } from "vite-plus";
 import { thirdPartyNotices } from "../../scripts/lib/bundle-notices.mjs";
+import { hashedPublicUrls } from "../console/site-assets.ts";
 import { codeClasses, codeTheme } from "./app/lib/code-theme.ts";
 
 const local = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -75,6 +76,9 @@ export default defineConfig({
       },
     }),
     tailwindcss(),
+    // After Tailwind, which inlines the imported fonts.css into app.css. The console build
+    // emits the hashed copies and checks every address the guides cite (site-plugin.ts).
+    hashedPublicUrls(),
     reactRouter(),
     thirdPartyNotices("docs/third-party-notices.txt"),
   ],

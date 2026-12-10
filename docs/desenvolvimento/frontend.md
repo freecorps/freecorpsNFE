@@ -534,14 +534,18 @@ O developer recebe só `integrate`; as outras tarefas vêm `null`.
 ### Carga a frio
 
 Abrir o console direto num endereço recebe o `console.html`, o HTML do painel
-(cerca de 0,5 KB gzip), e não o `index.html` da landing (62 KB gzip, sem cache)
-com `landing.css` (26 KB gzip), que o painel baixava antes só para esconder
+(cerca de 0,5 KB gzip), e não o `index.html` da landing (62 KB gzip)
+com a folha dela (26 KB gzip), que o painel baixava antes só para esconder
 (#165). Os dois HTML são entradas do `vite.config.ts` com módulos próprios:
 `src/entry.ts` só importa o cliente da landing (e o shader, preguiçoso), e
-`src/console-entry.ts` só o painel. As fontes do console vêm do `main.css`
-(`@fontsource`, `font-display: swap`) e as da landing de `landing.css`; o
-navegador só pede os pesos que a página usa. `public/theme.js` aplica o tema
-antes da pintura. Quando o navegador guarda uma
+`src/console-entry.ts` só o painel. As fontes vêm de uma declaração só,
+`src/ui/fonts.css` (`font-display: swap`), que o painel importa, a folha da
+landing começa por ela e os guias importam; no build, os três citam as mesmas
+cópias com hash em `/assets/`, e quem vai da landing ao cadastro não baixa as
+fontes de novo (#574). O navegador só pede os pesos que a página usa.
+`public/theme.js` aplica o tema do painel antes da pintura; a landing não o
+carrega. O cache por tipo de arquivo está em
+[PUBLIC.md](../plataforma/PUBLIC.md#endereços-ausentes-favicon-e-cache). Quando o navegador guarda uma
 sessão Better Auth (o cookie que o plugin cross-domain mantém em
 `localStorage["better-auth_cookie"]`, com `session_token` não vencido;
 `session-hint.ts`), o `console-entry.ts` carrega `session-boot.ts` junto do `main`, e o

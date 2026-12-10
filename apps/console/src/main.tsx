@@ -7,11 +7,8 @@ import { convex } from "./lib/convex-client";
 import { settledEarlyToken } from "./session/session-boot";
 import { captureInvitationLink } from "./session/session-handoff";
 import { router } from "./routes";
-import "@fontsource/geist/latin-400.css";
-import "@fontsource/geist/latin-500.css";
-import "@fontsource/geist/latin-600.css";
-import "@fontsource/geist-mono/latin-400.css";
-import "@fontsource/geist-mono/latin-500.css";
+// As mesmas fontes, nos mesmos endereços, da landing e dos guias (#574).
+import "./ui/fonts.css";
 // Tokens primeiro (declaram a camada `ui`), depois a base e os componentes.
 import "./ui/tokens.css";
 import "./ui/ui.css";
