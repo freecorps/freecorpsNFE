@@ -10,7 +10,7 @@ import { requirePlatformEnvironment } from "./environment";
 import { baseEnvironment } from "./lib/environmentAccess";
 import { issuanceReleaseState } from "./lib/issuanceRelease";
 import { fiscalProofAllowed } from "./lib/fiscalProof";
-import { attemptUsageKey, captureTask, deferralAudit } from "./lib/captureValues";
+import { attemptUsageKey, captureTask, deferralAudit, isCaptureKey } from "./lib/captureValues";
 import { requireActivePlan, requireCapturePlan, usageError } from "./lib/usageCore";
 import { cancelTask, issueTask } from "./lib/issuanceValues";
 import { issuanceCertificateAllowed, restrictedTransportAllowed } from "./lib/issuanceCore";
@@ -18,7 +18,7 @@ import { FREECORPS_OPERATOR, operatorAndReason } from "./lib/issuanceGate";
 import { cutByVariable } from "./lib/captureAttention";
 import {
   SITE_CAPTURE_ACTION,
-  isSiteCapture,
+  isSiteCaptureQuery,
   siteCaptureDecision,
   siteCapturePin,
 } from "./lib/siteCapture";
@@ -38,7 +38,10 @@ const nfseAction = (op: Doc<"operations">) =>
 
 /** The site capture counts its ceiling over its own action; the #50 budget stays on `transport`. */
 const captureAction = (op: Doc<"operations">) =>
-  isSiteCapture(op) ? SITE_CAPTURE_ACTION : "transport";
+  isSiteCaptureQuery(op) ? SITE_CAPTURE_ACTION : "transport";
+/** A query of the distribution: the stream's or a key recovery's (#548). */
+const isCaptureQuery = (op: Doc<"operations">) =>
+  op.task.name === captureTask.name || isCaptureKey(op.task);
 
 const isNfseTask = (op: Doc<"operations">) =>
   [issueTask, cancelTask].some(
@@ -104,21 +107,21 @@ async function authorizeUse(
   // must not acquire the certificate using its earlier environment snapshot.
   // Fiscal production is reachable only through the #50 proof policy.
   // The hosted site's production capture has its own policy (ADR 0007, phase 4).
-  const needsProof = platform.fiscalEnv !== "disabled" || op.task.name === captureTask.name;
+  const needsProof = platform.fiscalEnv !== "disabled" || isCaptureQuery(op);
   let refused: Refusal | null = null;
   if (!(await executionAllowed(ctx, op))) {
     // Told apart as the claim does: the access fell, or the pinned A1 is no longer usable. On
     // the site, an A1 renewed since the claim is not a stop: the next claim pins it (#418).
     if (!(await executionAllowed(ctx, { ...op, certificate: undefined })))
       refused = { refused: "ACCESS_REVOKED" };
-    else if (isSiteCapture(op) && (await siteCapturePin(ctx, op)))
+    else if (isSiteCaptureQuery(op) && (await siteCapturePin(ctx, op)))
       refused = {
         refused: "CERTIFICATE_CHANGED",
         defer: { until: Date.now(), audit: "query_deferred" },
       };
     else refused = { refused: "CERTIFICATE_UNAVAILABLE" };
   } else if (needsProof && !localSynthetic) {
-    if (isSiteCapture(op)) {
+    if (isSiteCaptureQuery(op)) {
       // The hourly ceiling and the general stop postpone, as in `prepare`; the wait is the
       // source window's (`SOURCE_COOLDOWN`).
       const decision = await siteCaptureDecision(ctx, op, cert._id);
@@ -136,7 +139,7 @@ async function authorizeUse(
   // A new production query whose plan was withdrawn or ended after `prepare` does not leave
   // (#429): it pauses before the request, as any refusal here, and `refusedBeforeSend` gives
   // back what it charged. One reconciling an uncertain query was admitted under that query's key.
-  if (!refused && op.task.name === captureTask.name && op.usageCaptureKey === attemptUsageKey(op))
+  if (!refused && isCaptureQuery(op) && op.usageCaptureKey === attemptUsageKey(op))
     refused = await capturePlanRefusal(ctx, op);
   if (refused) refused = { ...refused, cut: cutByVariable(op, refused.refused) };
   await certificateAudit(

@@ -421,6 +421,9 @@ const textSelectorsByFunction: Record<string, Record<string, string>> = {
 };
 /** Argumentos de texto que não selecionam registro: conteúdo, chaves de idempotência, filtros. */
 export const plainText = new Set([
+  // The NF-e a key recovery asks the source for (#548): the server reads only the caller's own
+  // documents with it, in the company and environment the call already selected.
+  "accessKey",
   "action",
   "activityCode",
   "campinasDpsSeries",

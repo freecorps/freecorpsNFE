@@ -40,7 +40,7 @@ import {
   summary,
   waitOperation,
 } from "./lib/operationCore";
-import { isSiteCapture, siteCapturePin } from "./lib/siteCapture";
+import { isSiteCaptureQuery, siteCapturePin } from "./lib/siteCapture";
 import { isCaptureProcessing } from "./lib/captureValues";
 // Usage keys use the operation's first ID (ADR 0009, §5, item 5): the same after a rehydration.
 import { firstId } from "./lib/coldArchiveOrigin";
@@ -221,7 +221,8 @@ export const claim = internalMutation({
     // pins it here, so a renewal between two queries goes on by itself. Without a usable A1 of
     // the company's own, the operation pauses and the stream goes to attention; a lost access
     // still reads as ACCESS_REVOKED.
-    if (isSiteCapture(op)) {
+    // A key recovery (#548) pins the same way; its pause never touches the stream.
+    if (isSiteCaptureQuery(op)) {
       const pin = await siteCapturePin(ctx, op);
       if (!pin) {
         const access = await executionAllowed(ctx, { ...op, certificate: undefined });

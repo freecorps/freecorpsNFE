@@ -16,6 +16,7 @@ Gerada por `bun run contracts:generate`. Edite `packages/contracts/src/external.
 | exportTicket                 | `client.exports.ticket`                          | POST   | `/v1/export-parts/{partId}/ticket`                  | documents:read                       | never            |
 | controlCapture               | `client.connections.controlCapture`              | POST   | `/v1/connections/nfe`                               | connections:write                    | never            |
 | getCapture                   | `client.connections.getCapture`                  | GET    | `/v1/connections/nfe`                               | connections:read                     | read             |
+| recoverCapture               | `client.connections.recoverCapture`              | POST   | `/v1/connections/nfe/recover`                       | connections:write                    | idempotent       |
 | getRegistry                  | `client.registry.get`                            | GET    | `/v1/registry/cnpj/{cnpj}`                          | registry:read                        | read             |
 | refreshRegistry              | `client.registry.refresh`                        | POST   | `/v1/registry/cnpj/{cnpj}/refresh`                  | registry:read                        | idempotent       |
 | listMunicipalities           | `client.references.listMunicipalities`           | GET    | `/v1/references/municipalities`                     | references:read                      | read             |

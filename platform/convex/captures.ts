@@ -12,6 +12,7 @@ import { internal } from "./_generated/api";
 import { requirePlatformEnvironment } from "./environment";
 import { companyScopeFields } from "./lib/operationValues";
 import {
+  captureKeyTask,
   captureTask,
   captureSummary,
   captureControl,
@@ -49,6 +50,7 @@ import { noteLimit } from "./lib/usageValues";
 import { firstCreation } from "./lib/coldArchiveOrigin";
 import { ensureCapacityReady } from "./lib/capacityCore";
 import { HISTORY_LIMITED_EVENT } from "@freecorps/contracts/webhooks";
+import { validateAccessKey } from "@freecorps/fiscal-core";
 
 type OwnedScope = DocumentScope & { projectId: Id<"projects"> };
 /**
@@ -258,6 +260,81 @@ async function startQuery(
   });
   return result.operationId;
 }
+/**
+ * A key recovery (#548): one NF-e asked by its access key for the company's capture stream in the
+ * environment, as an operation of the actor's project. Keys act on their project's stream, people
+ * on the console's, as for `controlCapture`; the stream may be paused or in attention, since the
+ * query moves none of its positions, but must exist: it carries the identity, the budget and the
+ * 656 window the query shares. The key is checked here (`validateAccessKey`: digit, model 55, UF,
+ * issuer) so a bad one spends no idempotency record nor query. The identity of the request is the
+ * key alone, so a retry with the same `Idempotency-Key` returns the same operation.
+ */
+type Reserved = { operationId: Id<"operations">; reused: boolean };
+export async function reserveKeyRecovery(
+  ctx: MutationCtx,
+  scope: OwnedScope,
+  accessKey: string,
+  key: string,
+  keyHash?: string,
+): Promise<Reserved> {
+  scope = {
+    organizationId: scope.organizationId,
+    projectId: scope.projectId,
+    companyId: scope.companyId,
+    environment: scope.environment,
+  };
+  await captureAccess(ctx, scope, true, keyHash);
+  const checked = validateAccessKey(accessKey);
+  if (!checked.ok || checked.key !== accessKey)
+    return deny("INVALID_REQUEST", { field: "accessKey" });
+  const reserve = async (
+    request: string,
+    certificate: Doc<"operations">["certificate"],
+  ): Promise<Reserved> =>
+    await ctx.runMutation(internal.operations.reserve, {
+      ...scope,
+      ...(keyHash ? { keyHash } : {}),
+      ...(certificate ? { certificate } : {}),
+      key,
+      task: captureKeyTask,
+      request,
+      idempotencyRequest: JSON.stringify({ accessKey }),
+    });
+  // A repeated request answers the operation it created (or IDEMPOTENCY_CONFLICT) even after the
+  // A1, the plan or the stream changed: those gate a new query, not the answer to one already
+  // accepted. `reserve` checks the caller's access to it again.
+  const record = await ctx.db
+    .query("idempotencyRecords")
+    .withIndex("by_organizationId_and_projectId_and_name_and_key", (q) =>
+      q
+        .eq("organizationId", scope.organizationId)
+        .eq("projectId", scope.projectId)
+        .eq("name", captureKeyTask.name)
+        .eq("key", key),
+    )
+    .unique();
+  const previous = record ? await ctx.db.get("operations", record.operationId) : null;
+  if (previous) return reserve(previous.request, previous.certificate);
+  const company = (await ctx.db.get("companies", scope.companyId))!;
+  if (company.kind !== "declared") return deny("CAPTURE_DEMONSTRATION_DENIED");
+  const stream = await scopedStream(
+    ctx,
+    keyHash !== undefined ? scope : { ...scope, projectId: undefined },
+  );
+  if (!stream || stream.identity !== company.cnpj) return deny("NOT_FOUND");
+  if (keyHash === undefined) await requireConsoleRecord(ctx, stream);
+  await requireCapturePlan(ctx, scope.organizationId, scope.environment);
+  const pin = await companyPin(ctx, scope);
+  if (!pin) return deny("CERTIFICATE_UNAVAILABLE");
+  return reserve(JSON.stringify({ streamId: stream._id, accessKey }), pin);
+}
+/** Console (#548): a person asks one NF-e by its key; the screen is #549. */
+export const recoverKey = mutation({
+  args: { ...companyScopeFields, accessKey: v.string(), key: v.string() },
+  returns: v.object({ operationId: v.id("operations"), reused: v.boolean() }),
+  handler: async (ctx, { accessKey, key, ...scope }) =>
+    reserveKeyRecovery(ctx, await consoleScope(ctx, scope), accessKey, key),
+});
 /** The company's active A1, when it is usable now. */
 async function companyPin(ctx: QueryCtx, scope: DocumentScope) {
   const head = await certificateHead(ctx, scope.companyId);

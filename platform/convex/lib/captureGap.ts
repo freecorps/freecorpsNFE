@@ -1,6 +1,6 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { CAPTURE_HOUR, captureProcessingTask } from "./captureValues";
+import { CAPTURE_HOUR, captureProcessingTask, KEY_QUERY_STARTED } from "./captureValues";
 import { continueOperation } from "./operationCore";
 import { PROCESSOR_VERSION } from "./importValues";
 import { deny } from "./organizationAccess";
@@ -107,25 +107,59 @@ export async function recoveryLimit(ctx: QueryCtx, streamId: Id<"captureStreams"
 }
 
 /**
- * When the stream may send its next `consNSU`: now, or when the oldest of the last `limit`
- * leaves the sliding hour. Every `consNSU` the stream reserved counts
- * (`reconciliation_started`), answered or not, as the source may have counted it. `distNSU` does
- * not: the NT's hourly limit covers `consNSU` and `consChNFe` (§3.11.4.2), and the stream sends
- * no `consChNFe`.
+ * When the stream's identity may send its next `consNSU` or `consChNFe`: now, or when the oldest
+ * of the last `limit` leaves the sliding hour. Every `consNSU` the stream reserved counts
+ * (`reconciliation_started`), and every `consChNFe` of a key recovery for the same identity
+ * (`KEY_QUERY_STARTED`, #548), answered or not, as the source may have counted it: the NT's
+ * hourly limit covers both (§3.11.4.2). `distNSU` does not.
  */
 export async function recoverySlot(ctx: QueryCtx, streamId: Id<"captureStreams">, now: number) {
   const limit = await recoveryLimit(ctx, streamId, now);
-  const recent = await ctx.db
-    .query("captureAudit")
-    .withIndex("by_streamId_and_action_and_createdAt", (q) =>
-      q
-        .eq("streamId", streamId)
-        .eq("action", "reconciliation_started")
-        .gt("createdAt", now - CAPTURE_HOUR),
+  const recent = (
+    await Promise.all(
+      ["reconciliation_started", KEY_QUERY_STARTED].map((action) =>
+        ctx.db
+          .query("captureAudit")
+          .withIndex("by_streamId_and_action_and_createdAt", (q) =>
+            q
+              .eq("streamId", streamId)
+              .eq("action", action)
+              .gt("createdAt", now - CAPTURE_HOUR),
+          )
+          .order("desc")
+          .take(limit),
+      ),
     )
-    .order("desc")
-    .take(limit);
-  return recent.length < limit ? now : recent.at(-1)!.createdAt + CAPTURE_HOUR;
+  )
+    .flat()
+    .map((row) => row.createdAt)
+    .sort((a, b) => b - a)
+    .slice(0, limit);
+  return recent.length < limit ? now : recent.at(-1)! + CAPTURE_HOUR;
+}
+
+/**
+ * Turns a stored original of a capture into its `documents.capture` operation, under `op`'s
+ * access, and returns that operation: a stream's envelope or a key recovery's (#548).
+ */
+export async function admitOriginal(
+  ctx: MutationCtx,
+  op: Doc<"operations">,
+  artifactId: Id<"documentArtifacts">,
+) {
+  const artifact = (await ctx.db.get("documentArtifacts", artifactId))!;
+  if (artifact.organizationId !== op.organizationId || artifact.companyId !== op.companyId)
+    return deny("OPERATION_CONFLICT");
+  const operationId = await continueOperation(
+    ctx,
+    op,
+    captureProcessingTask,
+    JSON.stringify({ artifactId, processorVersion: PROCESSOR_VERSION }),
+    Date.now(),
+    false,
+  );
+  await linkOriginal(ctx, artifactId, { processingOperationId: operationId });
+  return operationId;
 }
 
 /** Turns a stored envelope into its `documents.capture` operation, under `op`'s access. */
@@ -134,19 +168,8 @@ export async function admitEnvelope(
   op: Doc<"operations">,
   envelope: Doc<"captureEnvelopes">,
 ) {
-  const artifact = (await ctx.db.get("documentArtifacts", envelope.artifactId))!;
-  if (artifact.organizationId !== op.organizationId || artifact.companyId !== op.companyId)
-    return deny("OPERATION_CONFLICT");
-  const operationId = await continueOperation(
-    ctx,
-    op,
-    captureProcessingTask,
-    JSON.stringify({ artifactId: envelope.artifactId, processorVersion: PROCESSOR_VERSION }),
-    Date.now(),
-    false,
-  );
+  const operationId = await admitOriginal(ctx, op, envelope.artifactId);
   await ctx.db.patch("captureEnvelopes", envelope._id, { operationId });
-  await linkOriginal(ctx, envelope.artifactId, { processingOperationId: operationId });
 }
 
 /**
@@ -232,6 +255,7 @@ export async function recoveryStep(
 ): Promise<RecoveryStep> {
   const sourceCursor = (await cursorFromBlock(ctx, stream)) ? undefined : stream.sourceCursor;
   const asked = batch.requestNsu;
+  if (asked === undefined) return deny("OPERATION_CONFLICT");
   let recovery = stream.recovery;
   const searching = !!recovery?.unavailableTo;
   if (batch.status === "137" && asked > stream.checkpoint) {

@@ -91,8 +91,10 @@ ou renomear pacote. O conector monta e lê também `consChNFe`, a consulta de
 uma NF-e pela chave (#547): valida a chave com `validateAccessKey` antes do
 envio e, como a resposta fica fora da fila, não limita o NSU dos envelopes
 pelo `ultNSU` dela nem confere a chave dos envelopes, que fica com o
-chamador. Nenhum fluxo da plataforma envia `consChNFe` ainda; a operação de
-recuperação por chave é a #548. `ci:boundaries` impede dependências da
+chamador: `envelopeAccessKey` lê a chave de cada envelope (resumo, NF-e
+processada e evento, conferindo as cópias que o XML traz) e devolve `null` no
+que não consegue confirmar. A plataforma envia `consChNFe` só na
+[recuperação por chave](#recuperação-de-uma-nf-e-pela-chave-548). `ci:boundaries` impede dependências da
 plataforma nos pacotes independentes; `xml:prove` instala tarballs fora do monorepo e testa
 distribuição sem conta SaaS.
 
@@ -288,7 +290,9 @@ O teto parte do que a NT e o Portal dizem, conferidos em 23/10/2026:
   ultrapassou o limite de 20 consultas por hora. Nesse caso, o CNPJ é
   bloqueado por 1 hora". O limite soma `consNSU` e `consChNFe`; `distNSU`
   tem regras próprias (§3.11.4.1: hora depois do 137 ou de `ultNSU = maxNSU`,
-  e sequência pelo `ultNSU`) e não entra nele. O stream não faz `consChNFe`.
+  e sequência pelo `ultNSU`) e não entra nele. O stream não faz `consChNFe`;
+  a [recuperação por chave](#recuperação-de-uma-nf-e-pela-chave-548) faz, e
+  gasta o mesmo orçamento.
 - Âmbito: a NT diz que o bloqueio é do **CNPJ**; não diz se a contagem é por
   CNPJ de 14 dígitos, pela raiz que o certificado autentica (§3) ou pelo ator.
   A leitura segura é a mais larga: todos os sistemas do mesmo CNPJ (ERP,
@@ -405,6 +409,94 @@ cursor (nenhum envelope acima do checkpoint, cursor igual ao `ultNSU` de um
 `distNSU` a partir do checkpoint, 50 por consulta, com a auditoria
 `blocked_cursor_cleared`. Uma consulta incerta é reconciliada antes, como
 sempre.
+
+### Recuperação de uma NF-e pela chave (#548)
+
+Uma NF-e que a fila ainda não trouxe, ou que chegou só como resumo, pode ser
+pedida pela chave de acesso: `POST /v1/connections/nfe/recover` com
+`companyId` e `accessKey`, `Idempotency-Key` obrigatória, escopo
+`connections:write` e o ambiente e a empresa concedidos
+(`client.connections.recoverCapture` no SDK). A resposta é `200` com a
+operação `connections.recover`; o desfecho fica em `result` da operação
+(`GET /v1/operations/{id}`). No console, a mutation `captures.recoverKey`
+segue a regra das outras ações da captura: escrita para Proprietário,
+Administrador e Operador, só na captura do projeto do console
+(`INTEGRATION_RECORD` na de uma integração); a tela é a #549.
+
+A recuperação pertence à captura da empresa no ambiente, em qualquer estado
+(ativa, pausada ou em atenção): sem captura do CNPJ, `NOT_FOUND`. A chave passa por `validateAccessKey` antes de
+reservar a operação (`INVALID_REQUEST`, campo `accessKey`). A mesma
+`Idempotency-Key` com a mesma chave devolve a mesma operação; com outra chave,
+`IDEMPOTENCY_CONFLICT`, mesmo que o A1, o plano ou a captura tenham mudado
+depois do primeiro pedido. A operação usa o certificado, o cofre, o transporte, a
+liberação fiscal do site, o teto do site e a parada geral da captura, como
+uma consulta do stream: no Sandbox do site termina em
+`FISCAL_TRANSPORT_DISABLED`, e em Produção só sai para a empresa liberada.
+Liberação retirada depois da reserva pausa a operação antes do envio, sem pôr
+a captura em atenção.
+
+**Sem cursor.** A resposta `consChNFe` traz `ultNSU` e `maxNSU`, mas eles não
+são cursor da fila. A recuperação não grava checkpoint, `sourceCursor`,
+`sourceMaxNsu`, modo nem `recovery` do stream, e os envelopes recebidos não
+entram em `captureEnvelopes` (o índice de NSU que a recuperação de lacunas
+lê). O lote fica em `captureBatches` com `mode: "consChNFe"` e `accessKey`,
+sem `lastNsu`, `maxNsu` nem `requestNsu`. O único campo do stream que ela
+toca é a janela da fonte depois de um 656.
+
+**Chave conferida.** Cada envelope da resposta precisa ter a chave pedida
+(`envelopeAccessKey`); um envelope de outra chave, ou sem chave legível, faz
+a operação falhar com `SOURCE_KEY_MISMATCH`, sem criar original nem
+documento. O bruto fica guardado no lote, como qualquer resposta.
+
+**Mesmo documento.** Cada envelope vira original `distribution-xml` da
+empresa, com bruto, hash e artefato, e a operação `documents.capture` dele,
+que deduplica como qualquer outra cópia da NF-e: um resumo pedido duas vezes,
+ou a mesma nota capturada depois pela fila, é o mesmo documento lógico. Um
+envelope que o stream já guarda sob o mesmo NSU, com o mesmo conteúdo, é esse
+envelope e não vira outro original (`reused`). Se a organização já tem a NF-e
+completa (`nfeProc`) da empresa no ambiente, a operação termina sem consultar
+nem cobrar (`already_captured`).
+
+**Desfechos** (`result`, JSON com `accessKey`, `outcome`, `status`,
+`envelopes`, `reused` e `documentId`):
+
+| `outcome`          | Quando                                                                                                        |
+| ------------------ | ------------------------------------------------------------------------------------------------------------- |
+| `document`         | 138 com a NF-e processada (`procNFe`)                                                                         |
+| `summary`          | 138 só com o resumo (`resNFe`): o XML completo depende da manifestação da empresa, que a plataforma não envia |
+| `events`           | 138 só com eventos da nota                                                                                    |
+| `not_found`        | 137: a fonte não tem documento dessa chave para o CNPJ                                                        |
+| `blocked`          | 656: o CNPJ ficou bloqueado por uma hora                                                                      |
+| `unavailable`      | Outra rejeição da fonte, com o `status` dela                                                                  |
+| `already_captured` | A NF-e completa já estava guardada (`documentId`); nenhuma consulta saiu                                      |
+
+**Orçamento e 656.** A NT 2014.002 §3.11.4.2 soma `consNSU` e `consChNFe` no
+limite de 20 por hora do CNPJ. A recuperação por chave conta no mesmo
+orçamento da recuperação de lacunas (`recoverySlot`): cada consulta reservada
+grava `key_query_started` em `captureAudit`, e as duas origens somam no
+máximo 6 em qualquer hora deslizante (3 nas 24 h depois de um 656). Esgotado,
+a operação espera em `retry_wait` com `SOURCE_COOLDOWN`, sem gastar
+tentativa. Um 656 da chave grava `recovery_backoff`, registra a falha da
+fonte e segura a próxima consulta do stream por uma hora
+(`nextAllowedAt`), sem pôr a captura em atenção; outra recuperação nessa hora
+espera. Esses registros não aparecem no histórico de consultas do console.
+
+**Incerteza.** Erro de transporte, HTTP diferente de 200 ou uma tentativa
+perdida depois de cobrada (a action caiu) deixam a operação incerta, e a
+reconciliação só repete a consulta uma hora depois do início da última
+consulta da operação (`capture.key_query_started` na auditoria operacional),
+sob a mesma cobrança; uma reconciliação perdida também espera a sua hora. Uma resposta já guardada é relida sem nova consulta quando a
+tentativa cai depois de guardá-la. Cada resposta guarda os próprios
+originais: pedir a mesma nota duas vezes deixa dois originais do mesmo
+documento lógico, e só o envelope que o stream já tem sob o mesmo NSU é
+reaproveitado.
+
+**Cotas.** Cada consulta cobra uma captura e reserva bytes como uma consulta
+do stream; os documentos recebidos contam como notas novas no Gratuito da
+Produção, como na captura. Uma consulta recusada pelo cofre antes do envio
+devolve o que cobrou. Onde não há fonte para consultar (o Sandbox do site), a
+operação termina com `FISCAL_TRANSPORT_DISABLED` antes de cobrar e de contar
+no orçamento.
 
 ## Transferência e ambiente
 

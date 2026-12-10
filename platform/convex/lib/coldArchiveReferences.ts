@@ -243,6 +243,8 @@ export const ARCHIVE_TEXT_UNRELATED = [
   "billingEvents.stripeEventId",
   "billingGrants.invoiceId",
   "billingGrants.subscriptionStop.subscriptionId",
+  // The NF-e access key a key recovery asked (#548): a fiscal key, never a Convex ID.
+  "captureBatches.accessKey",
   "captureReleaseEvents.runId",
   "certificateAudit.result",
   "certificates.uploaderId",

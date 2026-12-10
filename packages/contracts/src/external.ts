@@ -844,6 +844,24 @@ export const routes = {
     captureConnection,
     "connections:write",
   ),
+  recoverCapture: w(
+    "/v1/connections/nfe/recover",
+    post(
+      {},
+      object({
+        companyId: id,
+        accessKey: z
+          .string()
+          .regex(/^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$/)
+          .describe(
+            "Chave de acesso da NF-e modelo 55, 44 posições sem espaços (CNPJ alfanumérico em maiúsculas).",
+          ),
+      }),
+    ),
+    accepted,
+    "connections:write",
+    "idempotent",
+  ),
   getCapture: r(
     "/v1/connections/nfe",
     get({}, companyQuery),

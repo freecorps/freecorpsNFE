@@ -4,6 +4,7 @@ import {
   distributionRequest,
   parseDistribution,
   distribute,
+  envelopeAccessKey,
   normalizeNsu,
 } from "./src/distribution";
 import { distributionXml, nsu } from "../../tests/helpers/distribution";
@@ -211,4 +212,36 @@ it("reads a key answer outside the queue without bounding its NSU by ultNSU", as
   });
   expect(requests).toHaveLength(1);
   expect(result.envelopes.map((e) => e.nsu)).toEqual([nsu(900)]);
+});
+
+it("reads the access key of each envelope kind and refuses what it cannot confirm (#548)", () => {
+  const corpusKey = "35260911222333000181550010000000691123456787";
+  const keyOf = (xml: string | Buffer) => envelopeAccessKey(Buffer.from(xml));
+  for (const id of ["summary-authorized", "invoice-authorized", "event-summary", "event-110111"])
+    expect(keyOf(fixture(id))).toBe(corpusKey);
+  const other = key("00000000000191");
+  const invoice = fixture("invoice-authorized").toString();
+  // An invoice whose protocol names another key is not confirmed.
+  expect(
+    keyOf(invoice.replace(`<chNFe>${corpusKey}</chNFe>`, `<chNFe>${other}</chNFe>`)),
+  ).toBeNull();
+  expect(keyOf(invoice.replace(`Id="NFe${corpusKey}"`, `Id="NFe${other}"`))).toBeNull();
+  expect(keyOf(fixture("summary-authorized").toString().replaceAll(corpusKey, other))).toBe(other);
+  // Another root, another namespace, no key or no XML at all: null, never an error.
+  expect(keyOf("<ok/>")).toBeNull();
+  expect(
+    keyOf(
+      fixture("summary-authorized")
+        .toString()
+        .replace("http://www.portalfiscal.inf.br/nfe", "urn:other"),
+    ),
+  ).toBeNull();
+  expect(
+    keyOf(
+      fixture("summary-authorized")
+        .toString()
+        .replace(/<chNFe>[^<]*<\/chNFe>/, ""),
+    ),
+  ).toBeNull();
+  expect(keyOf("not xml")).toBeNull();
 });

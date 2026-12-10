@@ -9,7 +9,9 @@ monta `distNSU` e `consNSU` com `nsu`, e `consChNFe` com `accessKey`, a chave
 de 44 posições já sem espaços e em maiúsculas; chave que não passa em
 `validateAccessKey` falha com `DISTRIBUTION_ACCESS_KEY_INVALID` antes do
 envio. Passe o mesmo `mode` a `parseDistribution`: na resposta de
-`consChNFe`, o `ultNSU` e o `maxNSU` não são cursor.
+`consChNFe`, o `ultNSU` e o `maxNSU` não são cursor, e a chave de cada
+envelope fica com o chamador: `envelopeAccessKey` a lê de resumos, NF-e
+processadas e eventos e devolve `null` quando não consegue confirmá-la.
 
 A entrada principal reexporta tudo. Dois subcaminhos carregam menos:
 `@freecorps/fiscal-nfe/distribution` traz só o conector de distribuição, com o

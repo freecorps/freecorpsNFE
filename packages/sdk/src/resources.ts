@@ -42,6 +42,11 @@ export interface ConnectionsResource {
     params: Params<"getCapture">,
     options?: CallOptions,
   ) => Promise<ResponseOf<"getCapture">>;
+  /** `POST /v1/connections/nfe/recover` · `recoverCapture` · retry idempotent */
+  readonly recoverCapture: (
+    params: Params<"recoverCapture">,
+    options?: CallOptions,
+  ) => Promise<ResponseOf<"recoverCapture">>;
 }
 export interface DocumentsResource {
   /** `GET /v1/documents` · `listDocuments` · retry read */
@@ -394,6 +399,13 @@ export const resourceOperations = {
       operation: "getCapture",
       path: [],
       query: ["companyId"],
+      params: true,
+      transfer: false,
+    },
+    recoverCapture: {
+      operation: "recoverCapture",
+      path: [],
+      query: [],
       params: true,
       transfer: false,
     },

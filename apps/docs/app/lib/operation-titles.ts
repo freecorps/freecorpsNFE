@@ -55,6 +55,7 @@ export const operationTitles: { [K in OperationId]: string } = {
   downloadExportPart: "Baixar parte da exportação",
   controlCapture: "Controlar captura de NF-e",
   getCapture: "Consultar captura de NF-e",
+  recoverCapture: "Recuperar NF-e pela chave",
   listCompanies: "Listar empresas",
   getCompany: "Consultar empresa",
   getRegistry: "Consultar cadastro de CNPJ",

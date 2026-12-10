@@ -14,6 +14,7 @@ import { isConsoleProject } from "./projectAccess";
 import { isSiteCapture, releaseSourceAllowed, releaseSourceFor } from "./siteCapture";
 import { operationAttention } from "./captureAttention";
 import { originalId } from "./coldArchiveOrigin";
+import { isCaptureKey } from "./captureValues";
 import type { OperationSource } from "./operationSources";
 
 export const poolLimits = { import: 4, capture: 2, webhook: 4, issuance: 2 } as const;
@@ -297,7 +298,7 @@ export async function waitOperation(
  */
 export async function recordSourceFailure(ctx: MutationCtx, op: Doc<"operations">, code: string) {
   const source: OperationSource =
-    op.task.name === "connections.sync"
+    op.task.name === "connections.sync" || isCaptureKey(op.task)
       ? "nfe-distribution"
       : op.task.name === "registry.lookup"
         ? "opencnpj"

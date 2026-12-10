@@ -942,6 +942,107 @@
         }
       }
     },
+    "/v1/connections/nfe/recover": {
+      "post": {
+        "operationId": "recoverCapture",
+        "parameters": [
+          {
+            "name": "X-Environment",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": ["sandbox", "production"]
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[\\x21-\\x7e]{1,128}$"
+            }
+          }
+        ],
+        "x-scope": "connections:write",
+        "x-retry-policy": "idempotent",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "companyId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "accessKey": {
+                    "type": "string",
+                    "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$",
+                    "description": "Chave de acesso da NF-e modelo 55, 44 posições sem espaços (CNPJ alfanumérico em maiúsculas)."
+                  }
+                },
+                "required": ["companyId", "accessKey"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/recoverCaptureResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro com requestId. 401 credencial; 403 escopo/ambiente; 404 recurso fora do acesso; 409 conflito; 429 limite; 503 indisponibilidade.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/registry/cnpj/{cnpj}": {
       "get": {
         "operationId": "getRegistry",
@@ -7019,6 +7120,67 @@
               "certificateState",
               "certificateExpiresAt"
             ],
+            "additionalProperties": false
+          },
+          "requestId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": ["data", "requestId"],
+        "additionalProperties": false
+      },
+      "recoverCaptureRequest": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          },
+          "query": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          },
+          "body": {
+            "type": "object",
+            "properties": {
+              "companyId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "accessKey": {
+                "type": "string",
+                "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$",
+                "description": "Chave de acesso da NF-e modelo 55, 44 posições sem espaços (CNPJ alfanumérico em maiúsculas)."
+              }
+            },
+            "required": ["companyId", "accessKey"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["path", "query", "body"],
+        "additionalProperties": false
+      },
+      "recoverCaptureResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "operationId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "reused": {
+                "type": "boolean"
+              }
+            },
+            "required": ["operationId", "reused"],
             "additionalProperties": false
           },
           "requestId": {

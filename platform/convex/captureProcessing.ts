@@ -1,10 +1,8 @@
 import {
-  reserveCapacity,
   trackStoredFile,
   releaseCapacity,
   commitCapacity,
   checkCapacity,
-  ensureCapacityReady,
   capacityEvent,
 } from "./lib/capacityCore";
 import { insertOriginal } from "./lib/originalStore";
@@ -32,6 +30,7 @@ import {
   releaseIntervalHours,
   ZERO_NSU,
   attemptUsageKey,
+  CAPTURE_RESERVED_BYTES,
 } from "./lib/captureValues";
 import {
   abandonBeforeEffect,
@@ -45,10 +44,6 @@ import {
 } from "./lib/operationCore";
 import { deny } from "./lib/organizationAccess";
 import {
-  checkUsage,
-  eventFor,
-  recordUsage,
-  reserveUsage,
   commitUsage,
   refundUsage,
   releaseUsage,
@@ -57,7 +52,6 @@ import {
   requireQuota,
   capturePlanMissing,
   capturePlanRequired,
-  requireCapturePlan,
   type UsageEnvironment,
 } from "./lib/usageCore";
 import { planEnded } from "./lib/usageValues";
@@ -83,10 +77,10 @@ import {
   recoveryStep,
 } from "./lib/captureGap";
 import { buildSha } from "./buildInfo";
+import { admitCaptureUsage, chargeCaptureUsage } from "./lib/captureUsage";
 import { ensureConsoleProject } from "./lib/projectAccess";
 
-// Matches the connector's 2 MiB response + 16 MiB expanded envelope ceiling.
-export const CAPTURE_RESERVED_BYTES = 18 * 1024 * 1024;
+export { CAPTURE_RESERVED_BYTES };
 /**
  * The 999 of the distribution ("Rejeição: Erro não catalogado") says nothing about the request: the
  * stream asks again, after the source's hour and the release's interval, and only the third one in
@@ -224,6 +218,8 @@ export const prepare = internalMutation({
       stream = (await ctx.db.get("captureStreams", stream._id))!;
       await captureAudit(ctx, stream, "blocked_cursor_cleared");
     }
+    // A key recovery's batch answers another operation (#548); never this stream's query.
+    if (batch?.mode === "consChNFe") return deny("OPERATION_CONFLICT");
     const mode = batch?.mode ?? (op.uncertain ? "consNSU" : stream.mode);
     const probe = stream.recovery?.probe;
     const nsu =
@@ -289,29 +285,7 @@ export const prepare = internalMutation({
           : undefined) ??
         attemptUsageKey(op);
       try {
-        // A query already charged under its key (an uncertain one being reconciled) was admitted.
-        if (!(await eventFor(ctx, op.organizationId, "captures", usageKey)))
-          await requireCapturePlan(ctx, op.organizationId, op.environment);
-        await checkUsage(ctx, op.organizationId, op.environment, "captures", usageKey);
-        await checkUsage(
-          ctx,
-          op.organizationId,
-          op.environment,
-          "bytes",
-          `capture:${usageKey}`,
-          CAPTURE_RESERVED_BYTES,
-        );
-        if (!(await capacityEvent(ctx, op.organizationId, "filesBytes", `capture:${usageKey}`))) {
-          await ensureCapacityReady(ctx, op.organizationId);
-          await checkCapacity(ctx, op.organizationId, "databaseBytes", 1);
-          await reserveCapacity(
-            ctx,
-            op.organizationId,
-            "filesBytes",
-            `capture:${usageKey}`,
-            CAPTURE_RESERVED_BYTES,
-          );
-        }
+        await admitCaptureUsage(ctx, op, usageKey);
       } catch (error) {
         const code = usageError(error);
         if (!code) throw error;
@@ -327,15 +301,7 @@ export const prepare = internalMutation({
         }
         return null;
       }
-      await recordUsage(ctx, op.organizationId, op.environment, "captures", usageKey);
-      await reserveUsage(
-        ctx,
-        op.organizationId,
-        op.environment,
-        "bytes",
-        `capture:${usageKey}`,
-        CAPTURE_RESERVED_BYTES,
-      );
+      await chargeCaptureUsage(ctx, op, usageKey);
       // What the window was before this attempt, for a refusal before the request (#421).
       await patchOperationDomain(ctx, op, {
         usageCaptureKey: usageKey,
@@ -741,6 +707,7 @@ export const checkpoint = internalMutation({
       .unique();
     if (!batch || batch.saved !== batch.envelopeCount) return deny("BATCH_INCOMPLETE");
     if (batch.committed) return null;
+    if (batch.mode === "consChNFe") return deny("OPERATION_CONFLICT");
     const entries = await ctx.db
       .query("captureBatchEntries")
       .withIndex("by_batchId_position", (q) => q.eq("batchId", batch._id))

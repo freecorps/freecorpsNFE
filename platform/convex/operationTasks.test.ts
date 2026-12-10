@@ -60,6 +60,8 @@ const fieldRoles = {
  */
 const storedNames: Record<string, Role> = {
   "captureProcessing:checkpoint": "checkpoint",
+  "captureKeyProcessing:checkpoint": "checkpoint",
+  "captureKeyWorker:execute": "effect",
   "captureProcessing:published": "onSucceeded",
   "captureWorker:execute": "effect",
   "importProcessing:checkpoint": "checkpoint",
@@ -82,6 +84,7 @@ const storedNames: Record<string, Role> = {
  * entrar nesta lista. Uma tarefa montada dentro de uma função, sem export, escapa da descoberta.
  */
 const knownTasks = [
+  "connections.recover",
   "connections.sync",
   "documents.cancel",
   "documents.capture",

@@ -4,7 +4,7 @@ import { internal } from "./_generated/api";
 import { jsonRoute } from "./lib/externalHttp";
 import { authenticateKey } from "./lib/operationAccess";
 import { captureAccess, captureView, scopedStream } from "./lib/captureCore";
-import { startCapture, controlCapture } from "./captures";
+import { startCapture, controlCapture, reserveKeyRecovery } from "./captures";
 import { deny } from "./lib/organizationAccess";
 export const dispatch = internalMutation({
   args: {
@@ -56,4 +56,45 @@ export const route = jsonRoute({ notFound: "Conexão não encontrada." }, async 
     ...(post ? { action: body.action, expectedVersion: body.expectedVersion } : {}),
   });
   return { data: JSON.parse(data) as unknown };
+});
+/** `POST /v1/connections/nfe/recover` (#548): a key recovery of the key's project's stream. */
+export const recover = internalMutation({
+  args: {
+    keyHash: v.string(),
+    environment: v.string(),
+    companyId: v.string(),
+    accessKey: v.string(),
+    key: v.string(),
+  },
+  returns: v.object({ operationId: v.id("operations"), reused: v.boolean() }),
+  handler: async (ctx, args) => {
+    const key = await authenticateKey(ctx, args.keyHash);
+    if (key.environment !== args.environment) return deny("ENVIRONMENT_DENIED");
+    const companyId = ctx.db.normalizeId("companies", args.companyId);
+    if (!companyId) return deny("NOT_FOUND");
+    return reserveKeyRecovery(
+      ctx,
+      {
+        organizationId: key.organizationId,
+        projectId: key.projectId,
+        companyId,
+        environment: key.environment,
+      },
+      args.accessKey,
+      args.key,
+      args.keyHash,
+    );
+  },
+});
+export const recoverRoute = jsonRoute({ notFound: "Conexão não encontrada." }, async (input) => {
+  if (!input.route) return deny("NOT_FOUND");
+  const body = input.route.value.body as { companyId: string; accessKey: string };
+  const data = await input.ctx.runMutation(internal.captureRest.recover, {
+    keyHash: input.keyHash,
+    environment: input.environment,
+    companyId: body.companyId,
+    accessKey: body.accessKey,
+    key: input.idempotencyKey,
+  });
+  return { data };
 });
