@@ -780,7 +780,8 @@ com `script-src 'self'`, e nenhum cookie guarda o clique.
    Outra recusa encerra na hora com o motivo do Google. Sem as credenciais
    completas, encerra como `GOOGLE_ADS_NOT_CONFIGURED`, sem chamar o Google;
    com a chave desligada no meio das tentativas, encerra como
-   `AD_CONVERSIONS_DISABLED`. Um restore encerra os envios pendentes como
+   `AD_CONVERSIONS_DISABLED`, e com o perfil do deployment inválido, como
+   `ENVIRONMENT_INVALID`. Um restore encerra os envios pendentes como
    `RESTORE_INTERRUPTED`, sem chamar o Google: a recuperação roda antes de
    reaplicar as exclusões de conta. O log registra
    `adConversion.sent` ou `adConversion.refused` com o motivo, sem `gclid` nem

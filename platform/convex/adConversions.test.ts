@@ -275,6 +275,19 @@ it("retries an attempt whose action died, and stops when the switch goes off", a
   const [row] = await rows(other);
   expect(row).toMatchObject({ state: "refused", reason: "AD_CONVERSIONS_DISABLED" });
   expect(row!.gclid).toBeUndefined();
+
+  // An invalid deployment profile at the attempt ends the report too, instead of a failed job
+  // that would leave the click id pending.
+  const third = platformTest();
+  await verifiedAccount(third);
+  vi.stubEnv("FNFE_AD_CONVERSIONS", "enabled");
+  await signIn(third, gclid);
+  vi.stubEnv("WEBHOOK_MODE", "invalid");
+  await settle(third);
+  expect(ingests).toHaveLength(2);
+  const [invalid] = await rows(third);
+  expect(invalid).toMatchObject({ state: "refused", reason: "ENVIRONMENT_INVALID" });
+  expect(invalid!.gclid).toBeUndefined();
 });
 
 it("leaves with the account; a restore ends a pending report and rearms the purge", async () => {

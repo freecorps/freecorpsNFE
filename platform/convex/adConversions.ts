@@ -118,8 +118,17 @@ export const claim = internalMutation({
   handler: async (ctx, { userId }) => {
     const row = await rowOf(ctx, userId);
     if (!row || row.state !== "pending" || !row.gclid) return null;
-    if (requirePlatformEnvironment().adConversions !== "enabled") {
-      await settleAs(ctx, row, { state: "refused", reason: "AD_CONVERSIONS_DISABLED" });
+    // An invalid profile would make this job fail and leave the row pending with its click id,
+    // with no job left to end it: it ends here instead.
+    let switchState: "enabled" | "disabled" | "invalid";
+    try {
+      switchState = requirePlatformEnvironment().adConversions;
+    } catch {
+      switchState = "invalid";
+    }
+    if (switchState !== "enabled") {
+      const reason = switchState === "invalid" ? "ENVIRONMENT_INVALID" : "AD_CONVERSIONS_DISABLED";
+      await settleAs(ctx, row, { state: "refused", reason });
       return null;
     }
     const attempt = row.attempts;
