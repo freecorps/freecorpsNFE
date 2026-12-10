@@ -101,7 +101,13 @@ partir dele com o próprio relógio, e `checkedAt` do monitor passa a ser a últ
 mudança; a hora da última avaliação fica no `checkedAt` da cadeia. Com 20
 monitores e métricas estáveis, `observability.overview` deixa de rodar de novo a
 cada avaliação (benchmark `consoleSubscriptions`). Pausar cancela o próximo
-agendamento e apaga a cadeia. Revogar o responsável, projeto ou concessão desativa o
+agendamento e apaga a cadeia.
+
+Sem `checkedAt` regravado a cada minuto, o painel não mostra que a cadeia está
+viva: mostra a última mudança nas métricas e conta as idades a partir da
+âncora. Reverter a #571 em produção deixa as avaliações pendentes com `tick`,
+que o validador antigo recusa: cada monitor ativo para sem aviso e precisa ser
+salvo de novo no console (ou pausado e reativado) depois da reversão. Revogar o responsável, projeto ou concessão desativa o
 monitor, e o painel diz por quê (#422): a avaliação grava em `stopped` o
 código e a hora, `CAPTURE_RELEASE_WITHDRAWN` quando um monitor de `production`
 parou porque a captura fiscal da empresa foi retirada (no console, pela

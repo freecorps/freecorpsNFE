@@ -333,7 +333,7 @@ it("counts and lists the documents that arrived only as the summary (#433)", asy
     more: true,
   });
 });
-it("reads back only to the tenth query and to the current custody (#571)", async () => {
+it("shows the ten newest queries of the current custody with many rows each (#571)", async () => {
   const f = await fixture();
   const owner = await person(f.t, f.scope.organizationId, "owner");
   await f.command("activate");

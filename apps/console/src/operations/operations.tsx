@@ -333,10 +333,8 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
                 description={
                   <>
                     Projeto: {names.project(m.projectId) ?? "projeto sem nome disponível"} ·
-                    Responsável: {names.actor(m.ownerMembershipId)} · Avaliado a cada minuto;
-                    {m.checkedAt
-                      ? ` última mudança nas métricas: ${formatDateTime(m.checkedAt)}`
-                      : " aguardando a primeira avaliação"}
+                    Responsável: {names.actor(m.ownerMembershipId)} · Última mudança nas métricas:{" "}
+                    {m.checkedAt ? formatDateTime(m.checkedAt) : "aguardando a primeira avaliação"}
                   </>
                 }
                 actions={

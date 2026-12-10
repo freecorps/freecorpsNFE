@@ -127,7 +127,9 @@ export const observabilityTables = {
    * The evaluation chain of an enabled monitor (#571), apart from the monitor the console
    * subscribes to: each evaluation consumes `tick` and schedules the next with `tick + 1`, so a
    * duplicate or stale scheduled evaluation is a no-op, and writing it every minute runs no
-   * query of the panel again. `checkedAt` is the last evaluation. Gone when the monitor stops.
+   * query of the panel again. `checkedAt` is the last evaluation. Pausing, removing or losing access deletes it;
+   * a monitor turned off by a patch (hosted cleanup scripts) keeps it until the organization's
+   * closure, inert, as its next evaluation finds the generation moved.
    */
   operationalMonitorRuns: defineTable({
     monitorId: v.id("operationalMonitors"),
