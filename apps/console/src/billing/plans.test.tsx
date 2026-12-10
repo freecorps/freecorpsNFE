@@ -39,6 +39,7 @@ const org = { id: "org-one", slug: "equipe", name: "Equipe", role: "owner" } as 
 function overview(): PlansOverview {
   return {
     enabled: true,
+    changesAt: null,
     offers: (["free", "intermediate", "large"] as const).map((tier, index) => ({
       tier,
       name: ["Gratuito", "Intermediário", "Grande"][index]!,

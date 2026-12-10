@@ -1081,11 +1081,15 @@ pela [ADR 0012](../adr/0012-periodo-por-aniversario.md#consequências), ele
 passou a ser opcional nas funções do console, e só o console anterior a essa
 mudança o lê.
 
-`billing:overview` lê o plano no `asOf` que o console envia, o minuto
-corrente. Um pagamento concedido dentro desse minuto ainda não está em vigor
+`billing:overview` lê o plano no `asOf` que o console envia: a hora cheia em
+que a tela abriu e, depois, cada `changesAt` que chegou. Um pagamento
+concedido depois desse instante ainda não está em vigor
 nele, e a resposta traz `planStartsAt`, o início do plano quando é posterior
-ao `asOf`. O cartão de Cobrança pergunta de novo nesse instante, como a tela
-de Uso faz com o início e a âncora do plano (#528). Uma assinatura mensal
+ao `asOf`, e `changesAt`, o próximo instante em que a resposta muda só pelo
+tempo (o início ou o fim do plano, o fim de um termo, a expiração do
+Checkout). O cartão de Cobrança pergunta de novo nesse instante, como a tela
+de Uso faz com o início e a âncora do plano (#528), e não a cada minuto
+(#567); `plans:overview` faz o mesmo. Uma assinatura mensal
 paga (`active`, sem fatura em aberto), com a renovação cancelada, sem plano em
 vigor ou com o plano de um termo, não aparece como assinatura ativa nem
 oferece "Retomar renovação". É a que um anual substituiu, e a rescisão dele

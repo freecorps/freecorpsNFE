@@ -139,12 +139,23 @@ describe("mensal no cartão por aniversário (ADR 0012, fatia 2a)", () => {
     const owner = await person(f.t, f.organizationId, "owner");
     const at = (asOf: number) =>
       owner.query(api.billing.overview, { asOf, organizationId: f.organizationId });
-    // The minute the console asked about, before the grant: no plan yet, and its start.
-    expect(await at(startsAt - 1)).toMatchObject({ plan: null, planStartsAt: startsAt });
+    // The instant the console asked about, before the grant: no plan yet, and its start, which
+    // is also when the answer changes (#567). From the start, the next change is the plan's end.
+    expect(await at(startsAt - 1)).toMatchObject({
+      plan: null,
+      planStartsAt: startsAt,
+      changesAt: startsAt,
+    });
     expect(await at(startsAt)).toMatchObject({
       plan: { tier: "intermediate" },
       planStartsAt: null,
+      changesAt: NOV_10,
     });
+    // The plans card moves its capacity periods from the civil month to the plan's anniversary
+    // months at the anchor, and asks again then.
+    const plans = (asOf: number) =>
+      owner.query(api.plans.overview, { asOf, organizationId: f.organizationId, contextKey: "k" });
+    expect((await plans(OCT - 1)).changesAt).toBe(OCT);
   });
 
   it("a fatura de uma assinatura fora da lista lê a âncora pelo id; sem âncora, espera a próxima conferência", async () => {

@@ -76,8 +76,8 @@ export function useNow(deadline: number | null | undefined) {
 const MINUTE = 60_000;
 const minuteOf = (now: number) => now - (now % MINUTE);
 /**
- * The console's clock for a query that never reads its own (#45), rounded to the minute so the
- * subscription changes when the minute turns, not on every render.
+ * The browser's clock rounded to the minute, for what the screen shows (a time since, a stale
+ * sample): the render changes when the minute turns, not on every render.
  */
 export function useMinute() {
   const [minute, setMinute] = useState(() => minuteOf(Date.now()));
@@ -89,6 +89,38 @@ export function useMinute() {
     return () => clearTimeout(timer);
   }, [minute]);
   return minute;
+}
+/** The longest wait `setTimeout` keeps; a later instant re-arms when this one fires. */
+const LONGEST_TIMER = 2 ** 31 - 1;
+/**
+ * The console's clock for a query that never reads its own (#45) and answers `changesAt`, the
+ * next instant its answer changes by time alone (#567). `asOf` starts at the hour, as the route's
+ * loader asks (`usageAsOf`), and moves only to `changesAt` when it comes: while nothing is due,
+ * the page keeps one subscription, and what changes in the data still arrives through it. The
+ * page hands each answer's `changesAt` to `follow`, in the render.
+ */
+export function useServerClock(initial: () => number) {
+  const [asOf, setAsOf] = useState(initial);
+  const [changesAt, setChangesAt] = useState<number | null>(null);
+  // A timer that fired before its instant (a wait longer than `LONGEST_TIMER`) re-arms.
+  const [rearm, setRearm] = useState(0);
+  const due = changesAt !== null && changesAt > asOf ? changesAt : null;
+  useEffect(() => {
+    if (due === null) return;
+    // A timer, not a check in the render: an instant already past (the page asked at the hour)
+    // is asked at once, and a browser clock behind the server waits for it.
+    const timer = setTimeout(
+      () => (Date.now() >= due ? setAsOf(due) : setRearm((count) => count + 1)),
+      Math.min(Math.max(due - Date.now(), 0), LONGEST_TIMER),
+    );
+    return () => clearTimeout(timer);
+  }, [due, rearm]);
+  // Ajustado durante o render: a resposta nova já arma o instante no mesmo render que a mostra.
+  const follow = (next: number | null | undefined) => {
+    const value = typeof next === "number" ? next : null;
+    if (value !== changesAt) setChangesAt(value);
+  };
+  return [asOf, follow] as const;
 }
 /**
  * The civil day of Brasília, "AAAA-MM-DD", for a query that asks a table by date. It turns when

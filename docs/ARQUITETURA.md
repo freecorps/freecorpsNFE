@@ -61,9 +61,11 @@ comparou a validade da chave. Enquanto o job não roda, a query mostra o estado
 anterior: o expurgo de um encerramento que espera um run do arquivo frio deixa a
 janela de exportação aberta nas leituras, mas ticket e download, que são
 mutations, já recusam. As queries do console devolvem o prazo, e a tela
-o compara com o relógio do navegador. Planos e cobrança recebem `asOf`,
-arredondado ao minuto. O relógio do cliente só decide o que a tela mostra e
-habilita; a mutation decide de novo.
+o compara com o relógio do navegador. Planos e cobrança recebem `asOf` na hora
+cheia e devolvem `changesAt`, o próximo instante em que a resposta muda só pelo
+tempo; o console pergunta de novo nesse instante, e não a cada minuto. O
+relógio do cliente só decide o que a tela mostra e habilita; a mutation decide
+de novo.
 
 Municípios, NCM, CFOP e as tabelas do IBS/CBS usam versões imutáveis, importação candidata e publicação
 atômica. Persistência fica em `platform/convex`, contrato e vigência em

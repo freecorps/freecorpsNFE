@@ -17,7 +17,7 @@ import {
   PLATFORM_PLANS,
 } from "./lib/planCatalog";
 import { planFor } from "./lib/usageCore";
-import { planEnded } from "./lib/usageValues";
+import { nextMark, planEnded } from "./lib/usageValues";
 import {
   activateCatalogPlan,
   allocateOffer,
@@ -33,7 +33,7 @@ import {
 import { requirePlatformEnvironment } from "./environment";
 import { assertPlanCapacity, getCapacityUsage } from "./lib/capacityCore";
 import { archiveStatus } from "./lib/coldArchiveCore";
-import { UPGRADE_SWITCH_MARGIN, openCheckout, renews } from "./lib/billingCore";
+import { UPGRADE_SWITCH_MARGIN, checkoutEndsAt, openCheckout, renews } from "./lib/billingCore";
 import {
   chainAnchor,
   termMonth,
@@ -42,6 +42,7 @@ import {
   termUpgradeCents,
 } from "./lib/planTerms";
 import { remainingMonths } from "./lib/annualTerms";
+import { quotaPeriod } from "./lib/quotaPeriod";
 import { DUE_MAIL_DELAY } from "./delinquency";
 
 const scope = { organizationId: v.id("organizations") };
@@ -108,14 +109,15 @@ type TermView = typeof termView.type;
  * The organization's annual terms for the console: in force or scheduled, and the rescinded ones
  * whose access has not ended, except a renewal rescinded with the term it followed (`after`).
  * The upgrade is offered on the active term covering `now` while no term is scheduled, as
- * `upgradableTerm` sells it.
+ * `upgradableTerm` sells it. `marks` are the instants after which the views change by time alone:
+ * a start, an end, the access of a rescission, the next term month and the upgrade's close.
  */
 async function termViews(
   ctx: QueryCtx,
   organizationId: Id<"organizations">,
   now: number,
   annualOnSale: boolean,
-): Promise<TermView[]> {
+): Promise<{ views: TermView[]; marks: number[] }> {
   const holding = await termsInForce(ctx, organizationId, now);
   const rescinded = (
     await ctx.db
@@ -135,7 +137,8 @@ async function termViews(
   const renewing = (subscriptionId: string | undefined) =>
     accounts.some((account) => renews(account) && account.subscription!.id === subscriptionId);
   const scheduled = holding.some((term) => term.state === "scheduled");
-  return [...holding, ...rescinded]
+  const marks: number[] = [];
+  const views = [...holding, ...rescinded]
     .sort((a, b) => a.firstPeriod - b.firstPeriod)
     .flatMap((term): TermView[] => {
       if (term.state === "expired") return [];
@@ -144,6 +147,9 @@ async function termViews(
         annualOnSale && !scheduled && term.state === "active" && term.firstPeriod <= now
           ? termMonth(term, now)
           : null;
+      marks.push(term.firstPeriod, term.endsAt, term.endsAt - UPGRADE_SWITCH_MARGIN);
+      if (term.rescission?.accessEndsAt !== undefined) marks.push(term.rescission.accessEndsAt);
+      if (month) marks.push(month.endsAt);
       const amountCents = month === null ? null : termUpgradeCents(term, "large", month.startsAt);
       return [
         {
@@ -172,6 +178,7 @@ async function termViews(
         },
       ];
     });
+  return { views, marks };
 }
 
 /**
@@ -195,8 +202,9 @@ export const refreshExpiry = internalMutation({
 });
 
 /**
- * The plans page. `asOf` is the console's clock, rounded to the minute: a query never reads the
- * clock (#45). It only shapes what the page shows and enables; every mutation decides with its own.
+ * The plans page. `asOf` is the console's clock: a query never reads the clock (#45). It only
+ * shapes what the page shows and enables; every mutation decides with its own. `changesAt` is the
+ * next instant the answer changes by time alone, where the console asks again (#567).
  */
 export const overview = query({
   args: { ...scope, contextKey: v.string(), asOf: v.number() },
@@ -222,6 +230,8 @@ export const overview = query({
     /** A card Checkout is open; when it goes away the console starts a new intention. */
     checkout: v.boolean(),
     terms: v.array(termView),
+    /** The first instant after `asOf` at which this answer changes with no write (#567). */
+    changesAt: v.union(v.number(), v.null()),
   }),
   handler: async (ctx, args) => {
     const { membership, user } = await requireMembership(ctx, args.organizationId, {
@@ -238,6 +248,8 @@ export const overview = query({
     const annualOnSale = annualOn(settings);
     const now = args.asOf;
     const archive = await archiveStatus(ctx, args.organizationId);
+    const checkout = await openCheckout(ctx, args.organizationId, now);
+    const terms = await termViews(ctx, args.organizationId, now, annualOnSale);
     const canClaimFree =
       enabled && settings!.admissionsUntil > now && membership.role === "owner" && !plan && !claim;
     return {
@@ -275,8 +287,17 @@ export const overview = query({
           : "Gratuidade sujeita à elegibilidade, inventário e orçamento disponível.",
       },
       annualEnabled: annualOnSale,
-      checkout: !!(await openCheckout(ctx, args.organizationId, now)),
-      terms: await termViews(ctx, args.organizationId, now, annualOnSale),
+      checkout: !!checkout,
+      terms: terms.views,
+      changesAt: nextMark(now, [
+        ...terms.marks,
+        checkout && checkoutEndsAt(checkout),
+        // The free claim's admission window, and the period of the capacity totals: its end, or
+        // the anchor of a plan granted after `asOf`, where the periods move to it.
+        ...(enabled
+          ? [settings!.admissionsUntil, quotaPeriod(plan, now).endsAt, plan?.periodAnchor]
+          : []),
+      ]),
     };
   },
 });

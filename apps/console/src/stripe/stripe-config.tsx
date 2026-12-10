@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import type { FunctionReturnType } from "convex/server";
 import { useQuery } from "../lib/convex-query";
+import { nfseProfileArgs } from "../lib/page-queries";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import { DEFAULT_DESCRIPTION } from "../../../../platform/convex/lib/stripeValues";
@@ -99,7 +100,7 @@ export function ConfigForm({
   submitLabel: string;
   onSubmit: (draft: ConfigDraft) => Promise<void>;
 }) {
-  const profile = useQuery(api.nfseProfiles.get, { organizationId: org.id, companyId, contextKey });
+  const profile = useQuery(api.nfseProfiles.get, nfseProfileArgs({ org, contextKey }, companyId));
   const [draft, setDraft] = useState(() => draftOf(connection)),
     [notice, setNotice] = useState("");
   const { busy, error, run } = useAsyncAction(stripeError);

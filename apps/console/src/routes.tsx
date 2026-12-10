@@ -34,6 +34,8 @@ import {
   companyArgs,
   companyContextArgs,
   usageAsOf,
+  plansOverviewArgs,
+  billingOverviewArgs,
   defaultAuditFilters,
   exportsListArgs,
   firstPageArgs,
@@ -446,8 +448,12 @@ const usageRoute = createRoute({
       ),
   ),
   loader: organizationLoader((scope) => {
-    if (scope.org.capabilities.manageOrganization)
-      prewarm(api.usage.overview, usageArgs(scope, usageAsOf()));
+    if (!scope.org.capabilities.manageOrganization) return;
+    // The plans and billing cards ask at the same hour as the usage (#567).
+    const asOf = usageAsOf();
+    prewarm(api.usage.overview, usageArgs(scope, asOf));
+    prewarm(api.plans.overview, plansOverviewArgs(scope, asOf));
+    prewarm(api.billing.overview, billingOverviewArgs(scope, asOf));
   }),
 });
 const exportsRoute = createRoute({

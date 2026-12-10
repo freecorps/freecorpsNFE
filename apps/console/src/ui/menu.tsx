@@ -34,6 +34,7 @@ export function Menu({
   placement = "bottom-start",
   matchWidth = false,
   header,
+  onInterest,
   children,
 }: {
   /** Conteúdo visível do botão. */
@@ -46,6 +47,11 @@ export function Menu({
   matchWidth?: boolean;
   /** Texto fixo acima dos itens (quem está conectado), fora do papel `menu`. */
   header?: ReactNode;
+  /**
+   * Whether the person is about to use the menu: open, or the pointer or the focus on its button.
+   * A menu whose items come from a query subscribes only meanwhile.
+   */
+  onInterest?: (interested: boolean) => void;
   children: ReactNode;
 }) {
   const id = useId();
@@ -54,6 +60,12 @@ export function Menu({
   const [open, setOpen] = useState(false);
   const [focusOnOpen, setFocusOnOpen] = useState<"first" | "last">("first");
   const [position, setPosition] = useState<CSSProperties>({});
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const interested = open || hovered || focused;
+  useEffect(() => {
+    onInterest?.(interested);
+  }, [onInterest, interested]);
 
   const close = useCallback((returnFocus = true) => {
     setOpen(false);
@@ -140,6 +152,10 @@ export function Menu({
         aria-controls={open ? `${id}-menu` : undefined}
         aria-label={triggerLabel}
         onClick={() => (open ? close(false) : show("first"))}
+        onPointerEnter={() => setHovered(true)}
+        onPointerLeave={() => setHovered(false)}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         onKeyDown={(event) => {
           if (event.key === "ArrowDown") {
             event.preventDefault();

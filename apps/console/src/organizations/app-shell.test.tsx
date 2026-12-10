@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { useSyncExternalStore } from "react";
 import { getFunctionName } from "convex/server";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 
@@ -7,6 +8,11 @@ const state = vi.hoisted(() => ({
   navigate: vi.fn(),
   pathname: "/app/equipe",
   organizations: [] as Array<{ id: string; slug: string; name: string; role: string }>,
+  /** The arguments of each `organizations.listMine` render, `"skip"` while not subscribed. */
+  listMine: [] as unknown[],
+  /** The first page of `listMine` has not arrived yet; `arrive` delivers it to the screen. */
+  listLoading: false,
+  listeners: new Set<() => void>(),
   capabilities: undefined as
     | {
         registration: boolean;
@@ -72,11 +78,20 @@ vi.mock("@tanstack/react-router", () => ({
     select([{ staticData: state.view ? { organizationView: state.view } : {} }]),
 }));
 vi.mock("convex/react", () => ({
-  usePaginatedQuery: () => ({
-    results: state.organizations,
-    status: "Exhausted",
-    loadMore: vi.fn(),
-  }),
+  // As the real hook: "skip" holds no subscription and returns no page.
+  usePaginatedQuery: (query: unknown, args: unknown) => {
+    if (getFunctionName(query as never) === "organizations:listMine") state.listMine.push(args);
+    const loading = useSyncExternalStore(
+      (listener) => {
+        state.listeners.add(listener);
+        return () => state.listeners.delete(listener);
+      },
+      () => state.listLoading,
+    );
+    return args === "skip" || loading
+      ? { results: [], status: "LoadingFirstPage", loadMore: vi.fn() }
+      : { results: state.organizations, status: "Exhausted", loadMore: vi.fn() };
+  },
   useConvexConnectionState: () => ({ isWebSocketConnected: true, connectionCount: 1 }),
   useQuery: (query: unknown, args: unknown) => {
     if (args === "skip") return undefined;
@@ -146,6 +161,7 @@ function shell(
 }
 
 beforeEach(() => {
+  state.listLoading = false;
   state.navigate = vi.fn();
   state.environments = ["sandbox"];
   state.alerts = { pending: [], total: 0, partial: false };
@@ -238,6 +254,40 @@ describe("shell do console", () => {
       renderShell();
       expect(offered()).toEqual({ link: true, menu: true, palette: true });
     });
+  });
+
+  it("o seletor assina a lista de organizações só com o ponteiro, o foco ou o menu aberto (#567)", () => {
+    onOrganizationPage("/app/equipe/documents");
+    state.listMine = [];
+    renderShell(<h1>Documentos</h1>);
+    const subscribed = () => state.listMine.at(-1) !== "skip";
+    expect(state.listMine.length).toBeGreaterThan(0);
+    expect(state.listMine.every((args) => args === "skip")).toBe(true);
+    const switcher = screen.getByRole("button", { name: /^Organização atual: Equipe Ipê/ });
+    // Hovering asks ahead of the click; leaving without opening lets it go.
+    fireEvent.pointerOver(switcher);
+    expect(subscribed()).toBe(true);
+    fireEvent.pointerOut(switcher);
+    expect(subscribed()).toBe(false);
+    // Opened by the keyboard: the focus asks, and the open menu keeps it.
+    state.listLoading = true;
+    fireEvent.focus(switcher);
+    expect(subscribed()).toBe(true);
+    fireEvent.keyDown(switcher, { key: "ArrowDown" });
+    const current = screen.getByRole("menuitemradio", { name: /Equipe Ipê/ });
+    expect(document.activeElement).toBe(current);
+    // The list arrives with the menu open: the current organization keeps the menu's focus.
+    act(() => {
+      state.listLoading = false;
+      for (const listener of state.listeners) listener();
+    });
+    expect(screen.getByRole("menuitemradio", { name: /Jatobá Serviços/ })).toBeTruthy();
+    expect(document.activeElement).toBe(current);
+    expect(subscribed()).toBe(true);
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    fireEvent.blur(switcher);
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(subscribed()).toBe(false);
   });
 
   it("com organização: seletor no topo, menu pelo papel e troca que desmonta antes de navegar", () => {

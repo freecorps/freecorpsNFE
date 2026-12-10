@@ -350,6 +350,7 @@ describe("formulário de emissão", () => {
     const onCreated = vi.fn();
     render(
       <IssuanceForm
+        contextKey="k"
         scope={scope}
         transport="simulated"
         onCreated={onCreated}
@@ -385,7 +386,13 @@ describe("formulário de emissão", () => {
     );
     state.mutate.mockResolvedValueOnce({ reused: false, issuanceId: "i2" });
     render(
-      <IssuanceForm scope={scope} transport="simulated" onCreated={() => {}} onCancel={() => {}} />,
+      <IssuanceForm
+        contextKey="k"
+        scope={scope}
+        transport="simulated"
+        onCreated={() => {}}
+        onCancel={() => {}}
+      />,
     );
     fill();
     const form = screen.getByRole("button", { name: /Pedir emissão/ }).closest("form")!;
@@ -414,7 +421,13 @@ describe("formulário de emissão", () => {
   it("não envia nada com erro de validação e aponta os campos", async () => {
     state.queries["nfseProfiles:get"] = { ...profile(1), version: 1 };
     render(
-      <IssuanceForm scope={scope} transport="simulated" onCreated={() => {}} onCancel={() => {}} />,
+      <IssuanceForm
+        contextKey="k"
+        scope={scope}
+        transport="simulated"
+        onCreated={() => {}}
+        onCancel={() => {}}
+      />,
     );
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /Pedir emissão/ }));
@@ -435,7 +448,13 @@ describe("formulário de emissão", () => {
   it("lista no topo os campos recusados, cada um levando ao campo", async () => {
     state.queries["nfseProfiles:get"] = { ...profile(1), version: 1 };
     render(
-      <IssuanceForm scope={scope} transport="simulated" onCreated={() => {}} onCancel={() => {}} />,
+      <IssuanceForm
+        contextKey="k"
+        scope={scope}
+        transport="simulated"
+        onCreated={() => {}}
+        onCancel={() => {}}
+      />,
     );
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /Pedir emissão/ }));
@@ -454,7 +473,13 @@ describe("formulário de emissão", () => {
   it("mostra o ISS da nota enquanto valor e alíquota são digitados", () => {
     state.queries["nfseProfiles:get"] = { ...profile(1), version: 1 };
     render(
-      <IssuanceForm scope={scope} transport="simulated" onCreated={() => {}} onCancel={() => {}} />,
+      <IssuanceForm
+        contextKey="k"
+        scope={scope}
+        transport="simulated"
+        onCreated={() => {}}
+        onCancel={() => {}}
+      />,
     );
     fireEvent.change(screen.getByLabelText("CPF ou CNPJ do tomador"), {
       target: { value: national.document },
@@ -468,7 +493,13 @@ describe("formulário de emissão", () => {
   it("sem perfil, orienta a configurar a empresa", () => {
     state.queries["nfseProfiles:get"] = null;
     render(
-      <IssuanceForm scope={scope} transport="simulated" onCreated={() => {}} onCancel={() => {}} />,
+      <IssuanceForm
+        contextKey="k"
+        scope={scope}
+        transport="simulated"
+        onCreated={() => {}}
+        onCancel={() => {}}
+      />,
     );
     expect(screen.getByRole("alert").textContent).toMatch(/Perfil de emissão ausente/);
   });
@@ -786,7 +817,13 @@ describe("clareza do formulário", () => {
   };
   const form = (transport: "simulated" | "producao-restrita" = "simulated") =>
     render(
-      <IssuanceForm scope={scope} transport={transport} onCreated={() => {}} onCancel={() => {}} />,
+      <IssuanceForm
+        contextKey="k"
+        scope={scope}
+        transport={transport}
+        onCreated={() => {}}
+        onCancel={() => {}}
+      />,
     );
 
   it("só oferece 'Selecione' na atividade enquanto nenhuma foi escolhida", async () => {
@@ -985,7 +1022,13 @@ describe("marcadores do simulador", () => {
   it("aparecem como dica do simulador só no transporte simulado", () => {
     state.queries["nfseProfiles:get"] = { ...profile(1), version: 1 };
     render(
-      <IssuanceForm scope={scope} transport="simulated" onCreated={() => {}} onCancel={() => {}} />,
+      <IssuanceForm
+        contextKey="k"
+        scope={scope}
+        transport="simulated"
+        onCreated={() => {}}
+        onCancel={() => {}}
+      />,
     );
     const help = document.getElementById("issuance-description-help")!;
     expect(help.querySelector(".fiscal-simulator-tip")!.textContent).toMatch(
@@ -994,6 +1037,7 @@ describe("marcadores do simulador", () => {
     cleanup();
     render(
       <IssuanceForm
+        contextKey="k"
         scope={scope}
         transport="producao-restrita"
         onCreated={() => {}}
@@ -1190,6 +1234,7 @@ describe("fluxo do detalhe e do formulário", () => {
     state.mutate.mockResolvedValue({ reused: false, issuanceId: "i9" });
     render(
       <IssuanceForm
+        contextKey="k"
         scope={scope}
         transport="simulated"
         onCreated={() => {}}
@@ -1261,6 +1306,7 @@ describe("fluxo do detalhe e do formulário", () => {
     state.mutate.mockResolvedValue({ reused: false, issuanceId: "i9" });
     render(
       <IssuanceForm
+        contextKey="k"
         scope={scope}
         transport="simulated"
         onCreated={() => {}}
@@ -1288,7 +1334,13 @@ describe("fluxo do detalhe e do formulário", () => {
     state.queries["nfseProfiles:get"] = { ...profile(1), version: 1 };
     const onCancel = vi.fn();
     render(
-      <IssuanceForm scope={scope} transport="simulated" onCreated={() => {}} onCancel={onCancel} />,
+      <IssuanceForm
+        contextKey="k"
+        scope={scope}
+        transport="simulated"
+        onCreated={() => {}}
+        onCancel={onCancel}
+      />,
     );
     expect(screen.queryByRole("button", { name: "Cancelar" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Descartar" }));
@@ -1298,7 +1350,13 @@ describe("fluxo do detalhe e do formulário", () => {
   it("sem perfil, aponta a aba fiscal da empresa", () => {
     state.queries["nfseProfiles:get"] = null;
     render(
-      <IssuanceForm scope={scope} transport="simulated" onCreated={() => {}} onCancel={() => {}} />,
+      <IssuanceForm
+        contextKey="k"
+        scope={scope}
+        transport="simulated"
+        onCreated={() => {}}
+        onCancel={() => {}}
+      />,
     );
     expect(
       screen.getByRole("link", { name: "Abrir a aba Fiscal da empresa" }).getAttribute("href"),
@@ -1327,7 +1385,13 @@ describe("fluxo do detalhe e do formulário", () => {
       },
     ];
     render(
-      <IssuanceForm scope={scope} transport="simulated" onCreated={() => {}} onCancel={() => {}} />,
+      <IssuanceForm
+        contextKey="k"
+        scope={scope}
+        transport="simulated"
+        onCreated={() => {}}
+        onCancel={() => {}}
+      />,
     );
     const select = screen.getByLabelText("Tomador de emissões anteriores (opcional)");
     expect(select.textContent).toMatch(/Example LLC · sem NIF, US/);
@@ -1377,7 +1441,13 @@ describe("fluxo do detalhe e do formulário", () => {
       nextCursor: null,
     };
     render(
-      <IssuanceForm scope={scope} transport="simulated" onCreated={() => {}} onCancel={() => {}} />,
+      <IssuanceForm
+        contextKey="k"
+        scope={scope}
+        transport="simulated"
+        onCreated={() => {}}
+        onCancel={() => {}}
+      />,
     );
     fireEvent.change(screen.getByLabelText("Buscar município pelo nome (opcional)"), {
       target: { value: "Camp" },
