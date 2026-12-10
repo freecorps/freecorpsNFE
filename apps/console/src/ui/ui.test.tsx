@@ -577,6 +577,80 @@ describe("saída das camadas", () => {
     }
   });
 
+  it("na saída, o diálogo mostra o que tinha aberto, não o estado já fechado", async () => {
+    const exit = stubExitAnimation();
+    try {
+      function Harness() {
+        const [target, setTarget] = useState<string | null>(null);
+        return (
+          <>
+            <button onClick={() => setTarget("Produção")}>Trocar</button>
+            <NoticeDialog
+              open={target !== null}
+              onClose={() => setTarget(null)}
+              title={`Você está agora em ${target ?? "Sandbox"}`}
+              settleMs={0}
+            />
+          </>
+        );
+      }
+      render(<Harness />);
+      fireEvent.click(screen.getByRole("button", { name: "Trocar" }));
+      fireEvent.click(screen.getByRole("button", { name: "Entendi" }));
+      const backdrop = document.querySelector(".ui-dialog-backdrop")!;
+      expect(backdrop.getAttribute("data-state")).toBe("closed");
+      expect(backdrop.textContent).toContain("Você está agora em Produção");
+      await exit.finish();
+    } finally {
+      exit.restore();
+    }
+  });
+
+  it("depois de confirmar, a saída mantém o botão em espera", async () => {
+    const exit = stubExitAnimation();
+    try {
+      let resolve: (failure: string) => void = () => {};
+      render(<DialogHarness onConfirm={() => new Promise<string>((done) => (resolve = done))} />);
+      fireEvent.click(screen.getByRole("button", { name: "Revogar acesso" }));
+      fireEvent.click(screen.getByRole("button", { name: "Confirmar revogação" }));
+      await act(async () => resolve(""));
+      const backdrop = document.querySelector(".ui-dialog-backdrop")!;
+      expect(backdrop.getAttribute("data-state")).toBe("closed");
+      expect(backdrop.textContent).toContain("Revogando…");
+      await exit.finish();
+    } finally {
+      exit.restore();
+    }
+  });
+
+  it("a paleta reaberta durante a saída recomeça vazia", async () => {
+    const exit = stubExitAnimation();
+    try {
+      function Harness() {
+        const [open, setOpen] = useState(false);
+        return (
+          <>
+            <button onClick={() => setOpen(true)}>Buscar</button>
+            <CommandPalette
+              open={open}
+              onClose={() => setOpen(false)}
+              commands={[{ id: "1", label: "Documentos", group: "Ir para", run: () => undefined }]}
+            />
+          </>
+        );
+      }
+      render(<Harness />);
+      fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+      fireEvent.change(screen.getByRole("combobox"), { target: { value: "inexistente" } });
+      fireEvent.keyDown(screen.getByRole("combobox"), { key: "Escape" });
+      fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+      expect((screen.getByRole("combobox") as HTMLInputElement).value).toBe("");
+      await exit.finish();
+    } finally {
+      exit.restore();
+    }
+  });
+
   it("um indicador em laço não segura a camada", () => {
     const exit = stubExitAnimation({ endTime: Infinity });
     try {

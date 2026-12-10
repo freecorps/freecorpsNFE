@@ -127,6 +127,15 @@ function Palette({
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [recent] = useState(readRecent);
+  // Reaberta durante a saída, a paleta recomeça vazia, como numa abertura nova.
+  const [wasClosing, setWasClosing] = useState(closing);
+  if (wasClosing !== closing) {
+    setWasClosing(closing);
+    if (!closing) {
+      setQuery("");
+      setActive(0);
+    }
+  }
   const results = useMemo(
     () => (query.trim() ? filterCommands(commands, query) : withRecent(commands, recent)),
     [commands, query, recent],

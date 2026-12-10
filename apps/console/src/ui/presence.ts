@@ -37,3 +37,15 @@ export function usePresence(open: boolean, layer: RefObject<HTMLElement | null>)
   }, [closing, layer]);
   return { mounted, closing };
 }
+
+/**
+ * O que a camada mostrou aberta, para a saída não trocar de texto: quem chama costuma derivar
+ * `open` e o conteúdo do mesmo estado, que zera ao fechar ("Produção" viraria "Sandbox" no meio
+ * do fade). Aberta, devolve o valor atual; fechando, o último valor visto aberta.
+ */
+export function useOpenSnapshot<T>(open: boolean, value: T): T {
+  const last = useRef(value);
+  // Escrita no render de propósito: o retrato é do mesmo render que pintou a camada aberta.
+  if (open) last.current = value;
+  return open ? value : last.current;
+}

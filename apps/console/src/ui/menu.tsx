@@ -64,7 +64,8 @@ export function Menu({
   const [position, setPosition] = useState<CSSProperties>({});
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
-  const interested = open || hovered || focused;
+  // Durante a saída o painel ainda aparece: os itens não podem virar "Carregando…" no fade.
+  const interested = shown || hovered || focused;
   useEffect(() => {
     onInterest?.(interested);
   }, [onInterest, interested]);
