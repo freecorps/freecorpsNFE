@@ -42,7 +42,7 @@ try {
       bindings: { AUTH_PROXY_SECRET: secret },
       serviceBindings: {
         ASSETS: (request) =>
-          new URL(request.url).pathname === "/"
+          ["/", "/docs/primeira-chamada"].includes(new URL(request.url).pathname)
             ? new Response(landing, { headers: { "Content-Type": "text/html; charset=utf-8" } })
             : new Response("synthetic asset"),
       },
@@ -84,14 +84,15 @@ try {
   assert.equal(denied.status, 403);
   assert.equal(upstreamCalls, 1);
   assert.equal(await (await runtime.dispatchFetch(`${origin}/login`)).text(), "synthetic asset");
-  const page = (query) =>
-    runtime.dispatchFetch(`${origin}/${query}`, { headers: { Accept: "text/html" } });
-  assert.equal(
-    await (await page(`?gclid=${gclid}`)).text(),
+  const page = (query, path = "/", method = "GET") =>
+    runtime.dispatchFetch(`${origin}${path}${query}`, { method, headers: { Accept: "text/html" } });
+  const carried =
     `<a href="/signup?redirect=%2Fconsole&gclid=${gclid}">Criar conta</a>` +
-      `<a href="/login?gclid=${gclid}">Entrar</a>` +
-      '<a href="/docs/primeira-chamada">Guia</a><a href="https://other.invalid/signup">Fora</a>',
-  );
+    `<a href="/login?gclid=${gclid}">Entrar</a>` +
+    '<a href="/docs/primeira-chamada">Guia</a><a href="https://other.invalid/signup">Fora</a>';
+  assert.equal(await (await page(`?gclid=${gclid}`)).text(), carried);
+  assert.equal(await (await page(`?gclid=${gclid}`, "/docs/primeira-chamada")).text(), carried);
+  assert.equal((await page(`?gclid=${gclid}`, "/", "HEAD")).status, 200);
   assert.equal(await (await page("")).text(), landing);
   assert.equal(await (await page("?gclid=not%20a%20click")).text(), landing);
   const output = join(root, ".browser-results/auth-worker");

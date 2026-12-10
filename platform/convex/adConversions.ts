@@ -192,7 +192,11 @@ export const settle = internalMutation({
     const row = await rowOf(ctx, userId);
     if (!row || row.state !== "pending") return null;
     if (outcome.kind === "sent") {
-      await settleAs(ctx, row, { state: "sent", requestId: outcome.requestId });
+      // Google may accept without a readable id: the row then keeps none.
+      await settleAs(ctx, row, {
+        state: "sent",
+        ...(outcome.requestId ? { requestId: outcome.requestId } : {}),
+      });
       return null;
     }
     if (row.attempts !== attempt + 1) return null;

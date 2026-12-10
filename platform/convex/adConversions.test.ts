@@ -180,6 +180,15 @@ it("reports nothing for a sign-in without a click, with the switch off or after 
   expect(ingests).toEqual([]);
 });
 
+it("still counts a sign-in at the last moment of the signup window", async () => {
+  // The fake clock stands still between the signup and here, so the account was created now.
+  const t = platformTest();
+  await verifiedAccount(t);
+  vi.advanceTimersByTime(DAY - 1);
+  await signIn(t, gclid);
+  expect(await rows(t)).toHaveLength(1);
+});
+
 it("retries a transient failure with the same event, and gives up after the last delay", async () => {
   const t = platformTest();
   await verifiedAccount(t);

@@ -36,7 +36,9 @@ const runtime = globalThis as unknown as { HTMLRewriter: new () => Rewriter };
 export function carryAdClick(request: Request, response: Response): Response {
   const url = new URL(request.url);
   const gclid = adClickId(url.searchParams.get("gclid"));
-  if (!gclid || response.status !== 200 || !isPageRequest(request, url)) return response;
+  // GET only: a HEAD answer has no body to rewrite.
+  if (!gclid || request.method !== "GET" || response.status !== 200) return response;
+  if (!isPageRequest(request, url)) return response;
   if (!response.headers.get("Content-Type")?.startsWith("text/html")) return response;
   return new runtime.HTMLRewriter()
     .on("a[href]", {
