@@ -1,4 +1,4 @@
-# Fundamento e atribuição de IBGE, NCM, CFOP e OpenCNPJ
+# Fundamento e atribuição de IBGE, NCM, CFOP, IBS/CBS e OpenCNPJ
 
 Pesquisa de 21/10/2026 para a #83, sem pedido pelo Fala.BR nem contato com
 os fornecedores. Substitui a exigência de obter respostas formais registrada
@@ -135,6 +135,49 @@ Texto de atribuição para os 619 códigos examinados:
 
 A tabela ajuda a ler o código de um documento; não escolhe o CFOP de uma
 operação nem substitui a orientação fiscal do contribuinte.
+
+## IBS e CBS: tabelas da IT 2025.002 no Portal Nacional da NF-e
+
+Pesquisa de 10/12/2026, para a #546. O [Portal Nacional da NF-e][nfe-diversos]
+publica, na área de documentos diversos, as tabelas da Reforma Tributária do
+Consumo do Informe Técnico 2025.002: a planilha de classificação tributária
+(abas "CST" e "cClass", versão v1.71, publicada em 30/10/2026) e a de crédito
+presumido (cCredPres, v1.70, publicada em 01/10/2026). Os códigos, descrições
+e percentuais derivam da Lei Complementar 214/2025 e dos seus regulamentos;
+os indicadores são leiaute técnico dos documentos fiscais eletrônicos.
+
+Fundamento escolhido: o mesmo do CFOP. Art. 8º, IV, da Lei 9.610/1998 para o
+conteúdo de lei e de ato oficial (códigos, descrições, artigos e percentuais)
+e natureza técnica dos indicadores publicados pela administração tributária.
+Não foi encontrada licença nominal das planilhas nem termo de uso da área de
+documentos.
+
+O coletor não muda o significado: une espaços repetidos dos nomes, mantém as
+quebras de linha dos textos longos, converte a data serial em `AAAA-MM-DD`,
+lê os percentuais como o Excel os exibe e copia indicadores e textos como
+estão. As transcrições da lei e dos regulamentos (colunas "LC Redação",
+"Regulamento CBS", "Regulamento IBS" e "LC 214/2025") ficam fora; a linha
+guarda o artigo e o link. O manifesto continua `review-required` e o payload
+fica fora do repositório e dos pacotes; distribuir o arquivo segue a revisão
+por artefato da #83.
+
+Texto de atribuição para os 18 CST e as 173 classificações examinadas:
+
+> Fonte: Portal Nacional da NF-e, Tabela de Classificação Tributária do IBS e
+> da CBS da IT 2025.002 v1.71. Coleta em 10/12/2026 (UTC). Seleção e
+> normalização por Freecorps, versões locais 2026-12-10-6d53aad10cf6eb0e (CST)
+> e 2026-12-10-9cdda6c33d183079 (cClassTrib). Sem endosso oficial.
+
+Texto de atribuição para os 13 códigos de crédito presumido examinados:
+
+> Fonte: Portal Nacional da NF-e, Tabela de Código de Crédito Presumido do IBS
+> e da CBS da IT 2025.002 v1.70. Coleta em 10/12/2026 (UTC). Seleção e
+> normalização por Freecorps, versão local 2026-12-10-2d661c1f1a879c66. Sem
+> endosso oficial.
+
+As tabelas ajudam a ler os códigos de um documento; não definem o
+enquadramento tributário, o CST ou a classificação de uma operação, nem
+substituem cálculo ou orientação fiscal.
 
 ## OpenCNPJ: serviço e dados da Receita
 

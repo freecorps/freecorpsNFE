@@ -6,7 +6,10 @@ import { canonicalEntries, sha256 } from "./lib/referenceDataset";
 import { FreecorpsClient } from "../../packages/sdk/src/index";
 import { routes } from "../../packages/contracts/src/external";
 import {
+  cClassTribReference,
+  cCredPresReference,
   cfopReference,
+  cstIbsCbsReference,
   municipalityNcmReference,
   referenceLookup,
   referencePage,
@@ -216,6 +219,13 @@ it("REST e SDK usam o contrato canônico e recusam cursores ou parâmetros invá
     [routes.getNcm, { code: "99000000" }],
     [routes.listCfop, {}],
     [routes.getCfop, { code: "9900" }],
+    [routes.listCstIbsCbs, {}],
+    [routes.getCstIbsCbs, { code: "900" }],
+    [routes.listCstIbsCbsClassifications, { code: "900" }],
+    [routes.listCClassTrib, {}],
+    [routes.getCClassTrib, { code: "900000" }],
+    [routes.listCCredPres, {}],
+    [routes.getCCredPres, { code: "70" }],
   ] as const) {
     for (const version of ["v1", "2026-09-22.source_1", "", "has space", "a/b", "versão"]) {
       expect(
@@ -386,4 +396,162 @@ it("CFOP publica título, nota e indicadores da IT e recusa linha fora do format
     c.manifest.contentSha256 = await sha256(canonicalEntries(c.entries));
     await expect(f.load(c)).rejects.toThrow();
   }
+});
+it("tabelas da RTC publicam CST, cClassTrib e cCredPres com a relação declarada na IT", async () => {
+  const f = await fixture();
+  const query = { companyId: f.scope.companyId, date: f.args.date };
+  const http = (path: string) =>
+    f.t.fetch(path, {
+      headers: { Authorization: `Bearer ${f.secret}`, "X-Environment": "sandbox" },
+    });
+  // cClassTrib needs its CST version first: same collection, ready, holding every CST used.
+  await expect(f.load(await referenceCorpus("cclasstrib", "rtc-v1"))).rejects.toThrow(
+    "REFERENCE_PARENT_UNAVAILABLE",
+  );
+  await f.publish(await f.load(await referenceCorpus("cst-ibs-cbs", "rtc-v1")), 0);
+  await f.publish(await f.load(await referenceCorpus("cclasstrib", "rtc-v1")), 0);
+  await f.publish(await f.load(await referenceCorpus("ccredpres", "rtc-v1")), 0);
+
+  const cst = await f.sdk.call("getCstIbsCbs", { path: { code: "902" }, query, body: {} });
+  expect(cstIbsCbsReference.lookup.parse(cst.data)).toMatchObject({
+    status: "valid",
+    entry: { code: "902", details: { kind: "cst-ibs-cbs", ind_RedutorBC: 1 } },
+  });
+  const cClass = await f.sdk.call("getCClassTrib", { path: { code: "900004" }, query, body: {} });
+  expect(cClassTribReference.lookup.parse(cClass.data)).toMatchObject({
+    manifest: { dataset: "cclasstrib", parent: { dataset: "cst-ibs-cbs", version: "rtc-v1" } },
+    entry: { details: { cst: "900", pRedIBS: "12.345678", pRedCBS: "12.345678" } },
+  });
+  const cred = await f.sdk.call("getCCredPres", { path: { code: "71" }, query, body: {} });
+  expect(cCredPresReference.lookup.parse(cred.data).entry?.details).toMatchObject({
+    pAliqCredPresCBS: null,
+    pAliqCredPresCBSText: "pAliqInventada",
+    pAliqCredPresIBS: "7.5",
+    ind_gIBSCredPres: null,
+  });
+  // Each route admits only its own table.
+  expect(cfopReference.lookup.safeParse(cClass.data).success).toBe(false);
+  expect(cClassTribReference.lookup.safeParse(cst.data).success).toBe(false);
+  expect(cstIbsCbsReference.lookup.safeParse(cred.data).success).toBe(false);
+
+  // The classifications of a CST: only its codes, paged, with the cClassTrib manifest.
+  const first = await f.sdk.call("listCstIbsCbsClassifications", {
+    path: { code: "901" },
+    query: { ...query, limit: 3 },
+    body: {},
+  });
+  expect(first.data.page.map((r) => r.code)).toEqual(["901000", "901001", "901002"]);
+  const rest = await f.sdk.call("listCstIbsCbsClassifications", {
+    path: { code: "901" },
+    query: { ...query, limit: 3, cursor: first.data.nextCursor! },
+    body: {},
+  });
+  expect(rest.data.page.map((r) => r.code)).toEqual(["901003", "901004"]);
+  expect(rest.data.nextCursor).toBeNull();
+  const none = await f.sdk.call("listCstIbsCbsClassifications", {
+    path: { code: "999" },
+    query,
+    body: {},
+  });
+  expect(none.data.page).toEqual([]);
+  expect(
+    (
+      await http(
+        `/v1/references/cst-ibs-cbs/901/classifications?companyId=${f.scope.companyId}&q=x`,
+      )
+    ).status,
+  ).toBe(400);
+  expect(
+    (await http(`/v1/references/cst-ibs-cbs/9010/classifications?companyId=${f.scope.companyId}`))
+      .status,
+  ).toBe(400);
+  await expect(f.read({ dataset: "ncm", cst: "901" })).rejects.toThrow("INVALID_QUERY");
+  await expect(f.read({ dataset: "cclasstrib", cst: "901", code: "901000" })).rejects.toThrow(
+    "INVALID_QUERY",
+  );
+
+  // A later collection does not reinterpret the earlier one: `version` reads it as published.
+  await f.publish(await f.load(await referenceCorpus("cst-ibs-cbs", "rtc-v2")), 1);
+  const changed = await referenceCorpus("cclasstrib", "rtc-v2");
+  Object.assign(changed.entries[4]!.details!, { pRedIBS: "50" });
+  changed.manifest.contentSha256 = await sha256(canonicalEntries(changed.entries));
+  await f.publish(await f.load(changed), 1);
+  const lookup = (version?: string) =>
+    f.read({ dataset: "cclasstrib", code: "900004", ...(version ? { version } : {}) });
+  expect(referenceLookup.parse(await lookup()).entry?.details).toMatchObject({ pRedIBS: "50" });
+  expect(referenceLookup.parse(await lookup("rtc-v1")).entry?.details).toMatchObject({
+    pRedIBS: "12.345678",
+  });
+});
+it("tabelas da RTC recusam relação quebrada, duplicidade, vigência invertida e percentual não decimal", async () => {
+  const f = await fixture();
+  type Corpus = Awaited<ReturnType<typeof referenceCorpus>>;
+  const rehash = async (c: Corpus) => {
+    c.manifest.count = c.entries.length;
+    c.manifest.contentSha256 = await sha256(canonicalEntries(c.entries));
+  };
+  // A CST version without 902, and one from another collection (other source bytes).
+  const partial = await referenceCorpus("cst-ibs-cbs", "partial");
+  partial.entries.splice(2, 1);
+  await rehash(partial);
+  await f.load(partial);
+  const foreign = await referenceCorpus("cst-ibs-cbs", "foreign");
+  foreign.manifest.sourceSha256 = "f".repeat(64);
+  await f.load(foreign);
+  await f.load(await referenceCorpus("cst-ibs-cbs", "rtc-v1"));
+  await expect(f.load(await referenceCorpus("cclasstrib", "orphan", "partial"))).rejects.toThrow(
+    "REFERENCE_RELATION_MISSING",
+  );
+  await expect(f.load(await referenceCorpus("cclasstrib", "alien", "foreign"))).rejects.toThrow(
+    "REFERENCE_PARENT_UNAVAILABLE",
+  );
+  // The refused version left no candidate behind to be published.
+  const orphan = await f.t.run((ctx) =>
+    ctx.db
+      .query("referenceVersions")
+      .withIndex("by_dataset_and_version", (q) =>
+        q.eq("dataset", "cclasstrib").eq("version", "orphan"),
+      )
+      .unique(),
+  );
+  expect(orphan?.state ?? null).not.toBe("ready");
+
+  const detailsOf = (c: Corpus, index = 0) => c.entries[index]!.details as Record<string, unknown>;
+  for (const [dataset, modify] of [
+    // cClassTrib whose code does not start with its CST.
+    ["cclasstrib", (c: Corpus) => void Object.assign(detailsOf(c), { cst: "901" })],
+    // Duplicated code and inverted validity.
+    ["cclasstrib", (c: Corpus) => void (c.entries[1] = c.entries[0]!)],
+    ["cst-ibs-cbs", (c: Corpus) => void (c.entries[1] = c.entries[0]!)],
+    ["ccredpres", (c: Corpus) => void (c.entries[1] = c.entries[0]!)],
+    ["cclasstrib", (c: Corpus) => void Object.assign(c.entries[1]!, { validTo: "2024-12-31" })],
+    ["ccredpres", (c: Corpus) => void Object.assign(detailsOf(c, 1), { dFimVigCBS: "2024-01-01" })],
+    // Percentages are decimal text from 0 to 100.
+    ...["60%", "60,5", "1e2", "100.5", "-1", "1.1234567", "", " 60"].map(
+      (pRed) =>
+        ["cclasstrib", (c: Corpus) => void Object.assign(detailsOf(c), { pRedIBS: pRed })] as const,
+    ),
+    ["ccredpres", (c: Corpus) => void Object.assign(detailsOf(c), { pAliqCredPresCBS: "0.07%" })],
+    // Columns of another table, a missing parent or a parent where there is none.
+    [
+      "cst-ibs-cbs",
+      (c: Corpus) => void Object.assign(c.entries[0]!, { details: { kind: "cfop" } }),
+    ],
+    ["cst-ibs-cbs", (c: Corpus) => void delete (c.entries[0] as { details?: unknown }).details],
+    ["cclasstrib", (c: Corpus) => void delete c.manifest.parent],
+    [
+      "ncm",
+      (c: Corpus) =>
+        void Object.assign(c.manifest, { parent: { dataset: "cst-ibs-cbs", version: "rtc-v1" } }),
+    ],
+    ["cst-ibs-cbs", (c: Corpus) => void Object.assign(c.entries[0]!, { code: "9000" })],
+    ["ccredpres", (c: Corpus) => void Object.assign(c.entries[0]!, { code: "700" })],
+  ] as const) {
+    const c = await referenceCorpus(dataset, `invalid-${crypto.randomUUID()}`, "rtc-v1");
+    modify(c);
+    await rehash(c);
+    await expect(f.load(c)).rejects.toThrow();
+  }
+  // The intact corpus of the same collection still loads.
+  await f.load(await referenceCorpus("cclasstrib", "intact", "rtc-v1"));
 });

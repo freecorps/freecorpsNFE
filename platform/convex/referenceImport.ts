@@ -21,6 +21,20 @@ export const begin = internalMutation({
       )
       .unique();
     if (existing) return deny("REFERENCE_VERSION_EXISTS");
+    // A cClassTrib version names the CST version of the same collection (same source bytes).
+    if (manifest.parent) {
+      const { dataset, version } = manifest.parent;
+      const parent = await ctx.db
+        .query("referenceVersions")
+        .withIndex("by_dataset_and_version", (q) => q.eq("dataset", dataset).eq("version", version))
+        .unique();
+      if (
+        !parent ||
+        parent.state !== "ready" ||
+        referenceManifest.parse(JSON.parse(parent.manifest)).sourceSha256 !== manifest.sourceSha256
+      )
+        return deny("REFERENCE_PARENT_UNAVAILABLE");
+    }
     return ctx.db.insert("referenceVersions", {
       dataset: manifest.dataset,
       version: manifest.version,
@@ -53,9 +67,34 @@ export const append = internalMutation({
       version.imported + args.entries.length > version.count
     )
       return deny("REFERENCE_IMPORT_CONFLICT");
+    const parent = referenceManifest.parse(JSON.parse(version.manifest)).parent;
+    const parentVersion = parent
+      ? await ctx.db
+          .query("referenceVersions")
+          .withIndex("by_dataset_and_version", (q) =>
+            q.eq("dataset", parent.dataset).eq("version", parent.version),
+          )
+          .unique()
+      : null;
+    const known = new Set<string>();
     let lastCode = version.lastCode;
     for (const row of args.entries) {
       if (row.code <= lastCode) return deny("REFERENCE_IMPORT_ORDER");
+      // Each cClassTrib row's CST must exist in the parent CST version, checked as it is written.
+      if (parent) {
+        const cst = row.details?.kind === "cclasstrib" ? row.details.cst : null;
+        if (!cst || !parentVersion) return deny("REFERENCE_RELATION_MISSING");
+        if (!known.has(cst)) {
+          const found = await ctx.db
+            .query("referenceEntries")
+            .withIndex("by_versionId_and_code", (q) =>
+              q.eq("versionId", parentVersion._id).eq("code", cst),
+            )
+            .unique();
+          if (!found) return deny("REFERENCE_RELATION_MISSING");
+          known.add(cst);
+        }
+      }
       await ctx.db.insert("referenceEntries", {
         ...row,
         versionId: version._id,

@@ -453,9 +453,9 @@ resposta tardia e revogação com página aberta, usando as assinaturas Convex.
 
 `node --experimental-strip-types apps/console/e2e/references.mjs`, com dev local
 platform ativo e SDK compilado, verifica importação/publicação de municípios,
-NCM e CFOP, HTTP/SDK, interrupção, paginação entre versões e rollback. Cria identidade
+NCM, CFOP e tabelas do IBS/CBS, HTTP/SDK, interrupção, paginação entre versões e rollback. Cria identidade
 sintética e exercita pesquisa por prefixo, código inexistente, fora de vigência,
-rota direta, mobile e os indicadores e a nota do CFOP. Exige coleta prévia com `scripts/fiscal/fetch-references.ts`.
+rota direta, mobile, os indicadores e a nota do CFOP, as classificações de um CST e as alíquotas do cCredPres. Exige coleta prévia com `scripts/fiscal/fetch-references.ts`.
 Recibos e limites em evidence/75.
 
 ## Consulta cadastral

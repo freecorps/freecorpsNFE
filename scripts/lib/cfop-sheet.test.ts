@@ -1,45 +1,8 @@
-import { crc32, deflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vite-plus/test";
 import { cfopSourceVersion, parseCfopSheet } from "./cfop-sheet";
 import { referenceEntry } from "../../packages/contracts/src/references";
+import { xlsx } from "../../tests/helpers/xlsx";
 
-/** A minimal XLSX like the portal's: deflated entries, shared strings and one sheet. */
-function xlsx(files: Record<string, string>, method: 0 | 8 = 8) {
-  const locals: Buffer[] = [],
-    central: Buffer[] = [];
-  let offset = 0;
-  for (const [name, text] of Object.entries(files)) {
-    const data = Buffer.from(text, "utf8"),
-      packed = method === 8 ? deflateRawSync(data) : data,
-      nameBytes = Buffer.from(name, "utf8");
-    const local = Buffer.alloc(30);
-    local.writeUInt32LE(0x04034b50, 0);
-    local.writeUInt16LE(method, 8);
-    local.writeUInt32LE(crc32(data), 14);
-    local.writeUInt32LE(packed.length, 18);
-    local.writeUInt32LE(data.length, 22);
-    local.writeUInt16LE(nameBytes.length, 26);
-    const head = Buffer.alloc(46);
-    head.writeUInt32LE(0x02014b50, 0);
-    head.writeUInt16LE(method, 10);
-    head.writeUInt32LE(crc32(data), 16);
-    head.writeUInt32LE(packed.length, 20);
-    head.writeUInt32LE(data.length, 24);
-    head.writeUInt16LE(nameBytes.length, 28);
-    head.writeUInt32LE(offset, 42);
-    locals.push(local, nameBytes, packed);
-    central.push(head, nameBytes);
-    offset += 30 + nameBytes.length + packed.length;
-  }
-  const size = central.reduce((n, b) => n + b.length, 0);
-  const end = Buffer.alloc(22);
-  end.writeUInt32LE(0x06054b50, 0);
-  end.writeUInt16LE(Object.keys(files).length, 8);
-  end.writeUInt16LE(Object.keys(files).length, 10);
-  end.writeUInt32LE(size, 12);
-  end.writeUInt32LE(offset, 16);
-  return new Uint8Array(Buffer.concat([...locals, ...central, end]));
-}
 const header = [
   "CFOP",
   "Início de vigência",

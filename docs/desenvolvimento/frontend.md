@@ -145,7 +145,7 @@ a sessão e desenha o shell uma vez; navegar troca apenas a página dentro dele.
 | `…/imports/danfe`                                                           | Consulta de NF-e pelo DANFE no portal oficial, sem importar             |
 | `…/issuances`                                                               | Emissão NFS-e em sandbox, detalhe por parâmetro de busca                |
 | `…/exports`                                                                 | Exportações                                                             |
-| `…/references`                                                              | Tabelas de referência (municípios, NCM e CFOP)                          |
+| `…/references`                                                              | Tabelas de referência (municípios, NCM, CFOP e IBS/CBS)                 |
 | `…/usage`                                                                   | Uso e plano                                                             |
 | `…/operations`                                                              | Operação e suporte, investigação por `?ref=`                            |
 | `…/developer/:secao` e `…/developer/:secao/:projectId`                      | Integrações: `projects`, `keys`, `webhooks`, `stripe` e `quickstart`    |

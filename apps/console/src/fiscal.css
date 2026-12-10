@@ -794,7 +794,7 @@
     margin: 2px 0 0;
     font-size: var(--text-xs);
   }
-  /* CFOP: a nota explicativa fica recolhida, para a lista continuar uma linha por código. */
+  /* Nota e textos longos da IT ficam recolhidos, para a lista continuar uma linha por código. */
   .reference-rows details {
     margin-top: var(--space-1);
     font-size: var(--text-sm);
@@ -806,6 +806,13 @@
   .reference-rows details > p {
     margin: var(--space-1) 0 0;
     overflow-wrap: anywhere;
+  }
+  /* As planilhas da RTC quebram linhas nos incisos; a quebra faz parte do texto. */
+  .reference-rows__note {
+    white-space: pre-line;
+  }
+  .reference-rows__actions {
+    margin-top: var(--space-2);
   }
   @media (max-width: 1100px) {
     .reference-search {

@@ -73,7 +73,10 @@ estrangeira, inclusive nas anteriores ao 9.0.0, e os objetos de resposta são
 estritos, a 0.2.0 recusa com `INVALID_RESPONSE` essas emissões e a página da
 lista de emissões que traz uma delas. A emissão em reais e as demais
 rotas continuam legíveis. O 9.0.0 também traz a tabela de CFOP em
-`/v1/references/cfop` (#545), sem mudar as respostas de municípios e NCM.
+`/v1/references/cfop` (#545) e as tabelas do IBS/CBS em
+`/v1/references/cst-ibs-cbs`, `/v1/references/cclasstrib` e
+`/v1/references/ccredpres` (#546), sem mudar as respostas de municípios, NCM e
+CFOP.
 A 0.3.0, que embute o 9.0.0, não foi publicada;
 ela também roda no Cloudflare Workers sem `fetch` adaptado (#472).
 

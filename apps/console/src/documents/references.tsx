@@ -4,7 +4,14 @@ import { ConvexError } from "convex/values";
 import { ErrorBoundary } from "../lib/route-errors";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
-import type { CfopDetails, ReferenceDataset } from "@freecorps/contracts/references";
+import type {
+  CClassTribDetails,
+  CCredPresDetails,
+  CfopDetails,
+  ReferenceDataset,
+  ReferenceDetails,
+} from "@freecorps/contracts/references";
+import { formatRate } from "../lib/format";
 import type { Organization } from "../organizations/organizations";
 import { CompanyContext, rememberedCompany } from "../companies/company-context";
 import {
@@ -33,7 +40,170 @@ const tables: Record<ReferenceDataset, { option: string; title: string; digits: 
   municipalities: { option: "Municípios", title: "Municípios brasileiros", digits: 7 },
   ncm: { option: "NCM", title: "Nomenclatura Comum do Mercosul", digits: 8 },
   cfop: { option: "CFOP", title: "Código Fiscal de Operações e Prestações", digits: 4 },
+  "cst-ibs-cbs": {
+    option: "CST do IBS e da CBS",
+    title: "Situação tributária do IBS e da CBS (CST)",
+    digits: 3,
+  },
+  cclasstrib: {
+    option: "cClassTrib",
+    title: "Classificação tributária do IBS e da CBS (cClassTrib)",
+    digits: 6,
+  },
+  ccredpres: {
+    option: "cCredPres",
+    title: "Crédito presumido do IBS e da CBS (cCredPres)",
+    digits: 2,
+  },
 };
+/** Indicators other than 0, as `name=value` with the sheet's own names. */
+function Indicators({ values }: { values: Array<[string, number | null]> }) {
+  const set = values.filter(([, value]) => value !== 0 && value !== null);
+  return (
+    <span>
+      Indicadores da IT:{" "}
+      <span className="ui-mono">
+        {set.length ? set.map(([name, value]) => `${name}=${value}`).join(", ") : "nenhum"}
+      </span>
+    </span>
+  );
+}
+const flagsOf = (details: object, names: readonly string[]) =>
+  names.map((name): [string, number | null] => [
+    name,
+    (details as Record<string, number | null>)[name] ?? null,
+  ]);
+function Note({ title, text }: { title: string; text: string | null }) {
+  return text ? (
+    <details>
+      <summary>{title}</summary>
+      <p className="reference-rows__note">{text}</p>
+    </details>
+  ) : null;
+}
+const classFlags = [
+  "ind_gTribRegular",
+  "ind_gCredPresOper",
+  "ind_gMonoPadrao",
+  "ind_gMonoReten",
+  "ind_gMonoRet",
+  "ind_gpBioDiferenca",
+  "ind_gEstornoCred",
+  "indNFeABI",
+  "indNFe",
+  "indNFCe",
+  "indCTe",
+  "indCTeOS",
+  "indBPe",
+  "indBPeTA",
+  "indBPeTM",
+  "indNF3e",
+  "indNFSe",
+  "indNFSeVia",
+  "indNFCom",
+  "indNFAg",
+  "indNFGas",
+  "indDERE",
+  "indDIR",
+  "indDUIMP",
+] as const;
+function ClassTribFacts({ details }: { details: CClassTribDetails }) {
+  return (
+    <>
+      <p className="fiscal-meta">
+        <span>
+          CST: <span className="ui-mono">{details.cst}</span>
+        </span>
+        <span>Tipo de alíquota: {details.rateType}</span>
+        <span>
+          pRedIBS: <span className="fiscal-num">{formatRate(details.pRedIBS)}</span>
+        </span>
+        <span>
+          pRedCBS: <span className="fiscal-num">{formatRate(details.pRedCBS)}</span>
+        </span>
+        <span>
+          tpRBSN: <span className="ui-mono">{details.tpRBSN}</span>
+        </span>
+        <span>
+          tpDoacao: <span className="ui-mono">{details.tpDoacao}</span>
+        </span>
+        {details.annex ? <span>Anexo: {details.annex}</span> : null}
+        {details.legalBasis ? (
+          <span>
+            LC 214/2025:{" "}
+            {details.link ? (
+              <a className="ui-link" href={details.link} target="_blank" rel="noreferrer">
+                {details.legalBasis}
+              </a>
+            ) : (
+              details.legalBasis
+            )}
+          </span>
+        ) : null}
+      </p>
+      <p className="fiscal-meta">
+        <Indicators values={flagsOf(details, classFlags)} />
+      </p>
+      <Note title="Descrição da classificação" text={details.note} />
+    </>
+  );
+}
+/** A rate the IT gives as a number shows as %; a rule or formula shows as the sheet wrote it. */
+function rate(kind: string | null, percent: string | null, text: string | null) {
+  const value = percent !== null ? formatRate(percent) : text;
+  return [kind, value].filter(Boolean).join(": ") || "não informada";
+}
+function CredPresFacts({ details }: { details: CCredPresDetails }) {
+  const short = (text: string | null) =>
+    text && text.length <= 60 && !text.includes("\n") ? text : null;
+  const cbsText = short(details.pAliqCredPresCBSText),
+    ibsText = short(details.pAliqCredPresIBSText);
+  const long = [
+    details.pAliqCredPresCBSText !== cbsText ? `CBS: ${details.pAliqCredPresCBSText}` : null,
+    details.pAliqCredPresIBSText !== ibsText ? `IBS: ${details.pAliqCredPresIBSText}` : null,
+    details.pRedTransicaoIBS ? `pRedTransicaoIBS: ${details.pRedTransicaoIBS}` : null,
+  ].filter(Boolean);
+  return (
+    <>
+      <p className="fiscal-meta">
+        <span>CBS: {rate(details.aliquotaCBS, details.pAliqCredPresCBS, cbsText)}</span>
+        <span>
+          Vigência CBS:{" "}
+          <span className="fiscal-num">
+            {details.dIniVigCBS ?? "não informada"}
+            {details.dFimVigCBS ? ` a ${details.dFimVigCBS}` : ""}
+          </span>
+        </span>
+        <span>IBS: {rate(details.aliquotaIBS, details.pAliqCredPresIBS, ibsText)}</span>
+        <span>
+          Vigência IBS:{" "}
+          <span className="fiscal-num">
+            {details.dIniVigIBS ?? "não informada"}
+            {details.dFimVigIBS ? ` a ${details.dFimVigIBS}` : ""}
+          </span>
+        </span>
+        {details.cClassTribNota ? <span>cClassTrib: {details.cClassTribNota}</span> : null}
+      </p>
+      <p className="fiscal-meta">
+        <Indicators
+          values={flagsOf(details, [
+            "apropriaViaNF",
+            "apropriaViaEvento",
+            "indDeduzCredPres",
+            "ind_gCBSCredPres",
+            "ind_gIBSCredPres",
+            "indDecPag",
+            "indNFe",
+            "indNFCe",
+            "indCTe",
+            "indNFSe",
+          ])}
+        />
+      </p>
+      <Note title="Alíquotas e reduções por extenso" text={long.join("\n\n") || null} />
+    </>
+  );
+}
 const cfopFlags = [
   "indNFe",
   "indComunica",
@@ -45,28 +215,41 @@ const cfopFlags = [
   "indComb",
   "indExcIBSCBS",
 ] as const;
-/**
- * The indicators keep the names and values of the official sheet: the console shows what the
- * IT declares, without translating it into a rule for the operation.
- */
 function CfopFacts({ details }: { details: CfopDetails }) {
-  const set = cfopFlags.filter((flag) => details[flag] !== 0);
   return (
     <>
       <p className="fiscal-meta">
-        <span>
-          Indicadores da IT:{" "}
-          <span className="ui-mono">
-            {set.length ? set.map((flag) => `${flag}=${details[flag]}`).join(", ") : "nenhum"}
-          </span>
-        </span>
+        <Indicators values={flagsOf(details, cfopFlags)} />
       </p>
-      {details.note ? (
-        <details>
-          <summary>Nota explicativa</summary>
-          <p>{details.note}</p>
-        </details>
-      ) : null}
+      <Note title="Nota explicativa" text={details.note} />
+    </>
+  );
+}
+/**
+ * The columns keep the names and values of the official sheet: the console shows what the IT
+ * declares, without translating it into a rule for the operation or a tax framing.
+ */
+function ReferenceFacts({
+  details,
+  onClassifications,
+}: {
+  details: ReferenceDetails;
+  onClassifications: () => void;
+}) {
+  if (details.kind === "cfop") return <CfopFacts details={details} />;
+  if (details.kind === "cclasstrib") return <ClassTribFacts details={details} />;
+  if (details.kind === "ccredpres") return <CredPresFacts details={details} />;
+  const { kind: _, ...flags } = details;
+  return (
+    <>
+      <p className="fiscal-meta">
+        <Indicators values={Object.entries(flags)} />
+      </p>
+      <div className="reference-rows__actions">
+        <Button size="sm" onClick={onClassifications}>
+          Ver classificações (cClassTrib)
+        </Button>
+      </div>
     </>
   );
 }
@@ -132,7 +315,7 @@ export function References({ org, contextKey }: { org: Organization; contextKey:
       <PageHeader
         eyebrow="Tabelas auxiliares"
         title="Tabelas de referência"
-        description="Pesquise códigos e descrições com a fonte e a versão utilizadas. A presença de um código não determina imposto devido, regularidade fiscal nem o CFOP de uma operação."
+        description="Pesquise códigos e descrições com a fonte e a versão utilizadas. A presença de um código não determina imposto devido, regularidade fiscal, o CFOP de uma operação nem o enquadramento tributário."
       />
       <CompanyContext
         org={org}
@@ -215,6 +398,7 @@ function Search(scope: Scope) {
                 {...controlProps("reference-query", undefined, queryHelp)}
                 name="q"
                 maxLength={100}
+                defaultValue={search.text}
               />
             </FormField>
           </div>
@@ -242,7 +426,19 @@ function Search(scope: Scope) {
         resetKey={`${dataset}:${JSON.stringify(search)}:${cursor ?? ""}:${retry}`}
         retry={() => setRetry(retry + 1)}
       >
-        <Results {...scope} dataset={dataset} search={search} cursor={cursor} next={setCursor} />
+        <Results
+          {...scope}
+          dataset={dataset}
+          search={search}
+          cursor={cursor}
+          next={setCursor}
+          classifications={(cst) => {
+            // A cClassTrib starts with its CST: the prefix search lists that CST's classifications.
+            setDataset("cclasstrib");
+            setSearch({ ...search, text: cst, exact: false });
+            setCursor(undefined);
+          }}
+        />
       </ReferenceError>
     </>
   );
@@ -252,12 +448,14 @@ function Results({
   search,
   cursor,
   next,
+  classifications,
   ...scope
 }: Scope & {
   dataset: ReferenceDataset;
   search: { date: string; text: string; exact: boolean };
   cursor?: string;
   next: (cursor: string | undefined) => void;
+  classifications: (cst: string) => void;
 }) {
   const result = useQuery(api.references.search, {
     ...scope,
@@ -346,7 +544,12 @@ function Results({
                         Fim: <span className="fiscal-num">{row.validTo ?? "não informado"}</span>
                       </span>
                     </p>
-                    {row.details ? <CfopFacts details={row.details} /> : null}
+                    {row.details ? (
+                      <ReferenceFacts
+                        details={row.details}
+                        onClassifications={() => classifications(row.code)}
+                      />
+                    ) : null}
                   </div>
                   <StatusBadge tone={row.status === "out_of_validity" ? "warning" : "neutral"}>
                     {labels[row.status]}

@@ -45,6 +45,42 @@
         "secondCodeOn20260922": "valid",
         "absentCode": "not_found"
       }
+    },
+    {
+      "file": "cst-ibs-cbs.json",
+      "sha256": "517805e80720a008e6eb4ad103539a0967a23d0f71fcd24d7f23430db5076cd4",
+      "origin": "handwritten-synthetic",
+      "redistribution": "synthetic",
+      "expected": {
+        "count": 25,
+        "firstCodeOn20260922": "out_of_validity",
+        "secondCodeOn20260922": "valid",
+        "absentCode": "not_found"
+      }
+    },
+    {
+      "file": "cclasstrib.json",
+      "sha256": "8909791e6e5d29be4dc9a26c42fb220df81b2447e5c10d6546b40d1248d9ce01",
+      "origin": "handwritten-synthetic",
+      "redistribution": "synthetic",
+      "expected": {
+        "count": 25,
+        "firstCodeOn20260922": "out_of_validity",
+        "secondCodeOn20260922": "valid",
+        "absentCode": "not_found"
+      }
+    },
+    {
+      "file": "ccredpres.json",
+      "sha256": "18d036a446ccb2855e6cfe36e3148cec1511bb8fe6060ac432ff5a35aec8be2c",
+      "origin": "handwritten-synthetic",
+      "redistribution": "synthetic",
+      "expected": {
+        "count": 25,
+        "firstCodeOn20260922": "out_of_validity",
+        "secondCodeOn20260922": "valid",
+        "absentCode": "not_found"
+      }
     }
   ]
 }

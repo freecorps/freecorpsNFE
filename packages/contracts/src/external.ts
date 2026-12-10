@@ -4,7 +4,10 @@
 import { z } from "zod";
 import { webhookEvents } from "./webhooks.js";
 import {
+  cClassTribReference,
+  cCredPresReference,
   cfopReference,
+  cstIbsCbsReference,
   municipalityNcmReference,
   referenceDate,
   referenceVersion,
@@ -927,6 +930,84 @@ export const routes = {
       { ...companyQuery, date: referenceDate.optional(), version: referenceVersion.optional() },
     ),
     cfopReference.lookup,
+    "references:read",
+  ),
+  listCstIbsCbs: r(
+    "/v1/references/cst-ibs-cbs",
+    get(
+      {},
+      {
+        ...companyPage,
+        q: text.max(100).optional(),
+        date: referenceDate.optional(),
+        version: referenceVersion.optional(),
+      },
+    ),
+    cstIbsCbsReference.page,
+    "references:read",
+  ),
+  getCstIbsCbs: r(
+    "/v1/references/cst-ibs-cbs/{code}",
+    get(
+      { code: text.regex(/^\d{3}$/) },
+      { ...companyQuery, date: referenceDate.optional(), version: referenceVersion.optional() },
+    ),
+    cstIbsCbsReference.lookup,
+    "references:read",
+  ),
+  listCstIbsCbsClassifications: r(
+    "/v1/references/cst-ibs-cbs/{code}/classifications",
+    get(
+      { code: text.regex(/^\d{3}$/) },
+      { ...companyPage, date: referenceDate.optional(), version: referenceVersion.optional() },
+    ),
+    cClassTribReference.page,
+    "references:read",
+  ),
+  listCClassTrib: r(
+    "/v1/references/cclasstrib",
+    get(
+      {},
+      {
+        ...companyPage,
+        q: text.max(100).optional(),
+        date: referenceDate.optional(),
+        version: referenceVersion.optional(),
+      },
+    ),
+    cClassTribReference.page,
+    "references:read",
+  ),
+  getCClassTrib: r(
+    "/v1/references/cclasstrib/{code}",
+    get(
+      { code: text.regex(/^\d{6}$/) },
+      { ...companyQuery, date: referenceDate.optional(), version: referenceVersion.optional() },
+    ),
+    cClassTribReference.lookup,
+    "references:read",
+  ),
+  listCCredPres: r(
+    "/v1/references/ccredpres",
+    get(
+      {},
+      {
+        ...companyPage,
+        q: text.max(100).optional(),
+        date: referenceDate.optional(),
+        version: referenceVersion.optional(),
+      },
+    ),
+    cCredPresReference.page,
+    "references:read",
+  ),
+  getCCredPres: r(
+    "/v1/references/ccredpres/{code}",
+    get(
+      { code: text.regex(/^\d{2}$/) },
+      { ...companyQuery, date: referenceDate.optional(), version: referenceVersion.optional() },
+    ),
+    cCredPresReference.lookup,
     "references:read",
   ),
   listCompanies: route(

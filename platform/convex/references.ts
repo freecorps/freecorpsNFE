@@ -12,6 +12,7 @@ const readArgs = {
   version: v.optional(v.string()),
   q: v.optional(v.string()),
   code: v.optional(v.string()),
+  cst: v.optional(v.string()),
   cursor: v.optional(v.string()),
   limit: v.optional(v.number()),
 };

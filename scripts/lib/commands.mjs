@@ -316,7 +316,7 @@ export const routines = {
   ],
   "scripts/fiscal/fetch-references.ts": [
     "plataforma",
-    "fontes públicas de NCM, municípios e CFOP (só leitura)",
+    "fontes públicas de NCM, municípios, CFOP e IBS/CBS (só leitura)",
     "Coleta as tabelas de referência em .reference-data/ (docs/plataforma/REFERENCES.md)",
   ],
   "scripts/fiscal/fiscal-proof.mjs": [

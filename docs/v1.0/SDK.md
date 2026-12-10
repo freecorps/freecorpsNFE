@@ -99,8 +99,10 @@ o complemento opcional do endereço do tomador, nacional ou no exterior
 (`taker.address.complement`, até 156 caracteres, #473), que a DPS leva em
 `xCpl`; o SDK 0.2.0 o recusa antes do envio com `INVALID_REQUEST`. O 9.0.0
 também acrescenta `listCfop` e `getCfop`, em `/v1/references/cfop` (#545),
-que só existem a partir do SDK 0.3.0; as respostas de municípios e NCM não
-mudam.
+e `listCstIbsCbs`, `getCstIbsCbs`, `listCstIbsCbsClassifications`,
+`listCClassTrib`, `getCClassTrib`, `listCCredPres` e `getCCredPres` (#546),
+que só existem a partir do SDK 0.3.0; as respostas de municípios, NCM e CFOP
+não mudam.
 
 `packages/contracts/src/external.ts` é a única definição editável das estruturas
 REST. Os schemas Zod 4.6.0 validam a borda HTTP e o cliente; `z.infer` deriva os

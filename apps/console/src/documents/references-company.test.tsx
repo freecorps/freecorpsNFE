@@ -117,3 +117,175 @@ it("CFOP mostra título, indicadores da IT e nota explicativa com a versão da f
   expect(screen.getByText("IT 2023.002 v2.10")).toBeTruthy();
   expect(screen.getByText(/Código exato usa 4 dígitos/)).toBeTruthy();
 });
+const rtcManifest = (dataset: string) => ({
+  dataset,
+  version: "2026-12-10-abcdef0123456789",
+  source: "Portal da NF-e / IT 2025.002",
+  sourceUrl: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=x",
+  sourceVersion: "IT 2025.002 v1.71",
+  retrievedAt: "2026-12-10T12:00:00.000Z",
+  asOf: "2026-12-10",
+  coverage: "snapshot",
+  sourceSha256: "0".repeat(64),
+  contentSha256: "1".repeat(64),
+  count: 1,
+  termsUrl: "https://www.nfe.fazenda.gov.br/portal/",
+  redistribution: "review-required",
+  terms: "Consulta.",
+});
+const company = {
+  id: "empresa-a",
+  name: "Empresa Fictícia",
+  cnpj: "11222333000181",
+  kind: "declared",
+  canRead: true,
+  canWrite: false,
+  canManage: false,
+};
+const row = (code: string, details: Record<string, unknown>) => ({
+  code,
+  description: `Código inventado ${code}`,
+  state: null,
+  validFrom: "2026-01-01",
+  validTo: null,
+  status: "valid",
+  details,
+});
+it("CST leva às suas classificações, e o cClassTrib mostra CST, reduções e artigo da LC", () => {
+  localStorage.setItem("fnfe:console-company:a", "empresa-a");
+  state.answers = {
+    "deployment:current": { environment: "sandbox" },
+    "consoleCompany:context": company,
+    "references:search": {
+      manifest: rtcManifest("cst-ibs-cbs"),
+      date: "2026-12-10",
+      nextCursor: null,
+      page: [
+        row("900", {
+          kind: "cst-ibs-cbs",
+          ind_gIBSCBS: 1,
+          ind_gIBSCBSMono: 0,
+          ind_gRed: 1,
+          ind_gDif: 0,
+          ind_gTransfCred: 0,
+          ind_gCredPresIBSZFM: 0,
+          ind_gAjusteCompet: 0,
+          ind_RedutorBC: 0,
+        }),
+      ],
+    },
+  };
+  render(<References org={org("a")} contextKey="k" />);
+  fireEvent.change(screen.getByLabelText("Tabela"), { target: { value: "cst-ibs-cbs" } });
+  expect(screen.getByText("Situação tributária do IBS e da CBS (CST)")).toBeTruthy();
+  expect(screen.getByText("ind_gIBSCBS=1, ind_gRed=1")).toBeTruthy();
+  expect(screen.getByText(/Código exato usa 3 dígitos/)).toBeTruthy();
+  const flags = Object.fromEntries(
+    [
+      "ind_gTribRegular",
+      "ind_gCredPresOper",
+      "ind_gMonoPadrao",
+      "ind_gMonoReten",
+      "ind_gMonoRet",
+      "ind_gpBioDiferenca",
+      "ind_gEstornoCred",
+      "indNFeABI",
+      "indNFCe",
+      "indCTe",
+      "indCTeOS",
+      "indBPe",
+      "indBPeTA",
+      "indBPeTM",
+      "indNF3e",
+      "indNFSe",
+      "indNFSeVia",
+      "indNFCom",
+      "indNFAg",
+      "indNFGas",
+      "indDERE",
+      "indDIR",
+      "indDUIMP",
+    ].map((name) => [name, 0]),
+  );
+  state.answers["references:search"] = {
+    manifest: { ...rtcManifest("cclasstrib"), parent: { dataset: "cst-ibs-cbs", version: "v" } },
+    date: "2026-12-10",
+    nextCursor: null,
+    page: [
+      row("900001", {
+        kind: "cclasstrib",
+        cst: "900",
+        note: "Descrição inventada.",
+        legalBasis: "Art. 999",
+        link: "https://example.invalid/lei#art999",
+        rateType: "Padrão",
+        pRedIBS: "60",
+        pRedCBS: "33.5",
+        ...flags,
+        indNFe: 1,
+        tpRBSN: 1,
+        tpDoacao: 0,
+        annex: null,
+        updatedOn: "2026-10-01",
+      }),
+    ],
+  };
+  fireEvent.click(screen.getByRole("button", { name: "Ver classificações (cClassTrib)" }));
+  expect(state.searches.at(-1)).toMatchObject({ dataset: "cclasstrib", q: "900" });
+  expect((screen.getByLabelText("Código ou descrição") as HTMLInputElement).value).toBe("900");
+  expect(screen.getByText("60,00%")).toBeTruthy();
+  expect(screen.getByText("33,50%")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Art. 999" }).getAttribute("href")).toBe(
+    "https://example.invalid/lei#art999",
+  );
+  expect(screen.getByText("indNFe=1")).toBeTruthy();
+  expect(screen.getByText("Descrição da classificação")).toBeTruthy();
+});
+it("cCredPres mostra a alíquota em % ou a regra como a IT escreveu, por tributo", () => {
+  localStorage.setItem("fnfe:console-company:a", "empresa-a");
+  state.answers = {
+    "deployment:current": { environment: "sandbox" },
+    "consoleCompany:context": company,
+    "references:search": {
+      manifest: rtcManifest("ccredpres"),
+      date: "2026-12-10",
+      nextCursor: null,
+      page: [
+        row("70", {
+          kind: "ccredpres",
+          apropriaViaNF: 1,
+          apropriaViaEvento: 0,
+          indDeduzCredPres: null,
+          ind_gCBSCredPres: 1,
+          ind_gIBSCredPres: 1,
+          aliquotaCBS: "Alíquota fixa",
+          pAliqCredPresCBS: "7",
+          pAliqCredPresCBSText: null,
+          aliquotaIBS: "Alíquota fixa",
+          pAliqCredPresIBS: null,
+          pAliqCredPresIBSText: "I - 7,5% (inventado);\nII - 13,5%.",
+          pRedTransicaoIBS: null,
+          cClassTribNota: "Com incidência de CBS",
+          dIniVigCBS: "2027-01-01",
+          dFimVigCBS: null,
+          dIniVigIBS: "2029-01-01",
+          dFimVigIBS: null,
+          indDecPag: 0,
+          indNFe: 1,
+          indNFCe: 0,
+          indCTe: 0,
+          indNFSe: 0,
+        }),
+      ],
+    },
+  };
+  render(<References org={org("a")} contextKey="k" />);
+  fireEvent.change(screen.getByLabelText("Tabela"), { target: { value: "ccredpres" } });
+  expect(screen.getByText("CBS: Alíquota fixa: 7,00%")).toBeTruthy();
+  expect(screen.getByText("IBS: Alíquota fixa")).toBeTruthy();
+  expect(screen.getByText("Alíquotas e reduções por extenso")).toBeTruthy();
+  expect(screen.getByText(/II - 13,5%/)).toBeTruthy();
+  expect(
+    screen.getByText("apropriaViaNF=1, ind_gCBSCredPres=1, ind_gIBSCredPres=1, indNFe=1"),
+  ).toBeTruthy();
+});
