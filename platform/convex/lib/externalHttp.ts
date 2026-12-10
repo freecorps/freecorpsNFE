@@ -12,7 +12,7 @@ function routeName(request: Request) {
     return null;
   }
 }
-import { admitRestRequest, countTicketMiss } from "./restLimits";
+import { admitRestRequest, countTicketMiss, ticketMissWait } from "./restLimits";
 import { apiProxyHeaders, verifyApiRequest } from "../../auth-transport";
 import { requirePlatformEnvironment } from "../environment";
 import { deny } from "./organizationAccess";
@@ -217,14 +217,6 @@ async function ticketMissed(response: Response) {
   }
 }
 
-const siteUrlOf = () => {
-  try {
-    return requirePlatformEnvironment().siteUrl;
-  } catch {
-    return null;
-  }
-};
-
 const ticketTransport = (transport: string | undefined) =>
   transport === "documentDownload" ||
   transport === "exportDownload" ||
@@ -244,8 +236,8 @@ export function observedAction(
     headers.set("X-Request-Id", requestId);
     const request = new Request(original, { headers });
     let observed: Observed;
-    // Set for a ticket call: an unknown ticket then counts against the address.
-    let ticketIp: string | null | undefined;
+    // The signed client address of a ticket call: its unknown tickets count against it.
+    let ticketIp: string | null = null;
     try {
       // Calls through the public REST address carry the client IP signed by the Worker.
       // An installation refuses direct calls; elsewhere they stay accepted without a record.
@@ -256,8 +248,26 @@ export function observedAction(
         ip = proxied && accounts.proxy ? await verifyApiRequest(original, accounts.secret) : null;
         if (!ip) return errorJson(requestId, refusal("INVALID_REQUEST"));
       }
-      // Remembered for the miss budget below; preflights carry no ticket.
-      if (ticketTransport(transport) && request.method !== "OPTIONS") ticketIp = ip;
+      // The tickets are anonymous: an address that keeps presenting unknown ones waits before any
+      // lookup. Only the installation has a trusted address; elsewhere direct calls carry none and
+      // stay unlimited here, as before. Preflights carry no ticket.
+      if (ip && ticketTransport(transport) && request.method !== "OPTIONS") {
+        const wait = await ticketMissWait(ctx, ip);
+        if (wait > 0) {
+          const origin = request.headers.get("Origin");
+          return errorJson(requestId, refusal("RATE_LIMITED"), {
+            "Retry-After": String(wait),
+            ...(origin && origin === siteUrl
+              ? {
+                  "Access-Control-Allow-Origin": origin,
+                  Vary: "Origin",
+                  "Access-Control-Expose-Headers": "Retry-After, X-Request-Id",
+                }
+              : {}),
+          });
+        }
+        ticketIp = ip;
+      }
       let actor: string | undefined;
       // Admission precedes parsing, domain IO and per-request telemetry.
       const bearer = request.headers.get("Authorization") ?? "";
@@ -326,38 +336,17 @@ export function observedAction(
     } catch (error) {
       observed = errorJson(requestId, publicError(error));
     }
-    const {
-      response: answer,
-      operationId,
-      eventId,
-    }: { response: Response } & References = observed instanceof Response
-      ? { response: observed }
-      : observed;
-    let response = answer;
+    const { response, operationId, eventId }: { response: Response } & References =
+      observed instanceof Response ? { response: observed } : observed;
     let route = transport ?? "unmatched";
     try {
       route = transport ?? matchRoute(request.method, new URL(request.url).pathname)?.name ?? route;
     } catch {
       /* Do not copy paths or parser errors into logs. */
     }
-    // The tickets are anonymous: an address that keeps presenting unknown ones gets 429 instead of
-    // the refusal. A valid ticket never touches this budget, so the common path stays free of it.
-    if (ticketIp !== undefined && (await ticketMissed(response)))
+    if (ticketIp && (await ticketMissed(response)))
       try {
-        const wait = await countTicketMiss(ctx, ticketIp);
-        if (wait > 0) {
-          const origin = request.headers.get("Origin");
-          response = errorJson(requestId, refusal("RATE_LIMITED"), {
-            "Retry-After": String(wait),
-            ...(origin && origin === siteUrlOf()
-              ? {
-                  "Access-Control-Allow-Origin": origin,
-                  Vary: "Origin",
-                  "Access-Control-Expose-Headers": "Retry-After, X-Request-Id",
-                }
-              : {}),
-          });
-        }
+        await countTicketMiss(ctx, ticketIp);
       } catch {
         console.warn(JSON.stringify({ type: "ticket_limit_unavailable", requestId }));
       }

@@ -68,11 +68,10 @@ export async function recordRestRefusal(
     });
 }
 
-/** Refused ticket calls (download or upload) one client address may make per minute. */
+/** Unknown or expired tickets (download or upload) one client address may present per minute. */
 export const TICKET_MISSES_PER_MINUTE = 30;
-const ticketMisses = (ip: string | null) => ({
-  // Off the installation, direct calls carry no trusted address and share one bucket.
-  key: ip ? ipBucket(ip) : "no-trusted-ip",
+const ticketMisses = (ip: string) => ({
+  key: ipBucket(ip),
   config: {
     kind: "fixed window" as const,
     rate: TICKET_MISSES_PER_MINUTE,
@@ -81,11 +80,12 @@ const ticketMisses = (ip: string | null) => ({
     start: 0,
   },
 });
-/**
- * Counts one unknown or expired ticket for the address and returns the seconds to wait once it
- * passed the budget, or 0. Valid tickets never come here.
- */
-export async function countTicketMiss(ctx: ActionCtx, ip: string | null) {
-  const result = await limiter.limit(ctx, "ticket-miss", ticketMisses(ip));
+/** Seconds the address waits because it spent its misses, or 0; reads without spending. */
+export async function ticketMissWait(ctx: ActionCtx, ip: string) {
+  const result = await limiter.check(ctx, "ticket-miss", ticketMisses(ip));
   return result.ok ? 0 : Math.max(1, Math.ceil(result.retryAfter / 1000));
+}
+/** Counts one unknown or expired ticket for the address. Valid tickets never come here. */
+export async function countTicketMiss(ctx: ActionCtx, ip: string) {
+  await limiter.limit(ctx, "ticket-miss", ticketMisses(ip));
 }

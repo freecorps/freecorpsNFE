@@ -27,7 +27,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-it("conta só as recusas de ticket por endereço e responde 429 a elas até a janela virar", async () => {
+it("fora da instalação, sem endereço confiável, não limita e o ticket válido segue", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(Date.UTC(2026, 11, 10, 3));
   const f = await fixture();
@@ -38,37 +38,18 @@ it("conta só as recusas de ticket por endereço e responde 429 a elas até a ja
       .withIndex("by_documentId", (q) => q.eq("documentId", f.documentId))
       .first(),
   ))!;
-  const ticket = () =>
-    person.client.mutation(api.documentDownloads.ticket, {
-      organizationId: f.scope.organizationId,
-      companyId: f.scope.companyId,
-      environment: "sandbox",
-      artifactId: artifact._id,
-    });
   const download = (token: string) =>
     f.t.fetch("/v1/document-download", { headers: { Origin: ORIGIN, "X-Download-Token": token } });
-  const upload = () =>
-    f.t.fetch("/v1/import-upload", { method: "POST", headers: { "X-Upload-Token": forged } });
-
-  for (let i = 0; i < TICKET_MISSES_PER_MINUTE - 2; i++)
+  // Direct calls carry no signed address: one shared bucket would let anyone block everyone.
+  for (let i = 0; i < TICKET_MISSES_PER_MINUTE + 5; i++)
     expect((await download(forged)).status).toBe(404);
-  // A valid ticket is not a refusal and spends nothing.
-  const valid = await ticket();
+  const valid = await person.client.mutation(api.documentDownloads.ticket, {
+    organizationId: f.scope.organizationId,
+    companyId: f.scope.companyId,
+    environment: "sandbox",
+    artifactId: artifact._id,
+  });
   expect((await download(valid.token)).status).toBe(200);
-  // The upload route draws on the same budget.
-  expect((await upload()).status).not.toBe(429);
-  expect((await download(forged)).status).toBe(404);
-  const waiting = await download(forged);
-  expect(waiting.status).toBe(429);
-  expect((await waiting.json()).error.code).toBe("RATE_LIMITED");
-  expect(Number(waiting.headers.get("Retry-After"))).toBeGreaterThan(0);
-  expect((await upload()).status).toBe(429);
-  // A good ticket still works within the window: only refusals are limited.
-  expect((await download(valid.token)).status).toBe(200);
-
-  vi.setSystemTime(Date.UTC(2026, 11, 10, 3, 1, 1));
-  expect((await download((await ticket()).token)).status).toBe(200);
-  expect((await download(forged)).status).toBe(404);
 });
 
 it("separa o orçamento por endereço assinado pelo Worker, com IPv6 agrupado em /64", async () => {
@@ -96,7 +77,16 @@ it("separa o orçamento por endereço assinado pelo Worker, com IPv6 agrupado em
     return (await t.fetch(path, { headers: { ...signed, "X-Download-Token": forged } })).status;
   };
   for (let i = 0; i < TICKET_MISSES_PER_MINUTE; i++) expect(await miss("203.0.113.7")).toBe(404);
+  // Spent: the address now waits before any lookup.
   expect(await miss("203.0.113.7")).toBe(429);
+  const upload = async (ip: string) => {
+    const path = "/v1/import-upload";
+    const signed = await signApiRequest({ method: "POST", url: site + path }, ip, secret);
+    return (
+      await t.fetch(path, { method: "POST", headers: { ...signed, "X-Upload-Token": forged } })
+    ).status;
+  };
+  expect(await upload("203.0.113.7")).toBe(429);
   // Another address keeps its own budget.
   expect(await miss("203.0.113.8")).toBe(404);
   for (let i = 0; i < TICKET_MISSES_PER_MINUTE; i++)
@@ -104,4 +94,7 @@ it("separa o orçamento por endereço assinado pelo Worker, com IPv6 agrupado em
   // The same /64 shares one budget; the next /64 does not.
   expect(await miss("2001:db8:1:2::abcd")).toBe(429);
   expect(await miss("2001:db8:1:3::1")).toBe(404);
+  // The next window starts a new budget.
+  vi.setSystemTime(Date.UTC(2026, 11, 10, 3, 1, 1));
+  expect(await miss("203.0.113.7")).toBe(404);
 });
