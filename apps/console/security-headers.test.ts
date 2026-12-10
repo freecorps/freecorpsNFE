@@ -101,9 +101,12 @@ describe("cabeçalhos de segurança nas respostas do Worker", () => {
   });
 
   it("usa nos arquivos estáticos os mesmos valores do Worker", () => {
-    const rules = read("./public/_headers").split(/\n(?=\S)/)[0]!;
+    const rules = read("./public/_headers")
+      .split(/\n(?=\S)/)
+      .find((block) => block.startsWith("/*\n"));
+    expect(rules).toBeDefined();
     for (const [name, value] of Object.entries(securityHeaders))
-      expect(rules).toContain(`\n  ${name}: ${value}\n`);
+      expect(rules!).toContain(`\n  ${name}: ${value}\n`);
   });
 });
 
