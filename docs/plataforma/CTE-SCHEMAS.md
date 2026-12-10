@@ -8,11 +8,10 @@ CT-e OS (modelo 67) entrega. A leitura vive no subcaminho
 valida offline contra um catálogo em memória gerado deste manifesto; nada é
 baixado em tempo de execução.
 
-A plataforma ainda não importa CT-e: o XML segue recusado como namespace
-desconhecido até a entrega da
-[#560](https://github.com/freecorps/freecorpsNFE/issues/560), que liga esta
-leitura ao console, à REST e ao SDK
-([ADR 0015](../adr/0015-documentos-fiscais-alem-da-nfe-55.md)).
+Desde a [#560](https://github.com/freecorps/freecorpsNFE/issues/560), a
+importação da plataforma usa esta leitura pelo console, pela REST e pelo SDK
+([IMPORTS.md](IMPORTS.md#ct-e-modelo-57-e-ct-e-os-modelo-67);
+[ADR 0015](../adr/0015-documentos-fiscais-alem-da-nfe-55.md)).
 
 | Arquivo                                          | O que guarda                                                               |
 | ------------------------------------------------ | -------------------------------------------------------------------------- |
@@ -152,8 +151,10 @@ Simples Nacional e de crédito presumido) seguem `XML_EVENT_UNSUPPORTED`.
 
 ## Limites
 
-- Sem situação fiscal derivada: o efeito do protocolo e do cancelamento na
-  situação do documento entra com a importação na plataforma (#560).
+- A situação fiscal vem de `deriveCteSituation`, regra `cte-status/1`: protocolo
+  100 ou 150 autoriza, 110 ou 301 denega, cancelamento 110111 com recibo 135
+  cancela; os outros eventos e o recibo 136 não mudam a situação. Com um só
+  catálogo fixado, nenhuma interpretação substitui outra.
 - Sem DACTE.
 - O leiaute 4.00 é validado só contra o pacote fixado; leiautes anteriores
   seguem `XML_SCHEMA_UNSUPPORTED`.

@@ -8,7 +8,15 @@ import {
   PARSER_VERSION,
   RULE_VERSION,
 } from "@freecorps/fiscal-nfe";
-import { internalAction } from "./_generated/server";
+import {
+  CTE_PARSER_VERSION,
+  cteEvidenceIdentity,
+  deriveCteSituation,
+  processCte,
+  type ProcessedCte,
+} from "@freecorps/fiscal-nfe/cte";
+import { internalAction, type ActionCtx } from "./_generated/server";
+import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { claimFields, outcome } from "./lib/operationValues";
 import { originalSourceOf, readOriginal } from "./lib/documentOriginalRead";
@@ -35,10 +43,15 @@ export const execute = internalAction({
       return { kind: "definitive" as const, code: "ORIGINAL_HASH_MISMATCH" };
     if (!["xml-import/1", "xml-import/2", "xml-import/3"].includes(input.processorVersion))
       return { kind: "definitive" as const, code: "PROCESSOR_UNSUPPORTED" };
-    const processed = processNfe(bytes, {
-      source: input.artifact.source,
-      evaluatedAt: input.evaluatedAt,
-    });
+    const options = { source: input.artifact.source, evaluatedAt: input.evaluatedAt };
+    const processed = processNfe(bytes, options);
+    // A file outside the NF-e namespace may be a CT-e or CT-e OS (#560), read by its own parser.
+    // One that is neither keeps the NF-e refusal.
+    if (processed.checks.parsing.code === "XML_NAMESPACE_UNSUPPORTED") {
+      const cte = processCte(bytes, options);
+      if (cte.checks.parsing.code !== "XML_NAMESPACE_UNSUPPORTED")
+        return importCte(ctx, claim, input, bytes, cte);
+    }
     // ABRASF NFS-e batches left the import on 2026-11-02: one now ends like any other unknown
     // namespace (`XML_NAMESPACE_UNSUPPORTED`). The NFS-e imported before stay read-only.
     const doc = processed.normalized?.document;
@@ -151,3 +164,89 @@ export const execute = internalAction({
     };
   },
 });
+
+const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
+/**
+ * A CT-e 57, CT-e OS 67 or one of their events (#560), staged like an NF-e without items. The
+ * stored document keeps the parser's fields; an event is stored as `transport-event`, its own
+ * `payload.kind`, so it never reads as an NF-e event.
+ */
+async function importCte(
+  ctx: ActionCtx,
+  claim: { operationId: Id<"operations">; generation: number; fence: number },
+  input: {
+    artifact: Doc<"documentArtifacts">;
+    company: Doc<"companies">;
+    processorVersion: string;
+  },
+  bytes: Uint8Array,
+  processed: ProcessedCte,
+): Promise<Infer<typeof outcome>> {
+  const doc = processed.normalized?.document;
+  const parties = !doc
+    ? []
+    : doc.kind === "transport"
+      ? [doc.issuer, doc.sender, doc.shipper, doc.receiver, doc.recipient, doc.taker.party].map(
+          (party) => party?.document,
+        )
+      : [doc.author.document, doc.key.slice(6, 20)];
+  let matches = parties.includes(input.company.cnpj);
+  // The taker signs none of the issuer's events: an event of a CT-e the company already holds in
+  // this environment belongs to it, as the CT-e itself did.
+  if (doc?.kind === "event" && !matches)
+    matches = await ctx.runMutation(internal.importProcessing.holdsDocument, {
+      ...claim,
+      fiscalKey: doc.key,
+    });
+  const code = !doc
+    ? processed.checks.parsing.code
+    : !matches
+      ? "COMPANY_MISMATCH"
+      : processed.checks.identity.status !== "passed"
+        ? "IDENTITY_INVALID"
+        : "IMPORTED";
+  const accepted = code === "IMPORTED";
+  const kind = !doc ? "unknown" : doc.kind === "event" ? "transport-event" : "transport";
+  const result = JSON.stringify({
+    metadata: processed.metadata,
+    document: accepted ? { ...doc, kind } : null,
+    checks: processed.checks,
+    signature: processed.signature,
+    ...(input.processorVersion !== "xml-import/1"
+      ? { fiscalSituation: accepted ? deriveCteSituation([processed]) : null }
+      : {}),
+  });
+  if (Buffer.byteLength(result) > 128_000)
+    return { kind: "definitive" as const, code: "RESULT_TOO_LARGE" };
+  const staged = await ctx.runMutation(internal.importProcessing.stage, {
+    ...claim,
+    artifactId: input.artifact._id,
+    fiscalKey: accepted ? doc!.key : null,
+    // A refused file has no document to carry its mark: the original keeps it (#108).
+    ...(!accepted ? { tpAmb: (doc ? declaredOf(doc) : scannedTpAmb(bytes)) ?? undefined } : {}),
+    code,
+    kind,
+    completeness: !accepted ? -1 : kind === "transport" ? 2 : 0,
+    schema: processed.metadata?.versions.schema
+      ? JSON.stringify(processed.metadata.versions.schema)
+      : null,
+    parserVersion: processed.metadata?.versions.parser ?? CTE_PARSER_VERSION,
+    normalizerVersion: processed.metadata?.versions.normalizer ?? null,
+    processorVersion: input.processorVersion,
+    result,
+    ...(accepted
+      ? {
+          fiscalFingerprint: sha256(cteEvidenceIdentity(processed)),
+          fiscalEvidence: JSON.stringify({ ...processed, normalized: null }),
+        }
+      : {}),
+    outputHash: sha256(JSON.stringify({ result, items: [] })),
+    itemCount: 0,
+  });
+  if (!staged) return { kind: "definitive" as const, code: "ACCESS_REVOKED" };
+  if ("code" in staged && staged.code) return { kind: "definitive" as const, code: staged.code };
+  return {
+    kind: "success" as const,
+    response: JSON.stringify({ versionId: staged.versionId, code, itemCount: 0 }),
+  };
+}

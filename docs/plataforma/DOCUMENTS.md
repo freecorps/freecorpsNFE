@@ -22,19 +22,19 @@ projeto nem concessão ([ADR 0005](../adr/0005-console-sem-projeto.md)).
 Owner/admin/operator consultam e reprocessam; viewer consulta; developer lê
 pelas integrações, não pelo painel.
 
-| Método e caminho                           | Conteúdo                                                                                                   |
-| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| `GET /v1/documents`                        | `page`, `nextCursor`, `indexing`; filtros `status`, `source`, `from`, `to`, `key`, `limit`, `cursor`       |
-| `GET /v1/documents/{id}`                   | Envelope documental `documents/1`, `model` `55`, `65` ou `nfse`, resumo, payload, versão e situação fiscal |
-| `GET /v1/documents/{id}/json`              | O mesmo DTO público do detalhe; aceita `versionId` histórico                                               |
-| `GET /v1/documents/{id}/items`             | Itens da `versionId` obrigatória, com cursor e valores exatos                                              |
-| `GET /v1/documents/{id}/events`            | Histórico paginado de `kind=event` (padrão) ou `event-summary`                                             |
-| `GET /v1/documents/{id}/versions`          | Versões publicadas, origem e payload, incluindo resultados anteriores                                      |
-| `GET /v1/documents/{id}/files`             | Artefatos originais distintos com nome, tamanho, SHA-256 e disponibilidade                                 |
-| `GET /v1/document-artifacts`               | Originais sem documento reconhecido e respectivo diagnóstico                                               |
-| `GET /v1/document-artifacts/{id}/original` | Bytes originais como attachment, autorização revalidada antes de responder                                 |
-| `GET /v1/documents/{id}/danfe`             | PDF do DANFE da NF-e 55 como attachment, gerado na primeira chamada ([DANFE](#danfe))                      |
-| `POST /v1/documents/{id}/reprocess`        | JSON vazio e `Idempotency-Key`; HTTP 202 com `operationId`, `reused` e `Location` da operação              |
+| Método e caminho                           | Conteúdo                                                                                                               |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `GET /v1/documents`                        | `page`, `nextCursor`, `indexing`; filtros `status`, `source`, `from`, `to`, `key`, `limit`, `cursor`                   |
+| `GET /v1/documents/{id}`                   | Envelope documental `documents/1`, `model` `55`, `57`, `65`, `67` ou `nfse`, resumo, payload, versão e situação fiscal |
+| `GET /v1/documents/{id}/json`              | O mesmo DTO público do detalhe; aceita `versionId` histórico                                                           |
+| `GET /v1/documents/{id}/items`             | Itens da `versionId` obrigatória, com cursor e valores exatos                                                          |
+| `GET /v1/documents/{id}/events`            | Histórico paginado de `kind=event` (padrão) ou `event-summary`                                                         |
+| `GET /v1/documents/{id}/versions`          | Versões publicadas, origem e payload, incluindo resultados anteriores                                                  |
+| `GET /v1/documents/{id}/files`             | Artefatos originais distintos com nome, tamanho, SHA-256 e disponibilidade                                             |
+| `GET /v1/document-artifacts`               | Originais sem documento reconhecido e respectivo diagnóstico                                                           |
+| `GET /v1/document-artifacts/{id}/original` | Bytes originais como attachment, autorização revalidada antes de responder                                             |
+| `GET /v1/documents/{id}/danfe`             | PDF do DANFE da NF-e 55 como attachment, gerado na primeira chamada ([DANFE](#danfe))                                  |
+| `POST /v1/documents/{id}/reprocess`        | JSON vazio e `Idempotency-Key`; HTTP 202 com `operationId`, `reused` e `Location` da operação                          |
 
 JSON usa `{ data, requestId }`; erros usam `{ error, requestId }`. Campos de
 query desconhecidos ou duplicados são rejeitados. Datas `from`/`to` são
@@ -96,7 +96,8 @@ documento como alvo ([OBSERVABILITY.md](OBSERVABILITY.md)). O botão só aparece
 na versão atual de uma NF-e 55 completa cujo original está disponível.
 
 Só a NF-e modelo 55 cuja versão publicada tem o XML completo tem DANFE; a
-NFC-e 65 responde `DANFE_UNAVAILABLE`, e o console não oferece o botão.
+NFC-e 65, o CT-e 57 e o CT-e OS 67 respondem `DANFE_UNAVAILABLE`, e o console
+não oferece o botão; o DACTE não existe na plataforma.
 Resumo, evento sem nota, NFS-e e XML recusado pelo gerador respondem
 `DANFE_UNAVAILABLE` (409). Um histórico com mais de 100 versões de evento ou
 mais de 20 cancelamentos distintos responde o mesmo código, com mensagem
@@ -143,9 +144,16 @@ evento de uso próprio, porque a geração não é uma operação fiscal.
 ## Campos projetados e omitidos
 
 O envelope comum carrega IDs públicos, modelo `55`, `65` (NFC-e, só nota
-completa, [IMPORTS.md](IMPORTS.md#nfc-e-modelo-65)) ou `nfse`, identidade,
-datas, completude, processamento e situação fiscal. `payload.kind` discrimina
-`invoice`, `summary`, `event`, `event-summary` e `service-invoice`.
+completa, [IMPORTS.md](IMPORTS.md#nfc-e-modelo-65)), `57` e `67` (CT-e e CT-e
+OS, [IMPORTS.md](IMPORTS.md#ct-e-modelo-57-e-ct-e-os-modelo-67)) ou `nfse`,
+identidade, datas, completude, processamento e situação fiscal. `payload.kind`
+discrimina `invoice`, `summary`, `event`, `event-summary`, `service-invoice`,
+`transport` e `transport-event`. O `total` do envelope de um CT-e é o
+`vTPrest`; o `number`, o `nCT`, e um CT-e conhecido só pelos eventos lê o
+número da chave, como a NF-e. `GET /v1/documents/{id}/events` traz, num CT-e,
+os eventos `transport-event` com o filtro padrão `kind=event`;
+`event-summary` só existe na NF-e. A situação fiscal do CT-e usa a regra
+`cte-status/1`.
 O `number` do envelope é o `nNF` da NF-e completa e o número da NFS-e. Resumo
 e evento não trazem `nNF`: nesses casos, o número vem da chave de acesso,
 posições 26 a 34, sem os zeros à esquerda, que o leiaute não permite no `nNF`.
@@ -161,14 +169,16 @@ nem eventos NF-e. Sua situação fiscal permanece desconhecida. A aba de arquivo
 informa que o download preserva o XML original completo, incluindo todas as
 NFS-e do lote.
 
-| Representação    | Projeção explícita                                                                                                                                                            |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| NF-e completa    | chave, ambiente fiscal declarado, número, série, emissão, natureza da operação, finalidade, emitente/destinatário, total, `vNF`/`vNFTot`, totais declarados e protocolo       |
-| Resumo           | chave, emitente, emissão, total, status declarado, número de protocolo e recebimento                                                                                          |
-| Evento           | chave, autor, tipo, sequência, ocorrência, descrição, ambiente, cancelamento, correção, manifestação e recibo                                                                 |
-| Resumo de evento | chave, autor, tipo, sequência, ocorrência, descrição, protocolo e registro                                                                                                    |
-| Item             | número, código, GTIN comercial/tributável, descrição, NCM, CFOP, CEST, pedido/item do pedido, unidades comercial/tributária, quantidades, preços, total e tributos declarados |
-| Versão           | IDs públicos de versão/operação/artefato, SHA-256, origem, importação/publicação, parser, normalizador, processador, schema, diagnóstico e quantidade de itens                |
+| Representação    | Projeção explícita                                                                                                                                                                                                                                      |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| NF-e completa    | chave, ambiente fiscal declarado, número, série, emissão, natureza da operação, finalidade, emitente/destinatário, total, `vNF`/`vNFTot`, totais declarados e protocolo                                                                                 |
+| Resumo           | chave, emitente, emissão, total, status declarado, número de protocolo e recebimento                                                                                                                                                                    |
+| Evento           | chave, autor, tipo, sequência, ocorrência, descrição, ambiente, cancelamento, correção, manifestação e recibo                                                                                                                                           |
+| Resumo de evento | chave, autor, tipo, sequência, ocorrência, descrição, protocolo e registro                                                                                                                                                                              |
+| CT-e             | chave, ambiente, número, série, emissão, CFOP, natureza, `tpCTe`, modal, serviço, início/fim, emitente, remetente, expedidor, recebedor, destinatário, tomador, `vPrest`, `imp`, resumo de IBS/CBS, `vTotDFe`, chaves de NF-e transportadas e protocolo |
+| Evento de CT-e   | chave, ambiente, autor, tipo, sequência, ocorrência, descrição, cancelamento, correção, desacordo, cancelamento do desacordo e recibo                                                                                                                   |
+| Item             | número, código, GTIN comercial/tributável, descrição, NCM, CFOP, CEST, pedido/item do pedido, unidades comercial/tributária, quantidades, preços, total e tributos declarados                                                                           |
+| Versão           | IDs públicos de versão/operação/artefato, SHA-256, origem, importação/publicação, parser, normalizador, processador, schema, diagnóstico e quantidade de itens                                                                                          |
 
 Valores monetários, quantidades, alíquotas e tributos decimais preservam a string
 declarada e são conferidos contra coeficiente/escala antes da projeção. Não há

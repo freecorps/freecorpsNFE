@@ -350,16 +350,132 @@ export const nfsePayload = object({
   description: text,
   values: z.array(object({ name: text, value: exactDecimal })),
 });
-export const documentPayload = z.union([nfePayload, nfsePayload]);
-export const documentKey = z.union([key, nfseKey]);
+/** CT-e 57 and CT-e OS 67 share the NF-e key layout with their own model (#560). */
+export const cteKey = z.string().regex(/^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(57|67)[0-9]{22}$/);
+const ctePlace = object({
+  municipalityCode: text.describe("Código IBGE do município (cMunIni ou cMunFim)."),
+  municipality: text,
+  state: text,
+});
+const cteReceipt = object({
+  key: cteKey.nullable(),
+  environment: fiscalEnvironment,
+  type: nullableText,
+  sequence: nullableText,
+  status: text.describe("cStat do retEventoCTe: 135 registrado e vinculado ao CT-e."),
+  number: nullableText,
+  registeredAt: nullableText,
+});
+export const ctePayload = z
+  .discriminatedUnion("kind", [
+    object({
+      kind: z.literal("transport"),
+      key: cteKey,
+      environment: fiscalEnvironment,
+      number: text,
+      series: text,
+      issuedAt: text,
+      cfop: text,
+      operation: text.describe("Natureza da operação (natOp), como declarada."),
+      purpose: text.describe("tpCTe: 0 normal, 1 complementar, 3 substituto."),
+      modal: text.describe("ide/modal, com os dois dígitos declarados."),
+      serviceType: text.describe("ide/tpServ, como declarado."),
+      start: ctePlace
+        .nullable()
+        .describe("Início da prestação; null no CT-e OS que não o informa."),
+      end: ctePlace.nullable().describe("Fim da prestação; null no CT-e OS que não o informa."),
+      issuer: party,
+      sender: party.nullable().describe("rem; null quando o XML não o informa."),
+      shipper: party.nullable().describe("exped; null quando o XML não o informa."),
+      receiver: party.nullable().describe("receb; null quando o XML não o informa."),
+      recipient: party.nullable().describe("dest; null quando o XML não o informa."),
+      taker: object({
+        role: z
+          .enum(["0", "1", "2", "3", "4"])
+          .nullable()
+          .describe(
+            "toma3/toma ou toma4/toma do CT-e: 0 remetente, 1 expedidor, 2 recebedor, 3 destinatário, 4 outro. null no CT-e OS, cujo grupo toma é o próprio tomador.",
+          ),
+        party: party
+          .nullable()
+          .describe("O tomador resolvido; null quando o grupo apontado falta."),
+      }),
+      values: object({
+        total: exactDecimal.describe("vPrest/vTPrest, como declarado."),
+        net: exactDecimal
+          .nullable()
+          .describe("vPrest/vTPrestLiq da RTC; null quando o XML não o informa."),
+        receivable: exactDecimal.describe("vPrest/vRec, como declarado."),
+        components: z.array(object({ name: text, value: exactDecimal })),
+      }),
+      taxes: z.array(tax).describe("Cada folha de imp, com o caminho a partir de imp."),
+      ibsCbs: object({
+        cst: text,
+        classification: text.describe("cClassTrib, como declarado."),
+        base: exactDecimal.nullable(),
+        ibsState: exactDecimal.nullable(),
+        ibsMunicipality: exactDecimal.nullable(),
+        ibs: exactDecimal.nullable(),
+        cbs: exactDecimal.nullable(),
+        simpleNational: object({ ibs: exactDecimal.nullable(), cbs: exactDecimal.nullable() })
+          .nullable()
+          .describe("gTribSN da NT 2026.005 (Simples Nacional); null sem o grupo."),
+      })
+        .nullable()
+        .describe(
+          "Resumo de imp/IBSCBS; null quando o XML não traz o grupo. Os demais campos do grupo ficam em taxes.",
+        ),
+      documentTotal: exactDecimal
+        .nullable()
+        .describe("imp/vTotDFe; null quando o XML não o informa."),
+      nfeKeys: z
+        .array(text)
+        .describe("Chaves de NF-e de infCTeNorm/infDoc/infNFe, na ordem do XML. Vazia no CT-e OS."),
+      complementedKeys: z
+        .array(text)
+        .describe("infCteComp/chCTe de um CT-e complementar, na ordem do XML."),
+      protocol: object({
+        key: cteKey,
+        environment: fiscalEnvironment,
+        status: text.describe("cStat do protCTe: 100 ou 150 autorizado."),
+        number: nullableText,
+        receivedAt: text,
+      }).nullable(),
+    }),
+    object({
+      kind: z.literal("transport-event"),
+      key: cteKey,
+      environment: fiscalEnvironment,
+      author: party,
+      type: text.describe(
+        "tpEvento: 110111 cancelamento, 110110 carta de correção, 610110 prestação em desacordo, 610111 cancelamento do desacordo.",
+      ),
+      sequence: text,
+      occurredAt: text,
+      description: text,
+      cancellation: object({ protocolNumber: text, reason: text }).nullable(),
+      correction: object({
+        items: z.array(object({ group: text, field: text, value: text, item: nullableText })),
+        conditions: text,
+      }).nullable(),
+      disagreement: object({ observation: text }).nullable(),
+      disagreementCancellation: object({ protocolNumber: text }).nullable(),
+      receipt: cteReceipt.nullable(),
+    }),
+  ])
+  .describe(
+    "CT-e 57 e CT-e OS 67 importados (#560): transport é o documento, transport-event um evento dele.",
+  );
+export const documentPayload = z.union([nfePayload, nfsePayload, ctePayload]);
+export const documentKey = z.union([key, nfseKey, cteKey]);
 /**
  * The fiscal models the platform stores. The single source: Convex validators and the console
  * derive from it, and each consumer that decides by model keys a `Record` on it (#136).
  */
 export const documentModel = z
-  .enum(["55", "65", "nfse"])
+  .enum(["55", "57", "65", "67", "nfse"])
   .describe(
-    "Modelo do documento: 55 (NF-e), 65 (NFC-e, desde #540) ou nfse. A lista cresce de forma aditiva; trate um valor desconhecido sem falhar.",
+    "Modelo do documento: 55 (NF-e), 65 (NFC-e, desde #540), 57 (CT-e) e 67 (CT-e OS), desde #560, ou nfse. A lista cresce de forma aditiva; trate um valor desconhecido sem falhar.",
   );
 /**
  * The first ID of a resource that came back from the cold archive under a new ID (ADR 0009, §6).
@@ -384,7 +500,7 @@ export const documentSummary = object({
   total: exactDecimal
     .nullable()
     .describe(
-      "O mesmo total do payload; na NF-e 55 e na NFC-e 65 é vNF, nunca vNFTot. null em eventos.",
+      "O mesmo total do payload; na NF-e 55 e na NFC-e 65 é vNF, nunca vNFTot; no CT-e e no CT-e OS é vTPrest. null em eventos.",
     ),
   completeness: z.enum(["full-xml", "summary", "event-only"]),
   source: z.enum(["imported-xml", "distribution-xml"]),
@@ -414,11 +530,11 @@ export const documentVersion = object({
 });
 export const fiscalSituation = object({
   ruleVersion: z
-    .enum(["nfe-status/1", "nfe-status/2"])
+    .enum(["nfe-status/1", "nfe-status/2", "cte-status/1"])
     .describe(
-      "Regra que produziu a situação. nfe-status/2 deixa a interpretação de um catálogo de schemas mais novo substituir a recusa apenas na etapa XSD por um catálogo mais antigo; uma situação gravada antes continua com nfe-status/1 até a próxima reconstrução.",
+      "Regra que produziu a situação. nfe-status/2 deixa a interpretação de um catálogo de schemas mais novo substituir a recusa apenas na etapa XSD por um catálogo mais antigo; uma situação gravada antes continua com nfe-status/1 até a próxima reconstrução. cte-status/1 é a do CT-e e do CT-e OS (#560): protocolo e evento de cancelamento preservados.",
     ),
-  key: key.nullable(),
+  key: z.union([key, cteKey]).nullable(),
   reportedStatus: fiscalStatus,
   basis: z.literal("preserved-claims"),
   assurance: z.literal("unverified-origin"),
@@ -1237,8 +1353,16 @@ export const routes = {
   ),
   documentEvents: r(
     "/v1/documents/{documentId}/events",
-    get(documentPath, { ...smallPage, kind: z.enum(["event", "event-summary"]).optional() }),
-    page(object({ version: documentVersion, payload: nfePayload })),
+    get(documentPath, {
+      ...smallPage,
+      kind: z
+        .enum(["event", "event-summary"])
+        .optional()
+        .describe(
+          "event (padrão) traz os eventos completos; num CT-e ou CT-e OS, os de payload.kind transport-event. event-summary só existe na NF-e 55.",
+        ),
+    }),
+    page(object({ version: documentVersion, payload: z.union([nfePayload, ctePayload]) })),
   ),
   documentVersions: r(
     "/v1/documents/{documentId}/versions",

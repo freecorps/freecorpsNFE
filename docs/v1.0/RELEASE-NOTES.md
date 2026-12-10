@@ -80,7 +80,10 @@ CFOP. O enum `model` ganha `"65"` (NFC-e importada, #540), com o mesmo
 payload da NF-e 55; a 0.2.0 recusa com `INVALID_RESPONSE` o documento e a
 página da lista que trazem uma NFC-e e a resposta de `getCapabilities`, e um
 `switch` exaustivo sobre
-`model` precisa do caso novo ou de um ramo padrão. Cada item de NF-e ganha
+`model` precisa do caso novo ou de um ramo padrão. O enum também ganha `"57"`
+e `"67"` (CT-e e CT-e OS importados, #560), com `payload.kind` próprio
+(`transport` e `transport-event`) e a regra de situação `cte-status/1`; a
+0.2.0 recusa da mesma forma as respostas que trazem um CT-e. Cada item de NF-e ganha
 `gtin` (#10), com o GTIN da unidade comercial (`cEAN`) e da tributável
 (`cEANTrib`) como texto declarado; a 0.2.0 recusa com `INVALID_RESPONSE` toda
 página de itens de NF-e.

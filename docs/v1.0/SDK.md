@@ -110,6 +110,15 @@ empresa liberada só para a captura. O SDK 0.2.0
 recusa com `INVALID_RESPONSE` o documento, as versões e a página da lista que
 trazem uma NFC-e, e a resposta de `getCapabilities`. Um `switch` exaustivo sobre `model` precisa de um caso
 para `"65"` ou de um ramo padrão; o enum continua crescendo de forma aditiva.
+Ainda no 9.0.0, o enum ganha `"57"` e `"67"`, do CT-e e do CT-e OS importados
+(#560), com payload próprio: `payload.kind: "transport"` para o documento e
+`"transport-event"` para os eventos dele, com chave de modelo 57 ou 67.
+`fiscalSituation.ruleVersion` aceita `cte-status/1`, e
+`GET /v1/documents/{id}/events` devolve, num CT-e, os `transport-event` com o
+filtro padrão. O SDK 0.2.0 recusa com `INVALID_RESPONSE` o documento, as
+versões, os eventos e a página da lista que trazem um CT-e, e a resposta de
+`getCapabilities`; um `switch` exaustivo sobre `model` ou `payload.kind`
+precisa dos casos novos ou de um ramo padrão.
 Ainda no 9.0.0, cada item de NF-e ganha `gtin` (#10), com `commercial`
 (`cEAN`) e `tributary` (`cEANTrib`) como texto declarado, `null` no objeto
 para uma versão processada antes do `nfe-parser/10`
@@ -447,13 +456,13 @@ e o token de upload entram no curl por stdin, sem argumentos de processo ou URL.
 
 `GET /v1/capabilities` exige chave vigente e ambiente correto. Informa capacidades
 implementadas, não concede permissões nem depende dos escopos da chave. Numa
-chave de sandbox, `models` traz `55`, `65` e `nfse`; a NF-e 55 e a NFC-e 65
-entram por importação,
+chave de sandbox, `models` traz `55`, `57`, `65`, `67` e `nfse`; a NF-e 55, a
+NFC-e 65, o CT-e 57 e o CT-e OS 67 entram por importação,
 e a NFS-e é emitida em sandbox, com transporte simulado; numa chave de
 `production`, a empresa que ativou a emissão real emite na Sefin Nacional. As NFS-e ABRASF
 importadas antes de 02/11/2026 continuam legíveis.
-`models` acompanha `capabilities`: `55` aparece com `documents.read`, `65`
-só com `documents.import` (#540), e `nfse`
+`models` acompanha `capabilities`: `55` aparece com `documents.read`, `65`,
+`57` e `67` só com `documents.import` (#540, #560), e `nfse`
 só com `documents.issue`, o único caminho por onde uma NFS-e entra desde a
 retirada da importação ABRASF. Numa chave de sandbox, `capabilities` lista `companies.read`, `documents.import`,
 `documents.read`, `documents.issue`, `documents.cancel`, `webhooks`,
