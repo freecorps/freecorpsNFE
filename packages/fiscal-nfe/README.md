@@ -139,7 +139,13 @@ só como código: um código fora da tabela do IT DFe 2026.001 v1.01 não é
 recusado, e a descrição é derivada na projeção pública
 (`@freecorps/contracts`), não aqui. Esses campos descritivos ficam fora de
 `fiscalEvidenceIdentity`, para que reprocessar um original não mude o
-fingerprint gravado por versões anteriores do parser.
+fingerprint gravado por versões anteriores do parser. O `nfe-parser/9` lê
+`cEAN` e `cEANTrib` de cada item em `gtin.commercial` e `gtin.tributary`, como
+texto declarado: zeros à esquerda, `SEM GTIN` e o vazio que o XSD admite ficam
+como estão, `null` é o elemento ausente, e um código fora do padrão do XSD é
+mantido para a etapa XSD recusá-lo. O parser não confere o padrão nem consulta
+o Cadastro Centralizado de GTIN; `gtin` também fica fora de
+`fiscalEvidenceIdentity`.
 
 `processNfe` registra parsing, XSD, identidade, normalização, integridade da
 assinatura, confiança da cadeia, validade temporal, consistência da evidência

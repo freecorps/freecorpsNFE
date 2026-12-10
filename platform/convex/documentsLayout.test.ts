@@ -239,7 +239,7 @@ it("imports an NT 2026.006 payment link through REST and the SDK, and reprocessi
   await f.rebuild(documentId);
   const current = await read();
   expect(current.version.id).not.toBe(old.version.id);
-  expect(current.version.parserVersion).toBe("nfe-parser/8");
+  expect(current.version.parserVersion).toBe("nfe-parser/9");
   expect(current.payload.nt2026006).toEqual(detail.payload.nt2026006);
   // One fingerprint for both versions of the same original: no processing disagreement.
   expect(await f.t.run((ctx) => ctx.db.query("documentFiscalEvidence").collect())).toHaveLength(1);
@@ -390,7 +390,7 @@ it("lets the PL_010g interpretation with gPgtoVinc replace a PL_010f-era refusal
   await doc.rebuildFromOriginals();
   const current = await doc.read();
   expect(current.version.id).not.toBe(doc.stored.version.id);
-  expect(current.version.parserVersion).toBe("nfe-parser/8");
+  expect(current.version.parserVersion).toBe("nfe-parser/9");
   expect(current.payload.nt2026006.gPgtoVinc).toHaveLength(2);
   expect(current.summary.fiscalStatus).toBe("authorized");
   expect(current.fiscalSituation).toMatchObject({
@@ -465,7 +465,7 @@ it("reads documents stored before nfe-parser/3 and extracts the new fields on re
   await f.rebuild(documentId);
   const current = (await (await f.get(`/v1/documents/${documentId}`)).json()).data;
   expect(current.version.id).not.toBe(old.version.id);
-  expect(current.version.parserVersion).toBe("nfe-parser/8");
+  expect(current.version.parserVersion).toBe("nfe-parser/9");
   expect(current.payload.purpose).toMatchObject({ code: "1", label: "NF-e normal" });
   expect(current.payload.nt2026008).toEqual({ vProdLiqTot: null });
   expect(current.payload.nt2026006).toEqual({ gPgtoVinc: null });

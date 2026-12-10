@@ -80,7 +80,10 @@ CFOP. O enum `model` ganha `"65"` (NFC-e importada, #540), com o mesmo
 payload da NF-e 55; a 0.2.0 recusa com `INVALID_RESPONSE` o documento e a
 página da lista que trazem uma NFC-e e a resposta de `getCapabilities`, e um
 `switch` exaustivo sobre
-`model` precisa do caso novo ou de um ramo padrão.
+`model` precisa do caso novo ou de um ramo padrão. Cada item de NF-e ganha
+`gtin` (#10), com o GTIN da unidade comercial (`cEAN`) e da tributável
+(`cEANTrib`) como texto declarado; a 0.2.0 recusa com `INVALID_RESPONSE` toda
+página de itens de NF-e.
 A 0.3.0, que embute o 9.0.0, não foi publicada;
 ela também roda no Cloudflare Workers sem `fetch` adaptado (#472).
 

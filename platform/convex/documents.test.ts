@@ -354,6 +354,8 @@ it("paginates sixty exact items and binds real cursors to the selected version",
   } while (cursor);
   expect(pages).toBe(3);
   expect(rows).toEqual(products.products.map(projectNfeItem));
+  // #10: the declared GTIN reaches the REST item as text.
+  expect(rows[0]).toMatchObject({ gtin: { commercial: "SEM GTIN", tributary: "SEM GTIN" } });
   const newer = await f.importXml(bytes);
   expect(
     (

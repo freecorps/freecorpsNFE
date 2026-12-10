@@ -799,6 +799,7 @@ describe("NF-e purpose and declared totals in the document data", () => {
       tributaryUnit: "UN",
       tributaryQuantity: "2.0000",
       tributaryUnitPrice: "12.3456789012",
+      gtin: { commercial: "SEM GTIN", tributary: "SEM GTIN" },
       nt2026008: { vUnComLiq: "11.2233445566", vProdLiq: "22.45", vICMSPrevisto: "0.00" },
       taxes: [],
     };
@@ -834,7 +835,58 @@ describe("NF-e purpose and declared totals in the document data", () => {
     expect(screen.queryByText(/sem tributos/)).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: "Itens" }));
     expect(screen.queryByText(/sem tributos|ICMS previsto/)).toBeNull();
-    expect(document.querySelector(".fiscal-tag")).toBeNull();
+    expect(
+      Array.from(document.querySelectorAll(".fiscal-tag")).map((tag) => tag.textContent),
+    ).toEqual(["cEAN", "cEANTrib"]);
+  });
+  it("shows the declared GTIN of each unit as text and says when a version did not read it", () => {
+    state.queries["documents:detail"] = invoice({});
+    const item = {
+      item: "1",
+      code: "ITEM-69",
+      description: "PRODUTO SINTETICO",
+      ncm: "21069090",
+      cfop: "5102",
+      cest: null,
+      purchaseOrder: null,
+      purchaseOrderItem: null,
+      unit: "CX",
+      quantity: "1.0000",
+      unitPrice: "24.69",
+      total: "24.69",
+      tributaryUnit: "UN",
+      tributaryQuantity: "12.0000",
+      tributaryUnitPrice: "2.0575",
+      gtin: { commercial: "07890000000017", tributary: "7890000000017" },
+      nt2026008: null,
+      taxes: [],
+    };
+    const items = (gtin: unknown) => ({ page: [{ ...item, gtin }], nextCursor: null });
+    state.queries["documents:items"] = items(item.gtin);
+    render(<Documents org={org} contextKey="test" />);
+    fireEvent.click(screen.getByRole("tab", { name: "Itens" }));
+    // Leading zeros kept: the commercial and tributary codes stay apart, as declared.
+    expect(value("GTIN da unidade comercial")).toBe("07890000000017");
+    expect(value("GTIN da unidade tributável")).toBe("7890000000017");
+    expect(row("GTIN da unidade comercial").tag).toBe("cEAN");
+    expect(row("GTIN da unidade tributável").tag).toBe("cEANTrib");
+    expect(screen.queryByText(/Cadastro Centralizado|validado|verificado/)).toBeNull();
+    cleanup();
+    state.queries["documents:items"] = items({ commercial: "", tributary: null });
+    render(<Documents org={org} contextKey="test" />);
+    fireEvent.click(screen.getByRole("tab", { name: "Itens" }));
+    expect(value("GTIN da unidade comercial")).toBe("Vazio no XML");
+    expect(value("GTIN da unidade tributável")).toBe("Não informado no XML");
+    cleanup();
+    // Processed before nfe-parser/9: no guess, a pointer to reprocessing.
+    state.queries["documents:items"] = items(null);
+    render(<Documents org={org} contextKey="test" />);
+    fireEvent.click(screen.getByRole("tab", { name: "Itens" }));
+    expect(row("GTIN").tag).toBe("cEAN · cEANTrib");
+    expect(value("GTIN")).toBe(
+      "Não extraído nesta versão. Reprocesse o documento para lê-lo do XML original.",
+    );
+    expect(screen.queryByText("GTIN da unidade comercial")).toBeNull();
   });
   it("shows the NT 2026.006 payment links only when the XML declares the group", () => {
     const title = "Vinculação com a transação de pagamento";

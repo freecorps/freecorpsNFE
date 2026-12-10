@@ -49,7 +49,7 @@ function claims(document: NfeModel | undefined) {
   } = document;
   return {
     ...rest,
-    products: products.map(({ nt2026008: _item, ...product }) => product),
+    products: products.map(({ nt2026008: _item, gtin: _gtin, ...product }) => product),
   };
 }
 /** Canonical interpretation used to detect disagreements for the same original bytes. */

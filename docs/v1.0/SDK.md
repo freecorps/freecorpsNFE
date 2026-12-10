@@ -110,6 +110,12 @@ empresa liberada só para a captura. O SDK 0.2.0
 recusa com `INVALID_RESPONSE` o documento, as versões e a página da lista que
 trazem uma NFC-e, e a resposta de `getCapabilities`. Um `switch` exaustivo sobre `model` precisa de um caso
 para `"65"` ou de um ramo padrão; o enum continua crescendo de forma aditiva.
+Ainda no 9.0.0, cada item de NF-e ganha `gtin` (#10), com `commercial`
+(`cEAN`) e `tributary` (`cEANTrib`) como texto declarado, `null` no objeto
+para uma versão processada antes do `nfe-parser/9`
+([DOCUMENTS.md](../plataforma/DOCUMENTS.md#gtin-dos-itens)). Como o objeto do
+item é estrito, o SDK 0.2.0 recusa com `INVALID_RESPONSE` toda página de
+`documents.items`; leia os itens pelo SDK 0.3.0.
 
 `packages/contracts/src/external.ts` é a única definição editável das estruturas
 REST. Os schemas Zod 4.6.0 validam a borda HTTP e o cliente; `z.infer` deriva os
