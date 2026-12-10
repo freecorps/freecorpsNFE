@@ -426,7 +426,8 @@ com o 6.0.
 `budget.json`, na raiz, guarda dois tipos de teto: o gzip (nível 9, arquivo a
 arquivo) dos chunks principais do console e os limites que os benchmarks da
 plataforma com teto (`companiesList`, `consoleHome`, `exports`,
-`capacityContention`, `captureEnvelopes` e `coldTierPassage`, em
+`capacityContention`, `captureEnvelopes`, `coldTierPassage` e
+`consoleSubscriptions`, em
 `platform/convex/*.benchmark.test.ts`) afirmam. Cada número é um teto: maior
 afrouxa.
 

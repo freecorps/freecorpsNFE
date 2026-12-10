@@ -64,6 +64,10 @@
       "noteBookkeepingTransactions": 2,
       "sliceRanges": 483,
       "sliceReads": 355
+    },
+    "consoleSubscriptions": {
+      "overviewSteadyReexecutionsPerMinute": 0,
+      "historyAuditRowsRead": 30
     }
   }
 }

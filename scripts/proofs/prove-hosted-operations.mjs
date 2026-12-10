@@ -138,8 +138,19 @@ if (mode === "verify-cleanup") {
       20,
     );
     assert.ok(monitors.every((m) => !m.enabled));
+    // Since #571 the next evaluation is in the chain's run; `scheduledId` on the monitor is older.
+    const runs = await hosted.rows(
+      "operationalMonitorRuns",
+      "by_organizationId",
+      { organizationId: s.organizationId },
+      20,
+    );
+    const scheduled = [
+      ...monitors.flatMap((m) => (m.scheduledId ? [m.scheduledId] : [])),
+      ...runs.map((run) => run.scheduledId),
+    ];
     const jobs = await hosted.query(
-      `return await Promise.all(${JSON.stringify(monitors.flatMap((m) => (m.scheduledId ? [m.scheduledId] : [])))}.map(async id => (await ctx.db.system.get(id))?.state.kind ?? "absent"));`,
+      `return await Promise.all(${JSON.stringify(scheduled)}.map(async id => (await ctx.db.system.get(id))?.state.kind ?? "absent"));`,
     );
     assert.ok(jobs.every((state) => !["pending", "inProgress"].includes(state)));
     const response = await fetch(

@@ -833,3 +833,109 @@ it("pausa humana encerra tentativa sem contar indisponibilidade da fonte", async
   const attempts = await f.t.run((ctx) => ctx.db.query("operationAttempts").collect());
   expect(attempts[0]).toMatchObject({ code: "PAUSED_BY_USER", finishedAt: expect.any(Number) });
 });
+it("métricas estáveis não regravam monitor nem alerta; a cadeia segue com um tick por vez (#571)", async () => {
+  const f = await fixture(),
+    id = await monitor(f);
+  await f.t.run((ctx) =>
+    ctx.db.insert("operations", {
+      ...f.args,
+      task: { name: "synthetic", workload: "import", scope: "documents:import", executor: "x" },
+      request: "{}",
+      requestHash: "hash",
+      projectEpoch: 0,
+      grantEpoch: 0,
+      state: "queued",
+      stage: "ready",
+      generation: 1,
+      fence: 0,
+      attempts: 0,
+      maxAttempts: 6,
+      leaseUntil: 0,
+      nextAttemptAt: Date.now() - 600_000,
+      backoffMs: 0,
+      jitterMs: 0,
+      uncertain: false,
+      createdAt: Date.now() - 600_000,
+      updatedAt: Date.now(),
+    }),
+  );
+  const state = () =>
+    f.t.run(async (ctx) => ({
+      monitor: (await ctx.db.get("operationalMonitors", id))!,
+      alerts: await ctx.db.query("operationalAlerts").collect(),
+      run: (await ctx.db
+        .query("operationalMonitorRuns")
+        .withIndex("by_monitorId", (q) => q.eq("monitorId", id))
+        .unique())!,
+      pending: (await ctx.db.system.query("_scheduled_functions").collect()).filter(
+        (job) => job.name.includes("evaluate") && job.state.kind === "pending",
+      ),
+    }));
+  // `configure` scheduled the first evaluation with tick 1.
+  vi.advanceTimersByTime(1);
+  await f.t.finishInProgressScheduledFunctions();
+  const first = await state();
+  const queue = first.monitor.metrics.find((m) => m.kind === "queue")!;
+  expect(queue.value).toBeGreaterThanOrEqual(600_000);
+  expect(queue.anchor! + queue.value!).toBe(first.monitor.checkedAt);
+  expect(first.alerts).toMatchObject([{ kind: "queue", state: "open", value: queue.value }]);
+  expect(first.run).toMatchObject({ tick: 2, checkedAt: first.monitor.checkedAt });
+  expect(first.pending).toHaveLength(1);
+  // Ten minutes later the queue is older, and nothing the panel reads was written.
+  for (let minute = 0; minute < 10; minute++) {
+    vi.advanceTimersByTime(61_000);
+    await f.t.finishInProgressScheduledFunctions();
+  }
+  const later = await state();
+  expect(later.monitor).toEqual(first.monitor);
+  expect(later.alerts).toEqual(first.alerts);
+  expect(later.run.tick).toBe(12);
+  expect(later.run.checkedAt).toBeGreaterThan(first.run.checkedAt! + 600_000);
+  expect(later.pending).toHaveLength(1);
+  // A consumed tick does nothing: no evaluation, no second chain.
+  await f.t.mutation(internal.observability.evaluate, {
+    monitorId: id,
+    generation: later.monitor.generation,
+    tick: 11,
+  });
+  expect(await state()).toEqual(later);
+  // Called without a tick, the evaluation takes the chain over: still one scheduled.
+  await evaluate(f, id);
+  const taken = await state();
+  expect(taken.run.tick).toBe(13);
+  expect(taken.pending).toHaveLength(1);
+  expect(taken.pending[0]!._id).toBe(taken.run.scheduledId);
+  expect(taken.monitor).toEqual(first.monitor);
+  // The queue empties: the panel's monitor and alert change once.
+  await f.t.run(async (ctx) => {
+    for (const op of await ctx.db.query("operations").collect())
+      await ctx.db.patch("operations", op._id, { state: "succeeded" });
+  });
+  await evaluate(f, id);
+  const recovered = await state();
+  expect(recovered.monitor.metrics.find((m) => m.kind === "queue")).toEqual({
+    kind: "queue",
+    value: 0,
+    capped: false,
+    target: "queue",
+  });
+  expect(recovered.monitor.checkedAt).toBe(recovered.run.checkedAt);
+  expect(recovered.alerts).toMatchObject([{ state: "recovered" }]);
+  // Pausing stops the chain: no run, nothing scheduled.
+  await f.client.mutation(api.observability.configure, {
+    ...f.args,
+    ownerMembershipId: f.ownerMembershipId,
+    enabled: false,
+    notify: true,
+    thresholds: defaultThresholds,
+    expectedGeneration: recovered.monitor.generation,
+  });
+  expect(
+    await f.t.run(async (ctx) => ({
+      runs: await ctx.db.query("operationalMonitorRuns").collect(),
+      pending: (await ctx.db.system.query("_scheduled_functions").collect()).filter(
+        (job) => job.name.includes("evaluate") && job.state.kind === "pending",
+      ),
+    })),
+  ).toEqual({ runs: [], pending: [] });
+});
