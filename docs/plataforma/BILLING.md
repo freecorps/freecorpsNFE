@@ -1156,8 +1156,9 @@ em vigor no `asOf`.
 `STRIPE_BILLING_WEBHOOK_SECRET` (tolerância de 5 minutos), lê só os seletores
 (id, tipo, modo, Customer, cobrança) e registra o evento uma vez por id. A
 resposta é 200 depois do registro; 400 para assinatura ou corpo inválido; 404
-sem cobrança configurada; 413 acima de 1 MB. Tipos fora da lista recebem 200 e
-não são gravados. Evento de outro modo (teste num deployment real, ou o
+sem cobrança configurada; 413 acima de 1 MB, contado nos bytes lidos (a leitura
+para no limite, com ou sem `Content-Length`) e antes da assinatura. Tipos fora
+da lista recebem 200 e não são gravados. Evento de outro modo (teste num deployment real, ou o
 contrário) fica `ignored` com `LIVEMODE_MISMATCH`.
 
 O processamento não confia no conteúdo do evento: lê de novo assinaturas,

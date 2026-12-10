@@ -28,6 +28,8 @@ import {
   startCard,
   type Fixture,
 } from "../../tests/helpers/billing";
+import { chunked } from "../../tests/helpers/http";
+import { MAX_EVENT_BYTES } from "./lib/stripeValues";
 
 /**
  * Card subscriptions through Stripe (#556): the card portal, permissions and isolation,
@@ -221,6 +223,35 @@ describe("permissões e isolamento", () => {
     ).toEqual({ status: 400, code: "SIGNATURE_EXPIRED" });
     expect(await deliver(f, event, "")).toEqual({ status: 400, code: "SIGNATURE_MISSING" });
     expect(await f.t.run((ctx) => ctx.db.query("billingEvents").collect())).toEqual([]);
+  });
+
+  it("recusa corpo acima do limite sem tamanho declarado, mesmo assinado, sem registrar nada", async () => {
+    const f = await fixture();
+    const pulled = { bytes: 0 };
+    const post = async (body: string) => {
+      pulled.bytes = 0;
+      const response = await f.t.fetch("/v1/billing/stripe/events", {
+        method: "POST",
+        headers: { "stripe-signature": sign(body) },
+        body: chunked(body, pulled),
+        duplex: "half",
+      } as RequestInit);
+      return { status: response.status, code: ((await response.json()) as { code: string }).code };
+    };
+    const event = { type: "invoice.paid", data: { object: { id: "in_1" } } };
+    const big = JSON.stringify({
+      id: "evt_big",
+      livemode: false,
+      ...event,
+      pad: "x".repeat(4 * MAX_EVENT_BYTES),
+    });
+    expect(await post(big)).toEqual({ status: 413, code: "EVENT_TOO_LARGE" });
+    // Reading stops at the cap; the rest of the body is never pulled.
+    expect(pulled.bytes).toBeLessThan(MAX_EVENT_BYTES + 2 * 65_536);
+    expect(await f.t.run((ctx) => ctx.db.query("billingEvents").collect())).toEqual([]);
+    // The same path still takes a small event sent in chunks.
+    const small = JSON.stringify({ id: "evt_small", livemode: false, ...event });
+    expect(await post(small)).toEqual({ status: 200, code: "RECEIVED" });
   });
 });
 
