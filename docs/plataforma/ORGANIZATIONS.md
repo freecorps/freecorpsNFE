@@ -179,7 +179,8 @@ responde `ORGANIZATION_CLOSED`, exceto o contexto e a exportação da
 organização, com o seletor de ambiente que escolhe o que exportar
 (`deployment.environments`, até o fim da janela). O console mostra o aviso com
 as datas em toda rota e só abre a página de exportações; a casca não pede
-outra função da organização encerrada, como os alertas. Sem owner que consiga
+outra função da organização encerrada, como os alertas, e o menu "Novo" e a
+paleta de comandos deixam de oferecer ações de criação. Sem owner que consiga
 entrar, a Freecorps encerra pela função interna `organizationClosure.closeByOperator`, recusada para organização com
 plano não encerrado que não seja `free`, recibo ou pedido de plano aguardando
 pagamento, liberação, conexão Stripe ou dado fiscal de produção
