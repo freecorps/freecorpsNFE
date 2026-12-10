@@ -208,7 +208,9 @@ export async function originOf(
  * writes only on `webhooks:manage` work.
  */
 export async function humanAccess(ctx: QueryCtx, op: Scope, write: boolean) {
-  const { membership, user } = await requireMembership(ctx, op.organizationId);
+  const { membership, user } = await requireMembership(ctx, op.organizationId, {
+    outsider: "NOT_FOUND",
+  });
   if (membership.role !== "developer") {
     const access = await memberAccess(ctx, op, write);
     if (write) await requireConsoleRecord(ctx, op);

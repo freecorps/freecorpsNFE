@@ -138,8 +138,14 @@ const WRITE = { ...READ, viewer: "SCOPE_DENIED" } as const;
  * Records that already have a project (a batch, an operation): a developer is answered through
  * the integrations it manages, so a record it does not manage is `NOT_FOUND`.
  */
-const RECORD_READ = { ...READ, developer: "NOT_FOUND" } as const;
-const RECORD_WRITE = { ...WRITE, developer: "NOT_FOUND" } as const;
+/** Reached through the record's id, a caller outside its organization cannot tell it exists. */
+const OUTSIDE_RECORD = {
+  otherOrganization: "NOT_FOUND",
+  noMembership: "NOT_FOUND",
+  removed: "NOT_FOUND",
+} as const;
+const RECORD_READ = { ...READ, developer: "NOT_FOUND", ...OUTSIDE_RECORD } as const;
+const RECORD_WRITE = { ...WRITE, developer: "NOT_FOUND", ...OUTSIDE_RECORD } as const;
 /** A record of an integration project: people with a writing role are sent to the integration. */
 const INTEGRATION_WRITE = {
   ...RECORD_WRITE,
@@ -645,14 +651,12 @@ describe("console sem projeto: matriz de acesso por domínio", () => {
     ).operationId;
     // A developer reads an operation only through a project it manages; none here.
     for (const operationId of [integrationOp, consoleOp])
-      await matrix(all, { ...READ, developer: "NOT_FOUND" }, (client) =>
-        client.query(api.operations.get, { operationId }),
-      );
+      await matrix(all, RECORD_READ, (client) => client.query(api.operations.get, { operationId }));
     // A stale generation is refused only after the access check, for pause and retry.
     for (const action of ["pause", "retry"] as const) {
       await matrix(
         all,
-        { ...WRITE, developer: "NOT_FOUND" },
+        RECORD_WRITE,
         (client) =>
           client.mutation(api.operations.control, {
             operationId: consoleOp,
@@ -661,21 +665,12 @@ describe("console sem projeto: matriz de acesso por domínio", () => {
           }),
         "OPERATION_CONFLICT",
       );
-      await matrix(
-        all,
-        {
-          ...WRITE,
-          developer: "NOT_FOUND",
-          owner: "INTEGRATION_RECORD",
-          admin: "INTEGRATION_RECORD",
-          operator: "INTEGRATION_RECORD",
-        },
-        (client) =>
-          client.mutation(api.operations.control, {
-            operationId: integrationOp,
-            action,
-            expectedGeneration: 999,
-          }),
+      await matrix(all, INTEGRATION_WRITE, (client) =>
+        client.mutation(api.operations.control, {
+          operationId: integrationOp,
+          action,
+          expectedGeneration: 999,
+        }),
       );
     }
   });
