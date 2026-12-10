@@ -1,7 +1,16 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { getFunctionName } from "convex/server";
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
+import {
+  beforeAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vite-plus/test";
 
 const state = vi.hoisted(() => ({
   navigate: vi.fn(),
@@ -168,6 +177,8 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("shell do console", () => {
+  // The palette and the help are lazy chunks (#566): imported once, before `findBy` waits for them.
+  beforeAll(() => Promise.all([import("./shell-palette"), import("./shortcuts-help")]));
   it("o indicador leva o perfil do build no texto e no título, quando há um", () => {
     renderShell();
     const badge = document.querySelector(".app-env");

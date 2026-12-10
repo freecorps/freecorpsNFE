@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import { organizationSlugPattern, suggestSlug } from "./organizations";
 import { OrganizationFrame } from "./organization-layout";
@@ -22,11 +22,13 @@ const state = vi.hoisted(() => ({
   context: undefined as unknown,
   capabilities: undefined as unknown,
   invitations: [] as unknown[],
+  terms: null as unknown,
 }));
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => vi.fn(),
   useParams: () => state.params,
   useSearch: () => ({}),
+  useLocation: () => "/app/equipe",
   Link: ({ children, to }: { children: React.ReactNode; to?: string }) => (
     <a href={to}>{children}</a>
   ),
@@ -51,6 +53,7 @@ vi.mock("convex/react", () => ({
     ({
       "organizations:context": state.context,
       "account:capabilities": state.capabilities,
+      "termsOfUse:current": state.terms,
     })[getFunctionName(fn)],
 }));
 afterEach(() => {
@@ -60,6 +63,7 @@ afterEach(() => {
   state.context = undefined;
   state.capabilities = undefined;
   state.invitations = [];
+  state.terms = null;
 });
 
 describe("endereço da organização", () => {
@@ -405,5 +409,46 @@ describe("encerrar organização (#499)", () => {
     ).toBeTruthy();
     expect(screen.getByText(/Durante 30 dias, proprietários e administradores/)).toBeTruthy();
     expect(screen.queryByText(/continuam guardados/)).toBeNull();
+  });
+});
+
+describe("termos de uso baixados sob demanda (#566)", () => {
+  // The chunk is the module itself here: imported once, before the clock of `findBy` starts.
+  beforeAll(() => import("../terms/terms-of-use"));
+  const pending = { version: "termos-de-uso-2026-12-10", effectiveAt: Date.UTC(2027, 0, 9, 3) };
+
+  it("o layout mostra o aviso de versão pendente quando o servidor o aponta", async () => {
+    state.params = { organizationSlug: "equipe" };
+    state.context = {
+      id: "org",
+      slug: "equipe",
+      name: "Equipe",
+      role: "viewer",
+      membershipVersion: 1,
+      closure: null,
+      termsOfUse: pending,
+      capabilities: { manageMembers: false, manageOrganization: false },
+    };
+    render(
+      <OpenedEntry>
+        <OrganizationFrame view="overview">
+          <h1>Início</h1>
+        </OrganizationFrame>
+      </OpenedEntry>,
+    );
+    // The page does not wait for the notice's chunk.
+    expect(screen.getByRole("heading", { name: "Início" })).toBeTruthy();
+    expect(await screen.findByText(/passam a valer em 09\/01\/2027/)).toBeTruthy();
+  });
+
+  it("a criação de organização mostra o aceite da versão vigente", async () => {
+    state.terms = pending;
+    render(<OrganizationHome />);
+    expect(
+      await screen.findByRole("checkbox", { name: /Li e aceito os termos de uso/ }),
+    ).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: "Criar organização" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
   });
 });

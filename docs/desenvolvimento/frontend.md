@@ -55,9 +55,9 @@ documento cobre a implementação do console.
   Configurações (`organization-settings.tsx`), o aceite de convite
   (`accept-invitation.tsx`) e cada página são chunks preguiçosos, cada um com o
   seu `lazyRouteComponent`. `organizations.tsx` guarda só o tipo
-  `Organization` e o endereço sugerido. O texto dos termos de uso sai do
-  layout: o aviso de aceite pendente é `lazy` e só baixa quando o servidor
-  diz que há versão a aceitar. A paleta de comandos e a ajuda de atalhos
+  `Organization` e o endereço sugerido. O texto dos termos de uso só baixa
+  quando o servidor aponta uma versão: o aviso de aceite pendente no layout e
+  o aceite no formulário de criação da lista são `lazy`. A paleta de comandos e a ajuda de atalhos
   (`shell-palette.tsx`, `shortcuts-help.tsx`) baixam com o navegador ocioso ou
   no primeiro uso. Um import estático novo entre esses módulos junta os chunks
   de novo: confira com a medição por rota de
@@ -582,7 +582,10 @@ moldura até a tela de sessão. Fora do login e das telas de conta, o
 Início em `/app/<endereço>`). No build, o `console.html` declara
 `modulepreload` do `main` e dos chunks que ele importa, `preload` do
 `main.css` (preload, e não folha, para não atrasar o aviso) e `preconnect` à
-origem do Convex (`console-preload.ts`). O cliente Convex abre a conexão
+origem do Convex (`console-preload.ts`), que adianta ao menos a resolução do
+nome antes do WebSocket. O login pré-carrega, com o navegador ocioso, o layout
+protegido, as páginas de `/console` e o layout e o Início da organização,
+para onde a entrada leva; a lista de organizações pré-carrega os dois últimos. O cliente Convex abre a conexão
 na avaliação do `main` e reutiliza o primeiro token até perto do vencimento
 (`initialAuthTokenReuse`).
 

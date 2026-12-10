@@ -6,7 +6,8 @@ import { api } from "../../../../platform/convex/_generated/api";
 import { organizationDestinations } from "./organization-navigation";
 import { CommandPalette, type Command } from "../ui/command-palette";
 import { themeLabels, useTheme } from "../ui/theme";
-import { themeIcon, type ShellActions, type ShellOrganization } from "./app-shell";
+import type { ShellActions, ShellOrganization } from "./app-shell";
+import { themeIcon } from "../ui/theme-icons";
 
 /**
  * Comandos da paleta: os mesmos destinos da lateral, com o atalho de cada um, as ações rápidas,

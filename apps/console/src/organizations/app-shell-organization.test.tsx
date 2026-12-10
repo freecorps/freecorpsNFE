@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 
 /**
@@ -412,6 +412,8 @@ describe("a organização no shell", () => {
 });
 
 describe("a organização encerrada no shell (#524)", () => {
+  // The palette is a lazy chunk (#566): imported once, before `findBy` waits for it.
+  beforeAll(() => import("./shell-palette"));
   const day = 86_400_000;
   const closed = (state: "closing" | "purging") => ({
     ...jatoba,

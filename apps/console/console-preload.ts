@@ -2,7 +2,8 @@
 // `console-entry.ts` imports `main` dynamically (so the session's token request travels first), and
 // Vite only preloads the entry's static imports: `main`, `console-shared` and `main.css` were found
 // after the 1 KB entry downloaded and ran. The Convex origin, which the CSP already lists, gets a
-// preconnect so DNS and TLS are ready when the client opens its WebSocket after the code.
+// preconnect: the name is resolved before the client opens its WebSocket after the code (a
+// browser may keep the WebSocket's connection apart from the preconnected one).
 import type { Plugin } from "vite";
 
 type Chunk = {

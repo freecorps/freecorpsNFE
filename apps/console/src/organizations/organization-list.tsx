@@ -1,5 +1,5 @@
 import { organizationSlugPattern, suggestSlug } from "./organizations";
-import { useEffect, useState, type FormEvent } from "react";
+import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useConvexConnectionState, useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import { api } from "../../../../platform/convex/_generated/api";
@@ -9,9 +9,15 @@ import { Button, buttonClass } from "../ui/button";
 import { FormField, Input, controlProps } from "../ui/form";
 import { Icon } from "../ui/icons";
 import { Card, EmptyState, Page, PageHeader, SkeletonBlock } from "../ui/layout";
-import { TermsOfUseAcceptance } from "../terms/terms-of-use";
 import { Pending, Feedback, failure, textField, labels } from "./organization-forms";
 import { preloadWhenIdle } from "../lib/when-idle";
+/**
+ * The acceptance of the terms of use, with the archived text of every version (#566): downloaded
+ * only while the server has a version in effect for a new organization to accept.
+ */
+const TermsOfUseAcceptance = lazy(() =>
+  import("../terms/terms-of-use").then((m) => ({ default: m.TermsOfUseAcceptance })),
+);
 export function OrganizationHome() {
   const connection = useConvexConnectionState();
   // From the list, the next screen is almost always an organization's Início: its layout and page
@@ -173,12 +179,14 @@ function OrganizationList() {
               />
             </FormField>
             {terms && (
-              <TermsOfUseAcceptance
-                version={terms.version}
-                accepted={termsAccepted}
-                onChange={(accepted) => setAcceptedTerms(accepted ? terms.version : null)}
-                disabled={busy}
-              />
+              <Suspense fallback={<SkeletonBlock label="Carregando os termos de uso…" />}>
+                <TermsOfUseAcceptance
+                  version={terms.version}
+                  accepted={termsAccepted}
+                  onChange={(accepted) => setAcceptedTerms(accepted ? terms.version : null)}
+                  disabled={busy}
+                />
+              </Suspense>
             )}
             <Feedback error={error} />
             <div>

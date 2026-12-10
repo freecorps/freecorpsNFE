@@ -28,16 +28,17 @@ import {
 import type { ShortcutSection } from "./shortcuts-help";
 import { AlertsBell, SidebarTools } from "./sidebar-tools";
 import { useKeyBindings } from "../ui/shortcuts";
-import { Icon, type IconName } from "../ui/icons";
+import { Icon } from "../ui/icons";
 import { IconButton } from "../ui/button";
 import { EnvironmentStamp } from "../lib/environment-stamp";
 import { ProductEnvironmentProvider, useProductEnvironment } from "../lib/product-environment";
 import { environmentNames, type Deployment, type ProductEnvironment } from "../lib/deployment";
 import { Skeleton } from "../ui/layout";
 import { Menu, MenuGroup, MenuHeader, MenuItem, MenuRadioItem, MenuSeparator } from "../ui/menu";
-import { themeLabels, useTheme, type ThemePreference } from "../ui/theme";
+import { themeLabels, useTheme } from "../ui/theme";
 import { focusableIn, trapTab } from "../ui/focus";
 import { HomeLink } from "./home-link";
+import { themeIcon } from "../ui/theme-icons";
 import { preloadWhenIdle } from "../lib/when-idle";
 
 /**
@@ -63,11 +64,6 @@ export type ShellTools = {
 };
 
 const initial = (text: string) => (text.trim()[0] ?? "?").toLocaleUpperCase("pt-BR");
-export const themeIcon: Record<ThemePreference, IconName> = {
-  light: "sun",
-  dark: "moon",
-  system: "monitor",
-};
 
 /**
  * O caminho do início da seção aberta: trocar de ambiente volta para ele, porque o registro, o

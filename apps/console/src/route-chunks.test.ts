@@ -114,9 +114,7 @@ describe("divisão do código por rota (#566)", () => {
     ).toEqual([]);
   });
 
-  it("a lista de organizações leva os termos que o formulário de criação mostra", () => {
-    expect(staticGraph("organizations/organization-list.tsx").has("terms/terms-of-use.tsx")).toBe(
-      true,
-    );
+  it("a lista de organizações só pede os termos quando há versão vigente a aceitar", () => {
+    expect(reached("organizations/organization-list.tsx", ["terms/terms-of-use.tsx"])).toEqual([]);
   });
 });
