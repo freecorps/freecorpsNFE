@@ -63,5 +63,7 @@ export const operationTitles: { [K in OperationId]: string } = {
   getMunicipality: "Consultar município",
   listNcm: "Listar NCM",
   getNcm: "Consultar NCM",
+  listCfop: "Listar CFOP",
+  getCfop: "Consultar CFOP",
   getCapabilities: "Consultar capacidades",
 };

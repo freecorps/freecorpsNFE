@@ -1,4 +1,5 @@
 import {
+  referenceCodeLength,
   referenceEntry,
   referenceManifest,
   type ReferenceEntry,
@@ -9,7 +10,10 @@ export async function sha256(value: string) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
-/** Stable field order is part of the import contract, independent of source JSON formatting. */
+/**
+ * Stable field order is part of the import contract, independent of source JSON formatting.
+ * `details` enters only when present, so municipalities and NCM keep the hashes they had.
+ */
 export function canonicalEntries(rows: ReferenceEntry[]) {
   return JSON.stringify(
     rows.map((r) => ({
@@ -18,6 +22,23 @@ export function canonicalEntries(rows: ReferenceEntry[]) {
       state: r.state,
       validFrom: r.validFrom,
       validTo: r.validTo,
+      ...(r.details
+        ? {
+            details: {
+              kind: r.details.kind,
+              note: r.details.note,
+              indNFe: r.details.indNFe,
+              indComunica: r.details.indComunica,
+              indTransp: r.details.indTransp,
+              indDevol: r.details.indDevol,
+              indRetor: r.details.indRetor,
+              indAnula: r.details.indAnula,
+              indRemes: r.details.indRemes,
+              indComb: r.details.indComb,
+              indExcIBSCBS: r.details.indExcIBSCBS,
+            },
+          }
+        : {}),
     })),
   );
 }
@@ -28,11 +49,12 @@ export function validateEntries(manifest: ReferenceManifest, input: unknown): Re
   for (const row of rows) {
     if (
       row.code <= previous ||
-      row.code.length !== (manifest.dataset === "ncm" ? 8 : 7) ||
+      row.code.length !== referenceCodeLength[manifest.dataset] ||
       (row.validFrom && row.validTo && row.validTo < row.validFrom) ||
       (manifest.coverage === "intervals" && !row.validFrom) ||
       (manifest.dataset === "municipalities" && !row.state) ||
-      (manifest.dataset === "ncm" && row.state !== null)
+      (manifest.dataset !== "municipalities" && row.state !== null) ||
+      (manifest.dataset === "cfop") !== (row.details !== undefined)
     )
       throw new Error("INVALID_REFERENCE_ENTRY");
     previous = row.code;

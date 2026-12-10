@@ -295,7 +295,7 @@ describe("menu da organização por papel", () => {
       "Empresas",
       "Integrações",
       "Consultar DANFE",
-      "Municípios e NCM",
+      "Tabelas de referência",
     ]);
   });
   it("a leitura vê documentos, emissões e exportações, sem importar", () => {
@@ -306,7 +306,7 @@ describe("menu da organização por papel", () => {
       "Emissões NFS-e",
       "Empresas",
       "Consultar DANFE",
-      "Municípios e NCM",
+      "Tabelas de referência",
       "Exportações",
     ]);
   });
@@ -320,7 +320,7 @@ describe("menu da organização por papel", () => {
       "Emissões NFS-e",
       "Empresas",
       "Consultar DANFE",
-      "Municípios e NCM",
+      "Tabelas de referência",
       "Integrações",
       "Membros",
       "Uso e plano",

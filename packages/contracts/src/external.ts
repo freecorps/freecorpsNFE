@@ -901,6 +901,29 @@ export const routes = {
     referenceLookup,
     "references:read",
   ),
+  listCfop: r(
+    "/v1/references/cfop",
+    get(
+      {},
+      {
+        ...companyPage,
+        q: text.max(100).optional(),
+        date: referenceDate.optional(),
+        version: referenceVersion.optional(),
+      },
+    ),
+    referencePage,
+    "references:read",
+  ),
+  getCfop: r(
+    "/v1/references/cfop/{code}",
+    get(
+      { code: text.regex(/^\d{4}$/) },
+      { ...companyQuery, date: referenceDate.optional(), version: referenceVersion.optional() },
+    ),
+    referenceLookup,
+    "references:read",
+  ),
   listCompanies: route(
     "GET",
     "/v1/companies",

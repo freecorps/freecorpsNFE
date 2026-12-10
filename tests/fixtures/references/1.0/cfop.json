@@ -1,0 +1,520 @@
+{
+  "manifest": {
+    "dataset": "cfop",
+    "version": "synthetic-v1",
+    "source": "Corpus sintético Freecorps",
+    "sourceUrl": "https://example.invalid/references",
+    "sourceVersion": "synthetic-v1",
+    "retrievedAt": "2026-09-22T00:00:00Z",
+    "asOf": "2026-09-22",
+    "coverage": "intervals",
+    "sourceSha256": "5cf5358c9521f639803a05e6f3ed6b85bb85ba39a59a5ea4c48b55fcda386c73",
+    "contentSha256": "5cf5358c9521f639803a05e6f3ed6b85bb85ba39a59a5ea4c48b55fcda386c73",
+    "count": 25,
+    "termsUrl": "https://example.invalid/synthetic-terms",
+    "redistribution": "synthetic",
+    "terms": "Dados inventados para testes, sem correspondência fiscal. Reprodução permitida para os testes do projeto."
+  },
+  "entries": [
+    {
+      "code": "9900",
+      "description": "Árvore de teste 00",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": "2025-12-31",
+      "details": {
+        "kind": "cfop",
+        "note": "Nota inventada 0",
+        "indNFe": 1,
+        "indComunica": 0,
+        "indTransp": 0,
+        "indDevol": 0,
+        "indRetor": 0,
+        "indAnula": 0,
+        "indRemes": 0,
+        "indComb": 0,
+        "indExcIBSCBS": 0
+      }
+    },
+    {
+      "code": "9901",
+      "description": "Árvore de teste 01",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cfop",
+        "note": null,
+        "indNFe": 1,
+        "indComunica": 0,
+        "indTransp": 0,
+        "indDevol": 1,
+        "indRetor": 0,
+        "indAnula": 0,
+        "indRemes": 0,
+        "indComb": 1,
+        "indExcIBSCBS": 0
+      }
+    },
+    {
+      "code": "9902",
+      "description": "Árvore de teste 02",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cfop",
+        "note": "Nota inventada 2",
+        "indNFe": 1,
+        "indComunica": 0,
+        "indTransp": 0,
+        "indDevol": 0,
+        "indRetor": 0,
+        "indAnula": 0,
+        "indRemes": 0,
+        "indComb": 2,
+        "indExcIBSCBS": 1
+      }
+    },
+    {
+      "code": "9903",
+      "description": "Árvore de teste 03",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cfop",
+        "note": "Nota inventada 3",
+        "indNFe": 1,
+        "indComunica": 0,
+        "indTransp": 0,
+        "indDevol": 1,
+        "indRetor": 0,
+        "indAnula": 0,
+        "indRemes": 0,
+        "indComb": 0,
+        "indExcIBSCBS": 0
+      }
+    },
+    {
+      "code": "9904",
+      "description": "Árvore de teste 04",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cfop",
+        "note": "Nota inventada 4",
+        "indNFe": 1,
+        "indComunica": 0,
+        "indTransp": 0,
+        "indDevol": 0,
+        "indRetor": 0,
+        "indAnula": 0,
+        "indRemes": 0,
+        "indComb": 1,
+        "indExcIBSCBS": 0
+      }
+    },
+    {
+      "code": "9905",
+      "description": "Árvore de teste 05",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cfop",
+        "note": "Nota inventada 5",
+        "indNFe": 1,
+        "indComunica": 0,
+        "indTransp": 0,
+        "indDevol": 1,
+        "indRetor": 0,
+        "indAnula": 0,
+        "indRemes": 0,
+        "indComb": 2,
+        "indExcIBSCBS": 0
+      }
+    },
+    {
+      "code": "9906",
+      "description": "Árvore de teste 06",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cfop",
+        "note": "Nota inventada 6",
+        "indNFe": 1,
+        "indComunica": 0,
+        "indTransp": 0,
+        "indDevol": 0,
+        "indRetor": 0,
+        "indAnula": 0,
+        "indRemes": 0,
+        "indComb": 0,
+        "indExcIBSCBS": 0
+      }
+    },
+    {
+      "code": "9907",
+      "description": "Árvore de teste 07",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cfop",
+        "note": "Nota inventada 7",
+        "indNFe": 1,
+        "indComunica": 0,
+        "indTransp": 0,
+        "indDevol": 1,
+        "indRetor": 0,
+        "indAnula": 0,
+        "indRemes": 0,
+        "indComb": 1,
+        "indExcIBSCBS": 0
+      }
+    },
+    {
+      "code": "9908",
+      "description": "Árvore de teste 08",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cfop",
+        "note": "Nota inventada 8",
+        "indNFe": 1,
+        "indComunica": 0,
+        "indTransp": 0,
+        "indDevol": 0,
+        "indRetor": 0,
+        "indAnula": 0,
+        "indRemes": 0,
+        "indComb": 2,
+        "indExcIBSCBS": 0
+      }
+    },
+    {
+      "code": "9909",
+      "description": "Árvore de teste 09",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cfop",
+        "note": "Nota inventada 9",
+        "indNFe": 1,
+        "indComunica": 0,
+        "indTransp": 0,
+        "indDevol": 1,
+        "indRetor": 0,
+        "indAnula": 0,
+        "indRemes": 0,
+        "indComb": 0,
+        "indExcIBSCBS": 0
+      }
+    },
+    {
+      "code": "9910",
+      "description": "Árvore de teste 10",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cfop",
+        "note": "Nota inventada 10",
+        "indNFe": 1,
+        "indComunica": 0,
+        "indTransp": 0,
+        "indDevol": 0,
+        "indRetor": 0,
+        "indAnula": 0,
+        "indRemes": 0,
+        "indComb": 1,
+        "indExcIBSCBS": 0
+      }
+    },
+    {
+      "code": "9911",
+      "description": "Árvore de teste 11",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cfop",
+        "note": "Nota inventada 11",
+        "indNFe": 1,
+        "indComunica": 0,
+        "indTransp": 0,
+        "indDevol": 1,
+        "indRetor": 0,
+        "indAnula": 0,
+        "indRemes": 0,
+        "indComb": 2,
+        "indExcIBSCBS": 0
+      }
+    },
+    {
+      "code": "9912",
+      "description": "Árvore de teste 12",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cfop",
+        "note": "Nota inventada 12",
+        "indNFe": 1,
+        "indComunica": 0,
+        "indTransp": 0,
+        "indDevol": 0,
+        "indRetor": 0,
+        "indAnula": 0,
+        "indRemes": 0,
+        "indComb": 0,
+        "indExcIBSCBS": 0
+      }
+    },
+    {
+      "code": "9913",
+      "description": "Árvore de teste 13",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cfop",
+        "note": "Nota inventada 13",
+        "indNFe": 1,
+        "indComunica": 0,
+        "indTransp": 0,
+        "indDevol": 1,
+        "indRetor": 0,
+        "indAnula": 0,
+        "indRemes": 0,
+        "indComb": 1,
+        "indExcIBSCBS": 0
+      }
+    },
+    {
+      "code": "9914",
+      "description": "Árvore de teste 14",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cfop",
+        "note": "Nota inventada 14",
+        "indNFe": 1,
+        "indComunica": 0,
+        "indTransp": 0,
+        "indDevol": 0,
+        "indRetor": 0,
+        "indAnula": 0,
+        "indRemes": 0,
+        "indComb": 2,
+        "indExcIBSCBS": 0
+      }
+    },
+    {
+      "code": "9915",
+      "description": "Árvore de teste 15",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cfop",
+        "note": "Nota inventada 15",
+        "indNFe": 1,
+        "indComunica": 0,
+        "indTransp": 0,
+        "indDevol": 1,
+        "indRetor": 0,
+        "indAnula": 0,
+        "indRemes": 0,
+        "indComb": 0,
+        "indExcIBSCBS": 0
+      }
+    },
+    {
+      "code": "9916",
+      "description": "Árvore de teste 16",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cfop",
+        "note": "Nota inventada 16",
+        "indNFe": 1,
+        "indComunica": 0,
+        "indTransp": 0,
+        "indDevol": 0,
+        "indRetor": 0,
+        "indAnula": 0,
+        "indRemes": 0,
+        "indComb": 1,
+        "indExcIBSCBS": 0
+      }
+    },
+    {
+      "code": "9917",
+      "description": "Árvore de teste 17",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cfop",
+        "note": "Nota inventada 17",
+        "indNFe": 1,
+        "indComunica": 0,
+        "indTransp": 0,
+        "indDevol": 1,
+        "indRetor": 0,
+        "indAnula": 0,
+        "indRemes": 0,
+        "indComb": 2,
+        "indExcIBSCBS": 0
+      }
+    },
+    {
+      "code": "9918",
+      "description": "Árvore de teste 18",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cfop",
+        "note": "Nota inventada 18",
+        "indNFe": 1,
+        "indComunica": 0,
+        "indTransp": 0,
+        "indDevol": 0,
+        "indRetor": 0,
+        "indAnula": 0,
+        "indRemes": 0,
+        "indComb": 0,
+        "indExcIBSCBS": 0
+      }
+    },
+    {
+      "code": "9919",
+      "description": "Árvore de teste 19",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cfop",
+        "note": "Nota inventada 19",
+        "indNFe": 1,
+        "indComunica": 0,
+        "indTransp": 0,
+        "indDevol": 1,
+        "indRetor": 0,
+        "indAnula": 0,
+        "indRemes": 0,
+        "indComb": 1,
+        "indExcIBSCBS": 0
+      }
+    },
+    {
+      "code": "9920",
+      "description": "Árvore de teste 20",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cfop",
+        "note": "Nota inventada 20",
+        "indNFe": 1,
+        "indComunica": 0,
+        "indTransp": 0,
+        "indDevol": 0,
+        "indRetor": 0,
+        "indAnula": 0,
+        "indRemes": 0,
+        "indComb": 2,
+        "indExcIBSCBS": 0
+      }
+    },
+    {
+      "code": "9921",
+      "description": "Árvore de teste 21",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cfop",
+        "note": "Nota inventada 21",
+        "indNFe": 1,
+        "indComunica": 0,
+        "indTransp": 0,
+        "indDevol": 1,
+        "indRetor": 0,
+        "indAnula": 0,
+        "indRemes": 0,
+        "indComb": 0,
+        "indExcIBSCBS": 0
+      }
+    },
+    {
+      "code": "9922",
+      "description": "Árvore de teste 22",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cfop",
+        "note": "Nota inventada 22",
+        "indNFe": 1,
+        "indComunica": 0,
+        "indTransp": 0,
+        "indDevol": 0,
+        "indRetor": 0,
+        "indAnula": 0,
+        "indRemes": 0,
+        "indComb": 1,
+        "indExcIBSCBS": 0
+      }
+    },
+    {
+      "code": "9923",
+      "description": "Árvore de teste 23",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cfop",
+        "note": "Nota inventada 23",
+        "indNFe": 1,
+        "indComunica": 0,
+        "indTransp": 0,
+        "indDevol": 1,
+        "indRetor": 0,
+        "indAnula": 0,
+        "indRemes": 0,
+        "indComb": 2,
+        "indExcIBSCBS": 0
+      }
+    },
+    {
+      "code": "9924",
+      "description": "Árvore de teste 24",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cfop",
+        "note": "Nota inventada 24",
+        "indNFe": 1,
+        "indComunica": 0,
+        "indTransp": 0,
+        "indDevol": 0,
+        "indRetor": 0,
+        "indAnula": 0,
+        "indRemes": 0,
+        "indComb": 0,
+        "indExcIBSCBS": 0
+      }
+    }
+  ]
+}

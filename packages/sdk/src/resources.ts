@@ -231,6 +231,17 @@ export interface ReferencesResource {
     params: Params<"getNcm">,
     options?: CallOptions,
   ) => Promise<ResponseOf<"getNcm">>;
+  /** `GET /v1/references/cfop` · `listCfop` · retry read */
+  readonly listCfop: (
+    params: Params<"listCfop">,
+    options?: CallOptions,
+  ) => Promise<ResponseOf<"listCfop">>;
+  /** `GET /v1/references/cfop/{code}` · `getCfop` · retry read */
+  readonly getCfop: (
+    code: string,
+    params: Params<"getCfop">,
+    options?: CallOptions,
+  ) => Promise<ResponseOf<"getCfop">>;
 }
 export interface RegistryResource {
   /** `GET /v1/registry/cnpj/{cnpj}` · `getRegistry` · retry read */
@@ -562,6 +573,20 @@ export const resourceOperations = {
     },
     getNcm: {
       operation: "getNcm",
+      path: ["code"],
+      query: ["companyId", "date", "version"],
+      params: true,
+      transfer: false,
+    },
+    listCfop: {
+      operation: "listCfop",
+      path: [],
+      query: ["companyId", "cursor", "limit", "q", "date", "version"],
+      params: true,
+      transfer: false,
+    },
+    getCfop: {
+      operation: "getCfop",
       path: ["code"],
       query: ["companyId", "date", "version"],
       params: true,

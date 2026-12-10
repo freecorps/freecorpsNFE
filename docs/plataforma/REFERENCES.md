@@ -1,4 +1,4 @@
-# Municípios e NCM
+# Municípios, NCM e CFOP
 
 A gestão de referências fiscais entrega consultas auxiliares em `platform/convex` e no console em
 `/app/:organizationSlug/references`. Não calcula tributos, certifica regularidade
@@ -7,10 +7,11 @@ tem contrato próprio em [REGISTRY.md](REGISTRY.md).
 
 ## Fontes e cobertura
 
-| Dataset    | Origem e formato                                                                                                                                                                                                          | Cobertura e condições                                                                                                                                            |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Municípios | [API de localidades IBGE](https://servicodados.ibge.gov.br/api/docs/localidades), JSON de municípios                                                                                                                      | Snapshot coletado, código de sete dígitos e UF. Sem versão oficial ou datas individuais de vigência no retorno.                                                  |
-| NCM        | [Download oficial Receita Federal](https://www.gov.br/receitafederal/pt-br/assuntos/aduana-e-comercio-exterior/classificacao-fiscal-de-mercadorias/download-ncm-nomenclatura-comum-do-mercosul), JSON do Siscomex Classif | Tabela vigente na coleta. Somente códigos completos de oito dígitos; capítulos e posições são excluídos. Conserva as datas de início/fim, sem NESH ou alíquotas. |
+| Dataset    | Origem e formato                                                                                                                                                                                                          | Cobertura e condições                                                                                                                                                                                             |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Municípios | [API de localidades IBGE](https://servicodados.ibge.gov.br/api/docs/localidades), JSON de municípios                                                                                                                      | Snapshot coletado, código de sete dígitos e UF. Sem versão oficial ou datas individuais de vigência no retorno.                                                                                                   |
+| NCM        | [Download oficial Receita Federal](https://www.gov.br/receitafederal/pt-br/assuntos/aduana-e-comercio-exterior/classificacao-fiscal-de-mercadorias/download-ncm-nomenclatura-comum-do-mercosul), JSON do Siscomex Classif | Tabela vigente na coleta. Somente códigos completos de oito dígitos; capítulos e posições são excluídos. Conserva as datas de início/fim, sem NESH ou alíquotas.                                                  |
+| CFOP       | [Portal Nacional da NF-e](https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=%2FNJarYc9nus%3D), planilha XLSX da IT 2023.002                                                                           | Tabela vigente na publicação, com código de quatro dígitos, título, nota explicativa, início/fim de vigência e os indicadores da IT, inclusive `indExcIBSCBS`. Códigos extintos antes da publicação não aparecem. |
 
 O coletor grava os bytes originais, o manifesto e os registros normalizados em
 `.reference-data/`, ignorado pelo Git. SHA-256 da fonte identifica os bytes;
@@ -28,6 +29,25 @@ O coletor e os manifestos existentes continuam com `review-required`,
 atribuição e URL de referência. Seus payloads ficam fora do repositório e
 dos pacotes. Uma futura distribuição exige conferir o artefato selecionado
 e incorporar os avisos conforme [LICENSING.md](../../LICENSING.md).
+
+Só o CFOP tem colunas além de código, descrição e vigência: elas ficam em
+`details`, com `kind: "cfop"`, a nota explicativa (ou `null`) e os
+indicadores `indNFe`, `indComunica`, `indTransp`, `indDevol`, `indRetor`,
+`indAnula`, `indRemes`, `indComb` e `indExcIBSCBS` com os valores da planilha
+(0 ou 1; `indComb` também 2). A importação recusa CFOP sem `details`,
+indicador fora desse domínio e `details` em outra tabela. Municípios e NCM não
+trazem o campo, e seus hashes de conteúdo não mudaram. A planilha não declara
+o significado de cada valor além do nome da coluna; a plataforma os repete sem
+interpretá-los, e a referência não escolhe o CFOP de uma operação. Como no
+NCM, o manifesto declara `coverage: "snapshot"`: em outra data que não a da
+coleta, um código presente responde `validity_unknown`, embora a linha mostre
+o início de vigência da planilha.
+
+O portal publica cada versão da planilha com um `conteudo` próprio. O coletor
+fixa o link da versão examinada e confere o nome do arquivo (`IT 2023.002
+vX.YY`, que vira `sourceVersion`); outra IT ou outro formato falham. Nova
+versão pede atualizar o link em `scripts/fiscal/fetch-references.ts` a partir
+da lista de documentos diversos do portal.
 
 As fixtures em `tests/fixtures/references/1.0` são inventadas, publicáveis para
 testes e identificadas como `synthetic`. Seu manifesto tem hashes e resultados
@@ -61,9 +81,12 @@ esta entrega conserva as versões para permitir reprodução e rollback.
 Reprodução **somente no Convex local desta worktree**, com `bun run dev` ativo:
 
 ```powershell
+# O certificado do portal da NF-e encadeia numa raiz Let's Encrypt que o Bun 1.4.0
+# ainda não embute; a variável usa o repositório de certificados do sistema.
+$env:NODE_USE_SYSTEM_CA = "1"
 bunx bun@1.4.0 scripts/fiscal/fetch-references.ts
 bunx bun@1.4.0 scripts/fiscal/reference-local.mjs stage .reference-data/ncm.json
-bunx bun@1.4.0 scripts/fiscal/reference-local.mjs current ncm
+bunx bun@1.4.0 scripts/fiscal/reference-local.mjs current ncm   # ou municipalities, cfop
 # Use o versionId retornado e a geração lida, sem adivinhá-los:
 bunx bun@1.4.0 scripts/fiscal/reference-local.mjs publish <versionId> <geracao> "Atualiza NCM"
 # Para rollback, repita publish com o ID anterior e a nova geração corrente.
@@ -81,6 +104,8 @@ há tabela preenchida por esta entrega nem migração automática de datasets.
 | `getMunicipality`    | `/v1/references/municipalities/{code}` |
 | `listNcm`            | `/v1/references/ncm`                   |
 | `getNcm`             | `/v1/references/ncm/{code}`            |
+| `listCfop`           | `/v1/references/cfop`                  |
+| `getCfop`            | `/v1/references/cfop/{code}`           |
 
 Todos exigem Bearer, `X-Environment`, escopo `references:read` e `companyId`
 com concessão válida naquele projeto/ambiente. Os catálogos são compartilhados;
@@ -111,7 +136,7 @@ referência e SDK seguem a geração/verificação da integração pelo SDK.
 | `UNAVAILABLE`, HTTP 503 | Nenhuma tabela completa foi publicada; não é lista vazia.                              |
 | `NOT_FOUND`, HTTP 404   | Versão solicitada ausente ou ainda não publicada.                                      |
 
-O download NCM vigente não contém todos os códigos extintos. O backend não
+O download NCM vigente e a planilha de CFOP não contêm todos os códigos extintos. O backend não
 inventa esses registros nem promete histórico anterior à primeira coleta.
 `31/12/9999` da fonte NCM vira fim não informado. A data da coleta não vira
 início de vigência dos municípios. A UI expõe esses limites junto à fonte.
@@ -132,7 +157,8 @@ distribuível com payloads oficiais. Uma extração futura depende de consumo
 independente demonstrado e da revisão de distribuição.
 
 `platform/convex/references.test.ts` cobre domínio, HTTP, SDK, concorrência,
-rollback e autorização. `tests/referenceCorpus.test.ts` verifica os hashes e
+rollback e autorização. `scripts/fiscal/cfop-sheet.test.ts` cobre a leitura da planilha, com XLSX
+sintético. `tests/referenceCorpus.test.ts` verifica os hashes e
 resultados do corpus. `apps/console/e2e/references.mjs` exercita Convex nativo,
 datasets completos, API/SDK, navegação direta, pesquisa, paginação e mobile.
 Veja os recibos e limites em evidence/75.

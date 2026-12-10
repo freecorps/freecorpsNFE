@@ -5,8 +5,13 @@ import {
   sha256,
   parseReferencePayload,
 } from "../../platform/convex/lib/referenceDataset";
-import type { ReferenceEntry, ReferenceManifest } from "../../packages/contracts/src/references";
+import type {
+  ReferenceDataset,
+  ReferenceEntry,
+  ReferenceManifest,
+} from "../../packages/contracts/src/references";
 import { municipalitySource, ncmSource } from "../../packages/contracts/src/references";
+import { cfopSourceVersion, parseCfopSheet } from "./cfop-sheet";
 
 const output = process.argv[2] ?? ".reference-data";
 const sources = {
@@ -21,7 +26,39 @@ const sources = {
       "https://www.gov.br/receitafederal/pt-br/assuntos/aduana-e-comercio-exterior/classificacao-fiscal-de-mercadorias/download-ncm-nomenclatura-comum-do-mercosul",
     name: "Receita Federal / Siscomex Classif",
   },
+  // The portal gives each publication of the sheet its own `conteudo`; a new IT version means
+  // updating this link from the "Diversos" list, and the file name is checked below.
+  cfop: {
+    url: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=74KmX8poGpM=",
+    termsUrl:
+      "https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=%2FNJarYc9nus%3D",
+    name: "Portal Nacional da NF-e / Tabela de CFOP",
+  },
 };
+/**
+ * The NF-e portal answers the first request with a redirect to itself that sets a session cookie;
+ * fetch's own redirect loop drops the cookie and never ends. Redirects stay on the source host.
+ */
+async function download(url: string) {
+  let cookie = "",
+    current = url;
+  for (let hop = 0; hop < 5; hop++) {
+    const response = await fetch(current, {
+      redirect: "manual",
+      headers: cookie ? { cookie } : {},
+      signal: AbortSignal.timeout(30000),
+    });
+    const set = response.headers.getSetCookie().map((c) => c.split(";")[0]);
+    if (set.length) cookie = [cookie, ...set].filter(Boolean).join("; ");
+    const location = response.headers.get("location");
+    if (response.status < 300 || response.status >= 400 || !location) return response;
+    const next = new URL(location, current);
+    if (next.hostname !== new URL(url).hostname || next.protocol !== "https:")
+      throw new Error("Fonte redirecionou para outra origem.");
+    current = next.href;
+  }
+  throw new Error("Fonte redirecionou demais.");
+}
 function brDate(value: string) {
   const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value);
   if (!match) throw new Error("Formato de data da fonte mudou.");
@@ -29,22 +66,21 @@ function brDate(value: string) {
 }
 await mkdir(output, { recursive: true });
 for (const [dataset, source] of Object.entries(sources)) {
-  const response = await fetch(source.url, { signal: AbortSignal.timeout(30000) });
-  if (
-    new URL(response.url).hostname !== new URL(source.url).hostname ||
-    new URL(response.url).protocol !== "https:"
-  )
-    throw new Error("Fonte redirecionou para outra origem.");
+  const response = await download(source.url);
   if (!response.ok) throw new Error(`Fonte ${dataset}: HTTP ${response.status}`);
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (bytes.byteLength > 12_000_000) throw new Error("Fonte excede o limite de tamanho.");
-  const raw = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  const json: unknown = JSON.parse(raw);
+  const json = (): unknown => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
   const retrievedAt = new Date().toISOString(),
     asOf = retrievedAt.slice(0, 10);
   let entries: ReferenceEntry[], sourceVersion: string;
-  if (dataset === "municipalities") {
-    const rows = municipalitySource.parse(json);
+  if (dataset === "cfop") {
+    const disposition = response.headers.get("content-disposition") ?? "";
+    const filename = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition)?.[1] ?? "";
+    sourceVersion = cfopSourceVersion(decodeURIComponent(filename));
+    entries = parseCfopSheet(bytes);
+  } else if (dataset === "municipalities") {
+    const rows = municipalitySource.parse(json());
     entries = rows.map((r) => ({
       code: String(r.id),
       description: r.nome,
@@ -56,7 +92,7 @@ for (const [dataset, source] of Object.entries(sources)) {
     }));
     sourceVersion = `Snapshot coletado em ${asOf}; fonte sem identificador de versão`;
   } else {
-    const data = ncmSource.parse(json);
+    const data = ncmSource.parse(json());
     entries = data.Nomenclaturas.filter((r) => /^\d{4}\.\d{2}\.\d{2}$/.test(r.Codigo)).map((r) => ({
       code: r.Codigo.replaceAll(".", ""),
       description: r.Descricao.trim(),
@@ -72,14 +108,15 @@ for (const [dataset, source] of Object.entries(sources)) {
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
   const manifest: ReferenceManifest = {
-    dataset: dataset as "municipalities" | "ncm",
+    dataset: dataset as ReferenceDataset,
     version: `${asOf}-${contentSha256.slice(0, 16)}`,
     source: source.name,
     sourceUrl: source.url,
     sourceVersion,
     retrievedAt,
     asOf,
-    // The public NCM download is explicitly a current snapshot, not the historical Classif database.
+    // The public NCM download is explicitly a current snapshot, not the historical Classif database;
+    // the CFOP sheet, too, lists only the codes in force at its publication.
     coverage: "snapshot",
     count: entries.length,
     sourceSha256,
@@ -87,11 +124,11 @@ for (const [dataset, source] of Object.entries(sources)) {
     termsUrl: source.termsUrl,
     redistribution: "review-required",
     terms:
-      "Fonte pública oficial para consulta. Acesso público não é licença de redistribuição. Manter payload fora do repositório e dos pacotes até obter permissão de redistribuição e concluir a revisão de licenças. Preservar atribuição e URL da fonte. Não inclui NESH nem cálculo tributário.",
+      "Fonte pública oficial para consulta. Acesso público não é licença de redistribuição. Manter payload fora do repositório e dos pacotes até obter permissão de redistribuição e concluir a revisão de licenças. Preservar atribuição e URL da fonte. Não inclui NESH nem cálculo tributário. A referência não escolhe o código de uma operação.",
   };
   const payload = JSON.stringify({ manifest, entries }, null, 2) + "\n";
   await parseReferencePayload(payload);
-  await writeFile(join(output, `${dataset}.source.json`), bytes);
+  await writeFile(join(output, `${dataset}.source.${dataset === "cfop" ? "xlsx" : "json"}`), bytes);
   await writeFile(join(output, `${dataset}.json`), payload, "utf8");
   await writeFile(
     join(output, `${dataset}.manifest.json`),

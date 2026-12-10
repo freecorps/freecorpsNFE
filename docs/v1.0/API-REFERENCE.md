@@ -22,6 +22,8 @@ Gerada por `bun run contracts:generate`. Edite `packages/contracts/src/external.
 | getMunicipality          | `client.references.getMunicipality`    | GET    | `/v1/references/municipalities/{code}`              | references:read                      | read             |
 | listNcm                  | `client.references.listNcm`            | GET    | `/v1/references/ncm`                                | references:read                      | read             |
 | getNcm                   | `client.references.getNcm`             | GET    | `/v1/references/ncm/{code}`                         | references:read                      | read             |
+| listCfop                 | `client.references.listCfop`           | GET    | `/v1/references/cfop`                               | references:read                      | read             |
+| getCfop                  | `client.references.getCfop`            | GET    | `/v1/references/cfop/{code}`                        | references:read                      | read             |
 | listCompanies            | `client.companies.list`                | GET    | `/v1/companies`                                     | companies:read                       | read             |
 | getCompany               | `client.companies.get`                 | GET    | `/v1/companies/{companyId}`                         | companies:read                       | read             |
 | reserveImport            | `client.imports.reserve`               | POST   | `/v1/imports`                                       | documents:import                     | idempotent       |

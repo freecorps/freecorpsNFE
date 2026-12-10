@@ -171,12 +171,17 @@ await withLocalBrowser(root, "references", async () => {
     }
 
     console.log("references: full official datasets in local storage");
-    for (const dataset of ["municipalities", "ncm"]) {
+    const listOperation = {
+      municipalities: "listMunicipalities",
+      ncm: "listNcm",
+      cfop: "listCfop",
+    };
+    for (const dataset of ["municipalities", "ncm", "cfop"]) {
       const data = JSON.parse(readFileSync(join(root, `.reference-data/${dataset}.json`), "utf8"));
       data.manifest.version += `-${suffix}`;
       const id = await stage(JSON.stringify(data));
       await publish(id, dataset, "Prova local de fonte oficial #75");
-      const result = await sdk.call(dataset === "ncm" ? "listNcm" : "listMunicipalities", {
+      const result = await sdk.call(listOperation[dataset], {
         path: {},
         query: { ...query, limit: 1 },
         body: {},
@@ -269,6 +274,16 @@ await withLocalBrowser(root, "references", async () => {
     await page.getByRole("button", { name: "Pesquisar", exact: true }).click();
     await page.getByRole("heading", { name: "São Paulo", exact: true }).waitFor();
     await capture("municipalities-mobile");
+    // CFOP from the official sheet: code prefix, IT indicators and the collapsed note.
+    await page.getByLabel("Tabela", { exact: true }).selectOption("cfop");
+    await page.getByLabel("Código ou descrição", { exact: true }).fill("5102");
+    await page.getByRole("button", { name: "Pesquisar", exact: true }).click();
+    await page.getByText("5102", { exact: true }).waitFor();
+    await page.getByText("Nota explicativa").first().click();
+    await capture("cfop-mobile");
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await capture("cfop-desktop");
+    report.scenarios.push("browser-cfop-indicators-and-note");
     report.scenarios.push(
       "browser-exact-absent-and-expired",
       "browser-accent-search-official",

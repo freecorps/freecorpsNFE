@@ -452,10 +452,10 @@ resposta tardia e revogação com página aberta, usando as assinaturas Convex.
 ## Jornada de referências
 
 `node --experimental-strip-types apps/console/e2e/references.mjs`, com dev local
-platform ativo e SDK compilado, verifica importação/publicação de municípios e
-NCM, HTTP/SDK, interrupção, paginação entre versões e rollback. Cria identidade
+platform ativo e SDK compilado, verifica importação/publicação de municípios,
+NCM e CFOP, HTTP/SDK, interrupção, paginação entre versões e rollback. Cria identidade
 sintética e exercita pesquisa por prefixo, código inexistente, fora de vigência,
-rota direta e mobile. Exige coleta prévia com `scripts/fiscal/fetch-references.ts`.
+rota direta, mobile e os indicadores e a nota do CFOP. Exige coleta prévia com `scripts/fiscal/fetch-references.ts`.
 Recibos e limites em evidence/75.
 
 ## Consulta cadastral

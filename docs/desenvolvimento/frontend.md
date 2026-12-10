@@ -145,7 +145,7 @@ a sessão e desenha o shell uma vez; navegar troca apenas a página dentro dele.
 | `…/imports/danfe`                                                           | Consulta de NF-e pelo DANFE no portal oficial, sem importar             |
 | `…/issuances`                                                               | Emissão NFS-e em sandbox, detalhe por parâmetro de busca                |
 | `…/exports`                                                                 | Exportações                                                             |
-| `…/references`                                                              | Municípios e NCM                                                        |
+| `…/references`                                                              | Tabelas de referência (municípios, NCM e CFOP)                          |
 | `…/usage`                                                                   | Uso e plano                                                             |
 | `…/operations`                                                              | Operação e suporte, investigação por `?ref=`                            |
 | `…/developer/:secao` e `…/developer/:secao/:projectId`                      | Integrações: `projects`, `keys`, `webhooks`, `stripe` e `quickstart`    |
@@ -384,7 +384,7 @@ O menu da organização segue o papel (`organizationDestinations` em
 diário. Primeiro o trabalho, sem rótulo: Início, Documentos, Importar XML
 (para quem opera documentos), Emissões NFS-e e Empresas, que sobe porque
 certificado vencido ou captura parada travam o resto. Depois Consultas, para
-qualquer membro: Consultar DANFE e Municípios e NCM. Por fim Organização, o que
+qualquer membro: Consultar DANFE e Tabelas de referência. Por fim Organização, o que
 se ajusta de vez em quando: Integrações, Membros, Uso e plano, Exportações
 (para quem lê documentos; a exportação de uma nota fica no próprio documento),
 Operação e suporte e Configurações, conforme as capacidades. O developer não vê
@@ -653,7 +653,7 @@ lote, e só quando a pessoa pede "Retomar esta importação"
 
 ### Contexto de empresa
 
-As telas fiscais (importação, documentos, emissão NFS-e, municípios e NCM)
+As telas fiscais (importação, documentos, emissão NFS-e, tabelas de referência)
 usam `company-context.tsx`. A escolha fica na URL (`?company=`) quando a rota a
 tem e é lembrada por organização em
 `localStorage["fnfe:console-company:<organização>"]`, só o id opaco, nunca

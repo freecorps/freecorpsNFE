@@ -209,6 +209,8 @@ it("REST e SDK usam o contrato canônico e recusam cursores ou parâmetros invá
     [routes.getMunicipality, { code: "9900000" }],
     [routes.listNcm, {}],
     [routes.getNcm, { code: "99000000" }],
+    [routes.listCfop, {}],
+    [routes.getCfop, { code: "9900" }],
   ] as const) {
     for (const version of ["v1", "2026-09-22.source_1", "", "has space", "a/b", "versão"]) {
       expect(
@@ -318,4 +320,58 @@ it("consulta humana exige sessão e acesso à empresa, inclusive após remoção
   );
   await f.t.run((ctx) => ctx.db.patch("memberships", member, { state: "removed" }));
   await expect(actor.query(api.references.search, input)).rejects.toThrow();
+});
+it("CFOP publica título, nota e indicadores da IT e recusa linha fora do formato", async () => {
+  const f = await fixture();
+  const corpus = await referenceCorpus("cfop", "cfop-v1");
+  await f.publish(await f.load(corpus), 0);
+  const query = { companyId: f.scope.companyId, date: f.args.date };
+  const lookup = await f.sdk.call("getCfop", { path: { code: "9902" }, query, body: {} });
+  expect(lookup.data).toMatchObject({
+    status: "valid",
+    manifest: { dataset: "cfop", version: "cfop-v1" },
+    entry: { code: "9902", state: null, details: { kind: "cfop", indExcIBSCBS: 1, indComb: 2 } },
+  });
+  const page = await f.sdk.call("listCfop", {
+    path: {},
+    query: { ...query, q: "990", limit: 2 },
+    body: {},
+  });
+  expect(page.data.page.map((r) => r.code)).toEqual(["9900", "9901"]);
+  expect(page.data.page[1]?.details?.note).toBeNull();
+  // NCM da mesma base não ganha detalhes nem passa a responder pelo código do CFOP.
+  await f.publish(await f.stage(), 0);
+  const ncm = referenceLookup.parse(await f.read({ code: "99000002" }));
+  expect(ncm.entry).not.toHaveProperty("details");
+  await expect(f.read({ code: "9902" })).rejects.toThrow("INVALID_QUERY");
+  await expect(f.read({ dataset: "cfop", code: "99000002" })).rejects.toThrow("INVALID_QUERY");
+  const http = await f.t.fetch(`/v1/references/cfop/99021?companyId=${f.scope.companyId}`, {
+    headers: { Authorization: `Bearer ${f.secret}`, "X-Environment": "sandbox" },
+  });
+  expect(http.status).toBe(400);
+  type Corpus = Awaited<ReturnType<typeof referenceCorpus>>;
+  const first = (c: Corpus) => {
+    const [entry] = c.entries;
+    if (!entry?.details) throw new Error("CFOP corpus without details");
+    return entry as typeof entry & { details: NonNullable<typeof entry.details> };
+  };
+  for (const [dataset, modify] of [
+    ["cfop", (c: Corpus) => void delete (c.entries[0] as { details?: unknown }).details],
+    ["cfop", (c: Corpus) => void Object.assign(first(c).details, { indExcIBSCBS: 2 })],
+    ["cfop", (c: Corpus) => void Object.assign(first(c).details, { indComb: 3 })],
+    ["cfop", (c: Corpus) => void Object.assign(first(c), { code: "99000" })],
+    ["cfop", (c: Corpus) => void Object.assign(first(c), { state: "SP" })],
+    [
+      "ncm",
+      async (c: Corpus) => {
+        const cfop = await referenceCorpus("cfop");
+        Object.assign(c.entries[0]!, { details: cfop.entries[0]!.details });
+      },
+    ],
+  ] as const) {
+    const c = await referenceCorpus(dataset, `invalid-${crypto.randomUUID()}`);
+    await modify(c);
+    c.manifest.contentSha256 = await sha256(canonicalEntries(c.entries));
+    await expect(f.load(c)).rejects.toThrow();
+  }
 });

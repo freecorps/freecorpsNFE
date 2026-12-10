@@ -5,7 +5,9 @@ import {
   referenceSearch,
   referenceValidity,
   referenceCursor,
+  referenceCodeLength,
   type ReferenceCursor,
+  type ReferenceDataset,
   type ReferenceEntry,
 } from "../../../packages/contracts/src/references";
 import type { QueryCtx } from "../_generated/server";
@@ -13,7 +15,7 @@ import type { Doc } from "../_generated/dataModel";
 import { deny } from "./organizationAccess";
 
 export interface ReferenceRead {
-  dataset: "municipalities" | "ncm";
+  dataset: ReferenceDataset;
   date: string;
   version?: string;
   q?: string;
@@ -28,6 +30,7 @@ function entry(row: Doc<"referenceEntries">): ReferenceEntry {
     state: row.state,
     validFrom: row.validFrom,
     validTo: row.validTo,
+    ...(row.details ? { details: row.details } : {}),
   };
 }
 export async function readReferences(ctx: QueryCtx, args: ReferenceRead) {
@@ -38,7 +41,8 @@ export async function readReferences(ctx: QueryCtx, args: ReferenceRead) {
     !Number.isInteger(args.limit ?? 20) ||
     (args.limit ?? 20) < 1 ||
     (args.limit ?? 20) > 50 ||
-    (args.code !== undefined && !(args.dataset === "ncm" ? /^\d{8}$/ : /^\d{7}$/).test(args.code))
+    (args.code !== undefined &&
+      !new RegExp(`^\\d{${referenceCodeLength[args.dataset]}}$`).test(args.code))
   )
     return deny("INVALID_QUERY");
   const q = referenceSearch(args.q ?? "");
