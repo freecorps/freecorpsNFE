@@ -747,8 +747,10 @@ describe("distribuição pública estática", () => {
     // No rule of the later stylesheet, inside a media query or not, reaches the header or the
     // hero: one that did would restyle them after the first paint. Each selector runs on the
     // rendered page, its pseudo-elements and state pseudo-classes taken off; .js stands for
-    // the class client.ts adds.
+    // the class client.ts adds, and is-live the class it puts on a figure on screen. An
+    // invalid selector throws, so no rule is skipped in silence.
     doc.querySelector("[data-landing]")?.classList.add("js");
+    for (const svg of doc.querySelectorAll("svg.iso, svg.map")) svg.classList.add("is-live");
     const above = new Set(doc.querySelectorAll("header.top, header.top *, .hero, .hero *"));
     expect(above.size).toBeGreaterThan(100);
     const selectors = (
