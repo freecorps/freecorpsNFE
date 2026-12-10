@@ -1,6 +1,6 @@
 import { jsonRoute } from "./lib/externalHttp";
 import { v } from "convex/values";
-import { internalMutation } from "./_generated/server";
+import { internalMutation, internalQuery, type QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { authenticateKey, keyAccess } from "./lib/operationAccess";
 import { deny } from "./lib/organizationAccess";
@@ -9,26 +9,40 @@ import { controlOperation, controlKind } from "./operations";
 import { operationSummary } from "./lib/operationValues";
 import { currentRow } from "./lib/coldArchiveCurrent";
 
-export const access = internalMutation({
-  args: {
-    keyHash: v.string(),
-    environment: v.string(),
-    id: v.string(),
-    action: v.optional(controlKind),
-    expectedGeneration: v.optional(v.number()),
-  },
+/**
+ * The operation a key reaches, or the public refusal: same organization and project, a current
+ * grant of its company, the key's environment and the scope of the operation's task.
+ */
+async function reachable(
+  ctx: QueryCtx,
+  args: { keyHash: string; environment: string; id: string },
+) {
+  const { organizationId } = await authenticateKey(ctx, args.keyHash);
+  // An ID of before a rehydration resolves through the key organization's map (ADR 0009, §6).
+  const op = await currentRow(ctx, organizationId, "operations", args.id);
+  if (!op) return deny("NOT_FOUND");
+  const key = await keyAccess(ctx, args.keyHash, op);
+  if (args.environment !== op.environment) deny("ENVIRONMENT_DENIED");
+  return { op, key };
+}
+const target = { keyHash: v.string(), environment: v.string(), id: v.string() };
+/**
+ * `GET /v1/operations/{id}`, the integrators' polling route, reads without writing (#568). The
+ * key's expiry was checked against the clock at admission (`observedAction`).
+ */
+export const read = internalQuery({
+  args: target,
+  returns: operationSummary,
+  handler: async (ctx, args) => summary((await reachable(ctx, args)).op),
+});
+/** `pause` and `retry`, under the same checks as the read, then the generation the caller saw. */
+export const control = internalMutation({
+  args: { ...target, action: controlKind, expectedGeneration: v.optional(v.number()) },
   returns: operationSummary,
   handler: async (ctx, args) => {
-    const { organizationId } = await authenticateKey(ctx, args.keyHash);
-    // An ID of before a rehydration resolves through the key organization's map (ADR 0009, §6).
-    const op = await currentRow(ctx, organizationId, "operations", args.id);
-    if (!op) return deny("NOT_FOUND");
-    const key = await keyAccess(ctx, args.keyHash, op);
-    if (args.environment !== op.environment) deny("ENVIRONMENT_DENIED");
-    if (args.action) {
-      if (!Number.isSafeInteger(args.expectedGeneration)) deny("INVALID_REQUEST");
-      await controlOperation(ctx, op, args.action, args.expectedGeneration!, `key:${key._id}`);
-    }
+    const { op, key } = await reachable(ctx, args);
+    if (!Number.isSafeInteger(args.expectedGeneration)) deny("INVALID_REQUEST");
+    await controlOperation(ctx, op, args.action, args.expectedGeneration!, `key:${key._id}`);
     return summary((await ctx.db.get("operations", op._id))!);
   },
 });
@@ -44,11 +58,17 @@ export const route = jsonRoute({ notFound: "Operação não encontrada." }, asyn
     path: { operationId: string };
     body: { expectedGeneration?: number };
   };
-  const data = await input.ctx.runMutation(internal.operationRest.access, {
+  const target = {
     keyHash: input.keyHash,
     environment: input.environment,
     id: path.operationId,
-    ...(action ? { action, expectedGeneration: body.expectedGeneration } : {}),
-  });
+  };
+  const data = action
+    ? await input.ctx.runMutation(internal.operationRest.control, {
+        ...target,
+        action,
+        expectedGeneration: body.expectedGeneration,
+      })
+    : await input.ctx.runQuery(internal.operationRest.read, target);
   return { data };
 });

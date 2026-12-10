@@ -1,0 +1,33 @@
+{
+  "label": "depois",
+  "measuredAt": "2026-12-10T23:15:26.388Z",
+  "results": [
+    {
+      "route": "getOperation",
+      "status": 200,
+      "samples": 40,
+      "medianMs": 79.6,
+      "p90Ms": 103.4,
+      "minMs": 76.6,
+      "maxMs": 121.2
+    },
+    {
+      "route": "getCapabilities",
+      "status": 200,
+      "samples": 40,
+      "medianMs": 79,
+      "p90Ms": 104,
+      "minMs": 76.6,
+      "maxMs": 106.8
+    },
+    {
+      "route": "listDocuments (404)",
+      "status": 404,
+      "samples": 40,
+      "medianMs": 112.2,
+      "p90Ms": 138.3,
+      "minMs": 108.2,
+      "maxMs": 158
+    }
+  ]
+}

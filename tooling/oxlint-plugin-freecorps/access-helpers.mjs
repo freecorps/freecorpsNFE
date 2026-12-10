@@ -15,6 +15,7 @@ export const checks = {
   "lib/operationAccess": [
     "projectAccess",
     "authenticateKey",
+    "keyInForce",
     "keyAccess",
     "memberAccess",
     "humanAccess",

@@ -20,11 +20,11 @@ import {
   operationalMetrics,
   sameMetrics,
 } from "./lib/operationalMetrics";
-import { authenticateKey } from "./lib/operationAccess";
+import { recordActorAccess } from "./accessRecords";
 import { projectGrant } from "./lib/projectAccess";
 import { baseEnvironment, environmentServed } from "./lib/environmentAccess";
 import { captureReleaseState } from "./lib/fiscalCaptureRelease";
-import { humanAccess } from "./lib/operationAccess";
+import { humanAccess, keyInForce } from "./lib/operationAccess";
 import { operationSummary } from "./lib/operationValues";
 import { summary } from "./lib/operationCore";
 import { armRetention } from "./lib/operationalRetention";
@@ -573,9 +573,21 @@ export const evaluate = internalMutation({
     return null;
   },
 });
+/**
+ * The one write after a REST call with an API key (#568): the access record of the signed client
+ * address and the request in `operationalAudit`. The transport passes the key the admission
+ * query resolved (`usage.restAdmissionScope`) instead of the secret. The access record is kept
+ * for every admitted call, as the admission kept it before; the audit row, as before, only while
+ * the key is still in force (`keyInForce`): no row for a key revoked during the call or for an
+ * organization archived or closing. References stay inside the key's organization, project,
+ * environment and grants.
+ */
 export const recordRequest = internalMutation({
   args: {
-    keyHash: v.string(),
+    keyId: v.id("apiKeys"),
+    organizationId: v.id("organizations"),
+    /** The client address the Worker signed; absent on direct calls outside the installation. */
+    ip: v.optional(v.string()),
     requestId: v.string(),
     route: v.string(),
     status: v.number(),
@@ -585,12 +597,14 @@ export const recordRequest = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, a) => {
+    if (a.ip) await recordActorAccess(ctx, `key:${a.keyId}`, a.ip);
     let key;
     try {
-      key = await authenticateKey(ctx, a.keyHash);
+      key = await keyInForce(ctx, await ctx.db.get("apiKeys", a.keyId));
     } catch {
       return null;
     }
+    if (key.organizationId !== a.organizationId) return null;
     let operationId: Id<"operations"> | undefined;
     if (a.status < 400 && a.operationId) {
       const id = ctx.db.normalizeId("operations", a.operationId);

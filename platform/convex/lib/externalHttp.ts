@@ -2,6 +2,7 @@ import { ConvexError } from "convex/values";
 import { internal } from "../_generated/api";
 import { hashApiKey } from "./apiKeyCrypto";
 import { httpAction, type ActionCtx } from "../_generated/server";
+import type { Id } from "../_generated/dataModel";
 import { matchRoute, parseRequest } from "@freecorps/contracts/external";
 
 /** The contract route of a request, or `null` when it matches none or cannot be parsed. */
@@ -238,6 +239,10 @@ export function observedAction(
     let observed: Observed;
     // The signed client address of a ticket call: its unknown tickets count against it.
     let ticketIp: string | null = null;
+    // The admitted API key and the signed address: `recordRequest` writes the access record
+    // and the audit row together after the route (#568).
+    let admittedKey: { keyId: Id<"apiKeys">; organizationId: Id<"organizations"> } | null = null;
+    let clientIp: string | null = null;
     try {
       // Calls through the public REST address carry the client IP signed by the Worker.
       // An installation refuses direct calls; elsewhere they stay accepted without a record.
@@ -278,6 +283,7 @@ export function observedAction(
         }
         ticketIp = ip;
       }
+      clientIp = ip;
       let actor: string | undefined;
       // Admission precedes parsing, domain IO and per-request telemetry.
       const bearer = request.headers.get("Authorization") ?? "";
@@ -291,6 +297,7 @@ export function observedAction(
         if (admission === null || admission.expiresAt <= Date.now())
           return errorJson(requestId, refusal("INVALID_API_KEY"));
         actor = admission.actor;
+        admittedKey = { keyId: admission.keyId, organizationId: admission.organizationId };
         if (request.method === "GET" && admission.chargeReads)
           await ctx.runMutation(internal.usage.chargeRestRead, {
             organizationId: admission.organizationId,
@@ -323,7 +330,9 @@ export function observedAction(
           );
         }
       }
-      if (ip && actor)
+      // A ticket or a rate-limited call records its access here; an admitted key, with its
+      // telemetry after the route.
+      if (ip && actor && (!admittedKey || retryAfter > 0))
         try {
           await ctx.runMutation(internal.accessRecords.recordActor, { actor, ip });
         } catch {
@@ -364,11 +373,11 @@ export function observedAction(
     console.info(
       JSON.stringify({ type: "http", requestId, route, status: response.status, durationMs }),
     );
-    const bearer = request.headers.get("Authorization") ?? "";
-    if (!transport && apiKey.test(bearer)) {
+    if (admittedKey) {
       try {
         await ctx.runMutation(internal.observability.recordRequest, {
-          keyHash: await hashApiKey(bearer.slice(7)),
+          ...admittedKey,
+          ...(clientIp ? { ip: clientIp } : {}),
           requestId,
           route,
           status: response.status,

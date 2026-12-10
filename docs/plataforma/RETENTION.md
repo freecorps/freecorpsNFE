@@ -364,7 +364,12 @@ A assinatura cobre método, caminho, IP e horário, com validade de 30 segundos.
 O corpo não é assinado, para que uploads e downloads passem direto pelo Worker;
 a chave de API continua autenticando a chamada. Depois da admissão, o Convex
 grava `key:<id>` ou `member:<id>`, IP e hora em `accessRecords`, com a mesma
-deduplicação por hora e o mesmo prazo de 184 dias do console. Uma assinatura
+deduplicação por hora e o mesmo prazo de 184 dias do console. Numa chamada
+admitida com chave de API, o registro sai depois da rota, na mesma transação
+que a auditoria da requisição em `operationalAudit`; num ticket de download ou
+numa recusa por limite de chamadas, sai logo na admissão. Se a gravação
+depois da rota falhar, o registro e a auditoria daquela chamada se perdem
+juntos, e o log registra `telemetry_unavailable`. Uma assinatura
 forjada, vencida ou recebida sem proxy configurado é recusada com
 `INVALID_REQUEST`.
 

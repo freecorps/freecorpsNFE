@@ -65,19 +65,28 @@ export const recordActor = internalMutation({
   args: { actor: v.string(), ip: v.string() },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const ip = clientIp(args.ip);
-    if (!ip || !/^(key|member):[A-Za-z0-9]{1,64}$/.test(args.actor)) return null;
-    const hour = accessHour(Date.now());
-    const existing = await ctx.db
-      .query("accessRecords")
-      .withIndex("by_actor_and_ip_and_hour", (q) =>
-        q.eq("actor", args.actor).eq("ip", ip).eq("hour", hour),
-      )
-      .first();
-    if (!existing) await insert(ctx, { actor: args.actor, ip, hour });
+    await recordActorAccess(ctx, args.actor, args.ip);
     return null;
   },
 });
+
+/**
+ * One row per key or member, client address and hour. The REST telemetry of an API key
+ * (`observability.recordRequest`) writes it in its own transaction, so a call pays one write
+ * after the route instead of two.
+ */
+export async function recordActorAccess(ctx: MutationCtx, actor: string, address: string) {
+  const ip = clientIp(address);
+  if (!ip || !/^(key|member):[A-Za-z0-9]{1,64}$/.test(actor)) return;
+  const hour = accessHour(Date.now());
+  const existing = await ctx.db
+    .query("accessRecords")
+    .withIndex("by_actor_and_ip_and_hour", (q) =>
+      q.eq("actor", actor).eq("ip", ip).eq("hour", hour),
+    )
+    .first();
+  if (!existing) await insert(ctx, { actor, ip, hour });
+}
 
 async function insert(
   ctx: MutationCtx,

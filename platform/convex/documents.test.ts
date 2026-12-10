@@ -7,6 +7,7 @@ import { requestProjection } from "./documentProjection";
 import type { Id } from "./_generated/dataModel";
 import { routes, errorResponse } from "../../packages/contracts/src/external";
 import { testDatabase, actor, documentsFixture } from "../../tests/helpers/documents";
+import { transactionLedger } from "../../tests/helpers/transactionLedger";
 import {
   cte,
   cteKey,
@@ -724,6 +725,28 @@ it("starts the legacy listing backfill on a read only when unindexed documents e
   const response = await f.get();
   expect(response.status).toBe(200);
   expect((await response.json()).data.page).toHaveLength(1);
+  expect((await f.t.run((ctx) => ctx.db.get("fiscalDocuments", id)))!.listedAt).toBeDefined();
+});
+
+it("a document detail writes the legacy backfill only when the company has a gap", async () => {
+  const f = await documentsFixture();
+  const imported = await f.importXml(xmlFixture("invoice-authorized"));
+  const id = imported.version.documentId!;
+  const initializations = async (path: string) => {
+    const ledger = transactionLedger();
+    try {
+      expect((await f.get(path)).status).toBe(200);
+      const transactions = await ledger.finish(f.t);
+      return transactions.filter((tx) => tx.functions[0] === "documentRest:initialize").length;
+    } finally {
+      ledger.stop();
+    }
+  };
+  // Indexed company: the detail only reads.
+  expect(await initializations(`/v1/documents/${id}`)).toBe(0);
+  await f.t.run((ctx) => ctx.db.patch("fiscalDocuments", id, { listedAt: undefined }));
+  // A gap: the detail closes it, as the list does.
+  expect(await initializations(`/v1/documents/${id}/events`)).toBe(1);
   expect((await f.t.run((ctx) => ctx.db.get("fiscalDocuments", id)))!.listedAt).toBeDefined();
 });
 
