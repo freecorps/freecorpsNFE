@@ -1158,6 +1158,46 @@ function declaredValues(
         ],
   );
 }
+type Item = FunctionReturnType<typeof api.documentContentNode.documentItemsRead>["page"][number];
+/**
+ * `cEAN` and `cEANTrib` as declared, never checked against the Cadastro Centralizado de GTIN.
+ * `SEM GTIN` and the empty value are what the XML says; a version from before nfe-parser/10 says
+ * nothing about the codes, so it asks for reprocessing, as for the purpose.
+ */
+function gtinFields(gtin: Item["gtin"]) {
+  if (gtin === null)
+    return [
+      {
+        key: "gtin",
+        term: <FieldTerm label="GTIN" tag="cEAN · cEANTrib" />,
+        value: (
+          <span className="fiscal-absent">
+            Não extraído nesta versão. Reprocesse o documento para lê-lo do XML original.
+          </span>
+        ),
+      },
+    ];
+  const code = (value: string | null) =>
+    value === null ? (
+      <span className="fiscal-absent">Não informado no XML</span>
+    ) : value === "" ? (
+      <span className="fiscal-absent">Vazio no XML</span>
+    ) : (
+      <span className="ui-mono">{value}</span>
+    );
+  return [
+    {
+      key: "cEAN",
+      term: <FieldTerm label="GTIN da unidade comercial" tag="cEAN" />,
+      value: code(gtin.commercial),
+    },
+    {
+      key: "cEANTrib",
+      term: <FieldTerm label="GTIN da unidade tributável" tag="cEANTrib" />,
+      value: code(gtin.tributary),
+    },
+  ];
+}
 /** Purpose apart from the operation nature and the fiscal situation; both totals as declared. */
 function invoiceFields(data: Invoice) {
   const purpose = data.purpose;
@@ -1656,6 +1696,7 @@ function Items({ scope, detail }: { scope: Scope; detail: Detail }) {
                         </span>
                       ),
                     },
+                    ...gtinFields(item.gtin),
                     {
                       key: "quantity",
                       term: "Quantidade",

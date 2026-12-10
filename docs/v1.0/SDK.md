@@ -119,6 +119,12 @@ filtro padrão. O SDK 0.2.0 recusa com `INVALID_RESPONSE` o documento, as
 versões, os eventos e a página da lista que trazem um CT-e, e a resposta de
 `getCapabilities`; um `switch` exaustivo sobre `model` ou `payload.kind`
 precisa dos casos novos ou de um ramo padrão.
+Ainda no 9.0.0, cada item de NF-e ganha `gtin` (#10), com `commercial`
+(`cEAN`) e `tributary` (`cEANTrib`) como texto declarado, `null` no objeto
+para uma versão processada antes do `nfe-parser/10`
+([DOCUMENTS.md](../plataforma/DOCUMENTS.md#gtin-dos-itens)). Como o objeto do
+item é estrito, o SDK 0.2.0 recusa com `INVALID_RESPONSE` toda página de
+`documents.items`; leia os itens pelo SDK 0.3.0.
 
 Ainda na 9.0.0, a NF-e completa ganha `payment` (#13): o grupo `pag`, com um
 item por `detPag` (`indPag`, `tPag`, `tPagLabel`, `xPag`, `vPag`, `dPag`,

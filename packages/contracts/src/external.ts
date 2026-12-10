@@ -291,6 +291,22 @@ export const nfeItem = object({
   tributaryUnit: text,
   tributaryQuantity: exactDecimal,
   tributaryUnitPrice: exactDecimal,
+  gtin: object({
+    commercial: text
+      .nullable()
+      .describe(
+        'prod/cEAN, GTIN da unidade comercial, como declarado: texto com zeros à esquerda, "SEM GTIN" ou vazio. null: o XML não traz o elemento.',
+      ),
+    tributary: text
+      .nullable()
+      .describe(
+        'prod/cEANTrib, GTIN da unidade tributável, como declarado: texto com zeros à esquerda, "SEM GTIN" ou vazio. null: o XML não traz o elemento.',
+      ),
+  })
+    .nullable()
+    .describe(
+      "GTIN declarado no item, sem consulta ao Cadastro Centralizado de GTIN. Um código fora do padrão do XSD é mantido e a etapa XSD o recusa. null no objeto: versão processada antes do parser nfe-parser/10; reprocessar o documento o extrai do XML original.",
+    ),
   nt2026008: object({
     vUnComLiq: exactDecimal
       .nullable()

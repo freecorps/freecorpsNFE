@@ -213,6 +213,32 @@ describe("NT 2026.008 fields in the public projection", () => {
     expect(projectNfeItem(storedItem).nt2026008).toBeNull();
   });
 });
+describe("GTIN of the item in the public projection", () => {
+  const model = processNfe(fixture("invoice-authorized")).normalized!.document;
+  if (model.kind !== "invoice") throw new Error("invoice required");
+  it("projects the declared codes as text and passes the public schema", () => {
+    const item = projectNfeItem(model.products[0]);
+    expect(item.gtin).toEqual({ commercial: "SEM GTIN", tributary: "SEM GTIN" });
+    expect(nfeItem.parse(item)).toEqual(item);
+    const declared = projectNfeItem({
+      ...model.products[0]!,
+      gtin: { commercial: "07890000000017", tributary: "" },
+    });
+    expect(declared.gtin).toEqual({ commercial: "07890000000017", tributary: "" });
+    expect(nfeItem.parse(declared)).toEqual(declared);
+  });
+  it("tells an omitted element apart from a version processed before nfe-parser/10", () => {
+    const omitted = { ...model.products[0]!, gtin: { commercial: null, tributary: null } };
+    expect(projectNfeItem(omitted).gtin).toEqual({ commercial: null, tributary: null });
+    const { gtin: _gtin, ...stored } = model.products[0]!;
+    expect(projectNfeItem(stored).gtin).toBeNull();
+    expect(nfeItem.parse(projectNfeItem(stored)).gtin).toBeNull();
+  });
+  it("refuses a stored code that is not text", () => {
+    const numeric = { ...model.products[0]!, gtin: { commercial: 7890000000017, tributary: null } };
+    expect(() => projectNfeItem(numeric)).toThrow("DOCUMENT_INVALID");
+  });
+});
 describe("NT 2026.006 gPgtoVinc in the public projection", () => {
   const model = processNfe(fixture("invoice-payment-link")).normalized!.document;
   if (model.kind !== "invoice") throw new Error("invoice required");

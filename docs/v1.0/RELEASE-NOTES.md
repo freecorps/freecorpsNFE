@@ -83,7 +83,10 @@ página da lista que trazem uma NFC-e e a resposta de `getCapabilities`, e um
 `model` precisa do caso novo ou de um ramo padrão. O enum também ganha `"57"`
 e `"67"` (CT-e e CT-e OS importados, #560), com `payload.kind` próprio
 (`transport` e `transport-event`) e a regra de situação `cte-status/1`; a
-0.2.0 recusa da mesma forma as respostas que trazem um CT-e.
+0.2.0 recusa da mesma forma as respostas que trazem um CT-e. Cada item de NF-e ganha
+`gtin` (#10), com o GTIN da unidade comercial (`cEAN`) e da tributável
+(`cEANTrib`) como texto declarado; a 0.2.0 recusa com `INVALID_RESPONSE` toda
+página de itens de NF-e.
 A 0.3.0, que embute o 9.0.0, não foi publicada;
 ela também roda no Cloudflare Workers sem `fetch` adaptado (#472).
 

@@ -239,7 +239,7 @@ it("imports an NT 2026.006 payment link through REST and the SDK, and reprocessi
   await f.rebuild(documentId);
   const current = await read();
   expect(current.version.id).not.toBe(old.version.id);
-  expect(current.version.parserVersion).toBe("nfe-parser/9");
+  expect(current.version.parserVersion).toBe("nfe-parser/10");
   expect(current.payload.nt2026006).toEqual(detail.payload.nt2026006);
   // One fingerprint for both versions of the same original: no processing disagreement.
   expect(await f.t.run((ctx) => ctx.db.query("documentFiscalEvidence").collect())).toHaveLength(1);
@@ -317,6 +317,49 @@ it("imports the NF-e payment group through REST and the SDK, and reprocessing br
   expect(current.payload.payment).toEqual(payment);
   // One fingerprint for both versions of the same original: no processing disagreement.
   expect(await f.t.run((ctx) => ctx.db.query("documentFiscalEvidence").collect())).toHaveLength(1);
+  expect(current.fiscalSituation.conflicts).toEqual([]);
+});
+it("reprocessing a version from before nfe-parser/10 brings the GTIN of each item, once", async () => {
+  const f = await documentsFixture();
+  const imported = await f.importXml(xmlFixture("invoice-authorized"));
+  const documentId = imported.file.documentId! as Id<"fiscalDocuments">;
+  const read = async () => (await (await f.get(`/v1/documents/${documentId}`)).json()).data;
+  const items = async (versionId: string) =>
+    (await (await f.get(`/v1/documents/${documentId}/items`, `&versionId=${versionId}`)).json())
+      .data.page;
+  // Rewind the stored output to what nfe-parser/9 persisted: the codes exist only in the XML.
+  // Items live only in `documentItems`; `result` and the evidence snapshots keep no products.
+  await f.t.run(async (ctx) => {
+    await ctx.db.patch("documentVersions", imported.version._id, { parserVersion: "nfe-parser/9" });
+    for (const row of await ctx.db
+      .query("documentItems")
+      .withIndex("by_versionId_and_position", (q) => q.eq("versionId", imported.version._id))
+      .collect()) {
+      const { gtin: _gtin, ...item } = JSON.parse(row.data);
+      await ctx.db.patch("documentItems", row._id, { data: JSON.stringify(item) });
+    }
+  });
+  const old = await read();
+  expect((await items(old.version.id))[0].gtin).toBeNull();
+  const path = `/v1/documents/${documentId}/reprocess?companyId=${f.scope.companyId}`;
+  const reservation = (await (await f.request(path, "POST", {}, "gtin")).json()).data;
+  await f.t.action(internal.operationWorker.run, {
+    operationId: reservation.operationId,
+    generation: 1,
+  });
+  await f.rebuild(documentId);
+  const current = await read();
+  expect(current.version.id).not.toBe(old.version.id);
+  expect(current.version.parserVersion).toBe("nfe-parser/10");
+  expect((await items(current.version.id))[0].gtin).toEqual({
+    commercial: "SEM GTIN",
+    tributary: "SEM GTIN",
+  });
+  // The older version stays in the history as it was recorded.
+  expect((await items(old.version.id))[0].gtin).toBeNull();
+  // One fingerprint for both versions of the same original: no processing disagreement.
+  expect(await f.t.run((ctx) => ctx.db.query("documentFiscalEvidence").collect())).toHaveLength(1);
+  expect(current.summary.fiscalStatus).toBe("authorized");
   expect(current.fiscalSituation.conflicts).toEqual([]);
 });
 /**
@@ -463,7 +506,7 @@ it("lets the PL_010g interpretation with gPgtoVinc replace a PL_010f-era refusal
   await doc.rebuildFromOriginals();
   const current = await doc.read();
   expect(current.version.id).not.toBe(doc.stored.version.id);
-  expect(current.version.parserVersion).toBe("nfe-parser/9");
+  expect(current.version.parserVersion).toBe("nfe-parser/10");
   expect(current.payload.nt2026006.gPgtoVinc).toHaveLength(2);
   expect(current.summary.fiscalStatus).toBe("authorized");
   expect(current.fiscalSituation).toMatchObject({
@@ -538,7 +581,7 @@ it("reads documents stored before nfe-parser/3 and extracts the new fields on re
   await f.rebuild(documentId);
   const current = (await (await f.get(`/v1/documents/${documentId}`)).json()).data;
   expect(current.version.id).not.toBe(old.version.id);
-  expect(current.version.parserVersion).toBe("nfe-parser/9");
+  expect(current.version.parserVersion).toBe("nfe-parser/10");
   expect(current.payload.purpose).toMatchObject({ code: "1", label: "NF-e normal" });
   expect(current.payload.nt2026008).toEqual({ vProdLiqTot: null });
   expect(current.payload.nt2026006).toEqual({ gPgtoVinc: null });

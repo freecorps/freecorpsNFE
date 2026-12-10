@@ -18887,6 +18887,29 @@
                       "pattern": "^-?\\d+(?:\\.\\d+)?$",
                       "description": "Decimal exato, preservado como string; nunca converter para ponto flutuante."
                     },
+                    "gtin": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "commercial": {
+                              "description": "prod/cEAN, GTIN da unidade comercial, como declarado: texto com zeros à esquerda, \"SEM GTIN\" ou vazio. null: o XML não traz o elemento.",
+                              "type": ["string", "null"]
+                            },
+                            "tributary": {
+                              "description": "prod/cEANTrib, GTIN da unidade tributável, como declarado: texto com zeros à esquerda, \"SEM GTIN\" ou vazio. null: o XML não traz o elemento.",
+                              "type": ["string", "null"]
+                            }
+                          },
+                          "required": ["commercial", "tributary"],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "GTIN declarado no item, sem consulta ao Cadastro Centralizado de GTIN. Um código fora do padrão do XSD é mantido e a etapa XSD o recusa. null no objeto: versão processada antes do parser nfe-parser/10; reprocessar o documento o extrai do XML original."
+                    },
                     "nt2026008": {
                       "anyOf": [
                         {
@@ -19030,6 +19053,7 @@
                     "tributaryUnit",
                     "tributaryQuantity",
                     "tributaryUnitPrice",
+                    "gtin",
                     "nt2026008",
                     "taxes"
                   ],

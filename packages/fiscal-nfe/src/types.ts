@@ -1,5 +1,5 @@
 import type { CheckResult, ExactDecimal, ProcessingVersions } from "@freecorps/fiscal-core";
-export const PARSER_VERSION = "nfe-parser/9";
+export const PARSER_VERSION = "nfe-parser/10";
 export const NORMALIZER_VERSION = "nfe-normalizer/1";
 /**
  * Current rule. `nfe-status/1` stays supported so earlier receipts remain reproducible; `/2` lets
@@ -37,6 +37,16 @@ export interface ProductNetValues {
   vProdLiq: string | null;
   vICMSPrevisto: string | null;
 }
+/**
+ * `prod/cEAN` and `prod/cEANTrib` as declared, read by nfe-parser/10. Codes stay text: leading
+ * zeros, `SEM GTIN` and the empty value the XSD admits are kept as they are, and a value outside
+ * the XSD pattern is kept too, for the XSD step to report. `null` means the XML omits the element.
+ * It is never the result of a query to the Cadastro Centralizado de GTIN.
+ */
+export interface ProductGtin {
+  commercial: string | null;
+  tributary: string | null;
+}
 export interface NfeProduct {
   item: string;
   code: string;
@@ -53,6 +63,7 @@ export interface NfeProduct {
   tributaryUnit: string;
   tributaryQuantity: string;
   tributaryUnitPrice: string;
+  gtin: ProductGtin;
   nt2026008: ProductNetValues;
   taxes: DeclaredTaxField[];
 }

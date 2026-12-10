@@ -1,7 +1,7 @@
 {
   "version": 1,
   "model": "55",
-  "parser": "nfe-parser/9",
+  "parser": "nfe-parser/10",
   "normalizer": "nfe-normalizer/1",
   "rule": "nfe-status/2",
   "evaluatedAt": "2026-09-12T15:00:00Z",

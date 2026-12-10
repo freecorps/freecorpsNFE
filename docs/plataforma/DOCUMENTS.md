@@ -177,7 +177,7 @@ NFS-e do lote.
 | Resumo de evento | chave, autor, tipo, sequência, ocorrência, descrição, protocolo e registro                                                                                                                                                                              |
 | CT-e             | chave, ambiente, número, série, emissão, CFOP, natureza, `tpCTe`, modal, serviço, início/fim, emitente, remetente, expedidor, recebedor, destinatário, tomador, `vPrest`, `imp`, resumo de IBS/CBS, `vTotDFe`, chaves de NF-e transportadas e protocolo |
 | Evento de CT-e   | chave, ambiente, autor, tipo, sequência, ocorrência, descrição, cancelamento, correção, desacordo, cancelamento do desacordo e recibo                                                                                                                   |
-| Item             | número, código, descrição, NCM, CFOP, CEST, pedido/item do pedido, unidades comercial/tributária, quantidades, preços, total e tributos declarados                                                                                                      |
+| Item             | número, código, GTIN comercial/tributável, descrição, NCM, CFOP, CEST, pedido/item do pedido, unidades comercial/tributária, quantidades, preços, total e tributos declarados                                                                           |
 | Versão           | IDs públicos de versão/operação/artefato, SHA-256, origem, importação/publicação, parser, normalizador, processador, schema, diagnóstico e quantidade de itens                                                                                          |
 
 Valores monetários, quantidades, alíquotas e tributos decimais preservam a string
@@ -540,6 +540,46 @@ internos de parsing/normalização, coeficientes auxiliares, storage IDs, URLs d
 storage, credenciais, assinatura/certificado bruto e campos fora da lista
 explícita. A omissão do DTO não altera o modelo fiscal nem os bytes preservados.
 XML é exibido com nó de texto React, sem interpretar HTML.
+
+### GTIN dos itens
+
+O parser `nfe-parser/10` lê `prod/cEAN` e `prod/cEANTrib` de cada item, e a
+projeção os entrega em `gtin.commercial` e `gtin.tributary`, nos itens
+(`/items` e exportação). O XSD do PL_010g descreve `cEAN` como "GTIN (Global
+Trade Item Number) do produto, antigo código EAN ou código de barras" e
+`cEANTrib` como "GTIN (Global Trade Item Number) da unidade tributável, antigo
+código EAN ou código de barras", com o padrão
+`SEM GTIN|[0-9]{0}|[0-9]{8}|[0-9]{12,14}`.
+
+| No XML                                     | `gtin.commercial` / `gtin.tributary`                  | No console                                                                      |
+| ------------------------------------------ | ----------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Código de 8, 12, 13 ou 14 dígitos          | O texto declarado, com os zeros à esquerda            | O código, em fonte monoespaçada                                                 |
+| `SEM GTIN`                                 | `"SEM GTIN"`                                          | `SEM GTIN`                                                                      |
+| Elemento vazio, que o XSD admite           | `""`                                                  | Vazio no XML                                                                    |
+| Elemento ausente, que o XSD recusa         | `null`                                                | Não informado no XML                                                            |
+| Valor fora do padrão (letras, 7 dígitos)   | O texto declarado; a etapa XSD registra `XSD_INVALID` | O texto declarado                                                               |
+| Versão processada antes do `nfe-parser/10` | `gtin: null` no item                                  | "Não extraído nesta versão. Reprocesse o documento para lê-lo do XML original." |
+
+O código nunca vira número. O parser não confere o padrão nem o dígito
+verificador: recusar o código no parser faria um original já aceito virar
+recusa ao ser reprocessado, e as regras de GTIN da NT 2021.003 têm cronograma
+por grupo de mercadoria, que não vale como bloqueio de importação histórica. O
+XSD continua recusando o que está fora do padrão, com o efeito de sempre sobre
+a situação fiscal. Como em todo campo declarado, um elemento dentro de `cEAN` ou `cEANTrib`, ou um
+texto acima de 10.000 caracteres, recusa a importação com `XML_FIELD_INVALID`;
+o XSD também recusa esses XML, e reprocessar um original assim, aceito antes
+do `nfe-parser/10`, dá uma versão recusada, com a anterior preservada no
+histórico. A plataforma não consulta o Cadastro Centralizado de GTIN
+(CCG): `gtin` é o que o emitente declarou, nunca um resultado de verificação
+cadastral.
+
+Uma versão processada antes do `nfe-parser/10` tem `gtin: null`. O
+reprocessamento pelo console, por `POST /v1/documents/{documentId}/reprocess`
+ou pelo SDK extrai os códigos do XML original numa versão nova; as versões
+antigas continuam no histórico com `null`. Como `purpose`, `nt2026008` e
+`nt2026006`, `gtin` fica fora do fingerprint da evidência fiscal: reprocessar
+um original antigo não cria `PROCESSING_DISAGREEMENT` nem outro
+`document.event_received`.
 
 ## Paginação e situação fiscal
 

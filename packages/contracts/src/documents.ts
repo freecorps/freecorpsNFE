@@ -282,6 +282,17 @@ function declaredTotals(total: string, totals: ReturnType<typeof taxes>) {
     throw new Error("DOCUMENT_INVALID");
   return { vNF: total, vNFTot: found[0]?.value ?? null };
 }
+/**
+ * `cEAN`/`cEANTrib` read by nfe-parser/10, as with `nt2026008`: a stored version without them gives
+ * `null`. Inside, each code is the declared text (`SEM GTIN`, leading zeros, `""`), or `null` when
+ * the XML omits the element. 10 000 is the parser's limit for a declared field.
+ */
+function gtin(value: unknown) {
+  if (value === undefined) return null;
+  const input = object(value);
+  const code = (field: unknown) => (field === null ? null : text(field, 10_000));
+  return { commercial: code(input.commercial), tributary: code(input.tributary) };
+}
 export function projectNfeItem(value: unknown) {
   const input = object(value);
   return {
@@ -300,6 +311,7 @@ export function projectNfeItem(value: unknown) {
     tributaryUnit: text(input.tributaryUnit),
     tributaryQuantity: exact(input.tributaryQuantity),
     tributaryUnitPrice: exact(input.tributaryUnitPrice),
+    gtin: gtin(input.gtin),
     nt2026008: nt2026008(input.nt2026008, ["vUnComLiq", "vProdLiq", "vICMSPrevisto"]),
     taxes: taxes(input.taxes),
   };

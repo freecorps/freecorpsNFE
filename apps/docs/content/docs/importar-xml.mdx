@@ -92,7 +92,9 @@ O JSON da NF-e completa (`payload.kind: "invoice"`) traz, desde a versão 7.0.0 
 
 A plataforma não soma nem recalcula nenhum desses valores: os valores são texto decimal exato, iguais ao XML. A descrição oficial de cada campo está na [referência da API](/docs/api/documentjson). A plataforma lê o grupo `gPgtoVinc` como o XML o declara e não avalia as regras de validação da NT 2026.006 nem confere o pagamento: um meio de pagamento fora da tabela do IT, cuja rejeição na autorização o IT prevê, não muda a importação nem a situação fiscal.
 
-Uma versão processada antes desses campos traz `purpose: null`, `nt2026008: null` ou `nt2026006: null`. [Reprocesse](#reprocessar) o documento para extraí-los do original guardado.
+Cada item traz também `gtin`, com `commercial` (`cEAN`) e `tributary` (`cEANTrib`) como o XML os declara: texto com os zeros à esquerda, `"SEM GTIN"` ou vazio, e `null` quando o elemento falta. A plataforma não confere o código nem consulta o Cadastro Centralizado de GTIN.
+
+Uma versão processada antes desses campos traz `purpose: null`, `nt2026008: null`, `nt2026006: null` ou, nos itens, `gtin: null`. [Reprocesse](#reprocessar) o documento para extraí-los do original guardado.
 
 O pacote oficial de schemas com os campos da NT 2026.008 ainda não foi publicado. Um XML que os usa vira documento, com o original guardado, mas a etapa XSD registra `XSD_INVALID` e a situação fiscal fica `unknown`. Quando o pacote sair, o reprocessamento repete as etapas com o schema novo.
 

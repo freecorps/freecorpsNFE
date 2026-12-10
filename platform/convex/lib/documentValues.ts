@@ -276,6 +276,7 @@ export const nfeItem = v.object({
   tributaryUnit: v.string(),
   tributaryQuantity: v.string(),
   tributaryUnitPrice: v.string(),
+  gtin: v.union(v.object({ commercial: textOrNull, tributary: textOrNull }), v.null()),
   nt2026008: v.union(
     v.object({ vUnComLiq: textOrNull, vProdLiq: textOrNull, vICMSPrevisto: textOrNull }),
     v.null(),
