@@ -56,6 +56,29 @@ describe("portal de cartão e faturas", () => {
     }
   });
 
+  it("limita cada gestor a cinco aberturas por minuto, sem afetar outro gestor", async () => {
+    const f = await fixture();
+    await startCard(f);
+    const admin = await person(f.t, f.organizationId, "admin");
+    const open = (manager: typeof admin) =>
+      code(manager.action(api.billing.portal, { organizationId: f.organizationId }));
+    for (let i = 0; i < 5; i++) expect(await open(f.owner)).toBe("OK");
+    expect(await open(f.owner)).toBe("RATE_LIMITED");
+    // The refused call never reaches Stripe.
+    expect(f.fake.sent("/v1/billing_portal/sessions")).toHaveLength(5);
+    expect(await open(admin)).toBe("OK");
+    // Abandoning and changing the renewal have budgets of their own, per person.
+    for (let i = 0; i < 5; i++)
+      expect(
+        await code(
+          f.owner.action(api.billing.abandonCheckout, { organizationId: f.organizationId }),
+        ),
+      ).toBe("OK");
+    expect(
+      await code(f.owner.action(api.billing.abandonCheckout, { organizationId: f.organizationId })),
+    ).toBe("RATE_LIMITED");
+  });
+
   it.each([
     ["subscription_cancel", true],
     ["subscription_update", true],
