@@ -479,12 +479,21 @@ it("requires manager for organization export and removal invalidates a human tic
     ctx.db.patch("memberships", owner.membershipId, { state: "removed", version: 2 }),
   );
   expect((await f.download(token)).status).toBe(404);
+  // Outside the organization the export answers as a missing id would: nothing tells it exists.
   await expect(
     owner.client.query(api.exports.parts, {
       exportId: job.id,
       paginationOpts: { numItems: 20, cursor: null },
     }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("NOT_FOUND");
+  await expect(owner.client.mutation(api.exports.revoke, { exportId: job.id })).rejects.toThrow(
+    "NOT_FOUND",
+  );
+  const outsider = await actor(f, "owner");
+  await f.t.run((ctx) => ctx.db.delete("memberships", outsider.membershipId));
+  await expect(outsider.client.mutation(api.exports.revoke, { exportId: job.id })).rejects.toThrow(
+    "NOT_FOUND",
+  );
 });
 it("organization package includes its documents and unclassified originals but excludes another tenant", async () => {
   const f = await fixture(),

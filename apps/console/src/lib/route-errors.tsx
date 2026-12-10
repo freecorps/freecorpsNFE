@@ -69,6 +69,17 @@ export function ErrorNotice({ error, onRetry }: { error: unknown; onRetry: () =>
         A sessão pode ter expirado ou sua permissão foi alterada.
       </Notice>
     );
+  // A record that is gone and one outside the person's organizations answer alike (NOT_FOUND).
+  if (data && typeof data === "object" && "code" in data && data.code === "NOT_FOUND")
+    return (
+      <Notice
+        title="Registro não encontrado"
+        action={<Button onClick={onRetry}>Tentar de novo</Button>}
+      >
+        Ele pode ter sido removido, ou você não tem mais acesso a ele. Você continua no console e
+        nada foi alterado.
+      </Notice>
+    );
   return (
     <Notice
       title="Não foi possível carregar esta página."

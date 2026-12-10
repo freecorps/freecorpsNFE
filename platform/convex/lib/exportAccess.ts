@@ -111,6 +111,7 @@ export async function exportActor(ctx: QueryCtx, job: Doc<"documentExports">, ke
     // §2 and §7); every other one keeps the archive refusal.
     const { membership } = await requireMembership(ctx, job.organizationId, {
       closed: "export",
+      outsider: "NOT_FOUND",
       ...(job.assistedRequestId ? { archived: "allowed" as const } : {}),
     });
     if (membership._id !== job.membershipId) return deny("NOT_FOUND");

@@ -95,11 +95,13 @@ export type CustodyOption = { archived?: "allowed" };
 export async function requireMembership(
   ctx: QueryCtx,
   organizationId: Id<"organizations">,
-  options: { closed?: "export" } & CustodyOption = {},
+  options: { closed?: "export"; outsider?: "NOT_FOUND" } & CustodyOption = {},
 ) {
   const user = await requireUser(ctx);
   const membership = await findMembership(ctx, organizationId, user._id);
-  if (!membership || membership.state !== "active") return deny();
+  // `outsider: "NOT_FOUND"`: a call that reached the organization through a record's id answers
+  // as if the id did not exist, so a non-member cannot tell a foreign record from a missing one.
+  if (!membership || membership.state !== "active") return deny(options.outsider);
   const organization = await ctx.db.get("organizations", organizationId);
   if (!organization) return deny();
   if (options.archived !== "allowed") await assertOrganizationHot(ctx, organizationId);

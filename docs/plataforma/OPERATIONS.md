@@ -60,6 +60,10 @@ alcança operações de projetos que administra, pela concessão desse projeto, 
 só intervém em trabalho com `webhooks:manage`. A retomada ainda passa pela
 revalidação de execução: uma operação aceita por chave depende da chave e da
 concessão do projeto dela.
+Quem chega pelo id de uma operação, de um lote de importação ou de uma
+exportação sem ser membro ativo da organização dela (login sem membership,
+membro removido, outra organização) recebe `NOT_FOUND`, a mesma resposta de
+um id inexistente (`requireMembership` com `outsider: "NOT_FOUND"`).
 
 Depois da reativação de uma organização do arquivo econômico, as rotas de
 operação aceitam o ID anterior, resolvido pelo mapa da organização da chave,

@@ -305,7 +305,7 @@ describe("desfechos incertos e reconciliação", () => {
     });
     expect(await code(retry(viewer))).toBe("SCOPE_DENIED");
     const other = await fixture(f.t);
-    expect(await code(retry(other.owner))).toBe("ACCESS_DENIED");
+    expect(await code(retry(other.owner))).toBe("NOT_FOUND");
     expect((await f.t.run((ctx) => ctx.db.get("operations", operationId)))?.state).toBe("paused");
     await retry(f.owner);
     expect(await f.t.run((ctx) => ctx.db.get("operations", operationId))).toMatchObject({

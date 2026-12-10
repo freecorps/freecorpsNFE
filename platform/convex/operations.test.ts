@@ -736,7 +736,7 @@ it("sessão humana permitida consulta; viewer não pausa, membro removido não c
   ).rejects.toThrow("SCOPE_DENIED");
   await f.t.run((ctx) => ctx.db.patch("memberships", memberId, { state: "removed" }));
   await expect(actor.query(api.operations.get, { operationId: f.operationId })).rejects.toThrow(
-    "ACCESS_DENIED",
+    "NOT_FOUND",
   );
   await expect(f.t.query(api.operations.get, { operationId: f.operationId })).rejects.toThrow(
     "UNAUTHENTICATED",

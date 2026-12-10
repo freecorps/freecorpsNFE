@@ -218,7 +218,7 @@ it("envio sem resposta: reconsulta, ticket novo e confirmação não duplicam o 
   const outsider = await person(f.t, other.organizationId, "owner");
   await expect(
     outsider.query(api.imports.get, { importId: batch.importId, includeResults: false }),
-  ).rejects.toThrow("ACCESS_DENIED");
+  ).rejects.toThrow("NOT_FOUND");
   await expect(
     owner.query(api.imports.get, {
       importId: batch.importId,
