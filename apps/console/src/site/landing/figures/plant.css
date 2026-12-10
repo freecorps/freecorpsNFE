@@ -1,13 +1,12 @@
 /* Hero production line. Static state (no motion, no JS): the whole story lit,
    a stamped sheet between press and tray, the stack authorized, the beam on.
-   With motion, a 7 s cycle, three times (once on phones), then it holds: the
-   sheet leaves the bin (0 to 26%), crosses the light curtain (11 to 15%), is
-   stamped (29%), rides to the tray (36 to 60%), the signal climbs the mast
-   (60 to 66%), the beam carries it to the SEFAZ (66 to 73%), the windows
-   answer (74%), the answer returns (76 to 82%), the new sheet lights up as
-   authorized (83%) and the stack settles one sheet (84 to 96%), so the next
-   cycle starts identical. Geometry never fades: plain and stamped copies swap
-   visibility in one step. */
+   With motion, one 7 s cycle: the sheet leaves the bin (0 to 26%), crosses the
+   light curtain (11 to 15%), is stamped (29%), rides to the tray (36 to 60%),
+   the signal climbs the mast (60 to 66%), the beam carries it to the SEFAZ
+   (66 to 73%), the windows answer (74%), the answer returns (76 to 82%), the
+   new sheet lights up as authorized (83%) and the stack settles one sheet
+   (84 to 96%), so the next cycle starts identical. Geometry never fades:
+   plain and stamped copies swap visibility in one step. */
 
 .fig-plant .paper {
   fill: #1a2820;
@@ -178,11 +177,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  /* A few cycles, then the figure holds the last frame, which is the cycle's
-     own resting frame (#575): 22 endless animations on blurred SVG repainted
-     the hero on every frame for as long as the page stayed open. The beam's
-     dashes move eight times per cycle, so they stop with it. The cycles count
-     only while the figure is on screen (landing.css pauses it offscreen). */
+  /* Three cycles (one on phones), then it holds the last frame (#575). */
   .fig-plant {
     --plant-cycles: 3;
     --plant-flows: 24;

@@ -1,8 +1,4 @@
-/* Below the hero: every section after it, served with sections/*.css and the
-   other figures as /landing-below.css (site-plugin.ts). The page links it right
-   after the hero (home.tsx), so it never blocks the first paint, and the browser
-   holds the content after the link until it arrives. Shared tokens, buttons,
-   header, figure vocabulary and hero stay in landing.css. */
+/* Below the hero (#575, site-plugin.ts). */
 
 /* The mess: terms collapse into one call while the section is pinned. */
 .chaos {
@@ -811,7 +807,6 @@
   margin: 0 auto;
   padding: 120px var(--pad) 160px;
 }
-/* Scoped: the hero figure has a `stack` group of its own (plant.ts). */
 .guarantees .stack {
   display: grid;
   gap: 28px;
@@ -995,8 +990,7 @@
   }
 }
 @media (max-width: 640px) {
-  /* After the sections' own sizes (.closing h2), so phones keep one h2 size. The
-     hero has no h2, so this waits here with the sections. */
+  /* After .closing h2. */
   .landing h2 {
     font-size: 34px;
   }

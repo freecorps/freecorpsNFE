@@ -5,9 +5,7 @@
    supported); everything collapses to the lit end state under reduced motion
    or without JavaScript. The CSP forbids inline styles: classes only.
    Figures: iso-glow vocabulary (MIT), see LICENSES/iso-glow-MIT.txt.
-   This file, src/ui/fonts.css and figures/plant.css are the only styles that block the first
-   paint (/landing.css, #575): tokens, header, figure vocabulary and hero.
-   Everything below the hero goes in below.css or its section's file. */
+   Only the header and the hero here; the rest in below.css (#575). */
 
 html {
   background: #09100d;
@@ -712,8 +710,7 @@ a:hover > .arrow {
   font-size: 15px;
 }
 
-/* Small screens: every multi-column layout collapses to one column (the
-   sections below the hero do the same in below.css). */
+/* Small screens: every multi-column layout collapses to one column. */
 @media (max-width: 1024px) {
   .hero-inner {
     grid-template-columns: minmax(0, 1fr);

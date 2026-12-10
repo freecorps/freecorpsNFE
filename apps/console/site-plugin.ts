@@ -314,6 +314,13 @@ export function publicSitePlugin(origin = process.env.PUBLIC_SITE_ORIGIN, docs =
           /(<link\s+rel="preload"\s+href=")(\/(?:fonts|landing)\/[^"]+)"/g,
           (_, start: string, path: string) => `${start}${hashedPublicPath(path)}"`,
         );
+        // A preload written another way (attributes in another order) would keep the fixed
+        // address and download the file twice: the build stops.
+        const fixed = [...page.matchAll(/<link\b[^>]*>/g)].filter(
+          ([tag]) => /\brel="preload"/.test(tag) && /\bhref="\/(?:fonts|landing)\//.test(tag),
+        );
+        if (fixed.length > 0)
+          throw new Error(`Preload sem a cópia com hash: ${fixed.map(([tag]) => tag).join(" ")}`);
       }
       page = pageMetadata(page, publishedOrigin, "/");
       return publishedOrigin

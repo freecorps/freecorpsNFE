@@ -371,8 +371,8 @@ servidas em `/<nome>.css` no `vp dev` e em `/assets/<nome>-<hash>.css` no build.
 `landing/landing.css` (tokens, cabeçalho, vocabulário das figuras e hero) e
 `landing/figures/plant.css`, a figura do hero. `landing-below.css` junta
 `landing/below.css`, `landing/sections/*.css` e as demais figuras; o HTML a liga
-logo depois do hero, então o navegador pinta o hero sem esperá-la e segura só o
-que vem depois do link. O `index.html` pré-carrega o poster do hero e a Geist
+logo depois do hero, então o Chrome pinta o hero sem esperá-la e segura só o
+que vem depois do link (medido no Chrome; Firefox e Safari não foram medidos). O `index.html` pré-carrega o poster do hero e a Geist
 400 e 600, e o build troca esses endereços pelas cópias com hash que a folha
 cita. O HTML
 sai aceso no estado final e funciona sem JavaScript. `landing/client.ts`

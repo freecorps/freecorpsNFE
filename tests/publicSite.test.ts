@@ -701,6 +701,13 @@ describe("distribuição pública estática", () => {
     expect(() => plugin.transformIndexHtml(shell.replace("/landing.css", "/x.css"), home)).toThrow(
       /sem a folha/,
     );
+    // A preload whose attributes the swap does not recognize stops the build.
+    const reordered = shell.replace(
+      '<link rel="preload" href="/landing/hero-field.png" as="image"',
+      '<link as="image" href="/landing/hero-field.png" rel="preload"',
+    );
+    expect(reordered).not.toBe(shell);
+    expect(() => plugin.transformIndexHtml(reordered, home)).toThrow(/Preload sem a cópia/);
     expect(page).toContain("data-landing");
     const blocking = landingSheets["landing.css"]();
     const later = landingSheets["landing-below.css"]();
