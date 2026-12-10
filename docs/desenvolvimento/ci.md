@@ -1715,8 +1715,9 @@ confere o próprio alvo antes de escrever:
   antes de qualquer chamada de rede. Os outros roteiros abaixo não passam por
   esse helper nem por esse teste.
 - `prove-hosted-rate-limits.mjs` exige a credencial do operador da instalação
-  `elated-possum-295`, confere que o `/health` público serve o SHA informado
-  com `appEnv: installation` e `productEnv: sandbox`, e só cria orçamentos
+  `elated-possum-295`, confere que o `/health` público serve o SHA informado,
+  lê com a mesma credencial `operatorSummary:deployment` (`appEnv:
+  installation` e `productEnv: sandbox`) e só cria orçamentos
   sintéticos com prefixo aleatório no componente `rateLimiter`. No fim, reseta
   cada um e confere que nenhum ficou com a configuração de partições. O
   [README do componente](../../packages/convex-rate-limiter/README.md) a exige

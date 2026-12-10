@@ -21,8 +21,9 @@ run-name: "Fiscal capture: ${{ inputs.operation }}"
 # Without approval, and only a person in authorizedActors of deploy/issuance-gate.json may trigger
 # it. The Convex call of each operation is fixed in scripts/lib/capture-release.mjs; the runner
 # refuses an input the chosen operation does not take, so a company id never reaches halt. The
-# company comes only by its Convex id, because the inputs of a run are public. A /health that does
-# not confirm the site only warns for the stops (emergency_withdraw, halt) and refuses the others.
+# company comes only by its Convex id, because the inputs of a run are public. A deployment
+# summary that does not confirm the site only warns for the stops (emergency_withdraw, halt) and
+# refuses the others.
 # If GitHub or Actions is down, the alternative is removing the transport variable of the site in
 # the Convex dashboard (docs/operacao/captura-fiscal.md); a test keeps workflows from naming it.
 on:

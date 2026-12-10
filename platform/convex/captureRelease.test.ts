@@ -9,6 +9,7 @@ import {
   CAPTURE_TERMS_REACCEPT_DAYS,
   CAPTURE_TERMS_SHA256,
   CAPTURE_TERMS_VERSION,
+  captureFiscalHalted,
   captureTermsExpired,
   termsStanding,
 } from "./lib/fiscalCaptureRelease";
@@ -644,11 +645,11 @@ describe("parada geral (#424)", () => {
     await s.enable();
     await expect(halt(s, "resume")).rejects.toThrow("CAPTURE_FISCAL_NOT_HALTED");
     expect(await halt(s, "halt")).toEqual({ halted: true, version: 1 });
-    expect(await s.t.query(internal.captureRelease.haltState, {})).toEqual({ halted: true });
+    expect(await s.t.run((ctx) => captureFiscalHalted(ctx))).toBe(true);
     expect(await halt(s, "halt")).toEqual({ halted: true, version: 2 });
     expect(await halt(s, "resume")).toEqual({ halted: false, version: 3 });
     await expect(halt(s, "resume")).rejects.toThrow("CAPTURE_FISCAL_NOT_HALTED");
-    expect(await s.t.query(internal.captureRelease.haltState, {})).toEqual({ halted: false });
+    expect(await s.t.run((ctx) => captureFiscalHalted(ctx))).toBe(false);
     const rows = await s.t.run((ctx) => ctx.db.query("captureFiscalHalts").collect());
     expect(rows.map((r) => [r.version, r.kind, r.operator, r.runId])).toEqual([
       [1, "halt", "ana-freecorps", "4242"],

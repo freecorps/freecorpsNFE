@@ -1,6 +1,7 @@
 // Only this closed vocabulary crosses the log/artifact boundary. Never serialize Error.
 const phases = new Set([
   "revision",
+  "environment",
   "spa-root",
   "spa-login",
   "spa-console",

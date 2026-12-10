@@ -430,7 +430,9 @@ publicado à parte nem cadastrado de novo. O contrato está em
 
 - **Chave geral.** `FNFE_ISSUANCE_FISCAL=enabled` no deployment do site deixa
   as empresas liberarem. Ausente, ou com outro valor, é o corte geral. O
-  `/health` informa `issuanceFiscal`. `FNFE_ISSUANCE_ENV` e
+  resumo do deployment
+  ([`operatorSummary:deployment`](deploy-producao.md#perfil-e-chaves-fiscais-do-site))
+  informa `issuanceFiscal`. `FNFE_ISSUANCE_ENV` e
   `FNFE_NFSE_PRODUCTION_COMPANIES`, do deployment separado, derrubam o perfil
   se existirem, mesmo vazias.
 - **Liberação pela empresa.** `issuanceFiscal.enable` e `disable`, para
@@ -459,9 +461,10 @@ publicado à parte nem cadastrado de novo. O contrato está em
     `Cancelamento diverge` no run.
 
   As verificações estão em `scripts/lib/nfse-fiscal.mjs`, e as do run em
-  `scripts/lib/issuance-gate.mjs`. Um `/health` que não confirma o site recusa
-  tudo, menos a retirada, que segue com aviso. O recibo público e o recibo
-  selado vão ao artifact do run.
+  `scripts/lib/issuance-gate.mjs`. Um resumo do deployment
+  (`operatorSummary:deployment`) que não confirma o site recusa tudo, menos a
+  retirada, que segue com aviso. O recibo público e o recibo selado vão ao
+  artifact do run.
 
 ### Pré-condições para a primeira liberação
 
@@ -559,7 +562,8 @@ registrada.
 ### Ordem prevista até a primeira nota
 
 1. Com as pré-condições cumpridas, ligar `FNFE_ISSUANCE_FISCAL=enabled` no
-   site e conferir `issuanceFiscal: enabled` no `/health`.
+   site e conferir `issuanceFiscal: enabled` no resumo do deployment
+   (`operatorSummary:deployment`).
 2. Na empresa Freecorps, já cadastrada no site com A1 e perfil NFS-e, o
    proprietário libera a emissão no console, aceitando os termos.
 3. Rodar o probe de produção da empresa (`environment: "producao"`) e

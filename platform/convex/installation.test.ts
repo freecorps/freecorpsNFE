@@ -41,7 +41,8 @@ it("accepts an operator origin and reports it without enabling fiscal or collect
     apiUrl: "https://rest.operator.invalid",
     fiscalEnv: "disabled",
   });
-  expect(await (await t.fetch("/health")).json()).toMatchObject({
+  expect(await (await t.fetch("/health")).json()).toEqual({ status: "ok", sha: null });
+  expect(await t.query(internal.operatorSummary.deployment, {})).toMatchObject({
     appEnv: "installation",
     productEnv: "sandbox",
     fiscalEnv: "disabled",
@@ -111,9 +112,28 @@ it("refuses the retired NFS-e fiscal production mark on any deployment", async (
       vi.stubEnv("PRODUCT_ENV", "sandbox");
     }
   vi.stubEnv("FNFE_ISSUANCE_ENV", undefined);
-  expect(await (await t.fetch("/health")).json()).toMatchObject({
+  expect(await t.query(internal.operatorSummary.deployment, {})).toMatchObject({
     productEnv: "sandbox",
     issuanceFiscal: "disabled",
+  });
+});
+it("answers the anonymous health of the site without its fiscal switches", async () => {
+  const t = convexTest(schema, modules);
+  vi.stubEnv("FNFE_ISSUANCE_FISCAL", "enabled");
+  vi.stubEnv("FNFE_CAPTURE_FISCAL", "enabled");
+  vi.stubEnv("FNFE_CAPTURE_TRANSPORT", "sefaz");
+  const health = await t.fetch("/health");
+  expect(health.status).toBe(200);
+  expect(await health.json()).toEqual({ status: "ok", sha: null });
+  // Whoever holds the deploy key reads both switches open.
+  expect(await t.query(internal.operatorSummary.deployment, {})).toEqual({
+    status: "ok",
+    appEnv: "installation",
+    productEnv: "sandbox",
+    fiscalEnv: "disabled",
+    issuanceFiscal: "enabled",
+    captureFiscal: "enabled",
+    sha: null,
   });
 });
 it("keeps validation pinned to its existing origin", () => {
