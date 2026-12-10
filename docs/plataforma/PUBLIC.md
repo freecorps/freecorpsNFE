@@ -259,6 +259,23 @@ do console usam a mesma regra (`apps/console/page-request.mjs`) e também
 respondem `docs/404.html` com status 404 para uma página ausente sob `/docs`,
 inclusive com `.html`; sem esse arquivo, o 404 é curto.
 
+### Cabeçalhos de segurança
+
+A camada de assets aplica `public/_headers` só a arquivo existente. O que o
+Worker responde (proxy de autenticação, proxy da REST, fallback de endereço
+ausente) ou repassa do backend sai por `withSecurityHeaders`, de
+`apps/console/security-headers.ts`, nos dois Workers do console:
+`Strict-Transport-Security: max-age=31536000`, `X-Content-Type-Options:
+nosniff` e `Cross-Origin-Opener-Policy: same-origin`, sobrescrevendo o que o
+backend mandar. O `/*` de `_headers` traz os mesmos valores, e
+`apps/console/security-headers.test.ts` confere que não divergem. O HSTS
+ainda não tem `includeSubDomains`: ele entra quando todo host da zona estiver
+confirmado em HTTPS.
+
+`/.well-known/security.txt` (`public/.well-known/security.txt`) aponta os
+canais privados do [SECURITY.md](../../SECURITY.md) e vence em `Expires`;
+renove a data antes dela, no máximo um ano à frente.
+
 ### CSP
 
 A documentação roda sob a mesma CSP de `public/_headers`, sem `unsafe-inline`
