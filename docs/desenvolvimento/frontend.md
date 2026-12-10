@@ -902,8 +902,8 @@ nenhuma cor solta.
   `data-state="closed"` até a animação terminar, mostrando o conteúdo que tinha
   aberta (`useOpenSnapshot`).
 - Toque: com `pointer: coarse`, todo controle da lateral (na gaveta e na
-  lateral aberta em tela larga), das abas e dos menus mede pelo menos 44 px; a
-  lateral recolhida mantém os próprios tamanhos, com ícones centrados. Realce de `:hover` fica dentro de
+  lateral aberta em tela larga), das abas e dos menus mede pelo menos 44 px; na
+  lateral recolhida, os itens de navegação e a busca mantêm 36 px de altura. Realce de `:hover` fica dentro de
   `@media (hover: hover) and (pointer: fine)`, como nos botões, para não ficar
   preso depois do toque. Gaveta, diálogo e paleta travam a rolagem da página
   (`lockDocumentScroll` em `ui/focus.ts`), e as áreas roláveis deles usam
