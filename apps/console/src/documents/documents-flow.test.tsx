@@ -374,6 +374,11 @@ it("says what an imported XML's authorization does not prove, and not for a capt
   state.queries["documents:detail"] = detail("distribution-xml");
   view.rerender(<Documents org={org} contextKey="test" />);
   expect(screen.queryByText(/cadeia ICP-Brasil/)).toBeNull();
+  // An imported NFS-e has no protocol of a SEFAZ: the warning is not about it.
+  state.queries["documents:detail"] = { ...detail("imported-xml"), model: "nfse" };
+  view.rerender(<Documents org={org} contextKey="test" />);
+  expect(screen.queryByText(/cadeia ICP-Brasil/)).toBeNull();
+  expect(screen.getByText(/A situação fiscal desta NFS-e não foi consultada/)).toBeTruthy();
 });
 
 const detailFixture = {
