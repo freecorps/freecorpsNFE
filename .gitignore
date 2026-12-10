@@ -50,3 +50,6 @@ dist-ssr
 
 # Worktrees locais dos agentes do Claude Code
 .claude/worktrees/
+
+# Bytecode do Python dos scripts.
+__pycache__/
