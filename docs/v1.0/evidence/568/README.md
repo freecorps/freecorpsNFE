@@ -44,9 +44,13 @@ escreve".
 | `getCapabilities`     |         110,7 → 87,6 |          77,6 → 93,3 |         78,4 → 104,4 |
 | `listDocuments (404)` |        114,3 → 127,2 |        111,2 → 109,2 |        138,1 → 126,9 |
 
-`getOperation` fica mais rápido nos três pares (12, 60 e 12 ms de mediana a
-menos), sinal compatível com a rota ter deixado de ser mutation. A diferença
-típica, perto de 12 ms, está na mesma ordem do ruído local: `getCapabilities`,
+`getOperation` tem mediana menor nos três pares (cerca de 13, 60 e 12 ms a
+menos), sinal compatível com a rota ter deixado de ser mutation. A cauda não é
+consistente: no par 1 o p90 subiu de 160,8 para 212,5 ms e o máximo de 174,8
+para 278,0 ms; nos pares 2 e 3 o p90 caiu (176,1 para 128,1 ms e 152,1 para
+114,0 ms). Com esse ruído, a medição local não permite afirmar ganho de
+latência. A diferença típica de mediana, de 12 a 13 ms, está na mesma ordem
+do ruído local: `getCapabilities`,
 cujo caminho local não mudou, varia até 26 ms para cima ou para baixo entre
 rodadas. Nas outras rotas não há diferença local distinguível do ruído: a
 mutation de registro de acesso que deixou de existir só roda no hospedado,
