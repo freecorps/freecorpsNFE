@@ -167,7 +167,11 @@ formatação, seletor de empresa, componentes de produto) saem num chunk só,
 chega, a página anterior fica por 150 ms e depois dá lugar a "Carregando a
 página…" dentro do shell, por pelo menos 300 ms (`defaultPendingMs` e
 `defaultPendingMinMs`). "Verificando sua sessão…" aparece só enquanto a sessão
-é conferida. Voltar e avançar restauram a rolagem.
+é conferida. As esperas da sessão, da organização e do código da página usam o
+mesmo `PageSkeleton` (`ui/layout.tsx`), com a geometria de `PageHeader` e de um
+`Card`, e os esqueletos pulsam numa fase comum: a carga passa de uma etapa à
+outra sem mudar nada na tela, e o Início chega com o cabeçalho e o cartão no
+mesmo lugar (#565). Voltar e avançar restauram a rolagem.
 
 ### Casa e redirecionamento
 
@@ -550,8 +554,13 @@ sessão Better Auth (o cookie que o plugin cross-domain mantém em
 `localStorage["better-auth_cookie"]`, com `session_token` não vencido;
 `session-hint.ts`), o `console-entry.ts` carrega `session-boot.ts` junto do `main`, e o
 token Convex e o `get-session` são pedidos em paralelo enquanto o código baixa.
-O `main` espera essas respostas por até 4 s (`earlyAuthWaitMs`) antes do
-primeiro render e entrega o token ao provider como `initialToken`. Em `/app`,
+O `main` espera essas respostas por até 500 ms depois de carregar
+(`earlyAuthWaitMs`) antes do primeiro render e entrega o token ao provider como
+`initialToken`; sem resposta nesse prazo, renderiza sem ele e o provider pede o
+token. Até o primeiro render, o `console.html` mostra o aviso "Carregando o
+painel…" no fundo do tema. Com sessão guardada, o render seguinte já é a
+moldura com o esqueleto da página; sem ela, o mesmo esqueleto aparece sem a
+moldura até a tela de sessão. Em `/app`,
 o chunk de organizações sai junto do `main`. O cliente Convex abre a conexão
 na avaliação do `main` e reutiliza o primeiro token até perto do vencimento
 (`initialAuthTokenReuse`).

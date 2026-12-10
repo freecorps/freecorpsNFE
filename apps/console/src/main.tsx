@@ -48,7 +48,7 @@ if (typeof window !== "undefined") captureInvitationLink(window.location, window
 // Any failure of that head start renders without the token, never leaves the page blank.
 void settledEarlyToken()
   .catch(() => null)
-  .then((initialToken) =>
+  .then((initialToken) => {
     createRoot(document.getElementById("root")!).render(
       <StrictMode>
         <ConvexBetterAuthProvider
@@ -59,5 +59,5 @@ void settledEarlyToken()
           <RouterProvider router={router} />
         </ConvexBetterAuthProvider>
       </StrictMode>,
-    ),
-  );
+    );
+  });

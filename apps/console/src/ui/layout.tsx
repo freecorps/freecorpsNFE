@@ -1,4 +1,4 @@
-import { useId, type ReactNode, type Ref } from "react";
+import { useId, useState, type ReactNode, type Ref } from "react";
 import { IconButton } from "./button";
 import { Icon, type IconName } from "./icons";
 
@@ -256,6 +256,9 @@ export function DisabledReason({
   );
 }
 
+/** Período do pulso de `.ui-skeleton` (`ui/ui.css`), em milissegundos; cada esqueleto o aplica. */
+const skeletonPulseMs = 1600;
+
 /** Espaço reservado enquanto carrega. O texto para o leitor de tela fica em `label`. */
 export function Skeleton({
   width = "100%",
@@ -266,10 +269,21 @@ export function Skeleton({
   height?: number | string;
   className?: string;
 }) {
+  // Every skeleton pulses in the same phase, counted from the page's start: one that replaces
+  // another (the session's wait, then the organization's, then the page's code) continues the
+  // pulse instead of restarting it, so the swap does not blink.
+  const [phase] = useState(() =>
+    typeof performance === "undefined" ? 0 : -(performance.now() % skeletonPulseMs),
+  );
   return (
     <span
       className={className ? `ui-skeleton ${className}` : "ui-skeleton"}
-      style={{ width, height }}
+      style={{
+        width,
+        height,
+        animationDuration: `${skeletonPulseMs}ms`,
+        animationDelay: `${Math.round(phase)}ms`,
+      }}
       aria-hidden="true"
     />
   );
@@ -282,5 +296,32 @@ export function SkeletonBlock({ label, lines = 3 }: { label: string; lines?: num
         <Skeleton key={index} width={index === lines - 1 ? "60%" : "100%"} />
       ))}
     </div>
+  );
+}
+
+/**
+ * A página inteira enquanto carrega: o cabeçalho e um cartão, na geometria de `PageHeader` e
+ * `Card`. A sessão, a organização e o código da página esperam com este mesmo esqueleto, então
+ * a troca entre essas etapas não muda nada na tela; a página chega no lugar dele, com o
+ * cabeçalho na mesma altura e, no Início, o mesmo cartão (#565).
+ */
+export function PageSkeleton({ label, children }: { label: string; children?: ReactNode }) {
+  return (
+    <Page>
+      <header className="ui-page-header" aria-hidden="true">
+        <div className="ui-page-header__text">
+          <p className="ui-page-header__title">
+            <Skeleton className="ui-skeleton--text" width="6em" height="0.75em" />
+          </p>
+          <p className="ui-page-header__description">
+            <Skeleton className="ui-skeleton--text" width="16em" height="0.75em" />
+          </p>
+        </div>
+      </header>
+      <Card>
+        <SkeletonBlock label={label} lines={4} />
+      </Card>
+      {children}
+    </Page>
   );
 }

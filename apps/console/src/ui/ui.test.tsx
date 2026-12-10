@@ -13,12 +13,13 @@ import { DataTable } from "./data-table";
 import { Disclosure } from "./disclosure";
 import { CodeBlock, Progress } from "./code-block";
 import { RadioCard } from "./choice";
-import { Callout, Card } from "./layout";
+import { Callout, Card, PageSkeleton, Skeleton } from "./layout";
 import { readThemePreference, setThemePreference, THEME_STORAGE_KEY } from "./theme";
 
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 describe("Button", () => {
@@ -601,5 +602,30 @@ describe("Disclosure, CodeBlock, Progress, RadioCard e Callout com título", () 
       </Callout>,
     );
     expect(screen.getByRole("heading", { level: 2, name: "Empresa indisponível" })).toBeTruthy();
+  });
+});
+
+describe("PageSkeleton", () => {
+  it("desenha a mesma página em cada etapa da carga, só o anúncio muda", () => {
+    vi.spyOn(performance, "now").mockReturnValue(0);
+    const session = render(<PageSkeleton label="Verificando sua sessão…" />);
+    expect(screen.getByRole("status").textContent).toBe("Verificando sua sessão…");
+    const sessionMarkup = session.container.innerHTML;
+    session.unmount();
+    const page = render(<PageSkeleton label="Carregando a página…" />);
+    expect(page.container.innerHTML).toBe(
+      sessionMarkup.replace("Verificando sua sessão…", "Carregando a página…"),
+    );
+  });
+
+  it("um esqueleto montado depois continua o pulso na mesma fase", () => {
+    const now = vi.spyOn(performance, "now").mockReturnValue(250);
+    const first = render(<Skeleton />);
+    const firstDelay = (first.container.firstChild as HTMLElement).style.animationDelay;
+    now.mockReturnValue(250 + 3 * 1600);
+    const later = render(<Skeleton />);
+    expect(firstDelay).toBe("-250ms");
+    expect((later.container.firstChild as HTMLElement).style.animationDelay).toBe(firstDelay);
+    expect((later.container.firstChild as HTMLElement).style.animationDuration).toBe("1600ms");
   });
 });

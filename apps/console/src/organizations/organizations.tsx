@@ -37,6 +37,7 @@ import {
   EmptyState,
   Page,
   PageHeader,
+  PageSkeleton,
   SkeletonBlock,
   StatusBadge,
   type Tone,
@@ -119,11 +120,7 @@ function failure(error: unknown) {
     : "Não foi possível concluir. Confira sua conexão e tente novamente.";
 }
 function Pending({ label = "Confirmando o acesso à organização…" }: { label?: string }) {
-  return (
-    <Page>
-      <SkeletonBlock label={label} lines={4} />
-    </Page>
-  );
+  return <PageSkeleton label={label} />;
 }
 function Feedback({ error, message = "" }: { error: string; message?: string }) {
   return (
@@ -374,15 +371,14 @@ export function OrganizationFrame({
   const drafts = useHasDrafts();
   if (!connection.isWebSocketConnected)
     return (
-      <Page>
-        <SkeletonBlock label="Reconectando ao servidor…" lines={4} />
+      <PageSkeleton label="Reconectando ao servidor…">
         {drafts && (
           <p className="ui-help" role="status">
             Suas alterações não salvas ficam guardadas nesta aba e voltam quando o acesso for
             confirmado.
           </p>
         )}
-      </Page>
+      </PageSkeleton>
     );
   if (!entry) return <Pending />;
   return (

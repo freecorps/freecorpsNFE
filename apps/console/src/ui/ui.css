@@ -1480,21 +1480,21 @@
     display: block;
     height: 12px;
     border-radius: 6px;
-    background: linear-gradient(
-      90deg,
-      var(--color-surface-2) 25%,
-      var(--color-surface-selected) 50%,
-      var(--color-surface-2) 75%
-    );
-    background-size: 200% 100%;
-    animation: ui-shimmer 1.6s ease-in-out infinite;
+    background: var(--color-surface-selected);
+    /*
+     * Pulso de opacidade, que o compositor anima sem repintar. `Skeleton` (`ui/layout.tsx`) aplica
+     * a duração e a fase de `skeletonPulseMs`, que põem cada esqueleto na mesma fase.
+     */
+    animation: ui-pulse 1.6s ease-in-out infinite;
   }
-  @keyframes ui-shimmer {
-    from {
-      background-position: 100% 0;
-    }
-    to {
-      background-position: -100% 0;
+  /* Na linha de um texto (o título e a descrição de `PageSkeleton`): a linha mantém a altura do texto. */
+  .ui-skeleton.ui-skeleton--text {
+    display: inline-block;
+    vertical-align: middle;
+  }
+  @keyframes ui-pulse {
+    50% {
+      opacity: 0.45;
     }
   }
   @media (prefers-reduced-motion: reduce) {

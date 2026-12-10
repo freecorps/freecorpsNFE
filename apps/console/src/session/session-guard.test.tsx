@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { createElement } from "react";
+import { createElement, type ReactElement } from "react";
 import { renderToString } from "react-dom/server";
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterAll, afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
@@ -91,7 +91,8 @@ vi.mock("@tanstack/react-router", async (original) => ({
       children as never,
     ),
 }));
-import { ProtectedLayout } from "./session-layout";
+import { PagePending, Pending, ProtectedLayout } from "./session-layout";
+import { PageSkeleton } from "../ui/layout";
 import { discardDrafts, hasDraft, useFormDraft } from "../lib/form-drafts";
 
 // Relógio fixo: as fixtures são relativas a este instante, longe de virada de dia e de mês
@@ -352,4 +353,16 @@ it("stays on the page and says so when the server does not confirm the logout", 
   expect(await screen.findByText("Não foi possível confirmar a saída.")).toBeTruthy();
   expect(state.leave).not.toHaveBeenCalled();
   expect(state.clearAuth).not.toHaveBeenCalled();
+});
+
+it("a sessão e o código da página esperam com o mesmo esqueleto de página (#565)", () => {
+  vi.spyOn(performance, "now").mockReturnValue(0);
+  const markup = (node: ReactElement) => render(node).container.innerHTML;
+  expect(markup(createElement(Pending))).toBe(
+    markup(createElement(PageSkeleton, { label: "Verificando sua sessão…" })),
+  );
+  expect(markup(createElement(PagePending))).toBe(
+    markup(createElement(PageSkeleton, { label: "Carregando a página…" })),
+  );
+  vi.restoreAllMocks();
 });
