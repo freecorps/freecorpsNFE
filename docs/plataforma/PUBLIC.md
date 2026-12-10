@@ -154,7 +154,9 @@ O tema da documentação é o da landing: fundo noturno com neutros esverdeados,
 um único acento (fósforo), pílulas nos controles, painéis de 16px e blocos de
 código de 12px, só escuro. Os tokens de `landing/landing.css` estão mapeados nas
 variáveis `--color-fd-*` do Fumadocs em `apps/docs/app/app.css`, com Geist e
-Geist Mono servidas de `apps/console/public/fonts/` (licença OFL ao lado). O
+Geist Mono declaradas em `apps/console/src/ui/fonts.css`, as mesmas da landing
+e do painel; os arquivos ficam em `apps/console/public/fonts/` (licença OFL ao
+lado) e o build os serve com hash em `/assets/`. O
 realce de código usa um tema Shiki próprio (`app/lib/code-theme.ts`) que troca
 as cores inline por classes. O texto corrido fica um tom abaixo do texto
 principal, para que títulos, negrito e links se destaquem; código inline usa o
@@ -208,16 +210,40 @@ conforme [DESIGN.md](../../DESIGN.md#ícone-de-aba). O `index.html` e o
 de 16, 32 e 48 pixels. A landing, o console e os guias recebem esses arquivos
 da raiz do mesmo site.
 
-Cache: `/assets/*` (console) e `/docs/assets/*` (documentação) têm
-`public, max-age=31536000, immutable`. Os estáticos de nome fixo, `theme.js`,
-`landing.css`, `landing-below.css`, `/fonts/*`, `/landing/*`, `favicon.png` e `favicon.ico`, têm
-`no-cache`: o navegador guarda a cópia e a revalida pelo ETag a cada uso, e um
-arquivo inalterado custa um 304. O nome fica fixo porque `theme.js` é o script
-clássico do `index.html` e do `console.html`, o `robots.txt` cita as duas folhas da landing, `/fonts/` e
-`/landing/`, a documentação carrega as mesmas fontes, `/fonts/` guarda as
-licenças delas e os favicons são pedidos pelo nome. O resto fica com o `no-store` da regra `/*`,
-inclusive HTML, `docs.data` e os `.data` das páginas, `search.json`,
-`llms*.txt`, os `.md`, `robots.txt` e os exemplos para baixar. Todo nome
+Cache (#574), por tipo de arquivo:
+
+- `/assets/*` (console) e `/docs/assets/*` (documentação) têm
+  `public, max-age=31536000, immutable`. Em `/assets/` ficam também as folhas da
+  landing (`landing-<hash>.css` e `landing-below-<hash>.css`) e as cópias com hash das fontes
+  (`geist-*-<hash>.woff2`) e do poster do hero (`hero-field-<hash>.png`):
+  `apps/console/site-assets.ts` deriva o hash só dos bytes, e o build da
+  documentação, separado, escreve o mesmo endereço que o console emite. Uma
+  declaração só, `apps/console/src/ui/fonts.css`, serve à landing, aos guias e
+  ao painel, que baixam cada peso uma vez para o site todo. O build do console
+  para se um guia citar em `/assets/` um arquivo que ele não emite.
+- A landing (`/`) e as páginas HTML dos guias têm `no-cache`, posto pelo Worker
+  (`asset-fallback.ts`): o HTML é o mesmo para todo visitante e não leva
+  sessão, então a visita repetida custa um 304 pelo ETag e uma versão nova
+  aparece na visita seguinte. A regra fica no Worker porque, no `_headers`, a
+  regra exata `/` rodou antes de `/*` no Worker publicado (ver a indexação,
+  abaixo).
+- Os estáticos de nome fixo, `theme.js`, `/fonts/*`, `/landing/*`,
+  `favicon.png` e `favicon.ico`, têm `no-cache`, que revalida pelo ETag a cada
+  uso. `theme.js` é o script clássico do `console.html` (a landing não o
+  carrega), `/fonts/` guarda as licenças ao lado das fontes, `/landing/` a
+  imagem de prévia que os links pedem pelo nome, e os favicons são pedidos
+  pelo nome.
+- O resto fica com o `no-store` da regra `/*`, inclusive o HTML do painel
+  (`console.html`, também a resposta das rotas internas), `docs.data` e os
+  `.data` das páginas, `search.json`, `llms*.txt`, os `.md`, `robots.txt` e os
+  exemplos para baixar.
+
+Medição no `wrangler dev` sobre o build publicado, no Chromium, antes e depois
+da #574: a segunda visita à landing passou de 9 requisições à rede (HTML
+inteiro, 72 KB, e 8 revalidações) para 2 (o HTML em 304 e o favicon), e ir da
+landing ao painel ou aos guias deixou de baixar as 4 fontes de novo. O
+Chromium já restaurava a landing do bfcache com `no-store`; o efeito em outros
+navegadores não foi medido. Todo nome
 em `/docs/assets` traz o hash do conteúdo: os do Vite, os scripts
 `inline/<hash>.js` e a folha `inline-<hash>.css` do build da documentação.
 `apps/docs/scripts/build.mjs` recusa um arquivo ali sem hash, que ficaria
@@ -339,14 +365,16 @@ de emissão só no sandbox ou desligada.
 
 A página tem tema escuro único e figuras isométricas no estilo iso-glow (MIT, `LICENSES/iso-glow-MIT.txt`),
 uma por módulo em `landing/figures/`, cada uma com o próprio CSS e, quando
-reage a clique ou hover, um `.client.ts`. O plugin monta duas folhas (#575).
-`/landing.css`, a única que bloqueia a primeira pintura, junta
+reage a clique ou hover, um `.client.ts`. O plugin monta duas folhas (#575),
+servidas em `/<nome>.css` no `vp dev` e em `/assets/<nome>-<hash>.css` no build.
+`landing.css`, a única que bloqueia a primeira pintura, junta `src/ui/fonts.css`,
 `landing/landing.css` (tokens, cabeçalho, vocabulário das figuras e hero) e
-`landing/figures/plant.css`, a figura do hero. `/landing-below.css` junta
-`landing/below.css`, `landing/sections/*.css` e as demais figuras; o HTML a
-liga logo depois do hero, então o navegador pinta o hero sem esperá-la e segura
-só o que vem depois do link. O `index.html` pré-carrega o poster do hero e as
-Geist 400 e 600. O HTML
+`landing/figures/plant.css`, a figura do hero. `landing-below.css` junta
+`landing/below.css`, `landing/sections/*.css` e as demais figuras; o HTML a liga
+logo depois do hero, então o navegador pinta o hero sem esperá-la e segura só o
+que vem depois do link. O `index.html` pré-carrega o poster do hero e a Geist
+400 e 600, e o build troca esses endereços pelas cópias com hash que a folha
+cita. O HTML
 sai aceso no estado final e funciona sem JavaScript. `landing/client.ts`
 acrescenta as demos, as interações das figuras e, em desktop com WebGPU, os
 shaders do pacote `shaders`, carregados sob demanda, sem telemetria e em meia

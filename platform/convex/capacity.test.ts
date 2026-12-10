@@ -168,14 +168,7 @@ it("reserva uma vez, mede bytes físicos do blob uma vez e libera só após excl
 it("movimento nulo não lê nem regrava o total, e a recontagem só vê estoque que mudou (#67)", async () => {
   const f = await fixture({ filesBytes: 100 });
   const row = (metric: "filesBytes" | "databaseBytes") =>
-    f.t.run((ctx) =>
-      ctx.db
-        .query("capacityTotals")
-        .withIndex("by_organizationId_and_period_and_metric", (q) =>
-          q.eq("organizationId", f.organizationId).eq("period", "stock").eq("metric", metric),
-        )
-        .unique(),
-    );
+    f.t.run((ctx) => capacityTotal(ctx, f.organizationId, metric, Date.now()));
   // Reservas de zero byte confirmadas e liberadas não criam total.
   await f.t.run(async (ctx) => {
     await reserveCapacity(ctx, f.organizationId, "filesBytes", "import:vazio", 0);
@@ -582,7 +575,8 @@ it("restauração reconcilia ponteiros omitidos e removidos e recalcula saldo an
   expect(await f.total("filesBytes")).toMatchObject({ committed: 19, reserved: 0 });
   const records = await f.t.run((ctx) => ctx.db.query("capacityRecords").collect());
   expect(records).toHaveLength(1);
-  expect(await f.total("exportsCount")).toMatchObject({ reserved: 0 });
+  // A lane emptied by the release goes away; a missing total reads as zero (#579).
+  expect((await f.total("exportsCount"))?.reserved ?? 0).toBe(0);
   expect(await f.total("temporaryBytes")).toMatchObject({ committed: 0, reserved: 0 });
   expect(await f.total("databaseBytes")).toMatchObject({
     committed: records[0]!.size,

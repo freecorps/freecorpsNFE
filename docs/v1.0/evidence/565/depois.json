@@ -1,0 +1,377 @@
+{
+  "label": "depois",
+  "pages": [
+    {
+      "id": "inicio",
+      "path": "/app/<org>",
+      "cls": 0.004,
+      "fcp": 436,
+      "shifts": [
+        {
+          "at": 3115,
+          "value": 0.00016015089163237312,
+          "sources": [
+            "body."
+          ]
+        },
+        {
+          "at": 6143,
+          "value": 0.003982419195816186,
+          "sources": [
+            "div.app-sidebar__scroll",
+            "button.app-search"
+          ]
+        },
+        {
+          "at": 6227,
+          "value": 0.00004029854145233196,
+          "sources": [
+            "span.app-env-banner__message"
+          ]
+        }
+      ],
+      "states": [
+        {
+          "at": 381,
+          "text": "Carregando o painel…",
+          "shell": false,
+          "h1": "",
+          "skeletons": 0,
+          "labels": ""
+        },
+        {
+          "at": 5724,
+          "text": "",
+          "shell": false,
+          "h1": "",
+          "skeletons": 0,
+          "labels": ""
+        },
+        {
+          "at": 5947,
+          "text": "",
+          "shell": true,
+          "h1": "",
+          "skeletons": 13,
+          "labels": "Verificando sua sessão…"
+        },
+        {
+          "at": 6139,
+          "text": "",
+          "shell": true,
+          "h1": "Início",
+          "skeletons": 4,
+          "labels": "Carregando o resumo…"
+        },
+        {
+          "at": 6626,
+          "text": "",
+          "shell": true,
+          "h1": "Início",
+          "skeletons": 6,
+          "labels": "Carregando os documentos… | Carregando as importações…"
+        },
+        {
+          "at": 7220,
+          "text": "",
+          "shell": true,
+          "h1": "Início",
+          "skeletons": 3,
+          "labels": "Carregando as importações…"
+        },
+        {
+          "at": 7308,
+          "text": "",
+          "shell": true,
+          "h1": "Início",
+          "skeletons": 0,
+          "labels": ""
+        }
+      ],
+      "placeholderChanges": 7,
+      "frames": 83
+    },
+    {
+      "id": "documentos",
+      "path": "/app/<org>/documents",
+      "cls": 0.0078,
+      "fcp": 432,
+      "shifts": [
+        {
+          "at": 3147,
+          "value": 0.00016015089163237312,
+          "sources": [
+            "body."
+          ]
+        },
+        {
+          "at": 6232,
+          "value": 0.003982419195816186,
+          "sources": [
+            "div.app-sidebar__scroll",
+            "button.app-search"
+          ]
+        },
+        {
+          "at": 6330,
+          "value": 0.00004029854145233196,
+          "sources": [
+            "span.app-env-banner__message"
+          ]
+        },
+        {
+          "at": 7306,
+          "value": 0.0036599108367626884,
+          "sources": [
+            "div.fiscal-context",
+            "div.ui-stack"
+          ]
+        },
+        {
+          "at": 7855,
+          "value": 0.00007068697454507458,
+          "sources": [
+            "td.",
+            "td.",
+            "th.",
+            "th."
+          ]
+        }
+      ],
+      "states": [
+        {
+          "at": 380,
+          "text": "Carregando o painel…",
+          "shell": false,
+          "h1": "",
+          "skeletons": 0,
+          "labels": ""
+        },
+        {
+          "at": 5713,
+          "text": "",
+          "shell": false,
+          "h1": "",
+          "skeletons": 0,
+          "labels": ""
+        },
+        {
+          "at": 6034,
+          "text": "",
+          "shell": true,
+          "h1": "",
+          "skeletons": 13,
+          "labels": "Verificando sua sessão…"
+        },
+        {
+          "at": 6229,
+          "text": "",
+          "shell": true,
+          "h1": "",
+          "skeletons": 6,
+          "labels": "Carregando a página…"
+        },
+        {
+          "at": 7201,
+          "text": "",
+          "shell": true,
+          "h1": "Documentos fiscais",
+          "skeletons": 2,
+          "labels": "Carregando empresas disponíveis…"
+        },
+        {
+          "at": 7595,
+          "text": "",
+          "shell": true,
+          "h1": "Documentos fiscais",
+          "skeletons": 0,
+          "labels": ""
+        }
+      ],
+      "placeholderChanges": 6,
+      "frames": 104
+    },
+    {
+      "id": "empresas",
+      "path": "/app/<org>/companies",
+      "cls": 0.004,
+      "fcp": 436,
+      "shifts": [
+        {
+          "at": 3133,
+          "value": 0.00016015089163237312,
+          "sources": [
+            "body."
+          ]
+        },
+        {
+          "at": 6267,
+          "value": 0.003982419195816186,
+          "sources": [
+            "div.app-sidebar__scroll",
+            "button.app-search"
+          ]
+        },
+        {
+          "at": 6385,
+          "value": 0.00004029854145233196,
+          "sources": [
+            "span.app-env-banner__message"
+          ]
+        },
+        {
+          "at": 7559,
+          "value": 0.00028823580434456444,
+          "sources": [
+            "td.",
+            "th."
+          ]
+        }
+      ],
+      "states": [
+        {
+          "at": 374,
+          "text": "Carregando o painel…",
+          "shell": false,
+          "h1": "",
+          "skeletons": 0,
+          "labels": ""
+        },
+        {
+          "at": 5756,
+          "text": "",
+          "shell": false,
+          "h1": "",
+          "skeletons": 0,
+          "labels": ""
+        },
+        {
+          "at": 6074,
+          "text": "",
+          "shell": true,
+          "h1": "",
+          "skeletons": 13,
+          "labels": "Verificando sua sessão…"
+        },
+        {
+          "at": 6262,
+          "text": "",
+          "shell": true,
+          "h1": "",
+          "skeletons": 6,
+          "labels": "Carregando a página…"
+        },
+        {
+          "at": 7163,
+          "text": "",
+          "shell": true,
+          "h1": "Empresas",
+          "skeletons": 3,
+          "labels": "Carregando empresas…"
+        },
+        {
+          "at": 7313,
+          "text": "",
+          "shell": true,
+          "h1": "Empresas",
+          "skeletons": 0,
+          "labels": ""
+        }
+      ],
+      "placeholderChanges": 6,
+      "frames": 83
+    },
+    {
+      "id": "inicio-celular",
+      "path": "/app/<org>",
+      "cls": 0.0003,
+      "fcp": 428,
+      "shifts": [
+        {
+          "at": 3125,
+          "value": 0.00028969331096417194,
+          "sources": [
+            "body."
+          ]
+        },
+        {
+          "at": 5950,
+          "value": 0.00006000211510672866,
+          "sources": [
+            "span.app-env-banner__message"
+          ]
+        }
+      ],
+      "states": [
+        {
+          "at": 394,
+          "text": "Carregando o painel…",
+          "shell": false,
+          "h1": "",
+          "skeletons": 0,
+          "labels": ""
+        },
+        {
+          "at": 5577,
+          "text": "",
+          "shell": false,
+          "h1": "",
+          "skeletons": 0,
+          "labels": ""
+        },
+        {
+          "at": 5688,
+          "text": "",
+          "shell": true,
+          "h1": "",
+          "skeletons": 13,
+          "labels": "Verificando sua sessão…"
+        },
+        {
+          "at": 5768,
+          "text": "",
+          "shell": true,
+          "h1": "Início",
+          "skeletons": 4,
+          "labels": "Carregando o resumo…"
+        },
+        {
+          "at": 5991,
+          "text": "",
+          "shell": true,
+          "h1": "Início",
+          "skeletons": 6,
+          "labels": "Carregando os documentos… | Carregando as importações…"
+        },
+        {
+          "at": 6229,
+          "text": "",
+          "shell": true,
+          "h1": "Início",
+          "skeletons": 3,
+          "labels": "Carregando as importações…"
+        },
+        {
+          "at": 6241,
+          "text": "",
+          "shell": true,
+          "h1": "Início",
+          "skeletons": 0,
+          "labels": ""
+        }
+      ],
+      "placeholderChanges": 7,
+      "frames": 28
+    }
+  ],
+  "authPacing": {
+    "scope": "browser auth routes except the public keys (convex/jwks)",
+    "minIntervalMs": 100,
+    "idleMs": 65000,
+    "defaultBudget": 16,
+    "sensitiveBudget": 2,
+    "scheduledRequests": 4,
+    "idleWindows": 1,
+    "maxDelayMs": 64548
+  }
+}

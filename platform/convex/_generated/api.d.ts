@@ -21,6 +21,7 @@ import type * as billingRest from "../billingRest.js";
 import type * as buildInfo from "../buildInfo.js";
 import type * as capabilityRest from "../capabilityRest.js";
 import type * as capacity from "../capacity.js";
+import type * as capacityLanes from "../capacityLanes.js";
 import type * as captureKeyProcessing from "../captureKeyProcessing.js";
 import type * as captureKeyWorker from "../captureKeyWorker.js";
 import type * as captureProcessing from "../captureProcessing.js";
@@ -302,6 +303,7 @@ declare const fullApi: ApiFromModules<{
   buildInfo: typeof buildInfo;
   capabilityRest: typeof capabilityRest;
   capacity: typeof capacity;
+  capacityLanes: typeof capacityLanes;
   captureKeyProcessing: typeof captureKeyProcessing;
   captureKeyWorker: typeof captureKeyWorker;
   captureProcessing: typeof captureProcessing;

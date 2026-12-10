@@ -78,7 +78,10 @@ export const usageTables = {
     organizationId: v.id("organizations"),
     key: v.string(),
     expiresAt: v.number(),
+    /** The concurrency slot the lease holds (#579); absent on leases taken before the slots. */
+    slot: v.optional(v.number()),
   })
     .index("by_organizationId_and_expiresAt", ["organizationId", "expiresAt"])
-    .index("by_organizationId_and_key", ["organizationId", "key"]),
+    .index("by_organizationId_and_key", ["organizationId", "key"])
+    .index("by_organizationId_and_slot_and_expiresAt", ["organizationId", "slot", "expiresAt"]),
 };

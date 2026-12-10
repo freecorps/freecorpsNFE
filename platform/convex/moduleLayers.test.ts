@@ -77,7 +77,7 @@ const domains: [name: string, modules: string[]][] = [
   ],
   // Estoque dos registros fiscais e a contagem da lista de documentos (#39), que todo escritor
   // de `documentListings`, inclusive os genéricos (purga, arquivo frio), mantém na mesma mutation.
-  ["capacity", ["capacity", "lib/capacity*", "lib/listingCount", "lib/purge"]],
+  ["capacity", ["capacity", "capacityLanes", "lib/capacity*", "lib/listingCount", "lib/purge"]],
   [
     "usage",
     [

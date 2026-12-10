@@ -272,13 +272,14 @@ página de não encontrado da documentação sob `/docs` e 404 sem cache aos
 arquivos ausentes ([PUBLIC.md](../plataforma/PUBLIC.md#endereços-ausentes-favicon-e-cache)).
 Os headers incluem CSP restrita aos hosts de validação, HTTPS, `no-store`,
 proteção contra iframe e `noindex`. Só `/assets/*` e `/docs/assets/*`, onde
-os builds do console e da documentação gravam JavaScript, CSS e fontes com o
-hash do conteúdo no nome, trocam o `no-store` por
+os builds do console e da documentação gravam JavaScript, CSS, fontes e o
+poster da landing com o hash do conteúdo no nome, trocam o `no-store` por
 `public, max-age=31536000, immutable` (`! Cache-Control` desliga o header
-herdado da regra `/*`). `landing.css`, `landing-below.css`, `theme.js`, `/fonts/*`, `/landing/*`,
+herdado da regra `/*`). `theme.js`, `/fonts/*`, `/landing/*`,
 `favicon.png` e `favicon.ico` têm nome fixo e trocam o `no-store` por
-`no-cache`, que revalida pelo ETag; HTML e as páginas, dados e índices de
-`/docs` continuam `no-store`. Assets são públicos; dados exigem autenticação
+`no-cache`, que revalida pelo ETag. O Worker dá `no-cache` também ao HTML da
+landing e dos guias; o HTML do painel e os dados e índices de `/docs`
+continuam `no-store`. Assets são públicos; dados exigem autenticação
 e autorização no backend. `noindex` não é controle de acesso.
 
 O build fixa as URLs cloud/site em `platform/validation.json`, recusa variáveis

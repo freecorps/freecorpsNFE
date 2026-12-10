@@ -5,38 +5,9 @@
    supported); everything collapses to the lit end state under reduced motion
    or without JavaScript. The CSP forbids inline styles: classes only.
    Figures: iso-glow vocabulary (MIT), see LICENSES/iso-glow-MIT.txt.
-   This file and figures/plant.css are the only styles that block the first
+   This file, src/ui/fonts.css and figures/plant.css are the only styles that block the first
    paint (/landing.css, #575): tokens, header, figure vocabulary and hero.
    Everything below the hero goes in below.css or its section's file. */
-
-@font-face {
-  font-family: "Geist";
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url(/fonts/geist-latin-400-normal.woff2) format("woff2");
-}
-@font-face {
-  font-family: "Geist";
-  font-style: normal;
-  font-weight: 500;
-  font-display: swap;
-  src: url(/fonts/geist-latin-500-normal.woff2) format("woff2");
-}
-@font-face {
-  font-family: "Geist";
-  font-style: normal;
-  font-weight: 600;
-  font-display: swap;
-  src: url(/fonts/geist-latin-600-normal.woff2) format("woff2");
-}
-@font-face {
-  font-family: "Geist Mono";
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url(/fonts/geist-mono-latin-400-normal.woff2) format("woff2");
-}
 
 html {
   background: #09100d;

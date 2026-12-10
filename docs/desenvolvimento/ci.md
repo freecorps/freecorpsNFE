@@ -431,13 +431,13 @@ plataforma com teto (`companiesList`, `consoleHome`, `exports`,
 afrouxa.
 
 Os chunks principais são o que a primeira visita carrega: `theme.js`
-(clássico e bloqueante nos dois HTML), os módulos de entrada da landing
+(clássico e bloqueante no `console.html`), os módulos de entrada da landing
 (`assets/index.js`, do `index.html`) e do painel (`assets/console.js`, do
 `console.html`), o `main.js` e o `main.css` que o painel importa,
-`console-shared.js`, `rolldown-runtime.js`, `landing.css` e `landing-below.css`,
-que só a landing pede (`PRINCIPAL_CHUNKS` em `scripts/lib/budget.mjs`). Os nomes saem sem o hash de
+`console-shared.js`, `rolldown-runtime.js`, `assets/landing.css` e
+`assets/landing-below.css`, que só a landing pede (`PRINCIPAL_CHUNKS` em `scripts/lib/budget.mjs`). Os nomes saem sem o hash de
 conteúdo. `total` soma todo JS e CSS de `assets/`, inclusive os chunks
-preguiçosos das rotas, mais `theme.js` e as duas folhas da landing, de modo que crescer
+preguiçosos das rotas, mais `theme.js`, de modo que crescer
 qualquer um deles aparece ao menos ali.
 
 Antes do gzip, cada nome de asset com hash citado no texto vira o nome
@@ -568,6 +568,11 @@ de conflitos, que só os insights do deployment mostram. `capacityContention.ben
 importações, captura e exportações concorrentes da mesma organização (#67) e
 afirma em `budget.json` os tetos de transações, de transações que tocam
 `capacityTotals`, de gravações nessa tabela e de gravações sem movimento (zero).
+Como os totais ficam em faixas (#579), afirma também o teto da faixa mais
+disputada (`hottestLane`): quantas transações leram ou gravaram uma mesma
+faixa, contando como leitura de todas as faixas a transação que lê o total
+inteiro (`wideReads`). O sorteio das faixas usa semente fixa, então a medida se
+repete.
 Na captura, afirma também que uma conta de capacidade pronta, inclusive a
 aberta pela ativação (#309), só é lida: nenhuma gravação em `capacityAccounts`.
 O teto de transações conta só as funções do app (`appTransactions`), sem o

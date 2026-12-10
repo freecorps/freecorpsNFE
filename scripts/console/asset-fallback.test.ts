@@ -41,6 +41,55 @@ const get = (path: string, accept = html, method = "GET") =>
   );
 
 describe("fallback dos arquivos estáticos", () => {
+  it("deixa a landing e os guias em cache revalidado, e o painel e os dados sem cópia", async () => {
+    // The asset layer answers 304 when the ETag matches, with the rules of `/*` (no-store).
+    const pages = new Set([
+      "/",
+      "/docs/",
+      "/docs/contrato",
+      "/console",
+      "/docs.data",
+      "/docs/contrato.data",
+    ]);
+    const layer = {
+      async fetch(input: Request) {
+        const { pathname } = new URL(input.url);
+        if (!pages.has(pathname)) return new Response(null, { status: 404 });
+        const fresh = input.headers.get("If-None-Match") === '"v1"';
+        return new Response(fresh || input.method === "HEAD" ? null : pathname, {
+          status: fresh ? 304 : 200,
+          headers: { ETag: '"v1"', "Cache-Control": "no-store", "X-Asked": pathname },
+        });
+      },
+    };
+    const ask = (path: string, headers: Record<string, string> = {}) =>
+      serveAsset(
+        new Request(`https://nfe.example${path}`, { headers: { Accept: html, ...headers } }),
+        layer,
+      );
+    for (const path of ["/", "/docs/", "/docs/contrato"]) {
+      const first = await ask(path);
+      expect(first.status, path).toBe(200);
+      expect(first.headers.get("Cache-Control"), path).toBe("no-cache");
+      expect(first.headers.get("ETag"), path).toBe('"v1"');
+      expect(await first.text(), path).toBe(path);
+      // The repeat visit: a 304 that keeps the copy revalidated.
+      const again = await ask(path, { "If-None-Match": '"v1"' });
+      expect(again.status, path).toBe(304);
+      expect(again.headers.get("Cache-Control"), path).toBe("no-cache");
+    }
+    // The panel's HTML, also the answer to its deep links, and the guides' data keep no-store.
+    for (const path of ["/console", "/login", "/docs.data", "/docs/contrato.data"]) {
+      const response = await ask(path);
+      expect(response.status, path).toBe(200);
+      expect(response.headers.get("Cache-Control"), path).toBe("no-store");
+    }
+    // A missing guide is the 404 page, never kept.
+    const missing = await ask("/docs/inexistente");
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get("Cache-Control")).not.toBe("no-cache");
+  });
+
   it("entrega o arquivo existente como a camada de assets o serviu", async () => {
     const response = await get("/assets/app-12345678.js", "*/*");
     expect(response.status).toBe(200);
@@ -171,7 +220,9 @@ describe("configuração dos assets publicados", () => {
     const rules = readFileSync(new URL("apps/console/public/_headers", repoUrl), "utf8")
       .split(/\n(?=\S)/)
       .filter((block) => !block.startsWith("#"));
-    const fixed = ["/theme.js", "/landing.css", "/landing-below.css", "/fonts/*", "/landing/*"];
+    // landing.css, the fonts and the poster are cited by their hashed copies under /assets/
+    // (#574); the fixed addresses stay for theme.js, the licenses and the share preview.
+    const fixed = ["/theme.js", "/fonts/*", "/landing/*"];
     const favicons = ["/favicon.ico", "/favicon.png"];
     for (const path of [...fixed, ...favicons])
       expect(rules.filter((block) => block.startsWith(`${path}\n`))).toEqual([

@@ -167,7 +167,11 @@ formatação, seletor de empresa, componentes de produto) saem num chunk só,
 chega, a página anterior fica por 150 ms e depois dá lugar a "Carregando a
 página…" dentro do shell, por pelo menos 300 ms (`defaultPendingMs` e
 `defaultPendingMinMs`). "Verificando sua sessão…" aparece só enquanto a sessão
-é conferida. Voltar e avançar restauram a rolagem.
+é conferida. As esperas da sessão, da organização e do código da página usam o
+mesmo `PageSkeleton` (`ui/layout.tsx`), com a geometria de `PageHeader` e de um
+`Card`, e os esqueletos pulsam numa fase comum: a carga passa de uma etapa à
+outra sem mudar nada na tela, e o Início chega com o cabeçalho e o cartão no
+mesmo lugar (#565). Voltar e avançar restauram a rolagem.
 
 ### Casa e redirecionamento
 
@@ -534,20 +538,29 @@ O developer recebe só `integrate`; as outras tarefas vêm `null`.
 ### Carga a frio
 
 Abrir o console direto num endereço recebe o `console.html`, o HTML do painel
-(cerca de 0,5 KB gzip), e não o `index.html` da landing (62 KB gzip, sem cache)
-com `landing.css` (26 KB gzip), que o painel baixava antes só para esconder
+(cerca de 0,5 KB gzip), e não o `index.html` da landing (62 KB gzip)
+com a folha dela (26 KB gzip), que o painel baixava antes só para esconder
 (#165). Os dois HTML são entradas do `vite.config.ts` com módulos próprios:
 `src/entry.ts` só importa o cliente da landing (e o shader, preguiçoso), e
-`src/console-entry.ts` só o painel. As fontes do console vêm do `main.css`
-(`@fontsource`, `font-display: swap`) e as da landing de `landing.css`; o
-navegador só pede os pesos que a página usa. `public/theme.js` aplica o tema
-antes da pintura. Quando o navegador guarda uma
+`src/console-entry.ts` só o painel. As fontes vêm de uma declaração só,
+`src/ui/fonts.css` (`font-display: swap`), que o painel importa, a folha da
+landing começa por ela e os guias importam; no build, os três citam as mesmas
+cópias com hash em `/assets/`, e quem vai da landing ao cadastro não baixa as
+fontes de novo (#574). O navegador só pede os pesos que a página usa.
+`public/theme.js` aplica o tema do painel antes da pintura; a landing não o
+carrega. O cache por tipo de arquivo está em
+[PUBLIC.md](../plataforma/PUBLIC.md#endereços-ausentes-favicon-e-cache). Quando o navegador guarda uma
 sessão Better Auth (o cookie que o plugin cross-domain mantém em
 `localStorage["better-auth_cookie"]`, com `session_token` não vencido;
 `session-hint.ts`), o `console-entry.ts` carrega `session-boot.ts` junto do `main`, e o
 token Convex e o `get-session` são pedidos em paralelo enquanto o código baixa.
-O `main` espera essas respostas por até 4 s (`earlyAuthWaitMs`) antes do
-primeiro render e entrega o token ao provider como `initialToken`. Em `/app`,
+O `main` espera essas respostas por até 500 ms depois de carregar
+(`earlyAuthWaitMs`) antes do primeiro render e entrega o token ao provider como
+`initialToken`; sem resposta nesse prazo, renderiza sem ele e o provider pede o
+token. Até o primeiro render, o `console.html` mostra o aviso "Carregando o
+painel…" no fundo do tema. Com sessão guardada, o render seguinte já é a
+moldura com o esqueleto da página; sem ela, o mesmo esqueleto aparece sem a
+moldura até a tela de sessão. Em `/app`,
 o chunk de organizações sai junto do `main`. O cliente Convex abre a conexão
 na avaliação do `main` e reutiliza o primeiro token até perto do vencimento
 (`initialAuthTokenReuse`).

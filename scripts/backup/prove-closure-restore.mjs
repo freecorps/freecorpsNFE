@@ -588,24 +588,31 @@ try {
       stable(recordsBefore.filter((row) => alive.has(row.key))),
       "capacityRecords",
     );
-    const totalOf = (inv, period, metric) =>
-      rowsOf(inv, "capacityTotals", U).find(
+    // A total is the sum of its lanes (#579): rows of one period and metric, in any lane.
+    const lanesOf = (inv, period, metric) =>
+      rowsOf(inv, "capacityTotals", U).filter(
         (row) => row.period === period && row.metric === metric,
       );
-    for (const row of rowsOf(before, "capacityTotals", U)) {
-      const now = totalOf(after, row.period, row.metric);
-      assert.ok(now, `capacityTotals ${row.period} ${row.metric}`);
-      if (row.period !== "stock") assert.equal(stable(now), stable(row), "capacityTotals");
-      else if (row.metric === "filesBytes" || row.metric === "temporaryBytes") {
-        const kind = row.metric === "filesBytes" ? "original" : "temporary";
+    const committedOf = (rows) => rows.reduce((n, row) => n + row.committed, 0);
+    const totalKeys = new Set(
+      rowsOf(before, "capacityTotals", U).map((row) => JSON.stringify([row.period, row.metric])),
+    );
+    for (const key of totalKeys) {
+      const [period, metric] = JSON.parse(key);
+      const was = lanesOf(before, period, metric);
+      const now = lanesOf(after, period, metric);
+      assert.ok(now.length, `capacityTotals ${period} ${metric}`);
+      if (period !== "stock") assert.equal(stable(now), stable(was), "capacityTotals");
+      else if (metric === "filesBytes" || metric === "temporaryBytes") {
+        const kind = metric === "filesBytes" ? "original" : "temporary";
         const freed = released
           .filter((file) => (file.kind ?? "original") === kind)
           .reduce((n, file) => n + file.size, 0);
-        assert.equal(now.committed, row.committed - freed, `capacityTotals ${row.metric}`);
-      } else if (row.metric === "databaseBytes") {
+        assert.equal(committedOf(now), committedOf(was) - freed, `capacityTotals ${metric}`);
+      } else if (metric === "databaseBytes") {
         const freed = releasedRecords.reduce((n, record) => n + record.size, 0);
-        assert.equal(now.committed, row.committed - freed, "capacityTotals databaseBytes");
-      } else assert.equal(stable(now), stable(row), `capacityTotals ${row.metric}`);
+        assert.equal(committedOf(now), committedOf(was) - freed, "capacityTotals databaseBytes");
+      } else assert.equal(stable(now), stable(was), `capacityTotals ${metric}`);
     }
     const totals = (inv, org) =>
       rowsOf(inv, "apiUsageTotals", org).reduce((n, row) => n + row.count, 0) +
