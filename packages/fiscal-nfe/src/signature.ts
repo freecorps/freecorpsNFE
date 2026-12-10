@@ -7,9 +7,44 @@ import type { ParsedNfe } from "./types.js";
 const C14N = "http://www.w3.org/TR/2001/REC-xml-c14n-20010315";
 const ENVELOPED = DS_NS + "enveloped-signature";
 const check = (status: CheckResult["status"], code: string): CheckResult => ({ status, code });
+/**
+ * The signed element of a document: `target` (holding the `Id`) inside `container`, which also
+ * holds the one `ds:Signature`. `scope: "document"` refuses any other signature in the XML (the
+ * NF-e rule); `"container"` looks only inside the container, because a CT-e protocol carries the
+ * fisco's own signature beside it.
+ */
+export interface SignedTarget {
+  container: string;
+  target: string;
+  ns: string;
+  scope: "document" | "container";
+}
 export function verifyNfeSignature(
   xml: string,
   parsed: ParsedNfe,
+  evaluatedAt: string | null = null,
+) {
+  if (parsed.document.kind === "summary" || parsed.document.kind === "event-summary") {
+    const result = verifyEnvelopedSignature(xml, null, evaluatedAt);
+    result.integrity = check("not_applicable", "SUMMARY_HAS_NO_DOCUMENT_SIGNATURE");
+    return result;
+  }
+  const invoice = parsed.document.kind === "invoice";
+  return verifyEnvelopedSignature(
+    xml,
+    {
+      container: invoice ? "NFe" : "evento",
+      target: invoice ? "infNFe" : "infEvento",
+      ns: NFE_NS,
+      scope: "document",
+    },
+    evaluatedAt,
+  );
+}
+/** Enveloped XMLDSig with the algorithms of the NF-e and CT-e manuals; `null` checks nothing. */
+export function verifyEnvelopedSignature(
+  xml: string,
+  spec: SignedTarget | null,
   evaluatedAt: string | null = null,
 ) {
   const result = {
@@ -22,19 +57,18 @@ export function verifyNfeSignature(
     evaluatedAt,
     authenticatedXml: null as string | null,
   };
-  if (parsed.document.kind === "summary" || parsed.document.kind === "event-summary") {
-    result.integrity = check("not_applicable", "SUMMARY_HAS_NO_DOCUMENT_SIGNATURE");
-    return result;
-  }
+  if (!spec) return result;
   try {
     const document = dom(xml),
       root = document.documentElement;
-    const containerName = parsed.document.kind === "invoice" ? "NFe" : "evento";
-    const container = root.localName === containerName ? root : required(root, containerName);
-    const target = required(container, parsed.document.kind === "invoice" ? "infNFe" : "infEvento");
+    const container =
+      root.localName === spec.container ? root : required(root, spec.container, spec.ns);
+    const target = required(container, spec.target, spec.ns);
     const id = target.getAttribute("Id");
     result.referenceId = id;
-    const signatures = Array.from(root.getElementsByTagNameNS(DS_NS, "Signature"));
+    const signatures = Array.from(
+      (spec.scope === "document" ? root : container).getElementsByTagNameNS(DS_NS, "Signature"),
+    );
     if (!signatures.length) {
       result.integrity = check("failed", "SIGNATURE_MISSING");
       return result;
@@ -80,7 +114,7 @@ export function verifyNfeSignature(
       throw new Error();
     result.certificateSha256 = createHash("sha256").update(cert.raw).digest("hex");
     const verifier = new SignedXml({ publicCert: cert.toString(), getCertFromKeyInfo: () => null });
-    // NF-e and event references target only `Id` (infNFe/@Id, infEvento/@Id), and each listed name
+    // NF-e, CT-e and event references target only `Id` (infNFe/@Id, infCte/@Id, infEvento/@Id), and each listed name
     // costs a full-document search; the constructor's `idAttribute` prepends to the default list
     // instead of restricting it. The binding stays: xml-crypto matches `Id` by local name in any
     // namespace and throws on more than one match, the URI must be `#` + the target's Id (above),
@@ -93,7 +127,7 @@ export function verifyNfeSignature(
     if (authenticated.length !== 1) throw new Error();
     const verifiedNode = dom(authenticated[0]!).documentElement;
     if (
-      verifiedNode.namespaceURI !== NFE_NS ||
+      verifiedNode.namespaceURI !== spec.ns ||
       verifiedNode.localName !== target.localName ||
       verifiedNode.getAttribute("Id") !== id
     )

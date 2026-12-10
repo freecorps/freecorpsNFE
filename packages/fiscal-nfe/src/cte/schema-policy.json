@@ -1,0 +1,365 @@
+{
+  "catalogSha256": "0ae5fb97d5649baf4413b3d9d44e3ba9537e829d73940fb88cb4961a314f0273",
+  "decimalFields": {
+    "imp.IBSCBS.gEstornoCred.vCBSEstCred": {
+      "scale": 2,
+      "xsdType": "TDec1302RTC"
+    },
+    "imp.IBSCBS.gEstornoCred.vIBSEstCred": {
+      "scale": 2,
+      "xsdType": "TDec1302RTC"
+    },
+    "imp.IBSCBS.gIBSCBS.gCBS.gALCZFMCBS.pAliqEfetRegCBS": {
+      "scale": 4,
+      "xsdType": "TDec_0302_04RTC"
+    },
+    "imp.IBSCBS.gIBSCBS.gCBS.gALCZFMCBS.vTribRegCBS": {
+      "scale": 2,
+      "xsdType": "TDec1302RTC"
+    },
+    "imp.IBSCBS.gIBSCBS.gCBS.gDevTrib.pDevTrib": {
+      "scale": 4,
+      "xsdType": "TDec_0302_04RTC"
+    },
+    "imp.IBSCBS.gIBSCBS.gCBS.gDevTrib.vDevTrib": {
+      "scale": 2,
+      "xsdType": "TDec1302RTC"
+    },
+    "imp.IBSCBS.gIBSCBS.gCBS.gDif.pDif": {
+      "scale": 4,
+      "xsdType": "TDec_0302_04RTC"
+    },
+    "imp.IBSCBS.gIBSCBS.gCBS.gDif.vDif": {
+      "scale": 2,
+      "xsdType": "TDec1302RTC"
+    },
+    "imp.IBSCBS.gIBSCBS.gCBS.gRed.pAliqEfet": {
+      "scale": 4,
+      "xsdType": "TDec_0302_04RTC"
+    },
+    "imp.IBSCBS.gIBSCBS.gCBS.gRed.pRedAliq": {
+      "scale": 4,
+      "xsdType": "TDec_0302_04RTC"
+    },
+    "imp.IBSCBS.gIBSCBS.gCBS.pCBS": {
+      "scale": 4,
+      "xsdType": "TDec_0302_04RTC"
+    },
+    "imp.IBSCBS.gIBSCBS.gCBS.vCBS": {
+      "scale": 2,
+      "xsdType": "TDec1302RTC"
+    },
+    "imp.IBSCBS.gIBSCBS.gIBSMun.gDevTrib.pDevTrib": {
+      "scale": 4,
+      "xsdType": "TDec_0302_04RTC"
+    },
+    "imp.IBSCBS.gIBSCBS.gIBSMun.gDevTrib.vDevTrib": {
+      "scale": 2,
+      "xsdType": "TDec1302RTC"
+    },
+    "imp.IBSCBS.gIBSCBS.gIBSMun.gDif.pDif": {
+      "scale": 4,
+      "xsdType": "TDec_0302_04RTC"
+    },
+    "imp.IBSCBS.gIBSCBS.gIBSMun.gDif.vDif": {
+      "scale": 2,
+      "xsdType": "TDec1302RTC"
+    },
+    "imp.IBSCBS.gIBSCBS.gIBSMun.gRed.pAliqEfet": {
+      "scale": 4,
+      "xsdType": "TDec_0302_04RTC"
+    },
+    "imp.IBSCBS.gIBSCBS.gIBSMun.gRed.pRedAliq": {
+      "scale": 4,
+      "xsdType": "TDec_0302_04RTC"
+    },
+    "imp.IBSCBS.gIBSCBS.gIBSMun.pIBSMun": {
+      "scale": 4,
+      "xsdType": "TDec_0302_04RTC"
+    },
+    "imp.IBSCBS.gIBSCBS.gIBSMun.vIBSMun": {
+      "scale": 2,
+      "xsdType": "TDec1302RTC"
+    },
+    "imp.IBSCBS.gIBSCBS.gIBSUF.gDevTrib.pDevTrib": {
+      "scale": 4,
+      "xsdType": "TDec_0302_04RTC"
+    },
+    "imp.IBSCBS.gIBSCBS.gIBSUF.gDevTrib.vDevTrib": {
+      "scale": 2,
+      "xsdType": "TDec1302RTC"
+    },
+    "imp.IBSCBS.gIBSCBS.gIBSUF.gDif.pDif": {
+      "scale": 4,
+      "xsdType": "TDec_0302_04RTC"
+    },
+    "imp.IBSCBS.gIBSCBS.gIBSUF.gDif.vDif": {
+      "scale": 2,
+      "xsdType": "TDec1302RTC"
+    },
+    "imp.IBSCBS.gIBSCBS.gIBSUF.gRed.pAliqEfet": {
+      "scale": 4,
+      "xsdType": "TDec_0302_04RTC"
+    },
+    "imp.IBSCBS.gIBSCBS.gIBSUF.gRed.pRedAliq": {
+      "scale": 4,
+      "xsdType": "TDec_0302_04RTC"
+    },
+    "imp.IBSCBS.gIBSCBS.gIBSUF.pIBSUF": {
+      "scale": 4,
+      "xsdType": "TDec_0302_04RTC"
+    },
+    "imp.IBSCBS.gIBSCBS.gIBSUF.vIBSUF": {
+      "scale": 2,
+      "xsdType": "TDec1302RTC"
+    },
+    "imp.IBSCBS.gIBSCBS.gTribCompraGov.pAliqCBS": {
+      "scale": 4,
+      "xsdType": "TDec_0302_04RTC"
+    },
+    "imp.IBSCBS.gIBSCBS.gTribCompraGov.pAliqIBSMun": {
+      "scale": 4,
+      "xsdType": "TDec_0302_04RTC"
+    },
+    "imp.IBSCBS.gIBSCBS.gTribCompraGov.pAliqIBSUF": {
+      "scale": 4,
+      "xsdType": "TDec_0302_04RTC"
+    },
+    "imp.IBSCBS.gIBSCBS.gTribCompraGov.vTribCBS": {
+      "scale": 2,
+      "xsdType": "TDec1302RTC"
+    },
+    "imp.IBSCBS.gIBSCBS.gTribCompraGov.vTribIBSMun": {
+      "scale": 2,
+      "xsdType": "TDec1302RTC"
+    },
+    "imp.IBSCBS.gIBSCBS.gTribCompraGov.vTribIBSUF": {
+      "scale": 2,
+      "xsdType": "TDec1302RTC"
+    },
+    "imp.IBSCBS.gIBSCBS.gTribRegular.pAliqEfetRegCBS": {
+      "scale": 4,
+      "xsdType": "TDec_0302_04RTC"
+    },
+    "imp.IBSCBS.gIBSCBS.gTribRegular.pAliqEfetRegIBSMun": {
+      "scale": 4,
+      "xsdType": "TDec_0302_04RTC"
+    },
+    "imp.IBSCBS.gIBSCBS.gTribRegular.pAliqEfetRegIBSUF": {
+      "scale": 4,
+      "xsdType": "TDec_0302_04RTC"
+    },
+    "imp.IBSCBS.gIBSCBS.gTribRegular.vTribRegCBS": {
+      "scale": 2,
+      "xsdType": "TDec1302RTC"
+    },
+    "imp.IBSCBS.gIBSCBS.gTribRegular.vTribRegIBSMun": {
+      "scale": 2,
+      "xsdType": "TDec1302RTC"
+    },
+    "imp.IBSCBS.gIBSCBS.gTribRegular.vTribRegIBSUF": {
+      "scale": 2,
+      "xsdType": "TDec1302RTC"
+    },
+    "imp.IBSCBS.gIBSCBS.vBC": {
+      "scale": 2,
+      "xsdType": "TDec1302RTC"
+    },
+    "imp.IBSCBS.gIBSCBS.vIBS": {
+      "scale": 2,
+      "xsdType": "TDec1302RTC"
+    },
+    "imp.IBSCBS.gTribSN.gCBSSN.pCBSSN": {
+      "scale": 4,
+      "xsdType": "TDec_0302_04RTC"
+    },
+    "imp.IBSCBS.gTribSN.gCBSSN.vCBSSN": {
+      "scale": 2,
+      "xsdType": "TDec1302RTC"
+    },
+    "imp.IBSCBS.gTribSN.gIBSSN.pIBSSN": {
+      "scale": 4,
+      "xsdType": "TDec_0302_04RTC"
+    },
+    "imp.IBSCBS.gTribSN.gIBSSN.vIBSSN": {
+      "scale": 2,
+      "xsdType": "TDec1302RTC"
+    },
+    "imp.ICMS.ICMS00.pICMS": {
+      "scale": 2,
+      "xsdType": "TDec_0302"
+    },
+    "imp.ICMS.ICMS00.vBC": {
+      "scale": 2,
+      "xsdType": "TDec_1302"
+    },
+    "imp.ICMS.ICMS00.vICMS": {
+      "scale": 2,
+      "xsdType": "TDec_1302"
+    },
+    "imp.ICMS.ICMS20.pICMS": {
+      "scale": 2,
+      "xsdType": "TDec_0302"
+    },
+    "imp.ICMS.ICMS20.pRedBC": {
+      "scale": 2,
+      "xsdType": "TDec_0302Opc"
+    },
+    "imp.ICMS.ICMS20.vBC": {
+      "scale": 2,
+      "xsdType": "TDec_1302"
+    },
+    "imp.ICMS.ICMS20.vICMS": {
+      "scale": 2,
+      "xsdType": "TDec_1302"
+    },
+    "imp.ICMS.ICMS20.vICMSDeson": {
+      "scale": 2,
+      "xsdType": "TDec_1302"
+    },
+    "imp.ICMS.ICMS45.vICMSDeson": {
+      "scale": 2,
+      "xsdType": "TDec_1302"
+    },
+    "imp.ICMS.ICMS60.pICMSSTRet": {
+      "scale": 2,
+      "xsdType": "TDec_0302"
+    },
+    "imp.ICMS.ICMS60.vBCSTRet": {
+      "scale": 2,
+      "xsdType": "TDec_1302"
+    },
+    "imp.ICMS.ICMS60.vCred": {
+      "scale": 2,
+      "xsdType": "TDec_1302"
+    },
+    "imp.ICMS.ICMS60.vICMSDeson": {
+      "scale": 2,
+      "xsdType": "TDec_1302"
+    },
+    "imp.ICMS.ICMS60.vICMSSTRet": {
+      "scale": 2,
+      "xsdType": "TDec_1302"
+    },
+    "imp.ICMS.ICMS90.pICMS": {
+      "scale": 2,
+      "xsdType": "TDec_0302"
+    },
+    "imp.ICMS.ICMS90.pRedBC": {
+      "scale": 2,
+      "xsdType": "TDec_0302Opc"
+    },
+    "imp.ICMS.ICMS90.vBC": {
+      "scale": 2,
+      "xsdType": "TDec_1302"
+    },
+    "imp.ICMS.ICMS90.vCred": {
+      "scale": 2,
+      "xsdType": "TDec_1302"
+    },
+    "imp.ICMS.ICMS90.vICMS": {
+      "scale": 2,
+      "xsdType": "TDec_1302"
+    },
+    "imp.ICMS.ICMS90.vICMSDeson": {
+      "scale": 2,
+      "xsdType": "TDec_1302"
+    },
+    "imp.ICMS.ICMSOutraUF.pICMSOutraUF": {
+      "scale": 2,
+      "xsdType": "TDec_0302"
+    },
+    "imp.ICMS.ICMSOutraUF.pRedBCOutraUF": {
+      "scale": 2,
+      "xsdType": "TDec_0302Opc"
+    },
+    "imp.ICMS.ICMSOutraUF.vBCOutraUF": {
+      "scale": 2,
+      "xsdType": "TDec_1302"
+    },
+    "imp.ICMS.ICMSOutraUF.vICMSDeson": {
+      "scale": 2,
+      "xsdType": "TDec_1302"
+    },
+    "imp.ICMS.ICMSOutraUF.vICMSOutraUF": {
+      "scale": 2,
+      "xsdType": "TDec_1302"
+    },
+    "imp.ICMS.gICMSPrevistoPagtoAntecip.vICMSPrevisto": {
+      "scale": 2,
+      "xsdType": "TDec_1302"
+    },
+    "imp.ICMSUFFim.pFCPUFFim": {
+      "scale": 2,
+      "xsdType": "TDec_0302"
+    },
+    "imp.ICMSUFFim.pICMSInter": {
+      "scale": 2,
+      "xsdType": "TDec_0302"
+    },
+    "imp.ICMSUFFim.pICMSUFFim": {
+      "scale": 2,
+      "xsdType": "TDec_0302"
+    },
+    "imp.ICMSUFFim.vBCUFFim": {
+      "scale": 2,
+      "xsdType": "TDec_1302"
+    },
+    "imp.ICMSUFFim.vFCPUFFim": {
+      "scale": 2,
+      "xsdType": "TDec_1302"
+    },
+    "imp.ICMSUFFim.vICMSUFFim": {
+      "scale": 2,
+      "xsdType": "TDec_1302"
+    },
+    "imp.ICMSUFFim.vICMSUFIni": {
+      "scale": 2,
+      "xsdType": "TDec_1302"
+    },
+    "imp.infTribFed.vCOFINS": {
+      "scale": 2,
+      "xsdType": "TDec_1302"
+    },
+    "imp.infTribFed.vCSLL": {
+      "scale": 2,
+      "xsdType": "TDec_1302"
+    },
+    "imp.infTribFed.vINSS": {
+      "scale": 2,
+      "xsdType": "TDec_1302"
+    },
+    "imp.infTribFed.vIR": {
+      "scale": 2,
+      "xsdType": "TDec_1302"
+    },
+    "imp.infTribFed.vPIS": {
+      "scale": 2,
+      "xsdType": "TDec_1302"
+    },
+    "imp.vTotDFe": {
+      "scale": 2,
+      "xsdType": "TDec_1302"
+    },
+    "imp.vTotTrib": {
+      "scale": 2,
+      "xsdType": "TDec_1302"
+    },
+    "vPrest.Comp.vComp": {
+      "scale": 2,
+      "xsdType": "TDec_1302"
+    },
+    "vPrest.vRec": {
+      "scale": 2,
+      "xsdType": "TDec_1302"
+    },
+    "vPrest.vTPrest": {
+      "scale": 2,
+      "xsdType": "TDec_1302"
+    },
+    "vPrest.vTPrestLiq": {
+      "scale": 2,
+      "xsdType": "TDec_1302"
+    }
+  }
+}

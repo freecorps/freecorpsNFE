@@ -117,6 +117,19 @@ function classify(pkg, path) {
   }
   if (path === "dist/schema-policy.json")
     return { ...own, kind: "política de schemas", sources: [`${dir}/src/schema-policy.json`] };
+  // fiscal-nfe/cte: catálogo próprio dos XSDs do CT-e (docs/plataforma/CTE-SCHEMAS.md).
+  if (path === "schemas/cte/manifest.json")
+    return { ...own, kind: "manifesto dos XSDs", sources: [`${dir}/schemas/cte/manifest.json`] };
+  if (path === "dist/cte/schemas.json")
+    return {
+      kind: "XSDs oficiais incorporados",
+      origin: "Portal Nacional do CT-e; XMLDSig do W3C",
+      concession:
+        "Especificação técnica oficial, conteúdo inalterado; decisão do mantenedor de 20/10/2026; W3C Software Notice",
+      sources: [`${dir}/schemas/cte/manifest.json`, `${dir}/src/cte/schemas.json`],
+    };
+  if (path === "dist/cte/schema-policy.json")
+    return { ...own, kind: "política de schemas", sources: [`${dir}/src/cte/schema-policy.json`] };
   if (pkg === "sdk") {
     if (/^(?:index|webhooks)\.js$/.test(path))
       return {

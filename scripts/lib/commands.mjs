@@ -359,6 +359,11 @@ export const routines = {
     "worktree",
     "stage, current e publish das tabelas de referência no Convex local (docs/plataforma/REFERENCES.md)",
   ],
+  "scripts/fiscal/sync-cte-schemas.py": [
+    "pacotes",
+    "portal do CT-e (com --download)",
+    "Única entrada de XSD do CT-e: fixa o pacote e gera o catálogo offline (docs/plataforma/CTE-SCHEMAS.md)",
+  ],
   "scripts/fiscal/sync-nfe-schemas.py": [
     "pacotes",
     "portal da NF-e (com --download)",

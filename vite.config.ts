@@ -409,7 +409,7 @@ export function runTasks(skipped: string[], finished: string[] | null = null) {
 // ci:boundaries.
 const fiscalSources = [
   {
-    find: /^@freecorps\/fiscal-nfe\/(danfe|distribution)$/,
+    find: /^@freecorps\/fiscal-nfe\/(danfe|distribution|cte)$/,
     replacement: source("./packages/fiscal-nfe/src/$1.ts"),
   },
   {
