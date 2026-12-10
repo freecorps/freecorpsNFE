@@ -177,76 +177,89 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* Three cycles (one on phones), then it holds the last frame (#575). */
+  .fig-plant {
+    --plant-cycles: 3;
+    --plant-flows: 24;
+  }
   .fig-plant .at-rest {
     display: none;
   }
   .fig-plant .tv-x,
   .fig-plant .slats {
-    animation: plant-ride 7s infinite;
+    animation: plant-ride 7s var(--plant-cycles) forwards;
   }
   .fig-plant .tv-z {
-    animation: plant-drop 7s infinite;
+    animation: plant-drop 7s var(--plant-cycles) forwards;
   }
   .fig-plant .tv-plain {
-    animation: plant-plain 7s steps(1, end) infinite;
+    animation: plant-plain 7s steps(1, end) var(--plant-cycles) forwards;
   }
   .fig-plant .tv-seal {
-    animation: plant-sealed 7s steps(1, end) infinite;
+    animation: plant-sealed 7s steps(1, end) var(--plant-cycles) forwards;
   }
   .fig-plant .stack-new {
-    animation: plant-landed 7s steps(1, end) infinite;
+    animation: plant-landed 7s steps(1, end) var(--plant-cycles) forwards;
   }
   .fig-plant .stack-new .paper {
-    animation: plant-auth-paper 7s infinite;
+    animation: plant-auth-paper 7s var(--plant-cycles) forwards;
   }
   .fig-plant .stack-new .ink,
   .fig-plant .stack-new .seal-ring {
-    animation: plant-auth-ink 7s infinite;
+    animation: plant-auth-ink 7s var(--plant-cycles) forwards;
   }
   .fig-plant .stack-new .check {
-    animation: plant-auth-check 7s steps(1, end) infinite;
+    animation: plant-auth-check 7s steps(1, end) var(--plant-cycles) forwards;
   }
   .fig-plant .stack {
-    animation: plant-settle 7s infinite;
+    animation: plant-settle 7s var(--plant-cycles) forwards;
   }
   .fig-plant .curtain-g {
-    animation: plant-curtain 7s ease-in-out infinite;
+    animation: plant-curtain 7s ease-in-out var(--plant-cycles) forwards;
   }
   .fig-plant .curtain-g .sweep {
-    animation: plant-sweep 7s infinite;
+    animation: plant-sweep 7s var(--plant-cycles) forwards;
   }
   .fig-plant .glass.xsd {
-    animation: plant-xsd 7s infinite;
+    animation: plant-xsd 7s var(--plant-cycles) forwards;
   }
   .fig-plant .led.eye {
-    animation: plant-eye 7s infinite;
+    animation: plant-eye 7s var(--plant-cycles) forwards;
   }
   .fig-plant .ram {
-    animation: plant-ram 7s infinite;
+    animation: plant-ram 7s var(--plant-cycles) forwards;
   }
   .fig-plant .plant-flash {
-    animation: plant-flash 7s infinite;
+    animation: plant-flash 7s var(--plant-cycles) forwards;
   }
   .fig-plant .fly {
-    animation: plant-fly 7s infinite;
+    animation: plant-fly 7s var(--plant-cycles) forwards;
   }
   .fig-plant .beacon-halo {
-    animation: plant-beacon 7s infinite;
+    animation: plant-beacon 7s var(--plant-cycles) forwards;
   }
   .fig-plant .plant-pulse.up {
-    animation: plant-up 7s infinite;
+    animation: plant-up 7s var(--plant-cycles) forwards;
   }
   .fig-plant .plant-pulse.out {
-    animation: plant-out 7s infinite;
+    animation: plant-out 7s var(--plant-cycles) forwards;
   }
   .fig-plant .plant-pulse.in {
-    animation: plant-in 7s infinite;
+    animation: plant-in 7s var(--plant-cycles) forwards;
   }
   .fig-plant .answer {
-    animation: plant-answer 7s infinite;
+    animation: plant-answer 7s var(--plant-cycles) forwards;
   }
   .fig-plant .beam-core {
-    animation: plant-flow 0.9s linear infinite;
+    animation: plant-flow 0.875s linear var(--plant-flows) forwards;
+  }
+}
+/* Phones and touch screens: one cycle. */
+@media (prefers-reduced-motion: no-preference) and (max-width: 640px),
+  (prefers-reduced-motion: no-preference) and (pointer: coarse) {
+  .fig-plant {
+    --plant-cycles: 1;
+    --plant-flows: 8;
   }
 }
 

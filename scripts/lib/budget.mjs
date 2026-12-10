@@ -15,7 +15,8 @@ export const BUDGET_LABEL = "budget-increase";
 /**
  * O que a primeira visita carrega: `theme.js` (clássico e bloqueante no
  * `console.html`), o módulo da landing (`index.js`, do `index.html`) e o estilo dela
- * (`landing.css`, com o hash do conteúdo em `assets/` desde a #574), e
+ * (`landing.css` e, depois do hero, `landing-below.css`, com o hash do conteúdo em
+ * `assets/` desde a #574), e
  * o módulo do painel (`console.js`, do `console.html`), que importa `main.js`,
  * e este os demais. As rotas são chunks preguiçosos e entram só no total.
  */
@@ -28,6 +29,7 @@ export const PRINCIPAL_CHUNKS = [
   "assets/console-shared.js",
   "assets/rolldown-runtime.js",
   "assets/landing.css",
+  "assets/landing-below.css",
 ];
 
 /** Nome do asset sem o hash de conteúdo do Rolldown (`main-Dq3xLm8f.js` vira `main.js`). */

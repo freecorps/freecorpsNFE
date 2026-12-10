@@ -27,7 +27,7 @@ export function hashedFileName(name: string, bytes: string | Uint8Array) {
 const publicFile = (path: string) => readFileSync(new URL(`.${path}`, publicDir));
 
 /** The hashed copy of a public file, e.g. `/fonts/geist-latin-400-normal.woff2`. */
-function hashedPublicPath(path: string) {
+export function hashedPublicPath(path: string) {
   return `/${hashedFileName(path.slice(path.lastIndexOf("/") + 1), publicFile(path))}`;
 }
 

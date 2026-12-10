@@ -3,7 +3,7 @@ import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Plugin, ViteDevServer } from "vite";
 import { acceptsHtml, isDocsPath, isPagePath } from "./page-request.mjs";
-import { hashedCopies, hashedFileName, withHashedUrls } from "./site-assets.ts";
+import { hashedCopies, hashedFileName, hashedPublicPath, withHashedUrls } from "./site-assets.ts";
 import { repository } from "./src/site/landing/shell.tsx";
 import { landing } from "./src/site/render.tsx";
 
@@ -179,32 +179,56 @@ export function indexableHeaders(headers: string, docsFiles: string[], origin: s
   );
 }
 
-// The landing's stylesheet: the fonts shared with the panel and the guides
-// (src/ui/fonts.css), the shared rules, then one file per section
-// (src/site/landing/sections/*.css) and per figure (src/site/landing/figures/*.css),
-// as a single file. Dev serves it at /landing.css; the build at landingStylesheet().
+// The landing's stylesheets, in two files (#575). landing.css blocks the first paint, so it
+// holds only what the header and the hero need: the fonts shared with the panel and the
+// guides (src/ui/fonts.css), the shared rules and the hero's figure. landing-below.css
+// carries the rest: below.css, one file per section (src/site/landing/sections/*.css) and
+// per figure (src/site/landing/figures/*.css). The page links it right after the hero
+// (home.tsx), where it holds only what follows. Dev serves each at /<name>; the build at
+// landingStylesheets().
+const heroFigure = "figures/plant.css";
+const landingDir = new URL("./src/site/landing/", import.meta.url);
+const landingFile = (name: string) => {
+  const css = readFileSync(new URL(name, landingDir), "utf8");
+  return name.includes("/") ? `/* ${name} */\n${css}` : css;
+};
+const landingFolder = (name: string) =>
+  readdirSync(new URL(`./${name}/`, landingDir))
+    .filter((file) => file.endsWith(".css"))
+    .sort()
+    .map((file) => `${name}/${file}`);
+export const landingSheets = {
+  "landing.css": () =>
+    [
+      readFileSync(new URL("./src/ui/fonts.css", import.meta.url), "utf8"),
+      ...["landing.css", heroFigure].map(landingFile),
+    ].join("\n"),
+  "landing-below.css": () =>
+    [
+      "below.css",
+      ...landingFolder("sections"),
+      ...landingFolder("figures").filter((name) => name !== heroFigure),
+    ]
+      .map(landingFile)
+      .join("\n"),
+};
+type LandingSheet = keyof typeof landingSheets;
+const isLandingSheet = (name: string): name is LandingSheet => Object.hasOwn(landingSheets, name);
+
+/** Both landing stylesheets, one after the other. */
 export function landingStyles() {
-  const dir = new URL("./src/site/landing/", import.meta.url);
-  const folder = (name: string) => {
-    const url = new URL(`./${name}/`, dir);
-    return readdirSync(url)
-      .filter((file) => file.endsWith(".css"))
-      .sort()
-      .map((file) => `/* ${name}/${file} */\n${readFileSync(new URL(file, url), "utf8")}`);
-  };
-  return [
-    readFileSync(new URL("./src/ui/fonts.css", import.meta.url), "utf8"),
-    readFileSync(new URL("landing.css", dir), "utf8"),
-    ...folder("sections"),
-    ...folder("figures"),
-  ].join("\n");
+  return Object.values(landingSheets)
+    .map((sheet) => sheet())
+    .join("\n");
 }
 
-// The built landing stylesheet: fonts and poster at their hashed copies, and the file
+// The built landing stylesheets: fonts and poster at their hashed copies, and each file
 // named by its content under /assets/, so the immutable rule covers it (#574).
-export function landingStylesheet() {
-  const source = withHashedUrls(landingStyles());
-  return { fileName: hashedFileName("landing.css", source), source };
+export function landingStylesheets() {
+  return (Object.keys(landingSheets) as LandingSheet[]).map((name) => {
+    const source = withHashedUrls(landingSheets[name]());
+    return { name, fileName: hashedFileName(name, source), source };
+  });
 }
 
 // The fonts in public/fonts/, every one served at its hashed copy whether or not a page of
@@ -276,18 +300,29 @@ export function publicSitePlugin(origin = process.env.PUBLIC_SITE_ORIGIN, docs =
     // Only the landing's page; console.html stays noindex and without canonical.
     transformIndexHtml(html: string, context: { path: string }) {
       if (context.path !== "/index.html") return html;
-      // Dev serves /landing.css itself; the build links the hashed copy (#574).
-      const styles = 'href="/landing.css"';
-      if (building && !html.includes(styles))
-        throw new Error("index.html sem a folha /landing.css");
-      const page = pageMetadata(
-        (building ? html.replace(styles, `href="/${landingStylesheet().fileName}"`) : html).replace(
-          "<!-- public-site -->",
-          landing(),
-        ),
-        publishedOrigin,
-        "/",
-      );
+      // Dev serves /landing.css, /landing-below.css (linked by home.tsx), the fonts and the
+      // poster at their fixed addresses; the build links the hashed copies (#574), the
+      // preloads of the head included, or the page would download them twice (#575).
+      let page = html.replace("<!-- public-site -->", landing());
+      if (building) {
+        for (const { name, fileName } of landingStylesheets()) {
+          const styles = `href="/${name}"`;
+          if (!page.includes(styles)) throw new Error(`Landing sem a folha /${name}`);
+          page = page.replace(styles, `href="/${fileName}"`);
+        }
+        page = page.replace(
+          /(<link\s+rel="preload"\s+href=")(\/(?:fonts|landing)\/[^"]+)"/g,
+          (_, start: string, path: string) => `${start}${hashedPublicPath(path)}"`,
+        );
+        // A preload written another way (attributes in another order) would keep the fixed
+        // address and download the file twice: the build stops.
+        const fixed = [...page.matchAll(/<link\b[^>]*>/g)].filter(
+          ([tag]) => /\brel="preload"/.test(tag) && /\bhref="\/(?:fonts|landing)\//.test(tag),
+        );
+        if (fixed.length > 0)
+          throw new Error(`Preload sem a cópia com hash: ${fixed.map(([tag]) => tag).join(" ")}`);
+      }
+      page = pageMetadata(page, publishedOrigin, "/");
       return publishedOrigin
         ? page.replace("</head>", `${structuredData(publishedOrigin)}</head>`)
         : page;
@@ -314,8 +349,9 @@ export function publicSitePlugin(origin = process.env.PUBLIC_SITE_ORIGIN, docs =
                 : html,
         });
       }
-      const stylesheet = landingStylesheet();
-      this.emitFile({ type: "asset", ...stylesheet });
+      const landingSheetFiles = landingStylesheets();
+      for (const { fileName, source } of landingSheetFiles)
+        this.emitFile({ type: "asset", fileName, source });
       // The hashed copies of the fonts and the poster, once each: the panel's fonts.css
       // and the landing cite the same files.
       const copies = new Map(hashedCopies(`${fontUrls()}\n${landingStyles()}`));
@@ -327,7 +363,7 @@ export function publicSitePlugin(origin = process.env.PUBLIC_SITE_ORIGIN, docs =
       // or /landing/ would download the font again from the fixed address: the build stops.
       const emitted = (path: string) => copies.has(path.slice(1)) || path.slice(1) in bundle;
       const stylesheets = [
-        [stylesheet.fileName, stylesheet.source] as const,
+        ...landingSheetFiles.map(({ fileName, source }) => [fileName, source] as const),
         ...[...files]
           .filter(([fileName]) => fileName.endsWith(".css"))
           .map(([fileName, bytes]) => [fileName, new TextDecoder().decode(bytes)] as const),
@@ -358,8 +394,8 @@ export function publicSitePlugin(origin = process.env.PUBLIC_SITE_ORIGIN, docs =
       this.emitFile({
         type: "asset",
         fileName: "robots.txt",
-        // The landing's stylesheet, fonts and poster are hashed copies under /assets/
-        // (#574): crawlers fetch them by prefix, the rest of /assets/ stays out.
+        // The landing's stylesheets (landing- and landing-below-), fonts and poster are hashed
+        // copies under /assets/ (#574): crawlers fetch them by prefix, the rest stays out.
         source: `User-agent: *\nDisallow: /\nAllow: /$\nAllow: /docs/\nAllow: /assets/landing-\nAllow: /assets/geist-\nAllow: /assets/hero-field-\nAllow: /landing/\nAllow: /fonts/\nSitemap: ${publishedOrigin}/sitemap.xml\n`,
       });
       this.emitFile({
@@ -380,10 +416,11 @@ export function publicSitePlugin(origin = process.env.PUBLIC_SITE_ORIGIN, docs =
           res.end(copy);
           return;
         }
-        if (path === "/landing.css") {
+        const sheet = path.slice(1);
+        if (isLandingSheet(sheet)) {
           res.setHeader("Content-Type", "text/css; charset=utf-8");
           res.setHeader("Cache-Control", "no-store");
-          res.end(landingStyles());
+          res.end(landingSheets[sheet]());
           return;
         }
         // A panel navigation gets console.html, as from the Worker (asset-fallback.ts); Vite's

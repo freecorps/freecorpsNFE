@@ -10,7 +10,7 @@
   Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'sha256-vGQdhYJbTuF+M8iCn1IZCHpdkiICocWHDq4qnQF4Rjw='; img-src 'self' data:; font-src 'self'; connect-src 'self' https://modest-seal-118.convex.cloud wss://modest-seal-118.convex.cloud https://modest-seal-118.convex.site; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'
 
 # Vite names every file under /assets/ by its content hash: a new build is a new address, so
-# these never change. The landing's stylesheet and the hashed copies of the fonts and the
+# these never change. The landing's two stylesheets and the hashed copies of the fonts and the
 # hero's poster live there too (site-assets.ts). The rule above sets no-store for every path;
 # this one detaches it. The landing (/) and the guides' pages get no-cache from the Worker
 # (asset-fallback.ts): an exact "/" rule here did not reliably follow "/*".
