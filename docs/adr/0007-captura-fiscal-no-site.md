@@ -16,7 +16,11 @@ sem um operador da Freecorps em cada consulta.
 A captura é só leitura: não emite, não cancela, não manifesta e não gera
 evento visível ao emitente. Cada consumidor guarda o próprio NSU, e a fonte
 não marca o documento como entregue. Esse é o motivo de esta decisão valer
-só para a captura de NF-e e não para a emissão NFS-e.
+só para a captura de NF-e e não para a emissão NFS-e. _A consulta continua
+assim. Desde a
+[emenda de 10/12/2026](#emenda-de-10122026-ciência-da-operação-pelo-console-14),
+o site também envia a Ciência da Operação, operação separada da consulta,
+pedida por uma pessoa, nota a nota._
 
 ## Decisão
 
@@ -480,8 +484,9 @@ alterado nesta mudança.
 
 Aceita pelo dono do projeto em 10/12/2026, com as respostas ao
 [levantamento da #14](https://github.com/freecorps/freecorpsNFE/issues/14#issuecomment-7590510063).
-Muda o §3 e a frase de abertura desta ADR ("não manifesta e não gera evento
-visível ao emitente") só no que segue; o resto da decisão continua.
+Muda o §3 desta ADR só no que segue; o resto da decisão continua. A frase de
+abertura ("não manifesta e não gera evento visível ao emitente") segue
+válida para a consulta e ganhou uma nota que aponta para esta emenda.
 
 **Contexto.** Quando a empresa é destinatária e ninguém registrou uma
 manifestação, a distribuição entrega só o resumo da nota (`resNFe`): chave,
@@ -519,9 +524,14 @@ assinada com o A1 dela, nestas condições:
   e uma chave própria, `FNFE_MANIFEST_FISCAL=enabled`. Sem a segunda, a
   ciência para e a captura continua. Nenhuma das duas libera uma empresa
   sozinha.
-- **Sem cota própria.** A nota já contou na cota quando chegou como resumo,
-  e a ciência não consome outra. A recuperação por chave que busca a nota
-  completa depois dela continua com a cobrança que já tem.
+- **Sem cota própria do plano.** A nota já contou na cota do plano
+  ([USAGE.md](../plataforma/USAGE.md)) quando chegou como resumo, e a
+  ciência não consome outra. A recuperação por chave que busca a nota
+  completa depois dela continua com a cobrança que já tem. O limite de uso
+  do `NFeRecepcaoEvento` no fisco é outra coisa: a NT 2014.002 limita a
+  distribuição (`consNSU` e `consChNFe`), não o serviço de eventos, e a #590
+  confirma na documentação do serviço se há limite próprio antes de enviar,
+  tratando-o como caso do envio, sem gastar o orçamento da captura.
 - **Uma ciência por nota.** A chave de idempotência é a organização, a
   empresa, o ambiente e a chave de acesso, com `nSeqEvento=1`. Um pedido
   repetido devolve o registro existente, sem novo envio.
