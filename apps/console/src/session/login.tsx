@@ -83,7 +83,7 @@ export function Login() {
         rememberEmail(email);
         setError(
           result.error.status === 429
-            ? "Muitas tentativas. Aguarde um minuto e tente novamente."
+            ? "Muitas tentativas. Aguarde alguns minutos e tente novamente."
             : result.error.code === "EMAIL_NOT_VERIFIED"
               ? "Verifique seu e-mail antes de entrar. Use o link de verificação abaixo."
               : "Não foi possível entrar. Confira seu e-mail e senha.",
