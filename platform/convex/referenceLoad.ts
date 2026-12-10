@@ -15,6 +15,15 @@ export const stage = internalAction({
     const versionId = await ctx.runMutation(internal.referenceImport.begin, {
       manifest: JSON.stringify(manifest),
       storageId: args.storageId,
+      ...(manifest.parent
+        ? {
+            parentCodes: [
+              ...new Set(
+                entries.flatMap((r) => (r.details?.kind === "cclasstrib" ? [r.details.cst] : [])),
+              ),
+            ],
+          }
+        : {}),
     });
     for (let offset = 0; offset < entries.length; offset += 100)
       await ctx.runMutation(internal.referenceImport.append, {

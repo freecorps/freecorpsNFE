@@ -10,7 +10,12 @@ export const uploadUrl = internalMutation({
   handler: (ctx) => ctx.storage.generateUploadUrl(),
 });
 export const begin = internalMutation({
-  args: { manifest: v.string(), storageId: v.optional(v.id("_storage")) },
+  args: {
+    manifest: v.string(),
+    storageId: v.optional(v.id("_storage")),
+    /** CSTs the cClassTrib rows use, checked here so a broken relation leaves no candidate. */
+    parentCodes: v.optional(v.array(v.string())),
+  },
   returns: v.id("referenceVersions"),
   handler: async (ctx, args) => {
     const manifest = referenceManifest.parse(JSON.parse(args.manifest));
@@ -34,6 +39,13 @@ export const begin = internalMutation({
         referenceManifest.parse(JSON.parse(parent.manifest)).sourceSha256 !== manifest.sourceSha256
       )
         return deny("REFERENCE_PARENT_UNAVAILABLE");
+      for (const code of args.parentCodes ?? []) {
+        const found = await ctx.db
+          .query("referenceEntries")
+          .withIndex("by_versionId_and_code", (q) => q.eq("versionId", parent._id).eq("code", code))
+          .unique();
+        if (!found) return deny("REFERENCE_RELATION_MISSING");
+      }
     }
     return ctx.db.insert("referenceVersions", {
       dataset: manifest.dataset,
@@ -144,6 +156,19 @@ export const publish = internalMutation({
     const version = await ctx.db.get("referenceVersions", args.versionId);
     if (!version || version.state !== "ready" || !args.reason.trim() || args.reason.length > 500)
       return deny("REFERENCE_NOT_READY");
+    // A cClassTrib names its CST version; publishing it before that version leaves `parent`
+    // pointing at a table no reader can open.
+    const parent = referenceManifest.parse(JSON.parse(version.manifest)).parent;
+    if (parent) {
+      const parentVersion = await ctx.db
+        .query("referenceVersions")
+        .withIndex("by_dataset_and_version", (q) =>
+          q.eq("dataset", parent.dataset).eq("version", parent.version),
+        )
+        .unique();
+      if (!parentVersion || parentVersion.publishedAt === null)
+        return deny("REFERENCE_PARENT_UNPUBLISHED");
+    }
     const active = await ctx.db
       .query("referenceActive")
       .withIndex("by_dataset", (q) => q.eq("dataset", version.dataset))

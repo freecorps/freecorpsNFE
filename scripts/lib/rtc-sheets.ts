@@ -5,6 +5,7 @@ import type {
   CstIbsCbsDetails,
   ReferenceEntry,
 } from "../../packages/contracts/src/references";
+import { creditValidity } from "../../platform/convex/lib/referenceDataset";
 import { readWorkbook, sheetDate, type XlsxCell } from "./xlsx";
 
 /**
@@ -271,18 +272,6 @@ const credColumns = [
   ...credDocuments,
 ] as const;
 
-/** The entry's validity spans both taxes: the first start, and an end only when both have ended. */
-function span(sides: Array<{ from: string | null; to: string | null }>) {
-  const present = sides.filter((s) => s.from !== null);
-  if (!present.length) return { validFrom: null, validTo: null };
-  const starts = present.map((s) => s.from!).sort();
-  const ends = present.map((s) => s.to);
-  return {
-    validFrom: starts[0]!,
-    validTo: ends.every((end) => end !== null) ? ends.sort().at(-1)! : null,
-  };
-}
-
 /** cCredPres, from the sheet of that name. */
 export function parseCredPresSheet(book: Workbook): ReferenceEntry[] {
   const rows = book.sheet((name) => key(name) === "cCredPres");
@@ -341,10 +330,7 @@ export function parseCredPresSheet(book: Workbook): ReferenceEntry[] {
       code,
       description,
       state: null,
-      ...span([
-        { from: details.dIniVigCBS, to: details.dFimVigCBS },
-        { from: details.dIniVigIBS, to: details.dFimVigIBS },
-      ]),
+      ...creditValidity(details),
       details,
     };
   });

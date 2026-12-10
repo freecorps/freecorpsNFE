@@ -408,8 +408,12 @@ it("tabelas da RTC publicam CST, cClassTrib e cCredPres com a relação declarad
   await expect(f.load(await referenceCorpus("cclasstrib", "rtc-v1"))).rejects.toThrow(
     "REFERENCE_PARENT_UNAVAILABLE",
   );
-  await f.publish(await f.load(await referenceCorpus("cst-ibs-cbs", "rtc-v1")), 0);
-  await f.publish(await f.load(await referenceCorpus("cclasstrib", "rtc-v1")), 0);
+  const cstV1 = await f.load(await referenceCorpus("cst-ibs-cbs", "rtc-v1"));
+  const classV1 = await f.load(await referenceCorpus("cclasstrib", "rtc-v1"));
+  // Publishing the classifications before their CST would name a table no reader can open.
+  await expect(f.publish(classV1, 0)).rejects.toThrow("REFERENCE_PARENT_UNPUBLISHED");
+  await f.publish(cstV1, 0);
+  await f.publish(classV1, 0);
   await f.publish(await f.load(await referenceCorpus("ccredpres", "rtc-v1")), 0);
 
   const cst = await f.sdk.call("getCstIbsCbs", { path: { code: "902" }, query, body: {} });
@@ -505,52 +509,86 @@ it("tabelas da RTC recusam relação quebrada, duplicidade, vigência invertida 
   await expect(f.load(await referenceCorpus("cclasstrib", "alien", "foreign"))).rejects.toThrow(
     "REFERENCE_PARENT_UNAVAILABLE",
   );
-  // The refused version left no candidate behind to be published.
-  const orphan = await f.t.run((ctx) =>
+  // The relation is checked before the candidate exists: a refused version leaves nothing behind.
+  const refused = await f.t.run((ctx) =>
     ctx.db
       .query("referenceVersions")
-      .withIndex("by_dataset_and_version", (q) =>
-        q.eq("dataset", "cclasstrib").eq("version", "orphan"),
-      )
-      .unique(),
+      .withIndex("by_dataset_and_version", (q) => q.eq("dataset", "cclasstrib"))
+      .take(10),
   );
-  expect(orphan?.state ?? null).not.toBe("ready");
+  expect(refused).toEqual([]);
 
   const detailsOf = (c: Corpus, index = 0) => c.entries[index]!.details as Record<string, unknown>;
-  for (const [dataset, modify] of [
+  const entry = "INVALID_REFERENCE_ENTRY",
+    parent = "INVALID_REFERENCE_PARENT";
+  // Each case names the refusal it expects, so a different failure cannot stand in for the rule.
+  for (const [dataset, expected, modify] of [
     // cClassTrib whose code does not start with its CST.
-    ["cclasstrib", (c: Corpus) => void Object.assign(detailsOf(c), { cst: "901" })],
+    ["cclasstrib", entry, (c: Corpus) => void Object.assign(detailsOf(c), { cst: "901" })],
     // Duplicated code and inverted validity.
-    ["cclasstrib", (c: Corpus) => void (c.entries[1] = c.entries[0]!)],
-    ["cst-ibs-cbs", (c: Corpus) => void (c.entries[1] = c.entries[0]!)],
-    ["ccredpres", (c: Corpus) => void (c.entries[1] = c.entries[0]!)],
-    ["cclasstrib", (c: Corpus) => void Object.assign(c.entries[1]!, { validTo: "2024-12-31" })],
-    ["ccredpres", (c: Corpus) => void Object.assign(detailsOf(c, 1), { dFimVigCBS: "2024-01-01" })],
-    // Percentages are decimal text from 0 to 100.
-    ...["60%", "60,5", "1e2", "100.5", "-1", "1.1234567", "", " 60"].map(
+    ["cclasstrib", entry, (c: Corpus) => void (c.entries[1] = c.entries[0]!)],
+    ["cst-ibs-cbs", entry, (c: Corpus) => void (c.entries[1] = c.entries[0]!)],
+    ["ccredpres", entry, (c: Corpus) => void (c.entries[1] = c.entries[0]!)],
+    [
+      "cclasstrib",
+      entry,
+      (c: Corpus) => void Object.assign(c.entries[1]!, { validTo: "2024-12-31" }),
+    ],
+    [
+      "ccredpres",
+      entry,
+      (c: Corpus) => void Object.assign(detailsOf(c, 1), { dFimVigCBS: "2024-01-01" }),
+    ],
+    // cCredPres: a rate is a percentage or text, and the row's validity spans CBS and IBS.
+    [
+      "ccredpres",
+      entry,
+      (c: Corpus) => void Object.assign(detailsOf(c), { pAliqCredPresCBSText: "regra" }),
+    ],
+    [
+      "ccredpres",
+      entry,
+      (c: Corpus) => void Object.assign(c.entries[1]!, { validFrom: "2024-01-01" }),
+    ],
+    // Percentages are canonical decimal text from 0 to 100.
+    ...["60%", "60,5", "1e2", "100.5", "-1", "1.1234567", "", " 60", "05", "00.5"].map(
       (pRed) =>
-        ["cclasstrib", (c: Corpus) => void Object.assign(detailsOf(c), { pRedIBS: pRed })] as const,
+        [
+          "cclasstrib",
+          "pRedIBS",
+          (c: Corpus) => void Object.assign(detailsOf(c), { pRedIBS: pRed }),
+        ] as const,
     ),
-    ["ccredpres", (c: Corpus) => void Object.assign(detailsOf(c), { pAliqCredPresCBS: "0.07%" })],
+    [
+      "ccredpres",
+      "pAliqCredPresCBS",
+      (c: Corpus) => void Object.assign(detailsOf(c), { pAliqCredPresCBS: "0.07%" }),
+    ],
     // Columns of another table, a missing parent or a parent where there is none.
     [
       "cst-ibs-cbs",
+      "details",
       (c: Corpus) => void Object.assign(c.entries[0]!, { details: { kind: "cfop" } }),
     ],
-    ["cst-ibs-cbs", (c: Corpus) => void delete (c.entries[0] as { details?: unknown }).details],
-    ["cclasstrib", (c: Corpus) => void delete c.manifest.parent],
+    [
+      "cst-ibs-cbs",
+      entry,
+      (c: Corpus) => void delete (c.entries[0] as { details?: unknown }).details,
+    ],
+    ["cclasstrib", parent, (c: Corpus) => void delete c.manifest.parent],
     [
       "ncm",
+      parent,
       (c: Corpus) =>
         void Object.assign(c.manifest, { parent: { dataset: "cst-ibs-cbs", version: "rtc-v1" } }),
     ],
-    ["cst-ibs-cbs", (c: Corpus) => void Object.assign(c.entries[0]!, { code: "9000" })],
-    ["ccredpres", (c: Corpus) => void Object.assign(c.entries[0]!, { code: "700" })],
+    ["cst-ibs-cbs", entry, (c: Corpus) => void Object.assign(c.entries[0]!, { code: "9000" })],
+    ["ccredpres", entry, (c: Corpus) => void Object.assign(c.entries[0]!, { code: "700" })],
   ] as const) {
     const c = await referenceCorpus(dataset, `invalid-${crypto.randomUUID()}`, "rtc-v1");
     modify(c);
     await rehash(c);
-    await expect(f.load(c)).rejects.toThrow();
+    await expect(f.load(c), `${dataset} ${expected}`).rejects.toThrow(expected);
   }
   // The intact corpus of the same collection still loads.
   await f.load(await referenceCorpus("cclasstrib", "intact", "rtc-v1"));

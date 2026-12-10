@@ -65,7 +65,9 @@ const flag = z.union([z.literal(0), z.literal(1)]);
  * at most six decimal places. Never a float: the collector converts the cell without rounding
  * beyond what the spreadsheet itself stores.
  */
-export const referencePercent = z.string().regex(/^(?:100(?:\.0{1,6})?|\d{1,2}(?:\.\d{1,6})?)$/);
+export const referencePercent = z
+  .string()
+  .regex(/^(?:100(?:\.0{1,6})?|(?:0|[1-9]\d?)(?:\.\d{1,6})?)$/);
 const note = z.string().trim().min(1).max(4000).nullable();
 /**
  * Columns of the CFOP table (IT 2023.002) beyond code, title and validity. The indicators keep the

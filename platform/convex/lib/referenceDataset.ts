@@ -34,6 +34,29 @@ export function canonicalEntries(rows: ReferenceEntry[]) {
     })),
   );
 }
+/**
+ * The validity of a cCredPres row: the first start of CBS and IBS, and an end only when every
+ * tax that started has ended. The collector and the import use this same rule.
+ */
+export function creditValidity(details: {
+  dIniVigCBS: string | null;
+  dFimVigCBS: string | null;
+  dIniVigIBS: string | null;
+  dFimVigIBS: string | null;
+}) {
+  const sides = [
+    { from: details.dIniVigCBS, to: details.dFimVigCBS },
+    { from: details.dIniVigIBS, to: details.dFimVigIBS },
+  ].filter((side) => side.from !== null);
+  if (!sides.length) return { validFrom: null, validTo: null };
+  const ends = sides.map((side) => side.to);
+  return {
+    validFrom: sides.map((side) => side.from!).reduce((a, b) => (b < a ? b : a)),
+    validTo: ends.every((end) => end !== null)
+      ? ends.map((end) => end!).reduce((a, b) => (b > a ? b : a))
+      : null,
+  };
+}
 const inverted = (from: string | null, to: string | null) => !!from && !!to && to < from;
 /** Rules the row schema cannot see alone: the dataset decides the columns and the relations. */
 function invalidDetails(dataset: ReferenceManifest["dataset"], row: ReferenceEntry) {
@@ -41,11 +64,18 @@ function invalidDetails(dataset: ReferenceManifest["dataset"], row: ReferenceEnt
   if (!(dataset in referenceDetailsByDataset)) return details !== undefined;
   if (details?.kind !== dataset) return true;
   if (details.kind === "cclasstrib") return !row.code.startsWith(details.cst);
-  if (details.kind === "ccredpres")
+  if (details.kind === "ccredpres") {
+    // A rate is a percentage or the sheet's text, never both; the row spans both taxes.
+    const span = creditValidity(details);
     return (
       inverted(details.dIniVigCBS, details.dFimVigCBS) ||
-      inverted(details.dIniVigIBS, details.dFimVigIBS)
+      inverted(details.dIniVigIBS, details.dFimVigIBS) ||
+      (details.pAliqCredPresCBS !== null && details.pAliqCredPresCBSText !== null) ||
+      (details.pAliqCredPresIBS !== null && details.pAliqCredPresIBSText !== null) ||
+      row.validFrom !== span.validFrom ||
+      row.validTo !== span.validTo
     );
+  }
   return false;
 }
 export function validateEntries(manifest: ReferenceManifest, input: unknown): ReferenceEntry[] {

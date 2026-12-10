@@ -61,11 +61,13 @@ interpretá-los.
   ("pAliqEfet \* 50%", os percentuais por ano), `pRedTransicaoIBS`,
   `cClassTribNota` (um código ou uma frase como "Com incidência de CBS",
   como escrito), as datas `dIniVigCBS` a `dFimVigIBS` e `indDecPag`, `indNFe`,
-  `indNFCe`, `indCTe` e `indNFSe`. O início de vigência da linha é o primeiro
-  dos dois tributos; o fim só existe quando os dois terminaram.
+  `indNFCe`, `indCTe` e `indNFSe`. A alíquota de cada tributo é percentual ou
+  texto, nunca os dois. O início de vigência da linha é o primeiro dos dois
+  tributos; o fim só existe quando os dois terminaram. A importação confere
+  essa regra.
 
-Percentual é texto decimal exato de 0 a 100, com até seis casas: `"60"` é
-60%. A célula numérica é lida como o Excel a exibe, com 15 algarismos
+Percentual é texto decimal exato e canônico de 0 a 100, com até seis casas e
+sem zero à esquerda: `"60"` é 60%; `"05"` é recusado. A célula numérica é lida como o Excel a exibe, com 15 algarismos
 significativos (o binário `7.0000000000000007E-2` vira `0.07`), por conversão
 de texto e `@freecorps/fiscal-core`, nunca por `float`. No cCredPres a célula
 vem formatada como %, e o coletor multiplica por 100; número sem o formato %
@@ -79,10 +81,17 @@ versão do CST da mesma coleta; nenhuma outra tabela tem `parent`. A importaçã
 recusa o cClassTrib quando essa versão do CST não existe, não está completa ou
 veio de outros bytes de fonte (`REFERENCE_PARENT_UNAVAILABLE`), quando uma
 linha cita um CST ausente dela (`REFERENCE_RELATION_MISSING`) e quando o
-código não começa pelo CST. Esse prefixo responde a consulta das
+código não começa pelo CST. A checagem da relação acontece antes de a
+candidata existir, então a versão recusada não deixa linhas para trás. Esse prefixo responde a consulta das
 classificações de um CST pelo índice de código. A classificação
 referenciada pelo cCredPres vem de outra planilha e fica como texto, sem
 relação validada.
+
+Publique o CST antes do cClassTrib: a publicação do cClassTrib exige que a
+versão do CST em `parent` já tenha sido publicada (`REFERENCE_PARENT_UNPUBLISHED`).
+Cada tabela tem seu ponteiro ativo, e o rollback de uma não move a outra. Para
+voltar a uma coleta anterior, faça o rollback das duas; enquanto isso, o
+`parent` do cClassTrib ativo continua legível pelo `version` do CST.
 
 Nenhuma dessas tabelas escolhe o código de uma operação nem define o
 enquadramento tributário: ajudam a ler o código declarado num documento, com a
@@ -103,7 +112,7 @@ formato falham. As colunas se acham pelo cabeçalho, sem espaços; coluna
 renomeada ou ausente falha. Nova versão pede atualizar o link em
 `scripts/fiscal/fetch-references.ts` a partir da lista de documentos diversos
 do portal. Uma planilha de cClassTrib gera dois arquivos, `cst-ibs-cbs.json` e
-`cclasstrib.json`; importe o CST antes.
+`cclasstrib.json`; importe e publique o CST antes.
 
 As fixtures em `tests/fixtures/references/1.0` são inventadas, publicáveis para
 testes e identificadas como `synthetic`. Seu manifesto tem hashes e resultados
