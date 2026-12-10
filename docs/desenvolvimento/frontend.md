@@ -901,9 +901,9 @@ nenhuma cor solta.
   `--duration-fast`, e `ui/presence.ts` mantém a camada montada, inerte, com
   `data-state="closed"` até a animação terminar, mostrando o conteúdo que tinha
   aberta (`useOpenSnapshot`).
-- Toque: com `pointer: coarse`, todo controle da gaveta (até 960 px), das abas
-  e dos menus mede pelo menos 44 px; a lateral recolhida em tela larga mantém
-  os próprios tamanhos. Realce de `:hover` fica dentro de
+- Toque: com `pointer: coarse`, todo controle da lateral (na gaveta e na
+  lateral aberta em tela larga), das abas e dos menus mede pelo menos 44 px; a
+  lateral recolhida mantém os próprios tamanhos, com ícones centrados. Realce de `:hover` fica dentro de
   `@media (hover: hover) and (pointer: fine)`, como nos botões, para não ficar
   preso depois do toque. Gaveta, diálogo e paleta travam a rolagem da página
   (`lockDocumentScroll` em `ui/focus.ts`), e as áreas roláveis deles usam
