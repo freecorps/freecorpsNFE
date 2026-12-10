@@ -18,7 +18,8 @@
   Cache-Control: public, max-age=31536000, immutable
 
 # The docs build (apps/docs) names everything under /docs/assets/ by content hash too, and
-# refuses a file there without one. Pages, search index and Markdown stay no-store.
+# refuses a file there without one. Search index, data and Markdown stay no-store; the
+# guides' pages get no-cache from the Worker.
 # A missing file never reaches these rules: the Worker answers it (asset-fallback.ts).
 /docs/assets/*
   ! Cache-Control

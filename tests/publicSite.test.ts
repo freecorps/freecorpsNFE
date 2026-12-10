@@ -914,6 +914,47 @@ describe("distribuição pública estática", () => {
         `${css}@font-face{src:url(/assets/geist-latin-900-normal-AAAAAAAA.woff2)}`,
       );
       expect(run).toThrow(/geist-latin-900-normal-AAAAAAAA/);
+      // A docs build without the swap still cites the fixed address: the font would be
+      // downloaded twice on the site.
+      writeFileSync(join(docs, "docs/assets/app.css"), fonts);
+      expect(run).toThrow(/cita \/fonts\/ ou \/landing\//);
+      // The panel's stylesheet citing a public file the build does not copy (#574).
+      writeFileSync(join(docs, "docs/assets/app.css"), css);
+      const panel = {
+        "assets/main-AbCd1234.css": {
+          type: "asset",
+          source: withHashedUrls("a{background:url(/landing/share-preview.png)}"),
+        },
+      };
+      expect(() =>
+        publicSitePlugin("", docs).generateBundle.call({ emitFile: () => {} }, {}, panel),
+      ).toThrow(/main-AbCd1234\.css cita arquivos que o build não emite: \/assets\/share-preview-/);
+      // Dev serves the docs build, so it answers the hashed copies too.
+      let use: ((req: unknown, res: unknown, next: () => void) => void) | undefined;
+      publicSitePlugin("", docs).configureServer({
+        middlewares: { use: (handler: typeof use) => (use = handler) },
+      } as unknown as Parameters<ReturnType<typeof publicSitePlugin>["configureServer"]>[0]);
+      const font = /\/assets\/geist-latin-400-normal-[\w-]{8}\.woff2/.exec(css)![0];
+      const sent: { type?: string; body?: unknown } = {};
+      use!(
+        { url: font, method: "GET", headers: {} },
+        {
+          setHeader: (name: string, value: string) => {
+            if (name === "Content-Type") sent.type = value;
+          },
+          end: (body: unknown) => (sent.body = body),
+        },
+        () => {
+          throw new Error("não serviu a cópia");
+        },
+      );
+      expect(sent.type).toBe("font/woff2");
+      expect(
+        Buffer.compare(
+          sent.body as Buffer,
+          readFileSync("apps/console/public/fonts/geist-latin-400-normal.woff2"),
+        ),
+      ).toBe(0);
     } finally {
       rmSync(docs, { recursive: true, force: true });
     }

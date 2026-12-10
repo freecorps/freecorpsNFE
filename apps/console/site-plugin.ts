@@ -321,17 +321,30 @@ export function publicSitePlugin(origin = process.env.PUBLIC_SITE_ORIGIN, docs =
       const copies = new Map(hashedCopies(`${fontUrls()}\n${landingStyles()}`));
       for (const [fileName, source] of copies)
         if (!(fileName in bundle)) this.emitFile({ type: "asset", fileName, source });
-      // A guide that cites an /assets/ address this build does not emit (a stale docs build,
-      // a font removed from public/fonts/) would load without it: the build stops instead.
+      // A stylesheet, of the guides or of the panel, that cites an /assets/ address this
+      // build does not emit (a stale docs build, a font removed from public/fonts/, a public
+      // file only the panel cites) would load without it, and one that still cites /fonts/
+      // or /landing/ would download the font again from the fixed address: the build stops.
       const emitted = (path: string) => copies.has(path.slice(1)) || path.slice(1) in bundle;
-      for (const [fileName, bytes] of files) {
-        if (!fileName.endsWith(".css")) continue;
-        const css = new TextDecoder().decode(bytes);
+      const stylesheets = [
+        ...[...files]
+          .filter(([fileName]) => fileName.endsWith(".css"))
+          .map(([fileName, bytes]) => [fileName, new TextDecoder().decode(bytes)] as const),
+        ...Object.entries(bundle).flatMap(([fileName, output]) => {
+          const source = (output as { source?: unknown }).source;
+          return fileName.endsWith(".css") && typeof source === "string"
+            ? [[fileName, source] as const]
+            : [];
+        }),
+      ];
+      for (const [fileName, css] of stylesheets) {
         const missing = [...css.matchAll(/url\(["']?(\/assets\/[^"')]+)/g)]
           .map(([, path]) => path!)
           .filter((path) => !emitted(path));
         if (missing.length > 0)
-          throw new Error(`Guias citam arquivos que o console não emite: ${missing.join(", ")}`);
+          throw new Error(`${fileName} cita arquivos que o build não emite: ${missing.join(", ")}`);
+        if (/url\(["']?\/(fonts|landing)\//.test(css))
+          throw new Error(`${fileName} cita /fonts/ ou /landing/ em vez da cópia com hash`);
       }
       if (!publishedOrigin) return;
       const paths = ["/", ...pages.map(pagePath)];
@@ -355,8 +368,17 @@ export function publicSitePlugin(origin = process.env.PUBLIC_SITE_ORIGIN, docs =
       });
     },
     configureServer(server: ViteDevServer) {
+      // The guides served below come from the docs build, which cites the hashed copies.
+      const copies = new Map(hashedCopies(`${fontUrls()}\n${landingStyles()}`));
       server.middlewares.use((req, res, next) => {
         const path = new URL(req.url ?? "/", "http://localhost").pathname;
+        const copy = copies.get(path.slice(1));
+        if (copy) {
+          res.setHeader("Content-Type", path.endsWith(".png") ? "image/png" : "font/woff2");
+          res.setHeader("Cache-Control", "no-store");
+          res.end(copy);
+          return;
+        }
         if (path === "/landing.css") {
           res.setHeader("Content-Type", "text/css; charset=utf-8");
           res.setHeader("Cache-Control", "no-store");
