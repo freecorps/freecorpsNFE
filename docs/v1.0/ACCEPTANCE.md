@@ -42,9 +42,11 @@ Em 21/10, a publicação executou no Blacksmith e a caixa de privacidade foi ati
 
 ## Capacidades e limites
 
-A sessão do console dura sete dias, com renovação durante o uso após 24 horas.
+A sessão do console dura sete dias, com renovação durante o uso após 24 horas e
+teto de 30 dias desde o login.
 O teste `platform/convex/hostedAuth.test.ts` cobre o retorno após oito horas,
-a renovação e a recusa após expiração nos perfis de validação e instalação,
+a renovação, o teto de 30 dias e a recusa após expiração nos perfis de
+validação e instalação,
 com banco em memória e relógio controlado. Isso não comprova a publicação
 da regra no site hospedado. O contrato está em
 [Organizações](../plataforma/ORGANIZATIONS.md).

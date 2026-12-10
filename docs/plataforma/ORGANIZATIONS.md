@@ -7,7 +7,8 @@ pela identidade verificada correspondente cria ou reativa o membership.
 Uma conta pode participar de várias organizações com papéis diferentes.
 
 A sessão Better Auth dura sete dias e, ao ser consultada após 24 horas desde
-a criação ou última renovação, passa a valer por mais sete dias. Fechar o site
+a criação ou última renovação, passa a valer por mais sete dias, sem passar de
+30 dias desde o login (`SESSION_MAX_AGE`); depois disso, pede login de novo. Fechar o site
 e voltar no mesmo navegador preserva o login enquanto a sessão estiver válida
 e o armazenamento da origem não tiver sido apagado. Logout, revogação e
 recuperação de senha continuam invalidando a sessão no servidor. Sessões

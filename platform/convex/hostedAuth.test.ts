@@ -14,6 +14,7 @@ import {
 } from "./lib/authRequest";
 import { platformTest, type PlatformTest } from "../../tests/helpers/platform";
 import { transactionLedger } from "../../tests/helpers/transactionLedger";
+import { capSessionRenewal, SESSION_MAX_AGE } from "./auth";
 
 const origin = "https://freecorpsnfe-validation.freecorps.workers.dev";
 const site = "https://modest-seal-118.convex.site";
@@ -346,6 +347,56 @@ it.each(["validation", "installation"])(
     ).toBeNull();
   },
 );
+
+it("refuses a renewal of an unknown session instead of renewing it without a ceiling", () => {
+  const now = Date.UTC(2026, 11, 10);
+  const renewal = { expiresAt: new Date(now + 7 * 86400_000) };
+  expect(capSessionRenewal(renewal, undefined, now)).toBe(false);
+  expect(capSessionRenewal(renewal, { createdAt: now - 31 * 86400_000 }, now)).toBe(false);
+  expect(capSessionRenewal(renewal, { createdAt: now - 25 * 86400_000 }, now)).toEqual({
+    data: { expiresAt: new Date(now + 5 * 86400_000) },
+  });
+  expect(capSessionRenewal(renewal, { createdAt: now }, now)).toBeUndefined();
+  // Updates that do not renew pass untouched.
+  expect(capSessionRenewal({}, undefined, now)).toBeUndefined();
+});
+
+it("ends a session daily in use 30 days after its login", async () => {
+  vi.stubEnv("APP_ENV", "installation");
+  vi.stubEnv("API_URL", "https://api.example.invalid");
+  const t = platformTest();
+  const otp = await signup(t);
+  expect((await request(t, "/email-otp/verify-email", { email, otp })).status).toBe(200);
+  const startedAt = Date.now();
+  const day = 24 * 60 * 60 * 1000;
+  const login = await request(t, "/sign-in/email", { email, password });
+  const cookie = login.headers
+    .get("set-better-auth-cookie")!
+    .match(/__Secure-better-auth\.session_token=[^;,\s]+/)![0];
+  const session = async () =>
+    (await request(t, "/get-session", undefined, undefined, cookie)).json();
+  // Used every day, the session renews as before until the renewal would pass the ceiling.
+  for (let days = 1; days <= 23; days++) {
+    vi.setSystemTime(startedAt + days * day);
+    expect(new Date((await session()).session.expiresAt).getTime()).toBe(
+      startedAt + (days + 7) * day,
+    );
+  }
+  vi.setSystemTime(startedAt + 24 * day);
+  const capped = await session();
+  expect(new Date(capped.session.expiresAt).getTime()).toBe(startedAt + SESSION_MAX_AGE * 1000);
+  const actor = t.withIdentity({ subject: capped.user.id, sessionId: capped.session.id });
+  vi.setSystemTime(startedAt + 29 * day);
+  expect((await session())?.user.email).toBe(email);
+  // Past the ceiling, neither Better Auth nor a mutation accepts it, however recent the use.
+  vi.setSystemTime(startedAt + SESSION_MAX_AGE * 1000 + 1000);
+  expect(await session()).toBeNull();
+  await expect(actor.mutation(api.account.rename, { name: "Outro nome" })).rejects.toThrow(
+    "UNAUTHENTICATED",
+  );
+  // A new login starts a new ceiling.
+  expect((await request(t, "/sign-in/email", { email, password }, "203.0.113.9")).status).toBe(200);
+});
 
 it("verifies, recovers without account enumeration, and revokes the old password and session", async () => {
   const t = platformTest();

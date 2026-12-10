@@ -191,7 +191,8 @@ já existentes antes da publicação que passa a exigir verificação. A funçã
 O plugin crossDomain continua transportando `Better-Auth-Cookie` e
 `Set-Better-Auth-Cookie`. Sua representação permanece em `localStorage`, acessível
 a JavaScript. O proxy não transforma esse armazenamento em HttpOnly. A sessão
-expira em sete dias, o JWT em 15 minutos; recuperação revoga sessões anteriores.
+expira em sete dias sem uso e 30 dias depois do login mesmo em uso, o JWT em
+15 minutos; recuperação revoga sessões anteriores.
 Cada consulta confere a sessão no banco, então logout e revogação negam na
 hora, mesmo com um JWT ainda válido. A expiração nega na hora em mutations e
 nas actions que conferem a sessão por conta própria; uma query, e a action que
