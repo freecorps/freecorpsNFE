@@ -16,11 +16,14 @@ import {
   prepareAuthRequest,
 } from "./lib/authRequest";
 import { authProxyHeaders } from "../auth-transport";
+import { accessHour } from "./accessRecords";
 
 export const authComponent = createClient<DataModel>(components.betterAuth);
 
-// Successful authenticated reads through the signed proxy count as application access.
-const accessRoutes = new Set(["/sign-in/email", "/get-session", "/convex/token"]);
+// A successful sign-in or Convex token through the signed proxy counts as application access.
+// Every live console session asks for the token, so `/get-session`, which the panel sends
+// alongside it, adds no record and only raced it into the same row (#580).
+const accessRoutes = new Set(["/sign-in/email", "/convex/token"]);
 async function accessUser(path: string, response: Response): Promise<unknown> {
   const body = await response.clone().json();
   if (path !== "/convex/token") return body?.user?.id;
@@ -182,7 +185,12 @@ export function createAuth(ctx: GenericCtx<DataModel>, provision = false) {
       if (ip && response.ok && accessRoutes.has(path) && "runMutation" in ctx) {
         try {
           const userId = await accessUser(path, response);
-          if (typeof userId === "string")
+          // Read first: within the hour the row already exists and no mutation runs (#580).
+          const hour = accessHour(Date.now());
+          if (
+            typeof userId === "string" &&
+            !(await ctx.runQuery(internal.accessRecords.recorded, { userId, ip, hour }))
+          )
             await ctx.runMutation(internal.accessRecords.record, { userId, ip });
         } catch {
           console.warn("ACCESS_RECORD_UNAVAILABLE");

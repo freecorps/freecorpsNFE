@@ -345,8 +345,10 @@ dos provedores, de três ou sete dias, não atende a esse prazo.
 
 A tabela `accessRecords` de `platform/convex` guarda usuário, IP e data/hora
 de cada acesso autenticado ao console. Grava a primeira ocorrência por
-usuário, IP e hora, depois de login, leitura de sessão ou emissão de token
-bem-sucedidos. O IP é o que o Worker assina; um IP enviado pelo chamador
+usuário, IP e hora, depois de login ou emissão de token do Convex
+bem-sucedidos; toda sessão ativa do console pede esse token. Antes de gravar,
+o Convex consulta se a hora já tem registro e só executa a mutation quando
+ainda não tem; abas abertas ao mesmo tempo convergem para um registro. O IP é o que o Worker assina; um IP enviado pelo chamador
 nunca é aceito, e o modo local não grava. Cada registro expira em 184 dias,
 o máximo de seis meses consecutivos. Uma única tarefa agendada, revista no
 máximo a cada sete dias, remove os vencidos em lotes de 100. A tabela não
