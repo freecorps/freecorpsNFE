@@ -9,7 +9,8 @@ saiu com o backend legado, e a plataforma atual não emite NFC-e
 > O adaptador NFC-e SP descrito aqui vivia no backend legado
 > (`convex/engine/nfce/`) e foi removido com ele pela PR [#373](https://github.com/freecorps/freecorpsNFE-arquivo/pull/373), no
 > commit [`e1156c5`](https://github.com/freecorps/freecorpsNFE-arquivo/commit/e1156c58a126bcc664403163e63bd69c17e3b611). A plataforma atual não emite NFC-e; uma retomada exige
-> decisão nova.
+> decisão nova. Em 09/12/2026, a [ADR 0015](0015-documentos-fiscais-alem-da-nfe-55.md)
+> pôs a emissão de NFC-e depois da emissão de NF-e 55 (#11), com ADR própria.
 > O código histórico continua no Git: `git show e1156c5^:<caminho>` mostra
 > cada arquivo como era antes da remoção. O texto abaixo registra a decisão
 > como foi tomada e não foi reescrito.
