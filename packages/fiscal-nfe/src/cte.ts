@@ -13,5 +13,11 @@ export {
   supportedCteEvent,
 } from "./cte/parser.js";
 export { normalizeCte } from "./cte/normalize.js";
+export {
+  CTE_RULE_VERSION,
+  cteEvidenceIdentity,
+  deriveCteSituation,
+  type CteFiscalSituation,
+} from "./cte/status.js";
 export { NfeError, LIMITS } from "./xml.js";
 export * from "./cte/types.js";

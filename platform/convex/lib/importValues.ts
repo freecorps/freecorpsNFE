@@ -12,6 +12,13 @@ export const PROCESSOR_VERSION = "xml-import/3";
  * copied: a refusal records the parser, never the catalog (`schema: null`).
  */
 export const NFE_PARSER_VERSION = "nfe-parser/8";
+/** `CTE_PARSER_VERSION` of `@freecorps/fiscal-nfe/cte`, copied and pinned the same way (#560). */
+export const CTE_PARSER_VERSION = "cte-parser/1";
+/** The parsers the import runs today: a refusal by either is not an older parser's. */
+export const CURRENT_PARSERS: ReadonlySet<string> = new Set([
+  NFE_PARSER_VERSION,
+  CTE_PARSER_VERSION,
+]);
 export function storageHash(value: string) {
   return /^[a-f0-9]{64}$/.test(value)
     ? value

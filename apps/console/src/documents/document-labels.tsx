@@ -24,6 +24,8 @@ export function FiscalStatusLabel({ status }: { status: FiscalStatus }) {
 export const modelLabels: Record<DocumentModel, string> = {
   "55": "NF-e",
   "65": "NFC-e",
+  "57": "CT-e",
+  "67": "CT-e OS",
   nfse: "NFS-e",
 };
 /**

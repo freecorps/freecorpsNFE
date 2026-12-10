@@ -12,6 +12,8 @@ export const kindLabels: Record<string, string> = {
   summary: "Resumo",
   event: "Evento",
   "event-summary": "Resumo de evento",
+  transport: "CT-e completo",
+  "transport-event": "Evento do CT-e",
 };
 /**
  * The preserved original of a document version or of a file without a document: download it, or

@@ -247,7 +247,8 @@ custo.
 
 Hoje um XML ABRASF enviado pelo console, pela REST ou pelo SDK é recusado como
 qualquer leiaute desconhecido, com `XML_NAMESPACE_UNSUPPORTED`. A importação
-aceita NF-e modelo 55 (nota completa, resumo ou evento) e NFC-e modelo 65.
+aceita NF-e modelo 55 (nota completa, resumo ou evento), NFC-e modelo 65 e
+CT-e modelo 57 e CT-e OS modelo 67, com os eventos deles.
 
 ### NFC-e modelo 65
 
@@ -278,6 +279,45 @@ situação do protocolo), captura e recuperação pela chave, que a distribuiç�
 DF-e só faz para a NF-e 55, o DANFE NFC-e
 ([DANFE.md](DANFE.md#não-atendido)), a leitura do QR code para busca e a
 emissão.
+
+### CT-e modelo 57 e CT-e OS modelo 67
+
+Desde a #560, a importação aceita o CT-e e o CT-e OS do leiaute 4.00, como
+documento (`CTe`, `CTeOS`) ou com o protocolo (`cteProc`, `cteOSProc`), e os
+eventos 110111 (cancelamento), 110110 (carta de correção), 610110 (prestação
+em desacordo) e 610111 (cancelamento do desacordo), como `eventoCTe` ou
+`procEventoCTe`, pelo console, pela REST e pelo SDK. Um XML fora do namespace
+da NF-e vai ao leitor do CT-e
+([CTE-SCHEMAS.md](CTE-SCHEMAS.md)), com XSD do pacote fixado, identidade,
+assinatura e evidência do protocolo. O que não é CT-e continua
+`XML_NAMESPACE_UNSUPPORTED`; leiaute fora de 4.00, `XML_SCHEMA_UNSUPPORTED`;
+evento fora dos quatro, `XML_EVENT_UNSUPPORTED`.
+
+O documento sai com `model: "57"` ou `"67"` e `payload.kind: "transport"`;
+um evento sai como `payload.kind: "transport-event"` no mesmo documento,
+pela chave do CT-e ([DOCUMENTS.md](DOCUMENTS.md#campos-projetados-e-omitidos)).
+O CT-e não tem itens (`itemCount` 0). A deduplicação usa o índice de todos os
+modelos, por organização, empresa, ambiente, modelo e chave; um reenvio
+converge para o mesmo documento com `DUPLICATE`.
+
+A empresa precisa aparecer no CT-e: emitente, remetente, expedidor,
+recebedor, destinatário ou tomador; no CT-e OS, emitente ou tomador. Fora
+disso, `COMPANY_MISMATCH`. Um evento é da empresa quando ela é o autor ou o
+emitente da chave, ou quando ela já guarda o CT-e daquela chave no mesmo
+ambiente: o tomador importa o cancelamento do emitente depois do CT-e. O
+cancelamento importado antes do CT-e é recusado com `COMPANY_MISMATCH`;
+reenvie-o depois.
+
+A situação fiscal segue a regra `cte-status/1`: o protocolo 100 ou 150
+autoriza, 110 ou 301 denega, e o cancelamento 110111 com recibo 135 cancela.
+Carta de correção, desacordo e recibo 136 (registrado sem vínculo) ficam no
+histórico sem mudar a situação. Divergências entre evidências viram
+`conflict`, como na NF-e. Nada consulta a SEFAZ.
+
+Ficam fora o DACTE ([ADR 0015](../adr/0015-documentos-fiscais-alem-da-nfe-55.md),
+decisão 4), a captura do tomador
+([#542](https://github.com/freecorps/freecorpsNFE/issues/542)), a recuperação
+pela chave e a emissão.
 
 As NFS-e já importadas ficam só para leitura. Continuam na lista, na consulta,
 no download do lote original e na exportação, como `model: nfse` e
