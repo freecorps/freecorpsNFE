@@ -11,14 +11,17 @@ const state = vi.hoisted(() => ({
   queryError: null as unknown,
   calls: [] as Array<{ name: string; args: unknown }>,
   results: {} as Record<string, () => Promise<unknown>>,
+  answers: {} as Record<number, unknown>,
 }));
 // O useQuery real redesenha a tela pela assinatura; este lê os dados no render. Com o React
 // Compiler (#166), um rerender com as mesmas props devolve a árvore memorizada e a tela não
 // relê o mock: o rerender que troca os dados passa uma organização nova.
 vi.mock("../lib/convex-query", () => ({
-  useQuery: () => {
+  useQuery: (_fn: unknown, args: { asOf: number }) => {
     if (state.queryError) throw state.queryError;
-    return state.data;
+    if (typeof state.data !== "function") return state.data;
+    // The real subscription keeps one result per arguments; a new object per render would loop.
+    return (state.answers[args.asOf] ??= state.data(args));
   },
 }));
 vi.mock("convex/react", () => ({
@@ -43,6 +46,7 @@ function overview(patch: Partial<BillingOverview> = {}): BillingOverview {
     checkout: null,
     reviews: [],
     plan: null,
+    planStartsAt: null,
     annualEnabled: false,
     subscriptionTerm: false,
     annualBlocked: false,
@@ -77,6 +81,7 @@ afterEach(() => {
   state.queryError = null;
   state.calls = [];
   state.results = {};
+  state.answers = {};
   assign.mockReset();
   vi.useRealTimers();
 });
@@ -601,4 +606,113 @@ it("a cobrança fala só do cartão", () => {
   ).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Assinar Grande anual no cartão" }));
   expect(screen.getByRole("alertdialog").textContent).not.toContain("Pix");
+});
+
+// #528: what the card shows right after paying or rescinding. "Now" is 10/10/2026 at 12:00:30 UTC.
+it("segue a concessão paga dentro do minuto consultado, sem “Sem plano em vigor”", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const minute = Date.UTC(2026, 9, 10, 12);
+  const granted = minute + 20_000;
+  vi.setSystemTime(minute + 30_000);
+  const asked: number[] = [];
+  // The server answers as `billing.overview`: the plan granted at `granted` is in force only
+  // from that instant.
+  state.data = ({ asOf }: { asOf: number }) => {
+    asked.push(asOf);
+    const base = subscribed();
+    return asOf >= granted ? base : { ...base, plan: null, planStartsAt: granted };
+  };
+  await act(async () => {
+    show();
+  });
+  expect(asked).toContain(minute);
+  expect(asked.at(-1)).toBe(granted);
+  expect(screen.queryByText("Sem plano em vigor")).toBeNull();
+  expect(screen.getByText("Intermediário, até 10/11/2026 às 12:00 UTC")).toBeTruthy();
+});
+
+it("não segue um início que ainda não chegou", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const minute = Date.UTC(2026, 9, 10, 12);
+  vi.setSystemTime(minute + 30_000);
+  const asked: number[] = [];
+  state.data = ({ asOf }: { asOf: number }) => {
+    asked.push(asOf);
+    return overview({ planStartsAt: minute + 60 * 60_000 });
+  };
+  await act(async () => {
+    show();
+  });
+  expect(new Set(asked)).toEqual(new Set([minute]));
+  expect(screen.getByText("Sem plano em vigor")).toBeTruthy();
+});
+
+it("o subtítulo descreve a renovação do ciclo da assinatura", () => {
+  state.data = subscribed();
+  show();
+  expect(screen.getByText(/renovação automática todo mês/)).toBeTruthy();
+  cleanup();
+  state.data = { ...annualSubscription(), subscriptionTerm: true };
+  show();
+  expect(screen.getByText(/renovação automática todo ano/)).toBeTruthy();
+  expect(screen.queryByText(/todo mês/)).toBeNull();
+});
+
+it("a mensal substituída pelo anual rescindido não aparece como renovável", () => {
+  // The monthly kept its renewal cancelled when the annual replaced it; the rescission of the
+  // annual ended the plan, and Stripe still lists the monthly until its old period end.
+  const cancelled = {
+    id: "sub_1",
+    status: "active",
+    tier: "intermediate" as const,
+    cancelAtPeriodEnd: true,
+    periodEnd: NOV_10,
+  };
+  state.data = { ...subscribed({ subscription: cancelled }), plan: null };
+  show();
+  expect(screen.queryByText(/O plano termina em/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Retomar renovação" })).toBeNull();
+  expect(screen.queryByText("Renovação cancelada")).toBeNull();
+  expect(screen.getByText("Sem plano em vigor")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Assinar Intermediário no cartão" })).toBeTruthy();
+  cleanup();
+  // Rescinded after the withdrawal window, the annual keeps the access of its month: that plan
+  // is the term's, not the monthly's.
+  state.data = {
+    ...subscribed({ subscription: cancelled }),
+    plan: { tier: "intermediate", endsAt: Date.UTC(2026, 10, 20, 12), annual: true },
+  };
+  show();
+  expect(screen.queryByText(/O plano termina em/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Retomar renovação" })).toBeNull();
+  expect(screen.getByText("Intermediário, até 20/11/2026 às 12:00 UTC")).toBeTruthy();
+  cleanup();
+  // An unpaid renewal ended the plan: the subscription and its invoice stay, with no new one.
+  state.data = {
+    ...subscribed({
+      subscription: { ...cancelled, status: "past_due" },
+      openInvoice: { id: "in_1", amountDueCents: 14900, url: null },
+    }),
+    plan: null,
+  };
+  show();
+  expect(screen.getByText("Pagamento pendente")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Retomar renovação" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /no cartão$/ })).toBeNull();
+  cleanup();
+  // A paid monthly whose grant the team reviews has no plan either: it stays, with no new one.
+  state.data = {
+    ...subscribed({ subscription: cancelled }),
+    plan: null,
+    reviews: [{ source: "grant", code: "AMOUNT_MISMATCH", amountCents: 14900, createdAt: 1 }],
+  };
+  show();
+  expect(screen.getByRole("button", { name: "Retomar renovação" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /no cartão$/ })).toBeNull();
+  cleanup();
+  // With its own month in force, the cancelled monthly still ends that month and can resume.
+  state.data = subscribed({ subscription: cancelled });
+  show();
+  expect(screen.getByText("Nenhuma. O plano termina em 10/11/2026 às 12:00 UTC")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Retomar renovação" })).toBeTruthy();
 });

@@ -129,6 +129,24 @@ describe("mensal no cartão por aniversário (ADR 0012, fatia 2a)", () => {
     ).toMatchObject([{ code: "INVOICE_UNEXPECTED" }]);
   });
 
+  it("um plano concedido depois de asOf diz quando começa, para o console perguntar de novo (#528)", async () => {
+    const f = await fixture();
+    const { customer } = await startCard(f);
+    const sub = f.fake.subscribe(customer, "intermediate");
+    f.fake.invoice(startInvoice(customer, sub.id, f.organizationId, 14900));
+    await sync(f);
+    const { startsAt } = (await f.plan())!;
+    const owner = await person(f.t, f.organizationId, "owner");
+    const at = (asOf: number) =>
+      owner.query(api.billing.overview, { asOf, organizationId: f.organizationId });
+    // The minute the console asked about, before the grant: no plan yet, and its start.
+    expect(await at(startsAt - 1)).toMatchObject({ plan: null, planStartsAt: startsAt });
+    expect(await at(startsAt)).toMatchObject({
+      plan: { tier: "intermediate" },
+      planStartsAt: null,
+    });
+  });
+
   it("a fatura de uma assinatura fora da lista lê a âncora pelo id; sem âncora, espera a próxima conferência", async () => {
     const f = await fixture();
     const { customer } = await startCard(f);
