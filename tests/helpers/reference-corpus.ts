@@ -1,18 +1,36 @@
 import { canonicalEntries, sha256 } from "../../platform/convex/lib/referenceDataset";
-import type {
-  ReferenceDataset,
-  ReferenceEntry,
-  ReferenceManifest,
+import {
+  referenceCodeLength,
+  type ReferenceDataset,
+  type ReferenceEntry,
+  type ReferenceManifest,
 } from "../../packages/contracts/src/references";
 
 /** Synthetic-only rows: no official payload or implied legal classification. */
 export async function referenceCorpus(dataset: ReferenceDataset = "ncm", version = "synthetic-v1") {
   const entries: ReferenceEntry[] = Array.from({ length: 25 }, (_, i) => ({
-    code: String((dataset === "ncm" ? 99000000 : 9900000) + i),
+    code: String(99 * 10 ** (referenceCodeLength[dataset] - 2) + i),
     description: `Árvore de teste ${String(i).padStart(2, "0")}`,
-    state: dataset === "ncm" ? null : "SP",
+    state: dataset === "municipalities" ? "SP" : null,
     validFrom: "2025-01-01",
     validTo: i === 0 ? "2025-12-31" : null,
+    ...(dataset === "cfop"
+      ? {
+          details: {
+            kind: "cfop" as const,
+            note: i === 1 ? null : `Nota inventada ${i}`,
+            indNFe: 1 as const,
+            indComunica: 0 as const,
+            indTransp: 0 as const,
+            indDevol: (i % 2) as 0 | 1,
+            indRetor: 0 as const,
+            indAnula: 0 as const,
+            indRemes: 0 as const,
+            indComb: (i % 3) as 0 | 1 | 2,
+            indExcIBSCBS: (i === 2 ? 1 : 0) as 0 | 1,
+          },
+        }
+      : {}),
   }));
   const hash = await sha256(canonicalEntries(entries));
   const manifest: ReferenceManifest = {

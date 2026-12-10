@@ -133,12 +133,12 @@ export function organizationDestinations(org: Organization): Destination[] {
     {
       key: "references",
       shortcut: "r",
-      label: "Municípios e NCM",
+      label: "Tabelas de referência",
       icon: "book",
       group: "Consultas",
       to: "/app/$organizationSlug/references",
       params,
-      keywords: "ibge tabelas referências códigos",
+      keywords: "ibge municípios ncm cfop tabelas referências códigos",
       current: is("references"),
     },
   ];

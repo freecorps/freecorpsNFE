@@ -3,7 +3,12 @@
 /** Canonical public REST contract. No Convex validators or stored documents belong here. */
 import { z } from "zod";
 import { webhookEvents } from "./webhooks.js";
-import { referenceDate, referencePage, referenceLookup, referenceVersion } from "./references.js";
+import {
+  cfopReference,
+  municipalityNcmReference,
+  referenceDate,
+  referenceVersion,
+} from "./references.js";
 import { registryLookup } from "./registry.js";
 
 export const apiVersion = "9.0.0";
@@ -866,7 +871,7 @@ export const routes = {
         version: referenceVersion.optional(),
       },
     ),
-    referencePage,
+    municipalityNcmReference.page,
     "references:read",
   ),
   getMunicipality: r(
@@ -875,7 +880,7 @@ export const routes = {
       { code: text.regex(/^\d{7}$/) },
       { ...companyQuery, date: referenceDate.optional(), version: referenceVersion.optional() },
     ),
-    referenceLookup,
+    municipalityNcmReference.lookup,
     "references:read",
   ),
   listNcm: r(
@@ -889,7 +894,7 @@ export const routes = {
         version: referenceVersion.optional(),
       },
     ),
-    referencePage,
+    municipalityNcmReference.page,
     "references:read",
   ),
   getNcm: r(
@@ -898,7 +903,30 @@ export const routes = {
       { code: text.regex(/^\d{8}$/) },
       { ...companyQuery, date: referenceDate.optional(), version: referenceVersion.optional() },
     ),
-    referenceLookup,
+    municipalityNcmReference.lookup,
+    "references:read",
+  ),
+  listCfop: r(
+    "/v1/references/cfop",
+    get(
+      {},
+      {
+        ...companyPage,
+        q: text.max(100).optional(),
+        date: referenceDate.optional(),
+        version: referenceVersion.optional(),
+      },
+    ),
+    cfopReference.page,
+    "references:read",
+  ),
+  getCfop: r(
+    "/v1/references/cfop/{code}",
+    get(
+      { code: text.regex(/^\d{4}$/) },
+      { ...companyQuery, date: referenceDate.optional(), version: referenceVersion.optional() },
+    ),
+    cfopReference.lookup,
     "references:read",
   ),
   listCompanies: route(

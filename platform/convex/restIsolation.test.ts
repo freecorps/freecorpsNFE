@@ -103,6 +103,8 @@ const unreachedFromA: Record<string, string> = {
   "GET /v1/references/municipalities/{code}": references,
   "GET /v1/references/ncm": references,
   "GET /v1/references/ncm/{code}": references,
+  "GET /v1/references/cfop": references,
+  "GET /v1/references/cfop/{code}": references,
 };
 
 // GETs cuja resposta à chave de A, com os ids de A, não traz id nem texto de A. Uma listagem

@@ -1,13 +1,29 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
-export const dataset = v.union(v.literal("municipalities"), v.literal("ncm"));
+export const dataset = v.union(v.literal("municipalities"), v.literal("ncm"), v.literal("cfop"));
+const flag = v.union(v.literal(0), v.literal(1));
+/** Mirrors `cfopDetails` of the public contract. */
+const cfopDetails = v.object({
+  kind: v.literal("cfop"),
+  note: v.union(v.string(), v.null()),
+  indNFe: flag,
+  indComunica: flag,
+  indTransp: flag,
+  indDevol: flag,
+  indRetor: flag,
+  indAnula: flag,
+  indRemes: flag,
+  indComb: v.union(v.literal(0), v.literal(1), v.literal(2)),
+  indExcIBSCBS: flag,
+});
 export const entryFields = {
   code: v.string(),
   description: v.string(),
   state: v.union(v.string(), v.null()),
   validFrom: v.union(v.string(), v.null()),
   validTo: v.union(v.string(), v.null()),
+  details: v.optional(cfopDetails),
 };
 const status = [
   v.literal("valid"),

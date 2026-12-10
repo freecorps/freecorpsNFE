@@ -1,4 +1,4 @@
-# Fundamento e atribuição de IBGE, NCM e OpenCNPJ
+# Fundamento e atribuição de IBGE, NCM, CFOP e OpenCNPJ
 
 Pesquisa de 21/10/2026 para a #83, sem pedido pelo Fala.BR nem contato com
 os fornecedores. Substitui a exigência de obter respostas formais registrada
@@ -105,6 +105,36 @@ Texto de atribuição para os 10.515 códigos examinados:
 Vincular o aviso à [página de download][ncm-download]; conservar a URL do JSON,
 os hashes e a versão informada pela fonte no manifesto. A tabela não certifica
 classificação fiscal nem fornece histórico completo.
+
+## CFOP: tabela do Portal Nacional da NF-e
+
+Pesquisa de 09/12/2026, para a #545. A tabela de Códigos Fiscais de Operações
+e Prestações é anexo do Convênio s/nº, de 15/12/1970, que instituiu o SINIEF,
+alterado por ajustes SINIEF. O [Portal Nacional da NF-e][nfe-diversos]
+publica a planilha da IT 2023.002 com código, título, nota explicativa,
+vigência e indicadores de uso no leiaute; a versão coletada foi a v2.10.
+
+Fundamento escolhido: art. 8º, IV, da Lei 9.610/1998 para o conteúdo de ato
+oficial (códigos, títulos e notas do convênio) e natureza técnica dos
+indicadores publicados pela administração tributária. O portal é mantido
+pelas administrações estaduais e pela Receita; o Decreto 8.777/2016, que
+alcança só o Executivo federal, não é usado como fundamento desta tabela. Não
+foi encontrada licença nominal da planilha nem termo de uso da área de
+documentos.
+
+O coletor não muda o significado: une espaços repetidos do título, converte a
+data serial da planilha em `AAAA-MM-DD` e copia os indicadores como estão.
+O manifesto continua `review-required` e o payload fica fora do repositório e
+dos pacotes; distribuir o arquivo segue a revisão por artefato da #83.
+
+Texto de atribuição para os 619 códigos examinados:
+
+> Fonte: Portal Nacional da NF-e, Tabela de CFOP da IT 2023.002 v2.10. Coleta
+> em 10/12/2026 (UTC). Seleção e normalização por Freecorps, versão local
+> 2026-12-10-c6e708555fe3cd88. Sem endosso oficial.
+
+A tabela ajuda a ler o código de um documento; não escolhe o CFOP de uma
+operação nem substitui a orientação fiscal do contribuinte.
 
 ## OpenCNPJ: serviço e dados da Receita
 
@@ -242,6 +272,7 @@ As evidências de 30/09 e 20/10 conservam suas datas e limites.
 [ibge-bc250]: https://geoftp.ibge.gov.br/cartas_e_mapas/bases_cartograficas_continuas/bc250/versao2017/informacoes_tecnicas/BC250_termo_uso_2017.pdf
 [ibge-noticias]: https://agenciadenoticias.ibge.gov.br/agencia-sala-de-imprensa/2080-agencia-de-noticias/an-artigos-diversos/9277-licenca.html
 [ncm-download]: https://www.gov.br/receitafederal/pt-br/assuntos/aduana-e-comercio-exterior/classificacao-fiscal-de-mercadorias/download-ncm-nomenclatura-comum-do-mercosul
+[nfe-diversos]: https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=%2FNJarYc9nus%3D
 [gecex]: https://www.gov.br/mdic/pt-br/assuntos/camex/resolucoes/gecex/resolucoes-compiladas/resolucao-gecex-no-272-de-19-de-novembro-de-2021-compilada
 [opencnpj-faq]: https://github.com/Hitmasu/OpenCNPJ/blob/57a3cbef3f5ecdfd7f974f82eb4b1c8f48f58674/src/Page/src/pages/FaqPage.tsx
 [opencnpj-limites]: https://github.com/Hitmasu/OpenCNPJ/blob/57a3cbef3f5ecdfd7f974f82eb4b1c8f48f58674/src/Page/src/pages/LimitsPage.tsx

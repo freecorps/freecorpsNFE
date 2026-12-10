@@ -1,11 +1,12 @@
 import { jsonRoute } from "./lib/externalHttp";
 import { internal } from "./_generated/api";
 import { deny } from "./lib/organizationAccess";
+import type { ReferenceDataset } from "../../packages/contracts/src/references";
 
 export const route = jsonRoute(
   { notFound: "Referência não encontrada." },
   async ({ ctx, url, ...input }) => {
-    const match = /^\/v1\/references\/(municipalities|ncm)(?:\/(\d+))?$/.exec(url.pathname);
+    const match = /^\/v1\/references\/(municipalities|ncm|cfop)(?:\/(\d+))?$/.exec(url.pathname);
     if (!match) return deny("NOT_FOUND");
     const environment = input.environment;
     if (environment !== "sandbox" && environment !== "production")
@@ -16,7 +17,7 @@ export const route = jsonRoute(
       keyHash: input.keyHash,
       environment,
       companyId,
-      dataset: match[1] as "municipalities" | "ncm",
+      dataset: match[1] as ReferenceDataset,
       date: url.searchParams.get("date") ?? new Date().toISOString().slice(0, 10),
       ...(match[2] ? { code: match[2] } : {}),
       ...(url.searchParams.has("version") ? { version: url.searchParams.get("version")! } : {}),

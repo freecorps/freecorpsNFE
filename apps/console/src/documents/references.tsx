@@ -4,7 +4,7 @@ import { ConvexError } from "convex/values";
 import { ErrorBoundary } from "../lib/route-errors";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
-import type { ReferenceDataset } from "@freecorps/contracts/references";
+import type { CfopDetails, ReferenceDataset } from "@freecorps/contracts/references";
 import type { Organization } from "../organizations/organizations";
 import { CompanyContext, rememberedCompany } from "../companies/company-context";
 import {
@@ -28,6 +28,48 @@ const labels = {
   validity_unknown: "Vigência não informada para esta data",
   not_found: "Código inexistente nesta versão",
 };
+/** Each table: name in the selector, heading of the result and digits of an exact code. */
+const tables: Record<ReferenceDataset, { option: string; title: string; digits: number }> = {
+  municipalities: { option: "Municípios", title: "Municípios brasileiros", digits: 7 },
+  ncm: { option: "NCM", title: "Nomenclatura Comum do Mercosul", digits: 8 },
+  cfop: { option: "CFOP", title: "Código Fiscal de Operações e Prestações", digits: 4 },
+};
+const cfopFlags = [
+  "indNFe",
+  "indComunica",
+  "indTransp",
+  "indDevol",
+  "indRetor",
+  "indAnula",
+  "indRemes",
+  "indComb",
+  "indExcIBSCBS",
+] as const;
+/**
+ * The indicators keep the names and values of the official sheet: the console shows what the
+ * IT declares, without translating it into a rule for the operation.
+ */
+function CfopFacts({ details }: { details: CfopDetails }) {
+  const set = cfopFlags.filter((flag) => details[flag] !== 0);
+  return (
+    <>
+      <p className="fiscal-meta">
+        <span>
+          Indicadores da IT:{" "}
+          <span className="ui-mono">
+            {set.length ? set.map((flag) => `${flag}=${details[flag]}`).join(", ") : "nenhum"}
+          </span>
+        </span>
+      </p>
+      {details.note ? (
+        <details>
+          <summary>Nota explicativa</summary>
+          <p>{details.note}</p>
+        </details>
+      ) : null}
+    </>
+  );
+}
 /**
  * A failed consultation, until the next one: another query, page or retry (`resetKey`) forgets
  * it, without remounting the result while nothing failed.
@@ -89,8 +131,8 @@ export function References({ org, contextKey }: { org: Organization; contextKey:
     <Page>
       <PageHeader
         eyebrow="Tabelas auxiliares"
-        title="Municípios e NCM"
-        description="Pesquise códigos e descrições com a fonte e a versão utilizadas. A presença de um código não determina imposto devido nem regularidade fiscal."
+        title="Tabelas de referência"
+        description="Pesquise códigos e descrições com a fonte e a versão utilizadas. A presença de um código não determina imposto devido, regularidade fiscal nem o CFOP de uma operação."
       />
       <CompanyContext
         org={org}
@@ -139,7 +181,7 @@ function Search(scope: Scope) {
     });
     setCursor(undefined);
   }
-  const queryHelp = `Busca por início da descrição, sem distinguir maiúsculas ou acentos. Código exato usa ${dataset === "ncm" ? "8" : "7"} dígitos, sem pontuação.`;
+  const queryHelp = `Busca por início da descrição, sem distinguir maiúsculas ou acentos. Código exato usa ${tables[dataset].digits} dígitos, sem pontuação.`;
   return (
     <>
       <Card label="Consulta">
@@ -154,8 +196,11 @@ function Search(scope: Scope) {
                 setCursor(undefined);
               }}
             >
-              <option value="municipalities">Municípios</option>
-              <option value="ncm">NCM</option>
+              {Object.entries(tables).map(([value, table]) => (
+                <option key={value} value={value}>
+                  {table.option}
+                </option>
+              ))}
             </Select>
           </FormField>
           <FormField id="reference-mode" label="Tipo de pesquisa">
@@ -239,9 +284,7 @@ function Results({
       <Card label="Resultado da consulta" flush>
         <div className="reference-result">
           <div className="reference-result__head">
-            <h2 className="ui-card__title">
-              {dataset === "ncm" ? "Nomenclatura Comum do Mercosul" : "Municípios brasileiros"}
-            </h2>
+            <h2 className="ui-card__title">{tables[dataset].title}</h2>
             <dl className="reference-facts">
               <div>
                 <dt>Fonte</dt>
@@ -303,6 +346,7 @@ function Results({
                         Fim: <span className="fiscal-num">{row.validTo ?? "não informado"}</span>
                       </span>
                     </p>
+                    {row.details ? <CfopFacts details={row.details} /> : null}
                   </div>
                   <StatusBadge tone={row.status === "out_of_validity" ? "warning" : "neutral"}>
                     {labels[row.status]}

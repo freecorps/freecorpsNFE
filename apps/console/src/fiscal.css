@@ -711,7 +711,7 @@
     }
   }
 
-  /* Municípios e NCM: cabeçalho do resultado e código de cada linha. */
+  /* Tabelas de referência: cabeçalho do resultado e código de cada linha. */
   .fiscal-reference-head {
     display: grid;
     gap: var(--space-3);
@@ -719,7 +719,7 @@
   .fiscal-reference-item__code {
     font-weight: var(--weight-semibold);
   }
-  /* Municípios e NCM: os campos numa linha, a ajuda embaixo; o resultado como lista de linhas. */
+  /* Tabelas de referência: os campos numa linha, a ajuda embaixo; o resultado como lista de linhas. */
   .reference-search {
     grid-template-columns:
       minmax(130px, 0.7fr) minmax(250px, 1.3fr) minmax(0, 1.7fr) minmax(150px, 0.8fr)
@@ -793,6 +793,19 @@
   .reference-rows .fiscal-meta {
     margin: 2px 0 0;
     font-size: var(--text-xs);
+  }
+  /* CFOP: a nota explicativa fica recolhida, para a lista continuar uma linha por código. */
+  .reference-rows details {
+    margin-top: var(--space-1);
+    font-size: var(--text-sm);
+  }
+  .reference-rows details > summary {
+    cursor: pointer;
+    color: var(--color-text-muted);
+  }
+  .reference-rows details > p {
+    margin: var(--space-1) 0 0;
+    overflow-wrap: anywhere;
   }
   @media (max-width: 1100px) {
     .reference-search {
