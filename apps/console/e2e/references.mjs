@@ -175,10 +175,15 @@ await withLocalBrowser(root, "references", async () => {
       municipalities: "listMunicipalities",
       ncm: "listNcm",
       cfop: "listCfop",
+      "cst-ibs-cbs": "listCstIbsCbs",
+      cclasstrib: "listCClassTrib",
+      ccredpres: "listCCredPres",
     };
-    for (const dataset of ["municipalities", "ncm", "cfop"]) {
+    // The CST comes before the cClassTrib that names it as parent.
+    for (const dataset of Object.keys(listOperation)) {
       const data = JSON.parse(readFileSync(join(root, `.reference-data/${dataset}.json`), "utf8"));
       data.manifest.version += `-${suffix}`;
+      if (data.manifest.parent) data.manifest.parent.version += `-${suffix}`;
       const id = await stage(JSON.stringify(data));
       await publish(id, dataset, "Prova local de fonte oficial #75");
       const result = await sdk.call(listOperation[dataset], {
@@ -197,6 +202,14 @@ await withLocalBrowser(root, "references", async () => {
       report.sources.push({ ...data.manifest, stage: "ready", published: true });
       report.scenarios.push(`${dataset}-official-full-import-http-sdk-equivalence`);
     }
+    const classifications = await sdk.call("listCstIbsCbsClassifications", {
+      path: { code: "200" },
+      query: { ...query, limit: 50 },
+      body: {},
+    });
+    assert.ok(classifications.data.page.length > 0);
+    assert.ok(classifications.data.page.every((r) => r.details.cst === "200"));
+    report.scenarios.push("cst-classifications-http-sdk");
 
     console.log("references: synthetic validity, publication and rollback");
     const corpus = JSON.parse(
@@ -284,6 +297,26 @@ await withLocalBrowser(root, "references", async () => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await capture("cfop-desktop");
     report.scenarios.push("browser-cfop-indicators-and-note");
+    // IBS/CBS: from a CST to its classifications, and the cCredPres rates as the IT writes them.
+    await page.getByLabel("Tabela", { exact: true }).selectOption("cst-ibs-cbs");
+    await page.getByLabel("Código ou descrição", { exact: true }).fill("200");
+    await page.getByRole("button", { name: "Pesquisar", exact: true }).click();
+    await page.getByRole("button", { name: "Ver classificações (cClassTrib)" }).click();
+    await page.getByText("200001", { exact: true }).waitFor();
+    await page.getByText("Descrição da classificação").first().click();
+    await capture("cclasstrib-desktop");
+    // Mobile before the search, so the capture does not catch the sidebar mid-transition.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.reload();
+    await page.getByLabel("Empresa da consulta").selectOption(company.companyId);
+    await page.getByLabel("Tabela", { exact: true }).selectOption("ccredpres");
+    await page.getByLabel("Data de referência").fill(query.date);
+    await page.getByRole("button", { name: "Pesquisar", exact: true }).click();
+    await page.getByText("03", { exact: true }).waitFor();
+    await page.getByText("Alíquotas e reduções por extenso").first().click();
+    await capture("ccredpres-mobile");
+    await page.setViewportSize({ width: 1280, height: 900 });
+    report.scenarios.push("browser-ibs-cbs-classifications-and-rates");
     report.scenarios.push(
       "browser-exact-absent-and-expired",
       "browser-accent-search-official",

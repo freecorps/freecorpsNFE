@@ -65,7 +65,7 @@ o compara com o relógio do navegador. Planos e cobrança recebem `asOf`,
 arredondado ao minuto. O relógio do cliente só decide o que a tela mostra e
 habilita; a mutation decide de novo.
 
-Municípios, NCM e CFOP usam versões imutáveis, importação candidata e publicação
+Municípios, NCM, CFOP e as tabelas do IBS/CBS usam versões imutáveis, importação candidata e publicação
 atômica. Persistência fica em `platform/convex`, contrato e vigência em
 `packages/contracts` e pesquisa em `apps/console`. A fronteira, as fontes e o
 rollback estão em [REFERENCES.md](plataforma/REFERENCES.md).

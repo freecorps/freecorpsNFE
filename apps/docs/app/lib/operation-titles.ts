@@ -65,5 +65,12 @@ export const operationTitles: { [K in OperationId]: string } = {
   getNcm: "Consultar NCM",
   listCfop: "Listar CFOP",
   getCfop: "Consultar CFOP",
+  listCstIbsCbs: "Listar CST do IBS e da CBS",
+  getCstIbsCbs: "Consultar CST do IBS e da CBS",
+  listCstIbsCbsClassifications: "Listar classificações de um CST",
+  listCClassTrib: "Listar cClassTrib",
+  getCClassTrib: "Consultar cClassTrib",
+  listCCredPres: "Listar cCredPres",
+  getCCredPres: "Consultar cCredPres",
   getCapabilities: "Consultar capacidades",
 };

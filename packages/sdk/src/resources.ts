@@ -242,6 +242,45 @@ export interface ReferencesResource {
     params: Params<"getCfop">,
     options?: CallOptions,
   ) => Promise<ResponseOf<"getCfop">>;
+  /** `GET /v1/references/cst-ibs-cbs` · `listCstIbsCbs` · retry read */
+  readonly listCstIbsCbs: (
+    params: Params<"listCstIbsCbs">,
+    options?: CallOptions,
+  ) => Promise<ResponseOf<"listCstIbsCbs">>;
+  /** `GET /v1/references/cst-ibs-cbs/{code}` · `getCstIbsCbs` · retry read */
+  readonly getCstIbsCbs: (
+    code: string,
+    params: Params<"getCstIbsCbs">,
+    options?: CallOptions,
+  ) => Promise<ResponseOf<"getCstIbsCbs">>;
+  /** `GET /v1/references/cst-ibs-cbs/{code}/classifications` · `listCstIbsCbsClassifications` · retry read */
+  readonly listCstIbsCbsClassifications: (
+    code: string,
+    params: Params<"listCstIbsCbsClassifications">,
+    options?: CallOptions,
+  ) => Promise<ResponseOf<"listCstIbsCbsClassifications">>;
+  /** `GET /v1/references/cclasstrib` · `listCClassTrib` · retry read */
+  readonly listCClassTrib: (
+    params: Params<"listCClassTrib">,
+    options?: CallOptions,
+  ) => Promise<ResponseOf<"listCClassTrib">>;
+  /** `GET /v1/references/cclasstrib/{code}` · `getCClassTrib` · retry read */
+  readonly getCClassTrib: (
+    code: string,
+    params: Params<"getCClassTrib">,
+    options?: CallOptions,
+  ) => Promise<ResponseOf<"getCClassTrib">>;
+  /** `GET /v1/references/ccredpres` · `listCCredPres` · retry read */
+  readonly listCCredPres: (
+    params: Params<"listCCredPres">,
+    options?: CallOptions,
+  ) => Promise<ResponseOf<"listCCredPres">>;
+  /** `GET /v1/references/ccredpres/{code}` · `getCCredPres` · retry read */
+  readonly getCCredPres: (
+    code: string,
+    params: Params<"getCCredPres">,
+    options?: CallOptions,
+  ) => Promise<ResponseOf<"getCCredPres">>;
 }
 export interface RegistryResource {
   /** `GET /v1/registry/cnpj/{cnpj}` · `getRegistry` · retry read */
@@ -587,6 +626,55 @@ export const resourceOperations = {
     },
     getCfop: {
       operation: "getCfop",
+      path: ["code"],
+      query: ["companyId", "date", "version"],
+      params: true,
+      transfer: false,
+    },
+    listCstIbsCbs: {
+      operation: "listCstIbsCbs",
+      path: [],
+      query: ["companyId", "cursor", "limit", "q", "date", "version"],
+      params: true,
+      transfer: false,
+    },
+    getCstIbsCbs: {
+      operation: "getCstIbsCbs",
+      path: ["code"],
+      query: ["companyId", "date", "version"],
+      params: true,
+      transfer: false,
+    },
+    listCstIbsCbsClassifications: {
+      operation: "listCstIbsCbsClassifications",
+      path: ["code"],
+      query: ["companyId", "cursor", "limit", "date", "version"],
+      params: true,
+      transfer: false,
+    },
+    listCClassTrib: {
+      operation: "listCClassTrib",
+      path: [],
+      query: ["companyId", "cursor", "limit", "q", "date", "version"],
+      params: true,
+      transfer: false,
+    },
+    getCClassTrib: {
+      operation: "getCClassTrib",
+      path: ["code"],
+      query: ["companyId", "date", "version"],
+      params: true,
+      transfer: false,
+    },
+    listCCredPres: {
+      operation: "listCCredPres",
+      path: [],
+      query: ["companyId", "cursor", "limit", "q", "date", "version"],
+      params: true,
+      transfer: false,
+    },
+    getCCredPres: {
+      operation: "getCCredPres",
       path: ["code"],
       query: ["companyId", "date", "version"],
       params: true,

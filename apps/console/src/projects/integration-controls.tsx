@@ -19,7 +19,7 @@ export const scopeLabels: Record<IntegrationScope, string> = {
   "certificates:read": "Consultar certificados",
   "certificates:write": "Gerenciar certificados",
   "webhooks:manage": "Gerenciar destinos de webhook",
-  "references:read": "Consultar municípios, NCM e CFOP",
+  "references:read": "Consultar municípios, NCM, CFOP e tabelas do IBS/CBS",
   "registry:read": "Consultar CNPJ",
 };
 

@@ -20,6 +20,8 @@ export interface ReferenceRead {
   version?: string;
   q?: string;
   code?: string;
+  /** cClassTrib only: the classifications of this CST, which are the codes it prefixes. */
+  cst?: string;
   cursor?: string;
   limit?: number;
 }
@@ -42,10 +44,17 @@ export async function readReferences(ctx: QueryCtx, args: ReferenceRead) {
     (args.limit ?? 20) < 1 ||
     (args.limit ?? 20) > 50 ||
     (args.code !== undefined &&
-      !new RegExp(`^\\d{${referenceCodeLength[args.dataset]}}$`).test(args.code))
+      !new RegExp(`^\\d{${referenceCodeLength[args.dataset]}}$`).test(args.code)) ||
+    (args.cst !== undefined &&
+      (args.dataset !== "cclasstrib" ||
+        args.q !== undefined ||
+        args.code !== undefined ||
+        !/^\d{3}$/.test(args.cst)))
   )
     return deny("INVALID_QUERY");
-  const q = referenceSearch(args.q ?? "");
+  // The import refuses a cClassTrib whose code does not start with its CST, so the CST is a code
+  // prefix and the code index answers the relation without another index.
+  const q = args.cst ?? referenceSearch(args.q ?? "");
   let cursor: ReferenceCursor | undefined;
   if (args.cursor !== undefined) {
     try {

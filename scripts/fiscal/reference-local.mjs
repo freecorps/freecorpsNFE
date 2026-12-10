@@ -6,7 +6,10 @@ const local = referenceLocal(repoRoot);
 const [command, value, generation, reason] = process.argv.slice(2);
 if (command === "stage") {
   console.log(await local.stage(readFileSync(value, "utf8")));
-} else if (command === "current" && ["ncm", "municipalities", "cfop"].includes(value)) {
+} else if (
+  command === "current" &&
+  ["ncm", "municipalities", "cfop", "cst-ibs-cbs", "cclasstrib", "ccredpres"].includes(value)
+) {
   console.log(await local.rpc("query", "referenceImport:current", { dataset: value }));
 } else if (command === "publish" && /^\d+$/.test(generation ?? "") && reason) {
   console.log(
@@ -18,5 +21,5 @@ if (command === "stage") {
   );
 } else
   throw new Error(
-    "Uso local: stage arquivo.json | current ncm|municipalities|cfop | publish versionId geração motivo",
+    "Uso local: stage arquivo.json | current ncm|municipalities|cfop|cst-ibs-cbs|cclasstrib|ccredpres | publish versionId geração motivo",
   );
