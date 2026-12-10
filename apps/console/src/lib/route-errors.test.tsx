@@ -69,6 +69,15 @@ describe("erros de página", () => {
         <Page code="NOT_FOUND" />
       </ErrorBoundary>,
     );
+    // A record that is gone, or one outside the person's organizations: no connection advice.
+    expect(screen.getByRole("heading", { name: "Registro não encontrado" })).toBeTruthy();
+    expect(screen.queryByText(/Confira sua conexão/)).toBeNull();
+    cleanup();
+    render(
+      <ErrorBoundary resetKey="/app/equipe">
+        <Page code="RATE_LIMITED" />
+      </ErrorBoundary>,
+    );
     expect(
       screen.getByRole("heading", { name: "Não foi possível carregar esta página." }),
     ).toBeTruthy();

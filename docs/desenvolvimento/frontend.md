@@ -407,7 +407,9 @@ própria quando a altura é pequena.
 Um erro de página fica no lugar da página, com o shell em volta. Só as recusas
 de sessão e acesso (`UNAUTHENTICATED`, `EMAIL_UNVERIFIED`, `ACCESS_DENIED`)
 mostram "Não foi possível confirmar o acesso" com "Verificar sessão
-novamente"; os demais mostram "Não foi possível carregar esta página." com
+novamente"; `NOT_FOUND` (registro removido ou fora das organizações da
+pessoa, que o servidor não distingue) mostra "Registro não encontrado"; os
+demais mostram "Não foi possível carregar esta página.". Os dois últimos têm
 "Tentar de novo", que refaz a página sem sair dela. Mudar de endereço ou de
 sessão esquece o erro (`route-errors.tsx`).
 
