@@ -127,15 +127,10 @@ aceita `FNFE_CAPTURE_TRANSPORT` só ausente, `disabled` ou `sefaz`, o adaptador
 da [captura fiscal no site](../plataforma/CAPTURE.md#liberação-fiscal-no-site).
 Publicar preserva `FNFE_CAPTURE_FISCAL`, `FNFE_CAPTURE_TRANSPORT` e
 `FNFE_CAPTURE_ALERT_EMAIL`, o endereço dos
-[alertas da captura](../plataforma/CAPTURE.md#supervisão-e-alertas-422); o
-`/health` informa `captureFiscal`. O smoke recusa um
-`/health` do backend sem `issuanceFiscal` (`enabled` ou `disabled`), uma API
-pública cujo `issuanceFiscal` difira do backend e, na API, também `productEnv`
-ou `fiscalEnv` fora do sandbox. A emissão
-NFS-e real roda neste deployment, liberada por empresa, com
-`FNFE_ISSUANCE_FISCAL=enabled` como chave geral; o `/health` a informa em
-`issuanceFiscal` ([ISSUANCE.md](../plataforma/ISSUANCE.md#chave-geral-do-site),
-ADR 0013).
+[alertas da captura](../plataforma/CAPTURE.md#supervisão-e-alertas-422). A
+emissão NFS-e real roda neste deployment, liberada por empresa, com
+`FNFE_ISSUANCE_FISCAL=enabled` como chave geral
+([ISSUANCE.md](../plataforma/ISSUANCE.md#chave-geral-do-site), ADR 0013).
 
 A [conversão dos anúncios](../plataforma/PUBLIC.md#conversão-dos-anúncios-425)
 fica desligada sem `FNFE_AD_CONVERSIONS=enabled`; as credenciais
@@ -143,6 +138,26 @@ fica desligada sem `FNFE_AD_CONVERSIONS=enabled`; as credenciais
 Convex, como os outros segredos, e a publicação as preserva. O Worker de
 produção passa `/`, `/docs` e `/docs/*` (menos `/docs/assets/*`) pelo código
 antes dos assets, para levar o clique do anúncio aos links de cadastro.
+
+### Perfil e chaves fiscais do site
+
+O `/health` do site, no `convex.site` e na API, responde a qualquer um só
+`status` e `sha`. Perfil e chaves ficam com quem tem a deploy key:
+
+```sh
+cd platform
+export CONVEX_DEPLOY_KEY='prod:elated-possum-295|…'   # colar, sem gravar em arquivo
+bunx convex run operatorSummary:deployment
+```
+
+A resposta traz `appEnv` (`installation`), `productEnv` (`sandbox`),
+`fiscalEnv` (`disabled`), `issuanceFiscal` (`enabled` com a chave geral da
+emissão ligada), `captureFiscal` (`enabled`, `halted` com a parada geral, ou
+`disabled`) e `sha`. O smoke da publicação lê o mesmo resumo e recusa o que
+não for o site, inclusive `issuanceFiscal` fora de `enabled` ou `disabled`;
+os workflows da captura e da emissão o leem antes de agir. Validação e
+desenvolvimento local, que nunca abrem emissão nem captura reais, continuam
+descrevendo o perfil no próprio `/health`.
 
 ## Atualizações automáticas
 

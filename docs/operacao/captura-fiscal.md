@@ -7,8 +7,10 @@ está em [CAPTURE.md](../plataforma/CAPTURE.md#liberação-fiscal-no-site) e na
 [ADR 0007](../adr/0007-captura-fiscal-no-site.md).
 
 **Ligada em 22/10/2026** pelo mantenedor: `FNFE_CAPTURE_FISCAL=enabled` e
-`FNFE_CAPTURE_TRANSPORT=sefaz`. Conferir a qualquer momento em
-<https://api.nfe.freecorps.com.br/health>. `captureFiscal` diz:
+`FNFE_CAPTURE_TRANSPORT=sefaz`. Conferir a qualquer momento no resumo do
+deployment, com a deploy key do site
+([`operatorSummary:deployment`](deploy-producao.md#perfil-e-chaves-fiscais-do-site));
+o `/health` público só diz `status` e `sha`. `captureFiscal` diz:
 
 - `enabled`: as duas variáveis ligadas e nenhuma parada geral;
 - `halted`: as duas variáveis ligadas, mas a parada geral do GitHub está
@@ -43,9 +45,9 @@ aparece em Documentos e na exportação (#420).
    do site, e nenhuma empresa consulta a Receita: cada consulta é adiada em
    uma hora, sem gastar cota nem janela, e o cofre recusa abrir. Os streams
    continuam ativos, sem alerta nem webhook para o cliente, e o console
-   mostra "Parada pela Freecorps". Segue mesmo com o `/health` ruim, com um
-   aviso no run (veja abaixo). Confira `captureFiscal: "halted"` no
-   `/health`.
+   mostra "Parada pela Freecorps". Segue mesmo sem o resumo do deployment confirmar o site, com
+   um aviso no run (veja abaixo). Confira `captureFiscal: "halted"` no
+   resumo do deployment.
 2. **Painel do Convex**, quando o GitHub ou o Actions estiverem fora: abra o
    projeto, escolha o deployment de produção `elated-possum-295`, vá em
    **Settings → Environment Variables**, apague `FNFE_CAPTURE_TRANSPORT` e
@@ -61,7 +63,8 @@ aparece em Documentos e na exportação (#420).
    bunx convex env remove FNFE_CAPTURE_TRANSPORT --deployment elated-possum-295
    ```
 
-Depois das opções 2 a 4, confira `captureFiscal: "disabled"` no `/health`.
+Depois das opções 2 a 4, confira `captureFiscal: "disabled"` no resumo do
+deployment.
 
 **O corte por variável não é uma pausa limpa.** Cada empresa cuja consulta
 chega à vez durante o corte entra em "Captura precisa de atenção": sai o
@@ -127,10 +130,11 @@ inputs de um run ficam públicos no repositório, e um CNPJ é recusado com
 2. Dispare com o id em `company`. Esperado: run verde, com `companyId` e
    `organizationId` no log.
 
-## `/health` ruim
+## Resumo do deployment sem confirmação
 
-Antes de chamar o Convex, o runner confere que o `/health` do deployment
-responde como o site (`installation`, `sandbox`).
+Antes de chamar a função da operação, o runner lê com a deploy key o resumo do
+deployment (`operatorSummary:deployment`) e confere que ele responde como o
+site (`installation`, `sandbox`).
 
 - **Emergência e parada geral** seguem mesmo sem essa confirmação, com o
   aviso "Health não confirmado" no run e `health: "unverified"` no recibo. O
@@ -145,19 +149,19 @@ responde como o site (`installation`, `sandbox`).
 ## Ligar de novo
 
 O caminho depende de como a captura foi desligada. Confira antes no
-`/health`: `halted` é a parada geral; `disabled` é o corte por variável.
+resumo do deployment: `halted` é a parada geral; `disabled` é o corte por variável.
 
 ### Depois da parada geral
 
 1. Em Actions, rode **Fiscal capture** com `operation` em `resume` e o
    motivo.
-2. Confira `captureFiscal: "enabled"` no `/health`.
+2. Confira `captureFiscal: "enabled"` no resumo do deployment.
    - Run vermelho com `CAPTURE_FISCAL_NOT_HALTED`: não havia parada; nada a
      fazer.
-   - Run vermelho com `DEPLOYMENT_NOT_SITE`: o `/health` não confirma o site.
-     O religar só segue com o site respondendo como ele mesmo; resolva o
-     `/health` primeiro.
-   - `/health` em `disabled`: falta uma das variáveis, e o religar não as
+   - Run vermelho com `DEPLOYMENT_NOT_SITE`: o resumo do deployment não
+     confirma o site. O religar só segue com o site respondendo como ele
+     mesmo; resolva isso primeiro.
+   - Resumo em `disabled`: falta uma das variáveis, e o religar não as
      grava. Siga [depois do corte por variável](#depois-do-corte-por-variável).
 3. Nada mais. Cada stream consulta na próxima checagem, em até uma hora,
    respeitando a janela da fonte, e nenhum cliente precisa agir. O religar não
@@ -175,7 +179,8 @@ O caminho depende de como a captura foi desligada. Confira antes no
    bunx convex env set FNFE_CAPTURE_TRANSPORT sefaz --deployment elated-possum-295
    ```
 
-2. Confira `captureFiscal: "enabled"` no `/health`. Se vier `disabled`,
+2. Confira `captureFiscal: "enabled"` no resumo do deployment. Se vier
+   `disabled`,
    confira o valor exato das duas, sem espaço nem maiúscula. Se vier
    `halted`, a parada geral também vale: siga antes
    [depois da parada geral](#depois-da-parada-geral) e volte ao passo 3.
@@ -287,8 +292,8 @@ de alerta e o console já dizem qual dos dois casos é (#274):
    no log nem nos recibos.
 
 Se o run vier vermelho, o código está no log: `ACTOR_NOT_AUTHORIZED` é quem
-disparou fora da lista; `DEPLOYMENT_NOT_SITE`, o `/health` não confirma o
-site. A lista recusa com o `/health` ruim; nesse caso, leia direto o painel
+disparou fora da lista; `DEPLOYMENT_NOT_SITE`, o resumo do deployment não
+confirma o site. A lista recusa sem essa confirmação; nesse caso, leia direto o painel
 do Convex, abaixo.
 
 A lista não consulta a Receita nem muda captura, liberação ou registro de
@@ -357,8 +362,8 @@ real. Não expire certificado nem provoque consulta à Receita para gerar um.
 
 1. Em Actions, rode **Fiscal capture** (`capture-fiscal.yml`) com
    `operation` em `alert_test`, sem outras entradas. Só quem está em
-   `deploy/issuance-gate.json` dispara, e o `/health` precisa confirmar o
-   site.
+   `deploy/issuance-gate.json` dispara, e o resumo do deployment precisa
+   confirmar o site.
 2. No log do passo "Check the run, the authorized person and the inputs,
    then act", a linha de resumo traz `alertDestination`, `recipients`,
    `delivery` e `sentAt`. O recibo fica no artefato
@@ -574,8 +579,8 @@ a), e o webhook
 A empresa piloto da captura está pausada desde 22/10/2026. Nada abaixo foi executado; é o
 roteiro depois que a #419 estiver publicada no site.
 
-1. Conferir o `/health` (`captureFiscal: "enabled"`) e o SHA publicado com
-   a #419.
+1. Conferir no resumo do deployment `captureFiscal: "enabled"` e o SHA
+   publicado com a #419.
 2. Pedir ao Proprietário ou Administrador da empresa piloto que abra a aba
    Captura, cartão Captura fiscal (Produção). Se estiver "Captura pausada", clicar
    **Retomar captura**. A captura segue sozinha:
@@ -623,21 +628,21 @@ empresa sem certificado, de demonstração ou declarada com um CNPJ que nenhum
 cliente use. Nenhuma empresa real entra no ensaio por empresa. Anote, pelo
 console, as duas referências.
 
-| Passo | Ação                                                                            | Evidência esperada                                                                                                                                                         |
-| ----- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1     | Emergency withdraw com `company` = CNPJ pontuado                                | Run vermelho com `INPUT_INVALID`, antes de qualquer chamada; nada gravado                                                                                                  |
-| 2     | Emergency withdraw com `company` = id                                           | Run verde; log com `companyId` da empresa de ensaio e `blocked: true`; recibo `passed`, `health: "verified"` e `sealed.state: "sealed"`; console "Suspensa pela Freecorps" |
-| 3     | No console, tentar ativar                                                       | Recusa "A Freecorps suspendeu a captura fiscal desta empresa"                                                                                                              |
-| 4     | Unblock com `company` = id e o `organization_id` de outra organização de ensaio | Run vermelho com `NOT_FOUND`; nada gravado                                                                                                                                 |
-| 5     | Unblock com `company` = id e `organization_id` dela; depois, de novo            | Run verde, `blocked: false`, versão +1, console "Desativada"; o segundo vermelho com `CAPTURE_RELEASE_NOT_BLOCKED` e versão inalterada                                     |
-| 6     | Parada geral e, em seguida, religar                                             | `/health` em `halted` e de volta a `enabled`; console "Parada pela Freecorps" e de volta a "Captura ativa"; nenhum stream em atenção; histórico com as duas linhas         |
-| 7     | Disparo por pessoa fora de `authorizedActors`, quando houver quem faça          | Run vermelho com `ACTOR_NOT_AUTHORIZED`; nada gravado                                                                                                                      |
+| Passo | Ação                                                                            | Evidência esperada                                                                                                                                                            |
+| ----- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | Emergency withdraw com `company` = CNPJ pontuado                                | Run vermelho com `INPUT_INVALID`, antes de qualquer chamada; nada gravado                                                                                                     |
+| 2     | Emergency withdraw com `company` = id                                           | Run verde; log com `companyId` da empresa de ensaio e `blocked: true`; recibo `passed`, `health: "verified"` e `sealed.state: "sealed"`; console "Suspensa pela Freecorps"    |
+| 3     | No console, tentar ativar                                                       | Recusa "A Freecorps suspendeu a captura fiscal desta empresa"                                                                                                                 |
+| 4     | Unblock com `company` = id e o `organization_id` de outra organização de ensaio | Run vermelho com `NOT_FOUND`; nada gravado                                                                                                                                    |
+| 5     | Unblock com `company` = id e `organization_id` dela; depois, de novo            | Run verde, `blocked: false`, versão +1, console "Desativada"; o segundo vermelho com `CAPTURE_RELEASE_NOT_BLOCKED` e versão inalterada                                        |
+| 6     | Parada geral e, em seguida, religar                                             | Resumo do deployment em `halted` e de volta a `enabled`; console "Parada pela Freecorps" e de volta a "Captura ativa"; nenhum stream em atenção; histórico com as duas linhas |
+| 7     | Disparo por pessoa fora de `authorizedActors`, quando houver quem faça          | Run vermelho com `ACTOR_NOT_AUTHORIZED`; nada gravado                                                                                                                         |
 
 O passo 6 atinge as empresas reais liberadas. Faça-o num momento em que
 nenhuma delas tenha consulta prevista nos minutos seguintes (próxima janela
 no painel da captura), avise o responsável e religue logo depois. Uma
 consulta que cair durante a parada é adiada em uma hora, e a retomada pode
-levar esse tempo. A emergência com `/health` ruim não é
+levar esse tempo. A emergência sem o resumo do deployment confirmar o site não é
 ensaiada, porque exigiria quebrar o site; ela está coberta por
 `scripts/deploy/capture-release.test.ts`.
 

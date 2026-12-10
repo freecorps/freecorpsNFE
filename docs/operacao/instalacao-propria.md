@@ -195,8 +195,10 @@ node ../node_modules/convex/bin/main.js dev --once --typecheck disable --codegen
 ```
 
 Compile os pacotes antes do push. O comando `dev --once` aqui usa o seletor
-explícito, não cria um ambiente anônimo. Confira `/health`, origens e zero
-crons no deployment escolhido depois da publicação.
+explícito, não cria um ambiente anônimo. Depois da publicação, confira no
+deployment escolhido o `/health` (só `status` e `sha`), o perfil por
+`node ../node_modules/convex/bin/main.js run operatorSummary:deployment --env-file CAMINHO_SELETOR`,
+as origens e zero crons.
 
 Copie `deploy/selfhost/hosted.example.json` para um arquivo local e preencha
 as quatro origens. `api` deve ser igual a `API_URL`. O build não publica nem

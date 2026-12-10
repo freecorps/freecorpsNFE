@@ -78,9 +78,11 @@ em qualquer deployment, mesmo vazias (`Invalid platform configuration`).
 validação a chave nunca liga, qualquer que seja o valor. Qualquer outro valor, inclusive ausente, é o corte geral:
 nenhuma empresa libera, e toda empresa liberada fica cortada, inclusive para
 cancelar e reconciliar. Só a leitura do que foi emitido continua. A validação
-nunca liga a chave. O `/health` informa `issuanceFiscal` (`enabled` ou
-`disabled`); o campo antigo `issuanceEnv` saiu na fase 3 da ADR 0013, e os
-smokes leem `issuanceFiscal`.
+nunca liga a chave. O resumo do deployment
+([`operatorSummary:deployment`](../operacao/deploy-producao.md#perfil-e-chaves-fiscais-do-site),
+com a deploy key) informa `issuanceFiscal` (`enabled` ou `disabled`); o
+`/health` público do site só diz `status` e `sha`. O campo antigo
+`issuanceEnv` saiu na fase 3 da ADR 0013, e os smokes leem `issuanceFiscal`.
 
 Uma única resposta decide se uma emissão (ou cancelamento) `production` pode
 sair: `productionTransportAllowed` (`lib/issuanceCore.ts`). Ela exige a emissão

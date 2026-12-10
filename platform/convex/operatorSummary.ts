@@ -1,9 +1,12 @@
 import { v } from "convex/values";
 import { internalQuery } from "./_generated/server";
+import { buildSha } from "./buildInfo";
+import { requirePlatformEnvironment } from "./environment";
 import { freecorpsTarget } from "./issuanceFiscal";
 import { certificateHead } from "./lib/certificateAccess";
 import { certificateState } from "./lib/certificateValues";
 import { companyKind } from "./lib/companyValues";
+import { captureFiscalHalted } from "./lib/fiscalCaptureRelease";
 import { issuanceRelease, issuanceReleaseState } from "./lib/issuanceRelease";
 import { dpsSequencesOf, nfseProfileOf, sequenceView } from "./lib/nfseProfile";
 import {
@@ -170,6 +173,40 @@ export const companyFiscal = internalQuery({
           next: view.next,
         };
       }),
+    };
+  },
+});
+
+/**
+ * The deployment's profile and fiscal switches, for operators and the release, gate and proof
+ * scripts, which call it with the deploy key (`bunx convex run operatorSummary:deployment`).
+ * The anonymous `/health` of the installation (the hosted site) answers only `status` and `sha`,
+ * so nobody outside learns from it whether the real issuance or capture is open.
+ */
+export const deployment = internalQuery({
+  args: {},
+  returns: v.object({
+    status: v.literal("ok"),
+    appEnv: v.union(v.literal("development"), v.literal("validation"), v.literal("installation")),
+    productEnv: v.union(v.literal("sandbox"), v.literal("production")),
+    fiscalEnv: v.string(),
+    issuanceFiscal: v.union(v.literal("enabled"), v.literal("disabled")),
+    // `halted`: both variables open the capture, but the persisted general stop closes it (#424).
+    captureFiscal: v.union(v.literal("enabled"), v.literal("disabled"), v.literal("halted")),
+    sha: v.union(v.string(), v.null()),
+  }),
+  handler: async (ctx) => {
+    const { appEnv, productEnv, fiscalEnv, issuanceFiscal, captureFiscal } =
+      requirePlatformEnvironment();
+    const halted = captureFiscal === "enabled" && (await captureFiscalHalted(ctx));
+    return {
+      status: "ok" as const,
+      appEnv,
+      productEnv,
+      fiscalEnv,
+      issuanceFiscal,
+      captureFiscal: halted ? ("halted" as const) : captureFiscal,
+      sha: buildSha,
     };
   },
 });

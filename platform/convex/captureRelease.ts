@@ -3,7 +3,6 @@ import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
   internalMutation,
-  internalQuery,
   mutation,
   query,
   type MutationCtx,
@@ -18,7 +17,6 @@ import {
   CAPTURE_TERMS_SHA256,
   CAPTURE_TERMS_VERSION,
   captureFiscalHalt,
-  captureFiscalHalted,
   captureRelease,
   captureReleaseState,
   fiscalCaptureEnabled,
@@ -725,11 +723,4 @@ export const setHalt = internalMutation({
     });
     return { halted, version };
   },
-});
-
-/** Whether the general stop is on, for `/health`. */
-export const haltState = internalQuery({
-  args: {},
-  returns: v.object({ halted: v.boolean() }),
-  handler: async (ctx) => ({ halted: await captureFiscalHalted(ctx) }),
 });
