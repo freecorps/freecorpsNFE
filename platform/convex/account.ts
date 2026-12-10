@@ -3,6 +3,7 @@ import { ConvexError, v } from "convex/values";
 import { action, internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
 import { components, internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
+import { eraseAdConversion } from "./adConversions";
 import { requirePlatformEnvironment } from "./environment";
 import { accountSenderName, createAccountMailProvider } from "./lib/accountMail";
 import { limitAccountMail } from "./lib/authRequest";
@@ -381,6 +382,7 @@ async function eraseAccount(ctx: MutationCtx, authUserId: string, emails: string
   for (const membership of memberships)
     await ctx.db.patch("memberships", membership._id, { name: DELETED_ACCOUNT_NAME, email: "" });
   await discardEmailChange(ctx, authUserId);
+  await eraseAdConversion(ctx, authUserId);
   const access = await ctx.db
     .query("validationAccess")
     .withIndex("by_authUserId", (q) => q.eq("authUserId", authUserId))

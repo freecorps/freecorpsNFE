@@ -344,7 +344,14 @@ it("resumes a partially persisted batch without leaking or duplicating the first
   const storageId = await f.t.run((ctx) =>
     ctx.storage.store(new Blob([Uint8Array.from(e.xml)], { type: "application/xml" })),
   );
-  const item = { nsu: e.nsu, schema: e.schema, sha256: e.sha256, storageId, size: e.xml.length };
+  const item = {
+    nsu: e.nsu,
+    schema: e.schema,
+    sha256: e.sha256,
+    eventType: e.eventType,
+    storageId,
+    size: e.xml.length,
+  };
   await f.t.mutation(internal.captureProcessing.envelopes, {
     ...old,
     batchId,

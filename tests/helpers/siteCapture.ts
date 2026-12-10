@@ -295,7 +295,16 @@ export async function respond(
         ...token,
         batchId,
         from: position,
-        items: [{ nsu: e.nsu, schema: e.schema, sha256: e.sha256, size: e.xml.length, storageId }],
+        items: [
+          {
+            nsu: e.nsu,
+            schema: e.schema,
+            sha256: e.sha256,
+            eventType: e.eventType,
+            size: e.xml.length,
+            storageId,
+          },
+        ],
       }),
     ).toEqual({ saved: 1, stop: null });
   }

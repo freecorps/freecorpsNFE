@@ -201,6 +201,7 @@ export const execute = internalAction({
             nsu: envelope.nsu,
             schema: envelope.schema,
             sha256: envelope.sha256,
+            eventType: envelope.eventType,
             size: envelope.xml.length,
             storageId: storageIds[index]!,
           })),

@@ -151,6 +151,15 @@ export function requirePlatformEnvironment() {
     /** `WEBHOOK_MODE`: `https` delivers the outbox, `disabled` keeps it. */
     webhookMode,
     /**
+     * `FNFE_AD_CONVERSIONS=enabled`: a sign-in that brings a Google Ads click id records the new
+     * account and reports it to Google (#425). Never on a developer's loopback stack. Off, no
+     * click id is stored at all.
+     */
+    adConversions:
+      !local && process.env.FNFE_AD_CONVERSIONS === "enabled"
+        ? ("enabled" as const)
+        : ("disabled" as const),
+    /**
      * `FNFE_CAPTURE_FISCAL=enabled`: companies may release the site capture, and released ones
      * read as released (`lib/fiscalCaptureRelease.ts`). Any other value is the general cut.
      */

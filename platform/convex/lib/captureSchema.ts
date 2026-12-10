@@ -99,6 +99,12 @@ export const captureTables = {
     artifactId: v.id("documentArtifacts"),
     schema: v.string(),
     sha256: v.string(),
+    /**
+     * `tpEvento` of a `resEvento` or `procEventoNFe` envelope, six digits, even for an event the
+     * parser does not accept (#29). Absent on other envelopes, on an event without a readable
+     * type and on every envelope saved before #29; the historical backfill is #38.
+     */
+    eventType: v.optional(v.string()),
     operationId: v.optional(v.id("operations")),
   }).index("by_streamId_nsu", ["streamId", "nsu"]),
   captureBatchEntries: defineTable({

@@ -351,13 +351,13 @@ it("após um restore, recupera os prazos sem job e reaplica a decisão guardada 
   expect((await closureOf(f))!.generation).toBe(recovered.generation);
   expect(await exportJobId()).toBe(recoveredExport);
   // A phase outside the list is refused before any page is read or fixed.
-  for (const phase of [-1, 5])
+  for (const phase of [-1, 6])
     await expect(
       f.t.mutation(internal.retentionRecovery.recover, { phase, cursor: null }),
     ).rejects.toThrow(`Unknown retention recovery phase ${phase}`);
   await expect(
-    f.t.query(internal.retentionRecovery.inspect, { phase: 5, cursor: null }),
-  ).rejects.toThrow("Unknown retention recovery phase 5");
+    f.t.query(internal.retentionRecovery.inspect, { phase: 6, cursor: null }),
+  ).rejects.toThrow("Unknown retention recovery phase 6");
 
   // Reapplying the same decision is a no-op; an earlier decision wins and purges at once.
   expect(

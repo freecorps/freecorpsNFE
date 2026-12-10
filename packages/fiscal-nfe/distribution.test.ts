@@ -102,3 +102,22 @@ it("rejects missing or blank docZip schema before returning envelopes", () => {
       ),
     ).toThrow("DISTRIBUTION_RESPONSE_INVALID");
 });
+it("reads the event type of event envelopes without depending on the event being accepted (#29)", () => {
+  const summary = fixture("event-summary").toString();
+  const types = (xml: string | Buffer) =>
+    parseDistribution(distributionXml({ envelopes: [{ nsu: 1, xml }] }), "sandbox").envelopes[0]!
+      .eventType;
+  expect(types(summary)).toBe("110111");
+  expect(types(fixture("event-110111"))).toBe("110111");
+  expect(types(fixture("event-112150"))).toBe("112150");
+  // Unsupported by the parser, from the tax authority (series 610): still read.
+  expect(types(summary.replace(">110111<", ">610600<"))).toBe("610600");
+  expect(types(`<?xml version="1.0" encoding="UTF-8"?><!-- a - b -->${summary}`)).toBe("110111");
+  // Not an event, or a type outside the six-digit format: no type, and the envelope stays.
+  expect(types(fixture("summary-authorized"))).toBeNull();
+  expect(types(fixture("invoice-authorized"))).toBeNull();
+  expect(types(summary.replace(">110111<", ">61060A<"))).toBeNull();
+  expect(types(summary.replace(">110111<", "><b>110111</b><"))).toBeNull();
+  expect(types(summary.replace("<tpEvento>110111</tpEvento>", ""))).toBeNull();
+  expect(types(summary.replace("http://www.portalfiscal.inf.br/nfe", "urn:other"))).toBeNull();
+});

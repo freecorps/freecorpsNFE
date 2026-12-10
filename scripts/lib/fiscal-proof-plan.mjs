@@ -165,6 +165,22 @@ export function acquireProofLock(directory) {
   };
 }
 
+/**
+ * `tpEvento` of an envelope (#29): six digits, or `null` for a non-event envelope, an event
+ * without a readable type or an envelope saved before the field existed.
+ */
+const eventTypeOf = (value) => (typeof value === "string" && /^\d{6}$/.test(value) ? value : null);
+
+/** Envelopes per event type, in ascending order; non-event envelopes are not counted. */
+export function countEventTypes(envelopes) {
+  const counts = new Map();
+  for (const { eventType } of envelopes) {
+    const type = eventTypeOf(eventType);
+    if (type) counts.set(type, (counts.get(type) ?? 0) + 1);
+  }
+  return Object.fromEntries([...counts].sort(([a], [b]) => (a < b ? -1 : 1)));
+}
+
 const iso = (ms) => (Number.isSafeInteger(ms) ? new Date(ms).toISOString() : null);
 
 /**
@@ -175,7 +191,7 @@ export function publicReceipt({ plan, evidence, environment, certificateState, g
   const batch = evidence.batch;
   const stream = evidence.stream;
   const receipt = {
-    schema: "freecorps.fiscal-proof-receipt/1",
+    schema: "freecorps.fiscal-proof-receipt/2",
     generatedAt: iso(generatedAt),
     target: { name: plan.target.name, type: plan.target.type, reference: plan.target.reference },
     approvedSha: plan.approvedSha,
@@ -215,7 +231,13 @@ export function publicReceipt({ plan, evidence, environment, certificateState, g
           persistedAt: iso(batch.createdAt),
         }
       : null,
-    envelopes: evidence.envelopes.map(({ nsu, schema, sha256 }) => ({ nsu, schema, sha256 })),
+    envelopes: evidence.envelopes.map(({ nsu, schema, sha256, eventType }) => ({
+      nsu,
+      schema,
+      sha256,
+      eventType: eventTypeOf(eventType),
+    })),
+    eventTypes: countEventTypes(evidence.envelopes),
     stream: {
       state: stream.state,
       code: stream.code ?? null,

@@ -137,6 +137,13 @@ NFS-e real roda neste deployment, liberada por empresa, com
 `issuanceFiscal` ([ISSUANCE.md](../plataforma/ISSUANCE.md#chave-geral-do-site),
 ADR 0013).
 
+A [conversão dos anúncios](../plataforma/PUBLIC.md#conversão-dos-anúncios-425)
+fica desligada sem `FNFE_AD_CONVERSIONS=enabled`; as credenciais
+`GOOGLE_ADS_*` e `GOOGLE_DATA_MANAGER_*` entram no deployment pelo painel do
+Convex, como os outros segredos, e a publicação as preserva. O Worker de
+produção passa `/`, `/docs` e `/docs/*` (menos `/docs/assets/*`) pelo código
+antes dos assets, para levar o clique do anúncio aos links de cadastro.
+
 ## Atualizações automáticas
 
 O merge de uma PR na `main` dispara o workflow, e o job `publish` publica o

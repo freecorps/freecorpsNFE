@@ -59,6 +59,7 @@ const domains: [name: string, modules: string[]][] = [
     [
       "access",
       "account",
+      "adConversions",
       "auth",
       "auth.config",
       "invitations",
@@ -67,6 +68,7 @@ const domains: [name: string, modules: string[]][] = [
       "provision",
       "termsOfUse*",
       "lib/accountMail",
+      "lib/adConversion*",
       "lib/authRequest",
       "lib/organization*",
       "lib/privacy*",

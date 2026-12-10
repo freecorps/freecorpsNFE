@@ -283,8 +283,13 @@ const evidence = () => ({
     createdAt: startsAt + 1000,
   },
   envelopes: [
-    { nsu: "000000000000001", schema: "resNFe_v1.01.xsd", sha256: "d".repeat(64) },
-    { nsu: "000000000000002", schema: "procNFe_v4.00.xsd", sha256: "e".repeat(64) },
+    { nsu: "000000000000001", schema: "resNFe_v1.01.xsd", sha256: "d".repeat(64), eventType: null },
+    {
+      nsu: "000000000000002",
+      schema: "procNFe_v4.00.xsd",
+      sha256: "e".repeat(64),
+      eventType: null,
+    },
   ],
   authorizedCalls: 1,
 });
@@ -315,7 +320,9 @@ it("builds a public receipt with hashes and codes, without identity, storage or 
     stream: { checkpoint: "000000000000002", state: "paused" },
     shutdown: { FISCAL_ENV: "disabled", certificateState: "revoked" },
   });
+  expect(receipt.schema).toBe("freecorps.fiscal-proof-receipt/2");
   expect(receipt.envelopes).toEqual(evidence().envelopes);
+  expect(receipt.eventTypes).toEqual({});
   const text = JSON.stringify(receipt);
   for (const leaked of [
     "00000000000191",
@@ -330,6 +337,42 @@ it("builds a public receipt with hashes and codes, without identity, storage or 
     expect(text).not.toContain(leaked);
 });
 
+it("counts the event type of each envelope, keeping older evidence without the field (#29)", () => {
+  const envelope = (n: number, schema: string, eventType?: string | null) => ({
+    nsu: String(n).padStart(15, "0"),
+    schema,
+    sha256: String(n % 10).repeat(64),
+    ...(eventType === undefined ? {} : { eventType }),
+  });
+  const receipt = publicReceipt({
+    plan: validatePlan(plan()),
+    evidence: {
+      ...evidence(),
+      envelopes: [
+        envelope(1, "resEvento_v1.01.xsd", "610600"),
+        envelope(2, "resNFe_v1.01.xsd", null),
+        envelope(3, "resEvento_v1.01.xsd", "110111"),
+        envelope(4, "procEventoNFe_v1.00.xsd", "610600"),
+        // Saved before #29, or a value out of the format: no type, never copied.
+        envelope(5, "resEvento_v1.01.xsd"),
+        envelope(6, "resEvento_v1.01.xsd", "<tpEvento>"),
+      ],
+    },
+    environment: shutdown,
+    certificateState: "revoked",
+    generatedAt: startsAt,
+  });
+  expect(receipt.envelopes.map((e: { eventType: string | null }) => e.eventType)).toEqual([
+    "610600",
+    null,
+    "110111",
+    "610600",
+    null,
+    null,
+  ]);
+  expect(receipt.eventTypes).toEqual({ "110111": 1, "610600": 2 });
+});
+
 it("distinguishes an attempt without a persisted source answer", () => {
   const receipt = publicReceipt({
     plan: validatePlan(plan()),
@@ -340,6 +383,7 @@ it("distinguishes an attempt without a persisted source answer", () => {
   });
   expect(receipt.source).toBeNull();
   expect(receipt.envelopes).toEqual([]);
+  expect(receipt.eventTypes).toEqual({});
 });
 
 it.each([
