@@ -36,6 +36,9 @@ const capabilityPurposes = [
 const modelCapabilities: Record<DocumentModel, (typeof capabilityPurposes)[number][0]> = {
   "55": "documents.read",
   "65": "documents.import",
+  // CT-e 57 and CT-e OS 67 only arrive by import (#560); their capture (#542) does not exist.
+  "57": "documents.import",
+  "67": "documents.import",
   nfse: "documents.issue",
 };
 

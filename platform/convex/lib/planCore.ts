@@ -147,7 +147,12 @@ export async function allocateOffer(
   )
     deny("PLAN_UNAVAILABLE");
   if (options.checkOnly) return;
-  await ctx.db.patch("platformPlanSettings", settings._id, { ...totals, updatedAt: Date.now() });
+  // The totals live on the one global row, so only a new reservation writes it (#573): it must
+  // serialize against the exact stock. A renewal, a move down or a return keeps the reservation
+  // and only reads the row, so renewals of different organizations never conflict on it; one is
+  // retried only when another organization reserves at the same time.
+  if (reserves)
+    await ctx.db.patch("platformPlanSettings", settings._id, { ...totals, updatedAt: Date.now() });
   const fields = { organizationId, tier, ...allocation, updatedAt: Date.now() };
   if (prior) await ctx.db.replace("platformPlanAllocations", prior._id, fields);
   else await ctx.db.insert("platformPlanAllocations", fields);

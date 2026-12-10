@@ -152,7 +152,113 @@ export const nfsePayload = v.object({
   description: v.string(),
   values: v.array(v.object({ name: v.string(), value: v.string() })),
 });
-export const documentPayload = v.union(nfePayload, nfsePayload);
+const ctePlace = v.union(
+  v.null(),
+  v.object({ municipalityCode: v.string(), municipality: v.string(), state: v.string() }),
+);
+const partyOrNull = v.union(party, v.null());
+/** CT-e 57 and CT-e OS 67 (#560), as `projectCtePayload` of the contract answers them. */
+export const ctePayload = v.union(
+  v.object({
+    kind: v.literal("transport"),
+    key: v.string(),
+    environment: xmlEnvironment,
+    number: v.string(),
+    series: v.string(),
+    issuedAt: v.string(),
+    cfop: v.string(),
+    operation: v.string(),
+    purpose: v.string(),
+    modal: v.string(),
+    serviceType: v.string(),
+    start: ctePlace,
+    end: ctePlace,
+    issuer: party,
+    sender: partyOrNull,
+    shipper: partyOrNull,
+    receiver: partyOrNull,
+    recipient: partyOrNull,
+    taker: v.object({
+      role: v.union(
+        v.null(),
+        v.literal("0"),
+        v.literal("1"),
+        v.literal("2"),
+        v.literal("3"),
+        v.literal("4"),
+      ),
+      party: partyOrNull,
+    }),
+    values: v.object({
+      total: v.string(),
+      net: textOrNull,
+      receivable: v.string(),
+      components: v.array(v.object({ name: v.string(), value: v.string() })),
+    }),
+    taxes: v.array(tax),
+    ibsCbs: v.union(
+      v.null(),
+      v.object({
+        cst: v.string(),
+        classification: v.string(),
+        base: textOrNull,
+        ibsState: textOrNull,
+        ibsMunicipality: textOrNull,
+        ibs: textOrNull,
+        cbs: textOrNull,
+        simpleNational: v.union(v.null(), v.object({ ibs: textOrNull, cbs: textOrNull })),
+      }),
+    ),
+    documentTotal: textOrNull,
+    nfeKeys: v.array(v.string()),
+    complementedKeys: v.array(v.string()),
+    protocol: v.union(
+      v.null(),
+      v.object({
+        key: v.string(),
+        environment: xmlEnvironment,
+        status: v.string(),
+        number: textOrNull,
+        receivedAt: v.string(),
+      }),
+    ),
+  }),
+  v.object({
+    kind: v.literal("transport-event"),
+    key: v.string(),
+    environment: xmlEnvironment,
+    author: party,
+    type: v.string(),
+    sequence: v.string(),
+    occurredAt: v.string(),
+    description: v.string(),
+    cancellation: v.union(v.null(), v.object({ protocolNumber: v.string(), reason: v.string() })),
+    correction: v.union(
+      v.null(),
+      v.object({
+        items: v.array(
+          v.object({ group: v.string(), field: v.string(), value: v.string(), item: textOrNull }),
+        ),
+        conditions: v.string(),
+      }),
+    ),
+    disagreement: v.union(v.null(), v.object({ observation: v.string() })),
+    disagreementCancellation: v.union(v.null(), v.object({ protocolNumber: v.string() })),
+    receipt: v.union(
+      v.null(),
+      v.object({
+        key: textOrNull,
+        environment: xmlEnvironment,
+        type: textOrNull,
+        sequence: textOrNull,
+        status: v.string(),
+        number: textOrNull,
+        registeredAt: textOrNull,
+      }),
+    ),
+  }),
+);
+export const documentPayload = v.union(nfePayload, nfsePayload, ctePayload);
 export const documentModel = v.union(...documentModels.map((model) => v.literal(model)));
 export const nfeItem = v.object({
   item: v.string(),
@@ -170,6 +276,7 @@ export const nfeItem = v.object({
   tributaryUnit: v.string(),
   tributaryQuantity: v.string(),
   tributaryUnitPrice: v.string(),
+  gtin: v.union(v.object({ commercial: textOrNull, tributary: textOrNull }), v.null()),
   nt2026008: v.union(
     v.object({ vUnComLiq: textOrNull, vProdLiq: textOrNull, vICMSPrevisto: textOrNull }),
     v.null(),
@@ -191,8 +298,13 @@ export const projectionState = v.union(
 );
 export const fiscalView = v.object({
   reportedStatus: fiscalStatus,
-  // Stored situations keep the rule that produced them; nfe-status/2 since #395.
-  ruleVersion: v.union(v.literal("nfe-status/1"), v.literal("nfe-status/2")),
+  // Stored situations keep the rule that produced them; nfe-status/2 since #395, cte-status/1 is
+  // the CT-e's (#560).
+  ruleVersion: v.union(
+    v.literal("nfe-status/1"),
+    v.literal("nfe-status/2"),
+    v.literal("cte-status/1"),
+  ),
   basis: v.literal("preserved-claims"),
   assurance: v.literal("unverified-origin"),
   liveConsultation: v.literal(false),

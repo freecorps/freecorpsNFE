@@ -7,6 +7,16 @@ import { requestProjection } from "./documentProjection";
 import type { Id } from "./_generated/dataModel";
 import { routes, errorResponse } from "../../packages/contracts/src/external";
 import { testDatabase, actor, documentsFixture } from "../../tests/helpers/documents";
+import {
+  cte,
+  cteKey,
+  cteOs,
+  event,
+  nfeKey,
+  processed,
+  signedCte,
+  takerCnpj,
+} from "../../packages/fiscal-nfe/tests/cteFixtures";
 
 /** Fiscal documents: projection, listing, indexing, reprocessing and the public contract. */
 beforeEach(() => {
@@ -354,6 +364,8 @@ it("paginates sixty exact items and binds real cursors to the selected version",
   } while (cursor);
   expect(pages).toBe(3);
   expect(rows).toEqual(products.products.map(projectNfeItem));
+  // #10: the declared GTIN reaches the REST item as text.
+  expect(rows[0]).toMatchObject({ gtin: { commercial: "SEM GTIN", tributary: "SEM GTIN" } });
   const newer = await f.importXml(bytes);
   expect(
     (
@@ -747,7 +759,9 @@ it("validates real responses and errors against the independent public contract"
   expect(caps.status).toBe(200);
   expect(routes.getCapabilities.output.parse(await caps.json()).data.models).toEqual([
     "55",
+    "57",
     "65",
+    "67",
     "nfse",
   ]);
   const stranger = await documentsFixture();
@@ -791,4 +805,122 @@ it("tells the console which tier holds each listed note (ADR 0010, phase C)", as
     ctx.db.patch("fiscalDocuments", documentId, { coldState: "moving", coldClaimedAt: 0 }),
   );
   expect(await tier()).toBe("hot");
+});
+
+it("CT-e e CT-e OS do tomador: payload próprio, reenvio, cancelamento do emitente e isolamento (#560)", async () => {
+  const f = await documentsFixture();
+  // The company is the taker (remetente under toma3 0, and the CT-e OS toma group).
+  await f.t.run((ctx) => ctx.db.patch("companies", f.scope.companyId, { cnpj: takerCnpj }));
+  const xml = (value: string) => Buffer.from(value);
+  const cteXml = xml(processed(signedCte(cte()))),
+    cancel = xml(event()),
+    os = xml(processed(signedCte(cteOs(), "CTeOS"), "67"));
+  // The issuer's cancellation names only the issuer: before the company holds the CT-e, it is not
+  // the company's.
+  const early = await f.importXml(cancel);
+  expect([early.file.code, early.file.documentId]).toEqual(["COMPANY_MISMATCH", null]);
+  const first = await f.importXml(cteXml),
+    again = await f.importXml(cteXml);
+  expect([first.file.code, again.file.code]).toEqual(["IMPORTED", "DUPLICATE"]);
+  expect(again.file.documentId).toBe(first.file.documentId);
+  const documentId = first.file.documentId!;
+  const read = async () =>
+    routes.getDocument.output.parse(await (await f.get(`/v1/documents/${documentId}`)).json()).data;
+  const authorized = await read();
+  expect(authorized).toMatchObject({
+    model: "57",
+    summary: {
+      model: "57",
+      key: cteKey("57"),
+      kind: "transport",
+      number: "69",
+      total: "1234.56",
+      completeness: "full-xml",
+      fiscalStatus: "authorized",
+    },
+    payload: {
+      kind: "transport",
+      taker: { role: "0", party: { document: takerCnpj } },
+      values: { total: "1234.56", receivable: "1234.56" },
+      ibsCbs: { cst: "000", base: "1234.56", ibs: "1.23", cbs: "11.11" },
+      documentTotal: "1246.90",
+      nfeKeys: [nfeKey],
+      protocol: { status: "100" },
+    },
+    fiscalSituation: { ruleVersion: "cte-status/1", reportedStatus: "authorized" },
+  });
+  // Held by another company of the organization, or in another environment, the CT-e does not
+  // tie the issuer's event to this company.
+  const docId = documentId as Id<"fiscalDocuments">;
+  const sibling = await f.t.run(async (ctx) => {
+    const { _id, _creationTime, ...company } = (await ctx.db.get("companies", f.scope.companyId))!;
+    return ctx.db.insert("companies", { ...company, cnpj: "00000000000191" });
+  });
+  for (const held of [{ companyId: sibling }, { environment: "production" as const }]) {
+    await f.t.run((ctx) => ctx.db.patch("fiscalDocuments", docId, held));
+    const refused = await f.importXml(cancel);
+    expect([refused.file.code, refused.file.documentId]).toEqual(["COMPANY_MISMATCH", null]);
+    await f.t.run((ctx) =>
+      ctx.db.patch("fiscalDocuments", docId, {
+        companyId: f.scope.companyId,
+        environment: "sandbox",
+      }),
+    );
+  }
+  const cancelled = await f.importXml(cancel);
+  expect([cancelled.file.code, cancelled.file.documentId]).toEqual(["IMPORTED", documentId]);
+  expect((await read()).summary.fiscalStatus).toBe("cancelled");
+  const events = routes.documentEvents.output.parse(
+    await (await f.get(`/v1/documents/${documentId}/events`)).json(),
+  ).data.page;
+  expect(events.map((entry) => [entry.payload.kind, entry.version.kind])).toEqual([
+    ["transport-event", "transport-event"],
+  ]);
+  expect(events[0]!.payload).toMatchObject({
+    type: "110111",
+    cancellation: { protocolNumber: "135260000000069" },
+    receipt: { status: "135" },
+  });
+  const received = await f.t.run((ctx) =>
+    ctx.db
+      .query("operationalAudit")
+      .withIndex("by_organizationId_and_action_and_createdAt", (q) =>
+        q.eq("organizationId", f.scope.organizationId).eq("action", "document.event_received"),
+      )
+      .collect(),
+  );
+  expect(received.map((row) => row.operationId)).toEqual([cancelled.version.operationId]);
+  const other = await f.importXml(os);
+  expect(other.file.code).toBe("IMPORTED");
+  const listed = routes.listDocuments.output.parse(await (await f.get()).json()).data.page;
+  const rows = listed.map((entry) => [entry.model, entry.kind, entry.fiscalStatus] as const);
+  expect(rows.sort(([a], [b]) => a.localeCompare(b))).toEqual([
+    ["57", "transport", "cancelled"],
+    ["67", "transport", "authorized"],
+  ]);
+  const byKey = routes.listDocuments.output.parse(
+    await (await f.get("/v1/documents", `&key=${cteKey("67")}`)).json(),
+  ).data.page;
+  expect(byKey.map((entry) => entry.id)).toEqual([other.file.documentId]);
+  for (const suffix of ["/json", "/versions", "/files"])
+    expect((await f.get(`/v1/documents/${documentId}${suffix}`)).status, suffix).toBe(200);
+  expect((await f.get(`/v1/documents/${documentId}/danfe`)).status).toBe(409);
+  // The console reads the same detail as a member of the company.
+  const owner = await actor(f.t, f.scope.organizationId, "owner");
+  const consoleDetail = await owner.client.action(api.documentContentNode.documentDetailRead, {
+    ...f.queryScope,
+    documentId,
+  });
+  expect(consoleDetail.payload.kind).toBe("transport");
+  // Another organization neither reads it nor learns it exists.
+  const stranger = await documentsFixture(f.t);
+  for (const suffix of ["", "/json", "/events", "/versions", "/files"])
+    expect((await stranger.get(`/v1/documents/${documentId}${suffix}`)).status, suffix).toBe(404);
+  const outsider = await actor(f.t, stranger.scope.organizationId, "owner");
+  await expect(
+    outsider.client.action(api.documentContentNode.documentDetailRead, {
+      ...stranger.queryScope,
+      documentId,
+    }),
+  ).rejects.toThrow("NOT_FOUND");
 });

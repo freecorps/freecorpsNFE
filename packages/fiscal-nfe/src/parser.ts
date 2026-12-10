@@ -106,6 +106,20 @@ function code(node: Element, name: string, pattern: RegExp): string | null {
   const result = value(node, name, true);
   return result === null ? null : checked(result, pattern, name);
 }
+/**
+ * GTIN as declared. The XSD admits an empty element (`[0-9]{0}`), which `value` would refuse, and
+ * the parser does not check the pattern: a malformed code is kept for the XSD step to report, so
+ * a code alone never turns an original accepted before nfe-parser/10 into a refusal. A nested
+ * element or text over the limit is refused like any other declared field; the XSD refuses both.
+ */
+function gtin(node: Element, name: string): string | null {
+  const found = child(node, name, true);
+  if (!found) return null;
+  if (Array.from(found.childNodes).some((n) => n.nodeType === 1))
+    return fail("XML_FIELD_INVALID", name);
+  const result = found.textContent ?? "";
+  return result.length > 10_000 ? fail("XML_FIELD_INVALID", name) : result;
+}
 function party(node: Element): Party {
   const cnpj = value(node, "CNPJ", true),
     cpf = value(node, "CPF", true);
@@ -407,6 +421,7 @@ function parseXml(xml: string, source: Source, originalSha256: string): ParsedNf
           product,
           [
             "cProd",
+            "cEAN",
             "xProd",
             "NCM",
             "CFOP",
@@ -419,6 +434,7 @@ function parseXml(xml: string, source: Source, originalSha256: string): ParsedNf
             "vProd",
             "vUnComLiq",
             "vProdLiq",
+            "cEANTrib",
             "uTrib",
             "qTrib",
             "vUnTrib",
@@ -441,6 +457,7 @@ function parseXml(xml: string, source: Source, originalSha256: string): ParsedNf
           tributaryUnit: text(product, "uTrib"),
           tributaryQuantity: decimalField(product, "qTrib"),
           tributaryUnitPrice: decimalField(product, "vUnTrib"),
+          gtin: { commercial: gtin(product, "cEAN"), tributary: gtin(product, "cEANTrib") },
           nt2026008: {
             vUnComLiq: optionalDecimal(product, "vUnComLiq"),
             vProdLiq: optionalDecimal(product, "vProdLiq"),
