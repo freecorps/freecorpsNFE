@@ -295,7 +295,7 @@ it("mesma chave em outro projeto da organização reserva outra operação sem a
   });
   expect(second.operationId).not.toBe(f.operationId);
   await expect(
-    f.t.mutation(internal.operationRest.access, {
+    f.t.query(internal.operationRest.read, {
       keyHash: otherHash,
       environment: "sandbox",
       id: f.operationId,
@@ -401,7 +401,7 @@ it("resultado incerto sem reconciliador pausa e recusa retry manual", async () =
   expect(op.state).toBe("paused");
   expect(op.uncertain).toBe(true);
   await expect(
-    f.t.mutation(internal.operationRest.access, {
+    f.t.mutation(internal.operationRest.control, {
       keyHash: f.args.keyHash,
       environment: "sandbox",
       id: f.operationId,
@@ -432,7 +432,7 @@ async function exhaustedUncertain(f: Awaited<ReturnType<typeof fixture>>, recove
   return (await inspect(f)).operation!;
 }
 const retryByKey = (f: Awaited<ReturnType<typeof fixture>>, expectedGeneration: number) =>
-  f.t.mutation(internal.operationRest.access, {
+  f.t.mutation(internal.operationRest.control, {
     keyHash: f.args.keyHash,
     environment: "sandbox",
     id: f.operationId,
@@ -530,7 +530,7 @@ it("backoff, jitter e janela externa persistem; orçamento não reinicia no retr
     ctx.db.patch("operations", f.operationId, { attempts: 6, state: "paused" }),
   );
   await expect(
-    f.t.mutation(internal.operationRest.access, {
+    f.t.mutation(internal.operationRest.control, {
       keyHash: f.args.keyHash,
       environment: "sandbox",
       id: f.operationId,
@@ -578,7 +578,7 @@ it("pausa durante chamada invalida a resposta e mantém necessidade de reconcili
   const f = await fixture(),
     token = await claim(f);
   await f.t.mutation(internal.operations.beginEffect, token);
-  const paused = await f.t.mutation(internal.operationRest.access, {
+  const paused = await f.t.mutation(internal.operationRest.control, {
     keyHash: f.args.keyHash,
     environment: "sandbox",
     id: f.operationId,
@@ -592,7 +592,7 @@ it("pausa durante chamada invalida a resposta e mantém necessidade de reconcili
       outcome: { kind: "success", response: "late" },
     }),
   ).toBe(false);
-  const resumed = await f.t.mutation(internal.operationRest.access, {
+  const resumed = await f.t.mutation(internal.operationRest.control, {
     keyHash: f.args.keyHash,
     environment: "sandbox",
     id: f.operationId,
@@ -642,7 +642,7 @@ it("retry com chave nova não aceita trabalho cuja chave original foi revogada",
   ).toBeNull();
   const before = (await inspect(f)).operation!;
   await expect(
-    f.t.mutation(internal.operationRest.access, {
+    f.t.mutation(internal.operationRest.control, {
       keyHash: otherHash,
       environment: "sandbox",
       id: f.operationId,

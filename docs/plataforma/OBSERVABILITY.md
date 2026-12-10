@@ -14,7 +14,12 @@ recebido em `X-Request-Id`. Resposta JSON e header usam a mesma referência.
 Os registros HTTP contêm nome da rota do contrato, status e duração; nunca
 URL completa, corpo, cookie, API key ou mensagem de exceção.
 
-Uma chave válida vincula a ocorrência ao seu projeto. Referências de operações
+Uma chave válida vincula a ocorrência ao seu projeto. A chave é a que a
+admissão resolveu: depois da rota, uma única transação grava o registro de
+acesso do IP assinado e a auditoria da requisição, conferindo a chave pelo id,
+sem nova busca pelo hash (#568). A auditoria só sai enquanto a chave vale:
+revogada durante a chamada, ou com a organização arquivada ou em
+encerramento, a chamada fica só no registro de acesso. Referências de operações
 em respostas autorizadas são conferidas no banco antes da associação. Upload e download privados registram status e duração sem ler o corpo na
 instrumentação. A conclusão autorizada grava a referência na auditoria do
 escopo do ticket. Erros sem escopo autorizado ficam somente nos logs. Falhas

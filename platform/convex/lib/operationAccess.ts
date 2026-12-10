@@ -114,6 +114,19 @@ export async function authenticateKey(ctx: QueryCtx, keyHash: string, options: C
     .query("apiKeys")
     .withIndex("by_keyHash", (q) => q.eq("keyHash", keyHash))
     .unique();
+  return keyInForce(ctx, key, options);
+}
+/**
+ * The rule of `authenticateKey` for a key already resolved: the REST telemetry receives the key
+ * the admission found by its hash (#568) and checks it again here, so a key revoked, an
+ * organization archived or closing while the call ran still leaves no audit row.
+ */
+export async function keyInForce(
+  ctx: QueryCtx,
+  key: Doc<"apiKeys"> | null,
+  options: CustodyOption = {},
+) {
+  requirePlatformEnvironment();
   const now = clockOf(ctx);
   if (!key || key.revokedAt !== null || (now !== null && key.expiresAt <= now))
     deny("INVALID_API_KEY");

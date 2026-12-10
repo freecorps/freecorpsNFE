@@ -54,6 +54,27 @@ async function parse(
 const planned = (plan: ContentPlan) => JSON.stringify({ $plan: plan });
 /** The paths `dispatch` answers with a plan (`planned`). */
 export const plannedPath = /^\/v1\/documents\/[^/]+(?:\/(?:items|events|versions|json))?$/;
+/**
+ * Whether the company still has documents of before the listings (`listedAt` absent), the gap
+ * `initialize` closes. A read asks this query first and writes only when it is true (#568).
+ */
+export const pending = internalQuery({
+  args: { keyHash: v.string(), environment: v.string(), company: v.string() },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const scope = await parse(ctx, args);
+    const gap = await ctx.db
+      .query("fiscalDocuments")
+      .withIndex("by_companyId_environment_listedAt", (q) =>
+        q
+          .eq("companyId", scope.companyId)
+          .eq("environment", scope.environment)
+          .eq("listedAt", undefined),
+      )
+      .first();
+    return gap !== null;
+  },
+});
 export const initialize = internalMutation({
   args: { keyHash: v.string(), environment: v.string(), company: v.string() },
   returns: v.null(),
@@ -292,7 +313,9 @@ export const route = jsonRoute(
         data = await ctx.runQuery(internal.documentRest.dispatch, dispatchArgs);
       }
     } else {
-      await ctx.runMutation(internal.documentRest.initialize, args);
+      // Like the list: query first, and the legacy backfill only when the company has a gap.
+      if (await ctx.runQuery(internal.documentRest.pending, args))
+        await ctx.runMutation(internal.documentRest.initialize, args);
       data = plannedPath.test(url.pathname)
         ? await ctx.runAction(internal.documentContentNode.restRead, dispatchArgs)
         : await ctx.runQuery(internal.documentRest.dispatch, dispatchArgs);

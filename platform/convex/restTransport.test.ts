@@ -6,6 +6,8 @@ import { hashApiKey } from "./lib/apiKeyCrypto";
 import { jsonAnswer } from "./lib/externalHttp";
 import { publicError } from "./lib/publicErrors";
 import { platformTest } from "../../tests/helpers/platform";
+import { transactionLedger } from "../../tests/helpers/transactionLedger";
+import { signApiRequest } from "../auth-transport";
 
 beforeEach(() => {
   vi.spyOn(console, "info").mockImplementation(() => {});
@@ -197,4 +199,120 @@ it("mapeia erros de domínio para o vocabulário público sem copiar texto livre
     expect(result).toMatchObject({ status: 503, error: { code: "UNAVAILABLE", retryable: true } });
     expect(JSON.stringify(result)).not.toContain("segredo");
   }
+});
+
+/** Calls through the public address, as in the installation: the Worker signs the client IP. */
+async function throughWorker(path: string, ip = "203.0.113.7") {
+  const proxySecret = "c".repeat(64);
+  vi.stubEnv("APP_ENV", "validation");
+  vi.stubEnv("SITE_URL", "https://freecorpsnfe-validation.freecorps.workers.dev");
+  vi.stubEnv("EMAIL_MODE", "disabled");
+  vi.stubEnv("AUTH_PROXY_MODE", "signed");
+  vi.stubEnv("AUTH_PROXY_SECRET", proxySecret);
+  return signApiRequest(
+    { method: "GET", url: `https://backend.example.invalid${path}` },
+    ip,
+    proxySecret,
+  );
+}
+
+it("uma leitura autenticada escreve só o rate limit e a telemetria, e a consulta de operação não escreve", async () => {
+  const f = await fixture();
+  const { operationId } = await f.t.mutation(internal.operations.reserve, {
+    organizationId: f.scope.organizationId,
+    projectId: f.scope.projectId,
+    companyId: f.scope.companyId,
+    environment: "sandbox",
+    keyHash: await hashApiKey(`fnfe_${"a".repeat(43)}`),
+    key: "polling",
+    request: "{}",
+    task: {
+      name: "proof.import",
+      workload: "import",
+      scope: "documents:import",
+      executor: "testing/operationTransport:execute",
+      reconciler: "testing/operationTransport:reconcile",
+      checkpoint: "testing/operationProof:checkpoint",
+    },
+  });
+  const path = `/v1/operations/${operationId}`;
+  const signed = await throughWorker(path);
+  const ledger = transactionLedger();
+  let transactions;
+  try {
+    const result = await f.call(path, { headers: signed });
+    expect([result.status, result.body.data.id]).toEqual([200, operationId]);
+    transactions = await ledger.finish(f.t);
+  } finally {
+    ledger.stop();
+  }
+  const writers = transactions
+    .filter((tx) => tx.writes.some((w) => !w.rolledBack))
+    .map((tx) => (tx.component === "" ? tx.functions[0] : `component:${tx.component}`));
+  // One write besides the rate limit: the access record and the audit row, together.
+  expect(writers).toEqual(["component:rateLimiter", "observability:recordRequest"]);
+  expect(transactions.some((tx) => tx.functions[0] === "operationRest:read")).toBe(true);
+  expect(transactions.some((tx) => tx.functions[0]?.startsWith("operationRest:control"))).toBe(
+    false,
+  );
+  const [audit, access] = await f.t.run(async (ctx) => [
+    await ctx.db.query("operationalAudit").collect(),
+    await ctx.db.query("accessRecords").collect(),
+  ]);
+  expect(audit.filter((row) => row.action === "http.getOperation")).toMatchObject([
+    { actor: `key:${f.scope.keyId}`, target: operationId, operationId, status: 200 },
+  ]);
+  expect(access).toMatchObject([{ actor: `key:${f.scope.keyId}`, ip: "203.0.113.7" }]);
+});
+
+it("recusa da rota e limite de chamadas guardam o registro de acesso; só a recusa da rota audita", async () => {
+  const f = await fixture();
+  const records = () =>
+    f.t.run(async (ctx) => ({
+      access: await ctx.db.query("accessRecords").collect(),
+      audit: (await ctx.db.query("operationalAudit").collect()).filter((row) =>
+        row.action.startsWith("http."),
+      ),
+    }));
+  const missing = `/v1/operations/${"o".repeat(32)}`;
+  const refused = await f.call(missing, { headers: await throughWorker(missing, "203.0.113.8") });
+  expect([refused.status, refused.body.error.code]).toEqual([404, "NOT_FOUND"]);
+  let seen = await records();
+  expect(seen.access).toMatchObject([{ actor: `key:${f.scope.keyId}`, ip: "203.0.113.8" }]);
+  expect(seen.audit).toMatchObject([
+    { action: "http.getOperation", actor: `key:${f.scope.keyId}`, status: 404 },
+  ]);
+  // Spend the key's budget of 60 calls a minute from another address.
+  const other = await throughWorker(missing, "203.0.113.9");
+  let limited = false;
+  for (let call = 0; call < 61 && !limited; call++)
+    limited = (await f.call(missing, { headers: other })).status === 429;
+  expect(limited).toBe(true);
+  // A refused call from a new address still leaves its access record.
+  const late = await f.call(missing, { headers: await throughWorker(missing, "203.0.113.10") });
+  expect([late.status, late.body.error.code]).toEqual([429, "RATE_LIMITED"]);
+  seen = await records();
+  expect(seen.access.map((row) => row.ip).sort()).toEqual([
+    "203.0.113.10",
+    "203.0.113.8",
+    "203.0.113.9",
+  ]);
+  // The refusals are never audited as requests: only the sampled diagnostic.
+  expect(seen.audit.filter((row) => row.status === 429).map((row) => row.action)).toEqual([
+    "http.rateLimited",
+  ]);
+  // A key revoked while its call ran: the access stays recorded, the request is not audited.
+  await f.t.run((ctx) => ctx.db.patch("apiKeys", f.scope.keyId, { revokedAt: 1 }));
+  await f.t.mutation(internal.observability.recordRequest, {
+    keyId: f.scope.keyId,
+    organizationId: f.scope.organizationId,
+    ip: "203.0.113.11",
+    requestId: crypto.randomUUID(),
+    route: "getOperation",
+    status: 401,
+    durationMs: 1,
+  });
+  const after = await records();
+  expect(after.access.map((row) => row.ip)).toContain("203.0.113.11");
+  expect(after.audit).toHaveLength(seen.audit.length);
 });

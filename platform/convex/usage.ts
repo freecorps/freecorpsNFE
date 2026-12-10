@@ -66,6 +66,7 @@ export const restAdmissionScope = internalQuery({
     v.null(),
     v.object({
       organizationId: v.id("organizations"),
+      keyId: v.id("apiKeys"),
       actor: v.string(),
       expiresAt: v.number(),
       chargeReads: v.boolean(),
@@ -82,6 +83,7 @@ export const restAdmissionScope = internalQuery({
     }
     return {
       organizationId: key.organizationId,
+      keyId: key._id,
       actor: `key:${key._id}`,
       expiresAt: key.expiresAt,
       chargeReads: await capacityPolicy(ctx),
