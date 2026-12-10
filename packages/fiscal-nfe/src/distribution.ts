@@ -28,7 +28,18 @@ export type DistributionRequest = {
   nsu: string;
   mode?: "distNSU" | "consNSU";
 };
-export type DistributionEnvelope = { nsu: string; schema: string; xml: Uint8Array; sha256: string };
+/**
+ * `eventType` is the `tpEvento` of a `resEvento` or `procEventoNFe` envelope, read without
+ * depending on the parser accepting that event (#29); `null` for any other envelope or when the
+ * field is missing or out of the `^\d{6}$` format.
+ */
+export type DistributionEnvelope = {
+  nsu: string;
+  schema: string;
+  xml: Uint8Array;
+  sha256: string;
+  eventType: string | null;
+};
 export type DistributionResponse = {
   status: string;
   lastNsu: string | null;
@@ -117,12 +128,13 @@ export function parseDistribution(
       return fail("DISTRIBUTION_EXPANSION_LIMIT_OR_INVALID_GZIP");
     }
     expanded += xml.length;
-    decodeXml(xml);
+    const decoded = decodeXml(xml);
     return {
       nsu,
       schema,
       xml,
       sha256: createHash("sha256").update(xml).digest("hex"),
+      eventType: envelopeEventType(decoded),
     };
   });
   if (
@@ -132,6 +144,32 @@ export function parseDistribution(
   )
     return fail("DISTRIBUTION_SEQUENCE_INVALID");
   return { status, lastNsu, maxNsu, envelopes };
+}
+// Root of an event envelope, after the optional declaration and comments. Only these are parsed
+// again, so a 2 MiB `procNFe` does not pay a second DOM to answer `null`. A comment body cannot
+// contain `-->`, so each comment has one match and the pattern does not backtrack across them.
+const EVENT_ROOT =
+  /^\uFEFF?\s*(?:<\?xml[^?]*\?>\s*)?(?:<!--(?:[^-]|-(?!->))*-->\s*)*<(?:[\w.-]+:)?(?:resEvento|procEventoNFe)[\s/>]/;
+/**
+ * Shallow read of the event type of an envelope already checked by `decodeXml`. It never fails the
+ * answer: an unknown or malformed field is just `null`, and the envelope keeps its own processing.
+ */
+export function envelopeEventType(xml: string): string | null {
+  if (!EVENT_ROOT.test(xml)) return null;
+  try {
+    const root = dom(xml).documentElement!;
+    if (root.namespaceURI !== NFE_NS) return null;
+    let holder: Element | null = null;
+    if (root.localName === "resEvento") holder = root;
+    else if (root.localName === "procEventoNFe") {
+      const event = child(root, "evento", true);
+      holder = event ? child(event, "infEvento", true) : null;
+    }
+    const type = holder ? value(holder, "tpEvento", true) : null;
+    return type && /^\d{6}$/.test(type) ? type : null;
+  } catch {
+    return null;
+  }
 }
 /** Credentials are opaque to the connector and live only in the caller's transport. */
 export async function distribute<Credential>(

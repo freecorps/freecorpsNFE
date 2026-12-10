@@ -111,7 +111,14 @@ export const proofEvidence = internalQuery({
       }),
     ),
     batch: v.union(schema.doc("captureBatches"), v.null()),
-    envelopes: v.array(v.object({ nsu: v.string(), schema: v.string(), sha256: v.string() })),
+    envelopes: v.array(
+      v.object({
+        nsu: v.string(),
+        schema: v.string(),
+        sha256: v.string(),
+        eventType: v.union(v.string(), v.null()),
+      }),
+    ),
     authorizedCalls: v.number(),
   }),
   handler: async (ctx, { streamId }) => {
@@ -153,7 +160,12 @@ export const proofEvidence = internalQuery({
         ? { id: op._id, state: op.state, code: op.code ?? null, uncertain: op.uncertain }
         : null,
       batch,
-      envelopes: envelopes.map(({ nsu, schema, sha256 }) => ({ nsu, schema, sha256 })),
+      envelopes: envelopes.map(({ nsu, schema, sha256, eventType }) => ({
+        nsu,
+        schema,
+        sha256,
+        eventType: eventType ?? null,
+      })),
       authorizedCalls: calls.length,
     };
   },
@@ -500,11 +512,15 @@ export const describe = internalMutation({
     return true;
   },
 });
+/** `tpEvento` as the parser reads it (#29); anything else never reaches `captureEnvelopes`. */
+const EVENT_TYPE = /^\d{6}$/;
 /** One envelope of an answer, as the worker parsed it and stored its file. */
 const envelopeItem = v.object({
   nsu: v.string(),
   schema: v.string(),
   sha256: v.string(),
+  // Optional: a worker started before #29 deployed sends no type and must not fail the slice.
+  eventType: v.optional(v.union(v.string(), v.null())),
   storageId: v.id("_storage"),
   size: v.number(),
 });
@@ -567,7 +583,11 @@ async function saveSlice(
       handled++;
       continue;
     }
-    if (position !== saved) return deny("OPERATION_CONFLICT");
+    if (
+      position !== saved ||
+      (typeof item.eventType === "string" && !EVENT_TYPE.test(item.eventType))
+    )
+      return deny("OPERATION_CONFLICT");
     // Sees the envelopes this slice inserted: a repeated NSU inside the slice is reused too.
     let existing = await ctx.db
       .query("captureEnvelopes")
@@ -610,6 +630,7 @@ async function saveSlice(
         nsu: item.nsu,
         schema: item.schema,
         sha256: item.sha256,
+        ...(item.eventType ? { eventType: item.eventType } : {}),
         artifactId,
       });
       existing = (await ctx.db.get("captureEnvelopes", id))!;

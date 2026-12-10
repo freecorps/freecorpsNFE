@@ -83,9 +83,12 @@ bytes intactos, e o manifesto conserva o nome original em `archivePath`.
 recebeu como destinatário 25 `resEvento` e um `procEventoNFe`, mas o recibo
 sanitizado guarda só o schema de cada envelope, sem o tipo do evento. Por isso
 a escolha dos eventos aceitos vem do autor declarado em cada XSD (`tpAutor`),
-não de uma contagem observada. Gravar o `tpEvento` de cada envelope e levá-lo
-ao recibo, sem dado de contribuinte, é o que decide o próximo evento a aceitar
-(#500).
+não de uma contagem observada. Desde a #29 a captura grava o `tpEvento` de cada
+envelope de evento, inclusive dos não aceitos, e o recibo
+`freecorps.fiscal-proof-receipt/2` traz a contagem por tipo, sem dado de
+contribuinte ([CAPTURE.md](CAPTURE.md#coordenação-e-recuperação)). A próxima
+rodada real autorizada decide, por essa contagem, o próximo evento a aceitar;
+até lá não há observação real do tipo.
 
 ### Outros pacotes da lista oficial
 
