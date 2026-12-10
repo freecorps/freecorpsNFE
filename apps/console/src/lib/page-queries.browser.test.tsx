@@ -144,13 +144,23 @@ describe("primeiras consultas na mesma ida (#564)", () => {
     // The server refuses the company: no confirmation, and the list asked ahead fails.
     convex.answer(api.consoleCompany.context, null);
     convex.answer(api.issuanceConsole.list, new Error("NOT_FOUND"));
-    await using screen = await render(<Issuances org={owner} contextKey="k" />, {
-      convex,
-      path: "/app/equipe/issuances?company=alheia",
-    });
-    expect(await roundTripsUntil(screen, shows(screen, "Empresa indisponível"))).toBe(1);
-    await screen.roundTrip();
-    expect(shows(screen, "Nenhuma emissão")()).toBe(false);
-    expect(convex.subscriptions.some((entry) => entry.name === "issuanceConsole:list")).toBe(false);
+    const asked = () => convex.prewarms.filter((entry) => entry.name === "issuanceConsole:list");
+    const path = "/app/equipe/issuances?company=alheia";
+    {
+      await using screen = await render(<Issuances org={owner} contextKey="k" />, { convex, path });
+      // Asked while the server confirms the company, as Documentos does.
+      expect(asked().length).toBeGreaterThan(0);
+      expect(await roundTripsUntil(screen, shows(screen, "Empresa indisponível"))).toBe(1);
+      await screen.roundTrip();
+      expect(shows(screen, "Nenhuma emissão")()).toBe(false);
+      expect(convex.subscriptions.some((entry) => entry.name === "issuanceConsole:list")).toBe(
+        false,
+      );
+    }
+    // Back to the page with the refusal already known: nothing is asked for that company.
+    const before = asked().length;
+    await using screen = await render(<Issuances org={owner} contextKey="k" />, { convex, path });
+    await expect.element(screen.getByText("Empresa indisponível")).toBeVisible();
+    expect(asked().length).toBe(before);
   });
 });

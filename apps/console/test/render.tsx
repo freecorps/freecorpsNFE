@@ -90,6 +90,8 @@ export class FakeConvex {
    * com `some`, não pela lista inteira.
    */
   readonly subscriptions: Array<{ name: string; args: Args }> = [];
+  /** Cada `prewarmQuery` (pedido antecipado, sem assinatura), na ordem. */
+  readonly prewarms: Array<{ name: string; args: Args }> = [];
   /** Cada chamada avulsa (`convex.query`), mutation e action, na ordem. */
   readonly calls: Call[] = [];
   #answers: Answer[] = [];
@@ -178,6 +180,7 @@ export class FakeConvex {
   }
   /** O `prewarmQuery` do cliente: pede a consulta sem assinar, na mesma ida das assinaturas. */
   prewarmQuery({ query, args = {} }: { query: FunctionReference<"query">; args?: Args }) {
+    this.prewarms.push({ name: getFunctionName(query), args });
     this.#ask(getFunctionName(query), args);
   }
   connectionState() {
