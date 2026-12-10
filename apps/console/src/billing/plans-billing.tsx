@@ -197,7 +197,9 @@ export function Billing({ org, data }: { org: Organization; data: BillingOvervie
     sub.cancelAtPeriodEnd &&
     !data.account?.openInvoice &&
     !data.reviews.length &&
-    (!data.plan || !!data.plan.annual);
+    (!data.plan || !!data.plan.annual) &&
+    // A plan granted after `asOf` is not in force yet, only until the card asks at its start.
+    data.planStartsAt === null;
   const live = sub && !ended.includes(sub.status) && !replaced ? sub : null;
   const renewing = !!live && !live.cancelAtPeriodEnd;
   const current = data.plan && data.plan.tier in monthly ? (data.plan.tier as PaidTier) : null;

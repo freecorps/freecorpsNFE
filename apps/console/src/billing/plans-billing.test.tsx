@@ -725,6 +725,12 @@ it("a mensal substituída pelo anual rescindido não aparece como renovável", (
   expect(screen.getByRole("button", { name: "Retomar renovação" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: /no cartão$/ })).toBeNull();
   cleanup();
+  // A plan granted after `asOf` is not in force yet: the monthly stays until the card asks again.
+  state.data = { ...subscribed({ subscription: cancelled }), plan: null, planStartsAt: NOV };
+  show();
+  expect(screen.getByRole("button", { name: "Retomar renovação" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /no cartão$/ })).toBeNull();
+  cleanup();
   // With its own month in force, the cancelled monthly still ends that month and can resume.
   state.data = subscribed({ subscription: cancelled });
   show();

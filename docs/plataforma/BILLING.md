@@ -1071,7 +1071,8 @@ encerrou o plano ou deixou só o acesso do mês do anual: uma mensal nunca paga
 o plano de um termo. O servidor não registra a substituição, e a tela a deduz
 desses sinais. Por isso a mensal continua na tela com fatura em aberto ou com
 item em análise pela equipe (`reviews`), quando a falta de plano pode ser a
-concessão retida dela mesma.
+concessão retida dela mesma, e com `planStartsAt`, quando o plano só não está
+em vigor no `asOf`.
 
 - **Interruptor.** Com o anual desligado, a tela não mostra o seletor, o
   preço anual nem os botões do anual no cartão. Um termo que já exista
