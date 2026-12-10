@@ -7,9 +7,12 @@ import {
   recipientAllowed,
 } from "../account-policy.mjs";
 import { accountSenderName } from "./lib/accountMail";
-import { ACCOUNT_MAIL_PER_DAY } from "./lib/authRequest";
+import {
+  ACCOUNT_MAIL_PER_DAY,
+  SIGN_IN_PER_ACCOUNT,
+  SIGN_IN_PER_ACCOUNT_IP,
+} from "./lib/authRequest";
 import { platformTest, type PlatformTest } from "../../tests/helpers/platform";
-import { SIGN_IN_PER_ACCOUNT, SIGN_IN_PER_ACCOUNT_IP } from "./lib/authRequest";
 
 const origin = "https://freecorpsnfe-validation.freecorps.workers.dev";
 const site = "https://modest-seal-118.convex.site";
