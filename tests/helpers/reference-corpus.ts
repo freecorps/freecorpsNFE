@@ -123,14 +123,17 @@ export async function referenceCorpus(
   version = "synthetic-v1",
   parentVersion = version,
 ) {
-  const entries: ReferenceEntry[] = Array.from({ length: 25 }, (_, i) => ({
-    code: syntheticCode(dataset, i),
-    description: `Árvore de teste ${String(i).padStart(2, "0")}`,
-    state: dataset === "municipalities" ? "SP" : null,
-    validFrom: "2025-01-01",
-    validTo: i === 0 ? "2025-12-31" : null,
-    ...(syntheticDetails(dataset, i) ? { details: syntheticDetails(dataset, i) } : {}),
-  }));
+  const entries: ReferenceEntry[] = Array.from({ length: 25 }, (_, i) => {
+    const details = syntheticDetails(dataset, i);
+    return {
+      code: syntheticCode(dataset, i),
+      description: `Árvore de teste ${String(i).padStart(2, "0")}`,
+      state: dataset === "municipalities" ? "SP" : null,
+      validFrom: "2025-01-01",
+      validTo: i === 0 ? "2025-12-31" : null,
+      ...(details ? { details } : {}),
+    };
+  });
   const hash = await sha256(canonicalEntries(entries));
   const manifest: ReferenceManifest = {
     dataset,

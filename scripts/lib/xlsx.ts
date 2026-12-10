@@ -89,10 +89,18 @@ function percentStyles(styles: string | undefined) {
       )
       .map((m) => m[1]),
   );
-  const xfs = /<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/.exec(styles)?.[1] ?? "";
+  const xfs = (tag: string) =>
+    [
+      ...(new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)</${tag}>`).exec(styles)?.[1] ?? "").matchAll(
+        /<xf\b([^>]*?)\/?>/g,
+      ),
+    ].map((xf) => xf[1] ?? "");
+  const format = (attributes: string) => /\bnumFmtId="(\d+)"/.exec(attributes)?.[1];
+  // A cell format without its own numFmtId inherits the one of its cell style (`xfId`).
+  const named = xfs("cellStyleXfs").map(format);
   const percent = new Set<number>();
-  [...xfs.matchAll(/<xf\b([^>]*?)\/?>/g)].forEach((xf, index) => {
-    const id = /\bnumFmtId="(\d+)"/.exec(xf[1] ?? "")?.[1] ?? "0";
+  xfs("cellXfs").forEach((xf, index) => {
+    const id = format(xf) ?? named[Number(/\bxfId="(\d+)"/.exec(xf)?.[1] ?? 0)] ?? "0";
     if (id === "9" || id === "10" || custom.has(id)) percent.add(index);
   });
   return percent;
@@ -170,7 +178,13 @@ export function readFirstSheet(bytes: Uint8Array) {
 export function sheetDate(value: string | undefined, error = "XLSX_INVALID_DATE") {
   if (value === undefined) return null;
   const br = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value.trim());
-  if (br) return `${br[3]}-${br[2]}-${br[1]}`;
+  if (br) {
+    const iso = `${br[3]}-${br[2]}-${br[1]}`;
+    // 31/02 is not a day: a date that does not round-trip fails here, with this error.
+    const date = new Date(Date.UTC(Number(br[3]), Number(br[2]) - 1, Number(br[1])));
+    if (date.toISOString().slice(0, 10) !== iso) throw new Error(error);
+    return iso;
+  }
   // A date cell may carry a time fraction; the day is the integer part.
   if (!/^\d+(\.\d+)?$/.test(value) || Number(value) < 61) throw new Error(error);
   const day = Math.floor(Number(value));

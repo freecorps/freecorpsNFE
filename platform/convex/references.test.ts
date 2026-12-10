@@ -486,6 +486,38 @@ it("tabelas da RTC publicam CST, cClassTrib e cCredPres com a relação declarad
   expect(referenceLookup.parse(await lookup("rtc-v1")).entry?.details).toMatchObject({
     pRedIBS: "12.345678",
   });
+
+  // The new tables go through the same key, scope and company checks as the others.
+  const rtcPaths = [
+    "cst-ibs-cbs",
+    "cst-ibs-cbs/901",
+    "cst-ibs-cbs/901/classifications",
+    "cclasstrib",
+    "cclasstrib/900004",
+    "ccredpres",
+    "ccredpres/70",
+  ];
+  const other = await f.t.mutation(internal.testing.operationProof.prepare, {
+    keyHash: "other",
+    suffix: crypto.randomUUID(),
+  });
+  for (const path of rtcPaths) {
+    const foreign = await http(`/v1/references/${path}?companyId=${other.companyId}`);
+    expect([path, foreign.status, (await foreign.json()).error.code]).toEqual([
+      path,
+      404,
+      "NOT_FOUND",
+    ]);
+  }
+  await f.t.run((ctx) => ctx.db.patch("apiKeys", f.scope.keyId, { scopes: ["companies:read"] }));
+  for (const path of rtcPaths) {
+    const denied = await http(`/v1/references/${path}?companyId=${f.scope.companyId}`);
+    expect([path, denied.status, (await denied.json()).error.code]).toEqual([
+      path,
+      403,
+      "SCOPE_DENIED",
+    ]);
+  }
 });
 it("tabelas da RTC recusam relação quebrada, duplicidade, vigência invertida e percentual não decimal", async () => {
   const f = await fixture();
