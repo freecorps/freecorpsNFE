@@ -195,6 +195,11 @@ export const overview = query({
         annual: v.optional(v.literal(true)),
       }),
     ),
+    /**
+     * When the organization's plan starts, if after `asOf`: a payment granted in the minute the
+     * console asked about. The console asks again at that instant (#528).
+     */
+    planStartsAt: v.union(v.number(), v.null()),
     /** The annual switch (`annualEnabled`): the annual Checkout is on sale. */
     annualEnabled: v.boolean(),
     /**
@@ -230,6 +235,7 @@ export const overview = query({
             ...(current.termId ? { annual: true as const } : {}),
           }
         : null;
+    const planStartsAt = current && current.startsAt > now ? current.startsAt : null;
     const annualOnSale = await annualEnabled(ctx);
     const annualBlocked = (await termsEnd(ctx, args.organizationId, now)) !== null;
     if (!cfg)
@@ -239,6 +245,7 @@ export const overview = query({
         checkout: null,
         reviews: [],
         plan,
+        planStartsAt,
         annualEnabled: annualOnSale,
         subscriptionTerm: false,
         annualBlocked,
@@ -347,6 +354,7 @@ export const overview = query({
         }),
       ].sort((a, b) => b.createdAt - a.createdAt),
       plan,
+      planStartsAt,
       annualEnabled: annualOnSale,
       subscriptionTerm,
       annualBlocked,

@@ -123,9 +123,20 @@ export function PlanBilling({ org, contextKey }: { org: Organization; contextKey
   );
 }
 function BillingQuery({ org }: { org: Organization }) {
-  // The server's query never reads the clock (#45): the page passes the minute.
-  const asOf = useMinute();
+  // The server's query never reads the clock (#45): the page passes the minute, or the start of a
+  // plan granted within it, so "Plano e período" follows the grant as the Usage page does (#528).
+  const minute = useMinute();
+  const [granted, setGranted] = useState(0);
+  const asOf = Math.max(minute, granted);
   const data = useSettled(useQuery(api.billing.overview, { organizationId: org.id, asOf }), org.id);
+  // A timer until the start, not a check in the render: a browser clock a few seconds behind the
+  // server would otherwise wait for the next minute. Each start is after `asOf`, so it ends.
+  const start = data?.planStartsAt ?? null;
+  useEffect(() => {
+    if (start === null || start <= asOf) return;
+    const timer = setTimeout(() => setGranted(start), Math.max(start - Date.now(), 0));
+    return () => clearTimeout(timer);
+  }, [start, asOf]);
   if (data === undefined)
     return (
       <p className="gestao-help" aria-busy="true">
@@ -173,7 +184,23 @@ export function Billing({ org, data }: { org: Organization; data: BillingOvervie
   }, [data.card, canManage, org.id]);
 
   const sub = data.account?.subscription ?? null;
-  const live = sub && !ended.includes(sub.status) ? sub : null;
+  // A paid, cancelled monthly that pays for no plan in force: an annual replaced its month (ADR
+  // 0012), and the rescission of that annual ended the plan or left the access of its month
+  // (#528). A monthly never pays a term's plan. Its periodEnd is no longer the end of a plan, and
+  // nothing is left to resume. An unpaid one stays: its open invoice still brings the plan back.
+  // So does one while the team reviews a payment: a monthly whose grant is under review also has
+  // no plan, and offering a new Checkout beside it could charge twice.
+  const replaced =
+    !!sub &&
+    !sub.annual &&
+    sub.status === "active" &&
+    sub.cancelAtPeriodEnd &&
+    !data.account?.openInvoice &&
+    !data.reviews.length &&
+    (!data.plan || !!data.plan.annual) &&
+    // A plan granted after `asOf` is not in force yet, only until the card asks at its start.
+    data.planStartsAt === null;
+  const live = sub && !ended.includes(sub.status) && !replaced ? sub : null;
   const renewing = !!live && !live.cancelAtPeriodEnd;
   const current = data.plan && data.plan.tier in monthly ? (data.plan.tier as PaidTier) : null;
   const renewal = data.account?.renewalTier ?? live?.tier ?? null;
@@ -257,7 +284,7 @@ export function Billing({ org, data }: { org: Organization; data: BillingOvervie
   return (
     <Card
       title="Cobrança"
-      description="Cartão com renovação automática todo mês, no dia e horário da contratação, em UTC."
+      description={`Cartão com renovação automática todo ${live?.annual ? "ano" : "mês"}, no dia e horário da contratação, em UTC.`}
       actions={
         live ? (
           <StatusBadge tone={live.status === "active" ? "success" : "warning"}>

@@ -1059,6 +1059,21 @@ pela [ADR 0012](../adr/0012-periodo-por-aniversario.md#consequências), ele
 passou a ser opcional nas funções do console, e só o console anterior a essa
 mudança o lê.
 
+`billing:overview` lê o plano no `asOf` que o console envia, o minuto
+corrente. Um pagamento concedido dentro desse minuto ainda não está em vigor
+nele, e a resposta traz `planStartsAt`, o início do plano quando é posterior
+ao `asOf`. O cartão de Cobrança pergunta de novo nesse instante, como a tela
+de Uso faz com o início e a âncora do plano (#528). Uma assinatura mensal
+paga (`active`, sem fatura em aberto), com a renovação cancelada, sem plano em
+vigor ou com o plano de um termo, não aparece como assinatura ativa nem
+oferece "Retomar renovação". É a que um anual substituiu, e a rescisão dele
+encerrou o plano ou deixou só o acesso do mês do anual: uma mensal nunca paga
+o plano de um termo. O servidor não registra a substituição, e a tela a deduz
+desses sinais. Por isso a mensal continua na tela com fatura em aberto ou com
+item em análise pela equipe (`reviews`), quando a falta de plano pode ser a
+concessão retida dela mesma, e com `planStartsAt`, quando o plano só não está
+em vigor no `asOf`.
+
 - **Interruptor.** Com o anual desligado, a tela não mostra o seletor, o
   preço anual nem os botões do anual no cartão. Um termo que já exista
   continua aparecendo.
