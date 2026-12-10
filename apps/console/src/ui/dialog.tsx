@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "./button";
 import { holdModalLayer, restoreFocus, trapTab } from "./focus";
+import { usePresence } from "./presence";
 
 /**
  * Confirmação modal de uma ação com efeito. Abre com o foco em "Cancelar" (a opção segura),
@@ -49,6 +50,8 @@ export function ConfirmDialog({
   confirmDisabled?: boolean;
 }) {
   const id = useId();
+  const backdrop = useRef<HTMLDivElement>(null);
+  const { mounted: shown, closing } = usePresence(open, backdrop);
   const panel = useRef<HTMLDivElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const opener = useRef<Element | null>(null);
@@ -75,7 +78,7 @@ export function ConfirmDialog({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- returnFocusTo and initialFocus are read when opening or closing, not a reason to reopen.
   }, [open]);
-  if (!open || typeof document === "undefined") return null;
+  if (!shown || typeof document === "undefined") return null;
   /** A click that belongs to the gesture that opened the dialog, not a decision. */
   function settling(event: { detail: number }) {
     return settleMs > 0 && (event.detail > 1 || Date.now() - openedAt.current < settleMs);
@@ -103,7 +106,11 @@ export function ConfirmDialog({
   }
   return createPortal(
     <div
+      ref={backdrop}
       className="ui-dialog-backdrop"
+      data-state={closing ? "closed" : "open"}
+      // Na saída, a camada só anima: nada nela recebe clique, toque ou foco.
+      inert={closing || undefined}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !settling(event)) close();
       }}
@@ -200,6 +207,8 @@ export function NoticeDialog({
   settleMs?: number;
 }) {
   const id = useId();
+  const backdrop = useRef<HTMLDivElement>(null);
+  const { mounted: shown, closing } = usePresence(open, backdrop);
   const panel = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const opener = useRef<Element | null>(null);
@@ -216,14 +225,18 @@ export function NoticeDialog({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- returnFocusTo is read when closing, not a reason to reopen.
   }, [open]);
-  if (!open || typeof document === "undefined") return null;
+  if (!shown || typeof document === "undefined") return null;
   /** A click that belongs to the gesture that opened the notice, not a dismissal. */
   function settling(event: { detail: number }) {
     return settleMs > 0 && (event.detail > 1 || Date.now() - openedAt.current < settleMs);
   }
   return createPortal(
     <div
+      ref={backdrop}
       className="ui-dialog-backdrop"
+      data-state={closing ? "closed" : "open"}
+      // Na saída, a camada só anima: nada nela recebe clique, toque ou foco.
+      inert={closing || undefined}
       // Only the button closes it: a click outside does nothing, not even take the focus away.
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) event.preventDefault();

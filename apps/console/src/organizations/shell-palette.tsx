@@ -11,19 +11,23 @@ import { themeIcon } from "../ui/theme-icons";
 
 /**
  * Comandos da paleta: os mesmos destinos da lateral, com o atalho de cada um, as ações rápidas,
- * as outras organizações, a lateral, os atalhos e o tema. Montada só com a paleta aberta, então a
- * lista de organizações só é pedida quando alguém vai usá-la.
+ * as outras organizações, a lateral, os atalhos e o tema. Montada só com a paleta aberta e durante a
+ * saída dela (`onExited`), então a lista de organizações só é pedida quando alguém vai usá-la.
  */
 export function ShellPalette({
+  open,
   organization,
   invitations,
   actions,
   onClose,
+  onExited,
 }: {
+  open: boolean;
   organization: ShellOrganization | null;
   invitations: boolean;
   actions: ShellActions;
   onClose: () => void;
+  onExited: () => void;
 }) {
   const navigate = useNavigate();
   const { results } = usePaginatedQuery(
@@ -62,7 +66,7 @@ export function ShellPalette({
       ? [...commands, ...switching]
       : [...commands.slice(0, at), ...switching, ...commands.slice(at)];
   }, [commands, switching]);
-  return <CommandPalette open onClose={onClose} commands={all} />;
+  return <CommandPalette open={open} onClose={onClose} onExited={onExited} commands={all} />;
 }
 
 /** Comandos da paleta: os mesmos destinos da lateral, as ações rápidas e o tema. */

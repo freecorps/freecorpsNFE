@@ -268,6 +268,32 @@ describe("shell do console", () => {
     });
   });
 
+  it("a paleta sai animada e só então deixa de existir (#576)", async () => {
+    let finish = () => {};
+    const finished = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    // O jsdom não anima: a saída fica pendente até o teste terminá-la.
+    Object.defineProperty(Element.prototype, "getAnimations", {
+      configurable: true,
+      value: () => [{ effect: { getComputedTiming: () => ({ endTime: 120 }) }, finished }],
+    });
+    try {
+      renderShell();
+      fireEvent.keyDown(window, { key: "k", metaKey: true });
+      const input = await screen.findByRole("combobox", { name: "Buscar telas e ações" });
+      fireEvent.keyDown(input, { key: "Escape" });
+      const backdrop = document.querySelector(".ui-palette-backdrop")!;
+      expect(backdrop.getAttribute("data-state")).toBe("closed");
+      await act(async () => finish());
+      expect(backdrop.isConnected).toBe(false);
+      fireEvent.keyDown(window, { key: "k", metaKey: true });
+      expect(await screen.findByRole("combobox", { name: "Buscar telas e ações" })).toBeTruthy();
+    } finally {
+      delete (Element.prototype as { getAnimations?: unknown }).getAnimations;
+    }
+  });
+
   it("o seletor assina a lista de organizações só com o ponteiro, o foco ou o menu aberto (#567)", () => {
     onOrganizationPage("/app/equipe/documents");
     state.listMine = [];
@@ -496,15 +522,19 @@ describe("shell do console", () => {
   it("a gaveta prende o conteúdo atrás e fecha com Esc, devolvendo o foco", () => {
     renderShell();
     const open = screen.getByRole("button", { name: "Abrir menu" });
+    expect(document.documentElement.hasAttribute("data-scroll-lock")).toBe(false);
     fireEvent.click(open);
     expect(open.getAttribute("aria-expanded")).toBe("true");
     expect(document.querySelector(".app-shell")?.getAttribute("data-drawer")).toBe("open");
     expect(document.getElementById("main")?.hasAttribute("inert")).toBe(true);
+    // A página atrás da gaveta não rola (#576).
+    expect(document.documentElement.hasAttribute("data-scroll-lock")).toBe(true);
     const sidebar = screen.getByRole("complementary", { name: "Menu do console" });
     expect(sidebar.contains(document.activeElement)).toBe(true);
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     expect(document.querySelector(".app-shell")?.getAttribute("data-drawer")).toBe("closed");
     expect(document.activeElement).toBe(open);
+    expect(document.documentElement.hasAttribute("data-scroll-lock")).toBe(false);
   });
 
   it("a marca deixa de levar à organização esquecida", () => {

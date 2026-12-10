@@ -515,6 +515,119 @@ describe("DataTable", () => {
   });
 });
 
+/**
+ * O jsdom não anima: `getAnimations` some e as camadas saem na hora. Aqui cada camada ganha uma
+ * saída controlada pelo teste, que termina quando `finish` é chamado.
+ */
+function stubExitAnimation({ endTime = 120 } = {}) {
+  let finish = () => {};
+  const finished = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const animation = { effect: { getComputedTiming: () => ({ endTime }) }, finished };
+  Object.defineProperty(Element.prototype, "getAnimations", {
+    configurable: true,
+    value: () => [animation],
+  });
+  return {
+    finish: () => act(async () => finish()),
+    restore: () => delete (Element.prototype as { getAnimations?: unknown }).getAnimations,
+  };
+}
+
+describe("saída das camadas", () => {
+  it("o diálogo fica montado, inerte, até a saída terminar, sem segurar a página", async () => {
+    const exit = stubExitAnimation();
+    try {
+      render(<DialogHarness onConfirm={vi.fn()} />);
+      const trigger = screen.getByRole("button", { name: "Revogar acesso" });
+      trigger.focus();
+      fireEvent.click(trigger);
+      expect(document.documentElement.hasAttribute("data-scroll-lock")).toBe(true);
+      const dialog = screen.getByRole("alertdialog");
+      fireEvent.keyDown(dialog, { key: "Escape" });
+      const backdrop = dialog.parentElement!;
+      expect(backdrop.isConnected).toBe(true);
+      expect(backdrop.getAttribute("data-state")).toBe("closed");
+      expect(backdrop.hasAttribute("inert")).toBe(true);
+      // A página volta na hora: foco em quem abriu e rolagem destravada, durante a saída.
+      expect(document.activeElement).toBe(trigger);
+      expect(document.documentElement.hasAttribute("data-scroll-lock")).toBe(false);
+      await exit.finish();
+      expect(backdrop.isConnected).toBe(false);
+    } finally {
+      exit.restore();
+    }
+  });
+
+  it("reabrir durante a saída mantém o diálogo aberto", async () => {
+    const exit = stubExitAnimation();
+    try {
+      render(<DialogHarness onConfirm={vi.fn()} />);
+      const trigger = screen.getByRole("button", { name: "Revogar acesso" });
+      fireEvent.click(trigger);
+      fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" });
+      fireEvent.click(trigger);
+      await exit.finish();
+      const backdrop = screen.getByRole("alertdialog").parentElement!;
+      expect(backdrop.getAttribute("data-state")).toBe("open");
+      expect(backdrop.hasAttribute("inert")).toBe(false);
+    } finally {
+      exit.restore();
+    }
+  });
+
+  it("um indicador em laço não segura a camada", () => {
+    const exit = stubExitAnimation({ endTime: Infinity });
+    try {
+      render(<DialogHarness onConfirm={vi.fn()} />);
+      fireEvent.click(screen.getByRole("button", { name: "Revogar acesso" }));
+      fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" });
+      expect(document.querySelector(".ui-dialog-backdrop")).toBeNull();
+    } finally {
+      exit.restore();
+    }
+  });
+
+  it("menu e paleta também saem animados", async () => {
+    const exit = stubExitAnimation();
+    try {
+      function Harness() {
+        const [open, setOpen] = useState(false);
+        return (
+          <>
+            <Menu trigger="Conta">
+              <MenuItem onSelect={() => undefined}>Sair</MenuItem>
+            </Menu>
+            <button onClick={() => setOpen(true)}>Buscar</button>
+            <CommandPalette
+              open={open}
+              onClose={() => setOpen(false)}
+              commands={[{ id: "1", label: "Documentos", group: "Ir para", run: () => undefined }]}
+            />
+          </>
+        );
+      }
+      render(<Harness />);
+      fireEvent.click(screen.getByRole("button", { name: "Conta" }));
+      fireEvent.keyDown(screen.getByRole("menuitem", { name: "Sair" }), { key: "Escape" });
+      const menu = document.querySelector(".ui-menu")!;
+      expect(menu.getAttribute("data-state")).toBe("closed");
+      expect(menu.hasAttribute("inert")).toBe(true);
+      fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+      fireEvent.keyDown(screen.getByRole("combobox"), { key: "Escape" });
+      const palette = document.querySelector(".ui-palette-backdrop")!;
+      expect(palette.getAttribute("data-state")).toBe("closed");
+      expect(palette.hasAttribute("inert")).toBe(true);
+      await exit.finish();
+      expect(menu.isConnected).toBe(false);
+      expect(palette.isConnected).toBe(false);
+    } finally {
+      exit.restore();
+    }
+  });
+});
+
 describe("tema", () => {
   beforeEach(() => localStorage.clear());
   it("guarda só a escolha explícita e aplica o tema resolvido na raiz", async () => {

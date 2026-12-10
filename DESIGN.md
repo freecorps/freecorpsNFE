@@ -130,6 +130,9 @@ papéis. Cada figura é uma máquina que representa uma etapa real do produto.
 - Anime apenas `transform`, `opacity` e cor. Curva padrão
   `cubic-bezier(0.23, 1, 0.32, 1)`; botões respondem em 160 a 200ms e se
   comprimem para `scale(0.97)` no clique.
+- Diálogos entram em 180ms; menus e a paleta de comandos, em 120ms. Todos
+  entram com fade e `scale(0.97)` e saem pelo mesmo caminho em 120ms: a saída
+  nunca é mais lenta que a entrada nem um corte seco.
 - Animação de figura pausa fora da tela. Poucos grupos animam, não centenas de
   nós.
 - Sem JavaScript ou com `prefers-reduced-motion`, tudo aparece no estado final,

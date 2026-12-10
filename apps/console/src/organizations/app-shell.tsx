@@ -37,7 +37,7 @@ import { environmentNames, type Deployment, type ProductEnvironment } from "../l
 import { Skeleton } from "../ui/layout";
 import { Menu, MenuGroup, MenuHeader, MenuItem, MenuRadioItem, MenuSeparator } from "../ui/menu";
 import { themeLabels, useTheme } from "../ui/theme";
-import { focusableIn, trapTab } from "../ui/focus";
+import { focusableIn, lockDocumentScroll, trapTab } from "../ui/focus";
 import { HomeLink } from "./home-link";
 import { themeIcon } from "../ui/theme-icons";
 import { preloadWhenIdle } from "../lib/when-idle";
@@ -617,6 +617,10 @@ export function AppShell({
   const closure = organization?.org.closure ?? null;
   const [drawer, setDrawer] = useState(false);
   const [palette, setPalette] = useState(false);
+  // A paleta continua montada depois de fechar, até a saída terminar (`onExited`).
+  const [paletteMounted, setPaletteMounted] = useState(false);
+  if (palette && !paletteMounted) setPaletteMounted(true);
+  const paletteExited = useCallback(() => setPaletteMounted(false), []);
   // The palette and the help arrive while the browser is idle, so the first "/" or "?" opens them
   // at once.
   useEffect(() => preloadWhenIdle(loadPalette, loadShortcutsHelp), []);
@@ -718,8 +722,11 @@ export function AppShell({
     wide.addEventListener?.("change", onChange);
     return () => wide.removeEventListener?.("change", onChange);
   }, []);
+  // Aberta, a gaveta recebe o foco e trava a rolagem da página atrás dela.
   useEffect(() => {
-    if (drawer) focusableIn(sidebar.current)[0]?.focus();
+    if (!drawer) return;
+    focusableIn(sidebar.current)[0]?.focus();
+    return lockDocumentScroll();
   }, [drawer]);
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -848,12 +855,14 @@ export function AppShell({
       </ProductEnvironmentProvider>
       {/* One boundary each: the help arriving never hides an open palette, nor the reverse. */}
       <Suspense fallback={null}>
-        {palette && (
+        {paletteMounted && (
           <ShellPalette
+            open={palette}
             organization={organization}
             invitations={invitations}
             actions={actions}
             onClose={() => setPalette(false)}
+            onExited={paletteExited}
           />
         )}
       </Suspense>
