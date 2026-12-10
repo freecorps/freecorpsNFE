@@ -35,6 +35,24 @@ async function accessUser(path: string, response: Response): Promise<unknown> {
 /** Seconds a session lives after its login, however often it is renewed. */
 export const SESSION_MAX_AGE = 30 * 24 * 60 * 60;
 
+/**
+ * The renewal of a session, capped at SESSION_MAX_AGE from its login. A renewal whose session
+ * is unknown, or already past the ceiling, is refused (`false`): Better Auth then drops it.
+ */
+export function capSessionRenewal(
+  data: { expiresAt?: Date | string | number | null },
+  current: { createdAt: Date | string | number } | undefined,
+  now: number,
+) {
+  if (!data.expiresAt) return undefined;
+  if (!current) return false;
+  const limit = new Date(current.createdAt).getTime() + SESSION_MAX_AGE * 1000;
+  if (limit <= now) return false;
+  if (new Date(data.expiresAt).getTime() > limit)
+    return { data: { ...data, expiresAt: new Date(limit) } };
+  return undefined;
+}
+
 export function createAuth(ctx: GenericCtx<DataModel>, provision = false) {
   const { local, installation, accounts, siteUrl, convexSiteUrl } = requirePlatformEnvironment();
   const senderName = accountSenderName(installation);
@@ -102,14 +120,8 @@ export function createAuth(ctx: GenericCtx<DataModel>, provision = false) {
         update: {
           // The daily renewal never carries a session past SESSION_MAX_AGE from its login; a
           // session already past it is not renewed, so Better Auth drops it and asks for login.
-          before: async (data, context) => {
-            const current = context?.context.session?.session;
-            if (!data.expiresAt || !current) return;
-            const limit = new Date(current.createdAt).getTime() + SESSION_MAX_AGE * 1000;
-            if (limit <= Date.now()) return false;
-            if (new Date(data.expiresAt).getTime() > limit)
-              return { data: { ...data, expiresAt: new Date(limit) } };
-          },
+          before: async (data, context) =>
+            capSessionRenewal(data, context?.context.session?.session, Date.now()),
         },
       },
     },

@@ -14,7 +14,7 @@ import {
 } from "./lib/authRequest";
 import { platformTest, type PlatformTest } from "../../tests/helpers/platform";
 import { transactionLedger } from "../../tests/helpers/transactionLedger";
-import { SESSION_MAX_AGE } from "./auth";
+import { capSessionRenewal, SESSION_MAX_AGE } from "./auth";
 
 const origin = "https://freecorpsnfe-validation.freecorps.workers.dev";
 const site = "https://modest-seal-118.convex.site";
@@ -347,6 +347,19 @@ it.each(["validation", "installation"])(
     ).toBeNull();
   },
 );
+
+it("refuses a renewal of an unknown session instead of renewing it without a ceiling", () => {
+  const now = Date.UTC(2026, 11, 10);
+  const renewal = { expiresAt: new Date(now + 7 * 86400_000) };
+  expect(capSessionRenewal(renewal, undefined, now)).toBe(false);
+  expect(capSessionRenewal(renewal, { createdAt: now - 31 * 86400_000 }, now)).toBe(false);
+  expect(capSessionRenewal(renewal, { createdAt: now - 25 * 86400_000 }, now)).toEqual({
+    data: { expiresAt: new Date(now + 5 * 86400_000) },
+  });
+  expect(capSessionRenewal(renewal, { createdAt: now }, now)).toBeUndefined();
+  // Updates that do not renew pass untouched.
+  expect(capSessionRenewal({}, undefined, now)).toBeUndefined();
+});
 
 it("ends a session daily in use 30 days after its login", async () => {
   vi.stubEnv("APP_ENV", "installation");
