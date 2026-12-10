@@ -107,14 +107,18 @@ export const issuanceListArgs = <F extends object = Record<never, never>>(
   scope: ReturnType<typeof companyScope>,
   filters?: F,
 ) => ({ ...scope, ...filters });
-/** `nfseProfiles.get` of the company Emissões works on. */
-export const nfseProfileArgs = (scope: {
-  organizationId: Id<"organizations">;
-  companyId: Id<"companies">;
-}) => ({
-  organizationId: scope.organizationId,
-  companyId: scope.companyId,
-  contextKey: `issuance:${scope.companyId}`,
+/**
+ * `nfseProfiles.get` of a company, with the organization's entry key: Emissões, its form,
+ * Empresa › Fiscal and the Stripe settings ask the same subscription, so going from one to
+ * another finds the profile already there (#567).
+ */
+export const nfseProfileArgs = (
+  { org, contextKey }: Scope,
+  companyId: Id<"companies"> | string,
+) => ({
+  organizationId: org.id,
+  companyId: companyId as Id<"companies">,
+  contextKey,
 });
 /** `issuanceFiscal.status`: the company's real issuance release, on the site's Produção. */
 export const issuanceReleaseArgs = (scope: {
@@ -150,9 +154,21 @@ export const projectArgs = ({ org, contextKey }: Scope, projectId: string) => ({
  * The usage page opens on the quota period holding `asOf`, which the server resolves from the
  * plan (ADR 0012): the console no longer computes the period key. `asOf` moves by the hour, so the
  * route's prewarm and the page share one subscription; the page moves it to the period's end
- * when that end passes.
+ * when that end passes. The plans and billing cards of the same page start at the same hour and
+ * move only to the `changesAt` their answer names (#567).
  */
 export const usageAsOf = (now = Date.now()) => now - (now % HOUR);
+/** `plans.overview` of Uso e plano. */
+export const plansOverviewArgs = ({ org, contextKey }: Scope, asOf: number) => ({
+  organizationId: org.id,
+  contextKey,
+  asOf,
+});
+/** `billing.overview` of Uso e plano: only the organization; the card remounts per context. */
+export const billingOverviewArgs = ({ org }: Pick<Scope, "org">, asOf: number) => ({
+  organizationId: org.id,
+  asOf,
+});
 /** A past period is asked by its key, as the server listed it in `recent`. */
 export const usageArgs = ({ org, contextKey }: Scope, asOf: number, period?: string) => ({
   organizationId: org.id,

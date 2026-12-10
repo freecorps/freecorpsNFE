@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { usePaginatedQuery, useQuery } from "../lib/convex-query";
+import { nfseProfileArgs } from "../lib/page-queries";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Organization } from "../organizations/organizations";
@@ -65,11 +66,7 @@ export function certificateStatus(
 }
 /** Same arguments as the profile section, so both share one subscription. */
 function useNfseProfile(org: Organization, company: Company, contextKey: string) {
-  return useQuery(api.nfseProfiles.get, {
-    organizationId: org.id,
-    companyId: company.id,
-    contextKey,
-  });
+  return useQuery(api.nfseProfiles.get, nfseProfileArgs({ org, contextKey }, company.id));
 }
 function NfseProfileLine({
   org,

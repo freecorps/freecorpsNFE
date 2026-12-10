@@ -295,20 +295,28 @@ function PendingAccount() {
   );
 }
 
-/** Seletor de organização no topo da lateral ("Equipe Ipê ▾"). */
+/**
+ * Seletor de organização no topo da lateral ("Equipe Ipê ▾"). A lista só é assinada enquanto a
+ * pessoa vai usá-la: o menu aberto, ou o ponteiro ou o foco no botão, que a pedem antes do clique
+ * (#567). O botão mostra a organização atual, que já vem do contexto.
+ */
 function OrganizationSwitcher({ value }: { value: ShellOrganization }) {
   const { org, contextKey, onSwitch } = value;
   const navigate = useNavigate();
+  const [interested, setInterested] = useState(false);
   const { results, status, loadMore } = usePaginatedQuery(
     api.organizations.listMine,
-    { contextKey },
+    interested ? { contextKey } : "skip",
     { initialNumItems: 20 },
   );
-  const listed = results.some((item) => item.slug === org.slug);
+  // The current organization comes from the context and stays first, the same item while the
+  // list loads: the focus the menu gave it on opening is not lost when the list arrives.
+  const others = results.filter((item) => item.slug !== org.slug);
   return (
     <Menu
       matchWidth
       triggerClassName="app-switcher"
+      onInterest={setInterested}
       trigger={
         <>
           <span className="app-mark" aria-hidden="true">
@@ -324,19 +332,21 @@ function OrganizationSwitcher({ value }: { value: ShellOrganization }) {
       }
     >
       <MenuGroup label="Organizações">
-        {!listed && (
-          <MenuRadioItem checked value={org.slug} onSelect={() => undefined}>
-            {org.name}
-          </MenuRadioItem>
-        )}
-        {results.map((item) => (
+        <MenuRadioItem
+          checked
+          value={org.slug}
+          meta={membershipRoleLabels[org.role]}
+          onSelect={() => undefined}
+        >
+          {org.name}
+        </MenuRadioItem>
+        {others.map((item) => (
           <MenuRadioItem
             key={item.id}
-            checked={item.slug === org.slug}
+            checked={false}
             value={item.slug}
             meta={membershipRoleLabels[item.role]}
             onSelect={() => {
-              if (item.slug === org.slug) return;
               onSwitch();
               void navigate({
                 to: "/app/$organizationSlug",
@@ -347,6 +357,11 @@ function OrganizationSwitcher({ value }: { value: ShellOrganization }) {
             {item.name}
           </MenuRadioItem>
         ))}
+        {status === "LoadingFirstPage" && (
+          <MenuItem disabled onSelect={() => undefined}>
+            Carregando…
+          </MenuItem>
+        )}
         {(status === "CanLoadMore" || status === "LoadingMore") && (
           <MenuItem keepOpen disabled={status === "LoadingMore"} onSelect={() => loadMore(20)}>
             {status === "LoadingMore" ? "Carregando…" : "Carregar mais"}

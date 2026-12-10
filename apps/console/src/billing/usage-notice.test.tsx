@@ -238,6 +238,7 @@ describe("emissão NFS-e", () => {
     state.mutate.mockRejectedValue(new ConvexError({ code: "PLAN_INACTIVE" }));
     render(
       <IssuanceForm
+        contextKey="k"
         scope={scope}
         transport="simulated"
         org={orgAs(manager)}
@@ -258,7 +259,13 @@ describe("emissão NFS-e", () => {
     state.queries["nfseProfiles:get"] = profile;
     state.mutate.mockRejectedValue(new ConvexError({ code: "QUOTA_EXCEEDED" }));
     render(
-      <IssuanceForm scope={scope} transport="simulated" onCreated={() => {}} onCancel={() => {}} />,
+      <IssuanceForm
+        contextKey="k"
+        scope={scope}
+        transport="simulated"
+        onCreated={() => {}}
+        onCancel={() => {}}
+      />,
     );
     await submit();
     const reason = document.getElementById("issuance-submit-reason")!;

@@ -974,6 +974,24 @@ describe("visão do anual no console (plans:overview)", () => {
     ]);
   });
 
+  it("diz quando a resposta muda só pelo tempo, e nada muda antes desse instante (#567)", async () => {
+    const f = await fixture();
+    await annualNow(f);
+    vi.setSystemTime(FEB);
+    const owner = await person(f.t, f.organizationId, "owner");
+    const at = (asOf: number) =>
+      owner.query(api.plans.overview, {
+        asOf,
+        organizationId: f.organizationId,
+        contextKey: "annual-view",
+      });
+    // The 5th term month ends on 10/03: the upgrade is priced again then, and not before.
+    const answer = await at(FEB);
+    expect(answer.changesAt).toBe(MAR_10);
+    expect(await at(MAR_10 - 1)).toEqual(answer);
+    expect((await at(MAR_10)).terms[0]!.upgrade).toMatchObject({ months: 7, from: MAR_10 });
+  });
+
   it("sem o anual à venda ou com renovação agendada, o termo não oferece upgrade", async () => {
     const f = await fixture();
     await annualNow(f);

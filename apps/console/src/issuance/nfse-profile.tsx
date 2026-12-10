@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation } from "convex/react";
 import { useQuery } from "../lib/convex-query";
+import { nfseProfileArgs } from "../lib/page-queries";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Organization } from "../organizations/organizations";
@@ -906,11 +907,7 @@ function ProfileContent({
   company: Company;
   contextKey: string;
 }) {
-  const profile = useQuery(api.nfseProfiles.get, {
-    organizationId: org.id,
-    companyId: company.id,
-    contextKey,
-  });
+  const profile = useQuery(api.nfseProfiles.get, nfseProfileArgs({ org, contextKey }, company.id));
   // A draft recovered after a reconnect reopens the form with it, without moving the focus.
   const [message, setMessage] = useState(""),
     [editing, setEditing] = useState<false | "opened" | "recovered">(() =>

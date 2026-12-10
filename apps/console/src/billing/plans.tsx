@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { useAction, useMutation } from "convex/react";
-import { useMinute, useSettled } from "../lib/product-components";
+import { useServerClock, useSettled } from "../lib/product-components";
+import { plansOverviewArgs, usageAsOf } from "../lib/page-queries";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../platform/convex/_generated/api";
 import { ConvexError } from "convex/values";
@@ -128,12 +129,14 @@ export function Plans({ org, contextKey }: { org: Organization; contextKey: stri
   );
 }
 function PlansQuery({ org, contextKey }: { org: Organization; contextKey: string }) {
-  // The server's query never reads the clock (#45): the page passes the minute.
-  const asOf = useMinute();
+  // The server's query never reads the clock (#45): the page passes the hour, as the route's
+  // loader asks, and then the instant the answer says it changes (#567).
+  const [asOf, follow] = useServerClock(usageAsOf);
   const data = useSettled(
-    useQuery(plansApi.overview, { organizationId: org.id, contextKey, asOf }),
+    useQuery(plansApi.overview, plansOverviewArgs({ org, contextKey }, asOf)),
     org.id,
   );
+  follow(data?.changesAt);
   if (data === undefined)
     return (
       <p className="gestao-help" aria-busy="true">

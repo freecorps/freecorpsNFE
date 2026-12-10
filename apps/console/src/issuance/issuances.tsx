@@ -372,7 +372,9 @@ export function Issuances({ org, contextKey }: { org: Organization; contextKey: 
   );
   usePrewarm(
     api.nfseProfiles.get,
-    early && org.capabilities.operateDocuments ? nfseProfileArgs(early) : "skip",
+    early && org.capabilities.operateDocuments
+      ? nfseProfileArgs({ org, contextKey }, early.companyId)
+      : "skip",
   );
   usePrewarm(
     api.issuanceFiscal.status,
@@ -410,6 +412,7 @@ export function Issuances({ org, contextKey }: { org: Organization; contextKey: 
             // Another company or environment is another context: its list and form start over.
             key={`${contextKey}:${company.id}:${environment}`}
             org={org}
+            contextKey={contextKey}
             scope={{ ...scope, environment }}
             search={search}
             change={change}
@@ -465,12 +468,15 @@ function useNarrow(query = "(max-width: 640px)") {
 
 export function IssuanceWork({
   org,
+  contextKey,
   scope,
   search,
   change,
   actions,
 }: {
   org: Organization;
+  /** The organization's entry key, shared by the company's NFS-e profile everywhere (#567). */
+  contextKey: string;
   scope: IssuanceScope;
   search: IssuanceSearch;
   change: (search: IssuanceSearch, options?: { resetScroll?: boolean }) => void;
@@ -501,7 +507,10 @@ export function IssuanceWork({
   // server's `canIssue`), instead of after it; any member with access to the company may read
   // it, and the screen only uses it once the server confirmed `canIssue`.
   const mayIssue = selection ? selection.canIssue : org.capabilities.operateDocuments;
-  const profile = useQuery(api.nfseProfiles.get, mayIssue ? nfseProfileArgs(scope) : "skip");
+  const profile = useQuery(
+    api.nfseProfiles.get,
+    mayIssue ? nfseProfileArgs({ org, contextKey }, scope.companyId) : "skip",
+  );
   if (selection === undefined || (siteProduction && release === undefined))
     return <SkeletonBlock label="Carregando a empresa…" lines={2} />;
   const { transport } = selection;
@@ -592,6 +601,7 @@ export function IssuanceWork({
               {search.view === "new" && canIssue ? (
                 <IssuanceForm
                   scope={scope}
+                  contextKey={contextKey}
                   transport={transport}
                   correction={correction}
                   org={org}

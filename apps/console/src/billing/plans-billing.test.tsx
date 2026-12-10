@@ -50,6 +50,7 @@ function overview(patch: Partial<BillingOverview> = {}): BillingOverview {
     annualEnabled: false,
     subscriptionTerm: false,
     annualBlocked: false,
+    changesAt: null,
     ...patch,
   };
 }
@@ -608,19 +609,22 @@ it("a cobrança fala só do cartão", () => {
   expect(screen.getByRole("alertdialog").textContent).not.toContain("Pix");
 });
 
-// #528: what the card shows right after paying or rescinding. "Now" is 10/10/2026 at 12:00:30 UTC.
-it("segue a concessão paga dentro do minuto consultado, sem “Sem plano em vigor”", async () => {
+// #528: what the card shows right after paying or rescinding. "Now" is 10/10/2026 at 12:00:30 UTC;
+// the card asks at the hour, 12:00, and then at the `changesAt` the server answers (#567).
+it("segue a concessão paga dentro da hora consultada, sem “Sem plano em vigor”", async () => {
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
-  const minute = Date.UTC(2026, 9, 10, 12);
-  const granted = minute + 20_000;
-  vi.setSystemTime(minute + 30_000);
+  const hour = Date.UTC(2026, 9, 10, 12);
+  const granted = hour + 20_000;
+  vi.setSystemTime(hour + 30_000);
   const asked: number[] = [];
   // The server answers as `billing.overview`: the plan granted at `granted` is in force only
   // from that instant.
   state.data = ({ asOf }: { asOf: number }) => {
     asked.push(asOf);
     const base = subscribed();
-    return asOf >= granted ? base : { ...base, plan: null, planStartsAt: granted };
+    return asOf >= granted
+      ? base
+      : { ...base, plan: null, planStartsAt: granted, changesAt: granted };
   };
   await act(async () => {
     show();
@@ -628,7 +632,7 @@ it("segue a concessão paga dentro do minuto consultado, sem “Sem plano em vig
   await act(async () => {
     vi.advanceTimersByTime(0);
   });
-  expect(asked).toContain(minute);
+  expect(asked).toContain(hour);
   expect(asked.at(-1)).toBe(granted);
   expect(screen.queryByText("Sem plano em vigor")).toBeNull();
   expect(screen.getByText("Intermediário, até 10/11/2026 às 12:00 UTC")).toBeTruthy();
@@ -636,15 +640,17 @@ it("segue a concessão paga dentro do minuto consultado, sem “Sem plano em vig
 
 it("um início ainda no futuro pelo relógio do navegador é seguido quando chega", async () => {
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
-  const minute = Date.UTC(2026, 9, 10, 12);
+  const hour = Date.UTC(2026, 9, 10, 12);
   // The browser clock is 5 s behind the server that granted the plan.
-  const granted = minute + 35_000;
-  vi.setSystemTime(minute + 30_000);
+  const granted = hour + 35_000;
+  vi.setSystemTime(hour + 30_000);
   const asked: number[] = [];
   state.data = ({ asOf }: { asOf: number }) => {
     asked.push(asOf);
     const base = subscribed();
-    return asOf >= granted ? base : { ...base, plan: null, planStartsAt: granted };
+    return asOf >= granted
+      ? base
+      : { ...base, plan: null, planStartsAt: granted, changesAt: granted };
   };
   await act(async () => {
     show();
@@ -652,9 +658,9 @@ it("um início ainda no futuro pelo relógio do navegador é seguido quando cheg
   await act(async () => {
     vi.advanceTimersByTime(4_000);
   });
-  expect(new Set(asked)).toEqual(new Set([minute]));
+  expect(new Set(asked)).toEqual(new Set([hour]));
   expect(screen.getByText("Sem plano em vigor")).toBeTruthy();
-  // At the start, before the minute turns, the card asks again.
+  // At the start, and not before, the card asks again.
   await act(async () => {
     vi.advanceTimersByTime(1_000);
   });

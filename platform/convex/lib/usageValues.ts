@@ -105,6 +105,17 @@ export const planFields = {
 export function planEnded(plan: { endsAt: number | null }, now: number) {
   return plan.endsAt !== null && plan.endsAt <= now;
 }
+/**
+ * The first of `marks` after `asOf`, or null. A query that reads the console's `asOf` (#45)
+ * answers it as `changesAt`: until then, the passing of time alone does not change its answer,
+ * so the console keeps one subscription and asks again only at that instant (#567).
+ */
+export function nextMark(asOf: number, marks: Array<number | null | undefined>) {
+  let next: number | null = null;
+  for (const mark of marks)
+    if (typeof mark === "number" && mark > asOf && (next === null || mark < next)) next = mark;
+  return next;
+}
 /** The civil UTC month of `now`, `AAAA-MM`: billing months. Quotas use `quotaPeriod`. */
 export function usagePeriod(now: number) {
   return new Date(now).toISOString().slice(0, 7);

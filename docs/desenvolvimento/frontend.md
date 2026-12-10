@@ -75,7 +75,7 @@ uma prop, um estado ou o retorno de um hook. Um valor de fora do React lido
 durante o render fica guardado como estava: o relógio (`Date.now()`,
 `new Date()`), a URL (`window.location`), o armazenamento (`localStorage`,
 `sessionStorage`) e variáveis de módulo. Leia esses valores por um hook:
-`useNow(prazo)`, `useMinute()` ou `useTodayInBrasilia()`
+`useNow(prazo)`, `useServerClock()` ou `useTodayInBrasilia()`
 (`product-components.tsx`) para o relógio, `useLocation` ou `useRouterState` do
 TanStack Router para a URL, e estado ou `useSyncExternalStore` para o
 armazenamento (`subscribeRememberedOrganization` em `session-handoff.ts`).
@@ -83,7 +83,7 @@ armazenamento (`subscribeRememberedOrganization` em `session-handoff.ts`).
 Uma função auxiliar fora do componente que lê o relógio por dentro não resolve
 sozinha: o compilador guarda a chamada pelos argumentos e só chama de novo
 quando um deles muda. Ela serve quando um argumento muda com o tempo (o valor de
-`useNow`, de `useMinute` ou de um estado que um timer atualiza): `outOfForce` em
+`useNow`, de `useServerClock` ou de um estado que um timer atualiza): `outOfForce` em
 `usage.tsx` recebe o `clock` que avança a cada 30 s. Sem isso, leia o relógio
 por um hook, como `referenceScope` em `municipality.tsx` passou a receber o dia
 de `useTodayInBrasilia()`. Ler esses valores num handler, num efeito ou no
@@ -215,7 +215,9 @@ Voltar reabrir a página protegida.
 ### Shell, paleta e menu
 
 O console autenticado vive num shell único (`app-shell.tsx`): lateral com o
-seletor de organização (nome e papel; troca e "Todas as organizações"), a busca
+seletor de organização (nome e papel; troca e "Todas as organizações"; a lista
+`organizations.listMine` só é assinada com o menu aberto ou com o ponteiro ou o
+foco no botão, e o nome atual vem do contexto), a busca
 "Buscar ou ir para…" (⌘K / Ctrl+K), a navegação, o indicador único do ambiente
 (com o perfil do build, quando há um, e a versão no título) e, no rodapé,
 o menu da conta: tema, "Todas as organizações", "Aceitar convite" e "Sair".
@@ -761,7 +763,8 @@ O `loader` da rota (na navegação e, com `defaultPreload: "intent"`, ao passar 
 mouse ou focar o link) pede as primeiras consultas com `convex.prewarmQuery`
 junto com o chunk: resumo do Início, lista de empresas e empresa aberta,
 membros (Configurações › Membros), primeiros passos, Exportações, projetos e
-projeto aberto da área do desenvolvedor, Uso e plano, panorama e auditoria de
+projeto aberto da área do desenvolvedor, Uso e plano (consumo, planos e
+cobrança, na mesma hora cheia), panorama e auditoria de
 Operação e suporte e, no Início e nas telas fiscais, a lista de empresas e a
 confirmação da empresa da URL ou lembrada (ou `sole`). O loader só pede
 dentro da organização que o layout mostra, com o escopo autorizado e a mesma
@@ -774,7 +777,10 @@ organização. Documentos pede a primeira página da lista (`usePrewarm`)
 enquanto o servidor confirma a empresa; uma empresa sem acesso responde só à
 confirmação, e a lista nunca aparece para ela. Emissões faz o mesmo com o
 contexto da emissão, o perfil NFS-e, a liberação de Produção e a primeira
-página da lista. O Início pede, junto do resumo, os documentos e as
+página da lista. O perfil NFS-e usa os mesmos argumentos em Emissões, no
+formulário, em Empresa › Fiscal e no Stripe (`nfseProfileArgs`, com a
+`contextKey` da organização): ir de uma tela a outra encontra a assinatura no
+cache. O Início pede, junto do resumo, os documentos e as
 importações de "Recentes" da empresa lembrada (ou, uma ida depois, da única
 empresa, `sole`), em vez de esperar o resumo para montar a seção. Em
 `/console`, `organizations.landing` sai junto de `access.session`, e o chunk
@@ -783,7 +789,23 @@ autoriza nada: cada consulta confere o acesso no servidor. Prova em
 `query-cache.test.tsx`, `navigation.test.tsx` e `console-home.test.tsx`; `page-queries.browser.test.tsx`
 conta as idas ao servidor até a tela preencher (`FakeConvex({ roundTrips:
 true })`): Início com empresa lembrada e Emissões em uma ida, Início sem
-empresa lembrada em duas.
+empresa lembrada em duas; e confere que o perfil NFS-e é uma assinatura só de
+Emissões para Empresa › Fiscal.
+
+### Assinaturas que dependem do relógio
+
+Uma query não lê o relógio (#45): a tela envia `asOf`. Para a assinatura não
+mudar a cada minuto, `plans.overview` e `billing.overview` devolvem
+`changesAt`, o primeiro instante depois de `asOf` em que a resposta muda só
+pelo tempo (início ou fim do plano, fim de termo ou do mês do termo,
+fechamento do upgrade, expiração do Checkout, fim do período de cota, fim da
+janela do Gratuito). `useServerClock` começa na hora cheia, a mesma que o
+loader de Uso e plano pede, e só avança para `changesAt` quando ele chega; o
+que muda nos dados continua chegando pela assinatura. Com a tela aberta, cada
+consulta fica com uma assinatura e uma execução até o próximo marco, em vez de
+uma nova por minuto com a anterior viva no cache. Prova em
+`plans-subscriptions.test.tsx`, com o cache real contando assinaturas, e nos
+testes de `changesAt` em `planTerms.test.ts` e `billingMonthly.test.ts`.
 
 ## Sessão, convite e formulários de conta
 

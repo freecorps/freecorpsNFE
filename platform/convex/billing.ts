@@ -32,7 +32,7 @@ import {
 import { assertPlanChangeable } from "./lib/coldArchiveCore";
 import { closureOf } from "./lib/organizationClosure";
 import { planFor } from "./lib/usageCore";
-import { planEnded } from "./lib/usageValues";
+import { nextMark, planEnded } from "./lib/usageValues";
 import { periodKey, quotaPeriod } from "./lib/quotaPeriod";
 import { billingOpenInvoice, billingSubscription, checkoutKind } from "./lib/billingSchema";
 import {
@@ -66,6 +66,7 @@ import {
   accountOf,
   applyInvoice,
   openCheckout,
+  checkoutEndsAt,
   paidByCard,
   periodStart,
   renews,
@@ -145,8 +146,9 @@ const reviewItem = v.object({
   createdAt: v.number(),
 });
 /**
- * The card's billing. `asOf` is the console's clock, rounded to the minute: a query never reads
- * the clock (#45). It only shapes what the page shows and enables; the mutations decide.
+ * The card's billing. `asOf` is the console's clock: a query never reads the clock (#45). It only
+ * shapes what the page shows and enables; the mutations decide. `changesAt` is the next instant
+ * the answer changes by time alone, where the console asks again (#567).
  */
 export const overview = query({
   args: { ...scope, asOf: v.number() },
@@ -216,6 +218,11 @@ export const overview = query({
      * (`termsEnd`, ADR 0012, one paid plan at a time): its own subscription renews a card term.
      */
     annualBlocked: v.boolean(),
+    /**
+     * The first instant after `asOf` at which this answer changes with no write: the plan's start
+     * or end, the end of a term in force, the expiry of the open Checkout (#567).
+     */
+    changesAt: v.union(v.number(), v.null()),
   }),
   handler: async (ctx, args) => {
     const { membership } = await requireMembership(ctx, args.organizationId, {
@@ -240,7 +247,10 @@ export const overview = query({
         : null;
     const planStartsAt = current && current.startsAt > now ? current.startsAt : null;
     const annualOnSale = await annualEnabled(ctx);
-    const annualBlocked = (await termsEnd(ctx, args.organizationId, now)) !== null;
+    // `termsEnd`: one paid plan at a time (ADR 0012), until the last term in force ends.
+    const holding = await termsInForce(ctx, args.organizationId, now);
+    const annualBlocked = holding.length > 0;
+    const marks = [current?.startsAt, current?.endsAt, ...holding.map((term) => term.endsAt)];
     if (!cfg)
       return {
         card: false,
@@ -252,14 +262,13 @@ export const overview = query({
         annualEnabled: annualOnSale,
         subscriptionTerm: false,
         annualBlocked,
+        changesAt: nextMark(now, marks),
       };
     const account = await accountOf(ctx, args.organizationId, cfg.livemode);
     const subscriptionId = account?.subscription?.id;
     const subscriptionTerm =
       subscriptionId !== undefined &&
-      (await termsInForce(ctx, args.organizationId, now)).some(
-        (term) => term.stripeSubscriptionId === subscriptionId,
-      );
+      holding.some((term) => term.stripeSubscriptionId === subscriptionId);
     const checkout = await openCheckout(ctx, args.organizationId, now);
     const events = await ctx.db
       .query("billingEvents")
@@ -361,6 +370,7 @@ export const overview = query({
       annualEnabled: annualOnSale,
       subscriptionTerm,
       annualBlocked,
+      changesAt: nextMark(now, [...marks, checkout && checkoutEndsAt(checkout)]),
     };
   },
 });

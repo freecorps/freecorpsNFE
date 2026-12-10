@@ -1,8 +1,10 @@
+import { useState } from "react";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 import { api } from "../../../../platform/convex/_generated/api";
 import { FakeConvex, render, type Rendered } from "../../test/render";
 import { OrganizationStart } from "../organizations/organization-home";
 import { Issuances } from "../issuance/issuances";
+import { NfseProfile } from "../issuance/nfse-profile";
 import type { Organization } from "../organizations/organizations";
 import { storageKey } from "./page-queries";
 
@@ -162,5 +164,58 @@ describe("primeiras consultas na mesma ida (#564)", () => {
     await using screen = await render(<Issuances org={owner} contextKey="k" />, { convex, path });
     await expect.element(screen.getByText("Empresa indisponível")).toBeVisible();
     expect(asked().length).toBe(before);
+  });
+});
+
+describe("perfil NFS-e entre as telas (#567)", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("de Emissões para Empresa › Fiscal, o perfil é a mesma assinatura, sem nova execução", async () => {
+    const convex = server();
+    convex.answer(api.issuanceConsole.context, {
+      companyId: company.id,
+      company: { name: company.name, cnpj: company.cnpj, demonstration: false },
+      canIssue: true,
+      transport: "simulated",
+      productionGate: null,
+    });
+    convex.answer(api.nfseProfiles.get, null);
+    convex.answer(api.issuanceConsole.list, page([]));
+    // The company page's record, enough for its NFS-e section.
+    const record = { ...company, kind: "declared" } as unknown as Parameters<
+      typeof NfseProfile
+    >[0]["company"];
+    function Tour() {
+      const [where, setWhere] = useState<"issuances" | "company">("issuances");
+      return (
+        <>
+          <button type="button" onClick={() => setWhere("company")}>
+            Ir para a empresa
+          </button>
+          {where === "issuances" ? (
+            <Issuances org={owner} contextKey="k" />
+          ) : (
+            <NfseProfile org={owner} company={record} contextKey="k" />
+          )}
+        </>
+      );
+    }
+    await using screen = await render(<Tour />, {
+      convex,
+      path: `/app/equipe/issuances?company=${company.id}`,
+    });
+    await roundTripsUntil(screen, shows(screen, "Nenhuma emissão desta empresa"));
+    await screen.getByRole("button", { name: "Ir para a empresa" }).click();
+    await screen.roundTrip();
+    // Every subscription of the profile, from both screens, has the same arguments: the client
+    // sends the server one, and the cache keeps it across the navigation.
+    const profiles = new Set(
+      convex.subscriptions
+        .filter((entry) => entry.name === "nfseProfiles:get")
+        .map((entry) => JSON.stringify(entry.args)),
+    );
+    expect([...profiles]).toEqual([
+      JSON.stringify({ organizationId: owner.id, companyId: company.id, contextKey: "k" }),
+    ]);
   });
 });

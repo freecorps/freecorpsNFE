@@ -81,6 +81,10 @@ export async function openCheckout(
   return null;
 }
 
+/** When `openCheckout` stops returning `row`: its expiry, or the end of its creation. */
+export const checkoutEndsAt = (row: Doc<"billingCheckouts">) =>
+  row.state === "open" ? row.expiresAt : row.createdAt + CREATING_TTL;
+
 /** A card subscription that will renew, or an open Checkout, in either Stripe mode. */
 export async function cardBilling(ctx: QueryCtx, organizationId: Id<"organizations">, now: number) {
   const accounts = await ctx.db
