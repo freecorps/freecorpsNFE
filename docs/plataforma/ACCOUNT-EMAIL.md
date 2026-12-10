@@ -79,8 +79,10 @@ de credencial; três nas rotas OTP; trinta nas demais. Rotas desconhecidas usam
 um único grupo. IPv6 usa /64; clientes atrás do mesmo NAT compartilham limite.
 Uma troca de janela permite a soma dos limites adjacentes em um intervalo curto.
 Pedidos de cadastro, reenvio e recuperação têm ainda três solicitações por
-destinatário/minuto, somando todos os IPs, antes de consultar conta ou allowlist.
-O mesmo limite vale para endereços existentes, ausentes e não autorizados.
+destinatário/minuto e dez por destinatário/dia UTC (`ACCOUNT_MAIL_PER_DAY`),
+somando todos os IPs e as rotas de cadastro, reenvio, recuperação e troca de
+e-mail, antes de consultar conta ou allowlist. O mesmo limite vale para
+endereços existentes, ausentes e não autorizados.
 
 Na instalação com clientes (`APP_ENV=installation`), `ACCOUNT_EMAIL_RECIPIENTS=*`
 tira a allowlist: cadastro, recuperação, convite, troca de e-mail e aviso de

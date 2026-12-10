@@ -7,6 +7,7 @@ import {
   recipientAllowed,
 } from "../account-policy.mjs";
 import { accountSenderName } from "./lib/accountMail";
+import { ACCOUNT_MAIL_PER_DAY } from "./lib/authRequest";
 import { platformTest, type PlatformTest } from "../../tests/helpers/platform";
 
 const origin = "https://freecorpsnfe-validation.freecorps.workers.dev";
@@ -359,6 +360,35 @@ it("rejects expired codes and reports provider failure without echoing provider 
   expect(result).toEqual({ requestAccepted: true, delivery: "unconfirmed" });
   expect(JSON.stringify(result)).not.toContain("private provider diagnostic");
 });
+it("caps the mail one recipient receives per UTC day, minute after minute", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.UTC(2026, 11, 10, 3));
+  try {
+    const t = platformTest();
+    const otp = await signup(t);
+    expect((await request(t, "/email-otp/verify-email", { email, otp })).status).toBe(200);
+    // Signup already spent one message; two per minute stay under the minute window.
+    const statuses: number[] = [];
+    for (let minute = 1; statuses.length < ACCOUNT_MAIL_PER_DAY + 1; minute++) {
+      vi.setSystemTime(Date.UTC(2026, 11, 10, 3, minute));
+      for (let i = 0; i < 2; i++)
+        statuses.push(
+          (await request(t, "/email-otp/request-password-reset", { email }, `203.0.113.${minute}`))
+            .status,
+        );
+    }
+    expect(statuses.slice(0, ACCOUNT_MAIL_PER_DAY - 1)).toEqual(
+      Array(ACCOUNT_MAIL_PER_DAY - 1).fill(202),
+    );
+    expect(new Set(statuses.slice(ACCOUNT_MAIL_PER_DAY - 1))).toEqual(new Set([429]));
+    // The next UTC day starts a new budget.
+    vi.setSystemTime(Date.UTC(2026, 11, 11, 0, 1));
+    expect((await request(t, "/email-otp/request-password-reset", { email })).status).toBe(202);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("limits delivery per recipient across IPs and refuses a removed account", async () => {
   const t = platformTest();
   const otp = await signup(t);
