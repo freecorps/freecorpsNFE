@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { api } from "./_generated/api";
 import { TICKET_MISSES_PER_MINUTE } from "./lib/restLimits";
+import { signApiRequest } from "../auth-transport";
+import { platformTest } from "../../tests/helpers/platform";
 import { actor, fixture } from "../../tests/helpers/export-fixture";
 
 const ORIGIN = "http://localhost:5201";
@@ -67,4 +69,39 @@ it("conta só as recusas de ticket por endereço e responde 429 a elas até a ja
   vi.setSystemTime(Date.UTC(2026, 11, 10, 3, 1, 1));
   expect((await download((await ticket()).token)).status).toBe(200);
   expect((await download(forged)).status).toBe(404);
+});
+
+it("separa o orçamento por endereço assinado pelo Worker, com IPv6 agrupado em /64", async () => {
+  const site = "https://brave-otter-123.convex.site";
+  const secret = "c".repeat(64);
+  for (const [name, value] of Object.entries({
+    APP_ENV: "installation",
+    PRODUCT_ENV: "sandbox",
+    EMAIL_MODE: "disabled",
+    WEBHOOK_MODE: "https",
+    AUTH_PROXY_MODE: "signed",
+    AUTH_PROXY_SECRET: secret,
+    SITE_URL: "https://console.producao.invalid",
+    CONVEX_SITE_URL: site,
+    CONVEX_CLOUD_URL: "https://brave-otter-123.convex.cloud",
+    API_URL: "https://api.producao.invalid",
+  }))
+    vi.stubEnv(name, value);
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.UTC(2026, 11, 10, 3));
+  const t = platformTest();
+  const miss = async (ip: string) => {
+    const path = "/v1/export-download";
+    const signed = await signApiRequest({ method: "GET", url: site + path }, ip, secret);
+    return (await t.fetch(path, { headers: { ...signed, "X-Download-Token": forged } })).status;
+  };
+  for (let i = 0; i < TICKET_MISSES_PER_MINUTE; i++) expect(await miss("203.0.113.7")).toBe(404);
+  expect(await miss("203.0.113.7")).toBe(429);
+  // Another address keeps its own budget.
+  expect(await miss("203.0.113.8")).toBe(404);
+  for (let i = 0; i < TICKET_MISSES_PER_MINUTE; i++)
+    expect(await miss(`2001:db8:1:2::${i + 1}`)).toBe(404);
+  // The same /64 shares one budget; the next /64 does not.
+  expect(await miss("2001:db8:1:2::abcd")).toBe(429);
+  expect(await miss("2001:db8:1:3::1")).toBe(404);
 });
