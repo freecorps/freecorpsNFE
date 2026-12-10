@@ -42,7 +42,7 @@ function closure(keys) {
     for (const dep of chunk.imports ?? []) visit(dep);
   };
   for (const key of keys) visit(key);
-  return [...files].sort();
+  return [...files].sort((a, b) => a.localeCompare(b));
 }
 const result = {};
 for (const [route, keys] of Object.entries(spec)) {
