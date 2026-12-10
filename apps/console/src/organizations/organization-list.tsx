@@ -1,5 +1,5 @@
 import { organizationSlugPattern, suggestSlug } from "./organizations";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useConvexConnectionState, useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import { api } from "../../../../platform/convex/_generated/api";
@@ -11,8 +11,19 @@ import { Icon } from "../ui/icons";
 import { Card, EmptyState, Page, PageHeader, SkeletonBlock } from "../ui/layout";
 import { TermsOfUseAcceptance } from "../terms/terms-of-use";
 import { Pending, Feedback, failure, textField, labels } from "./organization-forms";
+import { preloadWhenIdle } from "../lib/when-idle";
 export function OrganizationHome() {
   const connection = useConvexConnectionState();
+  // From the list, the next screen is almost always an organization's Início: its layout and page
+  // download while the person reads the list, as when they were one chunk with it.
+  useEffect(
+    () =>
+      preloadWhenIdle(
+        () => import("./organization-layout"),
+        () => import("./organization-home"),
+      ),
+    [],
+  );
   return connection.isWebSocketConnected ? (
     <OrganizationList key={connection.connectionCount} />
   ) : (

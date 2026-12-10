@@ -38,6 +38,7 @@ import { Menu, MenuGroup, MenuHeader, MenuItem, MenuRadioItem, MenuSeparator } f
 import { themeLabels, useTheme, type ThemePreference } from "../ui/theme";
 import { focusableIn, trapTab } from "../ui/focus";
 import { HomeLink } from "./home-link";
+import { preloadWhenIdle } from "../lib/when-idle";
 
 /**
  * A organização aberta no shell: a entrada que o próprio shell abre para o endereço do router
@@ -605,17 +606,8 @@ export function AppShell({
   const [drawer, setDrawer] = useState(false);
   const [palette, setPalette] = useState(false);
   // The palette and the help arrive while the browser is idle, so the first "/" or "?" opens them
-  // at once; without idle callbacks (Safari), after the page settles.
-  useEffect(() => {
-    const load = () =>
-      void Promise.all([loadPalette(), loadShortcutsHelp()]).catch(() => undefined);
-    if (typeof requestIdleCallback === "function") {
-      const id = requestIdleCallback(load, { timeout: 5000 });
-      return () => cancelIdleCallback(id);
-    }
-    const timer = setTimeout(load, 2000);
-    return () => clearTimeout(timer);
-  }, []);
+  // at once.
+  useEffect(() => preloadWhenIdle(loadPalette, loadShortcutsHelp), []);
   const navigate = useNavigate();
   const sidebar = useRef<HTMLElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);

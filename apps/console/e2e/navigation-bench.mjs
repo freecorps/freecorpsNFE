@@ -748,7 +748,7 @@ function specs() {
     tour: [
       ["Empresas", page("/companies", "Empresas")],
       ["Documentos", page("/documents", "Documentos fiscais")],
-      ["Emissão NFS-e", page("/issuances", "Emissão de NFS-e")],
+      ["Emissões NFS-e", page("/issuances", "Emissão de NFS-e")],
       ["Operação e suporte", page("/operations", "Operação e suporte")],
       ["Uso e plano", page("/usage", "Uso e plano")],
       ["Início", page("", "Início")],
