@@ -344,6 +344,13 @@ describe("eventos do CT-e", () => {
       '<eventoCTe xmlns="http://www.portalfiscal.inf.br/cte" versao="3.00">',
     );
     expect(run(xml).checks.parsing.code).toBe("XML_SCHEMA_UNSUPPORTED");
+    // TProcEvento declares its own `versao`, checked apart from the inner eventoCTe.
+    const proc = event().replace(
+      `<procEventoCTe xmlns="http://www.portalfiscal.inf.br/cte" versao="4.00">`,
+      `<procEventoCTe xmlns="http://www.portalfiscal.inf.br/cte" versao="3.00">`,
+    );
+    expect(proc).not.toBe(event());
+    expect(run(proc).checks.parsing.code).toBe("XML_SCHEMA_UNSUPPORTED");
   });
 
   it("refuses an event type outside the accepted list", () => {
