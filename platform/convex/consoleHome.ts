@@ -6,7 +6,7 @@ import { requirePlatformEnvironment } from "./environment";
 import { baseEnvironment, environmentServed } from "./lib/environmentAccess";
 import {
   captureRelease,
-  captureReleaseState,
+  captureReleaseStateOf,
   fiscalCaptureEnabled,
   ownCertificate,
 } from "./lib/fiscalCaptureRelease";
@@ -27,15 +27,19 @@ import { noteLimit } from "./lib/usageValues";
 import { canManageProject } from "./lib/projectAccess";
 
 /**
- * Início of an organization in the console: what happened this month, what needs action and
- * how far each task is (`tasks`). Everything is limited to the companies the member reaches
- * (`findCompany`: managers see all, the others only the companies granted to them), and the
- * fiscal part to the roles that read fiscal work (a developer reads it through integrations).
+ * Início of an organization in the console, in two queries. `summary` says what happened this
+ * month and how far each task is (`tasks`); `alerts` says what needs action, for the Início and
+ * for the shell's bell, which subscribe it with the same arguments, so the console runs it once
+ * (#569). Everything is limited to the companies the member reaches (`findCompany`: managers see
+ * all, the others only the companies granted to them), and the fiscal part to the roles that read
+ * fiscal work (a developer reads it through integrations).
  *
- * The query is bounded: at most MAX_COMPANIES companies and, per company, the newest
- * MAX_ROWS issuances and documents of the month and MAX_IMPORTS imports. A count that reached
- * its limit comes with `partial`, so the screen says "ou mais" instead of a wrong number.
- * The clock comes from the client (`monthStart`, `asOf`): a query does not read the time.
+ * `summary` reads no import file, no operation and no capture stream in attention: the files of a
+ * running import change at every step, and only `alerts` needs them. Both are bounded: at most
+ * MAX_COMPANIES companies and, per company, the newest MAX_ROWS issuances and documents of the
+ * month and MAX_IMPORTS imports. A count that reached its limit comes with `partial`, so the
+ * screen says "ou mais" instead of a wrong number. The clock comes from the client (`monthStart`,
+ * `asOf`): a query does not read the time.
  */
 const MAX_COMPANIES = 10;
 const MAX_ROWS = 100;
@@ -106,11 +110,9 @@ const summaryValue = v.object({
        * released (ADR 0007); `null` when no company the member reaches has production.
        */
       production: v.union(v.null(), v.object({ received: v.number() })),
-      failedImports: v.number(),
       partial: v.boolean(),
     }),
   ),
-  pending: v.array(pendingItemValue),
   /** Readiness by task (#510), in `lib/consoleTasks.ts`. */
   tasks: tasksValue,
 });
@@ -216,19 +218,15 @@ export const summary = query({
       integration: integrationFacts,
     };
     if (!READ_ROLES.includes(membership.role))
-      return { ...base, month: null, pending: [], tasks: consoleTasks(facts) };
+      return { ...base, month: null, tasks: consoleTasks(facts) };
 
     const issuances = { authorized: 0, processing: 0, rejected: 0, cancelled: 0 };
     let received = 0,
-      failedImports = 0,
       partial = truncated;
     let production = false,
       productionReceived = 0;
-    const pending: PendingItem[] = [];
 
     for (const company of companies) {
-      const at = { companyId: company._id, companyName: company.name };
-
       const month = await monthIssuancesOf(
         ctx,
         organizationId,
@@ -238,7 +236,6 @@ export const summary = query({
       );
       if (month.partial) partial = true;
       for (const issuance of month.rows) issuances[issuance.state] += 1;
-      pending.push(...(await issuancePending(ctx, month.rows, at)));
 
       const documents = await ctx.db
         .query("fiscalDocuments")
@@ -253,18 +250,6 @@ export const summary = query({
           (document) =>
             document.organizationId === organizationId && document.direction !== "emitted",
         ).length;
-
-      const failed = await failedImportsOf(
-        ctx,
-        organizationId,
-        company._id,
-        environment,
-        monthStart,
-        at,
-      );
-      if (failed.partial) partial = true;
-      failedImports += failed.items.length;
-      pending.push(...failed.items);
 
       // Any document of the base environment, not only this month's: the import task asks for a
       // first one. This month's, already read, answer first; a demonstration company only counts
@@ -294,11 +279,14 @@ export const summary = query({
         if (first) facts.documentCompanyId = company._id;
       }
 
+      // One read of the release answers the three questions below (#569); a production
+      // deployment serves no other environment and offers no release.
+      const release = environment !== "production" ? await captureRelease(ctx, company) : null;
       let released = false,
         started = false;
       if (
         environment !== "production" &&
-        (await environmentServed(ctx, company, "production", "documents:read"))
+        (await environmentServed(ctx, company, "production", "documents:read", release))
       ) {
         // Released or withdrawn: what was captured in production stays readable (ADR 0007).
         const captured = await ctx.db
@@ -318,18 +306,14 @@ export const summary = query({
             (document) =>
               document.organizationId === organizationId && document.direction !== "emitted",
           ).length;
-        // Only while released: a withdrawn capture is the company's decision, not a pending item.
-        if ((await captureReleaseState(ctx, company)) === "released") {
+        if (captureReleaseStateOf(release) === "released") {
           released = true;
-          const capture = await capturePending(ctx, organizationId, company._id, asOf, at);
-          started = capture.started;
-          if (capture.item) pending.push(capture.item);
+          started = (await captureStarted(ctx, organizationId, company._id)) !== null;
         }
       }
 
       if (company.kind === "declared") {
-        const { certificate, item } = await certificatePending(ctx, company._id, asOf, at);
-        if (item) pending.push(item);
+        const certificate = await activeCertificate(ctx, company._id);
         const profile = await nfseProfileOf(ctx, company._id);
         facts.declared.push({
           companyId: company._id,
@@ -339,8 +323,7 @@ export const summary = query({
             transportModeFor({ environment, companyId: company._id }) !== "simulated",
           released,
           // A Freecorps block makes `captureRelease.enable` refuse the release.
-          releaseBlocked:
-            facts.captureAvailable && !released && !!(await captureRelease(ctx, company))?.blocked,
+          releaseBlocked: facts.captureAvailable && !released && !!release?.blocked,
           started,
         });
       }
@@ -352,10 +335,8 @@ export const summary = query({
         issuances,
         received,
         production: production ? { received: productionReceived } : null,
-        failedImports,
         partial,
       },
-      pending: sortPending(pending).slice(0, MAX_PENDING),
       tasks: consoleTasks(facts),
     };
   },
@@ -454,9 +435,34 @@ async function failedImportsOf(
   return { items, partial: monthImports.length > MAX_IMPORTS };
 }
 
+/** The organization's production capture stream of the company, or `null`. */
+async function productionStream(
+  ctx: QueryCtx,
+  organizationId: Doc<"organizations">["_id"],
+  companyId: Doc<"companies">["_id"],
+) {
+  const stream = await ctx.db
+    .query("captureStreams")
+    .withIndex("by_companyId_environment", (q) =>
+      q.eq("companyId", companyId).eq("environment", "production"),
+    )
+    .first();
+  return stream?.organizationId === organizationId ? stream : null;
+}
+
+/** The production capture that runs (not paused), for the capture task; `null` when none. */
+async function captureStarted(
+  ctx: QueryCtx,
+  organizationId: Doc<"organizations">["_id"],
+  companyId: Doc<"companies">["_id"],
+) {
+  const stream = await productionStream(ctx, organizationId, companyId);
+  return stream && stream.state !== "paused" ? stream : null;
+}
+
 /**
  * The production capture of a company whose capture is released: in attention, or without an
- * answered query for CAPTURE_QUIET. `started` says whether it runs, for the capture task.
+ * answered query for CAPTURE_QUIET.
  */
 async function capturePending(
   ctx: QueryCtx,
@@ -464,64 +470,55 @@ async function capturePending(
   companyId: Doc<"companies">["_id"],
   asOf: number,
   at: CompanyAt,
-): Promise<{ started: boolean; item: PendingItem | null }> {
-  const stream = await ctx.db
-    .query("captureStreams")
-    .withIndex("by_companyId_environment", (q) =>
-      q.eq("companyId", companyId).eq("environment", "production"),
-    )
-    .first();
-  const lastQuery = stream ? (stream.lastSuccessAt ?? stream.createdAt) : 0;
-  const own = stream?.organizationId === organizationId;
-  const started = own && stream.state !== "paused";
-  if (own && stream.state === "attention")
+): Promise<PendingItem | null> {
+  const stream = await productionStream(ctx, organizationId, companyId);
+  if (!stream) return null;
+  const lastQuery = stream.lastSuccessAt ?? stream.createdAt;
+  if (stream.state === "attention")
     return {
-      started,
-      item: {
-        ...at,
-        kind: "capture-attention",
-        recordId: stream._id,
-        at: stream.lastAttemptAt ?? lastQuery,
-        ...(stream.code ? { code: stream.code } : {}),
-        ...(stoppedByCut(stream) ? { freecorpsCut: true } : {}),
-        ...(stream.code === "SOURCE_589" && sourceEnd(stream, await currentBatch(ctx, stream))
-          ? { sourceEnd: true }
-          : {}),
-        ...(noteLimit(await planFor(ctx, organizationId), "captures", "production") !== null
-          ? { countsNotes: true }
-          : {}),
-        ...((await notesQuotaStop(ctx, stream, stream.code)) ? { notesQuota: true } : {}),
-        origin: await originOf(ctx, stream),
-      },
+      ...at,
+      kind: "capture-attention",
+      recordId: stream._id,
+      at: stream.lastAttemptAt ?? lastQuery,
+      ...(stream.code ? { code: stream.code } : {}),
+      ...(stoppedByCut(stream) ? { freecorpsCut: true } : {}),
+      ...(stream.code === "SOURCE_589" && sourceEnd(stream, await currentBatch(ctx, stream))
+        ? { sourceEnd: true }
+        : {}),
+      ...(noteLimit(await planFor(ctx, organizationId), "captures", "production") !== null
+        ? { countsNotes: true }
+        : {}),
+      ...((await notesQuotaStop(ctx, stream, stream.code)) ? { notesQuota: true } : {}),
+      origin: await originOf(ctx, stream),
     };
-  if (own && asOf - lastQuery >= CAPTURE_QUIET)
-    return {
-      started,
-      item: { ...at, kind: "capture-quiet", recordId: stream._id, at: lastQuery },
-    };
-  return { started, item: null };
+  if (asOf - lastQuery >= CAPTURE_QUIET)
+    return { ...at, kind: "capture-quiet", recordId: stream._id, at: lastQuery };
+  return null;
 }
 
-/** The active A1 of a declared company, and whether it expired or expires within 30 days. */
+/** The active A1 of a company, as its certificate head names it. */
+async function activeCertificate(ctx: QueryCtx, companyId: Doc<"companies">["_id"]) {
+  const head = await certificateHead(ctx, companyId);
+  return head?.activeId ? await ctx.db.get("certificates", head.activeId) : null;
+}
+
+/** Whether the active A1 of a declared company expired or expires within 30 days. */
 async function certificatePending(
   ctx: QueryCtx,
   companyId: Doc<"companies">["_id"],
   asOf: number,
   at: CompanyAt,
-) {
-  const head = await certificateHead(ctx, companyId);
-  const certificate = head?.activeId ? await ctx.db.get("certificates", head.activeId) : null;
+): Promise<PendingItem | null> {
+  const certificate = await activeCertificate(ctx, companyId);
   const notAfter =
     certificate?.state === "active" && certificate.companyId === companyId
       ? (certificate.metadata?.notAfter ?? null)
       : null;
-  const item: PendingItem | null =
-    notAfter !== null && notAfter <= asOf
-      ? { ...at, kind: "certificate-expired", recordId: null, at: notAfter }
-      : notAfter !== null && notAfter - asOf <= EXPIRY_WINDOW
-        ? { ...at, kind: "certificate-expiring", recordId: null, at: notAfter }
-        : null;
-  return { certificate, item };
+  return notAfter !== null && notAfter <= asOf
+    ? { ...at, kind: "certificate-expired", recordId: null, at: notAfter }
+    : notAfter !== null && notAfter - asOf <= EXPIRY_WINDOW
+      ? { ...at, kind: "certificate-expiring", recordId: null, at: notAfter }
+      : null;
 }
 
 /** A clock the queries accept: the month start before `asOf`, at most a month apart. */
@@ -532,11 +529,12 @@ const validClock = (monthStart: number, asOf: number) =>
   asOf - monthStart <= MAX_MONTH;
 
 /**
- * What asks for action, for the bell of the console shell: the same items and order as the
- * Início's `pending`, without the month's counts, the documents and the task readiness. It reads
- * no fiscal document, so a new note does not run it again; it changes when an issuance, an import,
- * a capture or a certificate does. `total` counts every item found, `pending` keeps the first
- * MAX_PENDING; `partial` says a company, issuance or import limit was reached.
+ * What asks for action, for the Início and for the bell of the console shell, with the same
+ * arguments, so one subscription serves both (#569). It reads no fiscal document, so a new note
+ * does not run it again; it changes when an issuance, an import, a capture or a certificate does.
+ * `total` counts every item found, `pending` keeps the first MAX_PENDING; `failedImports` counts
+ * the month's batches that need attention, for the Início's month; `partial` says a company,
+ * issuance or import limit was reached.
  */
 export const alerts = query({
   args: {
@@ -548,16 +546,19 @@ export const alerts = query({
   returns: v.object({
     pending: v.array(pendingItemValue),
     total: v.number(),
+    failedImports: v.number(),
     partial: v.boolean(),
   }),
   handler: async (ctx, { organizationId, monthStart, asOf }) => {
     requirePlatformEnvironment();
     const { membership } = await requireMembership(ctx, organizationId);
     if (!validClock(monthStart, asOf)) return deny("INVALID_REQUEST");
-    if (!READ_ROLES.includes(membership.role)) return { pending: [], total: 0, partial: false };
+    if (!READ_ROLES.includes(membership.role))
+      return { pending: [], total: 0, failedImports: 0, partial: false };
     const environment = baseEnvironment() as BaseEnvironment;
     const { companies, truncated } = await reachableCompanies(ctx, membership);
-    let partial = truncated;
+    let partial = truncated,
+      failedImports = 0;
     const pending: PendingItem[] = [];
     for (const company of companies) {
       const at = { companyId: company._id, companyName: company.name };
@@ -579,23 +580,28 @@ export const alerts = query({
         at,
       );
       if (failed.partial) partial = true;
+      failedImports += failed.items.length;
       pending.push(...failed.items);
-      if (
-        environment !== "production" &&
-        (await environmentServed(ctx, company, "production", "documents:read")) &&
-        (await captureReleaseState(ctx, company)) === "released"
-      ) {
-        const capture = await capturePending(ctx, organizationId, company._id, asOf, at);
-        if (capture.item) pending.push(capture.item);
+      if (environment !== "production") {
+        // One read of the release for the access check and the state (#569).
+        const release = await captureRelease(ctx, company);
+        if (
+          (await environmentServed(ctx, company, "production", "documents:read", release)) &&
+          captureReleaseStateOf(release) === "released"
+        ) {
+          const item = await capturePending(ctx, organizationId, company._id, asOf, at);
+          if (item) pending.push(item);
+        }
       }
       if (company.kind === "declared") {
-        const { item } = await certificatePending(ctx, company._id, asOf, at);
+        const item = await certificatePending(ctx, company._id, asOf, at);
         if (item) pending.push(item);
       }
     }
     return {
       pending: sortPending(pending).slice(0, MAX_PENDING),
       total: pending.length,
+      failedImports,
       partial,
     };
   },

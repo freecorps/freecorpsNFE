@@ -1,11 +1,12 @@
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, lazy, useEffect } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery } from "convex/react";
 import { api } from "../../../../platform/convex/_generated/api";
 import { Icon, type IconName } from "../ui/icons";
 import { Menu, MenuHeader, MenuItem, MenuSeparator } from "../ui/menu";
 import type { Organization } from "./organizations";
-import { clock, pendingTarget, type Pending } from "./pending-items";
+import { alertsArgs } from "../lib/page-queries";
+import { pendingTarget, useHourClock, type Pending } from "./pending-items";
 
 const loadBellItems = () => import("./bell-items");
 const BellItems = lazy(loadBellItems);
@@ -97,24 +98,7 @@ const countLabel = (count: number) =>
  */
 export function AlertsBell({ org, contextKey }: { org: Organization; contextKey: string }) {
   const navigate = useNavigate();
-  // The shell stays mounted for hours: the clock (rounded to the hour) moves on, so a
-  // certificate that expired or a month that turned shows here as on the Início.
-  const [{ monthStart, asOf }, setNow] = useState(clock);
-  useEffect(() => {
-    const id = setInterval(() => {
-      const next = clock();
-      setNow((prev) =>
-        prev.asOf === next.asOf && prev.monthStart === next.monthStart ? prev : next,
-      );
-    }, 60_000);
-    return () => clearInterval(id);
-  }, []);
-  const alerts = useQuery(api.consoleHome.alerts, {
-    organizationId: org.id,
-    monthStart,
-    asOf,
-    contextKey,
-  });
+  const alerts = useQuery(api.consoleHome.alerts, alertsArgs({ org, contextKey }, useHourClock()));
   const total = alerts?.total ?? 0;
   const more = alerts ? total - alerts.pending.length : 0;
   const shown = total > 9 ? "9+" : String(total);

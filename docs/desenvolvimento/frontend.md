@@ -374,15 +374,16 @@ organização (`sidebar-tools.tsx`). "Novo" abre, pelo
 papel, Emitir NFS-e e Importar XML (quem opera documentos), Consultar DANFE
 (todos) e Convidar pessoa (quem administra membros); com uma ação só, o botão
 some. O sino mostra as pendências da organização pela query
-`consoleHome.alerts`: os mesmos itens, na mesma ordem e com os mesmos textos
-(`pending-items.tsx`) das pendências do Início, sem as contagens do mês, os
-documentos e a prontidão das tarefas. Por não ler documentos fiscais, nota nova
-não a refaz. O número (até "9+") ganha a cor de atenção quando há certificado
+`consoleHome.alerts`, a mesma que o Início assina, com os mesmos argumentos
+(`alertsArgs`), então o console mantém uma assinatura só para os dois (#569):
+os mesmos itens, na mesma ordem e com os mesmos textos (`pending-items.tsx`).
+Por não ler documentos fiscais, nota nova não a refaz. O número (até "9+") ganha a cor de atenção quando há certificado
 ou captura entre as pendências; cada item leva à emissão, à importação ou à aba
 da empresa, e o último, ao Início. Como o Início lista as mesmas 10 primeiras,
 o sino diz quantas mostra ("aqui as 10 mais urgentes") em vez de prometer
-outras lá. O relógio do sino (arredondado à hora) é refeito a cada minuto,
-porque a lateral fica montada por horas. Some para quem não lê o trabalho fiscal
+outras lá. O relógio do sino e do Início (`useHourClock`, arredondado à hora,
+um só para todos) é refeito a cada minuto, porque a lateral fica montada por
+horas. Some para quem não lê o trabalho fiscal
 no console.
 
 Atalhos de teclado (`ui/shortcuts.ts`) valem fora de campos de texto e de
@@ -443,7 +444,14 @@ formulário do monitor está fechado.
 
 ### Início
 
-O Início (`organization-home.tsx`, `consoleHome.summary`) mostra, nas empresas
+O Início (`organization-home.tsx`) lê duas queries: `consoleHome.summary`, com
+as contagens do mês e a prontidão das tarefas, e `consoleHome.alerts`, a do
+sino, com as pendências e as importações com falha do mês (#569). `summary` não
+lê arquivo de importação, operação nem captura em atenção: os arquivos de uma
+importação em curso mudam a cada passo e só `alerts` precisa deles. A rota
+pede as duas na mesma ida (o developer, que não lê o trabalho fiscal, só
+`summary`); as duas e o sino seguem o mesmo relógio (`useHourClock`) e a mesma
+chave de contexto (`pageContextKey`). O Início mostra, nas empresas
 que o membro acessa: a tarefa escolhida e suas etapas (abaixo); as pendências
 (certificado vencido ou vencendo em até 30 dias,
 "Captura fiscal (Produção)" em atenção ou sem consulta respondida há 30 dias
@@ -460,9 +468,11 @@ alguma empresa que o membro lê tem Produção, liberada ou retirada, os
 documentos recebidos aparecem separados em sandbox e Produção. Não há etapa
 de projeto ou concessão. A consulta é limitada a 10 empresas, aos 100 registros
 mais recentes de cada uma no mês, em cada ambiente, e às 5 importações mais recentes; ao atingir
-um limite, a contagem aparece com "+". No limite, a consulta cabe com folga
-nos limites de uma transação Convex
-(medição da #285). O mês e o relógio vêm do
+um limite, a contagem aparece com "+". No limite, cada consulta cabe com folga
+nos limites de uma transação Convex (medição da #285); os tetos de
+`consoleHome` em `budget.json` são a leitura medida na #569 mais 10%, e
+`consoleHome.invalidation.benchmark.test.ts` conta quantas vezes cada uma
+roda de novo durante uma importação. O mês e o relógio vêm do
 navegador. O developer vê só a tarefa de integração, sem dados fiscais.
 Cada tela tem título próprio e direto.
 

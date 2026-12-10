@@ -41,10 +41,8 @@ const summary = {
     issuances: { authorized: 0, processing: 0, rejected: 0, cancelled: 0 },
     received: 0,
     production: null,
-    failedImports: 0,
     partial: false,
   },
-  pending: [],
   tasks: {
     import: {
       ...homeTask(
@@ -72,6 +70,8 @@ const summary = {
     integrate: homeTask(false, ["project", "todo"], ["key", "blocked", null, "previous"]),
   },
 };
+/** `consoleHome.alerts`, which the Início shares with the bell (#569): nothing pending. */
+const alerts = { pending: [], total: 0, failedImports: 0, partial: false };
 const shownTask = (screen: Rendered) =>
   screen.container.querySelector(".home-task__head h3")?.textContent;
 const storedTask = () => localStorage.getItem("fnfe:console-task:equipe");
@@ -82,6 +82,7 @@ describe("Início por tarefa (#510)", () => {
   it("trocar de tarefa lembra a escolha e mostra a tarefa escolhida", async () => {
     const convex = new FakeConvex();
     convex.answer(api.consoleHome.summary, summary);
+    convex.answer(api.consoleHome.alerts, alerts);
     {
       await using screen = await render(<OrganizationStart org={owner} contextKey="k" />, {
         convex,

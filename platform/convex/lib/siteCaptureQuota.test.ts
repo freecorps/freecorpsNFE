@@ -242,7 +242,7 @@ describe("continuidade da captura em Produção", () => {
         environment: "production",
       }))!;
       const item = (
-        await owner.query(api.consoleHome.summary, {
+        await owner.query(api.consoleHome.alerts, {
           organizationId: f.scope.organizationId,
           monthStart: Date.now() - 86_400_000,
           asOf: Date.now(),

@@ -142,6 +142,27 @@ function org(role: Organization["role"]): Organization {
     },
   };
 }
+/**
+ * What the Início shows, split into the two queries it reads: the pending items and the month's
+ * failed imports come from `consoleHome.alerts`, the bell's subscription (#569); the rest from
+ * `consoleHome.summary`.
+ */
+function setHome(home: {
+  pending?: unknown[];
+  month?: ({ failedImports?: number; partial?: boolean } & Record<string, unknown>) | null;
+  [key: string]: unknown;
+}) {
+  const { pending = [], ...summary } = home;
+  const { failedImports = 0, ...month } = home.month ?? {};
+  state.queries["consoleHome:summary"] = { ...summary, month: home.month ? month : home.month };
+  state.queries["consoleHome:alerts"] = {
+    pending,
+    total: pending.length,
+    failedImports,
+    partial: home.month?.partial ?? false,
+  };
+}
+
 beforeEach(() => {
   state.search = {};
   state.params = {};
@@ -367,7 +388,7 @@ describe("Início", () => {
     tasks: homeTasks(),
   };
   it("mostra a tarefa, as pendências com links diretos e as contagens do mês", () => {
-    state.queries["consoleHome:summary"] = summary;
+    setHome(summary);
     render(<OrganizationStart org={org("owner")} contextKey="k" />);
     expect(screen.getByRole("heading", { level: 1, name: "Início" })).toBeTruthy();
     expect(screen.queryByText(/organizado/)).toBeNull();
@@ -388,7 +409,7 @@ describe("Início", () => {
     expect(screen.getByText("Documentos recebidos").nextElementSibling?.textContent).toBe("7");
   });
   it("mostra a captura em Produção parada e conta os documentos de Produção (#422)", () => {
-    state.queries["consoleHome:summary"] = {
+    setHome({
       ...summary,
       month: { ...summary.month, production: { received: 3 } },
       pending: [
@@ -408,7 +429,7 @@ describe("Início", () => {
           at: Date.UTC(2026, 8, 10, 12),
         },
       ],
-    };
+    });
     render(<OrganizationStart org={org("viewer")} contextKey="k" />);
     expect(screen.getByText("Captura fiscal (Produção) em atenção")).toBeTruthy();
     // The reason, in the panel's words (#432).
@@ -434,13 +455,13 @@ describe("Início", () => {
       at: Date.UTC(2026, 9, 9),
       code: "ACCESS_REVOKED",
     };
-    state.queries["consoleHome:summary"] = {
+    setHome({
       ...summary,
       pending: [
         { ...item, companyId: "c1", freecorpsCut: true },
         { ...item, companyId: "c2", companyName: "Jatobá Comércio", recordId: "s2" },
       ],
-    };
+    });
     render(<OrganizationStart org={org("viewer")} contextKey="k" />);
     expect(screen.getByText(/Ipê Serviços · A Freecorps pausou a captura fiscal/)).toBeTruthy();
     // The same code without the mark is a real loss of access, in the words it always had.
@@ -456,7 +477,7 @@ describe("Início", () => {
       at: Date.UTC(2026, 9, 9),
       code: "QUOTA_EXCEEDED",
     };
-    state.queries["consoleHome:summary"] = {
+    setHome({
       ...summary,
       pending: [
         { ...item, companyId: "c1", companyName: "Ipê Serviços", notesQuota: true },
@@ -470,7 +491,7 @@ describe("Início", () => {
           countsNotes: true,
         },
       ],
-    };
+    });
     render(<OrganizationStart org={org("viewer")} contextKey="k" />);
     expect(
       screen.getByText(
@@ -494,7 +515,7 @@ describe("Início", () => {
       code: "ACCESS_REVOKED",
       freecorpsCut: true,
     };
-    state.queries["consoleHome:summary"] = {
+    setHome({
       ...summary,
       pending: [
         {
@@ -543,7 +564,7 @@ describe("Início", () => {
           origin: { kind: "integration", integration: null },
         },
       ],
-    };
+    });
     render(<OrganizationStart org={org("viewer")} contextKey="k" />);
     expect(screen.getByText(/Ipê Roxo · /).textContent).toBe(
       "Ipê Roxo · a captura parou e não consulta a Receita até alguém agir. A integração que ativou a captura precisa retomá-la, com a ação resume em POST /v1/connections/nfe. Confira o que fazer na captura.",
@@ -565,14 +586,14 @@ describe("Início", () => {
     );
   });
   it("diz quando não há pendências", () => {
-    state.queries["consoleHome:summary"] = { ...summary, pending: [] };
+    setHome({ ...summary, pending: [] });
     render(<OrganizationStart org={org("viewer")} contextKey="k" />);
     expect(screen.getByText(/Nenhuma pendência/)).toBeTruthy();
     // A viewer does not import: no header action, and the step says who does.
     expect(screen.queryByRole("link", { name: /Importar XML/ })).toBeNull();
   });
   it("põe as pendências antes da tarefa e diz quantas são", () => {
-    state.queries["consoleHome:summary"] = summary;
+    setHome(summary);
     render(<OrganizationStart org={org("owner")} contextKey="k" />);
     const pending = screen.getByRole("region", { name: "Pendências" });
     const task = screen.getByRole("region", { name: "Sua tarefa" });
@@ -580,7 +601,7 @@ describe("Início", () => {
     expect(within(pending).getByText("3 itens precisam de atenção.")).toBeTruthy();
   });
   it("sem pendências, diz que está tudo em dia e guarda o que conferiu num detalhe", () => {
-    state.queries["consoleHome:summary"] = { ...summary, pending: [] };
+    setHome({ ...summary, pending: [] });
     render(<OrganizationStart org={org("owner")} contextKey="k" />);
     const pending = screen.getByRole("region", { name: "Pendências" });
     expect(within(pending).getByRole("heading", { name: "Tudo em dia" })).toBeTruthy();
@@ -593,7 +614,7 @@ describe("Início", () => {
     expect(pending.compareDocumentPosition(task) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
   it("agrupa o mês por emissões, documentos e importações, cada grupo com sua lista", () => {
-    state.queries["consoleHome:summary"] = summary;
+    setHome(summary);
     render(<OrganizationStart org={org("operator")} contextKey="k" />);
     const issuances = screen.getByRole("region", { name: "Emissões NFS-e" });
     expect(within(issuances).getByText("Autorizadas").nextElementSibling?.textContent).toBe("3");
@@ -615,7 +636,7 @@ describe("Início", () => {
       ...homeTask(true, ["company", "done", "demo"], ["document", "done", "demo"]),
       demonstrationCompanyId: "demo",
     };
-    state.queries["consoleHome:summary"] = { ...summary, tasks: homeTasks({ import: done }) };
+    setHome({ ...summary, tasks: homeTasks({ import: done }) });
     render(<OrganizationStart org={org("owner")} contextKey="k" />);
     expect(screen.queryByRole("region", { name: "Sua tarefa" })).toBeNull();
     expect(screen.getByRole("region", { name: "Pendências" })).toBeTruthy();
@@ -630,7 +651,7 @@ describe("Início", () => {
   });
   it("mostra os documentos e as importações mais recentes da empresa lembrada", () => {
     localStorage.setItem("fnfe:console-company:org", "c1");
-    state.queries["consoleHome:summary"] = summary;
+    setHome(summary);
     state.queries["consoleCompany:context"] = {
       id: "c1",
       name: "Ipê Serviços",
@@ -683,7 +704,7 @@ describe("Início", () => {
   });
   it("não mostra as importações recentes a quem não importa", () => {
     localStorage.setItem("fnfe:console-company:org", "c1");
-    state.queries["consoleHome:summary"] = { ...summary, pending: [] };
+    setHome({ ...summary, pending: [] });
     state.queries["consoleCompany:context"] = {
       id: "c1",
       name: "Ipê Serviços",
@@ -700,12 +721,12 @@ describe("Início", () => {
     expect(within(recent).queryByRole("region", { name: "Últimas importações" })).toBeNull();
   });
   it("leva o developer às integrações, sem dados fiscais", () => {
-    state.queries["consoleHome:summary"] = {
+    setHome({
       ...summary,
       month: null,
       pending: [],
       tasks: { import: null, issue: null, capture: null, integrate: homeTasks().integrate },
-    };
+    });
     render(<OrganizationStart org={org("developer")} contextKey="k" />);
     expect(screen.queryByText("Neste mês")).toBeNull();
     expect(screen.queryByRole("link", { name: /Documentos/ })).toBeNull();
@@ -787,7 +808,7 @@ describe("Início por tarefa (#510)", () => {
     (screen.getAllByRole("radio") as HTMLInputElement[]).find((radio) => radio.checked)?.value;
   beforeEach(() => {
     localStorage.clear();
-    state.queries["consoleHome:summary"] = summary;
+    setHome(summary);
   });
 
   it("na primeira visita, começa por importar e leva ao XML de exemplo", () => {
@@ -812,16 +833,16 @@ describe("Início por tarefa (#510)", () => {
 
   it("começa o developer pelas integrações e o leitor e o operador pela importação", () => {
     localStorage.setItem("fnfe:console-task:equipe", "importar");
-    state.queries["consoleHome:summary"] = {
+    setHome({
       ...summary,
       tasks: { import: null, issue: null, capture: null, integrate: summary.tasks.integrate },
-    };
+    });
     render(<OrganizationStart org={org("developer")} contextKey="k" />);
     // A stored task the role does not work on is ignored.
     expect(screen.getByRole("heading", { name: /Integrar meu sistema/ })).toBeTruthy();
     cleanup();
     localStorage.clear();
-    state.queries["consoleHome:summary"] = summary;
+    setHome(summary);
     for (const role of ["viewer", "operator"] as const) {
       render(<OrganizationStart org={org(role)} contextKey="k" />);
       expect(checked()).toBe("importar");
@@ -874,7 +895,7 @@ describe("Início por tarefa (#510)", () => {
   // (console-shell.browser.test.tsx).
 
   it("diz ao leitor quem pode importar", () => {
-    state.queries["consoleHome:summary"] = {
+    setHome({
       ...summary,
       tasks: homeTasks({
         import: {
@@ -887,7 +908,7 @@ describe("Início por tarefa (#510)", () => {
           demonstrationCompanyId: null,
         },
       }),
-    };
+    });
     render(<OrganizationStart org={org("viewer")} contextKey="k" />);
     // Nothing of it is the viewer's to do: no count of steps, in the chooser or the heading.
     expect(screen.getByRole("radio", { name: /Importar XML/ }).closest("label")?.textContent).toBe(
@@ -907,7 +928,7 @@ describe("Início por tarefa (#510)", () => {
   });
 
   it("diz ao operador sem empresa que a empresa vem de quem administra", () => {
-    state.queries["consoleHome:summary"] = {
+    setHome({
       ...summary,
       companies: { count: 0, truncated: false },
       tasks: homeTasks({
@@ -921,7 +942,7 @@ describe("Início por tarefa (#510)", () => {
           demonstrationCompanyId: null,
         },
       }),
-    };
+    });
     render(<OrganizationStart org={org("operator")} contextKey="k" />);
     expect(stepState("Escolher a empresa")).toBe("Bloqueada");
     expect(stepItem("Escolher a empresa").textContent).toContain(
@@ -932,7 +953,7 @@ describe("Início por tarefa (#510)", () => {
   });
 
   it("leva o gestor sem empresa aos primeiros passos", () => {
-    state.queries["consoleHome:summary"] = {
+    setHome({
       ...summary,
       tasks: homeTasks({
         import: {
@@ -945,7 +966,7 @@ describe("Início por tarefa (#510)", () => {
           demonstrationCompanyId: null,
         },
       }),
-    };
+    });
     render(<OrganizationStart org={org("admin")} contextKey="k" />);
     expect(stepItem("Escolher a empresa").querySelector("a")?.getAttribute("href")).toBe(
       "/app/equipe/onboarding",
@@ -954,7 +975,7 @@ describe("Início por tarefa (#510)", () => {
 
   it("não oferece nova emissão a quem só tem a empresa de demonstração", () => {
     state.search = { tarefa: "emitir" };
-    state.queries["consoleHome:summary"] = {
+    setHome({
       ...summary,
       tasks: homeTasks({
         issue: homeTask(
@@ -964,7 +985,7 @@ describe("Início por tarefa (#510)", () => {
           ["profile", "blocked", null, "previous"],
         ),
       }),
-    };
+    });
     render(<OrganizationStart org={org("owner")} contextKey="k" />);
     expect(screen.queryByText("Nova emissão simulada")).toBeNull();
     // The simulated sandbox stays said next to the task.
@@ -973,7 +994,7 @@ describe("Início por tarefa (#510)", () => {
 
   it("não oferece nova emissão enquanto falta o perfil NFS-e", () => {
     state.search = { tarefa: "emitir" };
-    state.queries["consoleHome:summary"] = {
+    setHome({
       ...summary,
       tasks: homeTasks({
         issue: homeTask(
@@ -984,12 +1005,12 @@ describe("Início por tarefa (#510)", () => {
           ["profile", "todo", "c1"],
         ),
       }),
-    };
+    });
     render(<OrganizationStart org={org("owner")} contextKey="k" />);
     expect(screen.queryByText("Nova emissão simulada")).toBeNull();
     cleanup();
     // The operator issues but does not configure the profile: nothing it could open now.
-    state.queries["consoleHome:summary"] = {
+    setHome({
       ...summary,
       tasks: homeTasks({
         issue: homeTask(
@@ -1000,7 +1021,7 @@ describe("Início por tarefa (#510)", () => {
           ["profile", "blocked", "c1", "role"],
         ),
       }),
-    };
+    });
     render(<OrganizationStart org={org("operator")} contextKey="k" />);
     expect(screen.getByRole("radio", { name: /Emitir NFS-e/ }).closest("label")?.textContent).toBe(
       "Emitir NFS-e (simulada)Depende de outro papel",
@@ -1064,10 +1085,10 @@ describe("Início por tarefa (#510)", () => {
   });
 
   it("não guarda a tarefa da URL que o papel não faz", () => {
-    state.queries["consoleHome:summary"] = {
+    setHome({
       ...summary,
       tasks: { import: null, issue: null, capture: null, integrate: summary.tasks.integrate },
-    };
+    });
     state.search = { tarefa: "emitir" };
     const view = render(<OrganizationStart org={org("developer")} contextKey="k" />);
     expect(screen.getByRole("heading", { name: /Integrar meu sistema/ })).toBeTruthy();
@@ -1099,10 +1120,10 @@ describe("Início por tarefa (#510)", () => {
   });
 
   it("avisa quando as etapas consideram só parte das empresas", () => {
-    state.queries["consoleHome:summary"] = {
+    setHome({
       ...summary,
       companies: { count: 10, truncated: true },
-    };
+    });
     render(<OrganizationStart org={org("owner")} contextKey="k" />);
     expect(screen.getByText(/Etapas calculadas sobre as 10 primeiras empresas/)).toBeTruthy();
   });
@@ -1128,7 +1149,7 @@ describe("Início por tarefa (#510)", () => {
 
   it("explica a captura bloqueada pela Freecorps, por papel ou indisponível", () => {
     localStorage.setItem("fnfe:console-task:equipe", "capturar");
-    state.queries["consoleHome:summary"] = {
+    setHome({
       ...summary,
       tasks: homeTasks({
         capture: homeTask(
@@ -1139,13 +1160,13 @@ describe("Início por tarefa (#510)", () => {
           ["start", "blocked", "c1", "previous"],
         ),
       }),
-    };
+    });
     render(<OrganizationStart org={org("owner")} contextKey="k" />);
     expect(stepItem("Autorizar a captura").textContent).toContain(
       "A Freecorps bloqueou a captura desta empresa. Fale com o suporte",
     );
     cleanup();
-    state.queries["consoleHome:summary"] = {
+    setHome({
       ...summary,
       tasks: homeTasks({
         capture: homeTask(
@@ -1156,13 +1177,13 @@ describe("Início por tarefa (#510)", () => {
           ["start", "blocked", "c1", "previous"],
         ),
       }),
-    };
+    });
     render(<OrganizationStart org={org("operator")} contextKey="k" />);
     expect(stepItem("Autorizar a captura").textContent).toContain(
       "Seu papel é Operador. Proprietário ou Administrador autoriza a captura.",
     );
     cleanup();
-    state.queries["consoleHome:summary"] = {
+    setHome({
       ...summary,
       tasks: homeTasks({
         capture: homeTask(
@@ -1175,7 +1196,7 @@ describe("Início por tarefa (#510)", () => {
           ]),
         ),
       }),
-    };
+    });
     render(<OrganizationStart org={org("owner")} contextKey="k" />);
     expect(screen.getByText("A captura de NF-e não está disponível neste ambiente.")).toBeTruthy();
     expect(document.querySelector(".home-steps")).toBeNull();
@@ -1185,7 +1206,7 @@ describe("Início por tarefa (#510)", () => {
   });
 
   it("em Produção, leva a emissão real a Emissões NFS-e em vez de dizê-la só do Sandbox", () => {
-    state.queries["consoleHome:summary"] = {
+    setHome({
       ...summary,
       tasks: homeTasks({
         issue: homeTask(
@@ -1198,7 +1219,7 @@ describe("Início por tarefa (#510)", () => {
           ]),
         ),
       }),
-    };
+    });
     state.search = { tarefa: "emitir" };
     render(<OrganizationStart org={org("owner")} contextKey="k" />);
     const note = screen.getByText(/emissão real fica em Emissões NFS-e/);
@@ -1217,7 +1238,7 @@ describe("Início por tarefa (#510)", () => {
     }
     // The operator neither manages integrations nor sees an action for them.
     state.search = { tarefa: "integrar" };
-    state.queries["consoleHome:summary"] = {
+    setHome({
       ...summary,
       tasks: homeTasks({
         integrate: homeTask(
@@ -1226,7 +1247,7 @@ describe("Início por tarefa (#510)", () => {
           ["key", "blocked", null, "role"],
         ),
       }),
-    };
+    });
     render(<OrganizationStart org={org("operator")} contextKey="k" />);
     expect(screen.queryByRole("link", { name: /Criar o projeto/ })).toBeNull();
     expect(stepItem("Criar o projeto de integração").textContent).toContain(

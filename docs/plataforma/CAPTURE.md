@@ -1259,7 +1259,7 @@ arma a supervisão que faltar; não muda liberação, stream nem dado do cliente
 (Proprietário, Administrador e, com acesso à empresa, Operador e Leitura), a
 "Captura fiscal (Produção)" em atenção e a sem consulta respondida há 30 dias
 ou mais, pausada ou não, enquanto a liberação vale. A pendência em atenção
-traz o motivo, com as palavras do painel (`code` em `consoleHome.summary`), e
+traz o motivo, com as palavras do painel (`code` em `consoleHome.alerts`), e
 o link abre a aba da captura, onde está o que fazer. As contagens do mês
 passam a separar os documentos recebidos em Produção
 ([frontend](../desenvolvimento/frontend.md#início)).

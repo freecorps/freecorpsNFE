@@ -372,7 +372,7 @@ ou pausado.
 
 O desfecho de cada arquivo é uma regra pura,
 `platform/convex/lib/importOutcome.ts`, que o console e o Início
-(`consoleHome.summary`) usam (#507). Um lote com arquivo recusado, com falha ou
+(`consoleHome.alerts`, que o Início e o sino assinam) usam (#507). Um lote com arquivo recusado, com falha ou
 pausado é uma pendência do Início, uma vez por lote, mesmo com outros arquivos
 ainda em andamento; a tela diz "Requer atenção" nesse caso. O Início lê o
 código publicado na resposta da operação, sem carregar a versão inteira.
