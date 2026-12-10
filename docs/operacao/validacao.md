@@ -316,7 +316,8 @@ da origem do painel. Isso evita depender de cookies de terceiros, mas **não é
 uma sessão protegida por cookie HttpOnly no host do painel**. A CSP e a ausência
 de scripts externos reduzem a exposição a scripts injetados; não adicionar HTML
 arbitrário ou scripts de terceiros ao console. O backend configura cookies
-seguros, sessão de sete dias, renovação durante o uso após 24 horas e JWT de 15 minutos.
+seguros, sessão de sete dias, renovação durante o uso após 24 horas, teto de 30 dias
+desde o login e JWT de 15 minutos.
 Cache de cookie de sessão está desativado. As funções protegidas conferem
 também a sessão atual no banco com `sessionUser`; um JWT ainda válido não
 autoriza sessão revogada. Sessão vencida é recusada em mutations e nas actions

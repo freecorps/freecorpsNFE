@@ -32,6 +32,9 @@ async function accessUser(path: string, response: Response): Promise<unknown> {
   return JSON.parse(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, "="))).sub;
 }
 
+/** Seconds a session lives after its login, however often it is renewed. */
+export const SESSION_MAX_AGE = 30 * 24 * 60 * 60;
+
 export function createAuth(ctx: GenericCtx<DataModel>, provision = false) {
   const { local, installation, accounts, siteUrl, convexSiteUrl } = requirePlatformEnvironment();
   const senderName = accountSenderName(installation);
@@ -93,6 +96,22 @@ export function createAuth(ctx: GenericCtx<DataModel>, provision = false) {
       expiresIn: 7 * 24 * 60 * 60,
       updateAge: 24 * 60 * 60,
       cookieCache: { enabled: false },
+    },
+    databaseHooks: {
+      session: {
+        update: {
+          // The daily renewal never carries a session past SESSION_MAX_AGE from its login; a
+          // session already past it is not renewed, so Better Auth drops it and asks for login.
+          before: async (data, context) => {
+            const current = context?.context.session?.session;
+            if (!data.expiresAt || !current) return;
+            const limit = new Date(current.createdAt).getTime() + SESSION_MAX_AGE * 1000;
+            if (limit <= Date.now()) return false;
+            if (new Date(data.expiresAt).getTime() > limit)
+              return { data: { ...data, expiresAt: new Date(limit) } };
+          },
+        },
+      },
     },
     rateLimit: {
       enabled: local,
