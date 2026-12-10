@@ -112,7 +112,11 @@ export const evidencePage = internalQuery({
  * Whether the model's fiscal situation is rebuilt from preserved evidence. An NFS-e has no
  * situation consulted, so its projection is ready as soon as a version is published.
  */
-const projectsSituation: Record<DocumentModel, boolean> = { "55": true, nfse: false };
+const projectsSituation: Record<DocumentModel, boolean> = {
+  "55": true,
+  "65": true,
+  nfse: false,
+};
 export async function requestProjection(
   ctx: MutationCtx,
   documentId: Id<"fiscalDocuments">,

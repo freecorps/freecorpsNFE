@@ -3,6 +3,7 @@ import { linkOriginal } from "./lib/originalStore";
 import { readStoredContent } from "./lib/documentContentRead";
 import { stagedVersionChanged, verifyVersionContent } from "./lib/documentContentCleanup";
 import { v } from "convex/values";
+import { documentModelOfKey } from "@freecorps/contracts";
 import {
   internalAction,
   internalMutation,
@@ -138,6 +139,8 @@ export const stage = internalMutation({
     const artifact = (await ctx.db.get("documentArtifacts", args.artifactId))!;
     let documentId: Id<"fiscalDocuments"> | undefined;
     if (args.fiscalKey) {
+      // The key passed the identity check against the declared mod, so it names the model (#540).
+      const model = documentModelOfKey(args.fiscalKey);
       const doc = await ctx.db
         .query("fiscalDocuments")
         .withIndex("by_organizationId_companyId_environment_model_fiscalKey", (q) =>
@@ -145,7 +148,7 @@ export const stage = internalMutation({
             .eq("organizationId", op.organizationId)
             .eq("companyId", op.companyId)
             .eq("environment", op.environment)
-            .eq("model", "55")
+            .eq("model", model)
             .eq("fiscalKey", args.fiscalKey!),
         )
         .unique();
@@ -155,7 +158,7 @@ export const stage = internalMutation({
           organizationId: op.organizationId,
           companyId: op.companyId,
           environment: op.environment,
-          model: "55",
+          model,
           fiscalKey: args.fiscalKey,
           completeness: -1,
           createdAt: Date.now(),

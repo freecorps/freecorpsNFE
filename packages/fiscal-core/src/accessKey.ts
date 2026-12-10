@@ -58,7 +58,7 @@ export const accessKeyStates: Readonly<Record<string, string>> = {
 };
 
 /**
- * Why a text is not a model 55 access key, in the order the checks run: shape, check digit,
+ * Why a text is not an access key of an accepted model, in the order the checks run: shape, check digit,
  * model, the fields the key carries, and the issuer's CNPJ or CPF.
  */
 export type AccessKeyReason =
@@ -91,6 +91,8 @@ export type AccessKeyIssuer =
   | { kind: "CNPJ"; document: string }
   | { kind: "CPF"; document: string }
   | { kind: "CNPJ_OR_CPF"; document: string };
+/** The models of the 4.00 layout: NF-e 55 and NFC-e 65 share the key and its rules. */
+export type AccessKeyModel = "55" | "65";
 /** The fields of a valid key. Series and number without padding zeros; `issuer` as in the key. */
 export interface AccessKeyParts {
   stateCode: string;
@@ -98,7 +100,7 @@ export interface AccessKeyParts {
   /** Year and month of issue, AAMM. */
   yearMonth: string;
   issuer: AccessKeyIssuer;
-  model: "55";
+  model: AccessKeyModel;
   series: string;
   number: string;
   /** tpEmis: 1 normal, 2 to 7 and 9 contingencies. */
@@ -112,12 +114,18 @@ export type AccessKeyResult =
 
 /**
  * The rules an NF-e access key carries by itself (MOC 4.01 and NT 2025.001): 44 positions, the
- * issuer's CNPJ (alphanumeric in its first 12 positions) or CPF, check digit, model 55, state code,
+ * issuer's CNPJ (alphanumeric in its first 12 positions) or CPF, check digit, model, state code,
  * month 01 to 12, number other than zero, tpEmis and a valid CNPJ or CPF. A key that passes is
  * well formed; it does not prove the NF-e exists or was authorized. Takes the key as is: strip
  * spaces and separators and uppercase before calling.
+ *
+ * `models` defaults to 55 alone: capture, recovery by key and the DANFE serve only the NF-e. The
+ * import also accepts the NFC-e 65, whose key has the same layout (#540).
  */
-export function validateAccessKey(key: string): AccessKeyResult {
+export function validateAccessKey(
+  key: string,
+  models: readonly AccessKeyModel[] = ["55"],
+): AccessKeyResult {
   const fail = (reason: AccessKeyReason): AccessKeyResult => ({
     ok: false,
     reason,
@@ -126,7 +134,8 @@ export function validateAccessKey(key: string): AccessKeyResult {
   if (key.length !== 44) return fail("length");
   if (!/^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$/.test(key)) return fail("characters");
   if (key[43] !== accessKeyDigit(key.slice(0, 43))) return fail("check_digit");
-  if (key.slice(20, 22) !== "55") return fail("model");
+  const model = models.find((accepted) => accepted === key.slice(20, 22));
+  if (!model) return fail("model");
   const state = accessKeyStates[key.slice(0, 2)];
   if (!state) return fail("state");
   if (!/^(0[1-9]|1[0-2])$/.test(key.slice(4, 6))) return fail("month");
@@ -155,7 +164,7 @@ export function validateAccessKey(key: string): AccessKeyResult {
       state,
       yearMonth: key.slice(2, 6),
       issuer,
-      model: "55",
+      model,
       series: unpadded(key.slice(22, 25)),
       number: unpadded(key.slice(25, 34)),
       emission: key[34]!,

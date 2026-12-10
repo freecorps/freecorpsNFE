@@ -10,7 +10,7 @@ export const RULE_VERSIONS = ["nfe-status/1", "nfe-status/2"] as const;
 export type FiscalRuleVersion = (typeof RULE_VERSIONS)[number];
 export type Source = "imported-xml" | "distribution-xml" | "synthetic";
 export interface Metadata {
-  model: "55" | null;
+  model: "55" | "65" | null;
   source: Source;
   originalSha256: string;
   versions: ProcessingVersions;

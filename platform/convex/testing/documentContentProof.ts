@@ -54,6 +54,17 @@ export const seed = internalMutation({
         protocol: null,
         totals: [],
       },
+      "65": {
+        ...common,
+        total: decimal("1.00"),
+        kind: "invoice",
+        key: "35260911222333000181650010000000691123456780",
+        environment: "2",
+        series: "1",
+        operation: "Venda sintética",
+        protocol: null,
+        totals: [],
+      },
       nfse: {
         ...common,
         kind: "service-invoice",

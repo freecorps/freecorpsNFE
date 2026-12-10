@@ -34,8 +34,8 @@ function digit(base) {
   const r = sum % 11;
   return String(r < 2 ? 0 : 11 - r);
 }
-function accessKey(cnpj) {
-  const base = "352609" + cnpj + "55001" + "000000069" + "1" + "12345678";
+function accessKey(cnpj, model = "55") {
+  const base = "352609" + cnpj + model + "001" + "000000069" + "1" + "12345678";
   return base + digit(base);
 }
 function sign(xml, target, container) {
@@ -65,6 +65,30 @@ const cnpj = "11222333000181",
 function processed(xml, status = "100", key = nfeKey, protocol = "135260000000069") {
   const digest = /<DigestValue>([^<]+)<\/DigestValue>/.exec(xml)[1];
   return `<nfeProc xmlns="${ns}" versao="4.00">${xml}<protNFe versao="4.00"><infProt><tpAmb>2</tpAmb><verAplic>synthetic</verAplic><chNFe>${key}</chNFe><dhRecbto>2026-09-12T12:01:00-03:00</dhRecbto><nProt>${protocol}</nProt><digVal>${digest}</digVal><cStat>${status}</cStat><xMotivo>EVIDENCIA SINTETICA</xMotivo></infProt></protNFe></nfeProc>`;
+}
+/**
+ * #540: the NFC-e 65 shares the 4.00 layout. Synthetic consumer sale with no recipient, the
+ * IBS/CBS groups of NT 2025.002 (item and total) and infNFeSupl with a QR code v3 online.
+ * `key` lets a case declare mod 65 under a model 55 key.
+ */
+function consumerInvoice(key = accessKey(cnpj, "65")) {
+  const nfe = invoice(),
+    original = accessKey(cnpj);
+  const supplement = `<infNFeSupl><qrCode>https://nfce.example.invalid/qrcode?p=${key}|3|2</qrCode><urlChave>https://nfce.example.invalid/consulta</urlChave></infNFeSupl>`;
+  return nfe
+    .replace(`NFe${original}`, `NFe${key}`)
+    .replace(`<cDV>${original.at(-1)}</cDV>`, `<cDV>${key.at(-1)}</cDV>`)
+    .replace("<mod>55</mod>", "<mod>65</mod>")
+    .replace("<tpImp>1</tpImp>", "<tpImp>4</tpImp>")
+    .replace(
+      "</COFINS></imposto>",
+      "</COFINS><IBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib><gIBSCBS><vBC>24.69</vBC><gIBSUF><pIBSUF>0.1000</pIBSUF><vIBSUF>0.02</vIBSUF></gIBSUF><gIBSMun><pIBSMun>0.0000</pIBSMun><vIBSMun>0.00</vIBSMun></gIBSMun><vIBS>0.02</vIBS><gCBS><pCBS>0.9000</pCBS><vCBS>0.22</vCBS></gCBS></gIBSCBS></IBSCBS></imposto>",
+    )
+    .replace(
+      "</ICMSTot></total>",
+      "</ICMSTot><IBSCBSTot><vBCIBSCBS>24.69</vBCIBSCBS><gIBS><gIBSUF><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib><vIBSUF>0.02</vIBSUF></gIBSUF><gIBSMun><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib><vIBSMun>0.00</vIBSMun></gIBSMun><vIBS>0.02</vIBS><vCredPres>0.00</vCredPres><vCredPresCondSus>0.00</vCredPresCondSus></gIBS><gCBS><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib><vCBS>0.22</vCBS><vCredPres>0.00</vCredPres><vCredPresCondSus>0.00</vCredPresCondSus></gCBS></IBSCBSTot></total>",
+    )
+    .replace("</infNFe></NFe>", `</infNFe>${supplement}</NFe>`);
 }
 function summary(status = "1") {
   return `<resNFe xmlns="${ns}" versao="1.01"><chNFe>${nfeKey}</chNFe><CNPJ>${cnpj}</CNPJ><xNome>EMITENTE SINTETICO</xNome><IE>110042490114</IE><dhEmi>2026-09-12T12:00:00-03:00</dhEmi><tpNF>1</tpNF><vNF>24.69</vNF><dhRecbto>2026-09-12T12:01:00-03:00</dhRecbto><nProt>135260000000069</nProt><cSitNFe>${status}</cSitNFe></resNFe>`;
@@ -217,6 +241,16 @@ const cases = [
   ["invoice-net-values", processed(sign(netValues(invoice()), "infNFe", "NFe")), checks()],
   ["invoice-payment-link", processed(sign(invoice(cnpj, paymentLink), "infNFe", "NFe")), checks()],
   ["invoice-alphanumeric", sign(invoice("12ABC34501DE35"), "infNFe", "NFe"), checks()],
+  [
+    "nfce-authorized",
+    processed(sign(consumerInvoice(), "infNFe", "NFe"), "100", accessKey(cnpj, "65")),
+    checks(),
+  ],
+  [
+    "nfce-key-model-mismatch",
+    sign(consumerInvoice(nfeKey), "infNFe", "NFe"),
+    checks("failed", "not_checked", "not_checked", "not_checked"),
+  ],
   ["summary-authorized", summary(), checks("passed", "passed", "not_applicable")],
   ["summary-cancelled", summary("3"), checks("passed", "passed", "not_applicable")],
   ["summary-denied", summary("2"), checks("passed", "passed", "not_applicable")],
@@ -450,6 +484,7 @@ for (const [id, xml, expected] of cases) {
       "invoice-authorized",
       "invoice-net-values",
       "invoice-payment-link",
+      "nfce-authorized",
       "protocol-mismatch",
       "protocol-digest-whitespace",
       "cancellation-rejected",
@@ -477,6 +512,7 @@ for (const [id, xml, expected] of cases) {
     "depth-limit": "XML_LIMIT_EXCEEDED",
     "nodes-limit": "XML_LIMIT_EXCEEDED",
     "invalid-calendar": "XML_FIELD_INVALID",
+    "nfce-key-model-mismatch": "XML_FIELD_INVALID",
     "schema-unknown": "XML_SCHEMA_UNSUPPORTED",
     malformed: "XML_MALFORMED",
     doctype: "XML_UNSAFE",

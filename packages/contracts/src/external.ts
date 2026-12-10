@@ -55,7 +55,8 @@ const tax = z.discriminatedUnion("representation", [
   }),
 ]);
 // Letters belong only to the first twelve CNPJ positions; preserve the alphanumeric corpus.
-const key = z.string().regex(/^[0-9]{6}[A-Z0-9]{12}[0-9]{2}55[0-9]{22}$/);
+// Model 65 (NFC-e) shares the 4.00 layout and the key (#540).
+const key = z.string().regex(/^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(55|65)[0-9]{22}$/);
 const fiscalEnvironment = z.enum(["1", "2"]);
 const protocol = object({
   key,
@@ -270,7 +271,11 @@ export const documentKey = z.union([key, nfseKey]);
  * The fiscal models the platform stores. The single source: Convex validators and the console
  * derive from it, and each consumer that decides by model keys a `Record` on it (#136).
  */
-export const documentModel = z.enum(["55", "nfse"]);
+export const documentModel = z
+  .enum(["55", "65", "nfse"])
+  .describe(
+    "Modelo do documento: 55 (NF-e), 65 (NFC-e, desde #540) ou nfse. A lista cresce de forma aditiva; trate um valor desconhecido sem falhar.",
+  );
 /**
  * The first ID of a resource that came back from the cold archive under a new ID (ADR 0009, §6).
  * Absent on a resource never archived. Every route that takes an ID also accepts it, or any ID of
@@ -293,7 +298,9 @@ export const documentSummary = object({
   issuer: nullableText,
   total: exactDecimal
     .nullable()
-    .describe("O mesmo total do payload; na NF-e 55 é vNF, nunca vNFTot. null em eventos."),
+    .describe(
+      "O mesmo total do payload; na NF-e 55 e na NFC-e 65 é vNF, nunca vNFTot. null em eventos.",
+    ),
   completeness: z.enum(["full-xml", "summary", "event-only"]),
   source: z.enum(["imported-xml", "distribution-xml"]),
   fiscalStatus,

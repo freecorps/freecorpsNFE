@@ -1,4 +1,5 @@
 import { v, ConvexError } from "convex/values";
+import { documentModelOfKey } from "@freecorps/contracts";
 import { query, type QueryCtx } from "./_generated/server";
 import { companyScopeFields } from "./lib/operationValues";
 import {
@@ -132,7 +133,7 @@ async function listDocumentRows(
           .eq("organizationId", args.organizationId)
           .eq("companyId", args.companyId)
           .eq("environment", args.environment)
-          .eq("model", args.key!.startsWith("nfse:") ? "nfse" : "55")
+          .eq("model", documentModelOfKey(args.key!))
           .eq("fiscalKey", args.key!),
       )
       .unique();

@@ -21,7 +21,7 @@ export const importCodeMessages: Record<string, string> = {
   XML_UNSUPPORTED: "Formato de XML não reconhecido",
   XML_NAMESPACE_UNSUPPORTED: "Formato de XML não reconhecido (namespace desconhecido)",
   XML_SCHEMA_UNSUPPORTED: "Versão do leiaute não suportada",
-  XML_MODEL_UNSUPPORTED: "Modelo de documento não suportado (só NF-e modelo 55)",
+  XML_MODEL_UNSUPPORTED: "Modelo de documento não suportado (só NF-e modelo 55 e NFC-e modelo 65)",
   XML_EVENT_UNSUPPORTED: "Tipo de evento não suportado",
   XML_FIELD_INVALID: "Um campo obrigatório está ausente ou inválido",
   XML_DECIMAL_INVALID: "Um valor decimal do XML é inválido",

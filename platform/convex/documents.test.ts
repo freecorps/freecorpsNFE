@@ -747,6 +747,7 @@ it("validates real responses and errors against the independent public contract"
   expect(caps.status).toBe(200);
   expect(routes.getCapabilities.output.parse(await caps.json()).data.models).toEqual([
     "55",
+    "65",
     "nfse",
   ]);
   const stranger = await documentsFixture();

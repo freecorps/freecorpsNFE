@@ -21,7 +21,11 @@ export function FiscalStatusLabel({ status }: { status: FiscalStatus }) {
   return <StatusBadge tone={statusTones[status]}>{statusLabels[status]}</StatusBadge>;
 }
 /** The model's name, shared by the documents list, the detail, the Início and the exports. */
-export const modelLabels: Record<DocumentModel, string> = { "55": "NF-e", nfse: "NFS-e" };
+export const modelLabels: Record<DocumentModel, string> = {
+  "55": "NF-e",
+  "65": "NFC-e",
+  nfse: "NFS-e",
+};
 /**
  * Name of the note in the list link and in the detail title. The server reads the number of a
  * summary or event from the access key (#462); without one, issuer and date tell the rows apart,
