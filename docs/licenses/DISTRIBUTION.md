@@ -257,9 +257,9 @@ com certificado de teste embutido. A origem foi conferida, mas esse download
 continua sujeito ao aceite próprio do site; não autoriza copiar o corpus
 inteiro. Os exemplos de código de `/developer/` têm escopo MIT explícito;
 isso não relicencia automaticamente o XML, OpenAPI, SDK.md ou os demais textos.
-Geist e Geist Mono 5.3.0 trazem quatro WOFF2 e dois textos OFL em `public/fonts/`;
-o painel importa outras cinco WOFF2 e cinco WOFF do `@fontsource`, que saem em
-`assets/`. A conferência de 29/10
+Geist e Geist Mono 5.3.0 trazem cinco WOFF2 e dois textos OFL em `public/fonts/`;
+landing, guias e painel usam esses mesmos arquivos, também servidos em cópias
+com hash em `assets/` (#574, que tirou o `@fontsource`). A conferência de 29/10
 achou os dois textos OFL no bundle de `4cc71f1`, iguais aos do `@fontsource`.
 O JavaScript minificado não leva os textos de licença das dependências; o build
 grava `/third-party-notices.txt` (painel) e `/docs/third-party-notices.txt`
