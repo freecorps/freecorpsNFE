@@ -954,6 +954,7 @@
     color: var(--color-text);
     background: var(--color-surface-float);
     box-shadow: var(--elevation-2);
+    overscroll-behavior: contain;
     animation: ui-pop var(--duration) var(--ease-out);
   }
   .ui-dialog:focus-visible {
@@ -993,6 +994,39 @@
       transform: scale(0.97);
     }
   }
+  /*
+   * Saída das camadas (diálogo, menu, paleta): o caminho de volta da entrada, mais curto
+   * (`--duration-fast`). O componente fica montado com `data-state="closed"` até ela terminar
+   * (`ui/presence.ts`); com movimento reduzido o token vale 0 ms e a camada some na hora.
+   */
+  @keyframes ui-fade-out {
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes ui-pop-out {
+    to {
+      opacity: 0;
+      transform: scale(0.97);
+    }
+  }
+  :is(.ui-dialog-backdrop, .ui-palette-backdrop)[data-state="closed"] {
+    animation: ui-fade-out var(--duration-fast) ease-out forwards;
+  }
+  :is(.ui-dialog-backdrop, .ui-palette-backdrop)[data-state="closed"] > *,
+  .ui-menu[data-state="closed"] {
+    animation: ui-pop-out var(--duration-fast) var(--ease-out) forwards;
+  }
+  /*
+   * Enquanto gaveta, diálogo ou paleta estão abertos, a página atrás não rola (`lockDocumentScroll`
+   * em `ui/focus.ts`). A calha da barra de rolagem fica reservada para o conteúdo não pular.
+   */
+  :root[data-scroll-lock] {
+    overflow: hidden;
+  }
+  :root[data-scroll-lock="gutter"] {
+    scrollbar-gutter: stable;
+  }
   @media (max-width: 640px) {
     .ui-dialog__actions {
       flex-direction: column-reverse;
@@ -1021,8 +1055,9 @@
     color: var(--color-text);
     background: var(--color-surface-float);
     box-shadow: var(--elevation-2);
+    overscroll-behavior: contain;
     transform-origin: var(--menu-origin, top left);
-    animation: ui-pop 140ms var(--ease-out);
+    animation: ui-pop var(--duration-fast) var(--ease-out);
   }
   .ui-menu__item {
     display: flex;
@@ -1044,10 +1079,14 @@
     background: transparent;
     cursor: pointer;
   }
-  .ui-menu__item:hover,
   .ui-menu__item:focus {
     outline: none;
     background: var(--color-surface-hover);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .ui-menu__item:hover {
+      background: var(--color-surface-hover);
+    }
   }
   .ui-menu__item:focus-visible {
     outline: 2px solid var(--color-focus);
@@ -1139,8 +1178,15 @@
       background-color var(--duration-fast) ease,
       color var(--duration-fast) ease;
   }
-  .ui-tabs__tab:hover {
-    color: var(--color-text);
+  @media (hover: hover) and (pointer: fine) {
+    .ui-tabs__tab:hover {
+      color: var(--color-text);
+    }
+  }
+  @media (pointer: coarse) {
+    .ui-tabs__tab {
+      min-height: var(--control-h);
+    }
   }
   .ui-tabs__tab[aria-selected="true"] {
     color: var(--color-text);
@@ -1210,8 +1256,10 @@
   .ui-disclosure[open] > .ui-disclosure__summary > .ui-icon {
     transform: none;
   }
-  .ui-disclosure__summary:hover {
-    background: var(--color-surface-hover);
+  @media (hover: hover) and (pointer: fine) {
+    .ui-disclosure__summary:hover {
+      background: var(--color-surface-hover);
+    }
   }
   .ui-disclosure__body {
     display: grid;
@@ -1283,8 +1331,10 @@
       box-shadow var(--duration-fast) ease,
       background-color var(--duration-fast) ease;
   }
-  .ui-choice:hover {
-    background: var(--color-surface-hover);
+  @media (hover: hover) and (pointer: fine) {
+    .ui-choice:hover {
+      background: var(--color-surface-hover);
+    }
   }
   .ui-choice:has(input:checked) {
     background: var(--color-surface-selected);
@@ -1364,8 +1414,10 @@
       background-color var(--duration-fast) var(--ease-out),
       transform var(--duration-fast) var(--ease-out);
   }
-  button.ui-pagination__page:hover {
-    background: var(--color-surface-hover);
+  @media (hover: hover) and (pointer: fine) {
+    button.ui-pagination__page:hover {
+      background: var(--color-surface-hover);
+    }
   }
   button.ui-pagination__page:active {
     transform: scale(0.97);
@@ -1514,6 +1566,7 @@
     align-items: start;
     padding: min(14vh, 120px) var(--space-4) var(--space-4);
     background: var(--color-overlay);
+    animation: ui-fade var(--duration-fast) ease-out;
   }
   .ui-palette {
     display: flex;
@@ -1525,6 +1578,8 @@
     color: var(--color-text);
     background: var(--color-surface-float);
     box-shadow: var(--elevation-2);
+    transform-origin: top center;
+    animation: ui-pop var(--duration-fast) var(--ease-out);
   }
   .ui-palette__search {
     display: flex;
@@ -1559,6 +1614,7 @@
     padding: var(--space-2);
     list-style: none;
     overflow-y: auto;
+    overscroll-behavior: contain;
   }
   .ui-palette__group {
     margin: 0;

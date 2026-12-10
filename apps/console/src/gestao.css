@@ -574,9 +574,11 @@
     cursor: pointer;
     white-space: nowrap;
   }
-  .gestao-metric__toggle:hover {
-    color: var(--color-text);
-    background: var(--color-surface-hover);
+  @media (hover: hover) and (pointer: fine) {
+    .gestao-metric__toggle:hover {
+      color: var(--color-text);
+      background: var(--color-surface-hover);
+    }
   }
   .gestao-metric__toggle:focus-visible {
     outline: none;
@@ -796,8 +798,10 @@
     background: none;
     cursor: pointer;
   }
-  .ops-audit__toggle:hover {
-    color: var(--color-text);
+  @media (hover: hover) and (pointer: fine) {
+    .ops-audit__toggle:hover {
+      color: var(--color-text);
+    }
   }
   .ops-audit__toggle:focus-visible {
     outline: none;

@@ -344,8 +344,10 @@
     position: relative;
     transition: background-color var(--duration-fast) var(--ease-out);
   }
-  .fiscal-doc-table tbody tr:hover {
-    background: var(--color-surface-hover);
+  @media (hover: hover) and (pointer: fine) {
+    .fiscal-doc-table tbody tr:hover {
+      background: var(--color-surface-hover);
+    }
   }
   /* O botão do console é `position: relative`; aqui a área dele precisa se medir pela linha. */
   .fiscal-row-link {
@@ -452,9 +454,11 @@
       border-color var(--duration-fast) var(--ease-out),
       background-color var(--duration-fast) var(--ease-out);
   }
-  .fiscal-dropzone:hover {
-    border-color: var(--color-primary);
-    background: var(--color-surface-hover);
+  @media (hover: hover) and (pointer: fine) {
+    .fiscal-dropzone:hover {
+      border-color: var(--color-primary);
+      background: var(--color-surface-hover);
+    }
   }
   .fiscal-dropzone:has(input:focus-visible) {
     outline: 2px solid var(--color-focus);
@@ -631,9 +635,11 @@
     font-size: var(--text-xs);
     color: var(--color-text-muted);
   }
-  .fiscal-import-file__details .ui-disclosure__summary:hover {
-    background: none;
-    color: var(--color-text);
+  @media (hover: hover) and (pointer: fine) {
+    .fiscal-import-file__details .ui-disclosure__summary:hover {
+      background: none;
+      color: var(--color-text);
+    }
   }
   .fiscal-import-file__details .ui-disclosure__body {
     padding-inline: 0;

@@ -13,6 +13,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Icon, type IconName } from "./icons";
+import { usePresence } from "./presence";
 
 type Placement = "bottom-start" | "bottom-end" | "top-start" | "top-end";
 const MenuContext = createContext<{ close: (returnFocus?: boolean) => void } | null>(null);
@@ -58,11 +59,13 @@ export function Menu({
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
+  const { mounted: shown, closing } = usePresence(open, menu);
   const [focusOnOpen, setFocusOnOpen] = useState<"first" | "last">("first");
   const [position, setPosition] = useState<CSSProperties>({});
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
-  const interested = open || hovered || focused;
+  // Durante a saída o painel ainda aparece: os itens não podem virar "Carregando…" no fade.
+  const interested = shown || hovered || focused;
   useEffect(() => {
     onInterest?.(interested);
   }, [onInterest, interested]);
@@ -168,10 +171,18 @@ export function Menu({
       >
         {trigger}
       </button>
-      {open &&
+      {shown &&
         createPortal(
           <MenuContext.Provider value={{ close }}>
-            <div ref={menu} className="ui-menu" style={position} onKeyDown={onMenuKey}>
+            <div
+              ref={menu}
+              className="ui-menu"
+              data-state={closing ? "closed" : "open"}
+              // Na saída, o painel só anima: nada nele recebe clique, toque ou foco.
+              inert={closing || undefined}
+              style={position}
+              onKeyDown={onMenuKey}
+            >
               {header}
               <div id={`${id}-menu`} role="menu" aria-labelledby={`${id}-button`}>
                 {children}

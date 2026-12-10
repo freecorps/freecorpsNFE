@@ -150,8 +150,10 @@
     font-size: var(--text-sm);
     color: var(--color-text-muted);
   }
-  .home-quiet > .ui-disclosure__summary:hover {
-    color: var(--color-text);
+  @media (hover: hover) and (pointer: fine) {
+    .home-quiet > .ui-disclosure__summary:hover {
+      color: var(--color-text);
+    }
   }
   .home-quiet > .ui-disclosure__body {
     padding-inline: 0;
