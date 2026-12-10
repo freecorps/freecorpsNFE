@@ -78,6 +78,9 @@ atomicamente: cinco tentativas por IP/rota para login, cadastro e alteração
 de credencial; três nas rotas OTP; trinta nas demais. Rotas desconhecidas usam
 um único grupo. IPv6 usa /64; clientes atrás do mesmo NAT compartilham limite.
 Uma troca de janela permite a soma dos limites adjacentes em um intervalo curto.
+O login por senha tem ainda dez tentativas por conta a cada 15 minutos
+(`SIGN_IN_PER_ACCOUNT`), somando todos os IPs, com o e-mail normalizado como
+chave; a janela vale para conta existente ou não, e a resposta é o mesmo 429.
 Pedidos de cadastro, reenvio e recuperação têm ainda três solicitações por
 destinatário/minuto e dez por destinatário/dia UTC (`ACCOUNT_MAIL_PER_DAY`),
 somando todos os IPs e as rotas de cadastro, reenvio, recuperação e troca de

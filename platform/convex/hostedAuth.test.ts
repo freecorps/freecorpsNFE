@@ -9,6 +9,7 @@ import {
 import { accountSenderName } from "./lib/accountMail";
 import { ACCOUNT_MAIL_PER_DAY } from "./lib/authRequest";
 import { platformTest, type PlatformTest } from "../../tests/helpers/platform";
+import { SIGN_IN_PER_ACCOUNT } from "./lib/authRequest";
 
 const origin = "https://freecorpsnfe-validation.freecorps.workers.dev";
 const site = "https://modest-seal-118.convex.site";
@@ -243,6 +244,61 @@ it("refuses unsigned calls, forged IPs and foreign origins before creating an ac
     "Local mailbox unavailable",
   );
 });
+it("limits password sign-ins per account across IPs, without touching other accounts", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.UTC(2026, 11, 10, 3));
+  try {
+    const t = platformTest();
+    const otp = await signup(t);
+    expect((await request(t, "/email-otp/verify-email", { email, otp })).status).toBe(200);
+    // One wrong password from each address: every IP stays far below its own window.
+    const statuses: number[] = [];
+    for (let i = 1; i <= SIGN_IN_PER_ACCOUNT + 1; i++)
+      statuses.push(
+        (
+          await request(
+            t,
+            "/sign-in/email",
+            { email, password: "wrong-password-1" },
+            `198.51.100.${i}`,
+          )
+        ).status,
+      );
+    expect(statuses).toEqual([...Array(SIGN_IN_PER_ACCOUNT).fill(401), 429]);
+    // The right password waits for the window too, and the same address in another case counts.
+    expect((await request(t, "/sign-in/email", { email, password }, "198.51.100.99")).status).toBe(
+      429,
+    );
+    expect(
+      (
+        await request(
+          t,
+          "/sign-in/email",
+          { email: email.toUpperCase(), password },
+          "198.51.100.98",
+        )
+      ).status,
+    ).toBe(429);
+    // Another account is not affected.
+    expect(
+      (
+        await request(
+          t,
+          "/sign-in/email",
+          { email: "outra@example.com", password },
+          "198.51.100.97",
+        )
+      ).status,
+    ).toBe(401);
+    vi.setSystemTime(Date.UTC(2026, 11, 10, 3, 15, 1));
+    expect((await request(t, "/sign-in/email", { email, password }, "198.51.100.99")).status).toBe(
+      200,
+    );
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("atomically limits parallel clients and shares an IPv6 /64 bucket", async () => {
   const t = platformTest();
   const attempts = await Promise.all(

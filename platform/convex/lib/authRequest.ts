@@ -59,6 +59,21 @@ export const accountInitiationRoutes = new Set([
   "/email-otp/request-password-reset",
   "/forget-password/email-otp",
 ]);
+/** Password sign-ins one account accepts per 15 minutes, across every IP. */
+export const SIGN_IN_PER_ACCOUNT = 10;
+
+/** The normalized `email` of a JSON body, or null; Better Auth answers a malformed body itself. */
+function emailOf(body: Uint8Array) {
+  try {
+    const input: unknown = JSON.parse(new TextDecoder().decode(body));
+    return input && typeof input === "object" && "email" in input && typeof input.email === "string"
+      ? input.email.trim().toLowerCase() || null
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export function accountRequestAccepted() {
   return Response.json(
     { requestAccepted: true, delivery: "unconfirmed" },
@@ -125,6 +140,29 @@ export async function prepareAuthRequest(
       { code: "TOO_MANY_REQUESTS" },
       { status: 429, headers: { "Retry-After": retryAfter, "X-Retry-After": retryAfter } },
     );
+  }
+  // The IP window above cannot see an attack spread over many addresses against one account.
+  if (request.method === "POST" && route === "/sign-in/email") {
+    const email = emailOf(body);
+    if (email) {
+      const account = await limiter.limit(ctx, "sign-in-account", {
+        key: await digest(email),
+        config: {
+          kind: "fixed window",
+          rate: SIGN_IN_PER_ACCOUNT,
+          capacity: SIGN_IN_PER_ACCOUNT,
+          period: 15 * 60_000,
+          start: 0,
+        },
+      });
+      if (!account.ok) {
+        const retryAfter = String(Math.max(1, Math.ceil(account.retryAfter / 1000)));
+        return Response.json(
+          { code: "TOO_MANY_REQUESTS" },
+          { status: 429, headers: { "Retry-After": retryAfter, "X-Retry-After": retryAfter } },
+        );
+      }
+    }
   }
   if (request.method === "POST" && accountInitiationRoutes.has(requestedRoute)) {
     if (!accounts.enabled) return Response.json({ code: "ACCOUNT_FLOW_DISABLED" }, { status: 400 });
