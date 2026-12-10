@@ -1,7 +1,7 @@
 import { ConvexError, v, type Infer } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
-import { deny, requireMembership, type CustodyOption } from "./organizationAccess";
+import { deny, requireMembership, type CustodyOption, type Proven } from "./organizationAccess";
 import { findCompany } from "./companyAccess";
 import { canManageProject, isConsoleProject, projectGrant } from "./projectAccess";
 import { requirePlatformEnvironment } from "../environment";
@@ -152,18 +152,30 @@ export const WRITE_ROLES: readonly string[] = ["owner", "admin", "operator"];
  * the role. Reading takes owner, admin, operator or viewer; writing, owner, admin or operator.
  * A developer reaches fiscal data only through the integrations it manages (`humanAccess`).
  * Without access to the company the answer is NOT_FOUND; with a role that cannot act,
- * SCOPE_DENIED.
+ * SCOPE_DENIED. `proven` is what the same function already checked (`requireMembership`).
  */
-export async function memberAccess(ctx: QueryCtx, scope: CompanyScope, write: boolean) {
+export async function memberAccess(
+  ctx: QueryCtx,
+  scope: CompanyScope,
+  write: boolean,
+  proven?: Proven,
+) {
   // `requireMembership` already refused an archived or closed organization, and `findCompany`
   // read the company: only the environment the deployment serves is left to check.
-  const { membership, user } = await requireMembership(ctx, scope.organizationId);
+  const member = await requireMembership(ctx, scope.organizationId, {}, proven);
+  const { membership, user } = member;
   const access = await findCompany(ctx, membership, scope.companyId);
   if (!access) return deny("NOT_FOUND");
   requirePlatformEnvironment();
   await companyServed(ctx, access.company, scope);
   if (!(write ? WRITE_ROLES : READ_ROLES).includes(membership.role)) deny("SCOPE_DENIED");
-  return { user, membership, company: access.company, accessVersion: access.accessVersion };
+  return {
+    user,
+    membership,
+    company: access.company,
+    accessVersion: access.accessVersion,
+    member,
+  };
 }
 /**
  * People read every record of the company, but change only what the console created: a record
@@ -205,14 +217,13 @@ export async function originOf(
  * issuance): the console rule, whatever project created it, for reading; writing only on
  * records of the console project. A developer keeps what it had before the console stopped
  * asking for a project: records of a project it manages, under that project's grant, and
- * writes only on `webhooks:manage` work.
+ * writes only on `webhooks:manage` work. `proven` is what the same function already checked.
  */
-export async function humanAccess(ctx: QueryCtx, op: Scope, write: boolean) {
-  const { membership, user } = await requireMembership(ctx, op.organizationId, {
-    outsider: "NOT_FOUND",
-  });
+export async function humanAccess(ctx: QueryCtx, op: Scope, write: boolean, proven?: Proven) {
+  const member = await requireMembership(ctx, op.organizationId, { outsider: "NOT_FOUND" }, proven);
+  const { membership, user } = member;
   if (membership.role !== "developer") {
-    const access = await memberAccess(ctx, op, write);
+    const access = await memberAccess(ctx, op, write, member);
     if (write) await requireConsoleRecord(ctx, op);
     return access.user;
   }

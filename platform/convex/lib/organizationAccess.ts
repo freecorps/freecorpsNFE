@@ -91,24 +91,57 @@ export async function findMembership(
  * `ORGANIZATION_ARCHIVED` from the freeze to the end of the rehydration.
  */
 export type CustodyOption = { archived?: "allowed" };
-/** A closed organization only admits the export of its data, while the window lasts. */
+type MembershipOptions = { closed?: "export"; outsider?: "NOT_FOUND" } & CustodyOption;
+/**
+ * What `requireMembership` proved. `hot` says the cold-custody check ran (no `archived:
+ * "allowed"`); `closure` is not null only for a closed organization whose export was admitted.
+ */
+export type Member = {
+  user: AuthUser;
+  membership: Doc<"memberships">;
+  organization: Doc<"organizations">;
+  closure: Awaited<ReturnType<typeof closureOf>>;
+  hot: boolean;
+};
+/**
+ * What the caller already proved in the same function (#570): the user of `requireUser`, or a
+ * `Member`. A `Member` of the same organization whose options cover the ones asked now is the
+ * answer; anything else runs the check again, reusing only the user.
+ */
+export type Proven = { user: AuthUser } | Member;
+function covers(proven: Proven, organizationId: Id<"organizations">, options: MembershipOptions) {
+  return (
+    "membership" in proven &&
+    proven.organization._id === organizationId &&
+    (proven.hot || options.archived === "allowed") &&
+    (proven.closure === null || options.closed === "export")
+  );
+}
+/**
+ * A closed organization only admits the export of its data, while the window lasts. `proven`
+ * is what the same function already checked; it saves reading the session, the user and the
+ * membership again, never the check.
+ */
 export async function requireMembership(
   ctx: QueryCtx,
   organizationId: Id<"organizations">,
-  options: { closed?: "export"; outsider?: "NOT_FOUND" } & CustodyOption = {},
-) {
-  const user = await requireUser(ctx);
+  options: MembershipOptions = {},
+  proven?: Proven,
+): Promise<Member> {
+  if (proven && covers(proven, organizationId, options)) return proven as Member;
+  const user = proven?.user ?? (await requireUser(ctx));
   const membership = await findMembership(ctx, organizationId, user._id);
   // `outsider: "NOT_FOUND"`: a call that reached the organization through a record's id answers
   // as if the id did not exist, so a non-member cannot tell a foreign record from a missing one.
   if (!membership || membership.state !== "active") return deny(options.outsider);
   const organization = await ctx.db.get("organizations", organizationId);
   if (!organization) return deny();
-  if (options.archived !== "allowed") await assertOrganizationHot(ctx, organizationId);
+  const hot = options.archived !== "allowed";
+  if (hot) await assertOrganizationHot(ctx, organizationId);
   const closure = await closureOf(ctx, organizationId);
   if (closure && !(options.closed === "export" && exportWindowOpen(closure, clockOf(ctx))))
     return deny("ORGANIZATION_CLOSED");
-  return { user, membership, organization, closure };
+  return { user, membership, organization, closure, hot };
 }
 export function requireManager(membership: Doc<"memberships">) {
   if (membership.role !== "owner" && membership.role !== "admin") deny();

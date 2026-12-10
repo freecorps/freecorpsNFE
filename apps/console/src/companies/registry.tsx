@@ -2,6 +2,7 @@ import { UsageErrorNotice, UsageGuidance, isUsageCode } from "../billing/usage-e
 import { useState } from "react";
 import { useMutation } from "convex/react";
 import { useQuery } from "../lib/convex-query";
+import { useOperation } from "../operations/use-operation";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
@@ -199,7 +200,7 @@ function Refresh({
   const [requestKey, setRequestKey] = useState(() => crypto.randomUUID());
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
-  const operation = useQuery(api.operations.get, operationId ? { operationId } : "skip");
+  const operation = useOperation(operationId);
   const now = useNow(refreshAfter);
   const waiting = refreshAfter !== null && refreshAfter > now;
   const pending =

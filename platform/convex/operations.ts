@@ -505,10 +505,10 @@ export const get = query({
   args: { operationId: v.id("operations") },
   returns: operationSummary,
   handler: async (ctx, args) => {
-    await requireUser(ctx);
+    const user = await requireUser(ctx);
     const op = await ctx.db.get("operations", args.operationId);
     if (!op) return deny("NOT_FOUND");
-    await humanAccess(ctx, op, false);
+    await humanAccess(ctx, op, false, { user });
     return summary(op);
   },
 });
@@ -549,10 +549,10 @@ export const control = mutation({
   args: { operationId: v.id("operations"), action: controlKind, expectedGeneration: v.number() },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await requireUser(ctx);
+    const user = await requireUser(ctx);
     const op = await ctx.db.get("operations", args.operationId);
     if (!op) return deny("NOT_FOUND");
-    const user = await humanAccess(ctx, op, true);
+    await humanAccess(ctx, op, true, { user });
     await controlOperation(ctx, op, args.action, args.expectedGeneration, user._id);
     return null;
   },
