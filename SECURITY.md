@@ -10,6 +10,9 @@ Relate suspeitas de vulnerabilidade em privado, por um destes canais:
   relato fica visível só para quem relatou e para os mantenedores.
 - **E-mail:** `seguranca@nfe.freecorps.com.br`.
 
+Os mesmos canais estão em `https://nfe.freecorps.com.br/.well-known/security.txt`
+([docs/plataforma/PUBLIC.md](docs/plataforma/PUBLIC.md#cabeçalhos-de-segurança)).
+
 Issues, PRs e discussões são públicos; use-os só depois que a correção e a
 divulgação forem combinadas. A primeira resposta sai em até 5 dias úteis.
 Envie revisão afetada, reprodução mínima com dados inventados, impacto e

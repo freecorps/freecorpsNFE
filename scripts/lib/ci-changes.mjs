@@ -44,6 +44,8 @@ export const consumedDocumentation = [
   // Licenças: distribuição, inventário e cópia nos pacotes.
   "LICENSING.md",
   "docs/licenses/**",
+  // Canal de e-mail que apps/console/security-headers.test.ts confere no security.txt.
+  "SECURITY.md",
   // Contrato REST gerado, evidências e matriz de aceite.
   "docs/v1.0/**",
   // Termos arquivados, lidos pelos testes do console por hash.
