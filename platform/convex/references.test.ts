@@ -5,7 +5,12 @@ import { hashApiKey } from "./lib/apiKeyCrypto";
 import { canonicalEntries, sha256 } from "./lib/referenceDataset";
 import { FreecorpsClient } from "../../packages/sdk/src/index";
 import { routes } from "../../packages/contracts/src/external";
-import { referencePage, referenceLookup } from "../../packages/contracts/src/references";
+import {
+  cfopReference,
+  municipalityNcmReference,
+  referenceLookup,
+  referencePage,
+} from "../../packages/contracts/src/references";
 import { platformTest, signedIn } from "../../tests/helpers/platform";
 
 // Relógio fixo: as fixtures são relativas a este instante, longe de virada de dia e de mês
@@ -343,6 +348,13 @@ it("CFOP publica título, nota e indicadores da IT e recusa linha fora do format
   await f.publish(await f.stage(), 0);
   const ncm = referenceLookup.parse(await f.read({ code: "99000002" }));
   expect(ncm.entry).not.toHaveProperty("details");
+  // Each route's contract admits only its own table: no 4-digit code or `details` in NCM.
+  expect(municipalityNcmReference.lookup.safeParse(ncm).success).toBe(true);
+  expect(cfopReference.lookup.safeParse(ncm).success).toBe(false);
+  expect(cfopReference.lookup.safeParse(lookup.data).success).toBe(true);
+  expect(municipalityNcmReference.lookup.safeParse(lookup.data).success).toBe(false);
+  const disguised = { ...lookup.data, manifest: { ...lookup.data.manifest, dataset: "ncm" } };
+  expect(municipalityNcmReference.lookup.safeParse(disguised).success).toBe(false);
   await expect(f.read({ code: "9902" })).rejects.toThrow("INVALID_QUERY");
   await expect(f.read({ dataset: "cfop", code: "99000002" })).rejects.toThrow("INVALID_QUERY");
   const http = await f.t.fetch(`/v1/references/cfop/99021?companyId=${f.scope.companyId}`, {

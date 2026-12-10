@@ -78,6 +78,51 @@ export const referenceLookup = z.strictObject({
   status: z.enum(["valid", "out_of_validity", "validity_unknown", "not_found"]),
   entry: referenceEntry.nullable(),
 });
+const referenceLookupStatus = z.enum(["valid", "out_of_validity", "validity_unknown", "not_found"]);
+/**
+ * Each route answers with its own table: municipalities and NCM keep the shape they were
+ * published with (seven or eight digits, no `details`), and CFOP always carries its columns.
+ * `referencePage` and `referenceLookup` above stay the union the backend returns.
+ */
+const municipalityNcmManifest = referenceManifest.extend({
+  dataset: z.enum(["municipalities", "ncm"]),
+});
+const municipalityNcmEntry = referenceEntry
+  .omit({ details: true })
+  .extend({ code: z.string().regex(/^\d{7,8}$/) });
+const cfopManifest = referenceManifest.extend({ dataset: z.literal("cfop") });
+const cfopEntry = referenceEntry.extend({
+  code: z.string().regex(/^\d{4}$/),
+  details: cfopDetails,
+});
+export const municipalityNcmReference = {
+  page: z.strictObject({
+    manifest: municipalityNcmManifest,
+    date: referenceDate,
+    page: z.array(municipalityNcmEntry.extend({ status: referenceStatus })),
+    nextCursor: z.string().nullable(),
+  }),
+  lookup: z.strictObject({
+    manifest: municipalityNcmManifest,
+    date: referenceDate,
+    status: referenceLookupStatus,
+    entry: municipalityNcmEntry.nullable(),
+  }),
+};
+export const cfopReference = {
+  page: z.strictObject({
+    manifest: cfopManifest,
+    date: referenceDate,
+    page: z.array(cfopEntry.extend({ status: referenceStatus })),
+    nextCursor: z.string().nullable(),
+  }),
+  lookup: z.strictObject({
+    manifest: cfopManifest,
+    date: referenceDate,
+    status: referenceLookupStatus,
+    entry: cfopEntry.nullable(),
+  }),
+};
 export type ReferenceManifest = z.infer<typeof referenceManifest>;
 export type ReferenceEntry = z.infer<typeof referenceEntry>;
 export type ReferenceDataset = z.infer<typeof referenceDataset>;
