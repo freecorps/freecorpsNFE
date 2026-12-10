@@ -226,6 +226,63 @@ it("idempotências distintas e workers concorrentes convergem para uma nota lóg
   expect(await f.t.run((ctx) => ctx.db.query("documentArtifacts").take(3))).toHaveLength(2);
   expect([first.code, second.code].sort()).toEqual(["DUPLICATE", "IMPORTED"]);
 });
+it("NFC-e 65 importa, converge no reenvio e não colide com a NF-e 55 da mesma numeração (#540)", async () => {
+  const nfce = xmlFixture("nfce-authorized"),
+    nfe = xmlFixture("invoice-authorized"),
+    f = await fixture(nfce);
+  await f.t.run(async (ctx) => {
+    const key = (await ctx.db.get("apiKeys", f.scope.keyId))!;
+    await ctx.db.patch("apiKeys", key._id, { scopes: [...key.scopes, "documents:read"] });
+    const grant = (await ctx.db
+      .query("projectCompanies")
+      .withIndex("by_projectId_and_companyId", (q) =>
+        q.eq("projectId", f.scope.projectId).eq("companyId", f.scope.companyId),
+      )
+      .unique())!;
+    await ctx.db.patch("projectCompanies", grant._id, {
+      scopes: [...grant.scopes, "documents:read"],
+    });
+  });
+  const run = async (data: typeof nfce, key: string) => {
+    const batch = await f.reserve(data, key);
+    await f.upload(batch, data);
+    const op = await f.confirm(batch);
+    await f.t.action(internal.operationWorker.run, { operationId: op.operationId, generation: 1 });
+    return (await f.result(batch)).files[0]!;
+  };
+  const first = await run(nfce, "nfce"),
+    again = await run(nfce, "nfce-again"),
+    other = await run(nfe, "nfe");
+  expect([first.code, again.code, other.code]).toEqual(["IMPORTED", "DUPLICATE", "IMPORTED"]);
+  expect(again.documentId).toBe(first.documentId);
+  expect(other.documentId).not.toBe(first.documentId);
+  const docs = await f.t.run((ctx) => ctx.db.query("fiscalDocuments").take(5));
+  expect(docs.map((doc) => doc.model).sort()).toEqual(["55", "65"]);
+  const key = docs.find((doc) => doc.model === "65")!.fiscalKey;
+  expect(key.slice(20, 22)).toBe("65");
+  const company = f.scope.companyId;
+  const detail = await f.request(`/v1/documents/${first.documentId}?companyId=${company}`, "GET");
+  expect(detail.status).toBe(200);
+  const body = (await detail.json()).data;
+  expect(body).toMatchObject({
+    model: "65",
+    summary: { model: "65", key, kind: "invoice", total: "24.69" },
+    payload: { kind: "invoice", key, recipient: null },
+  });
+  expect(JSON.stringify(body.payload.totals)).toContain("IBSCBSTot.vBCIBSCBS");
+  const listed = await f.request(`/v1/documents?companyId=${company}&key=${key}`, "GET");
+  expect(
+    (await listed.json()).data.page.map((item: { id: string; model: string }) => [
+      item.id,
+      item.model,
+    ]),
+  ).toEqual([[first.documentId, "65"]]);
+  const danfe = await f.request(
+    `/v1/documents/${first.documentId}/danfe?companyId=${company}`,
+    "GET",
+  );
+  expect([danfe.status, (await danfe.json()).error.code]).toEqual([409, "DANFE_UNAVAILABLE"]);
+});
 it("arquivo de outra importação e storage já vinculado são recusados", async () => {
   const f = await fixture(),
     a = await f.reserve(),

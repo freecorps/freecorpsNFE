@@ -763,8 +763,8 @@ function DocumentList({
 const tabIds = ["dados", "itens", "eventos", "arquivos", "json"] as const;
 type TabId = (typeof tabIds)[number];
 /**
- * What the detail offers for each model: the DANFE and the rebuild from evidence exist only for
- * NF-e 55, as on the server. A model added to `documentModels` fails to compile here until it
+ * What the detail offers for each model, as on the server: the DANFE exists only for NF-e 55; the
+ * rebuild from evidence, for NF-e 55 and NFC-e 65 (#540). A model added to `documentModels` fails to compile here until it
  * answers.
  */
 const modelDetail: Record<
@@ -773,6 +773,12 @@ const modelDetail: Record<
 > = {
   "55": {
     danfe: true,
+    rebuild: true,
+    situationHelp:
+      "Essa situação vem das evidências preservadas. Reprocessar o XML não realiza uma nova consulta à SEFAZ.",
+  },
+  "65": {
+    danfe: false,
     rebuild: true,
     situationHelp:
       "Essa situação vem das evidências preservadas. Reprocessar o XML não realiza uma nova consulta à SEFAZ.",

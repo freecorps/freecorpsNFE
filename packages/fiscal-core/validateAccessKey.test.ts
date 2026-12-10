@@ -25,6 +25,18 @@ describe("validateAccessKey (#296)", () => {
       },
     });
   });
+  it("accepts the NFC-e 65 only when the caller asks for it (#540)", () => {
+    const nfce = withDigit("3526091122233300018165001000000069112345678");
+    expect(validateAccessKey(nfce)).toMatchObject({ ok: false, code: "NFE_MODEL_MISMATCH" });
+    expect(validateAccessKey(nfce, ["55", "65"])).toMatchObject({
+      ok: true,
+      parts: { model: "65", number: "69" },
+    });
+    expect(validateAccessKey(valid, ["55", "65"])).toMatchObject({ parts: { model: "55" } });
+    expect(
+      validateAccessKey(withDigit("3526091122233300018157001000000069112345678"), ["55", "65"]),
+    ).toMatchObject({ ok: false, reason: "model" });
+  });
   it("accepts the alphanumeric CNPJ and the issuer's CPF", () => {
     const alphanumeric = validateAccessKey(
       withDigit("53261212ABC34501DE3555002000001234912345678"),

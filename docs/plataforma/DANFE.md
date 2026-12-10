@@ -225,7 +225,9 @@ As marcas aparecem em todas as folhas.
 
 - DANFE paisagem (`tpImp` 2), o leiaute alternativo da NT 2026.010.
 - DANFE Simplificado, inclusive o Tipo 2 da NT 2026.002, e a etiqueta.
-- DANFE NFC-e (modelo 65): recusado com `DANFE_MODEL_UNSUPPORTED`.
+- DANFE NFC-e (modelo 65): o gerador recusa com `DANFE_MODEL_UNSUPPORTED`, e
+  a NFC-e importada (#540) responde `DANFE_UNAVAILABLE` (409), sem botão no
+  console.
 - Regras próprias de contingência além da indicação nos dados adicionais: o
   segundo código de barras do FS-DA e os textos de EPEC do MOC.
 - QR Code do grupo `infNFeSupl`: a NT 2026.010, item 4.5, deixa a regra para

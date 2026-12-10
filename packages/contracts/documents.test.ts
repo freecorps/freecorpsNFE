@@ -28,9 +28,16 @@ it("public projection preserves specific NF-e fields and exact decimals without 
 it("projection refuses incompatible model/kind and inconsistent decimal representations", () => {
   const model = processNfe(fixture("invoice-authorized")).normalized!.document;
   if (model.kind !== "invoice") throw new Error("invoice required");
-  expect(() =>
-    projectNfePayload({ ...model, key: model.key.slice(0, 20) + "65" + model.key.slice(22) }),
-  ).toThrow("DOCUMENT_MODEL_INVALID");
+  const withModel = (code: string) => model.key.slice(0, 20) + code + model.key.slice(22);
+  expect(() => projectNfePayload({ ...model, key: withModel("57") })).toThrow(
+    "DOCUMENT_MODEL_INVALID",
+  );
+  // #540: the NFC-e 65 is a full note; a summary or event under its key is not a stored shape.
+  expect(projectNfePayload({ ...model, key: withModel("65") }).key).toBe(withModel("65"));
+  const summary = processNfe(fixture("summary-authorized")).normalized!.document;
+  expect(() => projectNfePayload({ ...summary, key: withModel("65") })).toThrow(
+    "DOCUMENT_MODEL_INVALID",
+  );
   expect(() => projectNfePayload({ ...model, kind: "nfse" })).toThrow();
   expect(() =>
     projectNfeItem({

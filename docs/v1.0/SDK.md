@@ -102,7 +102,14 @@ também acrescenta `listCfop` e `getCfop`, em `/v1/references/cfop` (#545),
 e `listCstIbsCbs`, `getCstIbsCbs`, `listCstIbsCbsClassifications`,
 `listCClassTrib`, `getCClassTrib`, `listCCredPres` e `getCCredPres` (#546),
 que só existem a partir do SDK 0.3.0; as respostas de municípios, NCM e CFOP
-não mudam.
+não mudam. Também no 9.0.0, o enum `model` ganha `"65"`, da NFC-e importada
+(#540), com o mesmo `payload.kind: "invoice"` e o mesmo formato da NF-e 55, e
+a chave do payload aceita o modelo 65 nas posições 21 e 22; `getCapabilities`
+lista o `"65"` em `models` onde a importação existe, nunca na produção de uma
+empresa liberada só para a captura. O SDK 0.2.0
+recusa com `INVALID_RESPONSE` o documento, as versões e a página da lista que
+trazem uma NFC-e, e a resposta de `getCapabilities`. Um `switch` exaustivo sobre `model` precisa de um caso
+para `"65"` ou de um ramo padrão; o enum continua crescendo de forma aditiva.
 
 `packages/contracts/src/external.ts` é a única definição editável das estruturas
 REST. Os schemas Zod 4.6.0 validam a borda HTTP e o cliente; `z.infer` deriva os
@@ -423,11 +430,13 @@ e o token de upload entram no curl por stdin, sem argumentos de processo ou URL.
 
 `GET /v1/capabilities` exige chave vigente e ambiente correto. Informa capacidades
 implementadas, não concede permissões nem depende dos escopos da chave. Numa
-chave de sandbox, `models` traz `55` e `nfse`; a NF-e 55 entra por importação,
+chave de sandbox, `models` traz `55`, `65` e `nfse`; a NF-e 55 e a NFC-e 65
+entram por importação,
 e a NFS-e é emitida em sandbox, com transporte simulado; numa chave de
 `production`, a empresa que ativou a emissão real emite na Sefin Nacional. As NFS-e ABRASF
 importadas antes de 02/11/2026 continuam legíveis.
-`models` acompanha `capabilities`: `55` aparece com `documents.read`, e `nfse`
+`models` acompanha `capabilities`: `55` aparece com `documents.read`, `65`
+só com `documents.import` (#540), e `nfse`
 só com `documents.issue`, o único caminho por onde uma NFS-e entra desde a
 retirada da importação ABRASF. Numa chave de sandbox, `capabilities` lista `companies.read`, `documents.import`,
 `documents.read`, `documents.issue`, `documents.cancel`, `webhooks`,

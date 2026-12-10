@@ -247,7 +247,37 @@ custo.
 
 Hoje um XML ABRASF enviado pelo console, pela REST ou pelo SDK é recusado como
 qualquer leiaute desconhecido, com `XML_NAMESPACE_UNSUPPORTED`. A importação
-aceita só NF-e modelo 55: nota completa, resumo ou evento.
+aceita NF-e modelo 55 (nota completa, resumo ou evento) e NFC-e modelo 65.
+
+### NFC-e modelo 65
+
+Desde a #540, a importação aceita a NFC-e modelo 65 completa, como `NFe` ou
+`nfeProc`, pelo console, pela REST e pelo SDK. A NFC-e usa o leiaute 4.00 da
+NF-e e passa pelas mesmas etapas: XSD do PL_010g, identidade, assinatura e
+evidência do protocolo. O documento sai com `model: "65"` e o mesmo
+`payload.kind: "invoice"` da NF-e 55, inclusive os grupos `IBSCBS` e
+`IBSCBSTot` da NT 2025.002 e o `gPgtoVinc`, lidos como declarados. O grupo
+`infNFeSupl`, com o QR code do cupom, fica no XML original e aparece em
+`unsupportedFields` como não projetado, sem recusar a nota.
+
+O modelo da chave de acesso (posições 21 e 22) tem de bater com o `mod`: uma
+chave de modelo 55 numa nota com `mod` 65, ou o contrário, é recusada com
+`XML_FIELD_INVALID` antes de existir documento. A deduplicação usa o mesmo
+índice da NF-e, por organização, empresa, ambiente, modelo e chave; como a
+chave carrega o modelo, uma NF-e 55 e uma NFC-e 65 com a mesma UF, emitente,
+série e número são duas notas. Outro `mod` continua recusado com
+`XML_MODEL_UNSUPPORTED`.
+
+Uma NFC-e recusada antes da #540 com `XML_MODEL_UNSUPPORTED` não volta por
+"Reprocessar recusas técnicas": reenvie o XML, que entra como importação nova.
+
+Ficam fora: resumo e evento de NFC-e (um evento cuja chave é de modelo 65
+falha na identidade e chega como `IDENTITY_INVALID`, sem reprocessamento
+quando o evento for suportado; a NFC-e cancelada continua mostrando a
+situação do protocolo), captura e recuperação pela chave, que a distribuição
+DF-e só faz para a NF-e 55, o DANFE NFC-e
+([DANFE.md](DANFE.md#não-atendido)), a leitura do QR code para busca e a
+emissão.
 
 As NFS-e já importadas ficam só para leitura. Continuam na lista, na consulta,
 no download do lote original e na exportação, como `model: nfse` e
