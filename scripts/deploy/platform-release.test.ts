@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { expect, it } from "vite-plus/test";
 import { parse } from "yaml";
+import { adLandingRoutes } from "../../apps/console/ad-click-links";
 import { publishRevision } from "../lib/validation-deploy.mjs";
 import {
   releaseTarget,
@@ -139,7 +140,12 @@ it("publica a API REST no mesmo Worker, em host próprio e com o IP assinado", (
     { pattern: "api.nfe.freecorps.com.br", custom_domain: true },
   ]);
   expect(worker.vars.API_ORIGIN).toBe("https://api.nfe.freecorps.com.br");
-  expect(worker.assets.run_worker_first).toEqual(["/api/auth/*", "/v1/*", "/health", "/docs/404"]);
+  expect(worker.assets.run_worker_first).toEqual([
+    "/api/auth/*",
+    "/v1/*",
+    "/health",
+    ...adLandingRoutes,
+  ]);
   expect(worker.secrets.required).toEqual(["AUTH_PROXY_SECRET"]);
 });
 it.each(["push", "workflow_dispatch"])(

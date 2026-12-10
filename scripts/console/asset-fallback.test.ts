@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
+import { adLandingRoutes } from "../../apps/console/ad-click-links.ts";
 import { isPageRequest, serveAsset } from "../../apps/console/asset-fallback.ts";
 import { checkConsoleWorker } from "../lib/console.mjs";
 import { releaseWorker } from "../lib/platform-release.mjs";
@@ -70,7 +71,7 @@ describe("fallback dos arquivos estáticos", () => {
     },
   );
 
-  // /docs/404 is a file: run_worker_first sends it here, and it answers 404 too.
+  // /docs/404 is a file: run_worker_first (`/docs/*`) sends it here, and it answers 404 too.
   it.each(["/docs/pagina-inexistente", "/docs/api/inexistente", "/docs/velha.html", "/docs/404"])(
     "abre a página de não encontrado da documentação em %s, com status 404",
     async (path) => {
@@ -131,7 +132,14 @@ describe("configuração dos assets publicados", () => {
     );
     for (const config of [releaseWorker(target, root), validation, example]) {
       expect(config.assets.not_found_handling).toBe("none");
-      expect(config.assets.run_worker_first).toContain("/docs/404");
+      // #425: the landing and the guides pass through the Worker, which carries an ad click;
+      // `/docs/*` sends `/docs/404` there too.
+      expect(config.assets.run_worker_first).toEqual(expect.arrayContaining(adLandingRoutes));
+      // Wrangler refuses a rule that another `/*` rule already covers.
+      const rules: string[] = config.assets.run_worker_first;
+      for (const rule of rules)
+        for (const wide of rules.filter((other) => other !== rule && other.endsWith("/*")))
+          expect(rule.startsWith(wide.slice(0, -1)) && !rule.startsWith("!")).toBe(false);
     }
     expect(() =>
       checkConsoleWorker({

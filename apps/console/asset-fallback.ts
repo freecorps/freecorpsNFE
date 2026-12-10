@@ -62,7 +62,7 @@ async function page(
 }
 
 // The docs' not-found page is a file, so its own address would answer 200.
-// `run_worker_first` lists it, and the Worker answers it with 404 like any miss.
+// `run_worker_first` covers it (`/docs/*`), and the Worker answers it with 404 like any miss.
 export const docsNotFound = "/docs/404";
 // console.html, by the asset layer's html_handling.
 export const consolePage = "/console";

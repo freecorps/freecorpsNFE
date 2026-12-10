@@ -16,6 +16,7 @@ import { registryTables } from "./lib/registrySchema";
 import { certificateTables } from "./lib/certificateSchema";
 import { captureTables } from "./lib/captureSchema";
 import { accessTables } from "./lib/accessSchema";
+import { adConversionTables } from "./lib/adConversionSchema";
 import { closureTables } from "./lib/closureSchema";
 import { sandboxClosureTables } from "./lib/sandboxClosureSchema";
 import { delinquencyTables } from "./lib/delinquencySchema";
@@ -46,6 +47,7 @@ export default defineSchema({
   ...billingTables,
   ...coldArchiveTables,
   ...accessTables,
+  ...adConversionTables,
   ...closureTables,
   ...sandboxClosureTables,
   ...delinquencyTables,

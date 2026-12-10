@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { api } from "../../../../platform/convex/_generated/api";
 import { authClient } from "./auth";
 import { afterLoginHref, rememberEmail, rememberedEmail, safeRedirect } from "./session-handoff";
+import { adClickId } from "../../../../platform/ad-click";
 import { checkFields, fieldProps, focusFirstError, type FieldErrors } from "./account-validation";
 import { AuthLayout } from "./auth-layout";
 import { local } from "../lib/environment";
@@ -24,8 +25,15 @@ function NavigateHref({ href }: { href: string }) {
 export function Login() {
   const capabilities = useQuery(api.account.capabilities);
   const { isAuthenticated, isLoading } = useConvexAuth();
-  const search = useSearch({ strict: false }) as { redirect?: unknown; email?: unknown };
+  const search = useSearch({ strict: false }) as {
+    redirect?: unknown;
+    email?: unknown;
+    gclid?: unknown;
+  };
   const redirect = safeRedirect(search.redirect);
+  // #425: the ad click of a guide's "Entrar" goes on to "Criar conta" and with this sign-in; the
+  // server counts it only for an account created in the last days.
+  const gclid = adClickId(search.gclid);
   const [email, setEmail] = useState(() => {
     const fromUrl = typeof search.email === "string" ? search.email.trim() : "";
     return rememberedEmail() || (fromUrl.length <= 254 ? fromUrl : "");
@@ -53,7 +61,11 @@ export function Login() {
     }
     setBusy(true);
     try {
-      const result = await authClient.signIn.email({ email: email.trim(), password });
+      const result = await authClient.signIn.email({
+        email: email.trim(),
+        password,
+        ...(gclid ? { fetchOptions: { query: { gclid } } } : {}),
+      });
       if (result.error) {
         rememberEmail(email);
         setError(
@@ -70,7 +82,7 @@ export function Login() {
       setBusy(false);
     }
   }
-  const forward = redirect ? { redirect } : {};
+  const forward = { ...(redirect ? { redirect } : {}), ...(gclid ? { gclid } : {}) };
   return (
     <AuthLayout>
       <section className="auth-card" aria-labelledby="login-title">

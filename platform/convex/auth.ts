@@ -188,6 +188,19 @@ export function createAuth(ctx: GenericCtx<DataModel>, provision = false) {
           console.warn("ACCESS_RECORD_UNAVAILABLE");
         }
       }
+      // #425: the console sends the Google Ads click of the signup page with the sign-in that
+      // follows the account's verification (`?gclid=`, outside Better Auth's body). Only a
+      // successful sign-in names the account; `adConversions.record` decides whether it counts.
+      const gclid = path === "/sign-in/email" && new URL(request.url).searchParams.get("gclid");
+      if (gclid && response.ok && "runMutation" in ctx) {
+        try {
+          const userId = await accessUser(path, response);
+          if (typeof userId === "string")
+            await ctx.runMutation(internal.adConversions.record, { userId, gclid });
+        } catch {
+          console.warn("AD_CONVERSION_UNAVAILABLE");
+        }
+      }
       if (!local && request.method === "POST" && accountInitiationRoutes.has(path)) {
         // 202 acknowledges the request only, not account creation or email delivery.
         // Provider diagnostics stay server-side to avoid a known/unknown-account oracle.

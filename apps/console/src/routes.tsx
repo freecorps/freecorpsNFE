@@ -13,6 +13,7 @@ import { api } from "../../../platform/convex/_generated/api";
 import { membershipRoles, type MembershipRole } from "@freecorps/contracts/organizations";
 import { convex } from "./lib/convex-client";
 import { safeRedirect } from "./session/session-handoff";
+import { adClickId } from "../../../platform/ad-click";
 import { parseTask, taskOnTheWay, type ConsoleTask } from "./console-task";
 import {
   Unavailable,
@@ -154,9 +155,13 @@ const indexRoute = createRoute({
   component: () => <Navigate to="/console" replace />,
 });
 /** Search of the login and account screens: where to return and the e-mail to fill. */
-const accountSearch = (search: Record<string, unknown>): { redirect?: string; email?: string } => ({
+const accountSearch = (
+  search: Record<string, unknown>,
+): { redirect?: string; email?: string; gclid?: string } => ({
   redirect: safeRedirect(search.redirect),
   email: typeof search.email === "string" ? search.email : undefined,
+  // #425: the Google Ads click of the signup, sent with the sign-in that follows it.
+  gclid: adClickId(search.gclid) ?? undefined,
 });
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,

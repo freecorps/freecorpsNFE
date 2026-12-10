@@ -8,6 +8,7 @@ import {
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { arm as armAccess } from "./accessRecords";
+import { rearmAdConversion } from "./adConversions";
 import { armPurge } from "./organizationClosure";
 import { armGuard } from "./fiscalGuard";
 
@@ -16,7 +17,7 @@ import { armGuard } from "./fiscalGuard";
  * functions find each retention deadline whose job no longer exists and schedule it again. They
  * never trust the job ids stored in the restored rows.
  */
-const phases = ["closures", "telemetry", "access", "registry", "exports"] as const;
+const phases = ["closures", "telemetry", "access", "adConversions", "registry", "exports"] as const;
 const PAGE = 50;
 
 function phaseAt(index: number) {
@@ -96,6 +97,15 @@ async function scan(
       if (next) await armAccess(fix, notBefore(next.expiresAt));
     }
     return { checked: Number(Boolean(job)), missing, isDone: true, continueCursor: "" };
+  }
+  if (phase === "adConversions") {
+    const result = await ctx.db.query("adConversions").paginate(page);
+    for (const row of result.page) {
+      if (await alive(ctx, row.jobId)) continue;
+      missing++;
+      if (fix) await rearmAdConversion(fix, row);
+    }
+    return { ...result, checked: result.page.length, missing };
   }
   if (phase === "registry") {
     const result = await ctx.db.query("registryCache").paginate(page);
