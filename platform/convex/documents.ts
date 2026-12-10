@@ -475,9 +475,10 @@ export const canProcess = query({
   args: companyScopeFields,
   returns: v.boolean(),
   handler: async (ctx, args) => {
-    await documentAccess(ctx, args);
+    // Without a key, `documentAccess` answers the member it checked (#570).
+    const read = await documentAccess(ctx, args);
     try {
-      await memberAccess(ctx, { ...args, task: importTask }, true);
+      await memberAccess(ctx, { ...args, task: importTask }, true, read?.member);
       return true;
     } catch (error) {
       if (error instanceof ConvexError && ["NOT_FOUND", "SCOPE_DENIED"].includes(error.data?.code))

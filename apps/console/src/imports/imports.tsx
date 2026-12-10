@@ -12,6 +12,7 @@ import { environmentNames, useDeployment } from "../lib/deployment";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useConvex, useMutation } from "convex/react";
 import { useQuery } from "../lib/convex-query";
+import { useOperation } from "../operations/use-operation";
 import { Link, useSearch, useNavigate } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../platform/convex/_generated/api";
@@ -1594,7 +1595,7 @@ function ProcessingActions({
     [busy, setBusy] = useState(false),
     [error, setError] = useState<ReactNode>("");
   const [expanded, setExpanded] = useState(false);
-  const operation = useQuery(api.operations.get, operationId ? { operationId } : "skip");
+  const operation = useOperation(operationId);
   const history = useContent(
     api.contentRead.importHistoryToken,
     api.documentContentNode.importHistoryRead,

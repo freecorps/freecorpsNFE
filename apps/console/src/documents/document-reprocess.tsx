@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useMutation } from "convex/react";
-import { useQuery } from "../lib/convex-query";
+import { useOperation } from "../operations/use-operation";
 import type { FunctionArgs } from "convex/server";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
@@ -23,7 +23,7 @@ export function Reprocess({
   const [operationId, setOperationId] = useState<Id<"operations"> | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState<ReactNode>("");
-  const operation = useQuery(api.operations.get, operationId ? { operationId } : "skip");
+  const operation = useOperation(operationId);
   const terminal = operation?.state === "succeeded" || operation?.state === "failed";
   const labels: Record<string, string> = {
     queued: "na fila",

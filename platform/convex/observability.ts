@@ -44,10 +44,10 @@ export const operation = query({
   args: { organizationId: v.id("organizations"), operationId: v.id("operations") },
   returns: operationSummary.omit("result"),
   handler: async (ctx, a) => {
-    await manager(ctx, a.organizationId);
+    const access = await manager(ctx, a.organizationId);
     const op = await ctx.db.get("operations", a.operationId);
     if (!op || op.organizationId !== a.organizationId) return deny("NOT_FOUND");
-    await humanAccess(ctx, op, false);
+    await humanAccess(ctx, op, false, access);
     const { result: _result, ...safe } = summary(op);
     return safe;
   },

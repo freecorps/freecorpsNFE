@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { ConvexError } from "convex/values";
 import type { FunctionReturnType } from "convex/server";
-import { useQuery } from "../lib/convex-query";
+import { useOperation } from "../operations/use-operation";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import {
@@ -461,7 +461,7 @@ function Followed({
   org: UsageOrg;
   onClose: () => void;
 }) {
-  const operation = useQuery(api.operations.get, { operationId });
+  const operation = useOperation(operationId);
   const now = useNow(operation?.nextAttemptAt ?? null);
   const production = scope.environment === "production";
   const status = operation === undefined ? null : recoveryStatus(operation, production, now);

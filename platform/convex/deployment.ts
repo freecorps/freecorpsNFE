@@ -3,7 +3,7 @@ import { query } from "./_generated/server";
 import { baseEnvironment } from "./lib/environmentAccess";
 import { fiscalCaptureEnabled } from "./lib/fiscalCaptureRelease";
 import { fiscalIssuanceEnabled } from "./lib/issuanceRelease";
-import { findMembership, requireMembership, requireUser } from "./lib/organizationAccess";
+import { denialCode, requireMembership, requireUser } from "./lib/organizationAccess";
 import { environment } from "./lib/projectValues";
 
 /**
@@ -42,13 +42,21 @@ export const environments = query({
   args: { organizationId: v.id("organizations") },
   returns: v.union(v.null(), v.array(environment)),
   handler: async (ctx, args) => {
+    // One read of the membership (#570): `outsider: "NOT_FOUND"` is the refusal of a person who
+    // is not an active member, and only that one becomes `null`.
     const user = await requireUser(ctx);
-    const member = await findMembership(ctx, args.organizationId, user._id);
-    if (!member || member.state !== "active") return null;
-    const { membership } = await requireMembership(ctx, args.organizationId, {
-      archived: "allowed",
-      closed: "export",
-    });
+    let membership;
+    try {
+      ({ membership } = await requireMembership(
+        ctx,
+        args.organizationId,
+        { archived: "allowed", closed: "export", outsider: "NOT_FOUND" },
+        { user },
+      ));
+    } catch (error) {
+      if (denialCode(error) === "NOT_FOUND") return null;
+      throw error;
+    }
     const base = baseEnvironment();
     if (base === "production") return [base];
     // One row per company, read until the first released one: no cap may hide Produção.
