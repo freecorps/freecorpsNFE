@@ -105,6 +105,13 @@ declarado (#501). Cada pagamento traz o código do meio de pagamento
 que continua como declarado; as regras de validação dessa NT não são
 avaliadas.
 Documentos anteriores vêm com `nt2026006: null` até o reprocessamento.
+`payment` traz o grupo `pag` da NF-e (#13): cada forma de pagamento
+(`detPag`) com o código `tPag`, a descrição da tabela nacional de meios de
+pagamento de 06/03/2026 em `tPagLabel` (ou `null` fora dela), o valor `vPag`
+em decimal exato e os dados de cartão ou pagamento eletrônico, além do
+`vTroco`. O grupo é lido como declarado: não confirma pagamento nem
+liquidação, e a soma não é conferida com o total. Documentos anteriores vêm
+com `payment: null` até o reprocessamento.
 
 **Eventos da Reforma Tributária.** Os eventos do fornecedor 112110 a 112150
 (NT 2025.002 v1.40), importados ou capturados, entram no histórico da NF-e e
@@ -276,6 +283,9 @@ linhas de auditoria sem lote, o painel deixa de mostrar a fila da fonte
   levantamento datado e `bun run xml:portal` (#389).
 - Evento 110300, Vinculação Pagamento (NT 2026.006), no histórico da NF-e,
   importado ou capturado, sem mudar a situação nem confirmar pagamento (#405).
+- Informações de pagamento da NF-e (`pag`), com valores em decimal exato e a
+  descrição da forma de pagamento na tabela nacional, sem confirmar
+  pagamento (#13).
 - O autor de um evento do emitente precisa ser o emitente da chave de acesso
   (#532).
 - Recusas técnicas de um leitor anterior são reprocessadas a pedido no

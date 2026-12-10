@@ -82,7 +82,7 @@ describe("GTIN of the commercial and tributary units", () => {
   });
   it("stays out of the fiscal evidence fingerprint, so reprocessing an old original agrees", () => {
     const now = processNfe(Buffer.from(authorized), options);
-    // What nfe-parser/8 recorded for the same bytes: no gtin in the items.
+    // What nfe-parser/9 recorded for the same bytes: no gtin in the items.
     const before: ProcessedNfe = structuredClone(now);
     const stored = before.parsing?.document;
     if (stored?.kind !== "invoice") throw new Error("invoice required");

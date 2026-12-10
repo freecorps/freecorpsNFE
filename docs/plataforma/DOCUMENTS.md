@@ -304,6 +304,92 @@ leiaute e das regras de 2027, que a plataforma não avalia.
 Como `purpose`, os campos de `nt2026008` ficam fora do fingerprint da evidência
 fiscal; reprocessar um original antigo não cria divergência por causa deles.
 
+### Informações de pagamento (`pag`)
+
+Desde o `nfe-parser/9` (#13), o parser lê o grupo `infNFe/pag` da NF-e e da
+NFC-e (grupo YA do MOC), e a projeção o entrega em `payment`: um item por
+`detPag`, até 100, na ordem do XML, e o `vTroco`. A NT 2026.006 v1.00, página
+3, diz que o grupo de vinculação do split payment "não exclui a obrigação de
+preenchimento dos campos dos grupos 'YA. Informações de Pagamento'"; ler o
+`pag` é a base sobre a qual o vínculo e uma futura conferência se apoiam. As
+descrições são as do XSD do PL_010g:
+
+| Campo              | Descrição no XSD                                                                              | No console                            |
+| ------------------ | --------------------------------------------------------------------------------------------- | ------------------------------------- |
+| `indPag`           | "Indicador da Forma de Pagamento: 0-Pagamento à Vista; 1-Pagamento à Prazo"                   | À vista ou A prazo                    |
+| `tPag`             | "Forma de Pagamento"                                                                          | Descrição da tabela nacional e código |
+| `xPag`             | "Descrição do Meio de Pagamento"                                                              | Texto declarado                       |
+| `vPag`             | "Valor do Pagamento"                                                                          | Valor em reais                        |
+| `dPag`             | "Data do Pagamento"                                                                           | Data, sem fuso                        |
+| `CNPJPag`, `UFPag` | "CNPJ transacional do pagamento" e a UF desse CNPJ                                            | CNPJ com a pontuação e UF             |
+| `card/tpIntegra`   | "Tipo de Integração do processo de pagamento com o sistema de automação"                      | Integrado ou não integrado            |
+| `card/CNPJ`        | "CNPJ da instituição de pagamento"                                                            | CNPJ com a pontuação                  |
+| `card/tBand`       | "Bandeira da operadora de cartão"                                                             | Código                                |
+| `card/cAut`        | "Número de autorização da operação com cartões, PIX, boletos e outros pagamentos eletrônicos" | Texto declarado                       |
+| `card/CNPJReceb`   | "CNPJ do beneficiário do pagamento"                                                           | CNPJ com a pontuação                  |
+| `card/idTermPag`   | "Identificador do terminal de pagamento"                                                      | Texto declarado                       |
+| `vTroco`           | "Valor do Troco"                                                                              | Valor em reais                        |
+
+`vPag` e `vTroco` são decimais exatos (`TDec_1302`), lidos e normalizados
+pelos helpers de `@freecorps/fiscal-core`: o texto declarado e a escala
+passam inteiros para a REST, sem ponto flutuante nem arredondamento. Códigos e
+CNPJs ficam como texto, com os zeros à esquerda. Um campo opcional que o XML
+omite é `null`, nunca zero.
+
+| Situação                                         | `payment`                          |
+| ------------------------------------------------ | ---------------------------------- |
+| Grupo com pagamentos                             | `{ "detPag": [ … ], "vTroco": … }` |
+| Grupo ausente ou sem `detPag`, recusado pelo XSD | `{ "detPag": [], "vTroco": … }`    |
+| Versão processada antes do `nfe-parser/9`        | `null`; reprocesse o documento     |
+
+O parser confere os formatos do PL_010g, nem mais nem menos: `tPag` e `tBand`
+com dois dígitos; `indPag` 0 ou 1; `tpIntegra` 1 ou 2; `dPag` como data do
+calendário dos anos 2000 (`TData`); `CNPJPag`, `card/CNPJ` e
+`card/CNPJReceb` com 14 posições; `UFPag` como uma das 27 UFs, só junto do
+`CNPJPag`; `xPag` (2 a 60), `cAut` (1 a 128) e `idTermPag` (1 a 40) como
+`TString`. Um valor fora desses formatos recusa a importação com
+`XML_FIELD_INVALID`, um `vPag` ou `vTroco` que não é decimal não negativo com
+`XML_DECIMAL_INVALID`; mais de duas casas decimais falham a etapa de normalização (`NORMALIZATION_INVALID` em `checks.normalization`)
+e mais de 100 `detPag` com `XML_LIMIT_EXCEEDED`. Reprocessar um documento cujo
+original tem o grupo nesse estado grava uma versão recusada, que não
+substitui a publicada. O formato exato do decimal (`TDec_1302`: até 13
+dígitos inteiros, duas casas, sem zero à esquerda) fica com a etapa XSD, como em
+`vNF`: um `vPag` de `1.5` é lido e a nota sai com `XSD_INVALID`. A anotação do
+XSD diz que `vPag` "poderá ser omitida quando a tag tPag=90", mas o elemento
+não tem `minOccurs="0"`; o parser segue o schema e recusa o `detPag` sem
+`vPag`.
+
+#### Forma de pagamento (`tPag`)
+
+O XSD confere só os dois dígitos de `tPag`. `tPagLabel` traz a descrição do
+código na
+[Tabela de Meios de pagamento](https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=uekMIW1ydFM%3D)
+nacional publicada em 06/03/2026 (XLSX com SHA-256
+`f85d4a6d50390f824921703d166d3f2f4ec637b7244fa922248ef14e782d8a2d`), coluna
+"Descrição", sem os espaços finais de 05 e 24. A tabela fica em
+`packages/contracts/src/documents.ts` (`nfePaymentTypeLabels`, com
+`nfePaymentTypeLabelsSource`). É a mesma tabela que traz os códigos 15, 17,
+18, 20, 23 e 24 do `tpMeioPgto`, mas o `gPgtoVinc` usa as descrições do IT
+DFe 2026.001 ([abaixo](#meio-de-pagamento-tpmeiopgto)); as duas listas de
+rótulos ficam separadas porque vêm de fontes diferentes.
+
+Um código fora da tabela continua como declarado, com `tPagLabel: null`, e o
+console mostra "Fora da Tabela de Meios de Pagamento de 06/03/2026" com o
+código. O rótulo é derivado na projeção, não gravado: uma versão nova da
+tabela não exige reprocessar.
+
+**O que a plataforma não avalia.** O grupo descreve o pagamento declarado
+pelo emitente. A plataforma não confere `vPag` com `vNF` nem com o troco,
+não aplica as regras de validação do MOC sobre o grupo (por exemplo, `xPag`
+exigido para `tPag` 99, ou `card` para cartões) e não confirma pagamento,
+liquidação financeira ou recolhimento de IBS e CBS. O grupo não muda a
+situação fiscal e, como `nt2026006`, fica fora do fingerprint da evidência
+fiscal: reprocessar um original antigo não cria `PROCESSING_DISAGREEMENT`.
+
+No console, o cartão "Informações de pagamento" aparece na aba Dados de toda
+NF-e completa lida pelo `nfe-parser/9`; numa versão anterior, a aba diz que o
+grupo não foi extraído e pede o reprocessamento.
+
 ### Vinculação com a transação de pagamento (NT 2026.006)
 
 O PL_010g traz também o grupo opcional `infNFe/gPgtoVinc`, "Informações da
@@ -447,7 +533,7 @@ XML é exibido com nó de texto React, sem interpretar HTML.
 
 ### GTIN dos itens
 
-O parser `nfe-parser/9` lê `prod/cEAN` e `prod/cEANTrib` de cada item, e a
+O parser `nfe-parser/10` lê `prod/cEAN` e `prod/cEANTrib` de cada item, e a
 projeção os entrega em `gtin.commercial` e `gtin.tributary`, nos itens
 (`/items` e exportação). O XSD do PL_010g descreve `cEAN` como "GTIN (Global
 Trade Item Number) do produto, antigo código EAN ou código de barras" e
@@ -455,14 +541,14 @@ Trade Item Number) do produto, antigo código EAN ou código de barras" e
 código EAN ou código de barras", com o padrão
 `SEM GTIN|[0-9]{0}|[0-9]{8}|[0-9]{12,14}`.
 
-| No XML                                    | `gtin.commercial` / `gtin.tributary`                  | No console                                                                      |
-| ----------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------- |
-| Código de 8, 12, 13 ou 14 dígitos         | O texto declarado, com os zeros à esquerda            | O código, em fonte monoespaçada                                                 |
-| `SEM GTIN`                                | `"SEM GTIN"`                                          | `SEM GTIN`                                                                      |
-| Elemento vazio, que o XSD admite          | `""`                                                  | Vazio no XML                                                                    |
-| Elemento ausente, que o XSD recusa        | `null`                                                | Não informado no XML                                                            |
-| Valor fora do padrão (letras, 7 dígitos)  | O texto declarado; a etapa XSD registra `XSD_INVALID` | O texto declarado                                                               |
-| Versão processada antes do `nfe-parser/9` | `gtin: null` no item                                  | "Não extraído nesta versão. Reprocesse o documento para lê-lo do XML original." |
+| No XML                                     | `gtin.commercial` / `gtin.tributary`                  | No console                                                                      |
+| ------------------------------------------ | ----------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Código de 8, 12, 13 ou 14 dígitos          | O texto declarado, com os zeros à esquerda            | O código, em fonte monoespaçada                                                 |
+| `SEM GTIN`                                 | `"SEM GTIN"`                                          | `SEM GTIN`                                                                      |
+| Elemento vazio, que o XSD admite           | `""`                                                  | Vazio no XML                                                                    |
+| Elemento ausente, que o XSD recusa         | `null`                                                | Não informado no XML                                                            |
+| Valor fora do padrão (letras, 7 dígitos)   | O texto declarado; a etapa XSD registra `XSD_INVALID` | O texto declarado                                                               |
+| Versão processada antes do `nfe-parser/10` | `gtin: null` no item                                  | "Não extraído nesta versão. Reprocesse o documento para lê-lo do XML original." |
 
 O código nunca vira número. O parser não confere o padrão nem o dígito
 verificador: recusar o código no parser faria um original já aceito virar
@@ -472,12 +558,12 @@ XSD continua recusando o que está fora do padrão, com o efeito de sempre sobre
 a situação fiscal. Como em todo campo declarado, um elemento dentro de `cEAN` ou `cEANTrib`, ou um
 texto acima de 10.000 caracteres, recusa a importação com `XML_FIELD_INVALID`;
 o XSD também recusa esses XML, e reprocessar um original assim, aceito antes
-do `nfe-parser/9`, dá uma versão recusada, com a anterior preservada no
+do `nfe-parser/10`, dá uma versão recusada, com a anterior preservada no
 histórico. A plataforma não consulta o Cadastro Centralizado de GTIN
 (CCG): `gtin` é o que o emitente declarou, nunca um resultado de verificação
 cadastral.
 
-Uma versão processada antes do `nfe-parser/9` tem `gtin: null`. O
+Uma versão processada antes do `nfe-parser/10` tem `gtin: null`. O
 reprocessamento pelo console, por `POST /v1/documents/{documentId}/reprocess`
 ou pelo SDK extrai os códigos do XML original numa versão nova; as versões
 antigas continuam no histórico com `null`. Como `purpose`, `nt2026008` e
