@@ -275,7 +275,7 @@ proteção contra iframe e `noindex`. Só `/assets/*` e `/docs/assets/*`, onde
 os builds do console e da documentação gravam JavaScript, CSS e fontes com o
 hash do conteúdo no nome, trocam o `no-store` por
 `public, max-age=31536000, immutable` (`! Cache-Control` desliga o header
-herdado da regra `/*`). `landing.css`, `theme.js`, `/fonts/*`, `/landing/*`,
+herdado da regra `/*`). `landing.css`, `landing-below.css`, `theme.js`, `/fonts/*`, `/landing/*`,
 `favicon.png` e `favicon.ico` têm nome fixo e trocam o `no-store` por
 `no-cache`, que revalida pelo ETag; HTML e as páginas, dados e índices de
 `/docs` continuam `no-store`. Assets são públicos; dados exigem autenticação

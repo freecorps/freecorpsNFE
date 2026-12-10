@@ -155,7 +155,7 @@ function stripe() {
   });
 }
 
-// The pinned pipeline (landing.css) walks four stations as you scroll. This
+// The pinned pipeline (below.css) walks four stations as you scroll. This
 // marks the current one, so only its figure plays and restarts as it lights
 // up, and makes the rail stops jump to their station.
 function pipeline() {
@@ -163,7 +163,7 @@ function pipeline() {
   if (!section) return;
   const stations = [...section.querySelectorAll<HTMLElement>(".station")];
   const stops = [...section.querySelectorAll<HTMLButtonElement>("[data-station]")];
-  // Mirrors the condition that pins the section in landing.css.
+  // Mirrors the condition that pins the section in below.css.
   const pinned = window.matchMedia(
     "(prefers-reduced-motion: no-preference) and (min-width: 821px)",
   );

@@ -210,10 +210,10 @@ da raiz do mesmo site.
 
 Cache: `/assets/*` (console) e `/docs/assets/*` (documentação) têm
 `public, max-age=31536000, immutable`. Os estáticos de nome fixo, `theme.js`,
-`landing.css`, `/fonts/*`, `/landing/*`, `favicon.png` e `favicon.ico`, têm
+`landing.css`, `landing-below.css`, `/fonts/*`, `/landing/*`, `favicon.png` e `favicon.ico`, têm
 `no-cache`: o navegador guarda a cópia e a revalida pelo ETag a cada uso, e um
 arquivo inalterado custa um 304. O nome fica fixo porque `theme.js` é o script
-clássico do `index.html` e do `console.html`, o `robots.txt` cita `landing.css`, `/fonts/` e
+clássico do `index.html` e do `console.html`, o `robots.txt` cita as duas folhas da landing, `/fonts/` e
 `/landing/`, a documentação carrega as mesmas fontes, `/fonts/` guarda as
 licenças delas e os favicons são pedidos pelo nome. O resto fica com o `no-store` da regra `/*`,
 inclusive HTML, `docs.data` e os `.data` das páginas, `search.json`,
@@ -339,8 +339,14 @@ de emissão só no sandbox ou desligada.
 
 A página tem tema escuro único e figuras isométricas no estilo iso-glow (MIT, `LICENSES/iso-glow-MIT.txt`),
 uma por módulo em `landing/figures/`, cada uma com o próprio CSS e, quando
-reage a clique ou hover, um `.client.ts`. O plugin junta `landing/landing.css`,
-`landing/sections/*.css` e `landing/figures/*.css` em `/landing.css`. O HTML
+reage a clique ou hover, um `.client.ts`. O plugin monta duas folhas (#575).
+`/landing.css`, a única que bloqueia a primeira pintura, junta
+`landing/landing.css` (tokens, cabeçalho, vocabulário das figuras e hero) e
+`landing/figures/plant.css`, a figura do hero. `/landing-below.css` junta
+`landing/below.css`, `landing/sections/*.css` e as demais figuras; o HTML a
+liga logo depois do hero, então o navegador pinta o hero sem esperá-la e segura
+só o que vem depois do link. O `index.html` pré-carrega o poster do hero e as
+Geist 400 e 600. O HTML
 sai aceso no estado final e funciona sem JavaScript. `landing/client.ts`
 acrescenta as demos, as interações das figuras e, em desktop com WebGPU, os
 shaders do pacote `shaders`, carregados sob demanda, sem telemetria e em meia
@@ -350,7 +356,8 @@ que elas citam, no build e no `vp dev`, e falha se a versão instalada não for 
 revisada (#456, medições em `docs/v1.0/evidence/456/`). O módulo não é pedido
 em celular, com economia de dados, poucos recursos ou movimento reduzido.
 Antes do shader, o hero mostra `public/landing/hero-field.png`, o
-primeiro quadro do mesmo shader. Animações de figura pausam fora da tela e as
+primeiro quadro do mesmo shader. A figura do hero roda três ciclos de 7 s
+(um no celular e em tela de toque) e para no último quadro. Animações de figura pausam fora da tela e as
 seções abaixo da dobra usam `content-visibility: auto`. O mapa de cobertura
 usa contornos do Natural Earth (domínio público).
 A CSP em `public/_headers` não permite estilo inline, e o teste em

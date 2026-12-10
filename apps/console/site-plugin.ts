@@ -178,23 +178,33 @@ export function indexableHeaders(headers: string, docsFiles: string[], origin: s
   );
 }
 
-// The landing's stylesheet: the shared rules, then one file per section
-// (src/site/landing/sections/*.css) and per figure (src/site/landing/figures/*.css),
-// served as a single static /landing.css.
-export function landingStyles() {
-  const dir = new URL("./src/site/landing/", import.meta.url);
-  const folder = (name: string) => {
-    const url = new URL(`./${name}/`, dir);
-    return readdirSync(url)
-      .filter((file) => file.endsWith(".css"))
-      .sort()
-      .map((file) => `/* ${name}/${file} */\n${readFileSync(new URL(file, url), "utf8")}`);
-  };
-  return [
-    readFileSync(new URL("landing.css", dir), "utf8"),
-    ...folder("sections"),
-    ...folder("figures"),
-  ].join("\n");
+// The landing's stylesheets, in two static files (#575). /landing.css blocks the first
+// paint, so it holds only what the hero needs: the shared rules and the hero's figure.
+// /landing-below.css carries the rest (below.css, one file per section in
+// src/site/landing/sections/ and per figure in src/site/landing/figures/); the page
+// links it right after the hero (home.tsx), where it holds only what follows.
+const heroFigure = "plant.css";
+export const landingStylesheets = {
+  "landing.css": () => ["landing.css", `figures/${heroFigure}`].map(file).join("\n"),
+  "landing-below.css": () =>
+    [
+      "below.css",
+      ...folder("sections"),
+      ...folder("figures").filter((name) => name !== `figures/${heroFigure}`),
+    ]
+      .map(file)
+      .join("\n"),
+};
+const landingDir = new URL("./src/site/landing/", import.meta.url);
+function file(name: string) {
+  const css = readFileSync(new URL(name, landingDir), "utf8");
+  return name.includes("/") ? `/* ${name} */\n${css}` : css;
+}
+function folder(name: string) {
+  return readdirSync(new URL(`./${name}/`, landingDir))
+    .filter((entry) => entry.endsWith(".css"))
+    .sort()
+    .map((entry) => `${name}/${entry}`);
 }
 
 // The guides are a separate app (apps/docs, Fumadocs on React Router) built
@@ -287,7 +297,8 @@ export function publicSitePlugin(origin = process.env.PUBLIC_SITE_ORIGIN, docs =
                 : html,
         });
       }
-      this.emitFile({ type: "asset", fileName: "landing.css", source: landingStyles() });
+      for (const [fileName, source] of Object.entries(landingStylesheets))
+        this.emitFile({ type: "asset", fileName, source: source() });
       if (!publishedOrigin) return;
       const paths = ["/", ...pages.map(pagePath)];
       const headers = readFileSync(new URL("./public/_headers", import.meta.url), "utf8");
@@ -299,7 +310,7 @@ export function publicSitePlugin(origin = process.env.PUBLIC_SITE_ORIGIN, docs =
       this.emitFile({
         type: "asset",
         fileName: "robots.txt",
-        source: `User-agent: *\nDisallow: /\nAllow: /$\nAllow: /docs/\nAllow: /landing.css\nAllow: /landing/\nAllow: /fonts/\nSitemap: ${publishedOrigin}/sitemap.xml\n`,
+        source: `User-agent: *\nDisallow: /\nAllow: /$\nAllow: /docs/\nAllow: /landing.css\nAllow: /landing-below.css\nAllow: /landing/\nAllow: /fonts/\nSitemap: ${publishedOrigin}/sitemap.xml\n`,
       });
       this.emitFile({
         type: "asset",
@@ -310,10 +321,11 @@ export function publicSitePlugin(origin = process.env.PUBLIC_SITE_ORIGIN, docs =
     configureServer(server: ViteDevServer) {
       server.middlewares.use((req, res, next) => {
         const path = new URL(req.url ?? "/", "http://localhost").pathname;
-        if (path === "/landing.css") {
+        const stylesheet = path.slice(1);
+        if (Object.hasOwn(landingStylesheets, stylesheet)) {
           res.setHeader("Content-Type", "text/css; charset=utf-8");
           res.setHeader("Cache-Control", "no-store");
-          res.end(landingStyles());
+          res.end(landingStylesheets[stylesheet as keyof typeof landingStylesheets]());
           return;
         }
         // A panel navigation gets console.html, as from the Worker (asset-fallback.ts); Vite's

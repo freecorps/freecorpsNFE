@@ -110,7 +110,7 @@ describe("medição do console", () => {
     return dist;
   }
   const gz = (text: string) => gzipSync(Buffer.from(text), { level: 9 }).length;
-  // theme.js e landing.css ficam na raiz, sem hash; os demais em assets/, com hash.
+  // theme.js e as folhas da landing ficam na raiz, sem hash; os demais em assets/, com hash.
   const principal = Object.fromEntries(
     PRINCIPAL_CHUNKS.map((name) => [
       name.startsWith("assets/") ? name.replace(/(\.\w+)$/, "-Ab1_-Xy9$1") : name,

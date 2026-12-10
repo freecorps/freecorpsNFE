@@ -1,12 +1,13 @@
 /* Hero production line. Static state (no motion, no JS): the whole story lit,
    a stamped sheet between press and tray, the stack authorized, the beam on.
-   With motion, one 7 s cycle: the sheet leaves the bin (0 to 26%), crosses the
-   light curtain (11 to 15%), is stamped (29%), rides to the tray (36 to 60%),
-   the signal climbs the mast (60 to 66%), the beam carries it to the SEFAZ
-   (66 to 73%), the windows answer (74%), the answer returns (76 to 82%), the
-   new sheet lights up as authorized (83%) and the stack settles one sheet
-   (84 to 96%), so the next cycle starts identical. Geometry never fades:
-   plain and stamped copies swap visibility in one step. */
+   With motion, a 7 s cycle, three times (once on phones), then it holds: the
+   sheet leaves the bin (0 to 26%), crosses the light curtain (11 to 15%), is
+   stamped (29%), rides to the tray (36 to 60%), the signal climbs the mast
+   (60 to 66%), the beam carries it to the SEFAZ (66 to 73%), the windows
+   answer (74%), the answer returns (76 to 82%), the new sheet lights up as
+   authorized (83%) and the stack settles one sheet (84 to 96%), so the next
+   cycle starts identical. Geometry never fades: plain and stamped copies swap
+   visibility in one step. */
 
 .fig-plant .paper {
   fill: #1a2820;
@@ -177,76 +178,93 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* A few cycles, then the figure holds the last frame, which is the cycle's
+     own resting frame (#575): 22 endless animations on blurred SVG repainted
+     the hero on every frame for as long as the page stayed open. The beam's
+     dashes move eight times per cycle, so they stop with it. The cycles count
+     only while the figure is on screen (landing.css pauses it offscreen). */
+  .fig-plant {
+    --plant-cycles: 3;
+    --plant-flows: 24;
+  }
   .fig-plant .at-rest {
     display: none;
   }
   .fig-plant .tv-x,
   .fig-plant .slats {
-    animation: plant-ride 7s infinite;
+    animation: plant-ride 7s var(--plant-cycles) forwards;
   }
   .fig-plant .tv-z {
-    animation: plant-drop 7s infinite;
+    animation: plant-drop 7s var(--plant-cycles) forwards;
   }
   .fig-plant .tv-plain {
-    animation: plant-plain 7s steps(1, end) infinite;
+    animation: plant-plain 7s steps(1, end) var(--plant-cycles) forwards;
   }
   .fig-plant .tv-seal {
-    animation: plant-sealed 7s steps(1, end) infinite;
+    animation: plant-sealed 7s steps(1, end) var(--plant-cycles) forwards;
   }
   .fig-plant .stack-new {
-    animation: plant-landed 7s steps(1, end) infinite;
+    animation: plant-landed 7s steps(1, end) var(--plant-cycles) forwards;
   }
   .fig-plant .stack-new .paper {
-    animation: plant-auth-paper 7s infinite;
+    animation: plant-auth-paper 7s var(--plant-cycles) forwards;
   }
   .fig-plant .stack-new .ink,
   .fig-plant .stack-new .seal-ring {
-    animation: plant-auth-ink 7s infinite;
+    animation: plant-auth-ink 7s var(--plant-cycles) forwards;
   }
   .fig-plant .stack-new .check {
-    animation: plant-auth-check 7s steps(1, end) infinite;
+    animation: plant-auth-check 7s steps(1, end) var(--plant-cycles) forwards;
   }
   .fig-plant .stack {
-    animation: plant-settle 7s infinite;
+    animation: plant-settle 7s var(--plant-cycles) forwards;
   }
   .fig-plant .curtain-g {
-    animation: plant-curtain 7s ease-in-out infinite;
+    animation: plant-curtain 7s ease-in-out var(--plant-cycles) forwards;
   }
   .fig-plant .curtain-g .sweep {
-    animation: plant-sweep 7s infinite;
+    animation: plant-sweep 7s var(--plant-cycles) forwards;
   }
   .fig-plant .glass.xsd {
-    animation: plant-xsd 7s infinite;
+    animation: plant-xsd 7s var(--plant-cycles) forwards;
   }
   .fig-plant .led.eye {
-    animation: plant-eye 7s infinite;
+    animation: plant-eye 7s var(--plant-cycles) forwards;
   }
   .fig-plant .ram {
-    animation: plant-ram 7s infinite;
+    animation: plant-ram 7s var(--plant-cycles) forwards;
   }
   .fig-plant .plant-flash {
-    animation: plant-flash 7s infinite;
+    animation: plant-flash 7s var(--plant-cycles) forwards;
   }
   .fig-plant .fly {
-    animation: plant-fly 7s infinite;
+    animation: plant-fly 7s var(--plant-cycles) forwards;
   }
   .fig-plant .beacon-halo {
-    animation: plant-beacon 7s infinite;
+    animation: plant-beacon 7s var(--plant-cycles) forwards;
   }
   .fig-plant .plant-pulse.up {
-    animation: plant-up 7s infinite;
+    animation: plant-up 7s var(--plant-cycles) forwards;
   }
   .fig-plant .plant-pulse.out {
-    animation: plant-out 7s infinite;
+    animation: plant-out 7s var(--plant-cycles) forwards;
   }
   .fig-plant .plant-pulse.in {
-    animation: plant-in 7s infinite;
+    animation: plant-in 7s var(--plant-cycles) forwards;
   }
   .fig-plant .answer {
-    animation: plant-answer 7s infinite;
+    animation: plant-answer 7s var(--plant-cycles) forwards;
   }
   .fig-plant .beam-core {
-    animation: plant-flow 0.9s linear infinite;
+    animation: plant-flow 0.875s linear var(--plant-flows) forwards;
+  }
+}
+/* Phones and touch screens: one cycle. */
+@media (prefers-reduced-motion: no-preference) and (max-width: 640px),
+  (prefers-reduced-motion: no-preference) and (pointer: coarse) {
+  .fig-plant {
+    --plant-cycles: 1;
+    --plant-flows: 8;
   }
 }
 

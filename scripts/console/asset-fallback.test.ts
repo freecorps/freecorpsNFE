@@ -171,7 +171,7 @@ describe("configuração dos assets publicados", () => {
     const rules = readFileSync(new URL("apps/console/public/_headers", repoUrl), "utf8")
       .split(/\n(?=\S)/)
       .filter((block) => !block.startsWith("#"));
-    const fixed = ["/theme.js", "/landing.css", "/fonts/*", "/landing/*"];
+    const fixed = ["/theme.js", "/landing.css", "/landing-below.css", "/fonts/*", "/landing/*"];
     const favicons = ["/favicon.ico", "/favicon.png"];
     for (const path of [...fixed, ...favicons])
       expect(rules.filter((block) => block.startsWith(`${path}\n`))).toEqual([

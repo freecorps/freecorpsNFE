@@ -11,7 +11,7 @@ import { safeRedirect } from "../apps/console/src/session/session-handoff.ts";
 import { developerPlugin, developerSources } from "../apps/console/developer-plugin.ts";
 import {
   indexableHeaders,
-  landingStyles,
+  landingStylesheets,
   publicSitePlugin,
   publication,
   sharePreview,
@@ -245,7 +245,7 @@ describe("distribuição pública estática", () => {
     const track = parse(landing()).querySelector(".pipeline-track");
     expect(track?.getAttribute("tabindex")).toBe("0");
     expect(track?.getAttribute("aria-labelledby")).toBe("pipeline-title");
-    const css = readFileSync("apps/console/src/site/landing/landing.css", "utf8");
+    const css = readFileSync("apps/console/src/site/landing/below.css", "utf8");
     const proof = /\.stack-card code \{([^}]*)\}/.exec(css)?.[1] ?? "";
     expect(proof).not.toMatch(/overflow(?:-x)?:\s*(?:auto|scroll)/);
     expect(proof).not.toMatch(/white-space:\s*nowrap/);
@@ -671,13 +671,90 @@ describe("distribuição pública estática", () => {
   it("serve a home com a própria folha de estilo, montada das seções e figuras", () => {
     const shell = readFileSync("apps/console/index.html", "utf8");
     const page = publicSitePlugin("").transformIndexHtml(shell, home);
-    expect(page).toContain('href="/landing.css"');
     expect(page).toContain("data-landing");
-    const styles = landingStyles();
-    expect(styles).toContain(".landing {");
-    expect(styles).toContain("/* figures/plant.css */");
-    expect(styles).toContain("/* sections/coverage.css */");
-    expect(styles).not.toMatch(/@import/);
+    const critical = landingStylesheets["landing.css"]();
+    const below = landingStylesheets["landing-below.css"]();
+    expect(critical).toContain(".landing {");
+    expect(critical).toContain("/* figures/plant.css */");
+    expect(below).toContain("/* sections/coverage.css */");
+    expect(below).toContain("/* figures/intake.css */");
+    expect(below).not.toContain("/* figures/plant.css */");
+    for (const css of [critical, below]) expect(css).not.toMatch(/@import/);
+  });
+
+  // #575: the head waits only for what the hero paints with (its stylesheet, the poster and
+  // the two Geist weights); the rest of the styles arrive after the hero, without blocking it.
+  it("bloqueia a primeira pintura só com o estilo do cabeçalho e do hero", () => {
+    const shell = readFileSync("apps/console/index.html", "utf8");
+    const doc = parse(publicSitePlugin("").transformIndexHtml(shell, home));
+    expect(
+      Array.from(doc.head.querySelectorAll('link[rel="stylesheet"]'), (l) =>
+        l.getAttribute("href"),
+      ),
+    ).toEqual(["/landing.css"]);
+    const preloads = Array.from(doc.head.querySelectorAll('link[rel="preload"]'), (link) => ({
+      href: link.getAttribute("href"),
+      as: link.getAttribute("as"),
+      cors: link.hasAttribute("crossorigin"),
+    }));
+    expect(preloads).toEqual([
+      { href: "/landing/hero-field.png", as: "image", cors: false },
+      { href: "/fonts/geist-latin-400-normal.woff2", as: "font", cors: true },
+      { href: "/fonts/geist-latin-600-normal.woff2", as: "font", cors: true },
+    ]);
+    const critical = landingStylesheets["landing.css"]();
+    expect(critical).toContain("url(/landing/hero-field.png)");
+    for (const font of ["geist-latin-400-normal", "geist-latin-600-normal"])
+      expect(critical).toContain(`/fonts/${font}.woff2`);
+    const below = doc.body.querySelector('link[rel="stylesheet"][href="/landing-below.css"]');
+    expect(below?.previousElementSibling?.classList.contains("hero")).toBe(true);
+    expect(doc.body.querySelectorAll('link[rel="stylesheet"]')).toHaveLength(1);
+    // No rule of the later stylesheet, inside a media query or not, reaches the header or the
+    // hero: one that did would restyle them after the first paint. Each selector runs on the
+    // rendered page, its pseudo-elements and state pseudo-classes taken off; .js stands for
+    // the class client.ts adds.
+    doc.querySelector("[data-landing]")?.classList.add("js");
+    const above = new Set(doc.querySelectorAll("header.top, header.top *, .hero, .hero *"));
+    expect(above.size).toBeGreaterThan(100);
+    const selectors = (
+      landingStylesheets["landing-below.css"]()
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "")
+        .replace(/@(?:property|font-face)[^{]*\{[^{}]*\}/g, "")
+        // Media and support conditions open a block of rules; only their selectors count.
+        .replace(/@(?:media|supports)[^{]*\{/g, "{")
+        .match(/[^{};]+(?=\{)/g) ?? []
+    )
+      .flatMap((list) => list.split(/,(?![^(]*\))/))
+      .map((selector) =>
+        selector
+          .replace(/::?(?:before|after|placeholder|marker|selection)\b/g, "")
+          .replace(/:(?:hover|focus-visible|focus-within|focus|active|visited)\b/g, "")
+          .trim(),
+      )
+      .filter(Boolean);
+    expect(selectors.length).toBeGreaterThan(500);
+    const reaching = selectors.filter((selector) =>
+      Array.from(doc.querySelectorAll(selector)).some((el) => above.has(el)),
+    );
+    expect(reaching).toEqual([]);
+  });
+
+  // #575: the hero figure ran 22 endless animations over blurred SVG, on phones too.
+  it("roda a figura do hero por ciclos contados e para, sem animar com movimento reduzido", () => {
+    const css = readFileSync("apps/console/src/site/landing/figures/plant.css", "utf8");
+    expect(css).not.toMatch(/\binfinite\b/);
+    const motion = css.slice(css.indexOf("@media (prefers-reduced-motion: no-preference)"));
+    const animations = motion.match(/animation: plant-[\w-]+ [^;]+;/g) ?? [];
+    expect(animations).toHaveLength(22);
+    for (const animation of animations)
+      expect(animation).toMatch(/ var\(--plant-(?:cycles|flows)\) forwards;$/);
+    // Outside the no-preference blocks no rule animates the figure.
+    const still = css.split(/@media \(prefers-reduced-motion: no-preference\)[^{]*\{/)[0];
+    expect(still).not.toMatch(/animation:/);
+    expect(css).toMatch(
+      /\(max-width: 640px\),\s*\(prefers-reduced-motion: no-preference\) and \(pointer: coarse\) \{\s*\.fig-plant \{\s*--plant-cycles: 1;\s*--plant-flows: 8;/,
+    );
   });
 
   it("deriva todas as operações e escopos do contrato versionado", () => {
@@ -797,6 +874,7 @@ describe("distribuição pública estática", () => {
           "docs/assets/app.js",
           "docs.data",
           "landing.css",
+          "landing-below.css",
         ]),
       );
       expect(candidate.has("docs/removida.html")).toBe(false);
@@ -904,6 +982,7 @@ describe("distribuição pública estática", () => {
       "/docs/assets/app-12345678.js",
       "/docs.data",
       "/landing.css",
+      "/landing-below.css",
       "/console",
     ])
       expect(robots(many, path), path).toBe(noindex);

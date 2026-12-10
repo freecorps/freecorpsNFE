@@ -27,6 +27,7 @@ export const PRINCIPAL_CHUNKS = [
   "assets/console-shared.js",
   "assets/rolldown-runtime.js",
   "landing.css",
+  "landing-below.css",
 ];
 
 /** Nome do asset sem o hash de conteúdo do Rolldown (`main-Dq3xLm8f.js` vira `main.js`). */
@@ -40,7 +41,7 @@ export function stableName(file) {
  * `main.js` importa as rotas pelo nome, e o hash novo de uma rota mudaria o
  * gzip dele em alguns bytes, para mais ou para menos, sem que ele mudasse.
  * `total` soma todo JS e CSS de `assets/`, inclusive os chunks preguiçosos,
- * mais `theme.js` e `landing.css`.
+ * mais `theme.js`, `landing.css` e `landing-below.css`.
  * @param {string} dist
  * @returns {Record<string, number>}
  */
@@ -53,6 +54,7 @@ export function measureConsole(dist) {
     ...all.filter((file) => /\.(js|css)$/.test(file)).map((file) => `assets/${file}`),
     "theme.js",
     "landing.css",
+    "landing-below.css",
   ];
   const sizes = new Map();
   for (const path of files) {

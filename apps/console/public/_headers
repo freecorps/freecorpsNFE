@@ -22,15 +22,20 @@
   Cache-Control: public, max-age=31536000, immutable
 
 # Static files whose name is fixed: theme.js is the blocking classic script of index.html,
-# landing.css, /fonts/ and /landing/ are what robots.txt lets crawlers fetch, the docs load
-# the same fonts and /fonts/ holds their licenses, and browsers ask for the favicons by name.
-# no-cache keeps a copy but asks the server first (ETag): an unchanged file costs a 304,
-# a new build is seen on the next visit. Pages, data and downloads stay no-store.
+# landing.css, landing-below.css, /fonts/ and /landing/ are what robots.txt lets crawlers
+# fetch, the docs load the same fonts and /fonts/ holds their licenses, and browsers ask for
+# the favicons by name. no-cache keeps a copy but asks the server first (ETag): an unchanged
+# file costs a 304, a new build is seen on the next visit. Pages, data and downloads stay
+# no-store.
 /theme.js
   ! Cache-Control
   Cache-Control: no-cache
 
 /landing.css
+  ! Cache-Control
+  Cache-Control: no-cache
+
+/landing-below.css
   ! Cache-Control
   Cache-Control: no-cache
 
