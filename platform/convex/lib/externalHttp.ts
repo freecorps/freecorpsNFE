@@ -12,7 +12,7 @@ function routeName(request: Request) {
     return null;
   }
 }
-import { admitRestRequest } from "./restLimits";
+import { admitRestRequest, countTicketMiss } from "./restLimits";
 import { apiProxyHeaders, verifyApiRequest } from "../../auth-transport";
 import { requirePlatformEnvironment } from "../environment";
 import { deny } from "./organizationAccess";
@@ -199,6 +199,37 @@ export function jsonRoute(
   });
 }
 
+/**
+ * Only an unknown or expired ticket counts as a miss. Other refusals (capacity, file checks,
+ * revoked access) come from someone who held a real ticket and are not counted.
+ */
+async function ticketMissed(response: Response) {
+  if (response.status === 404) return true;
+  if (response.status !== 409) return false;
+  try {
+    const body: unknown = await response.clone().json();
+    const error = body && typeof body === "object" && "error" in body ? body.error : null;
+    return (
+      !!error && typeof error === "object" && "code" in error && error.code === "UPLOAD_EXPIRED"
+    );
+  } catch {
+    return false;
+  }
+}
+
+const siteUrlOf = () => {
+  try {
+    return requirePlatformEnvironment().siteUrl;
+  } catch {
+    return null;
+  }
+};
+
+const ticketTransport = (transport: string | undefined) =>
+  transport === "documentDownload" ||
+  transport === "exportDownload" ||
+  transport === "importUpload";
+
 /** Allocate the reference before validation, and never accept a caller supplied correlation ID. */
 export function observedAction(
   handler: (ctx: ActionCtx, request: Request) => Promise<Observed>,
@@ -213,6 +244,8 @@ export function observedAction(
     headers.set("X-Request-Id", requestId);
     const request = new Request(original, { headers });
     let observed: Observed;
+    // Set for a ticket call: an unknown ticket then counts against the address.
+    let ticketIp: string | null | undefined;
     try {
       // Calls through the public REST address carry the client IP signed by the Worker.
       // An installation refuses direct calls; elsewhere they stay accepted without a record.
@@ -223,6 +256,8 @@ export function observedAction(
         ip = proxied && accounts.proxy ? await verifyApiRequest(original, accounts.secret) : null;
         if (!ip) return errorJson(requestId, refusal("INVALID_REQUEST"));
       }
+      // Remembered for the miss budget below; preflights carry no ticket.
+      if (ticketTransport(transport) && request.method !== "OPTIONS") ticketIp = ip;
       let actor: string | undefined;
       // Admission precedes parsing, domain IO and per-request telemetry.
       const bearer = request.headers.get("Authorization") ?? "";
@@ -291,14 +326,41 @@ export function observedAction(
     } catch (error) {
       observed = errorJson(requestId, publicError(error));
     }
-    const { response, operationId, eventId }: { response: Response } & References =
-      observed instanceof Response ? { response: observed } : observed;
+    const {
+      response: answer,
+      operationId,
+      eventId,
+    }: { response: Response } & References = observed instanceof Response
+      ? { response: observed }
+      : observed;
+    let response = answer;
     let route = transport ?? "unmatched";
     try {
       route = transport ?? matchRoute(request.method, new URL(request.url).pathname)?.name ?? route;
     } catch {
       /* Do not copy paths or parser errors into logs. */
     }
+    // The tickets are anonymous: an address that keeps presenting unknown ones gets 429 instead of
+    // the refusal. A valid ticket never touches this budget, so the common path stays free of it.
+    if (ticketIp !== undefined && (await ticketMissed(response)))
+      try {
+        const wait = await countTicketMiss(ctx, ticketIp);
+        if (wait > 0) {
+          const origin = request.headers.get("Origin");
+          response = errorJson(requestId, refusal("RATE_LIMITED"), {
+            "Retry-After": String(wait),
+            ...(origin && origin === siteUrlOf()
+              ? {
+                  "Access-Control-Allow-Origin": origin,
+                  Vary: "Origin",
+                  "Access-Control-Expose-Headers": "Retry-After, X-Request-Id",
+                }
+              : {}),
+          });
+        }
+      } catch {
+        console.warn(JSON.stringify({ type: "ticket_limit_unavailable", requestId }));
+      }
     const durationMs = Date.now() - started;
     console.info(
       JSON.stringify({ type: "http", requestId, route, status: response.status, durationMs }),

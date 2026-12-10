@@ -4,6 +4,7 @@ import type { ActionCtx, MutationCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import { recordAudit } from "./operationalAudit";
 import { retryRestAdmission } from "./restAdmission";
+import { ipBucket } from "../../auth-transport";
 
 const limiter = new RateLimiter(components.rateLimiter);
 
@@ -65,4 +66,26 @@ export async function recordRestRefusal(
       code: "RATE_LIMITED",
       status: 429,
     });
+}
+
+/** Refused ticket calls (download or upload) one client address may make per minute. */
+export const TICKET_MISSES_PER_MINUTE = 30;
+const ticketMisses = (ip: string | null) => ({
+  // Off the installation, direct calls carry no trusted address and share one bucket.
+  key: ip ? ipBucket(ip) : "no-trusted-ip",
+  config: {
+    kind: "fixed window" as const,
+    rate: TICKET_MISSES_PER_MINUTE,
+    capacity: TICKET_MISSES_PER_MINUTE,
+    period: 60_000,
+    start: 0,
+  },
+});
+/**
+ * Counts one unknown or expired ticket for the address and returns the seconds to wait once it
+ * passed the budget, or 0. Valid tickets never come here.
+ */
+export async function countTicketMiss(ctx: ActionCtx, ip: string | null) {
+  const result = await limiter.limit(ctx, "ticket-miss", ticketMisses(ip));
+  return result.ok ? 0 : Math.max(1, Math.ceil(result.retryAfter / 1000));
 }

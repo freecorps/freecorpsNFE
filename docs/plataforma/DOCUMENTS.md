@@ -66,6 +66,13 @@ grava o hash conferido contra o arquivo e depois só muda vínculos ou a
 passagem para a camada fria; `insertFiscal` e `patchFiscal` recusam a tabela
 (#110).
 A emissão de tickets é limitada a 60 por minuto por organização e membro.
+Nas rotas de ticket (`/v1/document-download`, `/v1/export-download` e
+`/v1/import-upload`), cada ticket desconhecido ou expirado (404, ou 409
+`UPLOAD_EXPIRED`) conta para o endereço de origem (IP assinado pelo Worker,
+/64 no IPv6): 30 por minuto (`TICKET_MISSES_PER_MINUTE`). Passado o limite, a
+recusa vira 429 `RATE_LIMITED` com `Retry-After` até a janela virar. Ticket
+válido não lê nem gasta o orçamento, e outras recusas (capacidade, arquivo,
+acesso revogado) não contam.
 Os metadados de `importFiles` aceitos são preservados junto da procedência;
 não há política de exclusão dessa linha nesta entrega.
 
