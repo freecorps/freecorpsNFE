@@ -5,6 +5,7 @@ import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Organization } from "../organizations/organizations";
 import { useAsyncAction } from "../lib/async-action";
+import { formatDateTime } from "../lib/format";
 import {
   Button,
   Callout,
@@ -295,7 +296,7 @@ function CertificateRow({
         <DescriptionList
           items={[
             { term: "Titular", value: <span className="ui-mono">{cert.metadata.cnpj}</span> },
-            { term: "Validade", value: new Date(cert.metadata.notAfter).toLocaleString("pt-BR") },
+            { term: "Validade", value: formatDateTime(cert.metadata.notAfter) },
             {
               term: "Fingerprint SHA-256",
               value: <code className="ui-mono">{cert.metadata.fingerprint}</code>,

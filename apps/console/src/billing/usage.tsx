@@ -4,7 +4,7 @@ import { useQuery } from "../lib/convex-query";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Organization } from "../organizations/organizations";
 import { usageArgs, usageAsOf } from "../lib/page-queries";
-import { formatUtcInstant } from "../lib/format";
+import { formatDateTime, formatUtcInstant } from "../lib/format";
 import { environmentNames, type ProductEnvironment } from "../lib/deployment";
 import { useProductEnvironment } from "../lib/product-environment";
 import { FormField, Select } from "../ui/form";
@@ -68,7 +68,6 @@ const notesDescription: [string, string, string] = [
   "Uma nota nova por empresa, publicada pela primeira vez na medição: a NF-e pela chave de acesso, a NFS-e pelo número. Reprocessamento, resumo, XML completo e eventos da mesma nota não somam; a mesma nota em outra empresa soma. Os reservados são arquivos de importação aguardando processamento: cada um ocupa uma nota até ser processado ou expirar.",
 ];
 const integer = new Intl.NumberFormat("pt-BR");
-const date = (time: number) => new Date(time).toLocaleString("pt-BR");
 type Overview = FunctionReturnType<typeof api.usage.overview>;
 type Row = Overview["environments"]["sandbox"][number];
 type Period = Overview["period"];
@@ -258,8 +257,8 @@ function PlanSummary({
         term: "Vigência",
         value:
           plan.endsAt === null
-            ? `Sem vencimento, a partir de ${date(plan.startsAt)}. As cotas renovam a cada mês, em UTC.`
-            : `${date(plan.startsAt)} até ${date(plan.endsAt)}`,
+            ? `Sem vencimento, a partir de ${formatUtcInstant(plan.startsAt)}. As cotas renovam a cada mês, em UTC.`
+            : `${formatUtcInstant(plan.startsAt)} até ${formatUtcInstant(plan.endsAt)}`,
       },
       { term: "Concorrência", value: integer.format(plan.concurrency) },
     );
@@ -267,7 +266,7 @@ function PlanSummary({
     updated
       ? {
           term: "Última agregação",
-          value: date(updated),
+          value: formatDateTime(updated),
           note: "Totais atualizados pelas operações confirmadas no servidor.",
         }
       : { term: "Última agregação", value: "Ainda não há consumo registrado neste período." },

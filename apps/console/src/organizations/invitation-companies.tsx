@@ -8,6 +8,7 @@ import type { MembershipRole } from "@freecorps/contracts/organizations";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import { usePaginatedQuery } from "../lib/convex-query";
+import { plural } from "../lib/format";
 import { More } from "../lib/load-more";
 import { Checkbox } from "../ui/form";
 import { Callout, SkeletonBlock } from "../ui/layout";
@@ -28,9 +29,9 @@ const allCompanies = "Todas as empresas da organização, pelo papel.";
 const noCompanies =
   "Nenhuma. A pessoa entra sem ver empresas até um proprietário ou administrador conceder o acesso em cada empresa.";
 
-function plural(count: number, one: string, many: string) {
-  return `${count} ${count === 1 ? one : many}`;
-}
+/** "1 empresa", "3 empresas": o número e a palavra na forma de `plural`. */
+const counted = (count: number, one: string, many: string) =>
+  `${count} ${plural(count, one, many)}`;
 
 /**
  * The companies the invited person will reach, for a role that needs grants. Owner and admin
@@ -100,7 +101,7 @@ export function InvitationCompanyPicker({
               ? "Sem empresas marcadas, a pessoa entra sem acesso a nenhuma empresa até receber uma concessão."
               : full
                 ? `Limite de ${invitationCompanyLimit} empresas por convite. Conceda as demais depois, em cada empresa.`
-                : `${plural(selected.length, "empresa marcada", "empresas marcadas")}. O acesso é conferido de novo no aceite.`}
+                : `${counted(selected.length, "empresa marcada", "empresas marcadas")}. O acesso é conferido de novo no aceite.`}
           </p>
           <More status={status} loadMore={loadMore} />
         </>
@@ -114,7 +115,7 @@ export function sentMessage(role: MembershipRole, companies: number) {
   const base = "Convite enviado. A pessoa deverá entrar com este e-mail verificado para aceitar.";
   if (!needsCompanyGrants(role)) return `${base} O papel dá acesso a todas as empresas.`;
   return companies
-    ? `${base} No aceite, recebe acesso a ${plural(companies, "empresa", "empresas")} que ainda existir${companies === 1 ? "" : "em"}.`
+    ? `${base} No aceite, recebe acesso a ${counted(companies, "empresa", "empresas")} que ainda existir${companies === 1 ? "" : "em"}.`
     : `${base} O convite não inclui empresas: depois do aceite, conceda o acesso em cada empresa.`;
 }
 
@@ -137,7 +138,7 @@ export function InvitationCompaniesSummary({
       </span>
       {removed ? (
         <span className="gestao-meta">
-          {plural(
+          {counted(
             removed,
             "empresa removida não será concedida",
             "empresas removidas não serão concedidas",
@@ -168,7 +169,7 @@ export function previewCompanies(companyAccess: CompanyAccess, companies: Invita
       ) : null}
       {removed ? (
         <span className="gestao-meta">
-          {plural(
+          {counted(
             removed,
             "empresa do convite não existe mais e não será concedida.",
             "empresas do convite não existem mais e não serão concedidas.",
@@ -203,7 +204,7 @@ export function AcceptedCompanies({ result }: { result: Accepted }) {
       )}
       {result.dropped.length ? (
         <Callout tone="warning">
-          {plural(
+          {counted(
             result.dropped.length,
             "empresa do convite foi removida da organização e não foi concedida.",
             "empresas do convite foram removidas da organização e não foram concedidas.",

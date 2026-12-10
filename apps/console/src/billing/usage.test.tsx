@@ -256,11 +256,18 @@ it("a plan without an end reads Sem vencimento and stays in force", () => {
   overview({}, {}, { plan: { ...plan, endsAt: null } });
   expect(
     screen.getByText(
-      `Sem vencimento, a partir de ${new Date(plan.startsAt).toLocaleString("pt-BR")}. As cotas renovam a cada mês, em UTC.`,
+      "Sem vencimento, a partir de 01/01/2026 às 00:00 UTC. As cotas renovam a cada mês, em UTC.",
     ),
   ).toBeTruthy();
   expect(screen.getByText("Plano vigente")).toBeTruthy();
   expect(screen.queryByText("Plano fora da vigência.")).toBeNull();
+});
+
+// A vigência é contratada em UTC, como em Planos: o mesmo plano não muda de dia com o fuso de quem
+// abre a tela (a meia-noite UTC de 01/01 é 31/12 em Brasília).
+it("a plan in force reads its start and end in UTC, as Planos does", () => {
+  overview({}, {}, {});
+  expect(screen.getByText("01/01/2026 às 00:00 UTC até 01/01/2027 às 00:00 UTC")).toBeTruthy();
 });
 
 describe("período de consumo", () => {

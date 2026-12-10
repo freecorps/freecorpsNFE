@@ -11,6 +11,7 @@ import {
   formatIsoDate,
   formatMoney,
   groupKey,
+  plural,
   shortKey,
   todayInBrasilia,
 } from "./format";
@@ -106,4 +107,13 @@ it("formata o CEP de oito dígitos e deixa outro texto como veio", () => {
   expect(formatCep("13010-000")).toBe("13010-000");
   expect(formatCep("1301000")).toBe("1301000");
   expect(formatCep("")).toBe("");
+});
+
+it("plural: singular só para 1; zero e os demais no plural, como se fala no Brasil", () => {
+  expect([0, 1, 2, 10].map((n) => `${n} ${plural(n, "arquivo", "arquivos")}`)).toEqual([
+    "0 arquivos",
+    "1 arquivo",
+    "2 arquivos",
+    "10 arquivos",
+  ]);
 });

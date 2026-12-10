@@ -9,6 +9,7 @@ import type { RegistryLookup } from "@freecorps/contracts/registry";
 import { messageForError } from "../lib/errors";
 import type { Organization } from "../organizations/organizations";
 import { useNow } from "../lib/product-components";
+import { formatDateTimeSeconds } from "../lib/format";
 import {
   Button,
   Callout,
@@ -28,8 +29,9 @@ export const registryLabels = {
   unavailable: "Fonte indisponível",
   unsupported_format: "Formato não suportado pela fonte",
 };
+/** Com segundos: a próxima consulta libera no instante exato, não no começo do minuto. */
 const date = (value: number | null) =>
-  value === null ? "Não informada" : new Date(value).toLocaleString("pt-BR");
+  value === null ? "Não informada" : formatDateTimeSeconds(value);
 type Company = NonNullable<FunctionReturnType<typeof api.companies.get>>;
 export function Registry({
   org,

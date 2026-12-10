@@ -45,7 +45,7 @@ import {
 } from "./company-form";
 import { Grants } from "./company-grants";
 import { CompanyStatus, useCertificatePage } from "./company-status";
-import { formatCep } from "../lib/format";
+import { formatCep, formatDateTime } from "../lib/format";
 import { Disclosure } from "../ui/disclosure";
 import { companyTabs, resolveTab, tabSearch, type CompanyTab } from "./company-tabs";
 import {
@@ -588,7 +588,7 @@ function Activity({ org, company, contextKey }: ScopeProps & { company: Company 
               key: "at",
               header: "Quando",
               align: "end",
-              cell: (event) => new Date(event.createdAt).toLocaleString("pt-BR"),
+              cell: (event) => formatDateTime(event.createdAt),
             },
           ]}
         />
