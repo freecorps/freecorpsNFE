@@ -51,8 +51,12 @@ if (typeof window !== "undefined") captureInvitationLink(window.location, window
 // Any failure of that head start renders without the token, never leaves the page blank.
 void settledEarlyToken()
   .catch(() => null)
-  .then((initialToken) =>
-    createRoot(document.getElementById("root")!).render(
+  .then((initialToken) => {
+    const root = document.getElementById("root")!;
+    // console.html marks the empty root as a busy progress bar until the console renders into
+    // it: the only announcement a screen reader gets while the page is still empty.
+    for (const name of ["role", "aria-busy", "aria-label"]) root.removeAttribute(name);
+    createRoot(root).render(
       <StrictMode>
         <ConvexBetterAuthProvider
           client={convex}
@@ -62,5 +66,5 @@ void settledEarlyToken()
           <RouterProvider router={router} />
         </ConvexBetterAuthProvider>
       </StrictMode>,
-    ),
-  );
+    );
+  });

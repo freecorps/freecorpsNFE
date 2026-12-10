@@ -842,8 +842,14 @@
   }
 
   @media (max-width: 960px) {
+    /*
+     * A barra do topo e o conteúdo empilham do topo. Sem `align-content: start`, a grade de
+     * `min-height: 100dvh` esticava as duas linhas: com o conteúdo curto (o esqueleto da carga),
+     * a barra crescia e descia, e voltava ao lugar quando o dado chegava (#565).
+     */
     .app-shell {
       grid-template-columns: minmax(0, 1fr);
+      align-content: start;
     }
     .app-topbar {
       position: sticky;

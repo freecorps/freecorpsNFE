@@ -1,8 +1,14 @@
 import { authClient } from "./auth";
 import { browserSessionHint } from "./session-hint";
 
-/** How long the first render waits for the early answers before going the usual way. */
-export const earlyAuthWaitMs = 4_000;
+/**
+ * How long the first render waits for the early answers once the console's code arrived, before
+ * going the usual way. Short: until the first render the page shows only the theme's background,
+ * and the shell's frame is better company than an empty page. Usually the answers arrive before
+ * the code and nothing waits; a slower answer costs only a second token request, made by the
+ * provider itself (#565).
+ */
+export const earlyAuthWaitMs = 500;
 
 /**
  * The session this browser holds, asked as soon as the console starts: `console-entry.ts` loads this

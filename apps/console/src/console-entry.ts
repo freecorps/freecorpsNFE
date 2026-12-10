@@ -9,7 +9,8 @@ void import("./session/session-boot").catch(() => undefined);
 if (/^\/app(\/|$)/.test(window.location.pathname))
   void import("./organizations/organizations").catch(() => undefined);
 void import("./main").catch(() => {
-  if (root)
-    root.textContent =
-      "Não foi possível carregar o painel. Recarregue a página para tentar novamente.";
+  if (!root) return;
+  for (const name of ["role", "aria-busy", "aria-label"]) root.removeAttribute(name);
+  root.textContent =
+    "Não foi possível carregar o painel. Recarregue a página para tentar novamente.";
 });

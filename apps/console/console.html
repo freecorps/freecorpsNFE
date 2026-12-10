@@ -14,7 +14,11 @@
     <title>Freecorps Fiscal · Painel</title>
   </head>
   <body>
-    <div id="root">Carregando o painel…</div>
+    <!--
+      Sem texto até o painel pintar: o fundo já vem no tema (theme.js), e a primeira coisa visível
+      é a moldura com o esqueleto da página, que segue igual até o dado chegar (#565).
+    -->
+    <div id="root" role="progressbar" aria-busy="true" aria-label="Carregando o painel…"></div>
     <script type="module" src="/src/console-entry.ts"></script>
   </body>
 </html>

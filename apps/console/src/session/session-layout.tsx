@@ -25,27 +25,23 @@ import { useDeployment } from "../lib/deployment";
 import { AuthLayout } from "./auth-layout";
 import { deploymentLabel, local, version } from "../lib/environment";
 import { Button, buttonClass } from "../ui/button";
-import { Page, SkeletonBlock } from "../ui/layout";
+import { PageSkeleton } from "../ui/layout";
 import { discardDrafts } from "../lib/form-drafts";
 
-/** The session is being checked: the authentication transport or the server's answer. */
+/**
+ * The session is being checked: the authentication transport or the server's answer. The same
+ * page skeleton as the organization's wait and the page's code (`PageSkeleton`), so the cold load
+ * goes from one to the next without anything on screen changing (#565).
+ */
 export function Pending() {
-  return (
-    <Page>
-      <SkeletonBlock label="Verificando sua sessão…" />
-    </Page>
-  );
+  return <PageSkeleton label="Verificando sua sessão…" />;
 }
 /**
  * A page's code is still arriving. Inside the console it takes the place of the page only, under
- * the shell; on the account screens, of the card.
+ * the shell; on the account screens (outside the shell), of the whole page.
  */
 export function PagePending() {
-  return (
-    <Page>
-      <SkeletonBlock label="Carregando a página…" />
-    </Page>
-  );
+  return <PageSkeleton label="Carregando a página…" />;
 }
 
 /** Error of a route, in the place of that route: the shell stays around a page that failed. */
