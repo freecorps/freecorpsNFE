@@ -759,9 +759,11 @@ nunca numa consulta, então o cache não guarda segredo. O padrão da auditoria
 
 O `loader` da rota (na navegação e, com `defaultPreload: "intent"`, ao passar o
 mouse ou focar o link) pede as primeiras consultas com `convex.prewarmQuery`
-junto com o chunk: lista de empresas e empresa aberta, Uso e plano, panorama
-e auditoria de Operação e suporte e, nas telas fiscais, a lista de empresas e
-a confirmação da empresa da URL ou lembrada (ou `sole`). O loader só pede
+junto com o chunk: resumo do Início, lista de empresas e empresa aberta,
+membros (Configurações › Membros), primeiros passos, Exportações, projetos e
+projeto aberto da área do desenvolvedor, Uso e plano, panorama e auditoria de
+Operação e suporte e, no Início e nas telas fiscais, a lista de empresas e a
+confirmação da empresa da URL ou lembrada (ou `sole`). O loader só pede
 dentro da organização que o layout mostra, com o escopo autorizado e a mesma
 `contextKey` (`shownOrganizationScope`, só memória, limpo ao sair, trocar de
 organização ou membership e desconectar). Os argumentos saem de
@@ -770,9 +772,18 @@ distingue assinaturas pelos argumentos serializados, ordem das chaves
 incluída. Uma assinatura pedida e não usada fecha em 5 s, fora do cache da
 organização. Documentos pede a primeira página da lista (`usePrewarm`)
 enquanto o servidor confirma a empresa; uma empresa sem acesso responde só à
-confirmação, e a lista nunca aparece para ela. Pedir antes não autoriza nada:
-cada consulta confere o acesso no servidor. Prova em `query-cache.test.tsx` e
-`navigation.test.tsx`.
+confirmação, e a lista nunca aparece para ela. Emissões faz o mesmo com o
+contexto da emissão, o perfil NFS-e, a liberação de Produção e a primeira
+página da lista. O Início pede, junto do resumo, os documentos e as
+importações de "Recentes" da empresa lembrada (ou, uma ida depois, da única
+empresa, `sole`), em vez de esperar o resumo para montar a seção. Em
+`/console`, `organizations.landing` sai junto de `access.session`, e o chunk
+de organizações baixa junto do `main` (`console-entry.ts`). Pedir antes não
+autoriza nada: cada consulta confere o acesso no servidor. Prova em
+`query-cache.test.tsx`, `navigation.test.tsx` e `console-home.test.tsx`; `page-queries.browser.test.tsx`
+conta as idas ao servidor até a tela preencher (`FakeConvex({ roundTrips:
+true })`): Início com empresa lembrada e Emissões em uma ida, Início sem
+empresa lembrada em duas.
 
 ## Sessão, convite e formulários de conta
 

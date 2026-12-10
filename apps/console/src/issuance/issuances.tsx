@@ -18,6 +18,16 @@ import {
   useTicketDownload,
 } from "../lib/product-components";
 import { CompanyContext, useCompanyChoice } from "../companies/company-context";
+import { usePrewarm } from "../lib/prewarm";
+import {
+  ISSUANCES_PAGE_SIZE,
+  companyScope,
+  firstPageArgs,
+  issuanceContextArgs,
+  issuanceListArgs,
+  issuanceReleaseArgs,
+  nfseProfileArgs,
+} from "../lib/page-queries";
 import { IssuanceForm, SimulatorTip } from "./issuance-form";
 import {
   ProductionNote,
@@ -338,6 +348,36 @@ export function Issuances({ org, contextKey }: { org: Organization; contextKey: 
   // issuance, released in the console; a production deployment serves only its own.
   const environment: ProductEnvironment =
     deployment.environment === "production" ? "production" : chosen;
+  // `IssuanceWork` waits for the server to confirm the company, then for the issuance context
+  // before the list: each step was one more round trip (#564). Its first queries are asked here,
+  // for the company of the URL, this browser or `sole`, so they travel with the confirmation. A
+  // company the member cannot open answers only the confirmation, which says so; nothing below
+  // is shown for it, and the server checks access on every query.
+  // Not for a company refused (`null`) or that the role cannot read: the page shows no work then.
+  const early =
+    deployment.confirmed &&
+    choice.candidate &&
+    choice.company !== null &&
+    choice.company?.canRead !== false
+      ? companyScope(org.id, choice.candidate as Id<"companies">, environment)
+      : null;
+  const siteProduction = environment === "production" && deployment.environment === "sandbox";
+  usePrewarm(api.issuanceConsole.context, early ? issuanceContextArgs(early) : "skip");
+  usePrewarm(
+    api.issuanceConsole.list,
+    // On the site's Produção the list waits for the release, which may say there is none.
+    early && !detail && search.view !== "new" && !siteProduction
+      ? firstPageArgs(issuanceListArgs(early), ISSUANCES_PAGE_SIZE)
+      : "skip",
+  );
+  usePrewarm(
+    api.nfseProfiles.get,
+    early && org.capabilities.operateDocuments ? nfseProfileArgs(early) : "skip",
+  );
+  usePrewarm(
+    api.issuanceFiscal.status,
+    early && siteProduction ? issuanceReleaseArgs(early) : "skip",
+  );
   return (
     <Page>
       {detail ? null : (
@@ -437,11 +477,7 @@ export function IssuanceWork({
   /** Action area of the list's page header. */
   actions: HTMLElement | null;
 }) {
-  const selection = useQuery(api.issuanceConsole.context, {
-    organizationId: org.id,
-    company: scope.companyId,
-    environment: scope.environment,
-  });
+  const selection = useQuery(api.issuanceConsole.context, issuanceContextArgs(scope));
   // Filters and the issuance being corrected live here, so opening a detail and coming back
   // keeps them (the route has no search parameters for them).
   const [filters, setFilters] = useState<IssuanceFilters>(noFilters);
@@ -453,7 +489,7 @@ export function IssuanceWork({
   const siteProduction = scope.environment === "production" && deployment.environment === "sandbox";
   const release = useQuery(
     api.issuanceFiscal.status,
-    siteProduction ? { organizationId: scope.organizationId, companyId: scope.companyId } : "skip",
+    siteProduction ? issuanceReleaseArgs(scope) : "skip",
   );
   // With the release not holding (withdrawn, blocked or cut), "Nova emissão" and "Pedir emissão"
   // say so; the release card above says why.
@@ -465,16 +501,7 @@ export function IssuanceWork({
   // server's `canIssue`), instead of after it; any member with access to the company may read
   // it, and the screen only uses it once the server confirmed `canIssue`.
   const mayIssue = selection ? selection.canIssue : org.capabilities.operateDocuments;
-  const profile = useQuery(
-    api.nfseProfiles.get,
-    mayIssue
-      ? {
-          organizationId: scope.organizationId,
-          companyId: scope.companyId,
-          contextKey: `issuance:${scope.companyId}`,
-        }
-      : "skip",
-  );
+  const profile = useQuery(api.nfseProfiles.get, mayIssue ? nfseProfileArgs(scope) : "skip");
   if (selection === undefined || (siteProduction && release === undefined))
     return <SkeletonBlock label="Carregando a empresa…" lines={2} />;
   const { transport } = selection;
@@ -710,10 +737,8 @@ function IssuanceList({
   const { invalid, args } = filterArgs(filters);
   const list = usePaginatedQuery(
     api.issuanceConsole.list,
-    invalid ? "skip" : { ...scope, ...args },
-    {
-      initialNumItems: 20,
-    },
+    invalid ? "skip" : issuanceListArgs(scope, args),
+    { initialNumItems: ISSUANCES_PAGE_SIZE },
   );
   useFiscalRead(scope.organizationId, list.status !== "LoadingFirstPage" && !invalid);
   const narrow = useNarrow();

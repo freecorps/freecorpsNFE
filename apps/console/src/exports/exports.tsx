@@ -24,6 +24,7 @@ import {
   StatusBadge,
   type Tone,
 } from "../ui/layout";
+import { EXPORTS_PAGE_SIZE, exportsListArgs } from "../lib/page-queries";
 
 const date = (value: number) => new Date(value).toLocaleString("pt-BR");
 const states = {
@@ -124,7 +125,7 @@ function DocumentExportFeedback({
   const { results } = usePaginatedQuery(
     api.exports.list,
     { organizationId },
-    { initialNumItems: 10 },
+    { initialNumItems: EXPORTS_PAGE_SIZE },
   );
   const job = results.find((row) => row.id === exportId);
   // The package expires while the page is open: the clock turns at `expiresAt`.
@@ -183,8 +184,8 @@ export function Exports({ org }: { org: Organization }) {
     [openId, setOpenId] = useState<Id<"documentExports"> | null>(null);
   const { results, status, loadMore } = usePaginatedQuery(
     api.exports.list,
-    { organizationId: org.id },
-    { initialNumItems: 10 },
+    exportsListArgs({ org }),
+    { initialNumItems: EXPORTS_PAGE_SIZE },
   );
   const [clock, setClock] = useState(Date.now);
   useEffect(() => {

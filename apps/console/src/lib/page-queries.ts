@@ -67,6 +67,85 @@ export const companyScope = (
 });
 
 const HOUR = 3_600_000;
+
+/**
+ * The month and the clock of the Início come from the browser: the query does not read the time.
+ * The hour is rounded so the subscription stays the same while the page is open, and the route's
+ * prewarm and the page ask the same one.
+ */
+export function clock() {
+  const now = new Date();
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+  return {
+    monthStart,
+    asOf: Math.max(monthStart, Math.floor(now.getTime() / HOUR) * HOUR),
+  };
+}
+/** `consoleHome.summary` of the Início. */
+export const homeSummaryArgs = (
+  { org, contextKey }: Scope,
+  { monthStart, asOf }: ReturnType<typeof clock>,
+) => ({ organizationId: org.id, monthStart, asOf, contextKey });
+/** How many rows of each list "Recentes" of the Início shows; the full list is one click away. */
+export const RECENT_ROWS = 5;
+/** `documents.list` of "Recentes"; `imports.recent` takes the company scope as it is. */
+export const recentDocumentsArgs = (scope: ReturnType<typeof companyScope>) => ({
+  ...scope,
+  cursor: null,
+  limit: RECENT_ROWS,
+});
+
+/** `issuanceConsole.context`: the company of Emissões, in the environment of the screen. */
+export const issuanceContextArgs = (scope: ReturnType<typeof companyScope>) => ({
+  organizationId: scope.organizationId,
+  company: scope.companyId,
+  environment: scope.environment,
+});
+export const ISSUANCES_PAGE_SIZE = 20;
+/** `issuanceConsole.list` of Emissões, with the filters already turned into the server's. */
+export const issuanceListArgs = <F extends object = Record<never, never>>(
+  scope: ReturnType<typeof companyScope>,
+  filters?: F,
+) => ({ ...scope, ...filters });
+/** `nfseProfiles.get` of the company Emissões works on. */
+export const nfseProfileArgs = (scope: {
+  organizationId: Id<"organizations">;
+  companyId: Id<"companies">;
+}) => ({
+  organizationId: scope.organizationId,
+  companyId: scope.companyId,
+  contextKey: `issuance:${scope.companyId}`,
+});
+/** `issuanceFiscal.status`: the company's real issuance release, on the site's Produção. */
+export const issuanceReleaseArgs = (scope: {
+  organizationId: Id<"organizations">;
+  companyId: Id<"companies">;
+}) => ({ organizationId: scope.organizationId, companyId: scope.companyId });
+
+/** `organizations.members` of the members' settings. */
+export const MEMBERS_PAGE_SIZE = 20;
+export const membersArgs = ({ org, contextKey }: Scope) => ({ organizationId: org.id, contextKey });
+/** `onboarding.get` of the first steps. */
+export const onboardingArgs = ({ org, contextKey }: Scope) => ({
+  organizationId: org.id,
+  contextKey,
+});
+/** `exports.list` of Exportações: only the organization (the page remounts per context). */
+export const EXPORTS_PAGE_SIZE = 10;
+export const exportsListArgs = ({ org }: Pick<Scope, "org">) => ({ organizationId: org.id });
+/** `projects.list` of the developer's area. */
+export const PROJECTS_PAGE_SIZE = 20;
+export const projectsListArgs = ({ org, contextKey }: Scope) => ({
+  organizationId: org.id,
+  contextKey,
+});
+/** `projects.get` of a project; the segment is untrusted text, checked there. */
+export const projectArgs = ({ org, contextKey }: Scope, projectId: string) => ({
+  organizationId: org.id,
+  projectId,
+  contextKey,
+});
+
 /**
  * The usage page opens on the quota period holding `asOf`, which the server resolves from the
  * plan (ADR 0012): the console no longer computes the period key. `asOf` moves by the hour, so the

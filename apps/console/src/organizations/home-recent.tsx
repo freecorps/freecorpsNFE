@@ -4,7 +4,19 @@ import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import { useQuery } from "../lib/convex-query";
 import { useCompanyChoice } from "../companies/company-context";
-import type { ProductEnvironment } from "../lib/deployment";
+import { useDeployment, type ProductEnvironment } from "../lib/deployment";
+import { usePrewarm } from "../lib/prewarm";
+import {
+  COMPANIES_PAGE_SIZE,
+  RECENT_ROWS,
+  companiesListArgs,
+  companyContextArgs,
+  companyScope,
+  firstPageArgs,
+  recentDocumentsArgs,
+  rememberedCompany,
+  soleCompanyArgs,
+} from "../lib/page-queries";
 import { documentName, FiscalStatusLabel } from "../documents/document-labels";
 import { formatBRL, formatShortDateTime } from "../lib/format";
 import { batchSummary } from "../imports/import-summary";
@@ -12,11 +24,45 @@ import type { Organization } from "./organizations";
 import { FormField, Select } from "../ui/form";
 import { Card, SkeletonBlock, StatusBadge, type Tone } from "../ui/layout";
 
-/** How many rows of each list the Início shows; the full list is one click away. */
-const SHOWN = 5;
 const badgeTone = (tone: ReturnType<typeof batchSummary>["tone"]): Tone =>
   tone === "pending" ? "neutral" : tone;
 const plural = (count: number, one: string, many: string) => (count === 1 ? one : many);
+
+/**
+ * Asks for the queries of "Recentes" while the Início waits for its summary, instead of after it
+ * (#564): the company list, the company this browser remembers (or the only one, `sole`) and, once
+ * the company is known, its newest documents and imports. With a remembered company everything
+ * goes out in the summary's round trip; without one, the documents follow `sole`, one round trip
+ * later. Nothing is rendered from here: `HomeRecent` subscribes to the same arguments
+ * (`page-queries.ts`) and shows what the server confirmed, which checks access on every query.
+ */
+export function usePrewarmRecent(org: Organization, contextKey: string) {
+  const deployment = useDeployment();
+  const scope = { org, contextKey };
+  const read = org.capabilities.readDocuments;
+  // Read once, as `useCompanyChoice` does: the React Compiler would keep a value read in render.
+  const [remembered] = useState(() => rememberedCompany(org.id));
+  usePrewarm(
+    api.companies.list,
+    read ? firstPageArgs(companiesListArgs(scope), COMPANIES_PAGE_SIZE) : "skip",
+  );
+  // Subscribed, not only asked: its answer names the company whose documents come next.
+  const sole = useQuery(
+    api.consoleCompany.sole,
+    read && !remembered ? soleCompanyArgs(scope) : "skip",
+  );
+  const candidate = remembered || sole?.id || "";
+  usePrewarm(
+    api.consoleCompany.context,
+    read && candidate ? companyContextArgs(scope, candidate) : "skip",
+  );
+  const company =
+    read && candidate && deployment.confirmed
+      ? companyScope(org.id, candidate as Id<"companies">, deployment.environment)
+      : null;
+  usePrewarm(api.documents.list, company ? recentDocumentsArgs(company) : "skip");
+  usePrewarm(api.imports.recent, company && org.capabilities.operateDocuments ? company : "skip");
+}
 
 /**
  * What arrived last in one company: the newest documents and imports, each a link to its own
@@ -41,7 +87,7 @@ export function HomeRecent({
   const scope = readable ? { organizationId: org.id, companyId: company.id, environment } : null;
   const documents = useQuery(
     api.documents.list,
-    scope && org.capabilities.readDocuments ? { ...scope, cursor: null, limit: SHOWN } : "skip",
+    scope && org.capabilities.readDocuments ? recentDocumentsArgs(scope) : "skip",
   );
   const imports = useQuery(
     api.imports.recent,
@@ -172,7 +218,7 @@ export function HomeRecent({
                 <p className="home-recent__empty">Nenhuma importação nesta empresa ainda.</p>
               ) : (
                 <ul className="home-recent__list">
-                  {imports.slice(0, SHOWN).map((batch) => {
+                  {imports.slice(0, RECENT_ROWS).map((batch) => {
                     const summary = batchSummary(batch.files);
                     return (
                       <li key={batch.id}>
