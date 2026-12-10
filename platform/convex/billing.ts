@@ -71,6 +71,9 @@ import {
   renews,
 } from "./lib/billingCore";
 
+/** The longest month of a card period, in ms: a monthly period starts at most this before its end. */
+const LONGEST_MONTH = 31 * 24 * 60 * 60 * 1000;
+
 /**
  * Card subscriptions of the platform plans through Stripe (#556), the only way to buy a paid
  * plan. The console only states an intention; the server prices it, Stripe charges it and
@@ -803,6 +806,21 @@ export const prepareRenewal = internalMutation({
         (await rescindedSubscription(ctx, args.organizationId, subscription.id))
       )
         deny("ANNUAL_TERM_RESCINDED");
+      // A monthly never pays a term's plan: when the organization's plan is a term's, even one
+      // rescinded or ended, still in force during the monthly's current period, an annual
+      // replaced this monthly at once (ADR 0012, one paid plan at a time). Resuming it would
+      // charge a month after a plan it did not buy, and out of the withdrawal window inside the
+      // term's access already paid (#555). A term that ended before that period, as one before a
+      // monthly whose first grant is still held, replaced nothing. The period starts at most 31
+      // days before its end; a shorter month only errs toward the refusal.
+      if (args.change === "resume" && !subscription.annual && subscription.periodEnd !== null) {
+        const plan = await planFor(ctx, args.organizationId);
+        if (
+          plan?.termId !== undefined &&
+          (plan.endsAt === null || plan.endsAt > subscription.periodEnd - LONGEST_MONTH)
+        )
+          deny("SUBSCRIPTION_REPLACED");
+      }
       return { subscriptionId: subscription.id };
     }
     if (subscription.cancelAtPeriodEnd) deny("SUBSCRIPTION_CANCELLING");

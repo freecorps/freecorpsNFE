@@ -564,7 +564,19 @@ a assinatura que a gera.
   Qualquer outro termo, como um anual de outra assinatura agendado para o fim
   deste, recusa a retomada (`ANNUAL_TERM_ACTIVE`): a cobrança na âncora seria
   bloqueada por ele. A assinatura que comprou um termo rescindido também
-  recusa a retomada (`ANNUAL_TERM_RESCINDED`).
+  recusa a retomada (`ANNUAL_TERM_RESCINDED`). Uma assinatura mensal recusa
+  a retomada quando o plano da organização (`usagePlans`) é o de um termo,
+  mesmo rescindido ou terminado, que ainda vigorava no período atual dela
+  (`SUBSCRIPTION_REPLACED`, #555): uma mensal nunca paga o plano de um termo,
+  então um anual a substituiu. Retomada, ela cobraria no fim do período
+  antigo um mês depois de um plano que não comprou e, depois de uma rescisão
+  fora do prazo de arrependimento, dentro do acesso do anual já pago. A linha
+  de plano só deixa de ser a do termo quando outro plano é concedido; depois
+  disso, inclusive um plano concedido à mão pela equipe, a retomada volta a
+  ser aceita. Um termo que terminou antes do período da mensal, como antes de
+  uma mensal nova cuja primeira concessão está retida, não recusa nada. O servidor não
+  guarda o início do período: conta até 31 dias antes de `periodEnd`, e um
+  mês mais curto só erra para o lado da recusa.
 
 - **Termo.** A fatura grava o termo do ano que a linha cobra, com
   `firstPeriod` no início da linha, `source: "stripe"`,
@@ -1068,8 +1080,10 @@ paga (`active`, sem fatura em aberto), com a renovação cancelada, sem plano em
 vigor ou com o plano de um termo, não aparece como assinatura ativa nem
 oferece "Retomar renovação". É a que um anual substituiu, e a rescisão dele
 encerrou o plano ou deixou só o acesso do mês do anual: uma mensal nunca paga
-o plano de um termo. O servidor não registra a substituição, e a tela a deduz
-desses sinais. Por isso a mensal continua na tela com fatura em aberto ou com
+o plano de um termo. O servidor recusa a retomada dela
+(`SUBSCRIPTION_REPLACED`, [Fatura anual do cartão](#fatura-anual-do-cartão)).
+A tela usa sinais próprios, que não coincidem com a regra do servidor, e
+mantém a mensal, com o botão, quando tem fatura em aberto ou
 item em análise pela equipe (`reviews`), quando a falta de plano pode ser a
 concessão retida dela mesma, e com `planStartsAt`, quando o plano só não está
 em vigor no `asOf`.

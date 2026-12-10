@@ -89,6 +89,8 @@ function failure(error: unknown) {
     SUBSCRIPTION_REQUIRED: "Não há assinatura por cartão nesta organização.",
     SUBSCRIPTION_CANCELLING:
       "A renovação está cancelada. Retome a renovação antes de mudar o plano.",
+    SUBSCRIPTION_REPLACED:
+      "Esta assinatura mensal foi substituída por um plano anual. A renovação dela não pode ser retomada.",
     QUOTA_EXCEEDED: "O uso atual não cabe neste plano. Nada foi alterado.",
     RATE_LIMITED: "Muitas consultas seguidas. Aguarde um minuto.",
     ORGANIZATION_CLOSED: "Esta organização foi encerrada.",

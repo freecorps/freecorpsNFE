@@ -488,6 +488,104 @@ describe("Checkout anual por cartão (ADR 0012, fatia 2b)", () => {
     ).toMatchObject({ id: sub.id, annual: true });
   });
 
+  it("a mensal que um anual substituiu não volta a renovar depois da rescisão dele, no prazo ou fora; a mensal com o próprio mês retoma (#555)", async () => {
+    const replacedMonthly = async (rescindAt: number) => {
+      vi.setSystemTime(OCT);
+      const f = await fixture();
+      await annualOn(f);
+      const { customer } = await startCard(f);
+      const monthly = f.fake.subscribe(customer, "intermediate");
+      f.fake.invoice(startInvoice(customer, monthly.id, f.organizationId, 14900));
+      await sync(f);
+      // A session lasts an hour: the owner signs in again at each step.
+      const renewal = async (change: "cancel" | "resume") =>
+        (await person(f.t, f.organizationId, "owner")).action(api.billing.changeRenewal, {
+          organizationId: f.organizationId,
+          change,
+        });
+      await renewal("cancel");
+      // The monthly with its own month in force still resumes, and is cancelled again.
+      expect(await code(renewal("resume"))).toBe("OK");
+      await renewal("cancel");
+      vi.setSystemTime(Date.UTC(2026, 9, 20, 9, 30, 15));
+      await annualCheckout(f, {
+        key: "annual-over-monthly",
+        owner: await person(f.t, f.organizationId, "owner"),
+      });
+      payAnnual(f, customer);
+      await sync(f);
+      const [term] = await terms(f);
+      vi.setSystemTime(rescindAt);
+      const [rescission] = await f.t.mutation(internal.plans.rescindTerm, {
+        termId: term!._id,
+        key: "rescission-over-monthly",
+        actor: "operador-sintetico",
+        reason: "Cliente pediu ao suporte por escrito",
+      });
+      await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+      await sync(f);
+      // Stripe cancelled the annual; the account reads the monthly again, still listed.
+      const account = (await f.t.run((ctx) => ctx.db.query("billingAccounts").first()))!;
+      expect(account.subscription).toMatchObject({ id: monthly.id, cancelAtPeriodEnd: true });
+      expect(await code(renewal("resume"))).toBe("SUBSCRIPTION_REPLACED");
+      expect(monthly.cancel_at_period_end).toBe(true);
+      return { rescission: rescission!, plan: await f.plan() };
+    };
+    // Within the 7 days the plan ends at once; after them, the access runs to the term month end,
+    // past the monthly's old period end (10/11).
+    const within = await replacedMonthly(Date.UTC(2026, 9, 22, 12));
+    expect(within.rescission.withdrawal).toBe(true);
+    expect(within.plan).toMatchObject({ endsAt: Date.UTC(2026, 9, 22, 12) });
+    const after = await replacedMonthly(Date.UTC(2026, 10, 5, 12));
+    expect(after.rescission.withdrawal).toBe(false);
+    expect(after.plan!.endsAt).toBeGreaterThan(NOV_10);
+  });
+
+  it("a mensal assinada depois do fim de um termo, com a concessão ainda retida, retoma a renovação (#555)", async () => {
+    const f = await fixture();
+    // The organization's plan row is still the term's, ended on 01/11/2026.
+    await f.t.run(async (ctx) => {
+      const termId = await insertTerm(ctx, {
+        organizationId: f.organizationId,
+        tier: "intermediate",
+        firstPeriod: Date.UTC(2025, 10, 1),
+        endsAt: NOV,
+        source: "stripe",
+        references: ["in_annual_2025_first"],
+        paidCents: 149000,
+        purchasedAt: Date.UTC(2025, 10, 1),
+        segments: [],
+        state: "active",
+      });
+      await activateCatalogPlan(
+        ctx,
+        f.organizationId,
+        "intermediate",
+        OCT,
+        NOV,
+        0,
+        "operator",
+        "Anual sintético",
+        termId,
+      );
+    });
+    // Two days after the term, a monthly is signed; its first invoice is not granted yet.
+    vi.setSystemTime(Date.UTC(2026, 10, 3, 12));
+    const owner = await person(f.t, f.organizationId, "owner");
+    await owner.action(api.billing.checkout, {
+      organizationId: f.organizationId,
+      tier: "intermediate",
+      key: "monthly-after-term",
+    });
+    f.fake.subscribe(await customerOf(f), "intermediate");
+    await sync(f);
+    expect(await f.plan()).toMatchObject({ endsAt: NOV, termId: expect.any(String) });
+    const renewal = (change: "cancel" | "resume") =>
+      owner.action(api.billing.changeRenewal, { organizationId: f.organizationId, change });
+    await renewal("cancel");
+    expect(await code(renewal("resume"))).toBe("OK");
+  });
+
   it("sobre um mensal atribuído de tier igual, o anual no cartão o substitui na hora; um mensal maior em vigor segura o anual menor com a data", async () => {
     const f = await fixture();
     await annualOn(f);
