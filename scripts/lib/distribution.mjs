@@ -121,7 +121,7 @@ export function checkPackageFiles(entries, expectedName, corpus) {
   const licenses = packageLicenses;
   const paths = new Set();
   const allowed =
-    /^(?:package\.json|README\.md|LICENSE(?:-MIT)?|NOTICE|LICENSING\.md|THIRD_PARTY_NOTICES\.txt|schemas\/manifest\.json|(?:dist|types)\/[\w./-]+\.(?:js|mjs|cjs|ts|json)|(?:index|webhooks)\.js)$/;
+    /^(?:package\.json|README\.md|LICENSE(?:-MIT)?|NOTICE|LICENSING\.md|THIRD_PARTY_NOTICES\.txt|schemas\/(?:cte\/)?manifest\.json|(?:dist|types)\/[\w./-]+\.(?:js|mjs|cjs|ts|json)|(?:index|webhooks)\.js)$/;
   for (const { path, bytes } of entries) {
     if (
       !allowed.test(path) ||
@@ -206,12 +206,17 @@ export function checkPackageFiles(entries, expectedName, corpus) {
   const embeddedSchemas = entries.filter((e) => /(?:^|\/)schemas\.json$/.test(e.path));
   if (schemaPackages.has(expectedName) !== embeddedSchemas.length > 0)
     throw new Error("Schemas incorporados divergem da política do artefato");
-  if (embeddedSchemas.length > 0) {
-    // The embedded catalog must be exactly the runtime copy the manifest
-    // records, file by file, so the tarball carries no unlisted schema.
-    const schemaManifest = entries.find((e) => e.path === "schemas/manifest.json");
-    if (embeddedSchemas.length !== 1 || !schemaManifest)
-      throw new Error("Schemas incorporados sem manifesto no pacote");
+  // Each embedded catalog (`dist/schemas.json`, `dist/cte/schemas.json`) must be
+  // exactly the runtime copy its own manifest (`schemas/manifest.json`,
+  // `schemas/cte/manifest.json`) records, file by file, so the tarball carries
+  // no unlisted schema.
+  for (const catalogEntry of embeddedSchemas) {
+    const scope = /^dist\/((?:[\w-]+\/)?)schemas\.json$/.exec(catalogEntry.path)?.[1];
+    const schemaManifest =
+      scope === undefined
+        ? undefined
+        : entries.find((e) => e.path === `schemas/${scope}manifest.json`);
+    if (!schemaManifest) throw new Error("Schemas incorporados sem manifesto no pacote");
     const manifestFiles = JSON.parse(schemaManifest.bytes.toString("utf8")).files;
     if (
       unmodifiedSchemaPackages.has(expectedName) &&
@@ -219,13 +224,16 @@ export function checkPackageFiles(entries, expectedName, corpus) {
     )
       throw new Error("Schemas sob ND precisam ser os originais intactos");
     const recorded = new Map(manifestFiles.map((file) => [file.path, file.runtimeUtf8Sha256]));
-    const catalog = Object.entries(JSON.parse(embeddedSchemas[0].bytes.toString("utf8")));
+    const catalog = Object.entries(JSON.parse(catalogEntry.bytes.toString("utf8")));
     if (
       catalog.length !== recorded.size ||
       catalog.some(([path, text]) => recorded.get(path) !== sha256(text))
     )
       throw new Error("Schemas incorporados divergem dos hashes do manifesto");
   }
+  const manifests = entries.filter((e) => /^schemas\/(?:[\w-]+\/)?manifest\.json$/.test(e.path));
+  if (manifests.length !== embeddedSchemas.length)
+    throw new Error("Schemas incorporados sem manifesto no pacote");
   if (expectedName === "@freecorps/freecorpsnfe-sdk") assertSdkDeclarations([...paths]);
   return {
     name: manifest.name,
