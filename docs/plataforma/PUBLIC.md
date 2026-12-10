@@ -60,8 +60,9 @@ o build grava `/docs/search.json` e o navegador busca localmente, sem servidor.
 
 Os guias seguem cinco grupos na navegação: Começar (visão geral, primeira
 chamada, conceitos, ajuda e condições de acesso), Guias (importação pelo
-painel, consulta pelo DANFE, importação pela API, webhooks, emissão NFS-e,
-captura), Referência (contrato, referência da API, SDK, agentes de IA), Termos
+painel, consulta pelo DANFE, visualizador de XML de NF-e, importação pela
+API, webhooks, emissão NFS-e, captura), Referência (contrato, referência da
+API, SDK, agentes de IA), Termos
 fiscais (chave de acesso, DANFE, XML da NF-e modelo 55, diferença entre NF-e e
 NFS-e, cronograma da Reforma Tributária) e Produto (instalação, licenças, privacidade da consulta CNPJ).
 A página inicial começa pela escolha da tarefa
@@ -427,6 +428,48 @@ recusa preço, prazo de resposta e gratuidade permanente na página. A página
 cita o endereço de suporte e entrou na `main` depois do ensaio da caixa em
 27/10/2026 (passo 4 de
 [suporte-email.md](../operacao/suporte-email.md#estado-em-27102026)).
+
+### Visualizador de XML de NF-e (#423)
+
+`/docs/visualizar-xml-nfe` atende quem procura "visualizar XML NF-e" ou
+"leitor de XML NF-e" e não tem conta. É um guia como os outros (indexável no
+opt-in, no sitemap, com `.md` para agentes), com o componente `<XmlViewer />`
+(`apps/docs/app/components/xml-viewer.tsx`), que só funciona depois da
+hidratação. O visitante escolhe ou arrasta o XML; o navegador lê o arquivo
+com `File.arrayBuffer` e o `DOMParser` nativo, e
+`apps/docs/app/lib/nfe-viewer.ts` extrai chave, número, série, emissão,
+natureza, ambiente, emitente, destinatário, itens, os totais do `ICMSTot`, o
+`vNFTot` e o protocolo que vier no `nfeProc`.
+
+O XML do visitante não sai do navegador: nenhuma requisição, gravação,
+registro em log ou analytics. A única requisição do componente é o GET do XML
+de exemplo (`/examples/nfe-demonstracao.xml`) em "Usar a nota de
+exemplo". As mensagens de recusa citam só o nome da tag, nunca o conteúdo.
+
+Os campos são os que o parser da plataforma entrega ao console, lidos como
+texto e conferidos com `decimal` do `fiscal-core`, e a exibição usa os
+helpers do console (`apps/console/src/lib/format.ts`: `formatBRL`,
+`formatBRLExact`, `formatDecimal`, `formatIsoDate`, `groupKey`). O leitor
+repete as recusas de leitura da importação (2 MB, UTF-8, DOCTYPE e
+entidades) e as checagens de forma do parser: data de emissão no calendário,
+`nNF`, `serie` e `nItem`, item repetido, até 990 itens, dígito da chave,
+exatamente um entre CNPJ e CPF e versão 4.00 da nota e do `nfeProc`. Resumo,
+evento e NFC-e são recusados com o motivo. Um protocolo de outra chave ou de
+outro ambiente não tem a situação mostrada. Todo campo do `ICMSTot` aparece,
+inclusive DIFAL e monofásico (quantidades sem "R$"), e o `vNFTot` aparece
+como no console, com "Não informado no XML" quando falta. Do cartão do
+console ficam de fora a finalidade (`finNFe`), a tag ao lado de cada rótulo
+e os campos da NT 2026.006 e 2026.008. O visualizador não valida XSD nem assinatura e não consulta o fisco, e a
+página diz isso. O fim da página leva ao cadastro com a tarefa `importar`, e
+a demonstração da landing tem o link "Ver um XML sem criar conta".
+
+Os testes `visualizador de XML de NF-e` de `tests/publicSite.test.ts`
+comparam o resultado com `parseNfeModel` e `normalizeNfe` em todo XML de NF-e
+completa de `tests/fixtures/nfe/4.00` e no exemplo, conferem os formatos do
+console, as recusas e que o código do visualizador não tem rede (além do
+exemplo), armazenamento nem log. O app dos guias resolve
+`@freecorps/fiscal-core` pelo código-fonte (`apps/docs/vite.config.ts`),
+porque `ci:docs` não espera o `ci:packages`.
 
 ## Indexação e publicação
 

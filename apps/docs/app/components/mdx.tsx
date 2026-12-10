@@ -12,6 +12,7 @@ import {
   Tolerance,
   WebhookEvents,
 } from "./contract.tsx";
+import { XmlViewer } from "./xml-viewer.tsx";
 
 /** A label of the panel's interface, such as a button or a menu: <Ui>Novo destino</Ui>. */
 function Ui({ children }: { children: ReactNode }) {
@@ -31,6 +32,7 @@ export const mdxComponents = {
   Tolerance,
   Ui,
   WebhookEvents,
+  XmlViewer,
 } satisfies MDXComponents;
 
 declare global {

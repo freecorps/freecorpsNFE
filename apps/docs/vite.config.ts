@@ -84,6 +84,13 @@ export default defineConfig({
       { find: /^shiki(\/wasm)?$/, replacement: local("./app/lib/shiki-slim.ts") },
       // No runtime <style> injection under the CSP (app/lib/style-singleton.ts).
       { find: /^react-style-singleton$/, replacement: local("./app/lib/style-singleton.ts") },
+      // The XML viewer formats values with the console's helpers (format.ts), which reach
+      // fiscal-core through @freecorps/contracts. ci:docs does not wait for ci:packages, so the
+      // package resolves to its source instead of a dist that may not exist yet.
+      {
+        find: /^@freecorps\/fiscal-core$/,
+        replacement: local("../../packages/fiscal-core/src/index.ts"),
+      },
     ],
   },
   build: { sourcemap: false, assetsDir: "docs/assets" },

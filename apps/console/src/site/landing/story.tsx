@@ -101,6 +101,9 @@ export function Demo() {
         <a className="link" href="/examples/nfe-demonstracao.xml" download>
           Baixar o XML de exemplo
         </a>
+        <a className="link" href="/docs/visualizar-xml-nfe">
+          Ver um XML sem criar conta
+        </a>
         <a className="link" href="/docs/importar-pelo-painel">
           Passo a passo no guia
           <Arrow />
