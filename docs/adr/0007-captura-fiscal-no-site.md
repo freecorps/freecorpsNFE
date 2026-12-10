@@ -497,7 +497,8 @@ assinada com o A1 dela, nestas condições:
 
 - **Só a ciência.** Confirmação da Operação, Desconhecimento e Operação não
   Realizada continuam fora: são conclusivas e têm efeito fiscal para a
-  empresa. A emissão de NF-e também continua fora.
+  empresa. Esta emenda não abre a emissão de NF-e, que segue a
+  [ADR 0016](0016-primeira-emissao-nfe-55.md).
 - **Por pedido de uma pessoa, nota a nota.** Proprietário ou Administrador
   da organização, com acesso à empresa, pede no console, no detalhe de uma
   nota de `production` que está só com o resumo. Não há envio automático,
