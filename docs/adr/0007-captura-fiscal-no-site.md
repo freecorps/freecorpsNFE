@@ -114,7 +114,10 @@ Continuam fora:
   passa ao site, no mesmo modelo de liberação pela empresa._
 - **Manifestação do destinatário**, inclusive a ciência da operação. A
   captura entrega o que a fonte oferece sem manifestação; o XML completo que
-  não vier fica registrado como limite.
+  não vier fica registrado como limite. _Alterado em 10/12/2026 pela
+  [emenda da Ciência da Operação](#emenda-de-10122026-ciência-da-operação-pelo-console-14):
+  a ciência, e só ela, passa ao site, por pedido de uma pessoa, nota a nota;
+  as outras manifestações continuam fora._
 - **Importação manual de XML em `production`.** Fica para decisão posterior,
   porque um XML importado não prova a origem fiscal.
 - **Homologação** no site. Ela continua só no alvo dedicado da #50.
@@ -472,3 +475,89 @@ vale, é do dono do projeto. O comentário de `EnvironmentPurpose` em
 `environmentAccess.ts` ainda descreve `capture-processing` como só a
 continuação `documents.capture`; o arquivo está no `CODEOWNERS` e não foi
 alterado nesta mudança.
+
+## Emenda de 10/12/2026: Ciência da Operação pelo console (#14)
+
+Aceita pelo dono do projeto em 10/12/2026, com as respostas ao
+[levantamento da #14](https://github.com/freecorps/freecorpsNFE/issues/14#issuecomment-7590510063).
+Muda o §3 e a frase de abertura desta ADR ("não manifesta e não gera evento
+visível ao emitente") só no que segue; o resto da decisão continua.
+
+**Contexto.** Quando a empresa é destinatária e ninguém registrou uma
+manifestação, a distribuição entrega só o resumo da nota (`resNFe`): chave,
+emitente, data, valor e situação, sem itens, impostos por item, transporte
+nem pagamento. Na fase 6, das 69 notas capturadas, uma veio só como resumo.
+Hoje a empresa precisa dar ciência fora do sistema e esperar a consulta
+seguinte. A recuperação por chave (`consChNFe`, #557) já busca a nota
+completa sem mover o cursor da captura; falta o evento que a libera.
+
+**Decisão.** O site passa a enviar a **Ciência da Operação** (evento
+`210210`) ao `NFeRecepcaoEvento` do Ambiente Nacional, em nome da empresa,
+assinada com o A1 dela, nestas condições:
+
+- **Só a ciência.** Confirmação da Operação, Desconhecimento e Operação não
+  Realizada continuam fora: são conclusivas e têm efeito fiscal para a
+  empresa. A emissão de NF-e também continua fora.
+- **Por pedido de uma pessoa, nota a nota.** Proprietário ou Administrador
+  da organização, com acesso à empresa, pede no console, no detalhe de uma
+  nota de `production` que está só com o resumo. Não há envio automático,
+  em lote nem pela API: um evento fiscal irreversível em nome da empresa é
+  decisão de uma pessoa com papel, não de uma chave, como a perda aceita da
+  [ADR 0008](0008-perda-fiscal-em-captura-de-integracao.md). Antes de
+  enviar, a tela diz que o evento é irreversível e que o emitente vê a
+  manifestação.
+- **Só com a captura liberada.** A empresa precisa da liberação do §2 em
+  vigor e de A1 ativo do mesmo CNPJ base do destinatário da nota.
+- **Termos próprios.** A ciência tem uma família de termos própria
+  (`ciencia-operacao-AAAA-MM-DD`), aceita uma vez por empresa, por um
+  Proprietário ou Administrador, antes da primeira ciência, com pessoa,
+  versão e SHA-256 registrados. Os termos da captura não mudam, e as
+  empresas já liberadas não precisam aceitá-los de novo para continuar a
+  captura.
+- **Dois cortes, que só fecham.** O envio exige `FNFE_CAPTURE_FISCAL=enabled`
+  e uma chave própria, `FNFE_MANIFEST_FISCAL=enabled`. Sem a segunda, a
+  ciência para e a captura continua. Nenhuma das duas libera uma empresa
+  sozinha.
+- **Sem cota própria.** A nota já contou na cota quando chegou como resumo,
+  e a ciência não consome outra. A recuperação por chave que busca a nota
+  completa depois dela continua com a cobrança que já tem.
+- **Uma ciência por nota.** A chave de idempotência é a organização, a
+  empresa, o ambiente e a chave de acesso, com `nSeqEvento=1`. Um pedido
+  repetido devolve o registro existente, sem novo envio.
+- **Timeout é incerto.** Erro de transporte ou resposta ilegível deixa a
+  ciência em "resultado incerto", e um novo pedido da mesma nota não envia
+  outro evento: só a reconciliação age. A reconciliação reenvia **o mesmo
+  evento** (mesmo `Id`, `ID210210<chave>01`), porque é a consulta disponível
+  sem efeito novo: o fisco recusa a segunda ciência da mesma nota com `573`
+  (duplicidade de evento). `135` e `136` registram a ciência; `573` conta
+  como ciência já feita, sem erro; outra rejeição encerra com o código. Nunca
+  se envia outro tipo de evento nem outro `nSeqEvento` para conferir.
+- **Histórico.** O evento assinado e o retorno ficam guardados como
+  originais. O resumo continua; a nota completa que a recuperação por chave
+  trouxer depois vira nova versão do documento, sem apagar o resumo.
+- **Auditoria.** `certificateAudit` com a ação `manifest-production`, o
+  protocolo e a pessoa que pediu.
+- **Sandbox.** No ambiente `sandbox` o transporte é simulado e nada chega ao
+  fisco, como na captura.
+
+**Divergências com regras atuais.** Mudam na PR que implementar o envio
+(#590):
+
+- **AGENTS.md, regra 5**: a captura de NF-e liberada passa a incluir a
+  ciência, por pedido de uma pessoa.
+- **CAPTURE.md**: diz que a ciência se registra "fora do sistema" e que a
+  plataforma não envia manifestação.
+- **Termos da captura** (`captura-fiscal-2026-10-22`): dizem que a consulta
+  não manifesta. Continua verdade para a consulta; a ciência tem termos
+  próprios.
+- **`captura-fiscal.md`**: o runbook ganha o corte `FNFE_MANIFEST_FISCAL`.
+
+**Entrega.** A emenda (#588), o evento no pacote fiscal (#589), o envio pelo
+console (#590) e a prova real numa nota escolhida pelo dono (#591). Até a
+#590 entrar, o site não envia nenhum evento.
+
+**Consequências.** É a primeira escrita na Receita em nome do cliente pelo
+site, fora da emissão NFS-e. O emitente da nota vê a ciência. Um erro no
+gate ou na idempotência gera um evento real e irreversível; por isso o envio
+exige pessoa, termos, liberação, A1 e os dois cortes, e o resultado incerto
+nunca vira um segundo evento diferente.
