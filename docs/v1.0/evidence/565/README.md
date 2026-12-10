@@ -24,12 +24,12 @@ sintéticas de `verify-console` (`seed-account.mjs`).
 
 ## Resultado
 
-| Página (1440×900, salvo indicado) | CLS antes | CLS depois |
-| --------------------------------- | --------: | ---------: |
-| Início                            |     0,004 |      0,004 |
-| Documentos                        |     0,004 |      0,008 |
-| Empresas                          |     0,005 |      0,004 |
-| Início no celular (390×844)       | **0,332** | **0,0002** |
+| Página (1440×900, salvo indicado) | CLS antes | CLS depois | FCP antes | FCP depois |
+| --------------------------------- | --------: | ---------: | --------: | ---------: |
+| Início                            |     0,004 |      0,004 |    436 ms |     436 ms |
+| Documentos                        |     0,004 |      0,008 |    424 ms |     432 ms |
+| Empresas                          |     0,005 |      0,004 |    440 ms |     436 ms |
+| Início no celular (390×844)       | **0,332** | **0,0003** |    412 ms |     428 ms |
 
 Os números completos, com cada deslocamento e sua origem, estão em
 `antes.json` e `depois.json`. Em Documentos nenhum deslocamento novo
@@ -49,7 +49,9 @@ o painel…", uma tela vazia, a moldura com três barras finas da sessão, três
 barras de "Carregando a página…" e o esqueleto próprio da página, cada um com
 outra forma. Depois:
 
-1. só o fundo do tema, sem texto, até o painel pintar;
+1. o aviso "Carregando o painel…" do `console.html` enquanto o código baixa,
+   que é a primeira pintura (FCP); seguido de um quadro vazio de 0,1 a 0,2 s
+   no primeiro render do router, que já existia antes e ficou para a #605;
 2. a moldura com `PageSkeleton` (cabeçalho e cartão), igual na conferência da
    sessão, da organização e na chegada do código da página; o anúncio muda
    para o leitor de tela, a tela não;
@@ -69,12 +71,16 @@ abaixo de 0,1 antes e continua.
 - `espera-escuro.png` (desktop, tema escuro) e `espera-celular.png` (390 px,
   tema claro): a espera retida depois da mudança.
 
+Uma primeira versão tirou o aviso do `console.html` para começar pelo fundo
+vazio; na rodada lenta o FCP foi de cerca de 0,4 s para cerca de 6 s, com a
+tela vazia até o painel pintar. O aviso voltou, e a tabela é a rodada com ele.
+
 ## O que não foi medido
 
 - Rede real e a produção; as durações aqui servem só à comparação.
 - A troca de página dentro do painel (pré-carga ociosa dos chunks,
-  `defaultPendingMinMs`) e o `preload` das fontes, que ficaram para a issue de
-  continuação.
+  `defaultPendingMinMs`), o `preload` das fontes e o quadro vazio do primeiro
+  render do router, que ficaram para a #605.
 - A espera do token acima de 500 ms: o Convex local responde antes do código
   chegar, então o caminho em que o provider pede o token não aparece na
   medição; ele é o mesmo da carga sem `initialToken`.

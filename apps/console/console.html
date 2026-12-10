@@ -15,10 +15,10 @@
   </head>
   <body>
     <!--
-      Sem texto até o painel pintar: o fundo já vem no tema (theme.js), e a primeira coisa visível
-      é a moldura com o esqueleto da página, que segue igual até o dado chegar (#565).
+      O aviso é a primeira pintura enquanto o código do painel baixa (a única, numa rede lenta);
+      depois vem a moldura com o esqueleto da página, que segue igual até o dado chegar (#565).
     -->
-    <div id="root" role="progressbar" aria-busy="true" aria-label="Carregando o painel…"></div>
+    <div id="root">Carregando o painel…</div>
     <script type="module" src="/src/console-entry.ts"></script>
   </body>
 </html>

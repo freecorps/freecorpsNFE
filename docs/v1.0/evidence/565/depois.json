@@ -4,11 +4,18 @@
     {
       "id": "inicio",
       "path": "/app/<org>",
-      "cls": 0.0042,
-      "fcp": 5760,
+      "cls": 0.004,
+      "fcp": 436,
       "shifts": [
         {
-          "at": 5858,
+          "at": 3115,
+          "value": 0.00016015089163237312,
+          "sources": [
+            "body."
+          ]
+        },
+        {
+          "at": 6143,
           "value": 0.003982419195816186,
           "sources": [
             "div.app-sidebar__scroll",
@@ -16,15 +23,7 @@
           ]
         },
         {
-          "at": 6021,
-          "value": 0.00014433848272462277,
-          "sources": [
-            "span.app-env-banner__long",
-            "span."
-          ]
-        },
-        {
-          "at": 6032,
+          "at": 6227,
           "value": 0.00004029854145233196,
           "sources": [
             "span.app-env-banner__message"
@@ -33,7 +32,15 @@
       ],
       "states": [
         {
-          "at": 366,
+          "at": 381,
+          "text": "Carregando o painel…",
+          "shell": false,
+          "h1": "",
+          "skeletons": 0,
+          "labels": ""
+        },
+        {
+          "at": 5724,
           "text": "",
           "shell": false,
           "h1": "",
@@ -41,7 +48,7 @@
           "labels": ""
         },
         {
-          "at": 5735,
+          "at": 5947,
           "text": "",
           "shell": true,
           "h1": "",
@@ -49,7 +56,7 @@
           "labels": "Verificando sua sessão…"
         },
         {
-          "at": 5851,
+          "at": 6139,
           "text": "",
           "shell": true,
           "h1": "Início",
@@ -57,7 +64,7 @@
           "labels": "Carregando o resumo…"
         },
         {
-          "at": 6397,
+          "at": 6626,
           "text": "",
           "shell": true,
           "h1": "Início",
@@ -65,7 +72,7 @@
           "labels": "Carregando os documentos… | Carregando as importações…"
         },
         {
-          "at": 7132,
+          "at": 7220,
           "text": "",
           "shell": true,
           "h1": "Início",
@@ -73,7 +80,7 @@
           "labels": "Carregando as importações…"
         },
         {
-          "at": 7254,
+          "at": 7308,
           "text": "",
           "shell": true,
           "h1": "Início",
@@ -81,17 +88,24 @@
           "labels": ""
         }
       ],
-      "placeholderChanges": 6,
-      "frames": 74
+      "placeholderChanges": 7,
+      "frames": 83
     },
     {
       "id": "documentos",
       "path": "/app/<org>/documents",
-      "cls": 0.0079,
-      "fcp": 6092,
+      "cls": 0.0078,
+      "fcp": 432,
       "shifts": [
         {
-          "at": 6147,
+          "at": 3147,
+          "value": 0.00016015089163237312,
+          "sources": [
+            "body."
+          ]
+        },
+        {
+          "at": 6232,
           "value": 0.003982419195816186,
           "sources": [
             "div.app-sidebar__scroll",
@@ -99,22 +113,14 @@
           ]
         },
         {
-          "at": 6343,
-          "value": 0.00014433848272462277,
-          "sources": [
-            "span.app-env-banner__long",
-            "span."
-          ]
-        },
-        {
-          "at": 6447,
+          "at": 6330,
           "value": 0.00004029854145233196,
           "sources": [
             "span.app-env-banner__message"
           ]
         },
         {
-          "at": 7343,
+          "at": 7306,
           "value": 0.0036599108367626884,
           "sources": [
             "div.fiscal-context",
@@ -122,7 +128,7 @@
           ]
         },
         {
-          "at": 7953,
+          "at": 7855,
           "value": 0.00007068697454507458,
           "sources": [
             "td.",
@@ -134,7 +140,15 @@
       ],
       "states": [
         {
-          "at": 370,
+          "at": 380,
+          "text": "Carregando o painel…",
+          "shell": false,
+          "h1": "",
+          "skeletons": 0,
+          "labels": ""
+        },
+        {
+          "at": 5713,
           "text": "",
           "shell": false,
           "h1": "",
@@ -142,7 +156,7 @@
           "labels": ""
         },
         {
-          "at": 6067,
+          "at": 6034,
           "text": "",
           "shell": true,
           "h1": "",
@@ -150,7 +164,7 @@
           "labels": "Verificando sua sessão…"
         },
         {
-          "at": 6146,
+          "at": 6229,
           "text": "",
           "shell": true,
           "h1": "",
@@ -158,7 +172,7 @@
           "labels": "Carregando a página…"
         },
         {
-          "at": 7168,
+          "at": 7201,
           "text": "",
           "shell": true,
           "h1": "Documentos fiscais",
@@ -166,7 +180,7 @@
           "labels": "Carregando empresas disponíveis…"
         },
         {
-          "at": 7710,
+          "at": 7595,
           "text": "",
           "shell": true,
           "h1": "Documentos fiscais",
@@ -174,17 +188,24 @@
           "labels": ""
         }
       ],
-      "placeholderChanges": 5,
-      "frames": 96
+      "placeholderChanges": 6,
+      "frames": 104
     },
     {
       "id": "empresas",
       "path": "/app/<org>/companies",
-      "cls": 0.0041,
-      "fcp": 6004,
+      "cls": 0.004,
+      "fcp": 436,
       "shifts": [
         {
-          "at": 6100,
+          "at": 3133,
+          "value": 0.00016015089163237312,
+          "sources": [
+            "body."
+          ]
+        },
+        {
+          "at": 6267,
           "value": 0.003982419195816186,
           "sources": [
             "div.app-sidebar__scroll",
@@ -192,15 +213,14 @@
           ]
         },
         {
-          "at": 6356,
-          "value": 0.0001623503675840192,
+          "at": 6385,
+          "value": 0.00004029854145233196,
           "sources": [
-            "span.app-env-banner__message",
-            "span."
+            "span.app-env-banner__message"
           ]
         },
         {
-          "at": 7488,
+          "at": 7559,
           "value": 0.00028823580434456444,
           "sources": [
             "td.",
@@ -210,7 +230,15 @@
       ],
       "states": [
         {
-          "at": 370,
+          "at": 374,
+          "text": "Carregando o painel…",
+          "shell": false,
+          "h1": "",
+          "skeletons": 0,
+          "labels": ""
+        },
+        {
+          "at": 5756,
           "text": "",
           "shell": false,
           "h1": "",
@@ -218,7 +246,7 @@
           "labels": ""
         },
         {
-          "at": 5978,
+          "at": 6074,
           "text": "",
           "shell": true,
           "h1": "",
@@ -226,7 +254,7 @@
           "labels": "Verificando sua sessão…"
         },
         {
-          "at": 6099,
+          "at": 6262,
           "text": "",
           "shell": true,
           "h1": "",
@@ -234,7 +262,7 @@
           "labels": "Carregando a página…"
         },
         {
-          "at": 7103,
+          "at": 7163,
           "text": "",
           "shell": true,
           "h1": "Empresas",
@@ -242,7 +270,7 @@
           "labels": "Carregando empresas…"
         },
         {
-          "at": 7258,
+          "at": 7313,
           "text": "",
           "shell": true,
           "h1": "Empresas",
@@ -250,24 +278,24 @@
           "labels": ""
         }
       ],
-      "placeholderChanges": 5,
-      "frames": 74
+      "placeholderChanges": 6,
+      "frames": 83
     },
     {
       "id": "inicio-celular",
       "path": "/app/<org>",
-      "cls": 0.0002,
-      "fcp": 6168,
+      "cls": 0.0003,
+      "fcp": 428,
       "shifts": [
         {
-          "at": 6399,
-          "value": 0.00009847880775364434,
+          "at": 3125,
+          "value": 0.00028969331096417194,
           "sources": [
-            "span.app-env-banner__short"
+            "body."
           ]
         },
         {
-          "at": 6473,
+          "at": 5950,
           "value": 0.00006000211510672866,
           "sources": [
             "span.app-env-banner__message"
@@ -276,7 +304,15 @@
       ],
       "states": [
         {
-          "at": 403,
+          "at": 394,
+          "text": "Carregando o painel…",
+          "shell": false,
+          "h1": "",
+          "skeletons": 0,
+          "labels": ""
+        },
+        {
+          "at": 5577,
           "text": "",
           "shell": false,
           "h1": "",
@@ -284,7 +320,7 @@
           "labels": ""
         },
         {
-          "at": 6147,
+          "at": 5688,
           "text": "",
           "shell": true,
           "h1": "",
@@ -292,7 +328,7 @@
           "labels": "Verificando sua sessão…"
         },
         {
-          "at": 6397,
+          "at": 5768,
           "text": "",
           "shell": true,
           "h1": "Início",
@@ -300,7 +336,7 @@
           "labels": "Carregando o resumo…"
         },
         {
-          "at": 6759,
+          "at": 5991,
           "text": "",
           "shell": true,
           "h1": "Início",
@@ -308,7 +344,7 @@
           "labels": "Carregando os documentos… | Carregando as importações…"
         },
         {
-          "at": 7234,
+          "at": 6229,
           "text": "",
           "shell": true,
           "h1": "Início",
@@ -316,7 +352,7 @@
           "labels": "Carregando as importações…"
         },
         {
-          "at": 7246,
+          "at": 6241,
           "text": "",
           "shell": true,
           "h1": "Início",
@@ -324,8 +360,8 @@
           "labels": ""
         }
       ],
-      "placeholderChanges": 6,
-      "frames": 43
+      "placeholderChanges": 7,
+      "frames": 28
     }
   ],
   "authPacing": {
@@ -336,6 +372,6 @@
     "sensitiveBudget": 2,
     "scheduledRequests": 4,
     "idleWindows": 1,
-    "maxDelayMs": 64227
+    "maxDelayMs": 64548
   }
 }

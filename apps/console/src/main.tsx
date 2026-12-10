@@ -52,11 +52,7 @@ if (typeof window !== "undefined") captureInvitationLink(window.location, window
 void settledEarlyToken()
   .catch(() => null)
   .then((initialToken) => {
-    const root = document.getElementById("root")!;
-    // console.html marks the empty root as a busy progress bar until the console renders into
-    // it: the only announcement a screen reader gets while the page is still empty.
-    for (const name of ["role", "aria-busy", "aria-label"]) root.removeAttribute(name);
-    createRoot(root).render(
+    createRoot(document.getElementById("root")!).render(
       <StrictMode>
         <ConvexBetterAuthProvider
           client={convex}

@@ -3,8 +3,8 @@ import { browserSessionHint } from "./session-hint";
 
 /**
  * How long the first render waits for the early answers once the console's code arrived, before
- * going the usual way. Short: until the first render the page shows only the theme's background,
- * and the shell's frame is better company than an empty page. Usually the answers arrive before
+ * going the usual way. Short: until the first render the page shows only console.html's notice,
+ * and the shell's frame with the page skeleton is better company. Usually the answers arrive before
  * the code and nothing waits; a slower answer costs only a second token request, made by the
  * provider itself (#565).
  */

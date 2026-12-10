@@ -553,10 +553,10 @@ token Convex e o `get-session` são pedidos em paralelo enquanto o código baixa
 O `main` espera essas respostas por até 500 ms depois de carregar
 (`earlyAuthWaitMs`) antes do primeiro render e entrega o token ao provider como
 `initialToken`; sem resposta nesse prazo, renderiza sem ele e o provider pede o
-token. Até o primeiro render, o `console.html` mostra só o fundo do tema, sem
-texto (o `#root` vazio é uma barra de progresso para o leitor de tela). Com
-sessão guardada, a primeira pintura já é a moldura com o esqueleto da página;
-sem ela, o mesmo esqueleto aparece sem a moldura até a tela de sessão. Em `/app`,
+token. Até o primeiro render, o `console.html` mostra o aviso "Carregando o
+painel…" no fundo do tema. Com sessão guardada, o render seguinte já é a
+moldura com o esqueleto da página; sem ela, o mesmo esqueleto aparece sem a
+moldura até a tela de sessão. Em `/app`,
 o chunk de organizações sai junto do `main`. O cliente Convex abre a conexão
 na avaliação do `main` e reutiliza o primeiro token até perto do vencimento
 (`initialAuthTokenReuse`).
