@@ -38,6 +38,7 @@ import {
   text,
 } from "./project-common";
 import { projectArgs } from "../lib/page-queries";
+import { useRecentLogin } from "../session/recent-login";
 
 // "Conectar meu sistema" (#512): project, company grants and a key in one guided path, through the
 // same mutations as the separate screens. Only the project id goes in the address; every step is
@@ -1128,6 +1129,7 @@ function KeyStep({
   heading: Ref<HTMLHeadingElement> | undefined;
 }) {
   const create = useAction(api.keys.create);
+  const { guard, dialog } = useRecentLogin();
   const { busy, run, notice } = action;
   const [another, setAnother] = useState(false);
   const [name, setName] = useState<string | null>(null);
@@ -1146,7 +1148,7 @@ function KeyStep({
     const form = new FormData(event.currentTarget);
     const failed = await run(() =>
       secret.receive(async () => {
-        const result = await create({
+        const keyArgs = {
           organizationId: org.id,
           projectId: project.id,
           name: text(form, "name"),
@@ -1154,7 +1156,8 @@ function KeyStep({
           environment,
           companyIds: chosen.map((c) => c.companyId),
           expiresAt: Date.now() + Number(text(form, "days")) * 86400_000,
-        });
+        };
+        const result = await guard(() => create(keyArgs));
         return result.secretOnce;
       }),
     );
@@ -1271,6 +1274,7 @@ function KeyStep({
           </form>
         ) : null}
       </div>
+      {dialog}
     </Card>
   );
 }

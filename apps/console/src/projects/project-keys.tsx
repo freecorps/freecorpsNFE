@@ -30,6 +30,7 @@ import {
   environmentLabel,
 } from "./project-common";
 import { useProductEnvironment } from "../lib/product-environment";
+import { useRecentLogin } from "../session/recent-login";
 
 type Key = FunctionReturnType<typeof api.keys.list>["page"][number];
 function datetime(ms: number) {
@@ -284,6 +285,7 @@ export function KeyForm({
 }) {
   const create = useAction(api.keys.create),
     rotate = useAction(api.keys.rotate);
+  const { guard, dialog } = useRecentLogin();
   const { secret, discard, receive } = useSecretOnce();
   // Rotation keeps the same companies at most; a new key lists every granted company.
   const listed = previous
@@ -347,13 +349,10 @@ export function KeyForm({
     };
     await run(() =>
       receive(async () => {
-        const result = await (previous
-          ? rotate({
-              ...args,
-              keyId: previous.id,
-              overlapMs: Number(text(form, "overlap")) * 3600_000,
-            })
-          : create(args));
+        const overlapMs = Number(text(form, "overlap")) * 3600_000;
+        const result = await guard(() =>
+          previous ? rotate({ ...args, keyId: previous.id, overlapMs }) : create(args),
+        );
         return result.secretOnce;
       }),
     );
@@ -524,6 +523,7 @@ export function KeyForm({
           </div>
         </form>
       )}
+      {dialog}
     </Card>
   );
 }

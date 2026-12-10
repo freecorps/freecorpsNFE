@@ -10,6 +10,7 @@ import {
   type PlatformTest,
   signedIn,
   membership,
+  loginAgain,
 } from "../../tests/helpers/platform";
 const proxySecret = "a".repeat(64);
 const contextKey = "keys-proof",
@@ -1024,4 +1025,37 @@ it("grava data, hora e IP das chamadas pelo endereço público e recusa assinatu
   expect(rows[0]).toMatchObject({ actor: `key:${f.key.keyId}`, ip: "203.0.113.9" });
   expect(rows[0]!.userId).toBeUndefined();
   expect(rows[0]!.expiresAt - rows[0]!.at).toBe(184 * 86_400_000);
+});
+
+it("criar e rotacionar chave pedem login recente, depois da checagem de papel", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
+  const f = await projectFixture();
+  const viewer = await member(f.t, f.scope.organizationId, "viewer");
+  // A session opened 16 minutes ago, renewed or not, does not create a key on its own.
+  vi.setSystemTime(Date.now() + 16 * 60_000);
+  const keyArgs = { ...f.keyArgs, expiresAt: Date.now() + 7 * 86400_000 };
+  await expect(f.owner.client.action(api.keys.create, keyArgs)).rejects.toThrow(
+    "RECENT_LOGIN_REQUIRED",
+  );
+  await expect(
+    f.owner.client.action(api.keys.rotate, { ...keyArgs, keyId: f.key.keyId, overlapMs: 0 }),
+  ).rejects.toThrow("RECENT_LOGIN_REQUIRED");
+  // The role still answers first: asking a viewer for the password would grant nothing.
+  await expect(viewer.client.action(api.keys.create, keyArgs)).rejects.toThrow("ACCESS_DENIED");
+  const keys = async () =>
+    (
+      await f.owner.client.query(api.keys.list, {
+        ...f.projectScope,
+        contextKey,
+        paginationOpts,
+      })
+    ).page.length;
+  expect(await keys()).toBe(1);
+  // Logging in again opens the window for 15 minutes.
+  const again = await loginAgain(f.t, f.owner.user._id);
+  await again.action(api.keys.create, keyArgs);
+  expect(await keys()).toBe(2);
+  vi.setSystemTime(Date.now() + 15 * 60_000 + 1);
+  await expect(again.action(api.keys.create, keyArgs)).rejects.toThrow("RECENT_LOGIN_REQUIRED");
 });

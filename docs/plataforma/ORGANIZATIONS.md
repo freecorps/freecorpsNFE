@@ -13,6 +13,14 @@ e o armazenamento da origem não tiver sido apagado. Logout, revogação e
 recuperação de senha continuam invalidando a sessão no servidor. Sessões
 já vencidas exigem novo login; a mudança de prazo não as reativa.
 
+Ativar a emissão real, criar ou rotacionar uma chave de API e enviar um
+certificado A1 exigem um login por senha feito nos últimos 15 minutos
+(`requireRecentLogin`, em `platform/convex/lib/organizationAccess.ts`). A
+renovação da sessão não conta como login. Sem isso, o servidor recusa com
+`RECENT_LOGIN_REQUIRED`, depois da checagem de papel, e não grava nada. O
+console então pede a senha da conta, entra de novo e repete a ação uma vez
+(`apps/console/src/session/recent-login.tsx`).
+
 ## Matriz do recorte B02/F01
 
 | Operação                                                           | Owner | Admin | Developer | Operator | Viewer |

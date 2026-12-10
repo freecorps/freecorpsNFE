@@ -78,6 +78,7 @@ export const utilities = {
     "audit",
     "withdrawMembership",
     "limitOrganizationAction",
+    "requireRecentLogin",
     "boundedPagination",
   ],
   "lib/projectAccess": [
