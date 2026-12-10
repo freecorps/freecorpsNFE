@@ -1,0 +1,14 @@
+{
+  "/login": ["console.html", "_console-shared-DbjhgD2E.js", "src/main.tsx"],
+  "/signup": ["console.html", "_console-shared-DbjhgD2E.js", "src/main.tsx", "src/session/account-forms.tsx"],
+  "/console": ["console.html", "_console-shared-DbjhgD2E.js", "src/main.tsx"],
+  "/app": ["console.html", "_console-shared-DbjhgD2E.js", "src/main.tsx", "_organizations-DCskayp7.js"],
+  "/app/:org": ["console.html", "_console-shared-DbjhgD2E.js", "src/main.tsx", "_organizations-DCskayp7.js"],
+  "/app/:org/documents": ["console.html", "_console-shared-DbjhgD2E.js", "src/main.tsx", "_organizations-DCskayp7.js", "src/documents/documents.tsx"],
+  "/app/:org/companies": ["console.html", "_console-shared-DbjhgD2E.js", "src/main.tsx", "_organizations-DCskayp7.js", "src/companies/companies.tsx"],
+  "/app/:org/issuances": ["console.html", "_console-shared-DbjhgD2E.js", "src/main.tsx", "_organizations-DCskayp7.js", "src/issuance/issuances.tsx"],
+  "/app/:org/developer/:s": ["console.html", "_console-shared-DbjhgD2E.js", "src/main.tsx", "_organizations-DCskayp7.js", "src/projects/projects.tsx"],
+  "/app/:org/settings/members": ["console.html", "_console-shared-DbjhgD2E.js", "src/main.tsx", "_organizations-DCskayp7.js"],
+  "/accept-invitation": ["console.html", "_console-shared-DbjhgD2E.js", "src/main.tsx", "_organizations-DCskayp7.js"],
+  "/termos": ["console.html", "_console-shared-DbjhgD2E.js", "src/main.tsx", "src/terms/public-texts.tsx"]
+}
