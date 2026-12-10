@@ -2,7 +2,6 @@ import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { api } from "./_generated/api";
 import { TICKET_MISSES_PER_MINUTE } from "./lib/restLimits";
 import { signApiRequest } from "../auth-transport";
-import { platformTest } from "../../tests/helpers/platform";
 import { actor, fixture } from "../../tests/helpers/export-fixture";
 
 const ORIGIN = "http://localhost:5201";
@@ -53,6 +52,23 @@ it("fora da instalação, sem endereço confiável, não limita e o ticket váli
 });
 
 it("separa o orçamento por endereço assinado pelo Worker, com IPv6 agrupado em /64", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.UTC(2026, 11, 10, 3));
+  // A valid ticket issued before the deployment switches to the installation profile.
+  const f = await fixture();
+  const person = await actor(f);
+  const artifact = (await f.t.run((ctx) =>
+    ctx.db
+      .query("documentArtifacts")
+      .withIndex("by_documentId", (q) => q.eq("documentId", f.documentId))
+      .first(),
+  ))!;
+  const valid = await person.client.mutation(api.documentDownloads.ticket, {
+    organizationId: f.scope.organizationId,
+    companyId: f.scope.companyId,
+    environment: "sandbox",
+    artifactId: artifact._id,
+  });
   const site = "https://brave-otter-123.convex.site";
   const secret = "c".repeat(64);
   for (const [name, value] of Object.entries({
@@ -68,17 +84,17 @@ it("separa o orçamento por endereço assinado pelo Worker, com IPv6 agrupado em
     API_URL: "https://api.producao.invalid",
   }))
     vi.stubEnv(name, value);
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(Date.UTC(2026, 11, 10, 3));
-  const t = platformTest();
-  const miss = async (ip: string) => {
-    const path = "/v1/export-download";
+  const t = f.t;
+  const fetchTicket = async (path: string, ip: string, token: string) => {
     const signed = await signApiRequest({ method: "GET", url: site + path }, ip, secret);
-    return (await t.fetch(path, { headers: { ...signed, "X-Download-Token": forged } })).status;
+    return (await t.fetch(path, { headers: { ...signed, "X-Download-Token": token } })).status;
   };
+  const miss = (ip: string) => fetchTicket("/v1/export-download", ip, forged);
   for (let i = 0; i < TICKET_MISSES_PER_MINUTE; i++) expect(await miss("203.0.113.7")).toBe(404);
   // Spent: the address now waits before any lookup.
   expect(await miss("203.0.113.7")).toBe(429);
+  // A valid ticket from the spent address waits as well: the lookup is what the budget protects.
+  expect(await fetchTicket("/v1/document-download", "203.0.113.7", valid.token)).toBe(429);
   const upload = async (ip: string) => {
     const path = "/v1/import-upload";
     const signed = await signApiRequest({ method: "POST", url: site + path }, ip, secret);

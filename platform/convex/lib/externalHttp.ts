@@ -254,6 +254,16 @@ export function observedAction(
       if (ip && ticketTransport(transport) && request.method !== "OPTIONS") {
         const wait = await ticketMissWait(ctx, ip);
         if (wait > 0) {
+          // Refused before the shared log below: keep the refusals of this abuse visible.
+          console.info(
+            JSON.stringify({
+              type: "http",
+              requestId,
+              route: transport,
+              status: 429,
+              durationMs: Date.now() - started,
+            }),
+          );
           const origin = request.headers.get("Origin");
           return errorJson(requestId, refusal("RATE_LIMITED"), {
             "Retry-After": String(wait),
