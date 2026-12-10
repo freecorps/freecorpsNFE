@@ -51,6 +51,21 @@ export async function readLimited(request: Request, limit: number, code = "FILE_
   return bytes;
 }
 
+/**
+ * The body as UTF-8 text, read under the same cap as `readLimited`, or `null` once it passes
+ * `limit` bytes. For webhooks signed over the raw body, where the declared length may be absent
+ * (chunked) and only the bytes actually read count. A request without a body reads as "".
+ */
+export async function readLimitedText(request: Request, limit: number) {
+  if (!request.body) return "";
+  try {
+    return new TextDecoder().decode(await readLimited(request, limit, "BODY_TOO_LARGE"));
+  } catch (error) {
+    if (error instanceof ConvexError && error.data?.code === "BODY_TOO_LARGE") return null;
+    throw error;
+  }
+}
+
 /** Correlation references a successful answer hands to the request telemetry. */
 type References = { operationId?: string; eventId?: string };
 /** A transport answer, optionally with the references read from its structured result. */
