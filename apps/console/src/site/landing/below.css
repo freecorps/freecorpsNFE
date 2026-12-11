@@ -349,11 +349,6 @@
 .pipeline-rail {
   display: none;
 }
-.station code {
-  margin-top: 6px;
-  color: var(--faint);
-  font-size: 12.5px;
-}
 /* While pinned, scroll walks the track from station 0 to 3: it slides the
    current station to the centre in a quick move, then holds, and each station
    lights up as it is reached. Stations already passed stay lit but quieter;

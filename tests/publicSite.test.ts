@@ -30,7 +30,8 @@ import { baseOptions } from "../apps/docs/app/lib/layout.tsx";
 import { apiSlug } from "../apps/docs/app/lib/openapi.ts";
 import { publicErrorStatus, retryablePublicErrors } from "../packages/contracts/src/external.ts";
 import { validateAccessKey } from "../packages/fiscal-core/src/accessKey.ts";
-import { webhookEvents } from "../packages/contracts/src/webhooks.ts";
+import { verifyWebhook, webhookEvents } from "../packages/contracts/src/webhooks.ts";
+import { signatureExample } from "../apps/console/src/site/landing/build.tsx";
 import { normalizeNfe, parseNfeModel } from "../packages/fiscal-nfe/src/index.ts";
 import { exampleXml, NfeView } from "../apps/docs/app/components/xml-viewer.tsx";
 import {
@@ -302,6 +303,7 @@ describe("distribuição pública estática", () => {
       ["Experimentar com dados fictícios", entry],
       ["Começar pelo painel", entry],
       ["Começar pela API", api],
+      ["Criar conta e escolher o plano", entry],
       ["Experimentar com dados fictícios", entry],
     ]);
   });
@@ -331,7 +333,12 @@ describe("distribuição pública estática", () => {
         cell.querySelector("h3")?.textContent ?? "",
       ).not.toBeNull();
     expect(doc.querySelector(".doc-nfse .status")?.textContent).toBe("Disponível");
-    expect(doc.querySelector(".doc-cte .status")?.textContent).toBe("Previsto");
+    // NFC-e 65 (#540) and CT-e 57/67 (#560) are imported; only the MDF-e is still planned (#702).
+    for (const cell of [".doc-nfce", ".doc-cte"]) {
+      expect(doc.querySelector(`${cell} .status`)?.textContent, cell).toBe("Disponível");
+      expect(doc.querySelector(`${cell} .bento-code`)?.textContent, cell).toMatch(/importação/);
+    }
+    expect(doc.querySelector(".doc-mdfe .status")?.textContent).toBe("Previsto");
     const needs = Array.from(
       doc.querySelectorAll(".needs-list div"),
       (row) => row.textContent ?? "",
@@ -344,7 +351,18 @@ describe("distribuição pública estática", () => {
     // conditions), and every tag names its status in words, not only by its dot.
     const capture = needs.find((row) => /Capturar/.test(row));
     expect(capture).toMatch(/só como resumo/);
-    expect(capture).toMatch(/Freecorps ofereça a captura.*plano/s);
+    // Since 09/12/2026 the organization picks its plan in the console (BILLING.md, #702).
+    expect(capture).toMatch(/plano ativo.*Uso e plano/s);
+    // Both per-company paths lead to their guides (#702).
+    for (const [path, guide] of [
+      ["Capturar", "/docs/captura-nfe"],
+      ["Emitir NFS-e", "/docs/emitir-nfse"],
+    ] as const) {
+      const row = Array.from(doc.querySelectorAll(".needs-list div")).find((div) =>
+        div.querySelector("dt")?.textContent?.includes(path),
+      );
+      expect(row?.querySelector(`dd a[href='${guide}']`), path).not.toBeNull();
+    }
     for (const tag of doc.querySelectorAll(".status"))
       expect(tag.textContent).toMatch(/Disponível|Simulada|Previsto|Só consulta/);
     // The group of what is not the first task nests its headings under its own h2.
@@ -367,6 +385,49 @@ describe("distribuição pública estática", () => {
   });
 
   // Since 03/11/2026 plans are sold by card only (docs/plataforma/BILLING.md).
+  // The catalog and the annual term are on in production since 09/12/2026 (BILLING.md, #702):
+  // the section leads to the console instead of saying the contracting has not opened.
+  it("leva à contratação dos planos pelo painel", () => {
+    const pricing = parse(landing()).getElementById("planos");
+    const text = pricing?.textContent ?? "";
+    expect(text).not.toMatch(/ainda não abriu|catálogo (está )?desligado/i);
+    expect(text).toMatch(/contratação é pelo painel, em Uso e plano/);
+    expect(pricing?.querySelector("a.btn[href^='/signup']")?.textContent).toMatch(
+      /escolher o plano/,
+    );
+    // Imports run in the sandbox; the free plan's Production cap is on new notes.
+    const free = pricing?.querySelector(".price-gratuito")?.textContent ?? "";
+    expect(free).toContain("Importações por mês no sandbox100");
+    expect(pricing?.querySelector(".price-terms")?.textContent).toMatch(
+      /No Gratuito, a captura da empresa em produção conta 100 notas novas por mês e, no limite, pausa/,
+    );
+  });
+
+  // The landing's signature example has the shape the platform signs (#702): milliseconds, the
+  // secret version and the HMAC. Only the MAC fails, because the example is not a real delivery.
+  it("mostra a assinatura de webhook no formato que o validador aceita", async () => {
+    const doc = parse(landing());
+    const shown = Array.from(
+      doc.querySelectorAll("code, .replay-hook .sub"),
+      (el) => el.textContent?.match(/x-fnfe-signature: (t=\S+)/)?.[1],
+    ).filter(Boolean);
+    expect(shown).toEqual([signatureExample, signatureExample]);
+    const timestamp = Number(/^t=(\d+);/.exec(signatureExample)![1]);
+    const verification = await verifyWebhook({
+      body: new TextEncoder().encode("{}"),
+      headers: {
+        "x-fnfe-event-id": "evt_exemplo",
+        "x-fnfe-delivery-id": "dlv_exemplo",
+        "x-fnfe-resource-version": "1",
+        "x-fnfe-webhook-version": "1",
+        "x-fnfe-signature": signatureExample,
+      },
+      secrets: [{ version: 1, secret: "segredo-ficticio" }],
+      now: timestamp,
+    });
+    expect(verification).toEqual({ ok: false, code: "SIGNATURE_INVALID" });
+  });
+
   it("anuncia na landing só o cartão como forma de pagamento", () => {
     const terms = parse(landing()).querySelector(".price-terms")?.textContent ?? "";
     expect(terms).toContain("Cartão pelo Stripe");
@@ -391,15 +452,17 @@ describe("distribuição pública estática", () => {
         root.textContent ?? "",
         ...Array.from(root.querySelectorAll("[aria-label]"), (el) => el.getAttribute("aria-label")),
       ].join("\n");
-    // Models outside the offer may only show up in their own bento cell, marked as planned.
-    const planned = /\b(NFC-e|CT-e|MDF-e)\b/;
+    // Models outside the offer may only show up in their own bento cell, marked as planned, or in
+    // a sentence that says they are planned. NFC-e and CT-e are imported since #540 and #560.
+    const planned = /\bMDF-e\b/;
     for (const cell of doc.querySelectorAll(".bento-cell")) {
       if (!planned.test(cell.querySelector("h3")?.textContent ?? "")) continue;
       expect(read(cell), cell.querySelector("h3")?.textContent ?? "").toMatch(/previsto/i);
       cell.remove();
     }
     const text = read(doc.body);
-    expect(text).not.toMatch(planned);
+    for (const sentence of text.split(/(?<=\.)\s+/).filter((s) => planned.test(s)))
+      expect(sentence).toMatch(/previsto/i);
     for (const claim of [
       /\d\.\d{3} (prefeituras|municípios|jeitos)/i,
       /\b5\.?570\b/,
@@ -447,7 +510,9 @@ describe("distribuição pública estática", () => {
     const stats = Array.from(doc.querySelectorAll("#cobertura .stats div"), (row) =>
       Array.from(row.children, (cell) => cell.textContent),
     );
-    expect(stats).toContainEqual(["NFS-e de produção, de teste e cancelada", "1"]);
+    // Two production NFS-e so far, both tests: 08/12 by the console and 09/12 by the API (ACCEPTANCE.md).
+    expect(stats).toContainEqual(["NFS-e de teste em produção, canceladas", "2"]);
+    expect(stats).toContainEqual(["modelos importados", "4"]);
     expect(text).toMatch(/autorizada e cancelada pela Sefin Nacional em 08\/12\/2026/);
     for (const claim of [
       /(disponível|aberta|liberada) para (todas as empresas|qualquer empresa|todos)/i,

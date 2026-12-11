@@ -47,7 +47,7 @@ export function Hero() {
         <Iso
           figure={plant()}
           className="hero-figure"
-          label="Linha de produção fiscal: uma pilha bagunçada de XML entra na esteira, passa pela conferência do XSD, recebe o carimbo do hash do original e sai como JSON. A antena que transmite notas ao fisco ainda está em construção."
+          label="Linha de produção fiscal: uma pilha bagunçada de XML entra na esteira, passa pela conferência do XSD, recebe o carimbo do hash do original e sai como JSON. A antena que transmite às SEFAZ ainda está em construção."
         />
       </div>
     </section>
@@ -59,7 +59,7 @@ export function Hero() {
 const demoSteps = [
   {
     title: "Crie a conta",
-    body: "Com seu nome, e-mail e senha. Depois do código de confirmação e do nome da organização, o painel abre na tarefa Importar XML, no sandbox.",
+    body: "Com seu nome, e-mail e senha. Depois do código de confirmação e do nome da organização, o painel abre na tarefa Importar XML, no sandbox: o ambiente de teste, em que nada vai ao fisco.",
   },
   {
     title: "Explore a demonstração",
@@ -172,33 +172,30 @@ const stations = [
   {
     figure: intake(),
     name: "Entrada",
-    title: "XML de NF-e modelo 55",
-    body: "Envie o XML dos seus fornecedores pela API, pelo SDK ou pelo console, sem certificado. Com o A1, a empresa pode ativar no console a captura das NF-e emitidas contra o CNPJ dela, sem manifestação. Parte delas chega só como resumo, sem itens.",
-    op: "reserveImport, controlCapture",
+    title: "XML de NF-e, NFC-e e CT-e",
+    body: "Envie o XML das notas pelo painel ou pelo seu sistema, sem certificado. Com o A1, a empresa pode ativar no painel a captura das NF-e emitidas contra o CNPJ dela, sem manifestação. Parte delas chega só como resumo, sem itens.",
     label: "Bandeja de entrada com folhas de XML e uma antena recebendo documentos.",
   },
   {
     figure: validator(),
     name: "Validação",
     title: "Conferido antes de virar documento",
-    body: "O XML da NF-e passa pelo XSD oficial e pela conferência da chave e da empresa. A recusa volta com o código e uma mensagem em português.",
-    op: "IDENTITY_INVALID, COMPANY_MISMATCH",
-    label: "Esteira com um portal de luz conferindo uma folha e um painel mostrando XSD sem erros.",
+    body: "Cada XML passa pelo leiaute oficial e pela conferência da chave de acesso e da empresa. Quando algo não bate, a nota volta recusada com o motivo em português.",
+    label:
+      "Esteira com um portal de luz conferindo uma folha e um visor mostrando o leiaute sem erros.",
   },
   {
     figure: transmitter(),
     name: "Processamento",
-    title: "Assíncrono, sem efeito em dobro",
-    body: "Cada arquivo vira uma operação com estado e tentativas. O mesmo XML não gera dois documentos. A transmissão às SEFAZ e às prefeituras está em construção.",
-    op: "getOperation, import.completed",
+    title: "Sem nota em dobro",
+    body: "Cada arquivo entra numa fila e mostra em que pé está. Enviar o mesmo XML de novo não cria outra nota.",
     label: "Antena com um feixe de luz apontado para um prédio público.",
   },
   {
     figure: delivery(),
     name: "Entrega",
     title: "Direto no seu sistema",
-    body: "Webhook assinado com HMAC, JSON normalizado com decimais exatos e o XML original guardado com hash SHA-256.",
-    op: "x-fnfe-signature, documentJson",
+    body: "A nota sai organizada, com valores exatos até o centavo, e o XML original fica guardado como chegou. Seu sistema é avisado a cada nota nova.",
     label: "Tubo pneumático levando a nota até o prédio do seu sistema, com janelas acesas.",
   },
 ];
@@ -225,7 +222,6 @@ export function Pipeline() {
                 </p>
                 <h3>{station.title}</h3>
                 <p>{station.body}</p>
-                <code>{station.op}</code>
               </div>
             </li>
           ))}
@@ -276,16 +272,16 @@ const documents: {
     status: "available",
     name: "NF-e",
     code: "modelo 55 · importação",
-    body: "Venda e circulação de mercadoria. Importação do XML, com itens, valores exatos e o original guardado.",
+    body: "Venda e circulação de mercadoria. Importação do XML e captura para a empresa que a ativa, com itens, valores exatos e o original guardado.",
     figure: crate(),
     label: "Pilha de caixas de mercadoria com uma etiqueta acesa.",
   },
   {
     cls: "doc-nfce",
-    status: "planned",
+    status: "available",
     name: "NFC-e",
-    code: "modelo 65 · previsto",
-    body: "Previsto, sem data. Ainda não importa nem emite.",
+    code: "modelo 65 · importação",
+    body: "Cupom do varejo. Importação do XML da nota completa, com itens e valores exatos. Resumo, eventos e DANFE da NFC-e ficam fora.",
     figure: register(),
     label: "Caixa registradora com o visor aceso.",
   },
@@ -294,16 +290,16 @@ const documents: {
     status: "available",
     name: "NFS-e Nacional",
     code: "DPS · Sefin Nacional",
-    body: "Emissão e cancelamento na Sefin Nacional, para a empresa que ativa a emissão real no painel, com o certificado A1 dela. No sandbox, um simulador responde no lugar do fisco.",
+    body: "Emissão e cancelamento na Sefin Nacional, com validade fiscal só para a empresa que ativa a emissão real no painel, com o certificado A1 dela. No sandbox, um simulador responde no lugar do fisco.",
     figure: desk(),
     label: "Mesa com um laptop mostrando o envio de uma DPS.",
   },
   {
     cls: "doc-cte",
-    status: "planned",
+    status: "available",
     name: "CT-e",
-    code: "modelo 57 · previsto",
-    body: "Previsto, sem data. Ainda não importa nem emite.",
+    code: "modelos 57 e 67 · importação",
+    body: "Transporte de carga e CT-e OS. Importação do XML e dos eventos, sem itens. O DACTE fica fora.",
     figure: truck(),
     label: "Caminhão de carga com os faróis acesos.",
   },
@@ -312,7 +308,7 @@ const documents: {
     status: "planned",
     name: "MDF-e",
     code: "modelo 58 · previsto",
-    body: "Previsto, sem data. Ainda não importa nem emite.",
+    body: "Previsto, sem data. Ainda não é importado.",
     figure: manifest(),
     label: "Carreta com um manifesto aceso na lateral.",
   },
@@ -331,10 +327,11 @@ export function Documents() {
   return (
     <section className="documents" id="documentos" aria-labelledby="documents-title">
       <div className="section-head">
-        <h2 id="documents-title">Um modelo importado, um emitido.</h2>
+        <h2 id="documents-title">Quatro modelos importados, um emitido.</h2>
         <p>
-          A NF-e modelo 55 importa de verdade. A NFS-e nacional é emitida na Sefin Nacional pela
-          empresa que ativa a emissão real. Os outros modelos aparecem marcados como previstos.
+          NF-e, NFC-e, CT-e e CT-e OS entram pela importação do XML. A NFS-e nacional é emitida na
+          Sefin Nacional pela empresa que ativa a emissão real. O MDF-e aparece marcado como
+          previsto.
         </p>
       </div>
       <ul className="bento">
@@ -363,24 +360,25 @@ export function Coverage() {
         <div className="coverage-copy">
           <h2 id="coverage-title">Cobertura, sem arredondar.</h2>
           <p>
-            Hoje a plataforma importa NF-e modelo 55 e emite NFS-e nacional para a empresa que ativa
-            a emissão real. A primeira captura real de NF-e foi de uma empresa piloto, em
-            22/10/2026. A primeira NFS-e de produção, uma exportação de teste do Simples de
-            Campinas, foi autorizada e cancelada pela Sefin Nacional em 08/12/2026. A transmissão às
-            SEFAZ e aos sistemas próprios das prefeituras está em construção.
+            Hoje a plataforma importa NF-e (modelo 55), NFC-e (65), CT-e (57) e CT-e OS (67) e emite
+            NFS-e nacional para a empresa que ativa a emissão real. A primeira captura real de NF-e
+            foi de uma empresa piloto, em 22/10/2026. As NFS-e de teste em produção foram duas
+            exportações do Simples de Campinas: a primeira, pedida pelo painel, foi autorizada e
+            cancelada pela Sefin Nacional em 08/12/2026; a segunda, pela API, em 09/12/2026. A
+            transmissão às SEFAZ e aos sistemas próprios das prefeituras está em construção.
           </p>
           <dl className="stats">
             <div>
-              <dt>modelo importado</dt>
-              <dd>1</dd>
+              <dt>modelos importados</dt>
+              <dd>4</dd>
             </div>
             <div>
               <dt>modelo emitido</dt>
               <dd>1</dd>
             </div>
             <div>
-              <dt>NFS-e de produção, de teste e cancelada</dt>
-              <dd>1</dd>
+              <dt>NFS-e de teste em produção, canceladas</dt>
+              <dd>2</dd>
             </div>
           </dl>
         </div>
@@ -405,22 +403,29 @@ export function Coverage() {
 
 // What each path asks for, with its status next to it (#33). Captured NF-e may arrive as a summary
 // only (CAPTURE.md): the page never promises the full XML, manifestation or unlimited history.
-const needs: { path: string; status: Status; statusText?: string; body: string }[] = [
+const needs: {
+  path: string;
+  status: Status;
+  statusText?: string;
+  body: string;
+  guide?: { href: string; label: string };
+}[] = [
   {
     path: "Experimentar",
     status: "available",
     body: "Só a conta. A empresa e a nota de demonstração são fictícias, sem certificado.",
   },
   {
-    path: "Importar as suas NF-e",
+    path: "Importar as suas notas",
     status: "available",
-    body: "O XML de cada nota modelo 55, enviado pelo painel ou pela API. Sem certificado.",
+    body: "O XML de cada NF-e, NFC-e ou CT-e, enviado pelo painel ou pela API. Sem certificado.",
   },
   {
     path: "Capturar as NF-e da empresa",
     status: "available",
     statusText: "Disponível por empresa",
-    body: "Que a Freecorps ofereça a captura no ambiente e atribua um plano à organização; depois, o certificado A1 da empresa e a ativação no console por quem a administra. A plataforma não manifesta, e parte das notas chega só como resumo, sem itens nem XML completo.",
+    body: "Um plano ativo na organização, escolhido no painel, em Uso e plano; o certificado A1 da empresa e a ativação no painel por quem a administra. A plataforma não manifesta, e parte das notas chega só como resumo, sem itens nem XML completo.",
+    guide: { href: "/docs/captura-nfe", label: "Como a empresa ativa a captura" },
   },
   {
     path: "Integrar o seu sistema",
@@ -431,7 +436,8 @@ const needs: { path: string; status: Status; statusText?: string; body: string }
     path: "Emitir NFS-e",
     status: "available",
     statusText: "Disponível por empresa",
-    body: "O perfil de emissão e o certificado A1 da empresa, e a ativação da emissão real no painel por quem a administra, com o aceite dos termos. No sandbox, um simulador responde no lugar do fisco.",
+    body: "O perfil de emissão e o certificado A1 da empresa, e a ativação da emissão real no painel por quem a administra, com o aceite dos termos. Só então a nota tem validade fiscal; no sandbox, um simulador responde no lugar do fisco.",
+    guide: { href: "/docs/emitir-nfse", label: "Como a empresa ativa a emissão" },
   },
 ];
 
@@ -452,7 +458,18 @@ function Needs() {
               {need.path}
               <StatusTag status={need.status}>{need.statusText}</StatusTag>
             </dt>
-            <dd>{need.body}</dd>
+            <dd>
+              {need.body}
+              {need.guide && (
+                <>
+                  {" "}
+                  <a className="link" href={need.guide.href}>
+                    {need.guide.label}
+                    <Arrow />
+                  </a>
+                </>
+              )}
+            </dd>
           </div>
         ))}
       </dl>
