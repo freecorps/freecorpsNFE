@@ -939,3 +939,11 @@ it("métricas estáveis não regravam monitor nem alerta; a cadeia segue com um 
     })),
   ).toEqual({ runs: [], pending: [] });
 });
+it("ativar um monitor arma a varredura de recuperação, que inspeciona a cadeia dele (#679)", async () => {
+  const f = await fixture();
+  expect(await f.t.run((ctx) => ctx.db.query("operationRecovery").unique())).toBeNull();
+  await monitor(f);
+  const row = (await f.t.run((ctx) => ctx.db.query("operationRecovery").unique()))!;
+  const job = await f.t.run((ctx) => ctx.db.system.get("_scheduled_functions", row.scheduledId!));
+  expect(job).toMatchObject({ name: "operations:sweep", state: { kind: "pending" } });
+});

@@ -1,3 +1,4 @@
+import { restartLoops } from "./figures/loops.ts";
 import { scenes } from "./shader-scenes.ts";
 
 // Progressive enhancement for the next landing. The static page already reads
@@ -8,12 +9,14 @@ const root = document.querySelector<HTMLElement>("[data-landing]");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 // Figures that react to input ship a `figures/<name>.client.ts` exporting
-// `mount(svg, options)`. Each loads only when its figure is on the page.
+// `mount(svg, options)`. They are small and every one is on the landing, so
+// they ship inside this script instead of one request each (#608).
 type FigureClient = { mount(svg: SVGSVGElement, options: { reducedMotion: boolean }): void };
-const figureClients = import.meta.glob<FigureClient>("./figures/*.client.ts");
+const figureClients = import.meta.glob<FigureClient>("./figures/*.client.ts", { eager: true });
 
 if (root) {
   root.classList.add("js");
+  menu();
   tabs();
   replay();
   stripe();
@@ -41,12 +44,14 @@ function figures() {
   );
   for (const svg of root!.querySelectorAll<SVGSVGElement>("svg.iso, svg.map")) live.observe(svg);
   for (const svg of root!.querySelectorAll<SVGSVGElement>("svg[data-figure]")) {
-    const load = figureClients[`./figures/${svg.dataset.figure}.client.ts`];
-    if (!load) continue;
+    const client = figureClients[`./figures/${svg.dataset.figure}.client.ts`];
+    if (!client) continue;
     // One figure failing must not take the others (or the shaders) with it.
-    void load()
-      .then((client) => client.mount(svg, { reducedMotion: reducedMotion.matches }))
-      .catch((error: unknown) => console.error(`figura ${svg.dataset.figure}`, error));
+    try {
+      client.mount(svg, { reducedMotion: reducedMotion.matches });
+    } catch (error) {
+      console.error(`figura ${svg.dataset.figure}`, error);
+    }
   }
 }
 
@@ -61,6 +66,32 @@ function shadersWorthIt() {
   if (nav.deviceMemory !== undefined && nav.deviceMemory < 4) return false;
   if (nav.hardwareConcurrency && nav.hardwareConcurrency < 4) return false;
   return window.matchMedia("(min-width: 768px) and (pointer: fine)").matches;
+}
+
+// The phone menu opens with details/summary alone. Here it closes once a link
+// is chosen (the panel would cover the section it scrolled to), on Escape, on
+// a tap outside it and when the focus leaves it. pointerdown, not click: iOS
+// Safari does not send the document clicks on text.
+function menu() {
+  const details = root!.querySelector<HTMLDetailsElement>(".top-menu");
+  if (!details) return;
+  const close = (focus: boolean) => {
+    if (!details.open) return;
+    details.open = false;
+    if (focus) details.querySelector("summary")?.focus();
+  };
+  details.addEventListener("click", (event) => {
+    if ((event.target as Element).closest(".top-menu-panel a")) close(false);
+  });
+  details.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") close(true);
+  });
+  details.addEventListener("focusout", (event) => {
+    if (!details.contains(event.relatedTarget as Node | null)) close(false);
+  });
+  document.addEventListener("pointerdown", (event) => {
+    if (!details.contains(event.target as Node)) close(false);
+  });
 }
 
 // Without JavaScript every example stays visible, one under the other; with it
@@ -157,43 +188,72 @@ function stripe() {
 
 // The pinned pipeline (below.css) walks four stations as you scroll. This
 // marks the current one, so only its figure plays and restarts as it lights
-// up, and makes the rail stops jump to their station.
+// up, marks the rail stops already reached, and makes each stop jump to its
+// station. The walk itself runs in CSS; this only flips classes when the
+// current station changes, reading the section's position once per frame.
+// Where the section is not pinned the track is swiped sideways instead, and
+// the same rail follows and drives the track's own scroll.
 function pipeline() {
   const section = root!.querySelector<HTMLElement>(".pipeline");
   if (!section) return;
   const stations = [...section.querySelectorAll<HTMLElement>(".station")];
   const stops = [...section.querySelectorAll<HTMLButtonElement>("[data-station]")];
+  const rail = [...section.querySelectorAll<HTMLElement>(".pipeline-rail li")];
   // Mirrors the condition that pins the section in below.css.
   const pinned = window.matchMedia(
     "(prefers-reduced-motion: no-preference) and (min-width: 821px)",
   );
   const walks = () => pinned.matches && CSS.supports("animation-timeline: view()");
-  // Where each move of the walk keyframes ends and the next hold begins.
-  const moves = [0.185, 0.435, 0.685];
+  // The middle of each move of the walk keyframes, where the next station takes over.
+  const moves = [0.19, 0.49, 0.79];
   // The middle of each hold, where a rail stop lands.
-  const holds = [0.06, 0.31, 0.56, 0.875];
+  const holds = [0.04, 0.34, 0.64, 0.95];
   const progress = () => {
     const box = section.getBoundingClientRect();
     return Math.min(1, Math.max(0, -box.top / (box.height - window.innerHeight)));
   };
+  // Not pinned (phones, or no scroll timelines), the track scrolls sideways and
+  // the current station is the one closest to its left edge.
+  const track = section.querySelector<HTMLElement>(".pipeline-track");
+  const swiped = () => {
+    if (!track) return 0;
+    const left = track.getBoundingClientRect().left;
+    let nearest = 0;
+    let distance = Infinity;
+    stations.forEach((station, i) => {
+      const gap = Math.abs(station.getBoundingClientRect().left - left);
+      if (gap < distance) {
+        distance = gap;
+        nearest = i;
+      }
+    });
+    // The last station cannot reach the left edge on a wide track.
+    const end = track.scrollLeft + track.clientWidth >= track.scrollWidth - 2;
+    return end ? stations.length - 1 : nearest;
+  };
   let current = -1;
   const update = () => {
-    const next = walks() ? moves.filter((move) => progress() >= move).length : -1;
+    let next: number;
+    if (walks()) {
+      const at = progress();
+      next = moves.filter((move) => at >= move).length;
+    } else next = swiped();
     if (next === current) return;
     current = next;
+    section.style.setProperty("--reached", String(current));
     stations.forEach((station, i) => {
       const on = i === current;
-      if (on && !station.classList.contains("is-current"))
-        for (const animation of station
-          .querySelector("svg.iso")
-          ?.getAnimations({ subtree: true }) ?? [])
-          animation.currentTime = 0;
+      if (on && !station.classList.contains("is-current")) {
+        const figure = station.querySelector("svg.iso");
+        if (figure) restartLoops(figure);
+      }
       station.classList.toggle("is-current", on);
     });
     stops.forEach((stop, i) => {
       if (i === current) stop.setAttribute("aria-current", "step");
       else stop.removeAttribute("aria-current");
     });
+    rail.forEach((stop, i) => stop.classList.toggle("is-reached", i <= current));
   };
   let queued = false;
   const schedule = () => {
@@ -204,12 +264,35 @@ function pipeline() {
       update();
     });
   };
-  window.addEventListener("scroll", schedule, { passive: true });
+  // Away from the section the current station cannot change, so the rest of
+  // the page scrolls without reading its geometry. Leaving it schedules one
+  // last update, which settles on the first or the last station.
+  let near = true;
+  new IntersectionObserver((entries) => {
+    // One callback can carry both crossings of a fast scroll; the last one counts.
+    near = entries.at(-1)!.isIntersecting;
+    schedule();
+  }).observe(section);
+  window.addEventListener("scroll", () => near && schedule(), { passive: true });
+  track?.addEventListener("scroll", schedule, { passive: true });
   window.addEventListener("resize", schedule);
   pinned.addEventListener("change", schedule);
   update();
   for (const stop of stops)
     stop.addEventListener("click", () => {
+      if (!walks()) {
+        const station = stations[Number(stop.dataset.station)];
+        if (!track || !station) return;
+        const left = track.scrollLeft + station.getBoundingClientRect().left;
+        track.scrollTo({
+          left:
+            left -
+            track.getBoundingClientRect().left -
+            parseFloat(getComputedStyle(track).paddingLeft),
+          behavior: reducedMotion.matches ? "auto" : "smooth",
+        });
+        return;
+      }
       const box = section.getBoundingClientRect();
       const travel = box.height - window.innerHeight;
       const top = window.scrollY + box.top + holds[Number(stop.dataset.station)]! * travel;
@@ -236,6 +319,11 @@ function coverageWave() {
   observer.observe(section);
 }
 
+// Each scene is created when its canvas comes within a screen of the viewport,
+// runs only while the canvas is on screen and the tab is visible, and keeps
+// its last frame otherwise. The engine's own observer only slows an offscreen
+// scene to one frame a second and keeps a frame loop running, so the scenes
+// are paused here instead (#608).
 async function shaders() {
   const canvases = [...root!.querySelectorAll<HTMLCanvasElement>("canvas[data-shader]")];
   if (!canvases.length || !("gpu" in navigator)) return;
@@ -244,9 +332,17 @@ async function shaders() {
   // One device for every scene: pipelines compile once and resources pool.
   const gpu =
     (await createSharedDevice({ powerPreference: "low-power" }).catch(() => null)) ?? undefined;
-  for (const canvas of canvases) {
+  type Scene = { pause(): void; resume(): void };
+  const created = new Map<HTMLCanvasElement, Promise<Scene | null>>();
+  const onScreen = new Set<HTMLCanvasElement>();
+  const sync = (canvas: HTMLCanvasElement) =>
+    void created.get(canvas)?.then((scene) => {
+      if (onScreen.has(canvas) && document.visibilityState === "visible") scene?.resume();
+      else scene?.pause();
+    });
+  const create = (canvas: HTMLCanvasElement) => {
     const scene = scenes[canvas.dataset.shader ?? ""];
-    if (!scene) continue;
+    if (!scene || created.has(canvas)) return;
     // Render at half size and let CSS scale it up (landing.css, .shader): the
     // dither and noise read the same and the GPU fills a quarter of the pixels.
     // Setting the size here also keeps the canvas responsive: createShader only
@@ -256,11 +352,41 @@ async function shaders() {
     // The canvas stays transparent until the first frame, so a failure simply
     // leaves the static CSS field in place.
     // Telemetry is off; the CSP would block it anyway.
-    void createShader(canvas, scene, {
-      disableTelemetry: true,
-      ...(gpu ? { gpu } : {}),
-      onReady: () => canvas.classList.add("ready"),
-      onError: () => canvas.classList.remove("ready"),
-    }).catch(() => canvas.classList.remove("ready"));
+    created.set(
+      canvas,
+      createShader(canvas, scene, {
+        disableTelemetry: true,
+        ...(gpu ? { gpu } : {}),
+        onReady: () => canvas.classList.add("ready"),
+        onError: () => canvas.classList.remove("ready"),
+      }).catch(() => {
+        canvas.classList.remove("ready");
+        return null;
+      }),
+    );
+    sync(canvas);
+  };
+  const near = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        near.unobserve(entry.target);
+        create(entry.target as HTMLCanvasElement);
+      }
+    },
+    { rootMargin: "100% 0px" },
+  );
+  const visible = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      const canvas = entry.target as HTMLCanvasElement;
+      if (entry.isIntersecting) onScreen.add(canvas);
+      else onScreen.delete(canvas);
+      sync(canvas);
+    }
+  });
+  for (const canvas of canvases) {
+    near.observe(canvas);
+    visible.observe(canvas);
   }
+  document.addEventListener("visibilitychange", () => canvases.forEach(sync));
 }

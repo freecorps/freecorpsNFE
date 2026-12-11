@@ -25,7 +25,7 @@ import {
   type Tone,
 } from "../ui/layout";
 import { EXPORTS_PAGE_SIZE, exportsListArgs } from "../lib/page-queries";
-import { formatDateTime } from "../lib/format";
+import { formatDateTime, formatInteger } from "../lib/format";
 import { messageForError } from "../lib/errors";
 import { usageAudience, usageMessagesFor, type UsageAudience } from "../billing/usage-messages";
 
@@ -458,11 +458,7 @@ function ExportRow({
               {
                 key: "bytes",
                 term: "Tamanho",
-                value: (
-                  <span className="fiscal-num">
-                    {new Intl.NumberFormat("pt-BR").format(job.bytes)} bytes
-                  </span>
-                ),
+                value: <span className="fiscal-num">{formatInteger(job.bytes)} bytes</span>,
               },
             ]}
           />

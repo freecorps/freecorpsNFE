@@ -13,11 +13,15 @@ envio. Passe o mesmo `mode` a `parseDistribution`: na resposta de
 envelope fica com o chamador: `envelopeAccessKey` a lê de resumos, NF-e
 processadas e eventos e devolve `null` quando não consegue confirmá-la.
 
-A entrada principal reexporta tudo da NF-e. Três subcaminhos carregam menos:
+A entrada principal reexporta tudo da NF-e. Cinco subcaminhos carregam menos:
 `@freecorps/fiscal-nfe/distribution` traz só o conector de distribuição, com o
-XML protegido e o XSD, sem `xml-crypto`, `pdf-lib` nem a normalização; e
-`@freecorps/fiscal-nfe/danfe` traz o gerador de DANFE ([DANFE](#danfe)); e
-`@freecorps/fiscal-nfe/cte` traz a leitura do CT-e ([CT-e e CT-e OS](#ct-e-e-ct-e-os)).
+XML protegido e o XSD, sem `xml-crypto`, `pdf-lib` nem a normalização;
+`@freecorps/fiscal-nfe/manifestation` traz a Ciência da Operação
+([Ciência da Operação](#ciência-da-operação)); `@freecorps/fiscal-nfe/danfe`
+traz o gerador de DANFE ([DANFE](#danfe)); `@freecorps/fiscal-nfe/cte` traz a
+leitura do CT-e ([CT-e e CT-e OS](#ct-e-e-ct-e-os)); e
+`@freecorps/fiscal-nfe/cte-distribution` traz só o conector da distribuição
+DF-e do CT-e, com o seu XSD.
 
 > [!WARNING]
 > Este componente exige atenção reforçada nas próximas integrações. A revisão
@@ -247,6 +251,74 @@ Um XML importado pode mentir nos trechos não assinados: esta API relata a
 declaração e mantém sua origem não verificada. A consulta de documentos deve conservar essa
 distinção ao apresentar o documento.
 
+## Ciência da Operação
+
+`@freecorps/fiscal-nfe/manifestation` monta e lê o evento Ciência da Operação
+(`210210`) do `NFeRecepcaoEvento4` do Ambiente Nacional, no leiaute da
+manifestação do destinatário 1.01. São funções puras: o instante do pedido, o
+`idLote`, a chave e o certificado vêm do chamador, e o transporte mTLS fica fora
+do pacote. Só a ciência: o pacote não monta Confirmação, Desconhecimento nem
+Operação não Realizada, e `nSeqEvento` é sempre 1
+([ADR 0007, emenda de 10/12/2026](../../docs/adr/0007-captura-fiscal-no-site.md#emenda-de-10122026-ciência-da-operação-pelo-console-14)).
+
+```js
+import {
+  buildAwarenessEvent,
+  signAwarenessEvent,
+  awarenessRequest,
+  parseAwarenessResponse,
+  awarenessEventProc,
+} from "@freecorps/fiscal-nfe/manifestation";
+
+const event = buildAwarenessEvent({ accessKey, cnpj, environment: "production", at: new Date() });
+const signed = signAwarenessEvent(event, { privateKeyPem, certificatePem });
+const request = awarenessRequest({ signedEvent: signed, environment: "production", batchId: "1" });
+const answer = parseAwarenessResponse(responseBytes, {
+  environment: "production",
+  accessKey,
+  batchId: "1",
+});
+const proc =
+  answer.outcome === "registered" && answer.retEvento
+    ? awarenessEventProc(signed, answer.retEvento)
+    : null;
+```
+
+- `buildAwarenessEvent` confere a chave (`validateAccessKey`, modelo 55) e o
+  CNPJ da empresa destinatária e monta o `evento` com `cOrgao` 91, o `Id`
+  `ID210210<chave>01` e `dhEvento` no fuso de Brasília (`-03:00`).
+- `signAwarenessEvent` assina o `infEvento` com RSA-SHA1 e C14N e confere a
+  própria assinatura antes de devolvê-la; a falha não carrega material de
+  chave. `certificatePem` é só o certificado folha do A1: com a cadeia junto,
+  a assinatura não confere e falha com `MANIFESTATION_SIGNATURE_NOT_VERIFIED`.
+- `awarenessRequest` devolve `url`, `headers` e `body` em SOAP 1.2, com o
+  `envEvento` validado no XSD da manifestação e no do `detEvento` da ciência.
+  Recusa, com `MANIFESTATION_EVENT_INVALID`, evento que não seja a ciência
+  assinada (outro tipo, outro `nSeqEvento`, sem assinatura ou alterado depois
+  de assinado), e evento de outro ambiente.
+- `parseAwarenessResponse` lê o `retEnvEvento`, com ou sem SOAP, e confere
+  que o `idLote` é o do pedido: `135` e `136`
+  são `registered`, com chave e protocolo; `573` (duplicidade de evento), com a
+  chave, é `already-registered`; outro código do evento é `rejected`. Lote
+  diferente de `128` (`108`/`109` serviço paralisado, `656` consumo indevido,
+  `215` schema) é `not-processed`: nada foi registrado por aquele envio, e
+  reenviar o mesmo evento não duplica efeito; quando reenviar é decisão do
+  chamador, pelo `batchStatus`. Resposta malformada, fora do XSD, de outro
+  lote, de outra chave ou de outro evento falha com `MANIFESTATION_RESPONSE_INVALID`, e de
+  outro ambiente com `MANIFESTATION_ENVIRONMENT_MISMATCH`, sem ecoar o XML.
+  Para o chamador, essa falha é resultado incerto, como um timeout: guarde os
+  bytes da resposta antes de lê-la.
+- `awarenessEventProc` junta o evento assinado e o retorno `135` ou `136`
+  desta ciência (mesma chave, ambiente, tipo e `nSeqEvento`, com protocolo)
+  num `procEventoNFe` válido no XSD, que `processNfe` lê como qualquer evento
+  importado. Qualquer outra combinação falha com `MANIFESTATION_PROC_INVALID`.
+
+Limites: o XSD da manifestação 1.01 só aceita CNPJ e chave numéricos, então
+uma empresa de CNPJ alfanumérico falha com `MANIFESTATION_SCHEMA_INVALID`
+antes de qualquer envio. Os endereços em `AWARENESS_ENDPOINTS` e o SOAP 1.2 vêm
+da lista de web services do portal da NF-e; nenhum envio real foi feito com
+eles, o que fica para a prova da #591.
+
 ## DANFE
 
 `@freecorps/fiscal-nfe/danfe` gera o DANFE A4 retrato de NF-e 55 em PDF a
@@ -287,6 +359,26 @@ de XSDs é separado do da NF-e (`schemas/cte/manifest.json`). Esquemas
 fixados, campos lidos, recusas e limites estão em
 `docs/plataforma/CTE-SCHEMAS.md`. A situação fiscal do CT-e e o DACTE ainda
 não existem.
+
+`@freecorps/fiscal-nfe/cte-distribution` é o conector da distribuição DF-e
+de interesse dos atores do CT-e (NT 2015.002), no molde do de NF-e: monta o
+pedido (`distNSU` ou `consNSU`, com `cUFAutor`), interpreta a resposta e
+executa `distributeCte` com transporte e credencial injetados. Tem catálogo
+próprio (`schemas/cte-distribution/manifest.json`) e não carrega o leiaute
+do CT-e.
+
+```js
+import { distributeCte } from "@freecorps/fiscal-nfe/cte-distribution";
+
+const { status, lastNsu, maxNsu, envelopes } = await distributeCte({
+  cnpj: "00000000000191",
+  uf: "35",
+  environment: "sandbox",
+  nsu: "0",
+  credential,
+  transport,
+});
+```
 
 ## Corpus, XSDs e provas
 

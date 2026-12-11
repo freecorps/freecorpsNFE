@@ -924,6 +924,9 @@ sockets ou executáveis hostis.
   `scripts/contracts/prove-contract-drift.mjs` continua como prova manual do
   comando completo. Os arquivos de `/developer/` não são artefato versionado:
   o build do console os copia das fontes (`apps/console/developer-plugin.ts`).
+  Os exemplos `.ts` saem como `text/plain; charset=utf-8` por uma regra de
+  `public/_headers`; sem ela a camada de assets os servia como `video/mp2t` e
+  o navegador baixava o arquivo (#707).
 - Corpus compartilhado com versão, hash, procedência e resultado esperado por
   etapa ([corpus versionado](../../tests/fixtures/fiscal-v1/README.md), com
   bytes sintéticos). Cobertura do corpus e licença para distribuição são

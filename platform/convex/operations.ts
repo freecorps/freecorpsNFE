@@ -52,6 +52,7 @@ import { isCaptureProcessing } from "./lib/captureValues";
 // Usage keys use the operation's first ID (ADR 0009, §5, item 5): the same after a rehydration.
 import { firstId } from "./lib/coldArchiveOrigin";
 import { requireTermsOfUse } from "./lib/termsOfUse";
+import { redactedError } from "./lib/chainGuard";
 
 /** Internal ingress for domain mutations. Task references and the request are constructed by the server. */
 export const reserve = internalMutation({
@@ -541,17 +542,6 @@ export const recoverBatch = internalMutation({
  * any quoted or structured value a validator may echo from the record, with CNPJ-shaped digits and
  * any run of 11 or more digits (CPF, access key) masked. One bounded line.
  */
-function redactedError(thrown: unknown) {
-  const name = thrown instanceof Error ? thrown.name : "Error";
-  const message = thrown instanceof Error ? thrown.message : String(thrown);
-  const cut = message.search(/["'`{[]/);
-  return `${name}: ${cut < 0 ? message : message.slice(0, cut)}`
-    .replace(/\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}/g, "[cnpj]")
-    .replace(/\d{11,}/g, "[digits]")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 200);
-}
 /**
  * One run of the recovery sweep (#667, `lib/operationRecovery.ts`). The batch runs as a
  * subtransaction with its own limits: a failure rolls back only it, the run still schedules the
@@ -578,13 +568,33 @@ export const sweep = internalMutation({
     } catch (thrown) {
       error = redactedError(thrown);
     }
+    // The other self-rescheduling chains (#679): one whose run is gone is armed again. Its own
+    // subtransaction, so a failure here never undoes the recovery above.
+    try {
+      await ctx.runMutation(
+        internal.chainInspection.inspect,
+        {},
+        { transactionLimits: INSPECTION_LIMITS },
+      );
+    } catch (thrown) {
+      console.error(
+        JSON.stringify({
+          type: "chain_inspection_error",
+          generation,
+          error: redactedError(thrown),
+        }),
+      );
+    }
+    // A monitor chain keeps the sweep too (#679): its inspection is the only way back for a
+    // monitor whose next evaluation is gone, and a monitor has no request that would re-arm it.
     const pending =
       recovered === null ||
       recovered === RECOVERY_BATCH ||
       (await ctx.db
         .query("operations")
         .withIndex("by_recoveryAt", (q) => q.gt("recoveryAt", 0))
-        .first()) !== null;
+        .first()) !== null ||
+      (await ctx.db.query("operationalMonitorRuns").first()) !== null;
     const failingSince = recovered === null ? (row.failingSince ?? generation) : undefined;
     const scheduledId = pending
       ? await ctx.scheduler.runAfter(
@@ -608,6 +618,8 @@ export const sweep = internalMutation({
 });
 /** What one batch may consume: twenty recoveries with their audit, schedules and alerts. */
 const SWEEP_LIMITS = { documentsRead: 4000, documentsWritten: 1000, functionsScheduled: 200 };
+/** What one inspection of the other chains may consume: two pages of 50 and their re-arms. */
+const INSPECTION_LIMITS = { documentsRead: 1000, documentsWritten: 300, functionsScheduled: 110 };
 export const onComplete = internalMutation({
   args: vOnCompleteArgs(v.object({ operationId: v.id("operations"), generation: v.number() })),
   returns: v.null(),

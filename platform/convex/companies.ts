@@ -38,6 +38,7 @@ import {
   companyHistory,
   declaredFields,
   findCompany,
+  reachableCompaniesPage,
   onboardingState,
   requireCompany,
   summary,
@@ -67,33 +68,8 @@ export const list = query({
       ...summary(company),
       ...(await fiscalCaptureOf(ctx, membership, company)),
     });
-    if (companyCapabilities(membership.role).manage) {
-      const result = await ctx.db
-        .query("companies")
-        .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
-        .paginate(boundedPagination(paginationOpts));
-      return { ...result, page: await Promise.all(result.page.map(listed)) };
-    }
-    const result = await ctx.db
-      .query("companyGrants")
-      .withIndex("by_membershipId_and_membershipEpoch_and_active", (q) =>
-        q
-          .eq("membershipId", membership._id)
-          .eq("membershipEpoch", membership.companyAccessEpoch ?? 0)
-          .eq("active", true),
-      )
-      .paginate(boundedPagination(paginationOpts));
-    const permitted = await Promise.all(
-      result.page.map(async (grant) =>
-        grant.organizationId === organizationId
-          ? findCompany(ctx, membership, grant.companyId)
-          : null,
-      ),
-    );
-    return {
-      ...result,
-      page: await Promise.all(permitted.flatMap((item) => (item ? [listed(item.company)] : []))),
-    };
+    const result = await reachableCompaniesPage(ctx, membership, paginationOpts);
+    return { ...result, page: await Promise.all(result.page.map(listed)) };
   },
 });
 export const get = query({

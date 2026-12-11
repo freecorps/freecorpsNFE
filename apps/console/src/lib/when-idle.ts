@@ -18,3 +18,37 @@ export function preloadWhenIdle(...loads: (() => Promise<unknown>)[]) {
     for (const load of loads) void load().catch(() => undefined);
   });
 }
+
+/**
+ * Asks for chunks one at a time, in the order given, starting `afterMs` later. On a slow network
+ * a burst of downloads would take the bandwidth from the page on screen and its data, which
+ * arrive by then; in turn, each one leaves room (#605). Each waits for the browser to be idle;
+ * without idle callbacks (Safari, the iPhone included) the next follows the previous at once, or
+ * the 2 s of `whenIdle` per chunk would leave the last pages of the menu for half a minute later.
+ * A failure moves on to the next. Returns the cancel.
+ */
+export function preloadInTurn(loads: readonly (() => Promise<unknown>)[], afterMs = 0) {
+  const idle =
+    typeof requestIdleCallback === "function"
+      ? whenIdle
+      : (task: () => void) => {
+          const timer = setTimeout(task, 0);
+          return () => clearTimeout(timer);
+        };
+  let stopped = false;
+  let cancel = () => {};
+  const next = (index: number) => {
+    if (stopped || index >= loads.length) return;
+    cancel = idle(() => {
+      void loads[index]!()
+        .catch(() => undefined)
+        .then(() => next(index + 1));
+    });
+  };
+  const start = setTimeout(() => next(0), afterMs);
+  return () => {
+    stopped = true;
+    clearTimeout(start);
+    cancel();
+  };
+}

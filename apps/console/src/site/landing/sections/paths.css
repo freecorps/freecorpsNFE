@@ -271,4 +271,8 @@
   .later-head {
     padding-top: 72px;
   }
+  /* The timeline's content height at 375px (#705, as in below.css). */
+  .later-reform {
+    contain-intrinsic-size: auto 1000px;
+  }
 }

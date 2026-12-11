@@ -230,7 +230,7 @@ export async function planLoad(hosted, state, savePrivate, options, deps = {}) {
   // Every lane of both environments (`USAGE_LANES`, #559); only Sandbox counts here.
   const usage = (s) =>
     hosted.query(`
-      const rows = await ctx.db.query("usageTotals").withIndex("by_organizationId_and_period_and_metric_and_environment",
+      const rows = await ctx.db.query("usageTotals").withIndex("by_organizationId_and_period_and_metric_and_environment_and_lane",
         q => q.eq("organizationId", ${org(s)}).eq("period", ${JSON.stringify(period)}).eq("metric", "imports")).take(16);
       return rows.filter(r => r.environment === "sandbox").reduce((n, r) => n + r.committed + r.reserved, 0);`);
   // Usage events of this run's accepted file keys, in Sandbox and not released.

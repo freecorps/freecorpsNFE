@@ -188,5 +188,5 @@ export const referenceTables = {
     generation: v.number(),
     reason: v.string(),
     createdAt: v.number(),
-  }).index("by_dataset", ["dataset"]),
+  }),
 };

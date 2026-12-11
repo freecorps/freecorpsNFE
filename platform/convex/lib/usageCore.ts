@@ -84,7 +84,7 @@ const environmentLanes = (
 ) =>
   ctx.db
     .query("usageTotals")
-    .withIndex("by_organizationId_and_period_and_metric_and_environment", (q) =>
+    .withIndex("by_organizationId_and_period_and_metric_and_environment_and_lane", (q) =>
       q
         .eq("organizationId", organizationId)
         .eq("period", period)
@@ -117,7 +117,7 @@ export const periodTotals = (
 ) =>
   ctx.db
     .query("usageTotals")
-    .withIndex("by_organizationId_and_period_and_metric_and_environment", (q) =>
+    .withIndex("by_organizationId_and_period_and_metric_and_environment_and_lane", (q) =>
       q.eq("organizationId", organizationId).eq("period", period).eq("metric", metric),
     )
     .take(2 * USAGE_LANES);

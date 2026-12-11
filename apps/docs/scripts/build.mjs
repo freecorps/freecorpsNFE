@@ -38,6 +38,7 @@ import {
   splitMarkdown,
   staticPage,
   unhashedAssets,
+  unsearchableOperations,
   walk,
 } from "./output.mjs";
 
@@ -118,7 +119,14 @@ for (const file of html) {
 
 const notFound = join(out, "docs/404.html");
 if (!existsSync(notFound)) throw new Error("Saída incompleta da documentação: docs/404.html");
-writeFileSync(notFound, staticPage(readFileSync(notFound, "utf8")));
+// The not-found page keeps the script of next-themes (root.tsx), found by its
+// storage key, so it honours the reader's theme like the other pages.
+const themeScript = (src) =>
+  src.startsWith("/docs/assets/inline/") &&
+  readFileSync(join(out, src), "utf8").includes('"fnfe:console-theme"');
+writeFileSync(notFound, staticPage(readFileSync(notFound, "utf8"), themeScript));
+if (!/<script src="\/docs\/assets\/inline\/[0-9a-f]{16}\.js">/.test(readFileSync(notFound, "utf8")))
+  throw new Error("docs/404.html sem o script do tema");
 
 for (const body of styleBlocks) {
   const digest = createHash("sha256").update(body).digest("base64");
@@ -129,9 +137,25 @@ for (const body of styleBlocks) {
 }
 
 for (const file of html) {
-  const [problem] = pageProblems(readFileSync(file, "utf8"));
+  const source = readFileSync(file, "utf8");
+  const [problem] = pageProblems(source);
   if (problem) throw new Error(`${problem}: ${file}`);
+  // Every page but the not-found one ends with the previous and next pages of the menu (#707).
+  if (
+    file !== notFound &&
+    !/<nav class="page-nav" aria-label="[^"]+"><a rel="(prev|next)"/.test(source)
+  )
+    throw new Error(`Página sem anterior e próxima: ${file}`);
 }
+
+// The search leads to each operation of the contract by its identifier and
+// route (#707): checked on the index the build wrote, not on a copy of it.
+const unsearchable = unsearchableOperations(
+  JSON.parse(readFileSync(join(out, "docs/search.json"), "utf8")),
+  JSON.parse(readFileSync(join(app, "../../docs/v1.0/openapi.json"), "utf8")),
+);
+if (unsearchable.length)
+  throw new Error(`Busca sem a operação pelo identificador: ${unsearchable.join(", ")}`);
 
 // What the build adds around the sources (pages, loader data, search index)
 // must not bring a dash either. Scripts and the third-party notices are left

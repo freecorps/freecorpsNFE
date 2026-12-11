@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { getFunctionName } from "convex/server";
 import {
   beforeAll,
@@ -15,6 +15,16 @@ import {
 
 const state = vi.hoisted(() => ({
   navigate: vi.fn(),
+  /**
+   * A route for any address; `loadRouteChunk` records which page's code was asked. That each menu
+   * address finds its page in the real tree is `navigation.test.tsx`'s.
+   */
+  router: {
+    routesByPath: new Proxy({} as Record<string, { fullPath: string }>, {
+      get: (_, fullPath) => (typeof fullPath === "string" ? { fullPath } : undefined),
+    }),
+    loadRouteChunk: vi.fn((_route: { fullPath: string }) => Promise.resolve()),
+  },
   pathname: "/app/equipe",
   organizations: [] as Array<{ id: string; slug: string; name: string; role: string }>,
   /** The arguments of each `organizations.listMine` render, `"skip"` while not subscribed. */
@@ -77,6 +87,7 @@ vi.mock("@tanstack/react-router", () => ({
     );
   },
   useNavigate: () => state.navigate,
+  useRouter: () => state.router,
   useRouterState: ({ select }: { select: (s: { location: { pathname: string } }) => unknown }) =>
     select({ location: { pathname: state.pathname } }),
   useParams: () => {
@@ -87,8 +98,13 @@ vi.mock("@tanstack/react-router", () => ({
     select([{ staticData: state.view ? { organizationView: state.view } : {} }]),
 }));
 vi.mock("convex/react", () => ({
-  // As the real hook: "skip" holds no subscription and returns no page.
-  usePaginatedQuery: (query: unknown, args: unknown) => {
+  // As the real hook: "skip" holds no subscription, returns no page and forgets the pages that
+  // "Carregar mais" had loaded; subscribing again starts from the first page.
+  usePaginatedQuery: (
+    query: unknown,
+    args: unknown,
+    { initialNumItems }: { initialNumItems: number },
+  ) => {
     if (getFunctionName(query as never) === "organizations:listMine") state.listMine.push(args);
     const loading = useSyncExternalStore(
       (listener) => {
@@ -97,9 +113,16 @@ vi.mock("convex/react", () => ({
       },
       () => state.listLoading,
     );
-    return args === "skip" || loading
-      ? { results: [], status: "LoadingFirstPage", loadMore: vi.fn() }
-      : { results: state.organizations, status: "Exhausted", loadMore: vi.fn() };
+    const [loaded, setLoaded] = useState(initialNumItems);
+    if (args === "skip" && loaded !== initialNumItems) setLoaded(initialNumItems);
+    if (args === "skip" || loading) {
+      return { results: [], status: "LoadingFirstPage", loadMore: vi.fn() };
+    }
+    return {
+      results: state.organizations.slice(0, loaded),
+      status: loaded < state.organizations.length ? "CanLoadMore" : "Exhausted",
+      loadMore: (count: number) => setLoaded((current) => current + count),
+    };
   },
   useConvexConnectionState: () => ({ isWebSocketConnected: true, connectionCount: 1 }),
   useQuery: (query: unknown, args: unknown) => {
@@ -112,7 +135,7 @@ vi.mock("convex/react", () => ({
   },
 }));
 
-import { AppShell, sectionRoot } from "./app-shell";
+import { AppShell, SWITCHER_LIST_HOLD_MS, menuPreloadDelayMs, sectionRoot } from "./app-shell";
 import { forgetOrganization, rememberOrganization } from "../session/session-handoff";
 import type { Organization } from "./organizations";
 
@@ -295,17 +318,24 @@ describe("shell do console", () => {
   });
 
   it("o seletor assina a lista de organizações só com o ponteiro, o foco ou o menu aberto (#567)", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => void vi.useRealTimers());
     onOrganizationPage("/app/equipe/documents");
     state.listMine = [];
     renderShell(<h1>Documentos</h1>);
     const subscribed = () => state.listMine.at(-1) !== "skip";
     expect(state.listMine.length).toBeGreaterThan(0);
+    // Unused, the switcher never subscribes, however long the page stays open.
+    act(() => void vi.advanceTimersByTime(SWITCHER_LIST_HOLD_MS * 3));
     expect(state.listMine.every((args) => args === "skip")).toBe(true);
     const switcher = screen.getByRole("button", { name: /^Organização atual: Equipe Ipê/ });
-    // Hovering asks ahead of the click; leaving without opening lets it go.
+    // Hovering asks ahead of the click; leaving without opening lets it go after the hold.
     fireEvent.pointerOver(switcher);
     expect(subscribed()).toBe(true);
     fireEvent.pointerOut(switcher);
+    act(() => void vi.advanceTimersByTime(SWITCHER_LIST_HOLD_MS - 1));
+    expect(subscribed()).toBe(true);
+    act(() => void vi.advanceTimersByTime(1));
     expect(subscribed()).toBe(false);
     // Opened by the keyboard: the focus asks, and the open menu keeps it.
     state.listLoading = true;
@@ -325,7 +355,44 @@ describe("shell do console", () => {
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     fireEvent.blur(switcher);
     expect(screen.queryByRole("menu")).toBeNull();
+    act(() => void vi.advanceTimersByTime(SWITCHER_LIST_HOLD_MS));
     expect(subscribed()).toBe(false);
+  });
+
+  it("reabrir o seletor logo depois de carregar mais mostra a lista inteira (#627)", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => void vi.useRealTimers());
+    state.organizations = Array.from({ length: 25 }, (_, index) =>
+      index === 0
+        ? { id: "org", slug: "equipe", name: "Equipe Ipê", role: "operator" }
+        : { id: `org${index}`, slug: `org-${index}`, name: `Organização ${index}`, role: "viewer" },
+    );
+    onOrganizationPage("/app/equipe/documents");
+    renderShell(<h1>Documentos</h1>);
+    const switcher = screen.getByRole("button", { name: /^Organização atual: Equipe Ipê/ });
+    const options = () => screen.getAllByRole("menuitemradio").length;
+    fireEvent.click(switcher);
+    expect(options()).toBe(20);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Carregar mais" }));
+    expect(options()).toBe(25);
+    expect(screen.queryByRole("menuitem", { name: "Carregar mais" })).toBeNull();
+    const closedAt = state.listMine.length;
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    fireEvent.blur(switcher);
+    expect(screen.queryByRole("menu")).toBeNull();
+    // Reopened shortly after: the same subscription, never released, so the same list and no
+    // first page to load again.
+    act(() => void vi.advanceTimersByTime(SWITCHER_LIST_HOLD_MS - 1));
+    fireEvent.click(switcher);
+    expect(options()).toBe(25);
+    expect(state.listMine.slice(closedAt)).not.toContain("skip");
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    fireEvent.blur(switcher);
+    // Unused past the hold, the subscription goes and the next opening starts over.
+    act(() => void vi.advanceTimersByTime(SWITCHER_LIST_HOLD_MS));
+    expect(state.listMine.at(-1)).toBe("skip");
+    fireEvent.click(switcher);
+    expect(options()).toBe(20);
   });
 
   it("com organização: seletor no topo, menu pelo papel e troca que desmonta antes de navegar", () => {
@@ -352,6 +419,34 @@ describe("shell do console", () => {
       to: "/app/$organizationSlug",
       params: { organizationSlug: "jatoba" },
     });
+  });
+
+  it("com organização, o navegador ocioso baixa o código das páginas do menu do papel (#605)", async () => {
+    vi.useFakeTimers();
+    // As in Safari: no idle callbacks.
+    vi.stubGlobal("requestIdleCallback", undefined);
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    });
+    state.router.loadRouteChunk.mockClear();
+    renderShell(<h1>Organizações</h1>);
+    // Outside an organization there is no menu of its pages to download.
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(state.router.loadRouteChunk).not.toHaveBeenCalled();
+    cleanup();
+    onOrganizationPage("/app/equipe/documents");
+    renderShell(<h1>Documentos</h1>);
+    // Not while the page on screen arrives; then the menu's pages in its order, one at a time
+    // (`when-idle.test.ts`).
+    await act(() => vi.advanceTimersByTimeAsync(menuPreloadDelayMs - 1));
+    expect(state.router.loadRouteChunk).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    const nav = screen.getByRole("navigation", { name: "Navegação da organização" });
+    const menu = within(nav)
+      .getAllByRole("link")
+      .map((link) => link.getAttribute("href")!.replace("/app/equipe", "/app/$organizationSlug"));
+    expect(state.router.loadRouteChunk.mock.calls.map(([route]) => route.fullPath)).toEqual(menu);
   });
 
   it("⌘K abre a paleta com as ações do papel; Enter navega", async () => {

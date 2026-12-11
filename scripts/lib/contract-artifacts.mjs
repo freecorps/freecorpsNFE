@@ -81,7 +81,7 @@ export async function renderContractArtifacts(document) {
   const sources = {
     "docs/v1.0/openapi.json": JSON.stringify(document, null, 2) + "\n",
     "docs/v1.0/API-REFERENCE.md":
-      "# Referência REST gerada\n\nGerada por `bun run contracts:generate`. Edite `packages/contracts/src/external.ts`; resumo, descrição e exemplo de cada operação ficam em `packages/contracts/src/operationDocs.ts`.\n\n| Operação SDK | Resumo | Método do SDK | Método | Rota | Escopo | Retry automático |\n| --- | --- | --- | --- | --- | --- | --- |\n" +
+      "# Referência REST gerada\n\nGerada por `bun run contracts:generate`. Edite `packages/contracts/src/external.ts`; resumo, descrição e exemplo de cada operação ficam em `packages/contracts/src/operationDocs.ts`.\n\n| Operação SDK | Resumo | Método do SDK | Método | Rota | Escopo | Repetição automática |\n| --- | --- | --- | --- | --- | --- | --- |\n" +
       Object.entries(document.paths)
         .flatMap(([path, methods]) =>
           Object.entries(methods).map(([method, operation]) => {

@@ -176,15 +176,23 @@ mostra a organização autorizada uma vez por endereço e por conexão e entrega
 `org` e `contextKey` à página abaixo. Cada página tem seu chunk, carregado pelo router
 (`lazyRouteComponent`) junto com o layout, sem esperar
 `organizations.context`. Passar o mouse ou o foco num link baixa o chunk
-(`defaultPreload: "intent"`); os dados continuam nas assinaturas Convex. Os
-módulos pequenos usados por mais de uma página (controles de `ui/`,
+(`defaultPreload: "intent"`); os dados continuam nas assinaturas Convex. No
+toque não há hover: com a organização aberta, o shell baixa o código das
+páginas do menu do papel com o navegador ocioso, uma por vez e na ordem do
+menu (`menu-preload.ts`), sem rodar os `loader`s, que pedem consultas (#605).
+Os módulos pequenos usados por mais de uma página (controles de `ui/`,
 formatação, seletor de empresa, componentes de produto) saem num chunk só,
 `console-shared`, definido em `apps/console/vite.config.ts`. Enquanto o código
 chega, a página anterior fica por 150 ms e depois dá lugar a "Carregando a
-página…" dentro do shell, por pelo menos 300 ms (`defaultPendingMs` e
-`defaultPendingMinMs`). "Verificando sua sessão…" aparece só enquanto a sessão
-é conferida. As esperas da sessão, da organização e do código da página usam o
-mesmo `PageSkeleton` (`ui/layout.tsx`), com a geometria de `PageHeader` e de um
+página…" dentro do shell, até a página ficar pronta, sem tempo mínimo
+(`defaultPendingMs` e `defaultPendingMinMs: 0`). Na carga a frio, o aviso
+"Carregando o painel…" do `console.html` continua até o router mostrar a
+primeira rota (`session/boot-notice.tsx`), sem quadro vazio entre os dois.
+As fontes não têm `preload`: medido em 4G lento, ele atrasou a primeira
+pintura sem tirar deslocamento ([evidência](../v1.0/evidence/605/README.md)).
+"Verificando sua sessão…" aparece só enquanto a sessão é conferida. As
+esperas da sessão, da organização e do código da página usam o mesmo
+`PageSkeleton` (`ui/layout.tsx`), com a geometria de `PageHeader` e de um
 `Card`, e os esqueletos pulsam numa fase comum: a carga passa de uma etapa à
 outra sem mudar nada na tela, e o Início chega com o cabeçalho e o cartão no
 mesmo lugar (#565). Voltar e avançar restauram a rolagem.
@@ -233,7 +241,8 @@ Voltar reabrir a página protegida.
 O console autenticado vive num shell único (`app-shell.tsx`): lateral com o
 seletor de organização (nome e papel; troca e "Todas as organizações"; a lista
 `organizations.listMine` só é assinada com o menu aberto ou com o ponteiro ou o
-foco no botão, e o nome atual vem do contexto), a busca
+foco no botão, e por mais um minuto depois, para que reabrir logo em seguida
+mostre as páginas já carregadas; o nome atual vem do contexto), a busca
 "Buscar ou ir para…" (⌘K / Ctrl+K), a navegação, o indicador único do ambiente
 (com o perfil do build, quando há um, e a versão no título) e, no rodapé,
 o menu da conta: tema, "Todas as organizações", "Aceitar convite" e "Sair".
@@ -702,7 +711,11 @@ as perde.
   assim na lista.
 - **De quem é.** A chave junta o membership (pessoa e organização) e sua
   versão, a organização, a empresa e sua `accessVersion`, e o formulário.
-  Papel ou concessão alterados deixam o rascunho anterior inalcançável.
+  Papel ou concessão alterados deixam o rascunho anterior inalcançável. Os
+  formulários da própria organização, fora de empresa, usam
+  `organizationDraftScope`: só o membership, e o id do registro quando há um
+  (o projeto renomeado), para que o rascunho de um projeto não apareça no de
+  outro.
 - **Quando volta.** Só quando o formulário monta de novo, e ele só monta
   depois de `organizations.context` e `companies.get` responderem autorizados
   com a chave nova. Durante a queda e a revalidação não há formulário nem
@@ -741,22 +754,53 @@ as perde.
   `NFSE_PROFILE_CHANGED`).
 
 Formulários cobertos: edição do cadastro da empresa (`companies.tsx`,
-`company-registration`) e perfil de emissão NFS-e (`nfse-profile.tsx`,
-`nfse-profile`). Os demais ficam de fora:
+`company-registration`), perfil de emissão NFS-e (`nfse-profile.tsx`,
+`nfse-profile`) e, desde a #673, os formulários curtos da organização: "Criar
+projeto" (`projects.tsx`, `project-create`), "Criar projeto e continuar" do
+percurso guiado (`connect-system.tsx`, `connect-project`), nome do projeto
+(`project-name`) e nome da organização (`organization-settings.tsx`,
+`organization-name`).
 
-| Formulário                                                | Por quê                                                                                                  |
-| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Certificado A1, API keys, webhooks, Stripe, login e conta | Carregam senha, PFX, chave ou segredo                                                                    |
-| Cadastro de empresa nova (`company-create.tsx`)           | A consulta CNPJ tem estado próprio no servidor; elegível, fica para uma mudança que religue a consulta   |
-| Pedido de emissão NFS-e (`issuance-form.tsx`)             | Pedido fiscal com confirmação de produção; recuperá-lo pede regra própria para não reenviar sem revisão  |
-| Nome da organização, convite, papel, projeto e concessões | Um ou dois campos ou uma escolha: refazer custa menos que guardar e-mail de terceiros e listas de acesso |
-| Número inicial da DPS (`dps-numbering.tsx`)               | Um número que trava na primeira emissão; o servidor confere a série e a versão                           |
+Nos formulários curtos valem as mesmas regras, com três particularidades:
+
+- **Criar não tem versão.** O rascunho parte do formulário vazio e nunca entra
+  em conflito. Reenviar não duplica: `projects.create` devolve o projeto
+  existente quando referência e nome coincidem (`reused`), e o cliente Convex
+  reenvia, depois da reconexão, a mutation que a queda interrompeu. Enquanto
+  esse envio não tem resposta, o formulário recuperado mostra "Aguardando o
+  servidor confirmar a criação do projeto." e não aceita outro envio. Com a
+  resposta, o projeto abre se a pessoa continua na mesma página; senão, ele
+  só aparece na lista.
+- **Nomes seguem o texto salvo.** O servidor não guarda versão do nome da
+  organização, e a do projeto também muda ao desativá-lo. A versão do
+  rascunho é o próprio nome salvo (`textVersion`): outra sessão que troque o
+  nome durante a edição gera o conflito descrito acima, e desativar o projeto
+  não. O nome do projeto continua salvo com `expectedVersion`.
+- **O sucesso espera a resposta.** "Nome da organização atualizado." e a
+  abertura do projeto só acontecem com a resposta do servidor; uma recusa
+  depois da reconexão devolve o rascunho com o aviso de recuperado e o motivo
+  ("O envio feito antes da queda foi recusado."), que some quando a pessoa
+  edita. A mensagem de sucesso da tela desmontada não reaparece: o campo já
+  mostra o nome salvo.
+
+Os demais ficam de fora:
+
+| Formulário                                                | Por quê                                                                                                 |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Certificado A1, API keys, webhooks, Stripe, login e conta | Carregam senha, PFX, chave ou segredo                                                                   |
+| Cadastro de empresa nova (`company-create.tsx`)           | A consulta CNPJ tem estado próprio no servidor; elegível, fica para uma mudança que religue a consulta  |
+| Pedido de emissão NFS-e (`issuance-form.tsx`)             | Pedido fiscal com confirmação de produção; recuperá-lo pede regra própria para não reenviar sem revisão |
+| Convite, papel e concessões                               | Uma escolha ou o e-mail de terceiros com listas de acesso; o convite é uma action, que a queda recusa   |
+| Número inicial da DPS (`dps-numbering.tsx`)               | Um número que trava na primeira emissão; o servidor confere a série e a versão                          |
 
 Uploads não entram no rascunho: a importação retoma pelo estado persistido do
 lote, e só quando a pessoa pede "Retomar esta importação"
 ([IMPORTS.md](../plataforma/IMPORTS.md)). Provas em `form-drafts.test.tsx`,
-`form-drafts-frame.test.tsx`, `companies.test.tsx`, `nfse-profile.test.tsx`,
-`session-guard.test.tsx` e `imports-review.test.tsx`.
+`form-drafts-frame.test.tsx`, `short-form-drafts-frame.test.tsx` (queda
+durante o envio de "Criar projeto" e do nome da organização),
+`companies.test.tsx`, `nfse-profile.test.tsx`, `session-guard.test.tsx`,
+`imports-review.test.tsx` e na jornada `apps/console/e2e/connection.mjs`
+([navegador.md](navegador.md#rede-e-servidor-fora)).
 
 ### Contexto de empresa
 
@@ -1212,7 +1256,8 @@ arredonda totais para centavos de propósito. `formatDateTime` e as demais
 funções de epoch são para instantes do sistema, no fuso do navegador; prazo
 contratado em UTC (vigência do plano, período de cota) sai por
 `formatUtcInstant`, igual em qualquer fuso. A forma da palavra para uma
-contagem sai de `plural`, com 0 no plural ("0 arquivos"). Mensagens
+contagem sai de `plural`, com 0 no plural ("0 arquivos"), e o número
+inteiro de uma contagem ou limite sai de `formatInteger` ("3.945"). Mensagens
 de erro por código do servidor passam por `messageForError` (`errors.ts`), com
 a tabela de cada área. Sessão, situação da organização, limite por minuto e
 plano vêm da tabela comum (`commonMessages`), que a da área substitui quando

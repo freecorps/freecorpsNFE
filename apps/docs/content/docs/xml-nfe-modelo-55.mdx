@@ -1,6 +1,6 @@
 ---
 title: O que é o XML da NF-e modelo 55
-description: O XML é a própria NF-e modelo 55, assinada pelo emitente e autorizada pela Sefaz. Veja como o arquivo se organiza, a diferença entre nota, nota com protocolo, resumo e evento, e o que a plataforma faz com ele.
+description: O XML é a própria NF-e modelo 55, assinada e autorizada. Como o arquivo se organiza, o que separa nota, protocolo, resumo e evento e o uso na plataforma.
 ---
 
 A NF-e modelo 55 é um arquivo XML. Ele segue o leiaute 4.00 do Manual de Orientação do Contribuinte, é assinado com o certificado digital do emitente e só vale como nota depois que a Sefaz o autoriza. O DANFE, o PDF e o espelho no sistema de gestão são representações; o XML é o documento fiscal que se guarda e se escritura.
@@ -50,7 +50,7 @@ Só a nota com protocolo autorizado prova que a Sefaz aceitou a nota. Um XML edi
 
 ## O que a plataforma faz com o XML [#na-plataforma]
 
-- **Importa.** Pelo painel ou pela API, você envia o XML (nota completa, resumo ou evento) e recebe um documento normalizado, com itens, eventos e valores em decimal exato ([Importar XML pelo painel](/docs/importar-pelo-painel)). No serviço hospedado, a importação roda no ambiente de teste.
+- **Importa.** Pelo painel ou pela API, você envia o XML (nota completa, resumo ou evento) e recebe um documento normalizado, com itens, eventos e valores em decimal exato ([Importar XML pelo painel](/docs/importar-pelo-painel)). No serviço hospedado, a importação roda no sandbox, o ambiente de teste.
 - **Guarda o original.** O arquivo fica byte a byte como chegou, com <Ui>Baixar original</Ui> no documento. Importar o mesmo arquivo de novo não cria outra nota.
 - **Lê a NF-e 55 por este leiaute.** NFC-e 65, CT-e 57 e CT-e OS 67 também entram pela importação; MDF-e e NFS-e são recusados com o motivo, e um XML cuja chave não confere com o conteúdo, com `IDENTITY_INVALID` ([quando um XML é recusado](/docs/importar-pelo-painel#recusado)).
 - **Recebe do fisco.** A [captura de NF-e](/docs/captura-nfe) busca as notas destinadas ao CNPJ da empresa pela distribuição DF-e, em produção, para a empresa que a ativa. Parte delas chega só como resumo.

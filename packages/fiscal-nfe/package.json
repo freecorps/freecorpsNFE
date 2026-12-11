@@ -8,6 +8,7 @@
     "README.md",
     "schemas/manifest.json",
     "schemas/cte/manifest.json",
+    "schemas/cte-distribution/manifest.json",
     "LICENSE",
     "NOTICE",
     "LICENSING.md",
@@ -27,9 +28,17 @@
       "types": "./dist/distribution.d.ts",
       "default": "./dist/distribution.js"
     },
+    "./manifestation": {
+      "types": "./dist/manifestation.d.ts",
+      "default": "./dist/manifestation.js"
+    },
     "./cte": {
       "types": "./dist/cte.d.ts",
       "default": "./dist/cte.js"
+    },
+    "./cte-distribution": {
+      "types": "./dist/cte-distribution.d.ts",
+      "default": "./dist/cte-distribution.js"
     }
   },
   "publishConfig": {

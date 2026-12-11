@@ -64,7 +64,9 @@ A fonte fornece resumos, NF-e processada e eventos de interesse do ator,
 sem garantir XML completo ou todo o histórico. A disponibilidade retroativa
 é limitada a 90 dias; a geração de NSU começa conforme a utilização e pode
 ser suspensa após 60 dias sem consulta. Manifestação automática está desligada.
-NFC-e, NFS-e e CT-e não são adicionados por este conector.
+NFC-e, NFS-e e CT-e não são adicionados por este conector; o CT-e tem
+conector próprio, ainda sem captura na plataforma
+([fronteira](#fronteira-do-pacote)).
 
 Um evento capturado (`procEventoNFe` ou `resEvento`) entra no histórico da NF-e
 quando o tipo é aceito: cancelamento, CC-e, as quatro manifestações e, desde
@@ -103,6 +105,18 @@ Limites: resposta 2 MiB, até 50 envelopes, 2 MiB por envelope expandido,
 namespace, ambiente, ordem e NSU são conferidos; DTD/entidades são recusadas.
 O XSD fixado exige `ultNSU`/`maxNSU`, inclusive em rejeições: resposta que
 omita esses campos fica em atenção sem inferir cursor.
+
+**Distribuição do CT-e** (#688). O subcaminho
+`@freecorps/fiscal-nfe/cte-distribution` é o conector do serviço
+`CTeDistribuicaoDFe`, com a mesma fronteira: monta `distNSU` e `consNSU`
+(com `cUFAutor`), interpreta a resposta pelo XSD oficial do CT-e e executa
+`distributeCte` com transporte e credencial injetados, sem cursor, relógio nem
+Convex. A leitura dos envelopes e os limites acima são os mesmos, num módulo
+compartilhado com o conector de NF-e. Fonte, diferenças e o que falta
+conferir na primeira rodada real estão em
+[CTE-SCHEMAS.md](CTE-SCHEMAS.md#distribuição-df-e-do-ct-e-688). A plataforma
+ainda não consulta CT-e: o stream no sandbox é a #689, e a liberação própria
+em produção, a #690.
 
 ## Coordenação e recuperação
 

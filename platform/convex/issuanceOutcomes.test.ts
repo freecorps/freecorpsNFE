@@ -222,6 +222,40 @@ describe("desfechos incertos e reconciliação", () => {
     expect((await simulation(f.t, accepted.issuance.dpsId))?.posts).toBe(2);
   });
 
+  it("com o fisco fora o tempo todo, a emissão espera minutos entre tentativas antes de pausar (#679)", async () => {
+    const f = await fixture();
+    const accepted = await request(
+      f,
+      "fora",
+      domestic({ description: "Teste [simular:indisponivel]" }),
+    );
+    const operationId = accepted.issuance.operationId;
+    const start = Date.now();
+    const waits: number[] = [];
+    let op = (await f.t.run((ctx) => ctx.db.get("operations", operationId)))!;
+    while (op.state === "queued" || op.state === "retry_wait") {
+      // The simulated authority answers 503 to every submission: its count starts over each time.
+      await f.t.run(async (ctx) => {
+        const row = (await ctx.db.query("issuanceSimulations").collect()).find(
+          (s) => s.dpsId === accepted.issuance.dpsId,
+        );
+        if (row) await ctx.db.delete("issuanceSimulations", row._id);
+      });
+      const before = Date.now();
+      op = await drive(f.t, operationId);
+      if (op.state === "retry_wait") {
+        expect(op).toMatchObject({ code: "ADN_UNAVAILABLE", uncertain: false });
+        waits.push(op.nextAttemptAt - before);
+      }
+    }
+    expect(op).toMatchObject({ state: "paused", code: "ATTEMPTS_EXHAUSTED", attempts: 6 });
+    expect(waits.length).toBe(5);
+    expect(Math.min(...waits)).toBeGreaterThanOrEqual(60_000);
+    // About 17 minutes between the first submission and the pause, never the old minute.
+    expect(Date.now() - start).toBeGreaterThanOrEqual(15 * 60_000);
+    expect((await view(f, accepted.issuance.id)).state).toBe("processing");
+  });
+
   it("timeout com nota autorizada: a reconciliação encontra a NFS-e sem reenviar", async () => {
     const f = await fixture();
     const accepted = await request(

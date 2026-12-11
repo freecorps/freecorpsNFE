@@ -60,12 +60,6 @@ export const usageTables = {
     updatedAt: v.number(),
     startedAt: v.number(),
   })
-    .index("by_organizationId_and_period_and_metric_and_environment", [
-      "organizationId",
-      "period",
-      "metric",
-      "environment",
-    ])
     .index("by_organizationId_and_environment", ["organizationId", "environment"])
     .index("by_organizationId_and_period_and_metric_and_environment_and_lane", [
       "organizationId",

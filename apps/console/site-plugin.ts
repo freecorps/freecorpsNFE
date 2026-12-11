@@ -114,13 +114,56 @@ export function structuredData(origin: string) {
       publisher: { "@id": organization },
     },
   ];
-  // `<`, `>`, `&` and the line separators escaped, as for any JSON inside HTML: no text
-  // closes the element early or reads as markup.
+  return jsonLd(graph);
+}
+
+// `<`, `>`, `&` and the line separators escaped, as for any JSON inside HTML: no text
+// closes the element early or reads as markup.
+function jsonLd(graph: object[]) {
   const json = JSON.stringify({ "@context": "https://schema.org", "@graph": graph }).replace(
     /[<>&\u2028\u2029]/g,
     (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
   );
   return `<script type="application/ld+json">${json}</script>`;
+}
+
+// The text of an attribute or element React escaped, back to plain text for JSON.
+const unescapeHtml = (value: string) =>
+  value
+    .replaceAll("&quot;", '"')
+    .replaceAll("&#x27;", "'")
+    .replaceAll("&#39;", "'")
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&amp;", "&");
+
+// schema.org data for a published guide or reference page (#707, with the indexing of #420):
+// the article, who publishes it, when it last changed (the <time> the page shows, from Git) and
+// the trail back to the docs home. Like the canonical and Open Graph tags, only in a build with
+// an origin.
+export function guideStructuredData(html: string, origin: string, path: string) {
+  const { title, description } = pageSummary(html, path);
+  const headline = unescapeHtml(title).replace(/ · Freecorps Fiscal$/, "");
+  const url = `${origin}${path}`;
+  const home = `${origin}/docs/`;
+  const modified = /<p class="page-updated">[^]*?<time datetime="(\d{4}-\d{2}-\d{2})"/i.exec(
+    html,
+  )?.[1];
+  const article = {
+    "@type": "TechArticle",
+    headline,
+    description: unescapeHtml(description),
+    url,
+    inLanguage: "pt-BR",
+    ...(modified ? { dateModified: modified } : {}),
+    isPartOf: { "@type": "WebSite", name: siteName, url: `${origin}/` },
+    publisher: { "@type": "Organization", name: "Freecorps", url: `${origin}/` },
+  };
+  const trail = [
+    { "@type": "ListItem", position: 1, name: "Documentação", item: home },
+    ...(url === home ? [] : [{ "@type": "ListItem", position: 2, name: headline, item: url }]),
+  ];
+  return jsonLd([article, { "@type": "BreadcrumbList", itemListElement: trail }]);
 }
 
 const pagePath = (file: string) =>
@@ -334,6 +377,13 @@ export function publicSitePlugin(origin = process.env.PUBLIC_SITE_ORIGIN, docs =
       const pages = [...files.keys()]
         .filter((file) => file.endsWith(".html") && file !== "docs/404.html")
         .sort();
+      const withGuideData = (html: string, fileName: string) =>
+        publishedOrigin
+          ? html.replace(
+              "</head>",
+              `${guideStructuredData(html, publishedOrigin, pagePath(fileName))}</head>`,
+            )
+          : html;
       for (const [fileName, bytes] of files) {
         const html = fileName.endsWith(".html")
           ? docsRobots(new TextDecoder().decode(bytes), fileName)
@@ -345,7 +395,7 @@ export function publicSitePlugin(origin = process.env.PUBLIC_SITE_ORIGIN, docs =
             html === null
               ? bytes
               : pages.includes(fileName)
-                ? pageMetadata(html, publishedOrigin, pagePath(fileName))
+                ? withGuideData(pageMetadata(html, publishedOrigin, pagePath(fileName)), fileName)
                 : html,
         });
       }

@@ -4,29 +4,9 @@ import { Disclosure } from "../ui/disclosure";
 // What a form with a recoverable draft (form-drafts.ts) tells the person: edits recovered after a
 // reconnect, and a newer version saved elsewhere while they had edits. Neither saves anything.
 
-export type DraftDifference = { field: string; theirs: string; mine: string };
+export { DraftRecovered } from "../lib/short-draft-notices";
 
-/**
- * Edits typed before the form unmounted (a reconnect, another tab of the company) came back,
- * after the server confirmed the access again.
- */
-export function DraftRecovered({ onDiscard }: { onDiscard: () => void }) {
-  return (
-    <Callout
-      tone="info"
-      role="status"
-      title="Recuperamos as alterações que você ainda não salvou."
-      actions={
-        <Button size="sm" onClick={onDiscard}>
-          Descartar estas alterações
-        </Button>
-      }
-    >
-      Elas ficaram guardadas só nesta aba enquanto o formulário esteve fechado, e o acesso foi
-      confirmado de novo. Confira os campos antes de salvar.
-    </Callout>
-  );
-}
+export type DraftDifference = { field: string; theirs: string; mine: string };
 
 const empty = (value: string) => value || "(vazio)";
 /**

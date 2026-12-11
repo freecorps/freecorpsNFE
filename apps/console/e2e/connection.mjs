@@ -1,5 +1,7 @@
 // Rede e servidor fora no console (#664): carga inicial com o backend fora, rede cortada no meio
 // do uso, servidor que deixa de responder e navegação para uma página ainda não baixada sem rede.
+// O servidor também cai no meio do envio de "Criar projeto" (#673): o que foi digitado volta,
+// o envio espera a resposta sem sugerir sucesso e o projeto não se duplica.
 // Cada estado termina com uma mensagem e uma ação na tela, e o console volta sozinho quando a
 // conexão volta. O "servidor fora" bloqueia, no navegador, o HTTP e o WebSocket do Convex local
 // (nuvem e site); o backend continua no ar para os outros roteiros.
@@ -35,7 +37,21 @@ await withLocalBrowser(root, "connection", async () => {
   // Origins of the local backend: Convex (HTTP and WebSocket) and its site (Better Auth).
   const backend = [new URL(urls.cloud), new URL(urls.site)].map((url) => url.port);
   const isBackend = (url) => backend.includes(new URL(url).port);
-  const server = { down: false, sockets: new Set() };
+  /**
+   * `dropAfter`: the next mutation of this function reaches the server, and the server falls
+   * right after, before its answer. `hold`: mutations of this function wait in the browser until
+   * `release`, to see the screen while a send has no answer.
+   */
+  const server = { down: false, sockets: new Set(), dropAfter: null, hold: null, held: [] };
+  const mutationOf = (message) => {
+    if (typeof message !== "string" || !message.includes('"Mutation"')) return null;
+    try {
+      const parsed = JSON.parse(message);
+      return parsed.type === "Mutation" ? parsed.udfPath : null;
+    } catch {
+      return null;
+    }
+  };
   async function capture(name) {
     await page.evaluate(() => document.activeElement?.blur());
     await page.screenshot({ path: join(output, `${name}.png`) });
@@ -67,7 +83,16 @@ await withLocalBrowser(root, "connection", async () => {
     );
     await context.routeWebSocket(isBackend, (socket) => {
       if (server.down) return void socket.close();
-      socket.connectToServer();
+      const upstream = socket.connectToServer();
+      socket.onMessage((message) => {
+        const mutation = mutationOf(message);
+        if (mutation && mutation === server.hold) return void server.held.push([upstream, message]);
+        upstream.send(message);
+        if (mutation && mutation === server.dropAfter) {
+          server.dropAfter = null;
+          serverDown();
+        }
+      });
       server.sockets.add(socket);
     });
     page = await context.newPage();
@@ -210,6 +235,48 @@ await withLocalBrowser(root, "connection", async () => {
     );
     await capture("8-write-confirmed-online");
     report.scenarios.push("write-offline-pending-then-confirmed");
+
+    // 6. The server falls while "Criar projeto" is sent (#673): the form unmounts to revalidate
+    // the access, keeps what was typed and the send, and shows success only with the answer.
+    // The Convex client sends the mutation again after the reconnect; one project results.
+    report.step = "create project, server falls during the send";
+    await page.goto(`${home}/developer/projects`);
+    const projectName = page.getByLabel("Nome do projeto", { exact: true }),
+      projectReference = page.getByLabel("Referência do aplicativo", { exact: true });
+    await projectName.fill("ERP da loja");
+    await projectReference.fill("erp-loja");
+    server.dropAfter = "projects:create";
+    await page.getByRole("button", { name: "Criar projeto", exact: true }).click();
+    await page.getByText("Reconectando ao servidor…", { exact: true }).waitFor();
+    await page
+      .getByText("Suas alterações não salvas ficam guardadas nesta aba", { exact: false })
+      .waitFor();
+    assert.equal(await projectName.count(), 0, "No form while the access is not confirmed");
+    await capture("9-create-project-server-down");
+    // The server comes back; the send made again by the client waits until the capture.
+    server.hold = "projects:create";
+    server.down = false;
+    await page
+      .getByText("Aguardando o servidor confirmar a criação do projeto.", { exact: true })
+      .waitFor({ timeout: 60_000 });
+    assert.equal(await projectName.inputValue(), "ERP da loja");
+    assert.equal(await projectReference.inputValue(), "erp-loja");
+    assert.ok(await projectName.isDisabled(), "Nothing to edit while the send waits");
+    assert.ok(
+      await page.getByRole("button", { name: "Criar projeto", exact: true }).isDisabled(),
+      "No second send while the first has no answer",
+    );
+    await capture("10-create-project-waiting-answer");
+    server.hold = null;
+    for (const [upstream, message] of server.held.splice(0)) upstream.send(message);
+    await page.waitForURL(/\/developer\/projects\/[^/]+$/, { timeout: 60_000 });
+    await page.getByRole("heading", { name: "ERP da loja" }).first().waitFor();
+    await capture("11-create-project-confirmed");
+    await page.goto(`${home}/developer/projects`);
+    const rows = page.getByRole("link", { name: "ERP da loja", exact: true });
+    await rows.first().waitFor();
+    assert.equal(await rows.count(), 1, "One project after the interrupted send and its resend");
+    report.scenarios.push("create-project-drop-during-send-kept-once");
     report.result = "passed";
   } catch (error) {
     finalization.fail(error);

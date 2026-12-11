@@ -9,7 +9,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { Link, useNavigate, useParams, useRouterState } from "@tanstack/react-router";
+import { Link, useNavigate, useParams, useRouter, useRouterState } from "@tanstack/react-router";
 import { usePaginatedQuery, useQuery } from "convex/react";
 import { membershipRoleLabels } from "@freecorps/contracts/organizations";
 import { api } from "../../../../platform/convex/_generated/api";
@@ -35,12 +35,14 @@ import { EnvironmentStamp } from "../lib/environment-stamp";
 import { ProductEnvironmentProvider, useProductEnvironment } from "../lib/product-environment";
 import { environmentNames, type Deployment, type ProductEnvironment } from "../lib/deployment";
 import { Skeleton } from "../ui/layout";
+import { QUERY_CACHE_EXPIRATION_MS } from "../lib/convex-query";
 import { Menu, MenuGroup, MenuHeader, MenuItem, MenuRadioItem, MenuSeparator } from "../ui/menu";
 import { themeLabels, useTheme } from "../ui/theme";
 import { focusableIn, lockDocumentScroll, trapTab } from "../ui/focus";
 import { HomeLink } from "./home-link";
 import { themeIcon } from "../ui/theme-icons";
-import { preloadWhenIdle } from "../lib/when-idle";
+import { preloadInTurn, preloadWhenIdle } from "../lib/when-idle";
+import { menuPageChunks } from "./menu-preload";
 
 /**
  * A organização aberta no shell: a entrada que o próprio shell abre para o endereço do router
@@ -291,17 +293,33 @@ function PendingAccount() {
 }
 
 /**
+ * How long the switcher keeps its list after the person stops using it: the minute the
+ * organization's query cache keeps a page. Closing and reopening within it shows every page
+ * already loaded, with no "Carregando…" (#627).
+ */
+export const SWITCHER_LIST_HOLD_MS = QUERY_CACHE_EXPIRATION_MS;
+
+/**
  * Seletor de organização no topo da lateral ("Equipe Ipê ▾"). A lista só é assinada enquanto a
  * pessoa vai usá-la: o menu aberto, ou o ponteiro ou o foco no botão, que a pedem antes do clique
- * (#567). O botão mostra a organização atual, que já vem do contexto.
+ * (#567), e por `SWITCHER_LIST_HOLD_MS` depois. Soltar a assinatura descarta as páginas que
+ * "Carregar mais" trouxe, então ela fica um pouco além do interesse (#627). O botão mostra a
+ * organização atual, que já vem do contexto.
  */
 function OrganizationSwitcher({ value }: { value: ShellOrganization }) {
   const { org, contextKey, onSwitch } = value;
   const navigate = useNavigate();
-  const [interested, setInterested] = useState(false);
+  const [subscribed, setSubscribed] = useState(false);
+  const release = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const onInterest = useCallback((interested: boolean) => {
+    clearTimeout(release.current);
+    if (interested) setSubscribed(true);
+    else release.current = setTimeout(() => setSubscribed(false), SWITCHER_LIST_HOLD_MS);
+  }, []);
+  useEffect(() => () => clearTimeout(release.current), []);
   const { results, status, loadMore } = usePaginatedQuery(
     api.organizations.listMine,
-    interested ? { contextKey } : "skip",
+    subscribed ? { contextKey } : "skip",
     { initialNumItems: 20 },
   );
   // The current organization comes from the context and stays first, the same item while the
@@ -311,7 +329,7 @@ function OrganizationSwitcher({ value }: { value: ShellOrganization }) {
     <Menu
       matchWidth
       triggerClassName="app-switcher"
-      onInterest={setInterested}
+      onInterest={onInterest}
       trigger={
         <>
           <span className="app-mark" aria-hidden="true">
@@ -486,6 +504,11 @@ export type ShellActions = {
  * idle after the shell appears, or at the first use, never before the page.
  */
 const loadPalette = () => import("./shell-palette");
+/**
+ * How long the organization's first page has the network to itself before the menu's pages start
+ * downloading: on a slow 4G, the Início's code and data arrive within it (#605).
+ */
+export const menuPreloadDelayMs = 2000;
 const ShellPalette = lazy(() => loadPalette().then((m) => ({ default: m.ShellPalette })));
 const loadShortcutsHelp = () => import("./shortcuts-help");
 const ShortcutsHelp = lazy(() => loadShortcutsHelp().then((m) => ({ default: m.ShortcutsHelp })));
@@ -649,6 +672,18 @@ export function AppShell({
     () => (organization ? organizationDestinations(organization.org) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `organization` is rebuilt each render; the org object is what matters.
     [organization?.org],
+  );
+  // The menu's pages download while the browser is idle, one at a time and in the menu's order,
+  // so the first tap on each opens it without its chunk on the way (#605). They start after the
+  // page on screen had its time to arrive, and only their code: their queries wait for the
+  // navigation.
+  const router = useRouter();
+  useEffect(
+    () =>
+      destinations.length
+        ? preloadInTurn(menuPageChunks(router, destinations), menuPreloadDelayMs)
+        : undefined,
+    [router, destinations],
   );
   useKeyBindings(
     {

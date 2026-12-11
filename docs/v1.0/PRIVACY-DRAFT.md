@@ -1,15 +1,20 @@
 # Política de privacidade e retenção, D06: fontes e decisões
 
-> **Publicada em 01/11/2026 (#428).** A versão atual é o arquivo
-> [`politica-de-privacidade-2026-12-09.md`](../termos/arquivo/politica-de-privacidade-2026-12-09.md),
-> versão 1.2, publicada em 09/12/2026 e vigente a partir de 08/01/2027, que
+> **Publicada em 01/11/2026 (#428).** A versão mais nova é o arquivo
+> [`politica-de-privacidade-2026-12-11.md`](../termos/arquivo/politica-de-privacidade-2026-12-11.md),
+> versão 1.3, publicada em 11/12/2026 e vigente a partir de 10/01/2027, que
+> descreve o serviço de hoje ([versão 1.3](#versão-13-de-11122026)). A
+> [`1.2`](../termos/arquivo/politica-de-privacidade-2026-12-09.md),
+> publicada em 09/12/2026, vale de 08/01/2027 a 09/01/2027 e
 > tira a guarda dos documentos fiscais depois do encerramento
-> ([ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md)); até lá vale a
+> ([ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md)); até 07/01/2027 vale a
 > [`1.1`](../termos/arquivo/politica-de-privacidade-2026-11-09.md), de
 > 09/11/2026, que troca a Blacksmith pelo GitHub na execução dos jobs; a 1.0 é
 > [`politica-de-privacidade-2026-11-01.md`](../termos/arquivo/politica-de-privacidade-2026-11-01.md).
-> O texto em vigor é mostrado sem login em `/privacidade`, com a versão, a data, o
-> SHA-256 (`PRIVACY_POLICY_ARCHIVE`, `platform/convex/lib/privacyPolicyArchive.ts`)
+> A versão mais nova é mostrada sem login em `/privacidade`, com a versão, a
+> data de publicação, a situação (em vigor, a partir de quando vale ou quando
+> foi substituída, pela data de Brasília), o SHA-256 e a vigência
+> (`PRIVACY_POLICY_ARCHIVE`, `platform/convex/lib/privacyPolicyArchive.ts`)
 > e as versões anteriores. Ninguém aceita a política; os termos de uso apontam
 > para ela. Uma mudança é uma versão nova, num arquivo novo, com o aviso da
 > seção 9 quando ela muda o tratamento.
@@ -31,6 +36,28 @@
 | 5     | [RETENTION.md](../plataforma/RETENTION.md), D03, D04 e a [documentação da Convex](https://docs.convex.dev/database/backup-restore) consultada em 05/10/2026   |
 | 6     | [Encerramento implementado](../plataforma/RETENTION.md#encerramento-implementado-d01) e [Minha conta](../plataforma/RIGHTS.md#exclusão-de-conta)              |
 | 7     | [Atendimento a direitos](../plataforma/RIGHTS.md#dados-de-pessoas-físicas-em-documentos-fiscais) e a [caixa de privacidade](../operacao/privacidade-email.md) |
+
+## Versão 1.3, de 11/12/2026
+
+A [#703](https://github.com/freecorps/freecorpsNFE/issues/703) mostrou que a
+1.2 não cita dados que o serviço já trata. A 1.3 os descreve, sem mudar
+prazos, bases legais nem provedores; o texto segue para aprovação do dono na
+PR, sem revisão jurídica.
+
+| Onde       | Mudança                                                                                                                                | Fonte                                                                                                        |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Título, 1  | Nome comercial Freecorps Fiscal                                                                                                        | [ARQUITETURA.md](../ARQUITETURA.md), "Marca e distribuição"                                                  |
+| 1, 2, 5, 7 | NFS-e emitidas a pedido do cliente, com DPS, DANFSe e eventos de cancelamento, e o tomador declarado pelo cliente                      | [ISSUANCE.md](../plataforma/ISSUANCE.md#documento-emitido-artefatos-uso-e-auditoria)                         |
+| 1, 3       | Liberação da emissão no console, com pessoa, versão e hash dos termos, como a da captura; emergência e verificações pelo GitHub        | [ISSUANCE.md](../plataforma/ISSUANCE.md#liberação-da-emissão-real) (`issuanceGateEvents`)                    |
+| 2, 8       | Segredo TOTP e dez códigos de recuperação, cifrados, para quem ativa a verificação em duas etapas                                      | Plugin `twoFactor` em `platform/convex/auth.ts`; a exclusão da conta os apaga (`platform/convex/account.ts`) |
+| 2, 3, 5    | Conexões Stripe, com o segredo cifrado, e os avisos de pagamento com os dados do tomador, guardados mesmo sem nota, até o encerramento | [STRIPE.md](../plataforma/STRIPE.md#retenção) e `stripeEvents` em `platform/convex/lib/stripeSchema.ts`      |
+| 4          | Os dados da nota vão à Sefin Nacional na emissão, e a captura consulta a Receita, como autoridades fiscais                             | [ISSUANCE.md](../plataforma/ISSUANCE.md#ambientes-e-transporte) e [CAPTURE.md](../plataforma/CAPTURE.md)     |
+
+A seção 9 promete aviso de 30 dias por e-mail e no console a uma mudança no
+que é tratado. Por isso a 1.3 vale a partir de 10/01/2027, 30 dias depois da
+publicação, e `/privacidade` mostra a situação de cada versão. O aviso por
+e-mail da política não é automático
+([Termos](../termos/README.md#política-de-privacidade)).
 
 ## Histórico das condições de D06
 

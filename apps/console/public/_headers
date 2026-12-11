@@ -63,3 +63,10 @@
 /icons/*
   ! Cache-Control
   Cache-Control: no-cache
+
+# The TypeScript examples under /developer/ (developer-plugin.ts). The asset layer reads `.ts` as
+# an MPEG transport stream (video/mp2t) and the browser downloads it; as text it opens in the
+# tab, like the .mjs and .md beside it (#707). Checked in `wrangler dev`: the rule replaces the
+# type, it does not join it.
+/developer/*.ts
+  Content-Type: text/plain; charset=utf-8

@@ -1,12 +1,12 @@
 ---
 title: Importar XML pela API
-description: Como a importação funciona para quem integra por programa. Reserva, envio dos bytes, confirmação, processamento assíncrono e leitura do documento, com o que fazer quando uma resposta se perde.
+description: A importação para quem integra por programa. Reserva, envio, confirmação, processamento assíncrono, leitura e o que fazer quando uma resposta se perde.
 contract: true
 ---
 
 Este guia é para quem integra um sistema. Para enviar XMLs pelo painel, sem chave e sem programar, veja [Importar XML pelo painel](/docs/importar-pelo-painel); o processamento e os resultados são os mesmos. Se ainda não fez nenhuma chamada, comece pela [primeira chamada](/docs/primeira-chamada), que executa este fluxo com um script pronto.
 
-A importação aceita XML de NF-e modelo 55: nota completa, resumo ou evento. Os lotes NFS-e no leiaute de exportação ABRASF deixaram de ser aceitos e são recusados com `XML_NAMESPACE_UNSUPPORTED`. As permissões da chave, os [escopos](/docs/conceitos#escopos), precisam incluir `documents:import` para importar e `documents:read` para ler o resultado. No serviço hospedado, a importação roda em `sandbox`, e a chave deve ser desse ambiente.
+A importação aceita XML de NF-e modelo 55 (nota completa, resumo ou evento), de NFC-e modelo 65 (só a nota completa) e de CT-e modelo 57 e CT-e OS modelo 67, com os eventos deles ([o que cada modelo traz](#modelos)). MDF-e e NFS-e são recusados com o motivo. Os lotes NFS-e no leiaute de exportação ABRASF deixaram de ser aceitos e são recusados com `XML_NAMESPACE_UNSUPPORTED`. As permissões da chave, os [escopos](/docs/conceitos#escopos), precisam incluir `documents:import` para importar e `documents:read` para ler o resultado. No serviço hospedado, a importação roda em `sandbox`, e a chave deve ser desse ambiente.
 
 ## O fluxo em quatro chamadas [#fluxo]
 
@@ -211,7 +211,7 @@ Timeout não desfaz um pedido aceito. Antes de repetir qualquer passo, consulte 
 | `ARTIFACT_CONFLICT` | Outro XML completo da mesma nota. Os dois originais ficam guardados e a versão anterior continua publicada. |
 | Diagnóstico         | Schema desconhecido, identidade inválida ou empresa incompatível. O original fica guardado, sem documento.  |
 
-A NF-e completa é aceita quando a empresa é emitente ou destinatária. Um resumo exige a empresa como emitente. As NFS-e de lotes ABRASF importados antes da retirada continuam como documentos só para leitura: aparecem na lista, na consulta, no download do lote original e na exportação, sem itens de mercadoria.
+A NF-e e a NFC-e completas são aceitas quando a empresa é emitente ou destinatária. Um resumo exige a empresa como emitente. O CT-e exige a empresa como emitente, remetente, expedidor, recebedor, destinatário ou tomador, e o CT-e OS, como emitente ou tomador; fora disso, o resultado é `COMPANY_MISMATCH`. As NFS-e de lotes ABRASF importados antes da retirada continuam como documentos só para leitura: aparecem na lista, na consulta, no download do lote original e na exportação, sem itens de mercadoria.
 
 ## Ler o documento [#ler]
 
@@ -220,6 +220,20 @@ Com o `documentId`, use <Op id="getDocument" /> ou <Op id="documentJson" />, que
 O campo `completeness` diz o que existe: `full-xml` para a nota completa, `summary` para resumo e `event-only` quando só há evento. Resumo e evento não trazem o número da nota; nesses casos, `number` vem da chave de acesso e é o mesmo que a nota completa mostra. Um resumo não vira nota completa nem situação fiscal presumida. Só ofereça o download quando `originalAvailable` for `true`; caso contrário, a resposta é `ORIGINAL_UNAVAILABLE`.
 
 A situação fiscal deriva do que foi importado, sem consulta ao fisco em tempo real. XML válido no schema não significa nota autorizada.
+
+### O que cada modelo traz [#modelos]
+
+O campo `model` diz o modelo do documento, e `payload.kind`, o formato do JSON em `payload`. Trate um valor desconhecido de qualquer dos dois sem falhar: a lista cresce.
+
+| `model`        | `payload.kind`                                 | Itens e representação                                             |
+| -------------- | ---------------------------------------------- | ----------------------------------------------------------------- |
+| `55` (NF-e)    | `invoice`, `summary`, `event-summary`, `event` | Itens em <Op id="documentItems" />; DANFE da nota completa        |
+| `65` (NFC-e)   | `invoice`                                      | Itens em <Op id="documentItems" />, como na NF-e; sem DANFE NFC-e |
+| `57` (CT-e)    | `transport`; um evento, `transport-event`      | Sem itens (`itemCount` 0); sem DACTE                              |
+| `67` (CT-e OS) | `transport`; um evento, `transport-event`      | Sem itens (`itemCount` 0); sem DACTE                              |
+| `nfse`         | `service-invoice`                              | NFS-e importadas antes da retirada do ABRASF, só para leitura     |
+
+O JSON do CT-e (`payload.kind: "transport"`) traz as partes da prestação (emitente, remetente, expedidor, recebedor, destinatário e tomador), o início e o fim da prestação, os valores e tributos como declarados, as chaves das NF-e transportadas e o protocolo. Um evento do CT-e entra no mesmo documento do CT-e, pela chave de acesso. Cancelamento, carta de correção, prestação em desacordo e o cancelamento do desacordo são aceitos. O formato completo de cada campo está na [referência da API](/docs/api/documentjson).
 
 ### Totais, finalidade e campos das NT 2026.008 e 2026.006 [#nfe-campos]
 

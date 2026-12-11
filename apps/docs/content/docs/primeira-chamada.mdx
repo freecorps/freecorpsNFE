@@ -5,6 +5,8 @@ description: Importe uma NF-e sintética no sandbox, acompanhe o processamento e
 
 Você vai precisar de Node 22 ou mais recente e de curl. O exemplo, `quickstart-curl.mjs`, é um script Node que executa curl em cada chamada à API e entrega a chave ao curl pela entrada padrão, fora da linha de comando. Sem Node, faça as mesmas chamadas uma a uma no [passo a passo com curl](/docs/importar-xml#curl). As variáveis vêm em PowerShell, com a alternativa em Bash logo abaixo; o comando de importação é o mesmo nos dois.
 
+## Passo a passo [#passos]
+
 <Steps>
 <Step>
 
@@ -16,6 +18,8 @@ Você vai precisar de Node 22 ou mais recente e de curl. O exemplo, `quickstart-
 3. Crie o projeto, conceda a ele a empresa de demonstração e gere a chave, por um destes caminhos:
    - **Guiado.** Em <Ui>Integrações</Ui>, clique em <Ui>Conectar meu sistema</Ui> e escolha a empresa de demonstração, o ambiente <Ui>Sandbox</Ui> e as permissões <Ui>Importar XML e consultar documentos</Ui>. O percurso cria o projeto, a concessão e a chave e termina com um link para a aba <Ui>Primeira chamada</Ui>.
    - **Pelas abas do projeto.** Crie um projeto e, em <Ui>Empresas e acesso</Ui>, conceda a ele essa empresa no ambiente `sandbox` com o grupo <Ui>Importar e consultar documentos</Ui>. Depois, em <Ui>Chaves de API</Ui>, gere uma chave Sandbox para essa empresa.
+
+   Gerar a chave pede a senha de novo quando o seu último login tem mais de 15 minutos ([confirmação de senha](/docs/conceitos#login)).
 
    Nos dois caminhos, a chave precisa dos escopos `documents:import` (<Ui>Importar XML</Ui>) e `documents:read` (<Ui>Consultar documentos</Ui>). O exemplo não precisa de outro: ele não lista empresas nem cadastra webhook.
 

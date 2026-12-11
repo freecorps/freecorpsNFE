@@ -121,7 +121,7 @@ export function checkPackageFiles(entries, expectedName, corpus) {
   const licenses = packageLicenses;
   const paths = new Set();
   const allowed =
-    /^(?:package\.json|README\.md|LICENSE(?:-MIT)?|NOTICE|LICENSING\.md|THIRD_PARTY_NOTICES\.txt|schemas\/(?:cte\/)?manifest\.json|(?:dist|types)\/[\w./-]+\.(?:js|mjs|cjs|ts|json)|(?:index|webhooks)\.js)$/;
+    /^(?:package\.json|README\.md|LICENSE(?:-MIT)?|NOTICE|LICENSING\.md|THIRD_PARTY_NOTICES\.txt|schemas\/(?:cte\/|cte-distribution\/)?manifest\.json|(?:dist|types)\/[\w./-]+\.(?:js|mjs|cjs|ts|json)|(?:index|webhooks)\.js)$/;
   for (const { path, bytes } of entries) {
     if (
       !allowed.test(path) ||

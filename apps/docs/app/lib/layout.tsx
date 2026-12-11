@@ -1,4 +1,5 @@
 import type { BaseLayoutProps } from "fumadocs-ui/layouts/shared";
+import { ThemeChoice } from "../components/theme-choice.tsx";
 
 // The repository is public since 03/11/2026 (#267): the guides link it as plain visible text, like
 // the landing. It opens in the same tab, as the landing's does.
@@ -22,7 +23,8 @@ function Brand() {
 export function baseOptions(): BaseLayoutProps {
   return {
     nav: { title: <Brand />, url: "/" },
-    themeSwitch: { enabled: false },
+    // In the top bar from 768px, in the side menu below it.
+    slots: { themeSwitch: ThemeChoice },
     links: [
       { text: "Início", url: "/", active: "none" },
       { text: "Painel", url: "/console", active: "none" },

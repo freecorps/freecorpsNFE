@@ -55,9 +55,11 @@ Regras:
 - **Contraste vem primeiro.** Sobre textura, figura ou shader, o texto de apoio
   sobe para `--muted-hi` e ganha uma poça de noite atrás (veja o hero). Botão
   fantasma sobre fundo animado tem fundo próprio.
-- A noite faz parte da identidade: a landing é só escura. O console deixa
-  cada pessoa escolher Claro, Escuro ou Sistema (padrão), conforme o
+- A noite faz parte da identidade: a landing é só escura. O console e a
+  documentação (`/docs`) deixam cada pessoa escolher Claro, Escuro ou Sistema
+  (padrão), com a mesma escolha nos dois, conforme o
   [sistema visual do console](docs/desenvolvimento/frontend.md#sistema-visual).
+  Quem lê guia passa tempo no texto, e o sistema claro pede página clara (#707).
 
 ## Ícone de aba
 

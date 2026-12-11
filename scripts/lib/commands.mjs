@@ -362,7 +362,7 @@ export const routines = {
   "scripts/fiscal/sync-cte-schemas.py": [
     "pacotes",
     "portal do CT-e (com --download)",
-    "Única entrada de XSD do CT-e: fixa o pacote e gera o catálogo offline (docs/plataforma/CTE-SCHEMAS.md)",
+    "Única entrada de XSD do CT-e: fixa os pacotes do leiaute e da distribuição DF-e e gera os catálogos offline (docs/plataforma/CTE-SCHEMAS.md)",
   ],
   "scripts/fiscal/sync-nfe-schemas.py": [
     "pacotes",

@@ -7,7 +7,7 @@ import { rehypeCodeDefaultOptions } from "fumadocs-core/mdx-plugins/rehype-code"
 import { fumadocsMdx } from "fumadocs-mdx/vite";
 import { defineConfig, type Plugin } from "vite-plus";
 import { thirdPartyNotices } from "../../scripts/lib/bundle-notices.mjs";
-import { hashedPublicUrls } from "../console/site-assets.ts";
+import { hashedPublicPath, hashedPublicUrls } from "../console/site-assets.ts";
 import { codeClasses, codeTheme } from "./app/lib/code-theme.ts";
 
 const local = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -24,6 +24,32 @@ const consoleFonts: Plugin = {
       res.setHeader("Content-Type", file.endsWith(".woff2") ? "font/woff2" : "text/plain");
       res.end(readFileSync(file));
     });
+  },
+};
+
+// The three Geist weights a guide paints above the fold (text, labels, headings), preloaded
+// from the head (root.tsx) beside the stylesheet, as the landing does (#575). Discovered only
+// through the CSS, they arrived after the first paint on a slow phone and the text reflowed
+// when they swapped in: CLS 0.2 on /docs/primeira-chamada at 375 px (#707). The build cites
+// the hashed copies, the same addresses app.css ends up with, so nothing downloads twice.
+const preloadedFonts = [
+  "/fonts/geist-latin-400-normal.woff2",
+  "/fonts/geist-latin-500-normal.woff2",
+  "/fonts/geist-latin-600-normal.woff2",
+];
+let building = false;
+const fontPreloads: Plugin = {
+  name: "freecorps-font-preloads",
+  configResolved(config) {
+    building = config.command === "build";
+  },
+  resolveId(id) {
+    return id === "virtual:font-preloads" ? "\0virtual:font-preloads" : undefined;
+  },
+  load(id) {
+    if (id !== "\0virtual:font-preloads") return undefined;
+    const paths = preloadedFonts.map((path) => (building ? hashedPublicPath(path) : path));
+    return `export default ${JSON.stringify(paths)};`;
   },
 };
 
@@ -62,6 +88,7 @@ export default defineConfig({
   preview: { host: "127.0.0.1" },
   plugins: [
     consoleFonts,
+    fontPreloads,
     figureStyles,
     fumadocsMdx({
       globalOptions: {
