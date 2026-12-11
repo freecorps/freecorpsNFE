@@ -11,7 +11,13 @@ import { integrationRecordMessage } from "../companies/company-context";
 import { formatDateTime, todayInBrasilia } from "../lib/format";
 import { useMinute } from "../lib/product-components";
 import { sampleValue } from "./metric-value";
-import { actionLabel, actorLabel, codeLabel } from "./operation-labels";
+import {
+  actionLabel,
+  actionTitle,
+  actorLabel,
+  codeLabel,
+  UNTITLED_ACTION,
+} from "./operation-labels";
 import { More } from "../lib/load-more";
 import {
   AUDIT_PAGE_SIZE,
@@ -669,10 +675,17 @@ function AuditItem({
   const company = last.companyId ? names.company(last.companyId) : undefined;
   const project = last.projectId ? names.project(last.projectId) : undefined;
   const detailsId = `audit-${first._id}`;
+  const title = actionTitle(last.action);
   return (
     <li>
       <div className="ops-audit__head">
-        <strong className="gestao-row__title">{actionLabel(last.action)}</strong>
+        <strong className="gestao-row__title">
+          {title ?? (
+            <>
+              {UNTITLED_ACTION} <code>{last.action}</code>
+            </>
+          )}
+        </strong>
         <span className="gestao-meta gestao-time">
           {count > 1
             ? `${count} vezes, de ${formatDateTime(Math.min(first.createdAt, last.createdAt))} a ${formatDateTime(Math.max(first.createdAt, last.createdAt))}`
@@ -687,9 +700,7 @@ function AuditItem({
           {last.environment === "production" ? (
             <> · Ambiente: {environmentNames.production}</>
           ) : null}
-          {last.code && last.action !== `operation.${last.code}` ? (
-            <> · {codeLabel(last.code)}</>
-          ) : null}
+          {last.code && title !== codeLabel(last.code) ? <> · {codeLabel(last.code)}</> : null}
           {last.status ? <> · HTTP {last.status}</> : null}
         </p>
         <div className="ops-audit__actions">
