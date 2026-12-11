@@ -44,7 +44,7 @@ export function Projects({
       <Page>
         <div role="alert">
           <PageHeader
-            title="Página não encontrada."
+            title="Página não encontrada"
             description="Confira o endereço ou escolha uma página no menu da organização."
             actions={
               <Link
@@ -63,7 +63,7 @@ export function Projects({
     return (
       <Page>
         <PageHeader
-          title="Página indisponível para seu papel."
+          title="Página indisponível para seu papel"
           description="Escolha uma das páginas disponíveis no menu da organização."
         />
       </Page>
@@ -292,7 +292,7 @@ function ProjectContext({
     return (
       <Page>
         <PageHeader
-          title="Projeto indisponível."
+          title="Projeto indisponível"
           description="Confira o endereço ou solicite acesso à organização."
           actions={
             <Link

@@ -44,7 +44,7 @@ export function OrganizationSettingsRoute() {
   if (section !== "members" && section !== "organization")
     return (
       <Unavailable
-        title="Página não encontrada."
+        title="Página não encontrada"
         description="Confira o endereço ou escolha uma página no menu da organização."
         action={
           <Link
@@ -63,7 +63,7 @@ export function OrganizationSettingsRoute() {
     return <Settings org={org} contextKey={contextKey} />;
   return (
     <Unavailable
-      title="Página indisponível para seu papel."
+      title="Página indisponível para seu papel"
       description="Escolha uma página no menu da organização."
     />
   );
@@ -274,7 +274,7 @@ function Members({ org, contextKey }: { org: Organization; contextKey: string })
           if (!open) setRemoving(null);
         }}
         title={`Remover ${removing?.name ?? "este membro"}?`}
-        description="O acesso desta pessoa será encerrado."
+        description="A pessoa perde o acesso a esta organização na hora, também nas telas que já tem abertas. Os convites pendentes para o e-mail dela são revogados; para voltar, ela precisa de um novo convite."
         confirmLabel="Confirmar remoção"
         busyLabel="Removendo…"
         onConfirm={() => (removing ? remove(removing) : Promise.resolve(""))}
@@ -340,7 +340,7 @@ function InvitationForm({
   if (invitationEmail === false)
     return (
       <Card title="Convidar uma pessoa">
-        <Callout title="Este painel não envia convites.">
+        <Callout title="Este painel não envia convites">
           O código do convite só chega à pessoa por e-mail, e este painel não envia e-mails de
           conta. Para convidar alguém, peça a quem administra o painel que ative o envio de e-mails
           de conta.
@@ -518,13 +518,13 @@ function Invitations({
                 <EmptyState
                   icon="users"
                   headingLevel={3}
-                  title="Nenhum convite nesta organização."
+                  title="Nenhum convite nesta organização"
                 />
               ) : (
                 <EmptyState
                   icon="users"
                   headingLevel={3}
-                  title="Nenhum convite enviado nesta organização."
+                  title="Nenhum convite enviado nesta organização"
                   description="Os convites enviados aparecem aqui até serem aceitos, revogados ou expirarem."
                 />
               )
@@ -688,7 +688,7 @@ function Settings({ org, contextKey }: { org: Organization; contextKey: string }
             ))}
           </ol>
         ) : (
-          <EmptyState icon="inbox" headingLevel={3} title="Nenhuma atividade registrada." />
+          <EmptyState icon="inbox" headingLevel={3} title="Nenhuma atividade registrada" />
         )}
         <div className="gestao-footer">
           <More status={status} loadMore={loadMore} />

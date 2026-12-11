@@ -236,7 +236,7 @@ await withLocalBrowser(root, "companies", async () => {
       await phase("malformed company URL on authenticated visual session");
       await visit(owner, "/app/" + org.slug + "/companies/not-an-id");
       await owner.page
-        .getByRole("heading", { name: "Empresa indisponível.", exact: true })
+        .getByRole("heading", { name: "Empresa indisponível", exact: true })
         .waitFor();
       await capture(owner, "company-invalid-route");
       report.scenarios.push(
@@ -259,14 +259,14 @@ await withLocalBrowser(root, "companies", async () => {
         .click();
       await owner.page.waitForURL(`${site}/app/${a.slug}/companies#cadastrar-empresa`);
       await owner.page
-        .getByRole("heading", { name: "Cadastrar uma empresa.", exact: true })
+        .getByRole("heading", { name: "Cadastrar uma empresa", exact: true })
         .waitFor();
       assert.deepEqual(
         await owner.page.evaluate(() => [
           document.activeElement?.tagName,
           document.activeElement?.textContent,
         ]),
-        ["H2", "Cadastrar uma empresa."],
+        ["H2", "Cadastrar uma empresa"],
       );
       await capture(owner, "onboarding-manual-empty");
       await fillCompany(owner, "00000000000190", "Empresa Ipê Numérica");
@@ -365,7 +365,7 @@ await withLocalBrowser(root, "companies", async () => {
       await owner.page.getByRole("link", { name: "Empresa Ipê Alfanumérica" }).waitFor();
       await owner.page.reload();
       await owner.page
-        .getByRole("heading", { name: "Comece pela sua empresa.", exact: true })
+        .getByRole("heading", { name: "Comece pela sua empresa", exact: true })
         .waitFor();
       assert.equal(await owner.page.getByLabel("Empresa dos primeiros passos").inputValue(), a2);
       await owner.page.getByRole("button", { name: "Dispensar orientação", exact: true }).click();
@@ -406,7 +406,7 @@ await withLocalBrowser(root, "companies", async () => {
       await accept(operator, token, a);
       await visit(operator, companyPath(a, a1));
       await operator.page
-        .getByRole("heading", { name: "Empresa indisponível.", exact: true })
+        .getByRole("heading", { name: "Empresa indisponível", exact: true })
         .waitFor();
       assert.equal(await get(operator, a, a1), null);
       await visit(owner, companyPath(a, a1));
@@ -488,7 +488,7 @@ await withLocalBrowser(root, "companies", async () => {
         .getByRole("button", { name: "Confirmar revogação", exact: true })
         .click();
       await removalPage
-        .getByRole("heading", { name: "Empresa indisponível.", exact: true })
+        .getByRole("heading", { name: "Empresa indisponível", exact: true })
         .waitFor();
       assert.equal(
         await removalPage.getByText("Empresa Ipê Atualizada", { exact: true }).count(),
@@ -498,7 +498,7 @@ await withLocalBrowser(root, "companies", async () => {
       await removalContext.close();
       await removalPage.video().saveAs(join(output, "company-revocation.webm"));
       await operator.page
-        .getByRole("heading", { name: "Empresa indisponível.", exact: true })
+        .getByRole("heading", { name: "Empresa indisponível", exact: true })
         .waitFor();
       assert.equal(
         await operator.page.getByText("Empresa Ipê Atualizada", { exact: true }).count(),
@@ -510,7 +510,7 @@ await withLocalBrowser(root, "companies", async () => {
       await operator.page.getByRole("heading", { name: "Empresas", exact: true }).waitFor();
       await operator.page.goBack();
       await operator.page
-        .getByRole("heading", { name: "Empresa indisponível.", exact: true })
+        .getByRole("heading", { name: "Empresa indisponível", exact: true })
         .waitFor();
       assert.equal(
         await operator.page.getByText("Empresa Ipê Atualizada", { exact: true }).count(),
@@ -552,7 +552,7 @@ await withLocalBrowser(root, "companies", async () => {
       await capture(owner, "company-mobile");
       await visit(owner, "/app/" + a.slug + "/onboarding");
       await owner.page
-        .getByRole("heading", { name: "Comece pela sua empresa.", exact: true })
+        .getByRole("heading", { name: "Comece pela sua empresa", exact: true })
         .waitFor();
       await capture(owner, "onboarding-mobile");
       report.scenarios.push(

@@ -236,12 +236,12 @@ await withLocalBrowser(root, "organizations", async () => {
       expectedVersion: c.membershipVersion,
     });
     await visit(outsider, `/app/${a.slug}/settings/members`);
-    await outsider.page.getByRole("heading", { name: "Organização indisponível." }).waitFor();
+    await outsider.page.getByRole("heading", { name: "Organização indisponível" }).waitFor();
     assert.equal(await outsider.page.getByText(a.name, { exact: true }).count(), 0);
     await capture(outsider, "foreign-organization-denied");
     await visit(viewer, `/app/${a.slug}/settings/members`);
     await viewer.page
-      .getByRole("heading", { name: "Página indisponível para seu papel." })
+      .getByRole("heading", { name: "Página indisponível para seu papel" })
       .waitFor();
     assert.equal(await viewer.page.getByLabel("E-mail da pessoa").count(), 0);
     await capture(viewer, "viewer-denied");
@@ -290,7 +290,7 @@ await withLocalBrowser(root, "organizations", async () => {
       .click();
     await removalPage
       .getByRole("heading", {
-        name: /Organização indisponível.|Não foi possível confirmar o acesso/,
+        name: /^Organização indisponível$|Não foi possível confirmar o acesso/,
       })
       .waitFor();
     assert.equal(await removalPage.locator("input").count(), 0);
@@ -311,7 +311,7 @@ await withLocalBrowser(root, "organizations", async () => {
     assert.equal((await organizationOption(admin.page, a.slug)).listed, false);
     // Browser back uses the still-mounted SPA client and its previously visited queries.
     await admin.page.goBack();
-    await admin.page.getByRole("heading", { name: "Organização indisponível." }).waitFor();
+    await admin.page.getByRole("heading", { name: "Organização indisponível" }).waitFor();
     await capture(admin, "removed-member-warm-cache");
     report.scenarios.push(
       "open-management-page-clears-after-removal",

@@ -489,7 +489,7 @@ describe("chave lida pela foto do DANFE", () => {
     expect(photo.readPhoto).toHaveBeenCalledTimes(1);
 
     await finish(barcodes());
-    const title = "Não encontrei o código de barras da chave nesta imagem.";
+    const title = "Não encontrei o código de barras da chave nesta imagem";
     const box = notice(title);
     expect(box.textContent).toContain("Tente outra foto ou digite a chave no campo abaixo.");
     expect(box.textContent).toContain("Use boa luz, sem reflexo nem sombra sobre as barras.");
@@ -510,9 +510,9 @@ describe("chave lida pela foto do DANFE", () => {
 
     expect(field().value).toBe(second);
     expect(portalLink()).toBeNull();
-    const box = notice("Mantive o que você digitou.");
+    const box = notice("Mantive o que você digitou");
     expect(box.textContent).toContain("Para usar a foto, escolha a imagem de novo.");
-    expect(announced()?.startsWith("Mantive o que você digitou.")).toBe(true);
+    expect(announced()?.startsWith("Mantive o que você digitou. ")).toBe(true);
     // The next photo, without typing meanwhile, fills the field again.
     photo.readPhoto.mockResolvedValue(barcodes(valid));
     choose(image());
@@ -538,7 +538,7 @@ describe("chave lida pela foto do DANFE", () => {
     photo.readPhoto.mockResolvedValue(barcodes(...texts));
     await open();
     choose(image());
-    const box = await waitFor(() => notice("O código de barras lido não é a chave de acesso."));
+    const box = await waitFor(() => notice("O código de barras lido não é a chave de acesso"));
     expect(box.textContent).toContain(reason);
     expect(box.textContent).not.toMatch(/têm 44|44 posições; a chave tem 44/);
     expect(field().value).toBe("");
@@ -548,13 +548,13 @@ describe("chave lida pela foto do DANFE", () => {
   it("anuncia de novo a mesma recusa da foto", async () => {
     photo.readPhoto.mockResolvedValue(barcodes());
     await open();
-    const title = "Não encontrei o código de barras da chave nesta imagem.";
+    const title = "Não encontrei o código de barras da chave nesta imagem";
     choose(image());
     await waitFor(() => notice(title));
     const first = liveRegion().textContent;
     // A refusal before the reader (no "Lendo a imagem…" in between) twice in a row.
     choose(image(), image());
-    await waitFor(() => notice("Escolha uma imagem por vez."));
+    await waitFor(() => notice("Escolha uma imagem por vez"));
     const once = liveRegion().textContent;
     choose(image(), image());
     expect(liveRegion().textContent).not.toBe(once);
@@ -608,7 +608,7 @@ describe("chave lida pela foto do DANFE", () => {
     });
     await open();
     choose(image());
-    const box = await waitFor(() => notice("Esta imagem é de uma NFC-e (modelo 65)."));
+    const box = await waitFor(() => notice("Esta imagem é de uma NFC-e (modelo 65)"));
     expect(box.textContent).toContain("esta consulta atende só NF-e modelo 55");
     expect(box.textContent).not.toContain("boa luz");
     expect(field().value).toBe("");
@@ -616,11 +616,11 @@ describe("chave lida pela foto do DANFE", () => {
   });
 
   it.each([
-    ["um arquivo que não é imagem", "pdf", "Este arquivo não é uma imagem."],
-    ["uma imagem acima de 25 MB", "bytes", "A imagem passa de 25 MB."],
+    ["um arquivo que não é imagem", "pdf", "Este arquivo não é uma imagem"],
+    ["uma imagem acima de 25 MB", "bytes", "A imagem passa de 25 MB"],
     ["uma imagem acima de 50 megapixels", "pixels", "A imagem tem 900 megapixels; o limite é 50."],
-    ["uma imagem que o navegador não abre", "unreadable", "Não consegui abrir esta imagem."],
-    ["uma falha do leitor", "failure", "Não consegui ler a imagem."],
+    ["uma imagem que o navegador não abre", "unreadable", "Não consegui abrir esta imagem"],
+    ["uma falha do leitor", "failure", "Não consegui ler a imagem"],
   ] as const)("explica %s e mantém a digitação", async (_, outcome, title) => {
     if (outcome === "unreadable") photo.readPhoto.mockResolvedValue({ kind: "unreadable" });
     if (outcome === "pixels")
@@ -650,7 +650,7 @@ describe("chave lida pela foto do DANFE", () => {
     await open();
     const zone = photoInput().closest(".fiscal-dropzone")!;
     fireEvent.drop(zone, { dataTransfer: { files: [image(), image()] } });
-    await waitFor(() => notice("Escolha uma imagem por vez."));
+    await waitFor(() => notice("Escolha uma imagem por vez"));
     expect(photo.readPhoto).not.toHaveBeenCalled();
     fireEvent.drop(zone, { dataTransfer: { files: [image()] } });
     await screen.findByRole("region", { name: "Lido da chave" });

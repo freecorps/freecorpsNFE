@@ -472,7 +472,7 @@ describe("regras do percurso", () => {
 describe("Conectar meu sistema no console", () => {
   it("fica indisponível para quem não integra", () => {
     open({ ...admin, capabilities: { manageIntegrations: false } } as unknown as Org);
-    expect(screen.getByText("Página indisponível para seu papel.")).toBeTruthy();
+    expect(screen.getByText("Página indisponível para seu papel")).toBeTruthy();
     expect(screen.queryByText("Conectar meu sistema")).toBeNull();
   });
 
@@ -535,7 +535,7 @@ describe("Conectar meu sistema no console", () => {
   it("não mostra projeto de outra organização ou sem acesso", () => {
     state.queries["projects:get"] = null;
     open(admin, "p-de-outra");
-    expect(screen.getByText("Projeto indisponível.")).toBeTruthy();
+    expect(screen.getByText("Projeto indisponível")).toBeTruthy();
   });
 
   it("lê as empresas numa só consulta, sem uma assinatura por empresa", () => {

@@ -17,12 +17,12 @@ const org = (manageIntegrations: boolean) =>
 
 it("uma seção inexistente de Integrações é página não encontrada, também para quem gerencia", () => {
   render(<Projects org={org(true)} contextKey="ctx" section="inexistente" />);
-  expect(screen.getByRole("heading", { name: "Página não encontrada." })).toBeTruthy();
-  expect(screen.queryByText("Página indisponível para seu papel.")).toBeNull();
+  expect(screen.getByRole("heading", { name: "Página não encontrada" })).toBeTruthy();
+  expect(screen.queryByText("Página indisponível para seu papel")).toBeNull();
   expect(screen.getByRole("link", { name: "Voltar à organização" })).toBeTruthy();
 });
 
 it("uma seção que existe continua indisponível para o papel sem integrações", () => {
   render(<Projects org={org(false)} contextKey="ctx" section="projects" />);
-  expect(screen.getByRole("heading", { name: "Página indisponível para seu papel." })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Página indisponível para seu papel" })).toBeTruthy();
 });

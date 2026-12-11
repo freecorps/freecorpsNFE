@@ -4,7 +4,7 @@
 
 /** `/console/diagnostico`: the data for platform operators, a restricted notice for anyone else. */
 export function diagnosticsHeading(role) {
-  return role === "operator" ? "Estado do ambiente." : "Diagnóstico restrito.";
+  return role === "operator" ? "Estado do ambiente" : "Diagnóstico restrito";
 }
 
 /**

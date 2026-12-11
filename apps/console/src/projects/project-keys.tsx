@@ -207,7 +207,7 @@ export function Keys({
                 <EmptyState
                   icon="code"
                   headingLevel={3}
-                  title="Nenhuma chave criada neste projeto."
+                  title="Nenhuma chave criada neste projeto"
                   description="Crie a primeira chave para o seu sistema chamar a API."
                 />
               }

@@ -79,7 +79,7 @@ describe("erros de página", () => {
       </ErrorBoundary>,
     );
     expect(
-      screen.getByRole("heading", { name: "Não foi possível carregar esta página." }),
+      screen.getByRole("heading", { name: "Não foi possível carregar esta página" }),
     ).toBeTruthy();
     expect(screen.queryByText("Não foi possível confirmar o acesso")).toBeNull();
     expect(screen.queryByRole("link", { name: /sessão/ })).toBeNull();

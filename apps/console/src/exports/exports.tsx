@@ -25,7 +25,7 @@ import {
   type Tone,
 } from "../ui/layout";
 import { EXPORTS_PAGE_SIZE, exportsListArgs } from "../lib/page-queries";
-import { formatDateTime, formatInteger } from "../lib/format";
+import { formatDateTime, formatInteger, plural } from "../lib/format";
 import { messageForError } from "../lib/errors";
 import { usageAudience, usageMessagesFor, type UsageAudience } from "../billing/usage-messages";
 
@@ -402,7 +402,7 @@ function RequestFeedback({
         {state === "queued"
           ? "Exportação solicitada e na fila. O preparo começa em instantes; você pode sair desta tela."
           : state === "running"
-            ? `Processando: ${partCount(job!.parts)} pronta(s) até agora.`
+            ? `Processando: ${partCount(job!.parts)} ${plural(job!.parts, "pronta", "prontas")} até agora.`
             : state === "succeeded"
               ? `Exportação pronta: ${partCount(job!.parts)} para baixar.`
               : state === "revoked"

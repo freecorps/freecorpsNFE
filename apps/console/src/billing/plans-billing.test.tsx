@@ -94,7 +94,7 @@ it("mostra carregamento, erro e o plano quando o cartão está desligado", () =>
   cleanup();
   state.queryError = new ConvexError({ code: "ACCESS_DENIED" });
   show();
-  expect(screen.getByText("Não foi possível carregar a cobrança.")).toBeTruthy();
+  expect(screen.getByText("Não foi possível carregar a cobrança")).toBeTruthy();
   cleanup();
   state.queryError = null;
   state.data = overview({ card: false, plan: { tier: "large", endsAt: NOV } });
@@ -744,4 +744,27 @@ it("a mensal substituída pelo anual rescindido não aparece como renovável", a
   show();
   expect(screen.getByText("Nenhuma. O plano termina em 10/11/2026 às 09:00")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Retomar renovação" })).toBeTruthy();
+});
+
+it("enquanto o Stripe abre, o botão diz o que está acontecendo (#732)", async () => {
+  state.data = overview();
+  state.results["billing:checkout"] = () => new Promise(() => {});
+  show();
+  fireEvent.click(screen.getByRole("button", { name: "Assinar Intermediário no cartão" }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Ir para o Stripe" }));
+  });
+  expect(screen.getByRole("button", { name: "Abrindo o Stripe…" })).toBeTruthy();
+  expect(screen.queryByText("Aguarde…")).toBeNull();
+});
+
+it("cancelar a renovação diz o que está fazendo enquanto o servidor responde (#732)", async () => {
+  state.data = subscribed();
+  state.results["billing:changeRenewal"] = () => new Promise(() => {});
+  show();
+  fireEvent.click(screen.getByRole("button", { name: "Cancelar renovação" }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+  });
+  expect(screen.getByRole("button", { name: "Cancelando a renovação…" })).toBeTruthy();
 });

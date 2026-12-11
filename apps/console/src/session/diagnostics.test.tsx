@@ -62,7 +62,7 @@ it("nega o diagnóstico a quem não é operador sem pedir os dados nem mandar ao
       state.session = session;
       state.asked = [];
       const html = renderToString(createElement(Diagnostics));
-      expect(html).toContain("Diagnóstico restrito.");
+      expect(html).toContain("Diagnóstico restrito");
       expect(html).toContain("Sua sessão continua ativa");
       expect(html).not.toContain("/login");
       expect(state.asked).toContainEqual({ name: "access:diagnostics", args: "skip" });
@@ -80,7 +80,7 @@ it("mostra o diagnóstico ao operador", async () => {
   const { Diagnostics } = await load();
   state.session = { role: "operator" };
   const html = renderToString(createElement(Diagnostics));
-  expect(html).toContain("Estado do ambiente.");
+  expect(html).toContain("Estado do ambiente");
   expect(html).toContain("Preservado");
 });
 
@@ -125,7 +125,7 @@ describe("diagnóstico por perfil (#539)", () => {
       for (const present of [true, false]) {
         state.persistentRecordPresent = present;
         const page = render(createElement(Diagnostics)).container;
-        expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Estado do ambiente.");
+        expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Estado do ambiente");
         expect(page.textContent).toContain("Plataforma · Diagnóstico");
         expect(page.textContent).toContain("Versão deste painel. Disponível para operadores.");
         expect(screen.getByRole("heading", { name: "Painel" })).toBeTruthy();

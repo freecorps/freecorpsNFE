@@ -228,6 +228,7 @@ function DialogHarness({ onConfirm }: { onConfirm: () => void }) {
         title="Revogar chave?"
         description="Novas chamadas serão recusadas."
         confirmLabel="Confirmar revogação"
+        busyLabel="Revogando…"
         onConfirm={async () => {
           onConfirm();
           return "";

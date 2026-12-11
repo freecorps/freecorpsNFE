@@ -208,7 +208,7 @@ function Missing({ what, current }: { what: string; current: ReactNode }) {
     <AuthLayout>
       <section className="auth-card" aria-labelledby="public-text-title">
         <h1 id="public-text-title" className="auth-card__title">
-          Versão {what} não encontrada.
+          Versão {what} não encontrada
         </h1>
         <div className="auth-status">
           <p className="auth-card__description">Confira o endereço.</p>

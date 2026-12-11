@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { formatCompetence, todayInBrasilia } from "../lib/format";
 import type { FunctionReturnType } from "convex/server";
 import { useQuery } from "../lib/convex-query";
 import { nfseProfileArgs } from "../lib/page-queries";
@@ -67,11 +68,7 @@ export function configOf(d: ConfigDraft): Config {
 }
 /** Same substitution the server does, over a sample charge. */
 export function descriptionPreview(template: string, now = Date.now()) {
-  const month = new Intl.DateTimeFormat("pt-BR", {
-    timeZone: "America/Sao_Paulo",
-    month: "2-digit",
-    year: "numeric",
-  }).format(now);
+  const month = formatCompetence(todayInBrasilia(now).slice(0, 7));
   const text = template
     .replaceAll("{itens}", "Plano Pro (mensal)")
     .replaceAll("{cobranca}", "A1B2C3-0001")

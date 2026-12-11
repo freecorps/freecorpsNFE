@@ -361,7 +361,7 @@ export function Certificates({
         ) : results.length === 0 ? (
           <EmptyState
             icon="document"
-            title="Nenhum certificado enviado para esta empresa."
+            title="Nenhum certificado enviado para esta empresa"
             description="Envie o arquivo A1 acima. A versão aparece aqui enquanto o servidor valida."
           />
         ) : (

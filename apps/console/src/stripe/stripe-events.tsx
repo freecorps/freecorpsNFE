@@ -169,7 +169,7 @@ export function EventList({ org, connection }: { org: Organization; connection: 
         <EmptyState
           icon="inbox"
           headingLevel={3}
-          title="Nenhum evento."
+          title="Nenhum evento"
           description="Envie um evento de teste pelo painel do Stripe para conferir a conexão."
         />
       )}

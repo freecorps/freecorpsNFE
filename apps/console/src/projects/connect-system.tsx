@@ -623,7 +623,7 @@ function ConnectProject({ org, contextKey, projectId }: Props & { projectId: str
     return (
       <Callout
         tone="warning"
-        title="Projeto indisponível."
+        title="Projeto indisponível"
         headingLevel={2}
         actions={
           <Link

@@ -207,7 +207,7 @@ it("o gestor abre o formulário pelo resumo; sem dados, cada campo diz o que fal
   // Summary on top, focused, with a link per field.
   const summary = screen.getByRole("alert");
   expect(document.activeElement).toBe(summary);
-  expect(summary.textContent).toContain("O perfil não foi criado.");
+  expect(summary.textContent).toContain("O perfil não foi criado");
   const link = screen.getByRole("link", { name: /Atividade 1, CNAE: Informe o CNAE/ });
   fireEvent.click(link);
   expect(document.activeElement).toBe(screen.getByLabelText("CNAE"));
@@ -763,7 +763,7 @@ describe("rascunho do perfil (#31)", () => {
     await editSeries("7");
     first.unmount();
     render(<NfseProfile org={org} company={company(true)} contextKey="k2" />);
-    expect(screen.getByText("Recuperamos as alterações que você ainda não salvou.")).toBeTruthy();
+    expect(screen.getByText("Recuperamos as alterações que você ainda não salvou")).toBeTruthy();
     expect(series().value).toBe("7");
     await submit(/Salvar perfil/);
     expect(state.mutate).toHaveBeenCalledWith(
@@ -787,7 +787,7 @@ describe("rascunho do perfil (#31)", () => {
     view.rerender(<NfseProfile org={org} company={company(true)} contextKey="k-nova" />);
     const alert = screen.getByRole("alert");
     expect(alert.textContent).toContain(
-      "Outra sessão salvou o perfil de emissão enquanto você editava.",
+      "Outra sessão salvou o perfil de emissão enquanto você editava",
     );
     expect(series().value).toBe("7");
     expect(saveButton().disabled).toBe(true);
@@ -831,7 +831,7 @@ describe("rascunho do perfil (#31)", () => {
     expect(saveButton().disabled).toBe(true);
     await act(async () => resolve({ version: 3, changed: true }));
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.queryByText("Recuperamos as alterações que você ainda não salvou.")).toBeNull();
+    expect(screen.queryByText("Recuperamos as alterações que você ainda não salvou")).toBeNull();
     expect(saveButton().disabled).toBe(false);
   });
 

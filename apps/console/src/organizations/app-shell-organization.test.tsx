@@ -303,7 +303,7 @@ describe("a organização no shell", () => {
     world.set({ ...route("/app/equipe", "overview"), contexts: { equipe: null } });
     openConsole();
     expect(shown().organization).toBeNull();
-    expect(screen.getByRole("heading", { name: "Organização indisponível." })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Organização indisponível" })).toBeTruthy();
   });
 
   it("trocar de organização tira a anterior antes de navegar e só mostra a nova quando ela responde", () => {
@@ -442,7 +442,7 @@ describe("a organização encerrada no shell (#524)", () => {
     expect(currentItem()).toBe("Documentos");
     // The owner closes the organization with the page open: the context brings the closure.
     serve({ contexts: { equipe, jatoba: closed("closing") } });
-    expect(screen.getByRole("heading", { name: "Organização encerrada." })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Organização encerrada" })).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toContain(
       "O encerramento foi solicitado em 09/12/2026",
     );
@@ -465,7 +465,7 @@ describe("a organização encerrada no shell (#524)", () => {
       contexts: { equipe, jatoba: closed("purging") },
     });
     openConsole();
-    expect(screen.getByRole("heading", { name: "Organização encerrada." })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Organização encerrada" })).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toContain("O prazo de exportação terminou.");
     expect(world.subscribed).not.toContain("deployment:environments");
     expect(world.subscribed).not.toContain("consoleHome:alerts");
@@ -543,7 +543,7 @@ describe("os avisos de arquivamento e encerramento (#621)", () => {
     for (const notice of notices)
       expect(notice.compareDocumentPosition(page) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByText("Organização arquivada desde 30/11/2026.")).toBeTruthy();
-    expect(screen.getByText("Organização será encerrada a partir de 08/01/2027.")).toBeTruthy();
+    expect(screen.getByText("Organização será encerrada a partir de 08/01/2027")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Manter ativa" })).toBeTruthy();
     expect(world.subscribed).not.toContain("archiveNotice:status");
     expect(world.subscribed).not.toContain("sandboxClosure:status");

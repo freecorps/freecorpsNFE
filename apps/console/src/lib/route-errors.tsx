@@ -83,7 +83,7 @@ export function ErrorNotice({ error, onRetry }: { error: unknown; onRetry: () =>
     );
   return (
     <Notice
-      title="Não foi possível carregar esta página."
+      title="Não foi possível carregar esta página"
       action={<Button onClick={onRetry}>Tentar novamente</Button>}
     >
       Confira sua conexão e tente novamente. Você continua no painel e nada foi alterado.

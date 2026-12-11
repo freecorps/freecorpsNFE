@@ -17,7 +17,7 @@ import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import type { Organization } from "../organizations/organizations";
 import { More } from "../lib/load-more";
-import { formatDateTimeSeconds } from "../lib/format";
+import { formatDateTimeSeconds, plural } from "../lib/format";
 import { Feedback, SectionLink } from "../projects/project-sections";
 import { OneTimeSecret, scopeLabels } from "../projects/integration-controls";
 import { useAsyncAction, useSecretOnce } from "../lib/async-action";
@@ -206,7 +206,7 @@ export function Webhooks({
           <EmptyState
             icon="building"
             headingLevel={3}
-            title="O projeto ainda não tem empresas concedidas."
+            title="O projeto ainda não tem empresas concedidas"
             actions={
               <SectionLink org={org} projectId={projectId} section="projects">
                 Conceder acesso em Empresas e acesso
@@ -337,7 +337,7 @@ function EndpointList({
             <EmptyState
               icon="layers"
               headingLevel={3}
-              title="Nenhum destino cadastrado para esta empresa."
+              title="Nenhum destino cadastrado para esta empresa"
               description="Cadastre a URL que recebe os eventos e envie um teste sintético."
             />
           }
@@ -752,7 +752,7 @@ function DeliveryHistory({
         <EmptyState
           icon="inbox"
           headingLevel={3}
-          title="Nenhuma entrega."
+          title="Nenhuma entrega"
           description="Envie um teste sintético para conferir o destino."
         />
       )}
@@ -803,8 +803,8 @@ function DeliveryRow({ org, delivery: d }: { org: Organization; delivery: Delive
         </div>
       </div>
       <p className="gestao-meta">
-        {d.attempts} tentativa(s) · {date(d.createdAt)} · Versão {d.resourceVersion} · Próxima
-        tentativa: {date(d.nextAttemptAt)}
+        {d.attempts} {plural(d.attempts, "tentativa", "tentativas")} · {date(d.createdAt)} · Versão{" "}
+        {d.resourceVersion} · Próxima tentativa: {date(d.nextAttemptAt)}
         {d.durationMs !== null ? ` · Duração ${d.durationMs} ms` : ""}
       </p>
       <p className="gestao-meta">

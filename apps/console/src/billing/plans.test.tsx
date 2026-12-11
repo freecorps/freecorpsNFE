@@ -265,7 +265,7 @@ it("a failed catalog read can retry without rendering stale offers", async () =>
   vi.spyOn(console, "error").mockImplementation(() => {});
   state.queryError = new Error("Offline");
   show();
-  expect(screen.getByText("Não foi possível carregar os planos.")).toBeTruthy();
+  expect(screen.getByText("Não foi possível carregar os planos")).toBeTruthy();
   expect(screen.queryByRole("table")).toBeNull();
   state.queryError = null;
   await click("Tentar novamente");

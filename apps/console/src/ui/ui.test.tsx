@@ -43,16 +43,16 @@ describe("Card", () => {
   it("nomeia a seção pelo título e, com titleRef, deixa o título receber o foco", () => {
     const ref = createRef<HTMLHeadingElement>();
     render(
-      <Card id="ancora" title="Cadastrar uma empresa." titleRef={ref}>
+      <Card id="ancora" title="Cadastrar uma empresa" titleRef={ref}>
         Conteúdo
       </Card>,
     );
-    const region = screen.getByRole("region", { name: "Cadastrar uma empresa." });
+    const region = screen.getByRole("region", { name: "Cadastrar uma empresa" });
     expect(region.id).toBe("ancora");
     expect(ref.current?.tabIndex).toBe(-1);
     ref.current?.focus();
     expect(document.activeElement).toBe(
-      screen.getByRole("heading", { name: "Cadastrar uma empresa." }),
+      screen.getByRole("heading", { name: "Cadastrar uma empresa" }),
     );
     cleanup();
     render(<Card title="Sem foco">Conteúdo</Card>);
@@ -164,6 +164,7 @@ describe("ConfirmDialog", () => {
             onOpenChange={setOpen}
             title="Pausar?"
             confirmLabel="Pausar"
+            busyLabel="Pausando…"
             onConfirm={vi.fn()}
             returnFocusTo={() => screen.getByRole("heading", { name: "Captura" })}
           />

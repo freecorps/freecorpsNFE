@@ -120,7 +120,7 @@ export function Plans({ org, contextKey }: { org: Organization; contextKey: stri
       fallback={(error, reset) => (
         <Callout
           tone="warning"
-          title="Não foi possível carregar os planos."
+          title="Não foi possível carregar os planos"
           actions={<Button onClick={reset}>Tentar novamente</Button>}
         >
           {failure(error)}
@@ -436,7 +436,7 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
               : "Esta mudança não está mais disponível. Confira o plano anual atualizado."
         }
         confirmLabel={selection === "free" ? "Confirmar ativação" : "Ir para o Stripe"}
-        busyLabel={selection === "free" ? "Ativando…" : "Aguarde…"}
+        busyLabel={selection === "free" ? "Ativando…" : "Abrindo o Stripe…"}
         tone="primary"
         onConfirm={confirm}
         confirmDisabled={

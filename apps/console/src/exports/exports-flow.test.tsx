@@ -102,7 +102,7 @@ it("exportar a organização pede confirmação e mostra o estado do pedido", as
   expect(screen.getByText(/Exportação solicitada e na fila/)).toBeTruthy();
   state.results = [job({ parts: 2, bytes: 10 })];
   view.rerender(<Exports org={org(true)} />);
-  expect(screen.getByText("Processando: 2 partes pronta(s) até agora.")).toBeTruthy();
+  expect(screen.getByText("Processando: 2 partes prontas até agora.")).toBeTruthy();
   state.results = [job({ state: "succeeded", parts: 2, bytes: 10 })];
   view.rerender(<Exports org={org(true)} />);
   expect(screen.getByText("Exportação pronta: 2 partes para baixar.")).toBeTruthy();

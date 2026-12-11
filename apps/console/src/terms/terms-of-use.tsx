@@ -156,7 +156,7 @@ export function TermsOfUseNotice({
       <Callout
         tone={expired ? "danger" : "warning"}
         role={expired ? "alert" : "status"}
-        title={expired ? "Termos de uso pendentes." : "Novos termos de uso."}
+        title={expired ? "Termos de uso pendentes" : "Novos termos de uso"}
         actions={
           owner ? (
             <Button variant="primary" onClick={() => setOpen(true)}>

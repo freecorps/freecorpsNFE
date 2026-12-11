@@ -138,7 +138,7 @@ function CompanyList({ org, contextKey }: ScopeProps) {
             empty={
               <EmptyState
                 icon="building"
-                title="Nenhuma empresa disponível."
+                title="Nenhuma empresa disponível"
                 description={
                   manager
                     ? "Cadastre sua primeira empresa pelo botão acima ou comece pela demonstração."
@@ -231,7 +231,7 @@ function CompanyContext({ org, contextKey, companyId }: ScopeProps & { companyId
       <Page>
         <div role="alert">
           <PageHeader
-            title="Empresa indisponível."
+            title="Empresa indisponível"
             description="Confira o endereço ou solicite acesso à equipe responsável."
             actions={
               <Link
@@ -392,7 +392,7 @@ function CompanyEditForm({
         ) : null}
         <ErrorSummary
           id="edit-company-errors"
-          title="O cadastro não foi salvo."
+          title="O cadastro não foi salvo"
           errors={form.errors}
           fields={companyFieldOrder}
           general={form.general}
@@ -573,7 +573,7 @@ function Activity({ org, company, contextKey }: ScopeProps & { company: Company 
           empty={
             <EmptyState
               icon="layers"
-              title="Nenhum evento registrado."
+              title="Nenhum evento registrado"
               description="As alterações desta empresa aparecem aqui."
             />
           }

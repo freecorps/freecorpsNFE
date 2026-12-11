@@ -23,6 +23,7 @@ const state = vi.hoisted(() => ({
   capabilities: undefined as unknown,
   send: vi.fn(),
   invitations: [] as unknown[],
+  members: [] as unknown[],
   terms: null as unknown,
 }));
 vi.mock("@tanstack/react-router", () => ({
@@ -40,7 +41,12 @@ vi.mock("../lib/convex-query", async (original) => ({
   ...(await original<typeof import("../lib/convex-query")>()),
   OrganizationQueryCache: ({ children }: { children: React.ReactNode }) => children,
   usePaginatedQuery: (fn: Parameters<typeof getFunctionName>[0]) => ({
-    results: getFunctionName(fn) === "invitations:list" ? state.invitations : [],
+    results:
+      getFunctionName(fn) === "invitations:list"
+        ? state.invitations
+        : getFunctionName(fn) === "organizations:members"
+          ? state.members
+          : [],
     status: "Exhausted",
     loadMore: vi.fn(),
   }),
@@ -65,6 +71,7 @@ afterEach(() => {
   state.context = undefined;
   state.capabilities = undefined;
   state.invitations = [];
+  state.members = [];
   state.terms = null;
 });
 
@@ -128,7 +135,7 @@ describe("seções de configurações", () => {
         </OrganizationFrame>
       </OpenedEntry>,
     );
-    expect(screen.getByRole("heading", { name: "Página não encontrada." })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Página não encontrada" })).toBeTruthy();
     expect(screen.queryByText(/indisponível para seu papel/)).toBeNull();
   });
 
@@ -143,15 +150,15 @@ describe("seções de configurações", () => {
       </OpenedEntry>,
     );
     expect(
-      screen.getByRole("heading", { name: "Página indisponível para seu papel." }),
+      screen.getByRole("heading", { name: "Página indisponível para seu papel" }),
     ).toBeTruthy();
-    expect(screen.queryByText("Página não encontrada.")).toBeNull();
+    expect(screen.queryByText("Página não encontrada")).toBeNull();
   });
 });
 
 describe("convidar uma pessoa segue o e-mail de convites (#538)", () => {
   const promise = /O e-mail só será enviado quando você confirmar abaixo/;
-  const explanation = "Este painel não envia convites.";
+  const explanation = "Este painel não envia convites";
   function revocationText() {
     fireEvent.click(screen.getByRole("button", { name: "Revogar convite" }));
     const dialog = screen.getByRole("alertdialog");
@@ -243,12 +250,12 @@ describe("convidar uma pessoa segue o e-mail de convites (#538)", () => {
   it("a lista vazia só fala de convites enviados quando o painel envia", () => {
     renderMembers(true, false);
     expect(
-      screen.getByRole("heading", { name: "Nenhum convite enviado nesta organização." }),
+      screen.getByRole("heading", { name: "Nenhum convite enviado nesta organização" }),
     ).toBeTruthy();
     expect(screen.getByText(/Os convites enviados aparecem aqui/)).toBeTruthy();
     cleanup();
     renderMembers(false, false);
-    expect(screen.getByRole("heading", { name: "Nenhum convite nesta organização." })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Nenhum convite nesta organização" })).toBeTruthy();
     expect(screen.queryByText(/enviado/)).toBeNull();
   });
 
@@ -477,4 +484,48 @@ describe("termos de uso baixados sob demanda (#566)", () => {
       (screen.getByRole("button", { name: "Criar organização" }) as HTMLButtonElement).disabled,
     ).toBe(true);
   });
+});
+
+it("remover membro pede confirmação e diz que o acesso acaba na hora (#732)", () => {
+  state.params = { organizationSlug: "equipe", section: "members" };
+  state.context = {
+    id: "org",
+    slug: "equipe",
+    name: "Equipe",
+    role: "owner",
+    membershipId: "m",
+    membershipVersion: 1,
+    memberCount: 2,
+    ownerCount: 1,
+    closure: null,
+    termsOfUse: null,
+    custody: null,
+    idleClosure: null,
+    capabilities: {
+      manageMembers: true,
+      manageOrganization: true,
+      manageIntegrations: true,
+      operateDocuments: true,
+      readDocuments: true,
+    },
+  };
+  state.members = [
+    { id: "m2", name: "Bia Operadora", email: "bia@exemplo.invalid", role: "operator", version: 1 },
+  ];
+  render(
+    <OpenedEntry>
+      <OrganizationFrame view="settings">
+        <OrganizationSettingsRoute />
+      </OrganizationFrame>
+    </OpenedEntry>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Remover membro" }));
+  const dialog = screen.getByRole("alertdialog");
+  expect(within(dialog).getByText("Remover Bia Operadora?")).toBeTruthy();
+  expect(
+    within(dialog).getByText(
+      "A pessoa perde o acesso a esta organização na hora, também nas telas que já tem abertas. Os convites pendentes para o e-mail dela são revogados; para voltar, ela precisa de um novo convite.",
+    ),
+  ).toBeTruthy();
+  expect(within(dialog).getByRole("button", { name: "Confirmar remoção" })).toBeTruthy();
 });

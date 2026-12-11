@@ -142,7 +142,7 @@ export function ProtectedLayout() {
     );
   if (signOutError)
     return (
-      <SessionMessage title="Não foi possível confirmar a saída." role="alert">
+      <SessionMessage title="Não foi possível confirmar a saída" role="alert">
         <p className="auth-card__description">
           Verifique sua conexão. Entre novamente e tente encerrar a sessão.
         </p>
@@ -177,7 +177,7 @@ export function ProtectedLayout() {
   // account). The login would see the token and send the person back here: end it instead.
   if (isAuthenticated && current === null)
     return (
-      <SessionMessage eyebrow="Acesso protegido" title="Sua sessão não é mais válida.">
+      <SessionMessage eyebrow="Acesso protegido" title="Sua sessão não é mais válida">
         <p className="auth-card__description">
           O servidor não reconheceu a sessão deste navegador. Saia e entre novamente para continuar.
         </p>
@@ -201,7 +201,7 @@ export function ProtectedLayout() {
     return (
       <SessionMessage
         eyebrow={invitation ? "Convite" : "Acesso protegido"}
-        title="Entre para continuar."
+        title="Entre para continuar"
       >
         <p className="auth-card__description">
           {invitation
@@ -233,7 +233,7 @@ export function ProtectedLayout() {
       {current.role || profile ? (
         <Outlet />
       ) : (
-        <Notice eyebrow="Permissão necessária" title="Acesso não autorizado.">
+        <Notice eyebrow="Permissão necessária" title="Acesso não autorizado">
           Sua conta está autenticada, mas não tem permissão para este painel. Peça acesso a quem
           administra este painel.
         </Notice>

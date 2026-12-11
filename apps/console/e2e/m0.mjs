@@ -213,7 +213,7 @@ try {
           const response = await page.goto(`${target.consoleUrl}/login`);
           assert.equal(response.status(), 200);
           assert.match(response.headers()["x-robots-tag"] ?? "", /noindex/);
-          await page.getByRole("heading", { name: "Entre no painel." }).waitFor();
+          await page.getByRole("heading", { name: "Entre no painel" }).waitFor();
           await page.getByText(`Versão ${plan.sha.slice(0, 7)}`).waitFor();
           await layout(page);
           // Measure before axe injection; cold browser context, no artificial throttling.
@@ -400,7 +400,7 @@ try {
                 await page.waitForURL((address) => address.pathname === "/");
                 assert.equal((await query("access:overview", token)).status, "error");
                 await page.goto(`${target.consoleUrl}/console`);
-                await page.getByRole("heading", { name: "Entre para continuar." }).waitFor();
+                await page.getByRole("heading", { name: "Entre para continuar" }).waitFor();
               },
             );
           } finally {
@@ -418,7 +418,7 @@ try {
           const evidencePage = await evidenceContext.newPage();
           await evidencePage.goto(`${target.consoleUrl}/login`, { timeout: 20_000 });
           await evidencePage
-            .getByRole("heading", { name: "Entre no painel." })
+            .getByRole("heading", { name: "Entre no painel" })
             .waitFor({ timeout: 15_000 });
           await evidencePage.screenshot({
             path: join(output, `${viewport.name}-anonymous-login.png`),

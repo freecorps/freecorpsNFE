@@ -159,7 +159,7 @@ export function CompanyGrants({
               <EmptyState
                 icon="building"
                 headingLevel={3}
-                title="O projeto ainda não tem acesso a empresas."
+                title="O projeto ainda não tem acesso a empresas"
                 description="Conceda a primeira empresa no formulário abaixo."
               />
             }

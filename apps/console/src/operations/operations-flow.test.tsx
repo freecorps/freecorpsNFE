@@ -414,3 +414,57 @@ it("filtra a auditoria por dias no horário de Brasília (#732)", () => {
     until: Date.UTC(2026, 9, 11, 3) - 1,
   });
 });
+
+it("remover um monitor pausado pede confirmação antes de apagar (#732)", async () => {
+  const overview = state.queries["observability:overview"] as {
+    monitors: { enabled: boolean }[];
+  };
+  state.queries["observability:overview"] = {
+    ...overview,
+    monitors: [{ ...overview.monitors[0], enabled: false }],
+  };
+  state.mutate.mockReset();
+  state.mutate.mockResolvedValue(null);
+  render(<Operations org={org} contextKey="ctx" />);
+  fireEvent.click(screen.getByRole("button", { name: "Remover monitor pausado" }));
+  // Nada sai antes da confirmação.
+  expect(state.mutate).not.toHaveBeenCalled();
+  const dialog = screen.getByRole("alertdialog");
+  expect(
+    within(dialog).getByText("Remover o monitor de Padaria Sintética no projeto ERP Sintético?"),
+  ).toBeTruthy();
+  expect(
+    within(dialog).getByText(/O monitor pausado sai da lista e os alertas abertos dele somem\./),
+  ).toBeTruthy();
+  await act(async () => {
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirmar remoção" }));
+  });
+  expect(state.mutate).toHaveBeenCalledWith({
+    organizationId: "org",
+    monitorId: "mon1",
+    expectedGeneration: 1,
+  });
+});
+
+it("a recusa da remoção do monitor fica no diálogo, sem fechá-lo (#732)", async () => {
+  const overview = state.queries["observability:overview"] as {
+    monitors: { enabled: boolean }[];
+  };
+  state.queries["observability:overview"] = {
+    ...overview,
+    monitors: [{ ...overview.monitors[0], enabled: false }],
+  };
+  state.mutate.mockReset();
+  state.mutate.mockRejectedValue(new ConvexError({ code: "OPERATION_CONFLICT" }));
+  render(<Operations org={org} contextKey="ctx" />);
+  fireEvent.click(screen.getByRole("button", { name: "Remover monitor pausado" }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar remoção" }));
+  });
+  const dialog = screen.getByRole("alertdialog");
+  expect(
+    within(dialog).getByText(
+      "O monitor mudou enquanto a página estava aberta. Confira o estado atual e tente novamente.",
+    ),
+  ).toBeTruthy();
+});

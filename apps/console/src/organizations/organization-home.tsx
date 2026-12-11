@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { formatMonth } from "../lib/format";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useQuery } from "../lib/convex-query";
 import type { FunctionReturnType } from "convex/server";
@@ -52,9 +53,6 @@ function useHome(org: Organization, contextKey: string) {
   );
   return { now, summary, alerts: reads ? alerts : null };
 }
-
-const monthName = (ms: number) =>
-  new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric" }).format(ms);
 
 const actionClass = buttonClass({ size: "sm" });
 function PendingLink({ org, item }: { org: Organization; item: Pending }) {
@@ -508,7 +506,7 @@ function MonthCounts({
             Neste mês
           </h2>
           <p className="ui-section__description">
-            {`${monthName(monthStart)}, ${
+            {`${formatMonth(monthStart)}, ${
               companies === 1
                 ? "na empresa que você acessa"
                 : `nas ${companies} empresas que você acessa`

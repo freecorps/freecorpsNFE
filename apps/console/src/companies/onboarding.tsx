@@ -175,7 +175,7 @@ function OnboardingSteps({ org, contextKey, state }: ScopeProps & { state: Onboa
     <Page>
       <PageHeader
         eyebrow="Primeiros passos"
-        title="Comece pela sua empresa."
+        title="Comece pela sua empresa"
         description="Seu progresso fica salvo nesta organização. Explore a demonstração ou informe os dados da sua empresa, sem precisar de um certificado."
       />
       <Card title="Etapas" description="O progresso mostra o que já está salvo no servidor.">
@@ -199,7 +199,7 @@ function OnboardingSteps({ org, contextKey, state }: ScopeProps & { state: Onboa
       </Card>
       {state.canManage ? (
         <Card
-          title="Escolha seu começo."
+          title="Escolha seu começo"
           description="A demonstração usa dados sintéticos. O cadastro manual conserva os dados declarados pela equipe. Trocar o caminho mantém as empresas já cadastradas."
         >
           <div className="ui-stack">
