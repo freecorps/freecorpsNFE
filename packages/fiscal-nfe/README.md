@@ -271,7 +271,11 @@ import {
 const event = buildAwarenessEvent({ accessKey, cnpj, environment: "production", at: new Date() });
 const signed = signAwarenessEvent(event, { privateKeyPem, certificatePem });
 const request = awarenessRequest({ signedEvent: signed, environment: "production", batchId: "1" });
-const answer = parseAwarenessResponse(responseBytes, { environment: "production", accessKey });
+const answer = parseAwarenessResponse(responseBytes, {
+  environment: "production",
+  accessKey,
+  batchId: "1",
+});
 const proc =
   answer.outcome === "registered" && answer.retEvento
     ? awarenessEventProc(signed, answer.retEvento)
@@ -290,14 +294,15 @@ const proc =
   Recusa, com `MANIFESTATION_EVENT_INVALID`, evento que não seja a ciência
   assinada (outro tipo, outro `nSeqEvento`, sem assinatura ou alterado depois
   de assinado), e evento de outro ambiente.
-- `parseAwarenessResponse` lê o `retEnvEvento`, com ou sem SOAP: `135` e `136`
+- `parseAwarenessResponse` lê o `retEnvEvento`, com ou sem SOAP, e confere
+  que o `idLote` é o do pedido: `135` e `136`
   são `registered`, com chave e protocolo; `573` (duplicidade de evento), com a
   chave, é `already-registered`; outro código do evento é `rejected`. Lote
   diferente de `128` (`108`/`109` serviço paralisado, `656` consumo indevido,
   `215` schema) é `not-processed`: nada foi registrado por aquele envio, e
   reenviar o mesmo evento não duplica efeito; quando reenviar é decisão do
-  chamador, pelo `batchStatus`. Resposta malformada, fora do XSD, de outra
-  chave ou de outro evento falha com `MANIFESTATION_RESPONSE_INVALID`, e de
+  chamador, pelo `batchStatus`. Resposta malformada, fora do XSD, de outro
+  lote, de outra chave ou de outro evento falha com `MANIFESTATION_RESPONSE_INVALID`, e de
   outro ambiente com `MANIFESTATION_ENVIRONMENT_MISMATCH`, sem ecoar o XML.
   Para o chamador, essa falha é resultado incerto, como um timeout: guarde os
   bytes da resposta antes de lê-la.

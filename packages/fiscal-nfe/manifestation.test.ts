@@ -131,6 +131,19 @@ describe("assinatura", () => {
     expect(result.integrity.status).toBe("failed");
   });
 
+  it("com a cadeia junto do certificado folha, a assinatura não confere e falha", () => {
+    const event = buildAwarenessEvent({
+      accessKey: KEY,
+      cnpj: RECIPIENT,
+      environment: "sandbox",
+      at: AT,
+    });
+    const chained = { ...keys, certificatePem: `${keys.certificatePem}\n${keys.certificatePem}` };
+    expect(code(() => signAwarenessEvent(event, chained))).toBe(
+      "MANIFESTATION_SIGNATURE_NOT_VERIFIED",
+    );
+  });
+
   it("chave privada inválida falha sem ecoar o material da chave", () => {
     const event = buildAwarenessEvent({
       accessKey: KEY,
@@ -286,7 +299,7 @@ function answer(
     : body;
   return new TextEncoder().encode(xml);
 }
-const expected = { environment: "sandbox" as const, accessKey: KEY };
+const expected = { environment: "sandbox" as const, accessKey: KEY, batchId: "42" };
 
 describe("retorno do NFeRecepcaoEvento4", () => {
   it.each([
@@ -311,6 +324,20 @@ describe("retorno do NFeRecepcaoEvento4", () => {
 
   it("135 sem tpEvento, campo opcional do retorno, ainda registra", () => {
     expect(parseAwarenessResponse(answer({ tpEvento: null }), expected).outcome).toBe("registered");
+  });
+
+  it("rejeição sem a chave é desta ciência pelo idLote do pedido", () => {
+    const bytes = answer({ cStat: "650", nProt: null, chNFe: null });
+    expect(parseAwarenessResponse(bytes, expected).outcome).toBe("rejected");
+    expect(parseAwarenessResponse(bytes, { ...expected, batchId: "0042" }).outcome).toBe(
+      "rejected",
+    );
+    expect(code(() => parseAwarenessResponse(bytes, { ...expected, batchId: "43" }))).toBe(
+      "MANIFESTATION_RESPONSE_INVALID",
+    );
+    expect(code(() => parseAwarenessResponse(answer(), { ...expected, batchId: "" }))).toBe(
+      "MANIFESTATION_BATCH_INVALID",
+    );
   });
 
   it("outra rejeição do evento devolve o código", () => {

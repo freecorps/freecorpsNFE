@@ -249,7 +249,8 @@ export interface AwarenessResponse {
 /**
  * Os fatos de um `infEvento` de retorno sobre esta ciência. Um retorno de outra chave, outro
  * tipo de evento ou outro `nSeqEvento` não prova nada sobre ela e falha. `135`, `136` e `573`
- * exigem a chave; `135` e `136` também o protocolo.
+ * exigem a chave; `135` e `136` também o protocolo. Uma rejeição pode vir sem a chave: o que a
+ * liga a este pedido é o `idLote`, conferido por quem chama, num lote de um evento só.
  */
 function answerFacts(info: Element, accessKey: string) {
   const status = text(info, "cStat");
@@ -283,10 +284,12 @@ function answerFacts(info: Element, accessKey: string) {
  */
 export function parseAwarenessResponse(
   bytes: Uint8Array,
-  expected: { environment: AwarenessEnvironment; accessKey: string },
+  expected: { environment: AwarenessEnvironment; accessKey: string; batchId: string },
 ): AwarenessResponse {
   const environment = checkedEnvironment(expected.environment);
   const accessKey = checkedKey(expected.accessKey);
+  if (typeof expected.batchId !== "string" || !/^[0-9]{1,15}$/.test(expected.batchId))
+    return fail("MANIFESTATION_BATCH_INVALID");
   if (!(bytes instanceof Uint8Array) || bytes.byteLength > AWARENESS_RESPONSE_LIMIT)
     return fail("MANIFESTATION_RESPONSE_INVALID");
   return guarded(
@@ -298,6 +301,9 @@ export function parseAwarenessResponse(
       validateManifestationSchema(serialize(root), "retEnvEvento");
       if (text(root, "tpAmb") !== tpAmb(environment))
         return fail("MANIFESTATION_ENVIRONMENT_MISMATCH");
+      // O retorno é deste lote: o `idLote` volta como foi enviado.
+      if (text(root, "idLote").replace(/^0+(?=.)/, "") !== expected.batchId.replace(/^0+(?=.)/, ""))
+        throw new Error();
       const batchStatus = text(root, "cStat");
       const answers = children(root, "retEvento");
       if (batchStatus !== "128") {
