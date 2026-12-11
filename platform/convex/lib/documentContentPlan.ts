@@ -14,7 +14,9 @@ import type { ContentLocation } from "./documentContentRead";
  *    parts the plan asked for (`extractParts`);
  * 3. a pure renderer builds the response from the plan and the parts, and the action runs the
  *    query again: the response goes out only if the second plan is the same (access, version and
- *    blob unchanged in between).
+ *    blob unchanged in between). The REST import summary, which changes with every file the
+ *    batch processes, only needs the second plan to ask for the same versions (#650,
+ *    `sameNeeds`).
  *
  * A version without a blob (published before B4, over the cap, a failed writer) is a normal
  * state: its need carries the parts read inline, and no storage read happens. A version with a

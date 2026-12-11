@@ -451,6 +451,15 @@ gravada. Um blob ausente, com hash errado ou com referência parcial responde
 - o worker de projeção fiscal, inclusive o `snapshot` da evidência, conferido
   por `snapshotSha256` quando a linha não o tiver.
 
+Nota de 11/12/2026 (#650): o resumo de importação na REST não exige mais o
+segundo plano igual. Ele muda a cada arquivo que o lote processa, e as três
+divergências respondiam 503 a quem acompanhava o lote. A
+resposta sai quando o segundo plano ainda pede, com a mesma chave, cada versão
+e blob que o primeiro leu (`sameNeeds` em `documentContentNode.ts`); dados e
+versões novas podem divergir, e a resposta é o lote como a primeira seleção o
+viu. A segunda query continua conferindo o acesso, e uma recusa ali vence o
+retrato. Os demais leitores mantêm o plano igual.
+
 A listagem e o número das notas de um lote vêm do `card`. O DANFE sabe pelo
 `card.cancellation` quais eventos são cancelamentos com resposta da SEFAZ.
 Um card sem esse campo, gravado antes da B5, é lido de novo em linha. O

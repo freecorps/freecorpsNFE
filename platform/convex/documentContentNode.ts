@@ -47,18 +47,42 @@ function unwrap(selected: string): ContentPlan | null {
 /** Three tries before giving up when the document keeps changing between selections. */
 const MAX_TRIES = 3;
 
+/** Whether the second selection confirms the response rendered from the first. */
+type Confirms = (selected: string, again: string) => boolean;
+const sameSelection: Confirms = (selected, again) => selected === again;
+
 /**
- * Selects, reads, renders, then selects again: the response leaves only when both selections are
- * the same text, so access, the version and its blob held from the selection to the response.
+ * The second selection still asks, under the same key, for every version the first one read: the
+ * access held (a denial throws) and each version and blob read is still the current one. Data
+ * and needs the first did not have may differ. For a batch summary, which changes with every
+ * file the batch processes, the response is then the batch as the first selection saw it (#650);
+ * the next request brings the next state.
  */
-export async function readSelected(select: () => Promise<string>, storage: ContentStorage) {
+export const sameNeeds: Confirms = (selected, again) => {
+  const first = unwrap(selected);
+  const second = unwrap(again);
+  if (!first || !second) return selected === again;
+  const current = new Map(second.needs.map((need) => [need.key, JSON.stringify(need)]));
+  return first.needs.every((need) => current.get(need.key) === JSON.stringify(need));
+};
+
+/**
+ * Selects, reads, renders, then selects again: the response leaves only when the second selection
+ * confirms the first (by default, the same text), so access, the version and its blob held from
+ * the selection to the response.
+ */
+export async function readSelected(
+  select: () => Promise<string>,
+  storage: ContentStorage,
+  confirms: Confirms = sameSelection,
+) {
   let selected = await select();
   for (let attempt = 1; ; attempt++) {
     const plan = unwrap(selected);
     if (!plan) return selected;
     const data = JSON.stringify(renderPlan(plan, await resolveParts(storage, plan)));
     const again = await select();
-    if (again === selected) return data;
+    if (confirms(selected, again)) return data;
     if (attempt >= MAX_TRIES) throw new ConvexError({ code: "UNAVAILABLE" });
     selected = again;
   }
@@ -79,12 +103,20 @@ export const restRead = internalAction({
     readSelected(() => ctx.runQuery(internal.documentRest.dispatch, args), ctx.storage),
 });
 
-/** REST GET of imports: the batch summary and a file's history (`importRest.read`). */
+/**
+ * REST GET of imports: the batch summary and a file's history (`importRest.read`). The summary
+ * changes with every file the batch processes, so its second selection only confirms the versions
+ * read (`sameNeeds`); the history of one file keeps the same selection.
+ */
 export const importRead = internalAction({
   args: { keyHash: v.string(), environment: v.string(), path: v.string() },
   returns: v.string(),
   handler: async (ctx, args): Promise<string> =>
-    readSelected(() => ctx.runQuery(internal.importRest.read, args), ctx.storage),
+    readSelected(
+      () => ctx.runQuery(internal.importRest.read, args),
+      ctx.storage,
+      args.path.includes("/files/") ? undefined : sameNeeds,
+    ),
 });
 
 /**
