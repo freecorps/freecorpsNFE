@@ -20,6 +20,7 @@ it("todo disparo do backup avisa o monitor do agendador antes de qualquer passo 
   expect(ping!["continue-on-error"]).toBe(true);
   expect(ping!.env).toEqual({ HEARTBEAT_URL: "${{ secrets.OFFSITE_BACKUP_HEARTBEAT_URL }}" });
   expect(ping!.run).toContain("https://*) ;;");
+  expect(ping!.run).toMatch(/curl -fsS [^\n]*--retry 3[^\n]*"\$HEARTBEAT_URL"/);
   expect(ping!.run).not.toMatch(/GH_TOKEN|GITHUB_TOKEN|github\.token/);
   // O job não ganha permissão além da do workflow.
   expect(due.permissions).toBeUndefined();
