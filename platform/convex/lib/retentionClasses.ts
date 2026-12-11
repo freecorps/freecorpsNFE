@@ -163,6 +163,7 @@ export const retentionClass = {
   emailChanges: "control",
   termsOfUseNoticeRuns: "control",
   importMaintenance: "control",
+  operationRecovery: "control",
   referenceVersions: "reference",
   referenceEntries: "reference",
   referenceActive: "reference",

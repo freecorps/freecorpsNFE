@@ -1138,8 +1138,10 @@ a transação não cria outro.
 Só o limite mais grave de cada tipo é registrado numa verificação: uma
 empresa liberada com cinco dias de A1 recebe o alerta de 7 dias, não também o
 de 30. Uma consulta respondida inicia outro período sem consulta, que volta a
-avisar aos 30 dias. Sandbox e o alvo da #50 não geram alerta: lá não há
-liberação.
+avisar aos 30 dias. Sandbox e o alvo da #50 não geram estes alertas da
+captura: lá não há liberação. A mesma tabela guarda também os alertas de
+operação `operation_paused` e `operation_stalled`, de qualquer ambiente
+([OPERATIONS.md](OPERATIONS.md#varredura-e-alertas-de-operação)).
 
 **Verificação por empresa, sem cron.** A liberação (`captureRelease.enable`)
 arma `captureSupervisor.check` para a empresa. Cada execução consome a sua
@@ -1176,7 +1178,9 @@ agendamento explícito por registro, com geração, fora de `crons.ts`, que
 continua vazio, e que `FNFE_CRONS` não desliga. Só existe com uma empresa
 liberada, e liberar exige `FNFE_CAPTURE_FISCAL=enabled`; worktrees, previews e
 a validação não têm nada agendado. Uma agenda geral do site continua
-dependendo da decisão própria que a ADR pede.
+dependendo da decisão própria que a ADR pede. A
+[varredura de recuperação das operações](OPERATIONS.md#varredura-e-alertas-de-operação)
+é uma agenda do deployment inteiro, registrada lá como exceção à ADR.
 
 **Sinal para a Freecorps.** Cada alerta gera, na mesma transação, uma linha de
 log `capture_alert` em JSON (`console.warn`), com tipo, código, dias, estado do

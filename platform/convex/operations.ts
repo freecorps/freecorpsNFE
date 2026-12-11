@@ -39,6 +39,13 @@ import {
   summary,
   waitOperation,
 } from "./lib/operationCore";
+import {
+  OPERATION_STALL_GRACE,
+  RECOVERY_SWEEP_CONTINUE,
+  RECOVERY_SWEEP_INTERVAL,
+  raiseOperationAlert,
+  recoverySweepRow,
+} from "./lib/operationRecovery";
 import { isSiteCaptureQuery, siteCapturePin } from "./lib/siteCapture";
 import { isCaptureProcessing } from "./lib/captureValues";
 // Usage keys use the operation's first ID (ADR 0009, §5, item 5): the same after a rehydration.
@@ -471,18 +478,124 @@ export const recoverOne = internalMutation({
     return null;
   },
 });
+/**
+ * Recovers at most one batch of operations past their recovery date, as their watchdog would
+ * (#667). One found more than `OPERATION_STALL_GRACE` late had its watchdog stop: it raises an
+ * `operation_stalled` alert, once per generation and date, before being recovered. `recover`
+ * never repeats an effect that may have left: a `calling` or uncertain attempt goes to
+ * reconciliation, or pauses with `RECONCILIATION_REQUIRED` without a reconciler, and work still
+ * pending in the pool is only observed. A recovered operation leaves the window, so a second
+ * sweep finds nothing to do.
+ *
+ * Each operation is recovered in its own subtransaction (`recoverOne`): one whose recovery throws
+ * (an unexpected record) is rolled back alone, moved one sweep interval ahead so it never holds
+ * the head of the index, logged and alerted once per generation (`RECOVERY_FAILED`); the others
+ * go on.
+ */
 export const recoverBatch = internalMutation({
   args: {},
   returns: v.number(),
   handler: async (ctx) => {
+    const now = Date.now();
     const batch = await ctx.db
       .query("operations")
-      .withIndex("by_recoveryAt", (q) => q.gt("recoveryAt", 0).lte("recoveryAt", Date.now()))
+      .withIndex("by_recoveryAt", (q) => q.gt("recoveryAt", 0).lte("recoveryAt", now))
       .take(RECOVERY_BATCH);
-    for (const op of batch) await recover(ctx, op);
+    for (const op of batch) {
+      if (op.recoveryAt! < now - OPERATION_STALL_GRACE) {
+        console.warn(
+          JSON.stringify({
+            type: "operation_stalled",
+            operationId: op._id,
+            organizationId: op.organizationId,
+            state: op.state,
+            stage: op.stage,
+            lateMs: now - op.recoveryAt!,
+          }),
+        );
+        await raiseOperationAlert(ctx, op, "operation_stalled", op.code);
+      }
+      try {
+        await ctx.runMutation(internal.operations.recoverOne, { operationId: op._id });
+      } catch (thrown) {
+        await ctx.db.patch("operations", op._id, { recoveryAt: now + RECOVERY_SWEEP_INTERVAL });
+        console.error(
+          JSON.stringify({
+            type: "operation_recovery_error",
+            operationId: op._id,
+            organizationId: op.organizationId,
+            error: redactedError(thrown),
+          }),
+        );
+        await raiseOperationAlert(ctx, op, "operation_stalled", "RECOVERY_FAILED");
+      }
+    }
     return batch.length;
   },
 });
+/** The error of a failed recovery for the log: one bounded line, CNPJ-shaped digits masked. */
+function redactedError(thrown: unknown) {
+  return (thrown instanceof Error ? `${thrown.name}: ${thrown.message}` : String(thrown))
+    .replace(/\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}/g, "[cnpj]")
+    .replace(/\s+/g, " ")
+    .slice(0, 300);
+}
+/**
+ * One run of the recovery sweep (#667, `lib/operationRecovery.ts`). The batch runs as a
+ * subtransaction with its own limits: a failure rolls back only it, the run still schedules the
+ * next one and logs `operation_recovery_error`, so the chain never stops in silence. It stops by
+ * itself once no operation has a recovery date; scheduling one arms it again.
+ */
+export const sweep = internalMutation({
+  args: { generation: v.number() },
+  returns: v.null(),
+  handler: async (ctx, { generation }) => {
+    const row = await recoverySweepRow(ctx);
+    if (!row || row.generation !== generation) return null;
+    const next = generation + 1;
+    let recovered: number | null = null;
+    let error = "";
+    try {
+      recovered = await ctx.runMutation(
+        internal.operations.recoverBatch,
+        {},
+        {
+          transactionLimits: SWEEP_LIMITS,
+        },
+      );
+    } catch (thrown) {
+      error = redactedError(thrown);
+    }
+    const pending =
+      recovered === null ||
+      recovered === RECOVERY_BATCH ||
+      (await ctx.db
+        .query("operations")
+        .withIndex("by_recoveryAt", (q) => q.gt("recoveryAt", 0))
+        .first()) !== null;
+    const failingSince = recovered === null ? (row.failingSince ?? generation) : undefined;
+    const scheduledId = pending
+      ? await ctx.scheduler.runAfter(
+          recovered === RECOVERY_BATCH ? RECOVERY_SWEEP_CONTINUE : RECOVERY_SWEEP_INTERVAL,
+          internal.operations.sweep,
+          { generation: next },
+        )
+      : undefined;
+    await ctx.db.patch("operationRecovery", row._id, {
+      generation: next,
+      scheduledId,
+      sweptAt: Date.now(),
+      failingSince,
+    });
+    if (failingSince !== undefined)
+      console.error(
+        JSON.stringify({ type: "operation_recovery_error", generation, failingSince, error }),
+      );
+    return null;
+  },
+});
+/** What one batch may consume: twenty recoveries with their audit, schedules and alerts. */
+const SWEEP_LIMITS = { documentsRead: 4000, documentsWritten: 1000, functionsScheduled: 200 };
 export const onComplete = internalMutation({
   args: vOnCompleteArgs(v.object({ operationId: v.id("operations"), generation: v.number() })),
   returns: v.null(),

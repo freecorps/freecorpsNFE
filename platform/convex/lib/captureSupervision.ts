@@ -49,6 +49,8 @@ export type CaptureFinding = {
   kind: CaptureAlertKind;
   key: string;
   streamId?: Id<"captureStreams">;
+  /** The operation of an operation alert (#667). */
+  operationId?: Id<"operations">;
   code?: string;
   days?: number;
   streamState?: Doc<"captureStreams">["state"];
@@ -117,6 +119,7 @@ export async function raiseCaptureAlert(
       organizationId: company.organizationId,
       companyId: company._id,
       streamId: finding.streamId ?? null,
+      operationId: finding.operationId ?? null,
       delivery: destination ? "pending" : "unconfigured",
     }),
   );
