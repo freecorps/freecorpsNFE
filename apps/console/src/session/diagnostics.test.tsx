@@ -17,6 +17,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
 }));
 vi.mock("convex/react", async (original) => ({
   ...(await original<typeof import("convex/react")>()),
+  useConvexConnectionState: () => ({ isWebSocketConnected: true, connectionCount: 1 }),
   ConvexReactClient: class {
     connectionState() {}
     prewarmQuery() {}

@@ -61,6 +61,7 @@ const consumers = [
   { name: "issuances", load: () => import("./issuances.mjs"), rethrows: true },
   { name: "references", load: () => import("./references.mjs"), rethrows: true },
   { name: "registry", load: () => import("./registry.mjs"), rethrows: true },
+  { name: "connection", load: () => import("./connection.mjs"), rethrows: true },
   { name: "organizations", load: () => import("./organizations.mjs"), rethrows: false },
   { name: "companies", load: () => import("./companies.mjs"), rethrows: false },
   { name: "keys", load: () => import("./keys.mjs"), rethrows: false },
@@ -77,7 +78,7 @@ beforeEach(() => {
   edge.config.mockReturnValue({});
   edge.reference.mockReturnValue({
     site: "http://localhost:5174",
-    urls: { cloud: "http://localhost:3210" },
+    urls: { cloud: "http://localhost:3210", site: "http://localhost:3211" },
     rpc: edge.rpc,
   });
   edge.git.mockReturnValue("fixture.ts");
@@ -102,6 +103,8 @@ beforeEach(() => {
     newPage: edge.newPage,
     close: edge.contextClose,
     on: vi.fn(),
+    route: vi.fn(),
+    routeWebSocket: vi.fn(),
     pages: () => (edge.newPage.mock.results.length ? [page] : []),
   });
   edge.launch.mockResolvedValue({ newContext: edge.newContext, close: edge.browserClose });
