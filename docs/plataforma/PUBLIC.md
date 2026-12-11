@@ -25,11 +25,17 @@ HTML estático com `renderToStaticMarkup`, e o plugin em
 é hidratada.
 
 O login fica a um toque em qualquer largura (#452): no cabeçalho da landing,
-"Entrar" fica ao lado de "Criar conta" também no telefone (abaixo de 380 px a
-marca perde a palavra "fiscal" para os dois caberem); o rodapé repete
+"Entrar" fica ao lado de "Criar conta" também no telefone (abaixo de 440 px a
+marca perde a palavra "fiscal" para os dois e o menu caberem, e abaixo de
+360 px fica só o símbolo); o rodapé repete
 "Entrar"; nos guias, o botão da barra do topo dá lugar, abaixo de 1024 px, a
 um item "Entrar" no menu lateral
 (antes e depois).
+
+Abaixo de 960 px, os links do cabeçalho (Demonstração, Cobertura,
+Desenvolvedores e Docs) vão para um menu `details`/`summary`, que abre sem
+JavaScript; o script da landing só o fecha depois de um link, no Escape ou num
+toque fora (#705). No telefone, os links do rodapé têm 44 px de altura.
 
 "Criar conta", "Experimentar com dados fictícios" e "Começar pelo painel" levam a
 `/signup?redirect=%2Fconsole%3Ftarefa%3Dimportar` (#510), montado por
@@ -410,7 +416,10 @@ números apagados são camadas que aparecem por opacidade.
 Antes do shader, o hero mostra `public/landing/hero-field.png`, o
 primeiro quadro do mesmo shader. A figura do hero roda três ciclos de 7 s
 (um no celular e em tela de toque) e para no último quadro. Animações de figura pausam fora da tela e as
-seções abaixo da dobra usam `content-visibility: auto`. O mapa de cobertura
+seções abaixo da dobra usam `content-visibility: auto`, com uma altura
+reservada perto da real (`contain-intrinsic-size: auto`); abaixo de 640 px,
+a reserva é a altura medida a 375 px, para a página não crescer na rolagem e
+as âncoras do rodapé pararem no título (#705). O mapa de cobertura
 usa contornos do Natural Earth (domínio público).
 A CSP em `public/_headers` não permite estilo inline, e o teste em
 `tests/publicSite.test.ts` recusa na landing atributos `style`, scripts e

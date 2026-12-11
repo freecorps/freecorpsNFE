@@ -134,6 +134,8 @@
 @media (max-width: 760px) {
   .pricing {
     padding-block: 96px 88px;
+    /* The stacked board's content height at 375px (#705, as in below.css). */
+    contain-intrinsic-size: auto 1960px;
   }
   .price-board {
     grid-template-columns: minmax(0, 1fr);
@@ -145,12 +147,17 @@
   .price-specs {
     gap: 12px;
   }
+  /* Label and value share a row while both fit; a long value ("100, somando
+     as capturas da empresa") drops under its label instead of covering it. */
   .price-specs > div {
-    grid-template-columns: minmax(0, 1fr) auto;
+    display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
-    gap: 16px;
+    justify-content: space-between;
+    gap: 2px 16px;
   }
   .price-specs dd {
+    margin-left: auto;
     font-size: 15.5px;
     text-align: right;
   }

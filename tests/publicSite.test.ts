@@ -259,6 +259,22 @@ describe("distribuição pública estática", () => {
     expect(proof).not.toMatch(/white-space:\s*nowrap/);
   });
 
+  // #705: under 960px the header links hide; a details menu carries the same four, Docs
+  // included, and opens without JavaScript.
+  it("leva aos links do cabeçalho por um menu que abre sem JavaScript no telefone", () => {
+    const header = parse(landing()).querySelector("header")!;
+    const links = (selector: string) =>
+      Array.from(header.querySelectorAll(`${selector} a`)).map((a) => [
+        a.textContent?.trim(),
+        a.getAttribute("href"),
+      ]);
+    expect(links(".top-nav")).toContainEqual(["Docs", "/docs/"]);
+    expect(links("details.top-menu > nav.top-menu-panel")).toEqual(links(".top-nav"));
+    expect(header.querySelector("details.top-menu > summary")?.getAttribute("aria-label")).toBe(
+      "Menu",
+    );
+  });
+
   // #452: the phone layout lost "Entrar". Header, footer and the docs side menu
   // each keep a way to the login; m0.mjs checks the header in a 390px browser.
   it("leva ao login pelo cabeçalho e pelo rodapé da landing e pelo menu dos guias", () => {
