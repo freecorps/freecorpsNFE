@@ -14,7 +14,9 @@
  * 09/11/2026, names GitHub instead of Blacksmith as the sub-processor that runs the jobs, in items 7
  * and 8 of the operator clause; 1.5, on 09/12/2026, keeps fiscal documents only while the
  * organization is active, blocks on an unpaid due date and closes on the 70th day, closes an idle
- * Free plan after notice, and drops the guard after closure (ADR 0014, #495). Publishing
+ * Free plan after notice, and drops the guard after closure (ADR 0014, #495); 1.6, on 11/12/2026,
+ * describes the real NFS-e issuance in Production and the NFC-e and CT-e imports, and names the
+ * security channel (#703). Publishing
  * a new one adds the file,
  * its line here and the new current version, in the same change, and that change is deployed the
  * same day: `since` starts the 30 days of notice (docs/termos/README.md).
@@ -44,6 +46,10 @@ export const TERMS_OF_USE_ARCHIVE: Readonly<Record<string, { sha256: string; sin
     sha256: "946859d2724954bed57289e5db0f52a321c6611761c6acb6a37eaf8d8276fa33",
     since: "2026-12-09",
   },
+  "termos-de-uso-2026-12-11": {
+    sha256: "a680e7661b2a285395e8a4b478ccfa35e7bfdf442cac499b1f00cd38c911f9d0",
+    since: "2026-12-11",
+  },
 };
 /** Version an owner accepts in the console, at the organization's creation and after each change. */
-export const TERMS_OF_USE_VERSION: string | null = "termos-de-uso-2026-12-09";
+export const TERMS_OF_USE_VERSION: string | null = "termos-de-uso-2026-12-11";

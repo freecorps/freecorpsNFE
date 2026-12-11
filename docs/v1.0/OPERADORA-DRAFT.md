@@ -2,14 +2,18 @@
 
 > **Publicada em 01/11/2026 (#428), como parte dos termos de uso 1.0.** O
 > texto em vigor, com o anexo técnico, está no fim do arquivo dos termos em
-> vigor, [`termos-de-uso-2026-12-09.md`](../termos/arquivo/termos-de-uso-2026-12-09.md),
+> vigor, [`termos-de-uso-2026-12-11.md`](../termos/arquivo/termos-de-uso-2026-12-11.md),
 > aceito no console por um Proprietário de cada organização, com versão e
 > SHA-256 registrados ([Termos](../termos/README.md#termos-de-uso)). Até a
 > versão 1.4, a [guarda D01](../plataforma/RETENTION.md#guarda-após-o-encerramento-d01)
 > exigia essa cláusula para guardar XML fiscal depois do encerramento. Desde a
 > 1.5, de 09/12/2026, os itens 1 e 11 não têm essa guarda
-> ([ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md)). Este documento
-> guarda a origem de cada afirmação e as decisões.
+> ([ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md)). A 1.6, de
+> 11/12/2026, põe a emissão e o cancelamento de NFS-e nos itens 2 e 3, a DPS
+> e o DANFSe no item 4, a conexão Stripe nos itens 3 e 4, os modelos 65, 57 e 67 no item 2, e a emissão na
+> auditoria do item 12 e no anexo (#703;
+> [decisão](TERMS-DRAFT.md#versão-16-de-11122026)). Este documento guarda a
+> origem de cada afirmação e as decisões.
 
 ## Conferência do anexo técnico
 
@@ -29,7 +33,7 @@
 | Cláusula | Fonte                                                                                                                                                                              |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1, 4, 9  | [RIGHTS.md](../plataforma/RIGHTS.md#papéis-e-responsáveis) e [RETENTION.md](../plataforma/RETENTION.md#guarda-após-o-encerramento-d01)                                             |
-| 2, 3     | [README](../../README.md#o-que-dá-para-fazer), [CAPTURE.md](../plataforma/CAPTURE.md) e [EXPORTS.md](../plataforma/EXPORTS.md)                                                     |
+| 2, 3     | [README](../../README.md#o-que-dá-para-fazer), [CAPTURE.md](../plataforma/CAPTURE.md), [ISSUANCE.md](../plataforma/ISSUANCE.md) e [EXPORTS.md](../plataforma/EXPORTS.md)           |
 | 5, 12    | [RETENTION.md](../plataforma/RETENTION.md#guarda-após-o-encerramento-d01) (acesso pelo painel) e [EXPORTS.md](../plataforma/EXPORTS.md)                                            |
 | 6        | [CERTIFICATES.md](../plataforma/CERTIFICATES.md), [PROJECTS.md](../plataforma/PROJECTS.md), [OBSERVABILITY.md](../plataforma/OBSERVABILITY.md) e [backup](../operacao/backup.md)   |
 | 7        | Seção 4 da [política publicada](../termos/arquivo/politica-de-privacidade-2026-11-01.md); D03 e D04 em [RETENTION.md](../plataforma/RETENTION.md#proposta-operacional-de-06102026) |

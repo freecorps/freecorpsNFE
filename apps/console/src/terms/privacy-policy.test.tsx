@@ -17,6 +17,7 @@ import {
   CurrentPrivacyPolicyPage,
   CurrentTermsOfUsePage,
   PrivacyPolicyVersion,
+  TERMS_NOTICE_DAYS,
   TermsOfUseVersion,
   archivedPrivacyPolicy,
 } from "./public-texts";
@@ -56,6 +57,10 @@ describe("Política de privacidade arquivada (#428)", () => {
         PRIVACY_POLICY_ARCHIVE[version]?.sha256,
       );
       expect(PRIVACY_POLICY_ARCHIVE[version]?.since, version).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(PRIVACY_POLICY_ARCHIVE[version]?.effective, version).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(
+        PRIVACY_POLICY_ARCHIVE[version]!.effective >= PRIVACY_POLICY_ARCHIVE[version]!.since,
+      ).toBe(true);
       expect(archivedPrivacyPolicy[version]).toBe(data.toString("utf8"));
       expect(() => termsBlocks(archivedPrivacyPolicy[version]!)).not.toThrow();
     }
@@ -69,10 +74,135 @@ describe("Textos legais públicos (#428)", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Política de privacidade" })).toBeTruthy();
     expect(screen.getByText(/Encarregado: Wolf Stievano/)).toBeTruthy();
     expect(screen.getByText(PRIVACY_POLICY_ARCHIVE[PRIVACY_POLICY_VERSION]!.sha256)).toBeTruthy();
-    expect(screen.getByText("Versão atual")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Termos de uso" }).getAttribute("href")).toBe(
       "/termos",
     );
+  });
+
+  it("/privacidade diz qual versão vale hoje e quando entra a publicada (#703)", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      // 11/12/2026 in Brasília: 1.3 published, 1.2 waiting for 08/01/2027, 1.1 holding.
+      vi.setSystemTime(Date.parse("2026-12-11T12:00:00-03:00"));
+      const { container } = render(
+        <PrivacyPolicyVersion version="politica-de-privacidade-2026-12-11" />,
+      );
+      expect(
+        screen.getByText(
+          "Vale a partir de 10/01/2027. Hoje vale a versão publicada em 09/11/2026.",
+        ),
+      ).toBeTruthy();
+      const list = container.querySelector(".public-text__versions")!.textContent;
+      expect(list).toContain("politica-de-privacidade-2026-12-11 (vale a partir de 10/01/2027)");
+      expect(list).toContain("politica-de-privacidade-2026-12-09 (vale a partir de 08/01/2027)");
+      expect(list).toContain("politica-de-privacidade-2026-11-09 (em vigor)");
+      cleanup();
+
+      render(<PrivacyPolicyVersion version="politica-de-privacidade-2026-12-09" />);
+      expect(
+        screen.getByText(
+          "Vale de 08/01/2027 a 09/01/2027. Hoje vale a versão publicada em 09/11/2026.",
+        ),
+      ).toBeTruthy();
+      cleanup();
+
+      render(<PrivacyPolicyVersion version="politica-de-privacidade-2026-11-01" />);
+      expect(screen.getByText("Substituída em 09/11/2026.")).toBeTruthy();
+      cleanup();
+
+      // 07/01/2027 at 23:30 in Brasília is already 08/01 in UTC: the day is Brasília's.
+      vi.setSystemTime(Date.parse("2027-01-07T23:30:00-03:00"));
+      render(<PrivacyPolicyVersion version="politica-de-privacidade-2026-11-09" />);
+      expect(screen.getByText("Em vigor desde 09/11/2026.")).toBeTruthy();
+      cleanup();
+
+      vi.setSystemTime(Date.parse("2027-01-08T00:30:00-03:00"));
+      render(<PrivacyPolicyVersion version="politica-de-privacidade-2026-12-09" />);
+      expect(screen.getByText("Em vigor desde 08/01/2027.")).toBeTruthy();
+      cleanup();
+      render(<PrivacyPolicyVersion version="politica-de-privacidade-2026-11-09" />);
+      expect(screen.getByText("Substituída em 08/01/2027.")).toBeTruthy();
+      cleanup();
+
+      vi.setSystemTime(Date.parse("2027-01-10T00:00:00-03:00"));
+      render(<PrivacyPolicyVersion version="politica-de-privacidade-2026-12-11" />);
+      expect(screen.getByText("Em vigor desde 10/01/2027.")).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("/termos diz para quem cada versão vale e até quando a substituída vale para quem a aceitou (#703)", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(Date.parse("2026-12-11T12:00:00-03:00"));
+      const { container } = render(<TermsOfUseVersion version="termos-de-uso-2026-12-11" />);
+      expect(
+        screen.getByText(
+          "Versão atual. Vale para as organizações criadas desde 11/12/2026; para as que já existiam, desde o aceite ou a partir de 10/01/2027.",
+        ),
+      ).toBeTruthy();
+      const list = container.querySelector(".public-text__versions")!.textContent;
+      expect(list).toContain("termos-de-uso-2026-12-11 (atual)");
+      expect(list).toContain("termos-de-uso-2026-12-09 (vale até 09/01/2027 para quem a aceitou)");
+      expect(list).toContain("termos-de-uso-2026-11-09 (vale até 07/01/2027 para quem a aceitou)");
+      cleanup();
+      render(<TermsOfUseVersion version="termos-de-uso-2026-12-09" />);
+      expect(
+        screen.getByText(
+          "Substituída em 11/12/2026 para as organizações novas. Para as que a aceitaram, vale até o aceite de uma versão mais nova ou até 09/01/2027.",
+        ),
+      ).toBeTruthy();
+      cleanup();
+      render(<TermsOfUseVersion version="termos-de-uso-2026-11-05" />);
+      expect(screen.getByText("Substituída em 09/11/2026.")).toBeTruthy();
+      cleanup();
+
+      // 09/01/2027 at 23:59 in Brasília is its last day; the 10th is not.
+      vi.setSystemTime(Date.parse("2027-01-09T23:59:00-03:00"));
+      render(<TermsOfUseVersion version="termos-de-uso-2026-12-09" />);
+      expect(
+        screen.getByText(/vale até o aceite de uma versão mais nova ou até 09\/01\/2027/),
+      ).toBeTruthy();
+      cleanup();
+      vi.setSystemTime(Date.parse("2027-01-10T00:00:00-03:00"));
+      render(<TermsOfUseVersion version="termos-de-uso-2026-12-09" />);
+      expect(screen.getByText("Substituída em 11/12/2026.")).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("os 30 dias do console são os do servidor, e a vigência da política acompanha a publicação (#703)", async () => {
+    const { TERMS_OF_USE_NOTICE_DAYS } = await import("../../../../platform/convex/lib/termsOfUse");
+    expect(TERMS_NOTICE_DAYS).toBe(TERMS_OF_USE_NOTICE_DAYS);
+    // A newer version never takes effect before an older one: otherwise the older would replace it.
+    const bySince = Object.values(PRIVACY_POLICY_ARCHIVE).sort((a, b) =>
+      a.since.localeCompare(b.since),
+    );
+    for (let i = 1; i < bySince.length; i++)
+      expect(bySince[i]!.effective >= bySince[i - 1]!.effective).toBe(true);
+    // The day written in each text is the one registered.
+    const months = [
+      "janeiro",
+      "fevereiro",
+      "março",
+      "abril",
+      "maio",
+      "junho",
+      "julho",
+      "agosto",
+      "setembro",
+      "outubro",
+      "novembro",
+      "dezembro",
+    ];
+    for (const [version, entry] of Object.entries(PRIVACY_POLICY_ARCHIVE)) {
+      const [year, month, day] = entry.effective.split("-").map(Number);
+      const written = `${day} de ${months[month! - 1]} de ${year}`;
+      if (entry.effective !== entry.since)
+        expect(archivedPrivacyPolicy[version], version).toContain(`vigente a partir de ${written}`);
+    }
   });
 
   it("/termos mostra os termos de uso em vigor, com a cláusula de operadora", () => {
@@ -101,6 +231,6 @@ describe("Textos legais públicos (#428)", () => {
     cleanup();
     render(<PrivacyPolicyVersion version="politica-de-privacidade-2099-01-01" />);
     expect(screen.getByText("Versão da política de privacidade não encontrada.")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Ler a política em vigor" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Ler a política atual" })).toBeTruthy();
   });
 });
