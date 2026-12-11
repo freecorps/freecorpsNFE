@@ -1,15 +1,18 @@
+import { findNeighbour, type Item } from "fumadocs-core/page-tree";
 import { useFumadocsLoader } from "fumadocs-core/source/client";
 import { DocsLayout } from "fumadocs-ui/layouts/notebook";
 import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/layouts/notebook/page";
 import type { OpenAPIPageData } from "fumadocs-openapi/server";
-import { lazy, Suspense, use } from "react";
+import { lazy, type ReactNode, Suspense, use } from "react";
 import { ContractProvider } from "../components/contract.tsx";
 import { HomeFigure } from "../components/home-figure.tsx";
 import { mdxComponents } from "../components/mdx.tsx";
+import { type Neighbour, PageNav } from "../components/page-nav.tsx";
 import { contractData } from "../lib/contract.server.ts";
 import { baseOptions } from "../lib/layout.tsx";
 import { source } from "../lib/source.server.ts";
 import { docs } from "../lib/source.ts";
+import { guideUpdated } from "../lib/updated.server.ts";
 
 // The API reference UI (fumadocs-openapi, Base UI, code samples) is a chunk
 // of its own: guide pages never download it. The loader, which runs only
@@ -27,17 +30,30 @@ function OpenAPIPage(props: Parameters<ApiPageComponent>[0]) {
 
 type LoaderArgs = { params: Record<string, string | undefined> };
 
+// By title, not by the tree's name: an operation's name there is an element with the
+// HTTP method badge. Called from the loader only, so the source stays out of the browser.
+function neighbour(item: Item | undefined): Neighbour {
+  if (!item) return null;
+  const name = source.getNodePage(item)?.data.title;
+  if (!name) throw new Error(`Página do menu sem título: ${item.url}`);
+  return { name, url: item.url };
+}
+
 // Runs at build time only (ssr: false + prerender): the result is written next
 // to each page and read back on client-side navigation.
 export async function loader({ params }: LoaderArgs) {
   const slugs = (params["*"] ?? "").split("/").filter(Boolean);
   const page = source.getPage(slugs);
   if (!page) throw new Response("Página não encontrada", { status: 404 });
-  const pageTree = await source.serializePageTree(source.getPageTree());
+  const tree = source.getPageTree();
+  const pageTree = await source.serializePageTree(tree);
+  const { previous, next } = findNeighbour(tree, page.url);
   const head = {
     title: page.data.title ?? "",
     description: page.data.description ?? "",
     pageTree,
+    previous: neighbour(previous),
+    next: neighbour(next),
   };
   if (page.type === "api") {
     await loadApiPage();
@@ -56,6 +72,7 @@ export async function loader({ params }: LoaderArgs) {
       toc: data.toc,
       props,
       contract: null,
+      updated: null,
     };
   }
   return {
@@ -63,6 +80,7 @@ export async function loader({ params }: LoaderArgs) {
     type: "docs" as const,
     path: page.path,
     contract: page.data.contract ? contractData() : null,
+    updated: guideUpdated(page.path),
   };
 }
 
@@ -80,13 +98,13 @@ export function meta({ loaderData }: { loaderData?: LoaderData }) {
   ];
 }
 
-function Guide({ path }: { path: string }) {
+function Guide({ path, end }: { path: string; end: ReactNode }) {
   const page = docs.getPage(path);
   if (!page) throw new Error(`Página desconhecida: ${path}`);
   const { toc } = use(page.load());
   const Body = page.body;
   return (
-    <DocsPage toc={toc} id="conteudo" tabIndex={-1}>
+    <DocsPage toc={toc} id="conteudo" tabIndex={-1} footer={{ component: end }}>
       {path === "index.mdx" ? (
         <div className="home-head">
           <DocsTitle>{page.title}</DocsTitle>
@@ -106,10 +124,17 @@ function Guide({ path }: { path: string }) {
 export default function Page({ loaderData }: { loaderData: LoaderData }) {
   const data = useFumadocsLoader(loaderData);
   const base = baseOptions();
+  const end = <PageNav previous={data.previous} next={data.next} updated={data.updated} />;
   return (
     <DocsLayout {...base} nav={{ ...base.nav, mode: "top" }} tree={data.pageTree}>
       {data.type === "openapi" ? (
-        <DocsPage toc={data.toc} id="conteudo" tabIndex={-1} className="api-page">
+        <DocsPage
+          toc={data.toc}
+          id="conteudo"
+          tabIndex={-1}
+          className="api-page"
+          footer={{ component: end }}
+        >
           <DocsTitle>{data.title}</DocsTitle>
           <p className="operation-id">
             <code>{data.operationId}</code>
@@ -122,7 +147,7 @@ export default function Page({ loaderData }: { loaderData: LoaderData }) {
         </DocsPage>
       ) : (
         <ContractProvider data={data.contract}>
-          <Guide path={data.path} />
+          <Guide path={data.path} end={end} />
         </ContractProvider>
       )}
     </DocsLayout>

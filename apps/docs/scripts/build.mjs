@@ -129,8 +129,15 @@ for (const body of styleBlocks) {
 }
 
 for (const file of html) {
-  const [problem] = pageProblems(readFileSync(file, "utf8"));
+  const source = readFileSync(file, "utf8");
+  const [problem] = pageProblems(source);
   if (problem) throw new Error(`${problem}: ${file}`);
+  // Every page but the not-found one ends with the previous and next pages of the menu (#707).
+  if (
+    file !== notFound &&
+    !/<nav class="page-nav" aria-label="[^"]+"><a rel="(prev|next)"/.test(source)
+  )
+    throw new Error(`Página sem anterior e próxima: ${file}`);
 }
 
 // What the build adds around the sources (pages, loader data, search index)

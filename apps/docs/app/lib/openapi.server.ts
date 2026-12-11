@@ -63,6 +63,9 @@ function operationDocument(path: string, method: string): Document {
 
 const operations = apiOperations(spec as unknown as Spec);
 
+// The operation of a reference page, by its slug (`api/<slug>`), for the search index.
+export const operationBySlug = new Map(operations.map((op) => [apiSlug(op.operationId), op]));
+
 // Every operation of the contract has a Portuguese title, and every title an
 // operation (operation-titles.ts). Either gap stops the build.
 const titles: Record<string, string> = operationTitles;

@@ -94,6 +94,8 @@ export function pageProblems(source) {
   if (/\son[a-z]+="/i.test(source)) problems.push("Handler inline");
   // A Suspense fragment streamed out of place shows only with JavaScript.
   if (/<template id="B:|hidden id="S:/.test(source)) problems.push("Fragmento adiado");
+  // A React element rendered where text was expected, like a page name of the menu.
+  if (source.includes("[object Object]")) problems.push("Objeto renderizado como texto");
   return problems;
 }
 

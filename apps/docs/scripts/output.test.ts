@@ -75,6 +75,7 @@ describe("saída da documentação", () => {
     expect(pageProblems('<p style="x">')).toEqual(["Atributo style"]);
     expect(pageProblems('<a onclick="x()">')).toEqual(["Handler inline"]);
     expect(pageProblems('<div hidden id="S:0">')).toEqual(["Fragmento adiado"]);
+    expect(pageProblems("<span>[object Object]</span>")).toEqual(["Objeto renderizado como texto"]);
   });
 
   it("aponta linha e coluna de cada travessão do texto autoral", () => {

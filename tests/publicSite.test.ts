@@ -27,7 +27,9 @@ import {
 } from "../apps/docs/app/components/contract.tsx";
 import { contractData } from "../apps/docs/app/lib/contract.server.ts";
 import { baseOptions } from "../apps/docs/app/lib/layout.tsx";
-import { apiSlug } from "../apps/docs/app/lib/openapi.ts";
+import { apiOperations, apiSlug, type Spec } from "../apps/docs/app/lib/openapi.ts";
+import { operationTitles } from "../apps/docs/app/lib/operation-titles.ts";
+import { initAdvancedSearch, withOperation } from "../apps/docs/app/lib/search-index.ts";
 import { publicErrorStatus, retryablePublicErrors } from "../packages/contracts/src/external.ts";
 import { validateAccessKey } from "../packages/fiscal-core/src/accessKey.ts";
 import { webhookEvents } from "../packages/contracts/src/webhooks.ts";
@@ -97,7 +99,14 @@ function docsFixture() {
   const page = (title: string) =>
     `<!doctype html><html lang="pt-BR"><head><title>${title}</title><meta name="description" content="Guia ${title} &amp; &quot;exemplo&quot;"/></head><body><main><h1>${title}</h1></main></body></html>`;
   writeFileSync(join(dir, "docs/index.html"), page("Início"));
-  writeFileSync(join(dir, "docs/contrato.html"), page("Contrato"));
+  // The date the guide's footer shows (page-nav.tsx), read back into its schema.org data.
+  writeFileSync(
+    join(dir, "docs/contrato.html"),
+    page("Contrato").replace(
+      "</main>",
+      '<footer class="page-end"><p class="page-updated">Atualizado em <time dateTime="2026-12-11">11/12/2026</time></p></footer></main>',
+    ),
+  );
   writeFileSync(join(dir, "docs/404.html"), page("Página não encontrada"));
   writeFileSync(join(dir, "docs/assets/app.js"), "export {};");
   writeFileSync(join(dir, "docs.data"), "[]");
@@ -1014,6 +1023,35 @@ describe("distribuição pública estática", () => {
       expect(og("image")).toBe("https://fiscal.example/landing/share-preview.png");
       expect(candidate.get("docs/contrato.html")).not.toContain("og:");
       expect(published.get("docs/404.html")).not.toContain("og:");
+      // schema.org for each guide (#707): the article with its date, and the trail to the home.
+      const data = (html: string | undefined) =>
+        Array.from(parse(html!).querySelectorAll('script[type="application/ld+json"]'), (block) =>
+          JSON.parse(block.textContent!),
+        );
+      expect(data(candidate.get("docs/contrato.html"))).toEqual([]);
+      expect(data(published.get("docs/404.html"))).toEqual([]);
+      const [contract] = data(published.get("docs/contrato.html"));
+      const [article, trail] = contract["@graph"];
+      expect(article).toMatchObject({
+        "@type": "TechArticle",
+        headline: "Contrato",
+        description: 'Guia Contrato & "exemplo"',
+        url: "https://fiscal.example/docs/contrato",
+        dateModified: "2026-12-11",
+        inLanguage: "pt-BR",
+      });
+      expect(trail.itemListElement.map((item: { item: string }) => item.item)).toEqual([
+        "https://fiscal.example/docs/",
+        "https://fiscal.example/docs/contrato",
+      ]);
+      const [home] = data(published.get("docs/index.html"));
+      expect(home["@graph"][0].dateModified).toBeUndefined();
+      expect(home["@graph"][1].itemListElement).toHaveLength(1);
+      // JSON inside HTML: the guide's "&" reaches the block escaped.
+      const block = parse(published.get("docs/contrato.html")!).querySelector(
+        'script[type="application/ld+json"]',
+      )!.textContent!;
+      expect(block).not.toMatch(/[<>&]/);
       // The landing's stylesheet, fonts and poster, and nothing else of /assets/.
       expect(published.get("robots.txt")).toContain(
         "Allow: /assets/landing-\nAllow: /assets/geist-\nAllow: /assets/hero-field-\n",
@@ -1372,6 +1410,29 @@ describe("arquivos de /developer/", () => {
       expect(copy).toContain(line);
   });
 
+  it("serve os exemplos .ts como texto, não como vídeo", () => {
+    // The asset layer types `.ts` as video/mp2t; a `_headers` rule replaces it (checked in
+    // `wrangler dev`). One splat per rule, matching any run of characters, as the layer reads it.
+    const headers = readFileSync("apps/console/public/_headers", "utf8");
+    const contentType = (path: string) => {
+      let value: string | undefined;
+      for (const block of headers.split(/\n(?=\S)/)) {
+        const [rule = "", ...lines] = block.split("\n");
+        const pattern = rule.split("*").map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+        if (!rule.startsWith("/") || !new RegExp(`^${pattern.join(".*")}$`).test(path)) continue;
+        for (const line of lines.map((text) => text.trim()))
+          if (line.startsWith("Content-Type: ")) value = line.slice(14);
+      }
+      return value;
+    };
+    const typescript = Object.keys(developerSources).filter((name) => name.endsWith(".ts"));
+    expect(typescript.length).toBeGreaterThan(0);
+    for (const name of typescript)
+      expect(contentType(`/developer/${name}`), name).toBe("text/plain; charset=utf-8");
+    for (const path of ["/developer/openapi.json", "/developer/SDK.md", "/docs/index.ts"])
+      expect(contentType(path), path).toBeUndefined();
+  });
+
   it("cobre todo endereço de /developer/ que o console e os guias citam", () => {
     const sources = [
       ...readdirSync(content).map((file) => join(content, file)),
@@ -1619,5 +1680,91 @@ describe("visualizador de XML de NF-e", () => {
     const meta = JSON.parse(readFileSync(join(content, "meta.json"), "utf8")).pages as string[];
     expect(meta.indexOf("visualizar-xml-nfe")).toBeGreaterThan(meta.indexOf("---Guias---"));
     expect(meta.indexOf("visualizar-xml-nfe")).toBeLessThan(meta.indexOf("---Referência---"));
+  });
+});
+
+describe("busca da documentação", () => {
+  // The reference as the docs index it (app/routes/search.ts): one page per operation of the
+  // versioned contract, titled in Portuguese, searched with the engine the browser runs.
+  const operations = apiOperations(api as Spec);
+  const titles: Record<string, string> = operationTitles;
+  const pages = operations.map((op) => {
+    const url = `/docs/api/${apiSlug(op.operationId)}`;
+    const index = {
+      id: url,
+      url,
+      title: titles[op.operationId]!,
+      structuredData: { headings: [], contents: [] },
+    };
+    return { op, index };
+  });
+  const engine = (indexed: boolean) =>
+    initAdvancedSearch({
+      indexes: pages.map(({ op, index }) => (indexed ? withOperation(index, op) : index)),
+    });
+  const firstPage = async (search: ReturnType<typeof engine>, term: string) =>
+    (await search.search(term)).find((hit) => hit.type === "page")?.url;
+
+  it("leva o identificador de cada operação à página dela", async () => {
+    const search = engine(true);
+    expect(await firstPage(search, "listDocuments")).toBe("/docs/api/listdocuments");
+    expect(await firstPage(search, "createIssuance")).toBe("/docs/api/createissuance");
+    for (const { op, index } of pages)
+      expect(await firstPage(search, op.operationId), op.operationId).toBe(index.url);
+  });
+
+  it("acha a operação pela rota, e sem o identificador só pelo título", async () => {
+    const route = operations.find((op) => op.operationId === "createIssuance")!;
+    expect(await firstPage(engine(true), `${route.method.toUpperCase()} ${route.path}`)).toBe(
+      "/docs/api/createissuance",
+    );
+    // The index before #707: the Portuguese title reached the page, the identifier did not.
+    expect(await firstPage(engine(false), "listDocuments")).toBeUndefined();
+    expect(await firstPage(engine(false), "Listar documentos")).toBe("/docs/api/listdocuments");
+  });
+
+  it("deixa o índice de um guia como estava", () => {
+    const guide = {
+      id: "/docs/conceitos",
+      url: "/docs/conceitos",
+      title: "Conceitos",
+      structuredData: { headings: [], contents: [{ heading: undefined, content: "Texto" }] },
+    };
+    expect(withOperation(guide, undefined)).toBe(guide);
+  });
+});
+
+describe("estrutura dos guias", () => {
+  // What each guide is outside its code blocks, where `#` starts a comment, not a heading.
+  const prose = (source: string) => source.replace(/^```[\s\S]*?^```/gm, "");
+
+  it("descreve cada guia em até 160 caracteres, o que a busca mostra inteiro", () => {
+    for (const [name, source] of Object.entries(guides)) {
+      const description = /^description: (.+)$/m.exec(source)?.[1] ?? "";
+      expect(description.length, name).toBeGreaterThan(0);
+      expect(description.length, name).toBeLessThanOrEqual(160);
+    }
+  });
+
+  it("desce os títulos um nível por vez, a partir do título da página", () => {
+    for (const [name, source] of Object.entries(guides)) {
+      let level = 1;
+      for (const [, marks] of prose(source).matchAll(/^(#{1,6}) /gm)) {
+        expect(
+          marks!.length,
+          `${name}: h${level} seguido de h${marks!.length}`,
+        ).toBeLessThanOrEqual(level + 1);
+        level = marks!.length;
+      }
+    }
+  });
+
+  it("não repete o id do conteúdo, alvo do link de pular, nem deixa cabeçalho de tabela vazio", () => {
+    for (const [name, source] of Object.entries(guides)) {
+      expect(prose(source), name).not.toMatch(/\[#conteudo\]/);
+      for (const [row] of prose(source).matchAll(/^\|.*\|\n\|\s*:?-{3,}/gm))
+        for (const cell of row.split("\n")[0]!.split("|").slice(1, -1))
+          expect(cell.trim(), `${name}: ${row.split("\n")[0]}`).not.toBe("");
+    }
   });
 });
