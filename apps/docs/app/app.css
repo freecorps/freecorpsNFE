@@ -84,6 +84,13 @@
   --color-orange-400: light-dark(#7a5810, #e6c46a);
   --color-yellow-400: light-dark(#7a5810, #e6c46a);
   --color-red-400: light-dark(#a1362e, #ef8f7d);
+  /* On a light page Fumadocs uses the 600 shades (text-green-600 and so on);
+     Tailwind's own reach only 3:1 on --night, so they take the light values. */
+  --color-green-600: #25633f;
+  --color-blue-600: #4a650a;
+  --color-orange-600: #7a5810;
+  --color-yellow-600: #7a5810;
+  --color-red-600: #a1362e;
 }
 /* The reader's choice (ThemeChoice), over the system's. */
 :root.light {
@@ -92,7 +99,9 @@
 :root.dark {
   color-scheme: dark;
 }
-:is(#nd-sidebar, #nd-sidebar-mobile) {
+/* :root keeps this above Fumadocs' own `.dark #nd-sidebar`, which would
+   bring back its grey neutrals in the dark theme. */
+:root :is(#nd-sidebar, #nd-sidebar-mobile) {
   --color-fd-muted: var(--surface);
   --color-fd-secondary: var(--surface);
   --color-fd-muted-foreground: var(--muted);

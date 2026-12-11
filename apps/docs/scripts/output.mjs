@@ -86,6 +86,32 @@ export function rewriteHtml(source, rules, writeScript) {
   return { html, styleBlocks };
 }
 
+// The operations of the contract (paths of an OpenAPI document) that the
+// built search index (search.json) does not lead to by their identifier and
+// route: the entry app/routes/search.ts adds to each reference page (#707).
+export function unsearchableOperations(index, spec) {
+  const found = new Set();
+  const visit = (node) => {
+    if (Array.isArray(node)) node.forEach(visit);
+    else if (node && typeof node === "object") {
+      if (typeof node.url === "string" && typeof node.content === "string")
+        found.add(`${node.url} ${node.content}`);
+      Object.values(node).forEach(visit);
+    }
+  };
+  visit(index);
+  const missing = [];
+  for (const [path, item] of Object.entries(spec.paths ?? {}))
+    for (const [method, operation] of Object.entries(item ?? {})) {
+      const id = operation?.operationId;
+      if (typeof id !== "string") continue;
+      const entry = `${id} ${method.toUpperCase()} ${path}`;
+      if (![...found].some((line) => line.startsWith("/docs/api/") && line.endsWith(` ${entry}`)))
+        missing.push(id);
+    }
+  return missing;
+}
+
 // Reasons a finished page cannot ship under the CSP or without JavaScript.
 export function pageProblems(source) {
   const problems = [];
@@ -114,13 +140,20 @@ export function dashPositions(source) {
 // missing address under /docs. Hydrated at an address other than /docs/404,
 // React Router would match the guide route and fail to load its data, so the
 // page ships without scripts: plain HTML with links, readable like the others.
-// Without scripts, the layout's buttons (search, mobile menu) would do
-// nothing, so they leave too; the links stay.
-export function staticPage(source) {
+// Without scripts, the layout's buttons (search, mobile menu, theme choice)
+// would do nothing, so they leave too, with the theme group they empty; the
+// links stay. `keep(src)` names the plain scripts that stay, such as the one
+// that applies the reader's theme before the first paint (#707).
+/** @param {string} source @param {(src: string) => boolean} [keep] */
+export function staticPage(source, keep = () => false) {
   return source
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, "")
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, (tag) => {
+      const src = /^<script src="([^"]+)">/.exec(tag)?.[1];
+      return src && keep(src) ? tag : "";
+    })
     .replace(/<link\b[^>]*\brel="modulepreload"[^>]*>/g, "")
-    .replace(/<button\b[^>]*>[\s\S]*?<\/button>/g, "");
+    .replace(/<button\b[^>]*>[\s\S]*?<\/button>/g, "")
+    .replace(/<div role="group" aria-label="Tema" class="theme-choice"><\/div>/g, "");
 }
 
 // /docs/assets/* is served as immutable (apps/console/public/_headers), so

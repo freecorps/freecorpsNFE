@@ -63,7 +63,7 @@ página da operação (#707).
 
 O fim de cada página mostra a data do último commit que mudou o guia, no fuso
 de Brasília (`app/lib/updated.server.ts`, lida do Git no build; fora de um
-checkout Git a data some), e os links para a página anterior e a próxima do
+checkout Git ou num clone raso a data some), e os links para a página anterior e a próxima do
 menu, num `<nav>` com nome e `rel="prev"` e `rel="next"`
 (`app/components/page-nav.tsx`). As páginas da referência têm só os links.
 
@@ -167,7 +167,8 @@ paleta clara do painel, e o leitor escolhe Claro, Escuro ou Sistema no topo
 painel: vale nos dois lugares. Cada token de `app.css` é
 `light-dark(claro, escuro)`, então a página segue `prefers-color-scheme` mesmo
 sem JavaScript; as classes `light` e `dark` que o `next-themes` põe no `<html>`
-antes da primeira pintura fixam a escolha. O fósforo como texto ou linha fina
+antes da primeira pintura fixam a escolha, e a cor da barra do navegador
+(`theme-color`) acompanha a escolha explícita. O fósforo como texto ou linha fina
 usa `--accent`, mais escuro no claro, para manter o contraste. A landing
 continua só escura ([DESIGN.md](../../DESIGN.md#cor)). Os tokens de
 `landing/landing.css` estão mapeados nas
@@ -216,10 +217,11 @@ pelo Worker, que faz duas leituras internas da camada de assets.
 `/docs/404` é a rota `docs/404` do app da documentação (`not-found.tsx`),
 prerenderizada em `docs/404.html`. O build retira dela os scripts: hidratada
 em outro endereço, a rota de guia do React Router tentaria carregar dados que
-não existem. Saem também os botões do layout (busca e menu do celular), que
-sem JavaScript não fariam nada. A página é HTML estático com os estilos e a
+não existem. Fica só o script do `next-themes`, que aplica o tema escolhido
+antes da pintura. Saem também os botões do layout (busca, menu do celular e
+escolha de tema), que sem JavaScript não fariam nada. A página é HTML estático com os estilos e a
 navegação em links, fica fora do sitemap, mantém `X-Robots-Tag: noindex`, e
-a prova do site confere o link de volta e a ausência de script e botão.
+a prova do site confere o link de volta e a ausência de módulo e botão.
 Como `docs/404.html` é um arquivo, o próprio `/docs/404` está em
 `run_worker_first` (coberto por `/docs/*` desde a #425), e o Worker responde a
 ele também com 404.

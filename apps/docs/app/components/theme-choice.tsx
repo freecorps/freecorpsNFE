@@ -1,5 +1,5 @@
 import { useTheme } from "fumadocs-ui/provider/base";
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 // Claro, Escuro or Sistema, as in the panel's account settings, under the same storage key
 // (root.tsx): a choice made in either place holds in both. Fumadocs' own switch has icon
@@ -61,4 +61,18 @@ export function ThemeChoice() {
       ))}
     </div>
   );
+}
+
+// The colours of the two theme-color metas in root.tsx, which follow the system. With an
+// explicit choice, the browser bar follows the page instead, as in the panel (theme.ts).
+const barColor = { light: "#f7f8f4", dark: "#09100d" } as const;
+
+export function ThemeColor() {
+  const { theme, resolvedTheme } = useTheme();
+  useEffect(() => {
+    const chosen = theme === "light" || theme === "dark" ? theme : undefined;
+    for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'))
+      meta.content = barColor[chosen ?? (meta.media.includes("dark") ? "dark" : "light")];
+  }, [theme, resolvedTheme]);
+  return null;
 }

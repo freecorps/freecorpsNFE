@@ -10,6 +10,7 @@ import {
   splitMarkdown,
   staticPage,
   unhashedAssets,
+  unsearchableOperations,
 } from "./output.mjs";
 
 describe("saída da documentação", () => {
@@ -89,14 +90,45 @@ describe("saída da documentação", () => {
   it("serve a página de não encontrado sem scripts nem botões, com estilos e links", () => {
     const page = staticPage(
       '<head><link rel="modulepreload" href="/docs/assets/a-12345678.js"/><link rel="stylesheet" href="/docs/assets/b-12345678.css"/></head>' +
-        '<header><button type="button" aria-label="Abrir busca"><svg></svg></button><a href="/">Início</a></header>' +
+        '<header><button type="button" aria-label="Abrir busca"><svg></svg></button><a href="/">Início</a>' +
+        '<div role="group" aria-label="Tema" class="theme-choice"><button type="button" aria-label="Claro"></button></div></header>' +
         '<main><h1>Página não encontrada</h1><a href="/docs/">Ir</a></main>' +
         '<script src="/docs/assets/inline/0123456789abcdef.js"></script><script type="module" src="/x.js"></script>',
     );
-    expect(page).not.toMatch(/<script|modulepreload|<button/);
+    expect(page).not.toMatch(/<script|modulepreload|<button|theme-choice/);
     expect(page).toContain('<a href="/">Início</a>');
     expect(page).toContain('rel="stylesheet"');
     expect(page).toContain('<a href="/docs/">');
+  });
+
+  it("mantém na página estática só o script escolhido, como o do tema", () => {
+    const page = staticPage(
+      '<head></head><script src="/docs/assets/inline/0123456789abcdef.js"></script>' +
+        '<script src="/docs/assets/inline/fedcba9876543210.js"></script><script type="module" src="/x.js"></script>',
+      (src) => src.endsWith("/0123456789abcdef.js"),
+    );
+    expect(page.match(/<script[^>]*>/g)).toEqual([
+      '<script src="/docs/assets/inline/0123456789abcdef.js">',
+    ]);
+  });
+
+  it("aponta a operação que o índice da busca não acha pelo identificador", () => {
+    const spec = {
+      paths: {
+        "/v1/documents": { get: { operationId: "listDocuments" } },
+        "/v1/issuances": { post: { operationId: "createIssuance" }, parameters: [] },
+      },
+    };
+    const entry = (url: string, content: string) => ({ id: url, url, content, type: "text" });
+    const index: { docs: Record<string, ReturnType<typeof entry>> } = {
+      docs: {
+        "1": entry("/docs/api/listdocuments", "listDocuments GET /v1/documents"),
+        "2": entry("/docs/conceitos", "createIssuance POST /v1/issuances"),
+      },
+    };
+    expect(unsearchableOperations(index, spec)).toEqual(["createIssuance"]);
+    index.docs["3"] = entry("/docs/api/createissuance", "createIssuance POST /v1/issuances");
+    expect(unsearchableOperations(index, spec)).toEqual([]);
   });
 
   it("aceita como imutável só nomes com hash do conteúdo", () => {

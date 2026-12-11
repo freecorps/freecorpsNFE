@@ -14,6 +14,7 @@ import fontPreloads from "virtual:font-preloads";
 import { adClickId, withAdClick } from "../../../platform/ad-click.ts";
 import "./app.css";
 import { SearchDialog } from "./components/search.tsx";
+import { ThemeColor } from "./components/theme-choice.tsx";
 import { translations } from "./lib/translations.ts";
 import NotFound from "./routes/not-found.tsx";
 
@@ -80,6 +81,7 @@ export function Layout({ children }: { children: ReactNode }) {
           search={{ SearchDialog }}
           i18n={{ locale: "pt-BR", translations }}
         >
+          <ThemeColor />
           {children}
         </RootProvider>
         <ScrollRestoration />
