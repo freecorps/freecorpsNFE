@@ -707,7 +707,7 @@ export const operationDocs: { [K in RouteName]: RouteDoc<K> } = {
   getCapture: {
     summary: "Consultar captura de NF-e",
     description:
-      "Devolve estado, versão, checkpoint, último NSU informado pela Receita, próxima consulta permitida e certificado da captura do projeto da chave. `data` é `null` quando o projeto não tem captura para a empresa, inclusive quando a captura dela pertence ao console.",
+      "Devolve estado, versão, checkpoint, último NSU informado pela Receita, próxima consulta permitida e certificado da captura do projeto da chave. `data` é `null` quando o projeto não tem captura para a empresa, inclusive quando a captura dela pertence ao painel.",
     example: {
       environment: "production",
       request: { path: none, query: company, body: none },
