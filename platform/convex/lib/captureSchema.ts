@@ -270,6 +270,11 @@ export const captureTables = {
     delivery: captureAlertDelivery,
     /** When the e-mail was handed to the provider, for the hourly ceiling. */
     sentAt: v.optional(v.number()),
+    /**
+     * E-mails handed to the provider for this alert (#693): 1 after the first, 2 after the one
+     * retry of a `failed` delivery. Absent before the first, and on alerts older than the retry.
+     */
+    attempts: v.optional(v.number()),
     createdAt: v.number(),
   })
     .index("by_key", ["key"])

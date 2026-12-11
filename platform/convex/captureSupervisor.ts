@@ -6,7 +6,9 @@ import { internalAction, internalMutation } from "./_generated/server";
 import { deliverMail } from "./lib/accountMail";
 import { certificateHead } from "./lib/certificateAccess";
 import {
+  ALERT_MAIL_ATTEMPTS,
   ALERT_MAIL_HOURLY_LIMIT,
+  ALERT_MAIL_RETRY_DELAY,
   SUPERVISION_INTERVAL,
   captureAlertDestination,
   raiseCaptureAlert,
@@ -455,20 +457,30 @@ const mailAlert = v.object({
   operationId: v.optional(v.id("operations")),
   createdAt: v.number(),
   stream: v.union(v.null(), mailStream),
+  /** Which e-mail of the alert this is (#693): 1, or 2 on the retry of a `failed` one. */
+  attempt: v.optional(v.number()),
 });
 
 /**
- * Takes an alert's e-mail for delivery, once: only a `pending` alert, and only while the
- * deployment handed fewer than `ALERT_MAIL_HOURLY_LIMIT` e-mails to the provider in the last hour;
- * past that it is `suppressed`, still logged and listed. A mass event (the transport removed for
- * every company, say) is one line per company in the log, not a mailbox flood.
+ * Takes an alert's e-mail for delivery, once: only a `pending` alert, or, with `retry`, a `failed`
+ * one that has not used its `ALERT_MAIL_ATTEMPTS` (#693). Never a `sent`, `uncertain` or
+ * `suppressed` one. Only while the deployment handed fewer than `ALERT_MAIL_HOURLY_LIMIT` e-mails
+ * to the provider in the last hour; past that it is `suppressed`, still logged and listed. A mass
+ * event (the transport removed for every company, say) is one line per company in the log, not a
+ * mailbox flood.
  */
 export const claimAlert = internalMutation({
-  args: { alertId: v.id("captureAlerts") },
+  args: { alertId: v.id("captureAlerts"), retry: v.optional(v.boolean()) },
   returns: v.union(v.null(), mailAlert),
-  handler: async (ctx, { alertId }) => {
+  handler: async (ctx, { alertId, retry }) => {
     const alert = await ctx.db.get("captureAlerts", alertId);
-    if (alert?.delivery !== "pending") return null;
+    if (!alert) return null;
+    // A `failed` alert had one e-mail, even one claimed before `attempts` existed.
+    const attempt = (alert.attempts ?? (alert.delivery === "failed" ? 1 : 0)) + 1;
+    const due =
+      alert.delivery === "pending" ||
+      (retry === true && alert.delivery === "failed" && attempt <= ALERT_MAIL_ATTEMPTS);
+    if (!due) return null;
     // The destination removed between the alert and its turn: it stays listed and logged.
     if (!captureAlertDestination()) {
       await ctx.db.patch("captureAlerts", alertId, { delivery: "unconfigured" });
@@ -490,7 +502,11 @@ export const claimAlert = internalMutation({
       );
       return null;
     }
-    await ctx.db.patch("captureAlerts", alertId, { delivery: "sending", sentAt: now });
+    await ctx.db.patch("captureAlerts", alertId, {
+      delivery: "sending",
+      sentAt: now,
+      attempts: attempt,
+    });
     const stream = alert.streamId ? await ctx.db.get("captureStreams", alert.streamId) : null;
     const own =
       stream?.organizationId === alert.organizationId && stream.companyId === alert.companyId;
@@ -505,6 +521,7 @@ export const claimAlert = internalMutation({
       streamId: alert.streamId ?? null,
       ...(alert.operationId ? { operationId: alert.operationId } : {}),
       createdAt: alert.createdAt,
+      attempt,
       stream: own
         ? {
             checkpoint: stream.checkpoint,
@@ -526,15 +543,31 @@ export const claimAlert = internalMutation({
   },
 });
 
+/**
+ * Records how the e-mail ended. A `failed` one the provider refused with nothing sent
+ * (`nothingSent`) gets one retry `ALERT_MAIL_RETRY_DELAY` later while it has attempts left (#693);
+ * the retry passes the hourly ceiling again. `sent` and `uncertain` end the alert's e-mail.
+ */
 export const finishAlert = internalMutation({
   args: {
     alertId: v.id("captureAlerts"),
     delivery: v.union(v.literal("sent"), v.literal("failed"), v.literal("uncertain")),
+    nothingSent: v.optional(v.boolean()),
   },
   returns: v.null(),
-  handler: async (ctx, { alertId, delivery }) => {
+  handler: async (ctx, { alertId, delivery, nothingSent }) => {
     const alert = await ctx.db.get("captureAlerts", alertId);
-    if (alert?.delivery === "sending") await ctx.db.patch("captureAlerts", alertId, { delivery });
+    if (alert?.delivery !== "sending") return null;
+    await ctx.db.patch("captureAlerts", alertId, { delivery });
+    if (
+      delivery === "failed" &&
+      nothingSent === true &&
+      (alert.attempts ?? 1) < ALERT_MAIL_ATTEMPTS
+    )
+      await ctx.scheduler.runAfter(ALERT_MAIL_RETRY_DELAY, internal.captureSupervisor.deliver, {
+        alertId,
+        retry: true,
+      });
     return null;
   },
 });
@@ -771,16 +804,17 @@ export function alertMail(alert: Infer<typeof mailAlert>) {
 }
 
 /**
- * Sends an alert's e-mail once. A timeout or an unreadable answer is `uncertain` and is not sent
- * again: the provider may have accepted it, and the alert stays in the list either way.
+ * Sends an alert's e-mail. A timeout or an unreadable answer is `uncertain` and is not sent again:
+ * the provider may have accepted it, and the alert stays in the list either way. A refusal
+ * (`failed`) is retried once, by `finishAlert` scheduling this with `retry` (#693).
  */
 export const deliver = internalAction({
-  args: { alertId: v.id("captureAlerts") },
+  args: { alertId: v.id("captureAlerts"), retry: v.optional(v.boolean()) },
   returns: v.null(),
-  handler: async (ctx, { alertId }) => {
+  handler: async (ctx, { alertId, retry }) => {
     const alert: Infer<typeof mailAlert> | null = await ctx.runMutation(
       internal.captureSupervisor.claimAlert,
-      { alertId },
+      { alertId, ...(retry ? { retry } : {}) },
     );
     if (!alert) return null;
     const destination = captureAlertDestination();
@@ -792,19 +826,29 @@ export const deliver = internalAction({
       return null;
     }
     const { subject, text } = alertMail(alert);
-    const delivery = await sendAlertMail(destination, subject, text, `capture-alert/${alertId}`);
+    // The retry is another e-mail: the first was refused, so its key named nothing sent.
+    const attempt = alert.attempt ?? 1;
+    const key = attempt > 1 ? `capture-alert/${alertId}/${attempt}` : `capture-alert/${alertId}`;
+    const delivery = await sendAlertMail(destination, subject, text, key);
     if (delivery !== "sent")
-      console.warn(JSON.stringify({ type: "capture_alert_delivery", alertId, delivery }));
-    await ctx.runMutation(internal.captureSupervisor.finishAlert, { alertId, delivery });
+      console.warn(JSON.stringify({ type: "capture_alert_delivery", alertId, delivery, attempt }));
+    // Ember Mail's refusal (`not_sent`) left nothing; Email Sending's `failed` may be a bounce of
+    // one address after another took the message, and a retry would e-mail that one twice.
+    const nothingSent = delivery === "failed" && destination.service.provider === "mail";
+    await ctx.runMutation(internal.captureSupervisor.finishAlert, {
+      alertId,
+      delivery,
+      ...(nothingSent ? { nothingSent } : {}),
+    });
     return null;
   },
 });
 
 /**
  * Hands one e-mail to the provider: `sent` once it accepted the message, `failed` on a refusal (4xx),
- * `uncertain` on a timeout, a 5xx or no answer, since it may have accepted it. No retry, as before:
- * an uncertain alert is not sent again. The idempotency key still makes a repeated call of the same
- * alert one e-mail in the service.
+ * `uncertain` on a timeout, a 5xx or no answer, since it may have accepted it. No retry here: an
+ * uncertain alert is not sent again, and a failed one is retried later by `finishAlert`. The
+ * idempotency key still makes a repeated call of the same attempt one e-mail in the service.
  */
 async function sendAlertMail(
   destination: NonNullable<ReturnType<typeof captureAlertDestination>>,

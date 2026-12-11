@@ -317,8 +317,10 @@ tabela `captureAlerts` e no mesmo e-mail operacional da
 com um teto próprio de 20 e-mails por hora no deployment, separado do teto dos
 alertas da captura: uma rajada de operações não segura o e-mail de uma
 atenção da captura. Passado o teto, o alerta fica `suppressed`, só no log e na
-lista. Cada alerta é uma linha `capture_alert` no log, com o id da operação, e
-nunca traz CNPJ, nome, pedido ou resposta. Organização em encerramento não
+lista. Um e-mail que o Ember Mail recusou (`failed`) tem uma nova tentativa
+uma hora depois, e um sem resposta (`uncertain`) não é reenviado, como na
+[supervisão](CAPTURE.md#supervisão-e-alertas-422). Cada alerta é uma linha
+`capture_alert` no log, com o id da operação, e nunca traz CNPJ, nome, pedido ou resposta. Organização em encerramento não
 recebe alerta, porque o purge esvazia a tabela. Num deployment sem o perfil da
 plataforma (preview de prova, destino de restauração), o destino recusa antes
 de gravar, e a recusa só vai ao log (`operation_alert_error`): o alerta nunca
@@ -350,7 +352,11 @@ avisa uma vez").
 (#679), com a chave de deploy, devolve o que está parado em todas as
 organizações: operações `paused` e `failed` contadas por tarefa e por código,
 com a data da mais antiga; entregas de webhook esperando (`queued` e
-`retry_wait`) e pausadas, com a criação da mais antiga; lotes de importação
+`retry_wait`) e pausadas, com a criação da mais antiga, e as últimas 200 com
+falha contadas por código, com o agendamento da última tentativa da mais
+recente (#693; é aí
+que aparece um destino fora por dias, cujo roteiro está em
+[WEBHOOKS.md](WEBHOOKS.md#destino-fora-por-dias)); lotes de importação
 ainda abertos, com a criação do mais antigo; e as últimas 500 linhas de
 alertas da captura e de operação contadas por estado de entrega, com a data do
 mais antigo não entregue. Só números, estados, nomes de tarefa, códigos e
