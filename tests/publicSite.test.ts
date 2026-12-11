@@ -567,14 +567,17 @@ describe("distribuição pública estática", () => {
     expect(help).not.toMatch(/rascunhos, sem vigência/);
     // First response: no deadline (maintainer's decision of 27/10/2026, suporte-email.md).
     expect(help).toContain("Respondemos assim que possível, sem prazo garantido.");
-    // While the catalog is off, plan requests go to the help channel (decision of 27/10/2026),
-    // and the plan errors elsewhere link to it instead of naming the address.
-    expect(help).toMatch(/peça o plano[^.]*\(#pedir-ajuda\)/);
-    expect(guides["captura-nfe"]).toMatch(
-      /solicitar o plano à Freecorps\]\(\/docs\/ajuda#pedir-ajuda\)/,
-    );
-    expect(guides.contrato).toMatch(/solicitar um plano\]\(\/docs\/ajuda#pedir-ajuda\)/);
-    expect(help).toMatch(/catálogo de planos está desligado/);
+    // The catalog is on in production since 09/12/2026 (BILLING.md, #35): the organization
+    // activates its plan in the console, and the plan errors elsewhere link to the help section
+    // that says how (#704). The prices stay on the landing, the page that owns them.
+    expect(help).toContain("](/#planos)");
+    expect(help).toMatch(/ativa o plano em <Ui>Uso e plano<\/Ui>/);
+    expect(guides["captura-nfe"]).toMatch(/\[ativa o plano\]\(\/docs\/ajuda#planos\)/);
+    expect(guides.contrato).toMatch(/\[ativar um plano maior\]\(\/docs\/ajuda#planos\)/);
+    for (const [name, source] of Object.entries(guides))
+      expect(source, name).not.toMatch(
+        /catálogo (de planos )?está desligado|atribuído pela Freecorps|solicitar o plano à Freecorps/,
+      );
     for (const claim of [
       /R\$\s?\d/,
       /\d+\s*(dias? úteis|horas? úteis|dias? corridos)/i,
@@ -662,7 +665,7 @@ describe("distribuição pública estática", () => {
     // Accepting a gap's loss is the owner's, with a reason, for console and integration captures
     // alike (#442, owner's decision of 26/10/2026); it is no longer "in decision".
     expect(guide).not.toMatch(/em decisão/i);
-    expect(guide).toMatch(/só o `owner`/);
+    expect(guide).toMatch(/só o Proprietário/);
     expect(guide).toMatch(/motivo/);
     for (const code of [
       "SOURCE_COOLDOWN",

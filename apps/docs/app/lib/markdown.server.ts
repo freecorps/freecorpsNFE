@@ -74,7 +74,7 @@ const renderers: Record<string, (data: PlaceholderData) => string> = {
   },
   Operations: () =>
     table(
-      ["Rota", "operationId", "Método do SDK", "Escopo", "Retry automático", "Página máxima"],
+      ["Rota", "operationId", "Método do SDK", "Escopo", "Repetição automática", "Página máxima"],
       operations.map((op) => [
         `\`${op.method} ${op.path}\``,
         op.operationId,

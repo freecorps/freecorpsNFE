@@ -115,7 +115,7 @@ conferirem com a reserva.
 
 Cancelar um envio pendente expira a reserva e remove seu blob. Cancelar um
 arquivo já aceito recebe `ALREADY_ACCEPTED`; não desfaz processamento. No
-painel, "Cancelar uploads pendentes" encerra de vez a sequência em curso, antes
+painel, "Cancelar envios pendentes" encerra de vez a sequência em curso, antes
 de ouvir o servidor: o envio ativo é abortado e a resposta tardia de ticket,
 upload ou confirmação não inicia o arquivo seguinte. Cada arquivo pendente é
 cancelado por conta própria, e o aviso conta só o que o servidor confirmou:
@@ -422,7 +422,7 @@ o botão, porque o processador não muda quando o parser muda; a tela aponta
 "Reprocessar recusas técnicas" em "Arquivos recusados", no fim da página
 ([abaixo](#recusas-técnicas-de-um-leitor-anterior)). "Retomar esta
 importação" desabilitado diz por quê (nenhum arquivo aguarda envio, falta o XML
-original de tal arquivo, cancelamento aguardando resposta, lote de integração), e o aviso sobre "Cancelar uploads pendentes" só
+original de tal arquivo, cancelamento aguardando resposta, lote de integração), e o aviso sobre "Cancelar envios pendentes" só
 aparece com o botão. Lotes de integração não oferecem envio, retomada,
 cancelamento nem reprocessamento; o servidor continua respondendo
 `INTEGRATION_RECORD`. Evidência em
