@@ -175,11 +175,10 @@ Workpool depois da data exata, pois o componente agrupa horários em segmentos.
 Nenhuma action dorme aguardando janela. Retry automático do Workpool fica
 desativado; o domínio decide se pode repetir ou precisa reconciliar.
 
-Cada operação tem watchdog persistido. `recoverBatch` consulta o índice
-`by_recoveryAt`, com no máximo 20 operações por chamada. Não lê operações
-terminais ou futuras nem varre a base. Trabalho ainda pendente no pool é
-observado sem reenfileiramento duplicado. O watchdog não depende de cron;
-`FNFE_CRONS=off` permanece aplicado ao ambiente local e de validação.
+Cada operação tem watchdog persistido: `schedule` grava `recoveryAt` e agenda
+`recoverOne` para essa data. Trabalho ainda pendente no pool é observado sem
+reenfileiramento duplicado. O watchdog não depende de cron, e a
+[varredura](#varredura-e-alertas-de-operação) cobre o watchdog que não volta.
 
 O orçamento é de seis chamadas de execução/reconciliação e doze recuperações.
 Retomar resposta/checkpoint não repete a chamada externa. Esgotamento pausa;
@@ -197,6 +196,104 @@ executor. Se a incerteza persistir, a operação pausa de novo com
 orçamento de doze (`RECOVERY_BUDGET_EXHAUSTED` ao esgotar). Sem reconciliador,
 a retomada de operação incerta é recusada com `RECONCILIATION_REQUIRED`;
 operação esgotada sem incerteza, com `ATTEMPTS_EXHAUSTED`.
+
+## Varredura e alertas de operação
+
+O watchdog de uma operação pode não voltar: o callback do pool se perde e o
+`recoverOne` agendado por `schedule` ou pelo claim (no fim da lease) falha ou
+não roda. Antes da #667, nada revisitava a operação depois disso. A varredura
+de recuperação (`lib/operationRecovery.ts`) é o apoio desse caso.
+
+**Cadeia, não cron.** `operations.sweep` roda numa cadeia que se reagenda,
+como a [supervisão da captura](CAPTURE.md#supervisão-e-alertas-422):
+`schedule` arma a cadeia sempre que não há execução pendente ou em andamento,
+e cada execução consome a sua geração (`operationRecovery.generation`), de
+modo que uma execução atrasada ou duplicada não faz nada. Enquanto alguma
+operação tiver `recoveryAt`, a execução agenda a seguinte para dali a 5
+minutos, ou para 1 segundo depois quando leu um lote cheio. Sem operação com
+data de recuperação, a cadeia para, e a próxima operação agendada a arma de
+novo. `crons.ts` continua vazio e `FNFE_CRONS=off` continua em todos os
+perfis, mas a variável não controla a varredura, assim como não controla o
+watchdog de cada operação nem a supervisão da captura: a varredura roda em
+todo deployment com operação viva, inclusive no sandbox hospedado, porque sem
+ela uma operação cujo watchdog se perdeu fica parada para sempre. Ela não consulta fonte externa, não antecipa
+`nextAttemptAt` nem janela da fonte e não reinicia orçamento: só faz o que o
+watchdog de cada operação já faria.
+
+Diferente da supervisão da captura, que é por empresa, a varredura é uma
+agenda do deployment inteiro. A [ADR 0007](../adr/0007-captura-fiscal-no-site.md)
+(§4) deixa "os crons gerais do site" desligados até decisão própria e não
+trata desse caso. Esta é a exceção registrada: uma cadeia interna, fora de
+`crons.ts`, que existe só enquanto há operação com `recoveryAt` e não liga
+nenhuma rotina nova. Ligar crons gerais continua dependendo daquela decisão.
+
+**O que cada execução faz.** `recoverBatch` lê o índice `by_recoveryAt` até a
+hora atual, com no máximo 20 operações (`RECOVERY_BATCH`); não lê operações
+terminais, pausadas ou futuras, nem varre a base. Cada operação lida passa
+pelo mesmo `recover` do watchdog: trabalho pendente no pool é só observado, e
+uma tentativa em `calling` ou incerta vai a `reconciling` com o
+reconciliador, ou pausa com `RECONCILIATION_REQUIRED` sem ele, sem executar
+de novo. A operação recuperada recebe outra data, fora da janela, então uma
+segunda varredura, o `recoverOne` atrasado ou um `recoverBatch` repetido não
+mudam nada (prova: `platform/convex/operationRecovery.test.ts` › "varredura
+repetida não altera a operação recuperada nem duplica alerta, auditoria ou
+agendamento").
+
+**Uma operação quebrada não trava as outras.** Cada operação do lote é
+recuperada na sua própria subtransação (`recoverOne`). Se ela lançar, por um
+registro inesperado, só ela é desfeita: o `recoveryAt` dela avança um
+intervalo da varredura, para não ocupar a frente do índice, sai uma linha
+`operation_recovery_error` com o id, o nome do erro e o começo da mensagem,
+cortada antes de qualquer valor entre aspas ou estruturado e com dígitos em
+forma de CNPJ ou sequências de 11 dígitos ou mais mascarados, e um alerta `operation_stalled` com o código
+`RECOVERY_FAILED`, um por geração, que substitui o de parada no mesmo
+incidente. As outras seguem (prova:
+`platform/convex/operationRecovery.test.ts` › "lote cheio continua logo; uma
+operação cuja recuperação lança é pulada sem travar as outras").
+
+**A cadeia não para em silêncio.** O lote inteiro roda como subtransação, com
+limites próprios. Se lançar, só ele é desfeito: a execução agenda a seguinte,
+grava em `operationRecovery.failingSince` a geração em que a sequência de
+falhas começou e registra uma linha `operation_recovery_error` com a geração.
+Esse caso só vai para o log, sem alerta, porque não há empresa a quem
+atribuí-lo. Um lote bem-sucedido encerra a sequência (prova:
+`platform/convex/operationRecovery.test.ts` › "lote que lança inteiro ainda
+agenda a próxima varredura e registra a sequência de falhas").
+
+**Alertas para a Freecorps.** Dois casos viram alerta da Freecorps, na mesma
+tabela `captureAlerts` e no mesmo e-mail operacional da
+[supervisão da captura](../operacao/captura-fiscal.md#alertas-da-captura),
+com um teto próprio de 20 e-mails por hora no deployment, separado do teto dos
+alertas da captura: uma rajada de operações não segura o e-mail de uma
+atenção da captura. Passado o teto, o alerta fica `suppressed`, só no log e na
+lista. Cada alerta é uma linha `capture_alert` no log, com o id da operação, e
+nunca traz CNPJ, nome, pedido ou resposta. Organização em encerramento não
+recebe alerta, porque o purge esvazia a tabela. Num deployment sem o perfil da
+plataforma (preview de prova, destino de restauração), o destino recusa antes
+de gravar, e a recusa só vai ao log (`operation_alert_error`): o alerta nunca
+desfaz a pausa nem a recuperação.
+
+| Alerta              | Quando                                                                                                                                                                                                                                             | Chave                                    | O que fazer                                                                                                                                    |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `operation_paused`  | A operação pausou porque o protocolo desistiu: `ATTEMPTS_EXHAUSTED`, `RECONCILIATION_REQUIRED` ou `RECOVERY_BUDGET_EXHAUSTED`. Só uma pessoa a retoma                                                                                              | Operação e geração da pausa              | Abra a operação pelo id em Operação e suporte da organização; a retomada de operação incerta reconcilia antes de qualquer reenvio. Não a edite |
+| `operation_stalled` | A varredura achou a operação mais de 5 leases (5 minutos) depois do seu `recoveryAt`: o watchdog não voltou. Ela é recuperada na mesma execução, e a linha `operation_stalled` vai para o log. Com `RECOVERY_FAILED`, a própria recuperação lançou | Operação, geração e a data (ou `failed`) | Procure `operation_stalled` no log do Convex pelo id e abra uma issue com a linha; não edite a operação                                        |
+
+Um scheduler atrasado mais de 5 minutos também gera `operation_stalled`, mesmo
+sem defeito na operação. Na primeira varredura depois do deploy da #667, as
+operações que esperavam desde antes viram uma rajada de `operation_stalled`,
+contida pelo teto de e-mail.
+
+Pausas decididas por alguém (`PAUSED_BY_USER`, liberação retirada), acesso
+perdido (`ACCESS_REVOKED`) e gates do domínio (uso, certificado, política de
+prova) não avisam a Freecorps: são do cliente, que os vê no console. A
+captura de produção do site já avisa pela atenção do stream e não repete o
+alerta. Uma operação pausada não tem `recoveryAt`, então a varredura não a lê
+nem avisa de novo (prova: `platform/convex/operationRecovery.test.ts` ›
+"operação pausada porque o protocolo desistiu avisa a Freecorps uma vez;
+pausa decidida pelo cliente não"; prova:
+`platform/convex/operationRecovery.test.ts` › "cadeia parada: a varredura
+recupera a operação cujo watchdog não voltou, sem repetir o efeito incerto, e
+avisa uma vez").
 
 ## Contratos de consulta e controle
 

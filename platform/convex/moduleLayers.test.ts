@@ -102,6 +102,7 @@ const domains: [name: string, modules: string[]][] = [
       "operations",
       "lib/operationAccess",
       "lib/operationCore",
+      "lib/operationRecovery",
       "lib/operationValues",
     ],
   ],
@@ -195,6 +196,8 @@ const upward: Record<string, string> = {
     "as ações de operador sobre o termo do plano conferem login e motivo como o gate de emissão (ADR 0004, §8)",
   "lib/operationCore -> lib/captureAttention":
     "uma operação de captura pausada vira atenção do stream; captureAttention fica fora de captureCore para isso",
+  "lib/operationRecovery -> lib/captureSupervision":
+    "os alertas de operação (#667) usam a tabela, o log e o e-mail dos alertas da captura",
   "lib/operationCore -> lib/siteCapture":
     "a continuação de uma captura do site herda a liberação da empresa como origem (ADR 0007, §4)",
   "lib/issuanceCore -> lib/stripeAccess":

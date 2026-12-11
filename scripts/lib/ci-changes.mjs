@@ -39,6 +39,9 @@ export const consumedDocumentation = [
   // Seções que o e-mail de alerta da captura aponta (#274), conferidas por
   // platform/convex/captureSupervisor.test.ts.
   "docs/operacao/captura-fiscal.md",
+  // Seção que o e-mail dos alertas de operação aponta (#667), conferida pelo
+  // mesmo teste.
+  "docs/plataforma/OPERATIONS.md",
   // Frase de aceite lida por scripts/contribution-terms.mjs e o teste dele.
   "CONTRIBUICOES.md",
   // Licenças: distribuição, inventário e cópia nos pacotes.

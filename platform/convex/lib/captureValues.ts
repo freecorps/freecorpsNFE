@@ -28,6 +28,9 @@ export const captureState = v.union(
  * What a Freecorps alert of the site's production capture says (#422): an attention of the
  * stream, an active stream whose operation stopped, days without an answered query, a gap close to
  * the source's 90 days, the company's A1 close to expiring, or the check itself failing.
+ * The same table and e-mail carry the alerts of any operation (#667, `lib/operationRecovery.ts`):
+ * `operation_paused` when the protocol gave up on it, `operation_stalled` when its watchdog never
+ * came back and the recovery sweep found it.
  */
 export const captureAlertKind = v.union(
   v.literal("attention"),
@@ -36,6 +39,8 @@ export const captureAlertKind = v.union(
   v.literal("gap"),
   v.literal("certificate"),
   v.literal("supervisor"),
+  v.literal("operation_paused"),
+  v.literal("operation_stalled"),
 );
 /**
  * The e-mail of an alert: `unconfigured` without a destination, `suppressed` past the hourly

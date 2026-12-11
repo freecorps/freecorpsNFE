@@ -451,6 +451,8 @@ const mailAlert = v.object({
   organizationId: v.id("organizations"),
   companyId: v.id("companies"),
   streamId: v.union(v.id("captureStreams"), v.null()),
+  /** The operation of an operation alert (#667). */
+  operationId: v.optional(v.id("operations")),
   createdAt: v.number(),
   stream: v.union(v.null(), mailStream),
 });
@@ -473,11 +475,15 @@ export const claimAlert = internalMutation({
       return null;
     }
     const now = Date.now();
+    // The capture's alerts and the operations' (#667) have a ceiling each, so a burst of paused
+    // operations never holds back the e-mail of a production capture's attention.
+    const family = OPERATION_KINDS.includes(alert.kind);
     const recent = await ctx.db
       .query("captureAlerts")
       .withIndex("by_sentAt", (q) => q.gt("sentAt", now - CAPTURE_HOUR))
-      .take(ALERT_MAIL_HOURLY_LIMIT);
-    if (recent.length >= ALERT_MAIL_HOURLY_LIMIT) {
+      .take(2 * ALERT_MAIL_HOURLY_LIMIT);
+    const sameFamily = recent.filter((sent) => OPERATION_KINDS.includes(sent.kind) === family);
+    if (sameFamily.length >= ALERT_MAIL_HOURLY_LIMIT) {
       await ctx.db.patch("captureAlerts", alertId, { delivery: "suppressed" });
       console.warn(
         JSON.stringify({ type: "capture_alert_delivery", alertId, delivery: "suppressed" }),
@@ -497,6 +503,7 @@ export const claimAlert = internalMutation({
       organizationId: alert.organizationId,
       companyId: alert.companyId,
       streamId: alert.streamId ?? null,
+      ...(alert.operationId ? { operationId: alert.operationId } : {}),
       createdAt: alert.createdAt,
       stream: own
         ? {
@@ -539,11 +546,23 @@ const kindTitle: Record<Doc<"captureAlerts">["kind"], string> = {
   gap: "Lacuna perto de 90 dias",
   certificate: "Certificado A1 vencendo",
   supervisor: "Verificação da captura falhou",
+  operation_paused: "Operação pausada",
+  operation_stalled: "Operação parada",
 };
 
 /** The public repository: the runbook and the workflow the e-mail links to. */
 const REPOSITORY = "https://github.com/freecorps/freecorpsNFE";
 export const RUNBOOK = "docs/operacao/captura-fiscal.md";
+/** Where the operation alerts (#667) are explained: the operations' own document. */
+export const OPERATIONS_RUNBOOK = "docs/plataforma/OPERATIONS.md";
+const OPERATION_KINDS: readonly Doc<"captureAlerts">["kind"][] = [
+  "operation_paused",
+  "operation_stalled",
+];
+/** The document of an alert's runbook section: the capture's, or the operations' (#667). */
+export function runbookFile(alert: Pick<Infer<typeof mailAlert>, "kind">) {
+  return OPERATION_KINDS.includes(alert.kind) ? OPERATIONS_RUNBOOK : RUNBOOK;
+}
 const WORKFLOW = `${REPOSITORY}/actions/workflows/capture-fiscal.yml`;
 /** The runbook section of each alert: by code for an attention, by kind otherwise. */
 export function runbookAnchor(alert: Pick<Infer<typeof mailAlert>, "kind" | "code">) {
@@ -557,6 +576,7 @@ export function runbookAnchor(alert: Pick<Infer<typeof mailAlert>, "kind" | "cod
           : "captura-em-atenção";
   if (alert.kind === "gap") return "lacuna-na-captura-419";
   if (alert.kind === "certificate") return "renovação-do-a1-da-empresa";
+  if (OPERATION_KINDS.includes(alert.kind)) return "varredura-e-alertas-de-operação";
   return "alertas-da-captura";
 }
 
@@ -620,6 +640,20 @@ function kindGuide(alert: Infer<typeof mailAlert>) {
         risk: "Não por esta falha, mas enquanto ela durar a verificação não acha outros problemas da captura.",
         who: "a Freecorps.",
         todo: "Procure capture_supervisor_error no log do Convex pelo id da empresa e abra uma issue com a linha; não edite registros.",
+      };
+    case "operation_paused":
+      return {
+        what: "Uma operação pausou porque o protocolo desistiu dela: esgotou as tentativas, o orçamento de recuperação, ou ficou com efeito incerto sem reconciliação. Ela só volta com uma pessoa.",
+        risk: "Depende do tipo: uma emissão ou importação pausada não chega ao resultado até alguém retomar.",
+        who: "a Freecorps confere a causa; a retomada é de quem pode operar a empresa, no console ou pela API.",
+        todo: "Abra a operação pelo id em Operação e suporte da organização. Com efeito incerto, a retomada reconcilia antes de qualquer reenvio; não edite a operação.",
+      };
+    case "operation_stalled":
+      return {
+        what: "A varredura de recuperação achou uma operação muito depois da data em que o watchdog dela devia ter voltado. Ela já foi recuperada, sem repetir efeito incerto. Isso não deveria acontecer.",
+        risk: null,
+        who: "a Freecorps.",
+        todo: "Procure operation_stalled no log do Convex pelo id da operação e abra uma issue com a linha; não edite a operação.",
       };
     case "attention":
       return null;
@@ -693,7 +727,9 @@ export function alertMail(alert: Infer<typeof mailAlert>) {
     title = `${kindTitle.attention}${known ? `: ${headline(message.reason)}` : ""}`;
   }
   const subject = `[Freecorps Fiscal] ${title}${alert.code ? ` (${alert.code})` : ""}`;
-  const runbook = encodeURI(`${REPOSITORY}/blob/main/${RUNBOOK}#${runbookAnchor(alert)}`);
+  const runbook = encodeURI(
+    `${REPOSITORY}/blob/main/${runbookFile(alert)}#${runbookAnchor(alert)}`,
+  );
   const batch = stream?.batch ?? null;
   const text = [
     what,
@@ -713,6 +749,7 @@ export function alertMail(alert: Infer<typeof mailAlert>) {
     `Organização: ${alert.organizationId}`,
     `Empresa: ${alert.companyId}`,
     `Stream: ${alert.streamId ?? "-"}`,
+    ...(alert.operationId ? [`Operação: ${alert.operationId}`] : []),
     `Registrado em: ${brasilia(alert.createdAt)}`,
     ...(stream
       ? [

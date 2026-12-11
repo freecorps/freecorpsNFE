@@ -340,6 +340,10 @@ cStat, NSU pedido, `ultNSU` e `maxNSU`). Sem CNPJ nem nome da empresa.
 | `certificate` | A1 a 30 ou 7 dias do vencimento; `0` é vencido ou sem A1 próprio       | Avise a empresa para enviar o A1 novo; a captura volta sozinha quando um A1 próprio for ativado                                                                                  |
 | `supervisor`  | A verificação da empresa falhou; ela continua agendada                 | Procure `capture_supervisor_error` no log do Convex pelo `companyId` e abra uma issue com a linha; não edite registros. Um alerta por sequência de falhas                        |
 
+A mesma caixa recebe os alertas de operação `operation_paused` e
+`operation_stalled`, de qualquer operação e não só da captura; o que fazer com
+eles está em [OPERATIONS.md](../plataforma/OPERATIONS.md#varredura-e-alertas-de-operação).
+
 O resumo da lista traz `recent`, a contagem dos alertas dos últimos 30 dias
 por tipo e código. Um e-mail `uncertain` ou `failed` não é reenviado: o alerta
 continua na lista. Sem `FNFE_CAPTURE_ALERT_EMAIL`, os alertas ficam

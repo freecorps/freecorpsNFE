@@ -257,6 +257,8 @@ export const captureTables = {
     organizationId: v.id("organizations"),
     companyId: v.id("companies"),
     streamId: v.optional(v.id("captureStreams")),
+    /** The operation of an `operation_paused` or `operation_stalled` alert (#667). */
+    operationId: v.optional(v.id("operations")),
     kind: captureAlertKind,
     /** What makes the alert unique: a repeated finding finds the same key and adds nothing. */
     key: v.string(),

@@ -156,6 +156,19 @@ export default defineSchema({
       "environment",
     ])
     .index("by_organizationId_and_environment", ["organizationId", "environment"]),
+  /**
+   * The deployment's recovery sweep (#667, `lib/operationRecovery.ts`): one row, the generation
+   * of the chain and its scheduled run. A run of another generation does nothing, so arming twice
+   * never runs two chains.
+   */
+  operationRecovery: defineTable({
+    key: v.literal("sweep"),
+    generation: v.number(),
+    scheduledId: v.optional(v.id("_scheduled_functions")),
+    sweptAt: v.optional(v.number()),
+    /** The generation whose sweep first failed, while the following ones keep failing. */
+    failingSince: v.optional(v.number()),
+  }).index("by_key", ["key"]),
   idempotencyRecords: defineTable({
     organizationId: v.id("organizations"),
     projectId: v.id("projects"),

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { api, internal } from "./_generated/api";
-import { RUNBOOK, alertMail, runbookAnchor } from "./captureSupervisor";
+import { OPERATIONS_RUNBOOK, RUNBOOK, alertMail, runbookAnchor } from "./captureSupervisor";
 import type { Doc, Id } from "./_generated/dataModel";
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import { captureAttention } from "./lib/captureAttention";
@@ -729,6 +729,43 @@ describe("e-mail operacional", () => {
     expect(await delivery(f, failed)).toBe("failed");
   });
 
+  it("os alertas de operação (#667) têm teto próprio e não seguram o e-mail da captura", async () => {
+    const f = await fixture();
+    stub(mail);
+    const fetch = ok();
+    vi.stubGlobal("fetch", fetch);
+    await f.t.run(async (ctx) => {
+      for (let n = 0; n < 20; n++)
+        await ctx.db.insert("captureAlerts", {
+          organizationId: f.scope.organizationId,
+          companyId: f.scope.companyId,
+          kind: "operation_paused",
+          key: `operacao:${n}`,
+          delivery: "sent",
+          sentAt: Date.now() - 10 * 60_000,
+          createdAt: Date.now() - 10 * 60_000,
+        });
+    });
+    const attention = await raised(f, "attention:sintetico:6");
+    await f.t.action(internal.captureSupervisor.deliver, { alertId: attention });
+    expect(await delivery(f, attention)).toBe("sent");
+    // Another operation alert in the same hour is past its own ceiling.
+    const operation = await f.t.run((ctx) =>
+      ctx.db.insert("captureAlerts", {
+        organizationId: f.scope.organizationId,
+        companyId: f.scope.companyId,
+        kind: "operation_stalled",
+        key: "operacao:nova",
+        delivery: "pending",
+        createdAt: Date.now(),
+      }),
+    );
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    await f.t.action(internal.captureSupervisor.deliver, { alertId: operation });
+    expect(await delivery(f, operation)).toBe("suppressed");
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it("passado o teto por hora, o alerta fica suprimido, registrado e no log", async () => {
     const f = await fixture();
     stub(mail);
@@ -1448,6 +1485,40 @@ describe("texto do alerta (#274)", () => {
     expect(quiet.text).toContain("captura-fiscal.md#alertas-da-captura");
   });
 
+  it("os alertas de operação (#667) dizem a operação e apontam a seção do OPERATIONS.md", () => {
+    const operationId = "p".repeat(32) as Id<"operations">;
+    const paused = alertMail({
+      kind: "operation_paused",
+      code: "ATTEMPTS_EXHAUSTED",
+      days: null,
+      streamState: null,
+      organizationId: ids.organizationId,
+      companyId: ids.companyId,
+      streamId: null,
+      operationId,
+      createdAt,
+      stream: null,
+    });
+    expect(paused.subject).toBe("[Freecorps Fiscal] Operação pausada (ATTEMPTS_EXHAUSTED)");
+    expect(paused.text).toMatch(/^Uma operação pausou porque o protocolo desistiu dela/);
+    expect(paused.text).toContain(`Operação: ${operationId}`);
+    expect(paused.text).toContain(encodeURI("OPERATIONS.md#varredura-e-alertas-de-operação"));
+    const stalled = alertMail({
+      kind: "operation_stalled",
+      code: null,
+      days: null,
+      streamState: null,
+      organizationId: ids.organizationId,
+      companyId: ids.companyId,
+      streamId: null,
+      operationId,
+      createdAt,
+      stream: null,
+    });
+    expect(stalled.subject).toBe("[Freecorps Fiscal] Operação parada");
+    expect(stalled.text).toContain("Quem age: a Freecorps.");
+  });
+
   it("cada seção do runbook que o e-mail aponta existe", () => {
     const runbook = readFileSync(join(process.cwd(), RUNBOOK), "utf8");
     const slugs = new Set(
@@ -1470,5 +1541,16 @@ describe("texto do alerta (#274)", () => {
       ...kinds.map((kind) => runbookAnchor({ kind, code: null })),
     ];
     for (const anchor of anchors) expect(slugs, anchor).toContain(anchor);
+    const operations = readFileSync(join(process.cwd(), OPERATIONS_RUNBOOK), "utf8");
+    const operationSlugs = new Set(
+      [...operations.matchAll(/^#{2,4} (.+)$/gm)].map(([, heading]) =>
+        heading!
+          .toLowerCase()
+          .replace(/[^\p{L}\p{N}\s-]/gu, "")
+          .replace(/\s/g, "-"),
+      ),
+    );
+    for (const kind of ["operation_paused", "operation_stalled"] as const)
+      expect(operationSlugs, kind).toContain(runbookAnchor({ kind, code: null }));
   });
 });
