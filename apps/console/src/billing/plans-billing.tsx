@@ -20,8 +20,6 @@ import { Callout, Card, DescriptionList, StatusBadge } from "../ui/layout";
 type PaidTier = "essential" | "intermediate" | "large";
 export type BillingOverview = FunctionReturnType<typeof api.billing.overview>;
 const tiers: PaidTier[] = ["essential", "intermediate", "large"];
-// The annual of the Essencial is not on sale yet (#708): the server refuses it.
-const annualTiers: PaidTier[] = ["intermediate", "large"];
 // The catalog the server prices with; the server still charges what it computes.
 const monthly: Record<PaidTier, number> = {
   essential: PLATFORM_PLANS.essential.monthlyCents,
@@ -458,7 +456,7 @@ export function Billing({ org, data }: { org: Organization; data: BillingOvervie
             return null;
           })}
           {data.annualEnabled && !live?.annual
-            ? annualTiers.map((tier) => (
+            ? tiers.map((tier) => (
                 <Button
                   key={`${tier}-annual`}
                   disabled={blocked || renewing || data.annualBlocked}

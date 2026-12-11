@@ -35,7 +35,7 @@ const GiB = 2 ** 30;
 /**
  * Integer cents; no shared vendor allowance is granted afresh to each customer. `annualCents` is
  * 12 months for the price of 10 (ADR 0010, decision 4.2), sold only once `annualEnabled` holds
- * and the tier has a yearly lookup key (`ANNUAL_PRICE_LOOKUP_KEYS`).
+ * and the tier's yearly price (`ANNUAL_PRICE_LOOKUP_KEYS`) exists in Stripe.
  */
 export const PLATFORM_PLANS = {
   free: {
@@ -68,7 +68,7 @@ export const PLATFORM_PLANS = {
   essential: {
     name: "Essencial",
     monthlyCents: 5000,
-    // Decided price of its annual, not sold yet: no yearly lookup key and no offer (#708).
+    // 12 months for the price of 10, sold from #720.
     annualCents: 50000,
     concurrency: 1,
     // In Production, 100 new notes a month gate imports and captures together (ADR 0010,

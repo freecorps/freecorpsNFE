@@ -253,6 +253,7 @@ describe("leitura do Stripe", () => {
       annual: {
         intermediate: { priceId: "price_int_year", productId: "prod_int_year" },
         large: { priceId: "price_large_year", productId: "prod_large_year" },
+        essential: { priceId: "price_essential_year", productId: "prod_essential_year" },
       },
     });
     const [intermediate, large] = YEARLY_PRICES;

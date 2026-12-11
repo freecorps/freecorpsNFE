@@ -457,6 +457,59 @@ describe("upgrade charges on the term", () => {
     ).toThrow(RangeError);
   });
 
+  it("stacks an Essencial's upgrades, in order, in different months or in the same one (#720)", () => {
+    const JUL = Date.UTC(2027, 6, 1);
+    const toIntermediate = {
+      fromTier: "essential" as const,
+      tier: "intermediate" as const,
+      fromPeriod: MAY,
+      reference: "in_synthetic_to_int",
+      paidCents: 66000,
+      paidAt: Date.UTC(2027, 4, 2),
+    };
+    const toLarge = {
+      fromTier: "intermediate" as const,
+      tier: "large" as const,
+      fromPeriod: JUL,
+      reference: "in_synthetic_to_large",
+      paidCents: 175000,
+      paidAt: Date.UTC(2027, 6, 2),
+    };
+    const essential = {
+      ...shape,
+      tier: "essential" as const,
+      paidCents: 50000 + 66000 + 175000,
+      references: ["in_synthetic_annual", toIntermediate.reference, toLarge.reference],
+      segments: [
+        { tier: "intermediate" as const, fromPeriod: MAY },
+        { tier: "large" as const, fromPeriod: JUL },
+      ],
+      upgrades: [toIntermediate, toLarge],
+    };
+    expect(() => assertTermShape(essential)).not.toThrow();
+    // Both in May: one segment, at the tier the last one bought, each leaving the one before.
+    const sameMonth = {
+      ...essential,
+      segments: [{ tier: "large" as const, fromPeriod: MAY }],
+      upgrades: [toIntermediate, { ...toLarge, fromPeriod: MAY }],
+    };
+    expect(() => assertTermShape(sameMonth)).not.toThrow();
+    // Out of order, or a second one that does not leave the tier the first one bought.
+    for (const upgrades of [
+      [{ ...toLarge, fromPeriod: MAY }, toIntermediate],
+      [toIntermediate, { ...toLarge, fromPeriod: MAY, fromTier: "essential" as const }],
+      [toIntermediate, { ...toLarge, fromPeriod: Date.UTC(2027, 3, 1) }],
+    ])
+      expect(() => assertTermShape({ ...sameMonth, upgrades })).toThrow(RangeError);
+    // The segment must be the tier the last upgrade of its month bought.
+    expect(() =>
+      assertTermShape({
+        ...sameMonth,
+        segments: [{ tier: "intermediate", fromPeriod: MAY }],
+      }),
+    ).toThrow(RangeError);
+  });
+
   it("takes a charge at the start of a term month of a term from the 15th", () => {
     const midMonth = Date.UTC(2026, 9, 15, 14, 30);
     const fifth = Date.UTC(2027, 1, 15, 14, 30);

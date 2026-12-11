@@ -44,8 +44,7 @@ const columns: Column[] = [
     name: essential.name,
     price: reais(essential.monthlyCents),
     cadence: "por mês",
-    // Its annual price is decided but not on sale yet (planCatalog.ts).
-    annual: "Mensal, sem fidelidade",
+    annual: `ou ${reais(essential.annualCents)} por ano`,
     // The hosted import runs only in the sandbox (docs/ajuda), so the row names it; in Production
     // the Essencial caps the new notes instead (ADR 0010, decision 10), said below.
     volume: integer.format(essential.limits.imports),

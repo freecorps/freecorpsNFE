@@ -237,12 +237,21 @@ preço `fnfe_plan_essential_monthly_brl` lido por `readCatalogPrices`, a
 recusa `PLAN_REQUIRED` do Sandbox na importação, na captura e na emissão NFS-e
 em Produção, e a landing com Essencial, Intermediário e Grande. Limites: o preço
 do Essencial precisa existir no Stripe de teste e no `live`, sem o que só o
-Essencial fica sem venda; o anual dele (R$ 500) está
-decidido e não está à venda (`PLAN_UNAVAILABLE`); o plano gravado antes da
+Essencial fica sem venda; o plano gravado antes da
 mudança mantém os limites da linha; os termos de uso (versão 1.7) ficam para
 uma PR seguinte, e os textos de 1.6 ainda falam em Gratuito. A conta de custo
 do Essencial é aritmética, não medida
 ([PLATFORM-COSTS.md](../plataforma/PLATFORM-COSTS.md#resultado-condicional-com-um-bucket)).
+
+Na #720, o anual do Essencial entrou à venda: R$ 500 no cartão, pelo preço
+`fnfe_plan_essential_annual_brl`, com upgrade no meio do termo para o
+Intermediário ou o Grande, mais de uma vez por termo, cada um com os 7 dias de
+arrependimento dele ([BILLING.md](../plataforma/BILLING.md#upgrade-do-anual)).
+Provado com Stripe simulado em `billingAnnualEssential.test.ts`: venda,
+upgrades em meses diferentes e no mesmo mês, troca de preço da renovação,
+"Desfazer upgrade" em sequência e rescisão. Limite: sem o preço anual do
+Essencial no Stripe, esse anual é recusado antes de abrir sessão; o preço no
+`live` não foi conferido por esta mudança.
 
 ## Lacunas e condições de saída
 

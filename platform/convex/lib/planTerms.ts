@@ -241,8 +241,9 @@ export function termRescission(term: TermMoney, now: number) {
 
 /**
  * The term's last upgrade when its payment is still within 7 days at `now`: the client may
- * withdraw from it alone (`plans:undoTermUpgrade`). There is at most one upgrade per term, from
- * Intermediário to Grande.
+ * withdraw from it alone (`plans:undoTermUpgrade`). A term may have several upgrades (#720), from
+ * the Essencial to the Intermediário and then to the Grande; they are withdrawn last first, each
+ * within the 7 days of its own payment.
  */
 export function withdrawableUpgrade(term: Pick<Doc<"platformPlanTerms">, "upgrades">, now: number) {
   const upgrade = term.upgrades?.at(-1);
@@ -251,21 +252,30 @@ export function withdrawableUpgrade(term: Pick<Doc<"platformPlanTerms">, "upgrad
 
 /**
  * The term without its last upgrade: the segment it opened goes, or, for an upgrade in the first
- * month, `tier` returns to the tier it left; its charge leaves `upgrades` and `paidCents` and
- * stays in `references`, so the payment is still known. Checked by `assertTermShape`.
+ * month, `tier` returns to the tier it left; after another upgrade of the same term month, that
+ * month's segment returns to the tier it left instead. Its charge leaves `upgrades` and
+ * `paidCents` and stays in `references`, so the payment is still known. Checked by
+ * `assertTermShape`.
  */
 export function withoutLastUpgrade(term: Doc<"platformPlanTerms">) {
   const upgrade = term.upgrades?.at(-1);
   if (!upgrade) throw new RangeError("No upgrade");
   const first = upgrade.fromPeriod === term.firstPeriod;
+  const stacked = term.upgrades!.at(-2)?.fromPeriod === upgrade.fromPeriod;
   const fields = {
     tier: first ? upgrade.fromTier : term.tier,
     segments: first
       ? term.segments
-      : term.segments.filter(
-          (segment) =>
-            !(segment.fromPeriod === upgrade.fromPeriod && segment.tier === upgrade.tier),
-        ),
+      : stacked
+        ? term.segments.map((segment) =>
+            segment.fromPeriod === upgrade.fromPeriod
+              ? { ...segment, tier: upgrade.fromTier }
+              : segment,
+          )
+        : term.segments.filter(
+            (segment) =>
+              !(segment.fromPeriod === upgrade.fromPeriod && segment.tier === upgrade.tier),
+          ),
     upgrades: term.upgrades!.slice(0, -1),
     paidCents: term.paidCents - upgrade.paidCents,
   };
