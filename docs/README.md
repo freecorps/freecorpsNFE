@@ -77,7 +77,7 @@ o mapa de pastas, em [ARQUITETURA.md](ARQUITETURA.md#mapa-do-repositório).
 | Site e guias públicos                 | [PUBLIC.md](plataforma/PUBLIC.md)                                                                                | `apps/console/src/site/`, `apps/docs/`                                    |
 
 A [proposta de planos da plataforma](plataforma/PLATFORM-PLAN-PROPOSAL.md)
-reúne Gratuito permanente, Intermediário, Grande e Personalizado, com
+reúne Sandbox sem custo, Essencial, Intermediário, Grande e Personalizado, com
 mensalidade, cotas e regras comerciais, sem implantação obrigatória. A [análise de custos](plataforma/PLATFORM-COSTS.md)
 compara as assinaturas e o efeito da guarda e dos backups, retira as franquias
 anteriores e define condições de capacidade para a #429. Não é oferta vigente.

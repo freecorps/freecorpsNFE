@@ -1,14 +1,23 @@
 import { v } from "convex/values";
 
+/**
+ * `free` is the Sandbox plan: no charge, Sandbox only (its Production note quota is zero). It was
+ * the "Gratuito" until #708, which moved the entry plan with Production to `essential`, paid.
+ */
 export const catalogTier = v.union(
   v.literal("free"),
+  v.literal("essential"),
   v.literal("intermediate"),
   v.literal("large"),
 );
 export const assignedTier = v.union(catalogTier, v.literal("custom"));
 export const isCatalogTier = (tier: string): tier is typeof catalogTier.type =>
-  tier === "free" || tier === "intermediate" || tier === "large";
-export const paidTier = v.union(v.literal("intermediate"), v.literal("large"));
+  tier === "free" || tier === "essential" || tier === "intermediate" || tier === "large";
+export const paidTier = v.union(
+  v.literal("essential"),
+  v.literal("intermediate"),
+  v.literal("large"),
+);
 export const planCapacity = v.object({
   filesBytes: v.number(),
   databaseBytes: v.number(),
@@ -25,12 +34,42 @@ const MiB = 2 ** 20;
 const GiB = 2 ** 30;
 /**
  * Integer cents; no shared vendor allowance is granted afresh to each customer. `annualCents` is
- * 12 months for the price of 10 (ADR 0010, decision 4.2), sold only once `annualEnabled` holds.
+ * 12 months for the price of 10 (ADR 0010, decision 4.2), sold only once `annualEnabled` holds
+ * and the tier has a yearly lookup key (`ANNUAL_PRICE_LOOKUP_KEYS`).
  */
 export const PLATFORM_PLANS = {
   free: {
-    name: "Gratuito",
+    name: "Sandbox",
     monthlyCents: 0,
+    concurrency: 1,
+    // Sandbox only (#708): zero new notes a month in Production refuse its imports, captures and
+    // issuances there; `imports` and `captures` are the Sandbox's test quota.
+    limits: {
+      imports: 100,
+      captures: 100,
+      registry: 10,
+      bytes: 64 * MiB,
+      deliveries: 300,
+      notes: 0,
+    },
+    capacity: {
+      filesBytes: 128 * MiB,
+      databaseBytes: 32 * MiB,
+      companies: 1,
+      members: 2,
+      projects: 1,
+      downloadsBytes: 256 * MiB,
+      exportsCount: 2,
+      exportsBytes: 256 * MiB,
+      restReads: 2000,
+    },
+    monthlySubsidyCents: 1700,
+  },
+  essential: {
+    name: "Essencial",
+    monthlyCents: 5000,
+    // Decided price of its annual, not sold yet: no yearly lookup key and no offer (#708).
+    annualCents: 50000,
     concurrency: 1,
     // In Production, 100 new notes a month gate imports and captures together (ADR 0010,
     // decision 10); `imports` and `captures` stay the sandbox's test quota.
@@ -53,7 +92,7 @@ export const PLATFORM_PLANS = {
       exportsBytes: 256 * MiB,
       restReads: 2000,
     },
-    monthlySubsidyCents: 1700,
+    monthlySubsidyCents: 0,
   },
   intermediate: {
     name: "Intermediário",

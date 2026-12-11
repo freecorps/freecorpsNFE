@@ -232,7 +232,7 @@ await withLocalBrowser(root, "plans", async () => {
         .getByText("A contratação de planos está indisponível no momento.", { exact: true })
         .waitFor();
       assert.equal(
-        await page.getByRole("button", { name: "Ativar gratuito", exact: true }).count(),
+        await page.getByRole("button", { name: "Ativar Sandbox", exact: true }).count(),
         0,
       );
       assert.equal(initial.subscription, null);
@@ -280,14 +280,14 @@ await withLocalBrowser(root, "plans", async () => {
       admissionsUntil: Date.now() + 24 * 60 * 60 * 1000,
       evidence,
     });
-    await page.getByRole("button", { name: "Ativar gratuito", exact: true }).waitFor();
+    await page.getByRole("button", { name: "Ativar Sandbox", exact: true }).waitFor();
     await capture("02-catalog-desktop");
     step("activate-free-ui");
-    await page.getByRole("button", { name: "Ativar gratuito", exact: true }).click();
+    await page.getByRole("button", { name: "Ativar Sandbox", exact: true }).click();
     const dialog = page.getByRole("alertdialog");
     await dialog.getByRole("button", { name: "Confirmar ativação", exact: true }).click();
     await dialog.waitFor({ state: "hidden" });
-    await page.getByRole("heading", { name: "Gratuito", exact: true }).waitFor();
+    await page.getByRole("heading", { name: "Sandbox", exact: true }).waitFor();
     assert.equal(await page.getByText("Plano vigente", { exact: true }).isVisible(), true);
     const free = await waitForQuery(overview, (data) => data.subscription?.tier === "free");
     const freeUsage = await usage();
@@ -312,7 +312,7 @@ await withLocalBrowser(root, "plans", async () => {
     step("direct-route-reload-mobile");
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();
-    await page.getByRole("heading", { name: "Gratuito", exact: true }).waitFor();
+    await page.getByRole("heading", { name: "Sandbox", exact: true }).waitFor();
     await capture("05-reloaded-mobile");
     report.scenarios.push("direct-usage-route-reload-mobile-390-no-horizontal-overflow-and-axe");
     assert.equal(report.rateLimits.length, 0, "No rate-limited responses expected");

@@ -935,7 +935,7 @@ mudar a cada minuto, `plans.overview` e `billing.overview` devolvem
 `changesAt`, o primeiro instante depois de `asOf` em que a resposta muda só
 pelo tempo (início ou fim do plano, fim de termo ou do mês do termo,
 fechamento do upgrade, expiração do Checkout, fim do período de cota, fim da
-janela do Gratuito). `useServerClock` começa na hora cheia, a mesma que o
+janela do Sandbox). `useServerClock` começa na hora cheia, a mesma que o
 loader de Uso e plano pede, e só avança para `changesAt` quando ele chega; o
 que muda nos dados continua chegando pela assinatura. Com a tela aberta, cada
 consulta fica com uma assinatura e uma execução até o próximo marco, em vez de

@@ -12,6 +12,7 @@ import {
 import { certificateHead, certificateUsable } from "./lib/certificateAccess";
 import { baseEnvironment } from "./lib/environmentAccess";
 import { checkCapacity, reserveCapacity } from "./lib/capacityCore";
+import { requireProductionPlan } from "./lib/usageCore";
 import {
   buildSnapshot,
   dpsIdOf,
@@ -159,6 +160,7 @@ export async function requestIssuance(
   // New fiscal work needs available stock. Previously admitted requests still reconcile above.
   await checkCapacity(ctx, scope.organizationId, "filesBytes", 1);
   await checkCapacity(ctx, scope.organizationId, "databaseBytes", 1);
+  await requireProductionPlan(ctx, scope.organizationId, scope.environment);
   if (!company) return deny("NOT_FOUND");
   if (company.kind === "demonstration") return deny("ISSUANCE_DEMONSTRATION_DENIED");
   const profile = await nfseProfileOf(ctx, scope.companyId);

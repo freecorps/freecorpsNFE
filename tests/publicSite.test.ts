@@ -420,11 +420,15 @@ describe("distribuição pública estática", () => {
     expect(pricing?.querySelector("a.btn[href^='/signup']")?.textContent).toMatch(
       /escolher o plano/,
     );
-    // Imports run in the sandbox; the free plan's Production cap is on new notes.
-    const free = pricing?.querySelector(".price-gratuito")?.textContent ?? "";
-    expect(free).toContain("Importações por mês no sandbox100");
+    // Imports run in the sandbox; the Essencial's Production cap is on new notes (#708). The
+    // Sandbox plan is the free test, not a column.
+    const entry = pricing?.querySelector(".price-essencial")?.textContent ?? "";
+    expect(entry).toContain("Importações por mês no sandbox100");
+    expect(entry).toMatch(/Essencial\s*R\$ 50\s*por mês/);
+    expect(pricing?.querySelector(".price-gratuito")).toBeNull();
+    expect(pricing?.textContent).toMatch(/plano Sandbox, o ambiente de teste, não tem custo/);
     expect(pricing?.querySelector(".price-terms")?.textContent).toMatch(
-      /No Gratuito, a captura da empresa em produção conta 100 notas novas por mês e, no limite, pausa/,
+      /No Essencial, a importação e a captura da empresa em produção contam 100 notas novas por mês e, no limite, pausam/,
     );
   });
 

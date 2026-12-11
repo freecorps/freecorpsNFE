@@ -20,7 +20,9 @@ const reais = (cents: number) => {
   return `R$ ${whole}${centavos === "00" ? "" : `,${centavos}`}`;
 };
 
-const { free, intermediate, large } = PLATFORM_PLANS;
+// The Sandbox plan (`free`) is no column: it is the free test every account starts in, said in
+// the heading; Production starts at the Essencial (#708).
+const { essential, intermediate, large } = PLATFORM_PLANS;
 
 type Column = {
   id: string;
@@ -38,18 +40,19 @@ type Column = {
 
 const columns: Column[] = [
   {
-    id: "gratuito",
-    name: free.name,
-    price: reais(free.monthlyCents),
-    cadence: "para sempre",
-    annual: "Sem cartão e sem vencimento",
+    id: "essencial",
+    name: essential.name,
+    price: reais(essential.monthlyCents),
+    cadence: "por mês",
+    // Its annual price is decided but not on sale yet (planCatalog.ts).
+    annual: "Mensal, sem fidelidade",
     // The hosted import runs only in the sandbox (docs/ajuda), so the row names it; in Production
-    // the free plan caps the capture's new notes instead (ADR 0010, decision 10), said below.
-    volume: integer.format(free.limits.imports),
-    companies: free.capacity.companies,
-    members: free.capacity.members,
-    projects: free.capacity.projects,
-    concurrency: free.concurrency,
+    // the Essencial caps the new notes instead (ADR 0010, decision 10), said below.
+    volume: integer.format(essential.limits.imports),
+    companies: essential.capacity.companies,
+    members: essential.capacity.members,
+    projects: essential.capacity.projects,
+    concurrency: essential.concurrency,
     support: "Documentação",
   },
   {
@@ -96,7 +99,8 @@ export function Pricing() {
         <h2 id="pricing-title">Preço fechado. Sem taxa de implantação.</h2>
         <p>
           A contratação é pelo painel, em Uso e plano, por quem é proprietário ou administrador da
-          organização. Toda conta começa no sandbox, o ambiente de teste, sem custo.
+          organização. O plano Sandbox, o ambiente de teste, não tem custo nem pede cartão; a
+          captura e a emissão da empresa em produção começam no Essencial.
         </p>
         <a className="btn btn-primary" href={sandboxEntry}>
           Criar conta e escolher o plano
@@ -143,8 +147,9 @@ export function Pricing() {
           <li>Cancelamento sem multa, vale até o fim do período pago</li>
           <li>Rescindir o anual devolve o pago menos os meses usados, a preço mensal</li>
           <li>
-            No Gratuito, a captura da empresa em produção conta {integer.format(free.limits.notes)}{" "}
-            notas novas por mês e, no limite, pausa até o mês seguinte
+            No Essencial, a importação e a captura da empresa em produção contam{" "}
+            {integer.format(essential.limits.notes)} notas novas por mês e, no limite, pausam até o
+            mês seguinte
           </li>
           <li>Emissão com validade fiscal fora dos planos</li>
         </ul>

@@ -25,7 +25,8 @@ export type PlansOverview = FunctionReturnType<typeof plansApi.overview>;
 type Offer = PlansOverview["offers"][number];
 type Term = PlansOverview["terms"][number];
 export const tierNames: Record<string, string> = {
-  free: "Gratuito",
+  free: "Sandbox",
+  essential: "Essencial",
   intermediate: "Intermediário",
   large: "Grande",
   custom: "Personalizado",
@@ -91,7 +92,7 @@ const planMessages: Record<string, string> = {
   PLANS_DISABLED: "A contratação de planos está indisponível no momento.",
   PLAN_UNAVAILABLE: "Este plano está indisponível. Confira as opções atualizadas.",
   FREE_PLAN_UNAVAILABLE:
-    "O plano gratuito não está disponível para esta organização. Confira o plano atual.",
+    "O plano Sandbox não está disponível para esta organização. Confira o plano atual.",
   PLAN_REQUEST_UNAVAILABLE:
     "Esta contratação mudou ou não está mais disponível. Confira a situação atual.",
   ORGANIZATION_CLOSED: "Esta organização foi encerrada. Não é possível contratar um plano.",
@@ -181,7 +182,8 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
     if (selection === "free" && data.availability.canClaimFree) {
       return action.run(() => claimFree({ organizationId: org.id }), {
         quiet: true,
-        done: () => setMessage("Plano gratuito ativado. Consulte os limites no plano atual."),
+        done: () =>
+          setMessage("Plano Sandbox ativado. Para operar em Produção, assine um plano pago."),
       });
     }
     if (selection === "upgrade" && upgradable?.upgrade) {
@@ -353,7 +355,7 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
                 return (
                   <>
                     {price(item.monthlyCents)}
-                    {item.tier === "free" ? <p>Sem vencimento</p> : <p>por mês</p>}
+                    {item.tier === "free" ? <p>Só Sandbox, sem vencimento</p> : <p>por mês</p>}
                   </>
                 );
               },
@@ -384,13 +386,13 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
                         setSelection("free");
                       }}
                     >
-                      Ativar gratuito
+                      Ativar Sandbox
                     </Button>
                     {!data.availability.canClaimFree ? (
                       <p className="gestao-help">
                         {activeTier === "free"
-                          ? "O plano gratuito já está ativo."
-                          : "Gratuito indisponível para esta organização. Consulte o plano atual ou o atendimento."}
+                          ? "O plano Sandbox já está ativo."
+                          : "Sandbox indisponível para esta organização. Consulte o plano atual ou o atendimento."}
                       </p>
                     ) : null}
                   </>
@@ -419,12 +421,12 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
         }}
         title={
           selection === "free"
-            ? "Ativar plano gratuito?"
+            ? "Ativar plano Sandbox?"
             : `Mudar para ${tierNames[upgradable?.upgrade?.tier ?? "large"]} anual?`
         }
         description={
           selection === "free"
-            ? "R$ 0,00, sem vencimento, para 1 empresa. As cotas de uso renovam mensalmente, em UTC."
+            ? "R$ 0,00, sem vencimento, para 1 empresa, só no Sandbox: a Produção exige um plano pago. As cotas de uso renovam mensalmente, em UTC."
             : upgradable?.upgrade
               ? `${price(upgradable.upgrade.amountCents)} ${monthsLeft(upgradable.upgrade.months)} do plano anual, de ${formatUtcInstant(upgradable.upgrade.from)} a ${formatUtcInstant(upgradable.endsAt)}, com o mês corrente inteiro. ${
                   upgradable.renews
@@ -547,23 +549,33 @@ function OfferLimits({ offer }: { offer: Offer }) {
       </summary>
       <DescriptionList
         items={[
-          // The free tier limits Production by new notes; imports and captures are its sandbox quota.
-          ...(limits.notes !== undefined
+          // The Sandbox plan keeps Production out (#708); the Essencial limits it by new notes, and
+          // imports and captures are their Sandbox quota.
+          ...(limits.notes === 0
             ? [
-                {
-                  term: "Notas novas em Produção por mês",
-                  value: `${formatInteger(limits.notes)}, somando importação e captura`,
-                },
+                { term: "Produção", value: "Não inclui" },
                 { term: "Importações por mês no Sandbox", value: formatInteger(limits.imports) },
                 {
                   term: "Consultas de captura por mês no Sandbox",
                   value: formatInteger(limits.captures),
                 },
               ]
-            : [
-                { term: "Importações por mês", value: formatInteger(limits.imports) },
-                { term: "Consultas de captura por mês", value: formatInteger(limits.captures) },
-              ]),
+            : limits.notes !== undefined
+              ? [
+                  {
+                    term: "Notas novas em Produção por mês",
+                    value: `${formatInteger(limits.notes)}, somando importação e captura`,
+                  },
+                  { term: "Importações por mês no Sandbox", value: formatInteger(limits.imports) },
+                  {
+                    term: "Consultas de captura por mês no Sandbox",
+                    value: formatInteger(limits.captures),
+                  },
+                ]
+              : [
+                  { term: "Importações por mês", value: formatInteger(limits.imports) },
+                  { term: "Consultas de captura por mês", value: formatInteger(limits.captures) },
+                ]),
           { term: "Consultas de CNPJ por mês", value: formatInteger(limits.registry) },
           { term: "Volume recebido por mês", value: formatBytes(limits.bytes) },
           { term: "Avisos por webhook por mês", value: formatInteger(limits.deliveries) },

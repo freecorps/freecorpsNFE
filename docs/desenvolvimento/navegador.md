@@ -140,8 +140,8 @@ deployment não mudam. Não publica nem contrata plano externo.
 ## Jornada de planos
 
 `node --experimental-strip-types apps/console/e2e/plans.mjs` liga o catálogo
-de planos no Convex local (`plans:configure`) e ativa o plano gratuito pelo
-console. Com o catálogo ligado, toda organização sem plano, antiga ou nova,
+de planos no Convex local (`plans:configure`) e ativa o plano sem custo pelo
+console, o plano Sandbox desde a #708. Com o catálogo ligado, toda organização sem plano, antiga ou nova,
 é recusada ao cadastrar empresa e em outras operações, e
 `plans:configure` não desliga o catálogo. Por isso, ao terminar, com sucesso
 ou falha, o roteiro devolve o catálogo ao estado em que o encontrou, pela
@@ -159,11 +159,12 @@ Quando a restauração responde, o relatório registra `catalogRestore`:
 não tem `catalogRestore`: o código do erro fica em `errors`, e a jornada
 inteira é reprovada.
 
-A organização da jornada mantém a linha de plano gratuito, sem prazo. Com o
+A organização da jornada mantém a linha de plano sem custo, sem prazo. Com o
 catálogo desligado, só a capacidade deixa de considerar esse plano; as cotas
 dele continuam valendo para essa organização (por exemplo, 100 importações
-e 100 notas por período). Se o catálogo for ligado de novo, essa
-organização tem plano gratuito sem alocação e ocupa capacidade que nenhum
+por período no Sandbox; em Produção, o Sandbox não admite notas). Se o
+catálogo for ligado de novo, essa
+organização tem plano sem custo e sem alocação e ocupa capacidade que nenhum
 orçamento conta, o que só acontece no banco local; ficam também as linhas
 dela em `platformFreeClaims`, `capacityAccounts` e `usagePlanAudit`.
 
@@ -173,7 +174,7 @@ A restauração não acontece quando:
   `catalogRestore: "skipped-already-enabled"`, e nada do que a jornada fez
   nesse catálogo é desfeito: `plans:configure` grava nova versão, nova
   evidência e novo `admissionsUntil` e pode aumentar os orçamentos, e a
-  ativação do plano gratuito acrescenta a alocação da organização;
+  ativação do plano sem custo acrescenta a alocação da organização;
 - outra configuração grava o catálogo entre a leitura da jornada e o seu
   `plans:configure`. A escrita da jornada é recusada, a restauração não
   reconhece a linha como da jornada e recusa, e o catálogo fica como o

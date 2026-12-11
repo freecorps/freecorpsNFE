@@ -17,15 +17,19 @@ import { Button, buttonClass } from "../ui/button";
 import { ConfirmDialog } from "../ui/dialog";
 import { Callout, Card, DescriptionList, StatusBadge } from "../ui/layout";
 
-type PaidTier = "intermediate" | "large";
+type PaidTier = "essential" | "intermediate" | "large";
 export type BillingOverview = FunctionReturnType<typeof api.billing.overview>;
-const tiers: PaidTier[] = ["intermediate", "large"];
+const tiers: PaidTier[] = ["essential", "intermediate", "large"];
+// The annual of the Essencial is not on sale yet (#708): the server refuses it.
+const annualTiers: PaidTier[] = ["intermediate", "large"];
 // The catalog the server prices with; the server still charges what it computes.
 const monthly: Record<PaidTier, number> = {
+  essential: PLATFORM_PLANS.essential.monthlyCents,
   intermediate: PLATFORM_PLANS.intermediate.monthlyCents,
   large: PLATFORM_PLANS.large.monthlyCents,
 };
 const annual: Record<PaidTier, number> = {
+  essential: PLATFORM_PLANS.essential.annualCents,
   intermediate: PLATFORM_PLANS.intermediate.annualCents,
   large: PLATFORM_PLANS.large.annualCents,
 };
@@ -454,7 +458,7 @@ export function Billing({ org, data }: { org: Organization; data: BillingOvervie
             return null;
           })}
           {data.annualEnabled && !live?.annual
-            ? tiers.map((tier) => (
+            ? annualTiers.map((tier) => (
                 <Button
                   key={`${tier}-annual`}
                   disabled={blocked || renewing || data.annualBlocked}

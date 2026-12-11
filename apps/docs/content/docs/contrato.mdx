@@ -91,13 +91,13 @@ Fora delas, o envio dos bytes e os downloads por ticket também respondem `RATE_
 
 Uma reserva com mais de 20 arquivos ou com um arquivo declarado acima de 2 MiB responde `INVALID_REQUEST`, antes de qualquer envio. Bytes enviados acima de 2 MiB respondem `FILE_TOO_LARGE`, e bytes diferentes do tamanho ou do SHA-256 declarados, `INVALID_FILE`. O 21º destino de webhook da empresa no ambiente responde `ENDPOINT_LIMIT`, o quarto reenvio manual da mesma entrega, `OPERATION_CONFLICT`, e um corpo acima de 8 KiB numa rota de webhook, `FILE_TOO_LARGE`; nas outras rotas, o corpo JSON vai até 16 KiB. Cada ambiente tem o próprio saldo de cota, e o sandbox não gasta a cota de produção. Limites de tamanho de cada campo estão no OpenAPI.
 
-A captura em Produção exige plano vigente com cotas de consultas (ou notas, no Gratuito) e bytes,
-inclusive no plano gratuito. Se faltar esse plano, o pedido de nova consulta
+A captura em Produção exige plano vigente com cotas de consultas (ou notas, no Essencial) e bytes.
+O plano Sandbox não inclui a Produção. Se faltar esse plano, o pedido de nova consulta
 retorna HTTP 403 com `SCOPE_DENIED` e uma mensagem sobre o plano necessário.
 Na consulta do estado da captura, o motivo é `PLAN_REQUIRED`. A leitura e a
 exportação autorizadas dos documentos já recebidos continuam disponíveis.
 
-O Gratuito não vence e renova as cotas a cada mês civil, em UTC; os planos
+O Sandbox não vence e renova as cotas a cada mês civil, em UTC; os planos
 pagos as renovam a cada mês contado da contratação. O saldo não utilizado não
 acumula. Ao atingir uma cota, você pode esperar o próximo período ou
 [ativar um plano maior](/docs/ajuda#planos) em <Ui>Uso e plano</Ui>. Não há cobrança

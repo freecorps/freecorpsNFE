@@ -68,6 +68,11 @@ export function planLimit(
   return plan.limits[metric];
 }
 /**
+ * The Sandbox plan (#708): zero new notes a month in Production, so it brings nothing into
+ * Production, by import, capture or issuance; the refusal is PLAN_REQUIRED, as without a plan.
+ */
+export const productionExcluded = (plan: { limits: PlanLimits } | null) => plan?.limits.notes === 0;
+/**
  * The notes quota that gates a new admission of `metric` in `environment`, or null. The notes are
  * the production `documents` (one per `fiscalDocuments`, so per company and key): a summary, the
  * full XML and events of the same key count once, the same key in two companies counts twice.

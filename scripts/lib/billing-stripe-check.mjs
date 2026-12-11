@@ -7,6 +7,7 @@ export const DEFAULT_ENDPOINT = "https://api.nfe.freecorps.com.br/v1/billing/str
 
 /** Lookup key, intervalo e valor em centavos de cada preço do catálogo. */
 export const CATALOG_PRICES = {
+  fnfe_plan_essential_monthly_brl: { interval: "month", cents: 5000 },
   fnfe_plan_intermediate_monthly_brl: { interval: "month", cents: 14900 },
   fnfe_plan_large_monthly_brl: { interval: "month", cents: 49900 },
   fnfe_plan_intermediate_annual_brl: { interval: "year", cents: 149000 },

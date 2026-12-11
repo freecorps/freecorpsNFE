@@ -200,14 +200,14 @@ describe("continuidade da captura em Produção", () => {
     expect(await f.t.mutation(internal.captureProcessing.prepare, token!)).not.toBeNull();
   });
 
-  // ADR 0010, decisions 10 and 11: the free tier caps Production by 100 new notes a month, one per
+  // ADR 0010, decisions 10 and 11: the Essencial caps Production by 100 new notes a month, one per
   // company and access key, instead of its 100 capture queries, which stay the sandbox's quota.
-  describe("cota de notas do Gratuito", () => {
-    /** A site fixture under the free tier's catalog limits, with `notes` already counted. */
+  describe("cota de notas do Essencial", () => {
+    /** A site fixture under the Essencial's catalog limits, with `notes` already counted. */
     async function freeTier(notes: number, now = Date.UTC(2026, 9, 23, 12)) {
       vi.setSystemTime(now);
       const f = await siteFixture({ plan: false });
-      await capturePlan(f.t, f.scope.organizationId, PLATFORM_PLANS.free.limits);
+      await capturePlan(f.t, f.scope.organizationId, PLATFORM_PLANS.essential.limits);
       await f.t.run(async (ctx) => {
         for (let i = 0; i < notes; i++)
           await recordUsage(
@@ -266,7 +266,7 @@ describe("continuidade da captura em Produção", () => {
 
     it("com 99 notas a consulta sai; com 100 a seguinte pausa e volta no mês seguinte", async () => {
       const f = await freeTier(99);
-      // The queries themselves no longer count against the free tier in Production.
+      // The queries themselves no longer count against the Essencial in Production.
       await f.t.run(async (ctx) => {
         for (let i = 0; i < 100; i++)
           await recordUsage(ctx, f.scope.organizationId, "production", "captures", `q:${i}`);
@@ -299,7 +299,7 @@ describe("continuidade da captura em Produção", () => {
       expect(await f.t.mutation(internal.captureProcessing.prepare, again!)).not.toBeNull();
     });
 
-    it("parada por outra cota no Gratuito, a captura não diz que foi a de notas", async () => {
+    it("parada por outra cota no Essencial, a captura não diz que foi a de notas", async () => {
       const f = await freeTier(10);
       // The month's bytes leave less than the 18 MiB a query reserves.
       await f.t.run((ctx) =>
@@ -309,7 +309,7 @@ describe("continuidade da captura em Produção", () => {
           "production",
           "bytes",
           "earlier:bytes",
-          PLATFORM_PLANS.free.limits.bytes - 1,
+          PLATFORM_PLANS.essential.limits.bytes - 1,
           true,
         ),
       );
@@ -394,8 +394,8 @@ describe("continuidade da captura em Produção", () => {
     });
   });
 
-  // #429: production capture requires the organization's plan with finite quotas, the free tier
-  // included; the sandbox keeps metering without one.
+  // #429: production capture requires the organization's plan with finite quotas, the Sandbox plan
+  // excluded (#708); the sandbox keeps metering without one.
   const written = (f: Fixture) =>
     f.t.run(async (ctx) => ({
       streams: (await ctx.db.query("captureStreams").collect()).length,
@@ -433,6 +433,14 @@ describe("continuidade da captura em Produção", () => {
   ] as const)("plano sem cota finita de %s não admite a captura em Produção", async (_, limits) => {
     const f = await siteFixture({ plan: false });
     await capturePlan(f.t, f.scope.organizationId, limits);
+    await expect(consoleStart(f)).rejects.toThrow("PLAN_REQUIRED");
+    await expect(f.command("production", "activate")).rejects.toThrow("PLAN_REQUIRED");
+    expect(await written(f)).toEqual({ streams: 0, operations: 0, usage: 0 });
+  });
+
+  it("o plano Sandbox não admite a captura em Produção (#708)", async () => {
+    const f = await siteFixture({ plan: false });
+    await capturePlan(f.t, f.scope.organizationId, PLATFORM_PLANS.free.limits);
     await expect(consoleStart(f)).rejects.toThrow("PLAN_REQUIRED");
     await expect(f.command("production", "activate")).rejects.toThrow("PLAN_REQUIRED");
     expect(await written(f)).toEqual({ streams: 0, operations: 0, usage: 0 });

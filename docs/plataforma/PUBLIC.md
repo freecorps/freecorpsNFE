@@ -445,11 +445,18 @@ com o MDF-e como único modelo previsto; a contratação dos planos pelo painel,
 em Uso e plano, com o catálogo e o anual ligados desde 09/12/2026
 ([BILLING.md](BILLING.md)) e uma chamada para criar a conta; no Gratuito, a
 importação conta no sandbox e a produção, pelas 100 notas novas do mês
-([USAGE.md](USAGE.md#cota-de-notas-do-gratuito)); e o exemplo de
+([USAGE.md](USAGE.md#cota-de-notas-do-essencial)); e o exemplo de
 `x-fnfe-signature` no formato de `signWebhook`, que o teste passa por
 `verifyWebhook`. A página usa "painel", como os guias, explica o sandbox na
 primeira ocorrência e descreve as quatro estações sem identificadores de
 código, que ficam na seção de desenvolvedores.
+
+Em 11/12/2026 (#708) a seção de preços passou a mostrar Essencial (R$ 50 por
+mês), Intermediário e Grande, lidos de `PLATFORM_PLANS`; o Sandbox, o antigo
+Gratuito, deixou de ser coluna e aparece no texto da seção como o teste sem
+custo e sem cartão, que não inclui a Produção. O Essencial só aparece mensal: o
+anual dele não está à venda ([BILLING.md](BILLING.md#plano-anual)). A frase da
+#702 sobre o Gratuito, acima, descreve o que valia até então.
 
 A página tem tema escuro único e figuras isométricas no estilo iso-glow (MIT, `LICENSES/iso-glow-MIT.txt`),
 uma por módulo em `landing/figures/`, cada uma com o próprio CSS e, quando
@@ -532,7 +539,7 @@ publicados em 01/11/2026, em `/termos` e `/privacidade`, ligados no rodapé
 ([termos](../termos/README.md)); e os planos. O catálogo está ligado na
 produção desde 09/12/2026 ([BILLING.md](BILLING.md)): a seção `#planos` diz
 que um Proprietário ou Administrador ativa o plano em "Uso e plano", o
-Gratuito na hora e os pagos por cartão, e liga para os preços na landing
+Sandbox na hora e os pagos (Essencial, Intermediário e Grande) por cartão, e liga para os preços na landing
 (`/#planos`), sem repeti-los. O Personalizado continua pelo canal de ajuda.
 Até 09/12/2026 o catálogo ficou desligado e, por decisão do mantenedor de
 27/10/2026, os pedidos de plano iam ao canal geral de ajuda; a #704 tirou

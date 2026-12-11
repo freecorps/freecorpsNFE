@@ -41,7 +41,7 @@ const HOUR = 60 * 60 * 1000;
 async function organization(
   t: PlatformTest,
   options: {
-    tier?: "intermediate" | "large" | "free" | "custom" | null;
+    tier?: "essential" | "intermediate" | "large" | "free" | "custom" | null;
     endsIn?: number;
     renewal?: "renews" | "not-renewing" | "canceled";
   } = {},
@@ -432,7 +432,16 @@ describe("Inadimplência de plano pago", () => {
     ).toHaveLength(1);
   });
 
-  it("Gratuito, personalizado, plano sem tier, termo pago ou organização encerrada não abrem inadimplência", async () => {
+  it("o Essencial vencido sem pagamento abre a inadimplência, como os outros pagos (#708)", async () => {
+    const t = platformTest();
+    const organizationId = await organization(t, { tier: "essential" });
+    const dueAt = await due(t, organizationId);
+    expect(await rows(t, organizationId)).toEqual([
+      expect.objectContaining({ state: "open", dueAt, closeAt: dueAt + 70 * DAY }),
+    ]);
+  });
+
+  it("Sandbox, personalizado, plano sem tier, termo pago ou organização encerrada não abrem inadimplência", async () => {
     const t = platformTest();
     for (const tier of ["free", "custom", null] as const) {
       const organizationId = await organization(t, { tier });

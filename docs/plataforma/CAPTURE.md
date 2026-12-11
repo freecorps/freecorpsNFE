@@ -523,7 +523,7 @@ documento lógico, e só o envelope que o stream já tem sob o mesmo NSU é
 reaproveitado.
 
 **Cotas.** Cada consulta cobra uma captura e reserva bytes como uma consulta
-do stream; os documentos recebidos contam como notas novas no Gratuito da
+do stream; os documentos recebidos contam como notas novas no Essencial, na
 Produção, como na captura. Uma consulta recusada pelo cofre antes do envio
 devolve o que cobrou. Onde não há fonte para consultar (o Sandbox do site), a
 operação termina com `FISCAL_TRANSPORT_DISABLED` antes de cobrar e de contar
@@ -601,7 +601,7 @@ acima disso). Abaixo dos três grupos, "Últimas consultas" mostra até 10
 consultas, da mais recente para a mais antiga, com hora, resultado e
 documentos recebidos, e lembra que cada consulta enviada conta no limite de
 consultas do plano (com link para Uso e plano para quem administra). No
-Gratuito, em Produção, as consultas não contam: o texto diz que cada nota nova
+Essencial, em Produção, as consultas não contam: o texto diz que cada nota nova
 recebida conta no limite de notas do plano (`captures.get`, `countsNotes`). A
 query `captures.history` tem o acesso de `captures.get`: lê `captureAudit` do
 stream pelo índice `by_streamId_and_createdAt`, da linha mais recente para trás,
@@ -716,14 +716,14 @@ cursor de `production` usa como limiar pelo menos o intervalo mínimo da
 empresa mais uma hora ([OBSERVABILITY.md](OBSERVABILITY.md#monitores-e-alertas)). Desligar a captura no console ou a emergência da Freecorps pausam
 o stream de produção e a operação na hora, com `CAPTURE_RELEASE_WITHDRAWN`;
 uma consulta já enviada fica incerta para a reconciliação. Cada consulta
-exige plano vigente com cotas finitas de capturas (ou de notas, no Gratuito) e
-bytes, inclusive no piloto gratuito. Sem ele, novas consultas param com
-`PLAN_REQUIRED`; plano fora da vigência usa `PLAN_INACTIVE`. Cada consulta
+exige plano vigente com cotas finitas de capturas (ou de notas, no Essencial) e
+bytes. O plano Sandbox (`notes: 0`) não inclui Produção (#708). Sem plano com
+essas cotas, novas consultas param com `PLAN_REQUIRED`; plano fora da vigência usa `PLAN_INACTIVE`. Cada consulta
 admitida consome a cota de capturas do plano no saldo de `production`, separado
 do saldo do sandbox desde a #429 ([USAGE.md](USAGE.md#ambientes)); ao esgotar,
-a captura entra em atenção e volta sozinha quando a cota voltar. No Gratuito,
+a captura entra em atenção e volta sozinha quando a cota voltar. No Essencial,
 em Produção, as consultas não contam e vale a cota de 100 notas novas por mês
-([USAGE.md](USAGE.md#cota-de-notas-do-gratuito)): com ela atingida, a captura
+([USAGE.md](USAGE.md#cota-de-notas-do-essencial)): com ela atingida, a captura
 entra em atenção com `QUOTA_EXCEEDED`, o console e o Início dizem que foi o
 limite de notas (`notesQuota`), e ela volta sozinha no mês seguinte. Consumo do
 sandbox não a pausa. O site recusa
