@@ -18,19 +18,21 @@ afirmação e as decisões ficam em `docs/v1.0/`:
 
 ## Versões arquivadas
 
-| Versão                               | No console desde                                      | SHA-256 do arquivo                                                 | Situação                           |
-| ------------------------------------ | ----------------------------------------------------- | ------------------------------------------------------------------ | ---------------------------------- |
-| `captura-fiscal-2026-10-22`          | 22/10/2026, PR #406 (`a4ec90c`)                       | `46dfca81f3c7413e2001d76c011417a9fd03a1f4bb3a863af7e7811a37379daa` | Atual                              |
-| `emissao-fiscal-2026-12-06`          | Servidor desde 06/12/2026; tela na fase 3 da ADR 0013 | `75004cc194271663e393deca0567e5804761555157e4bc47f68c7bc9c052db30` | Atual                              |
-| `termos-de-uso-2026-11-01`           | 01/11/2026 (#428)                                     | `9473250bf91250e3bb6091f01eb1f6e05b6e5259a440027bd7761b3de23e1e3b` | Substituída em 02/11/2026          |
-| `termos-de-uso-2026-11-02`           | 02/11/2026 (#142)                                     | `3d0ebb439785d879900f7822b6d7bfa2480737ea0acdf8824db6498f85ba5984` | Substituída em 04/11/2026          |
-| `termos-de-uso-2026-11-04`           | 04/11/2026 (ADR 0012)                                 | `41a617856f796a8d6219d04eb4a5260effc3eb59669d6146c483ca7f2f130748` | Substituída em 05/11/2026          |
-| `termos-de-uso-2026-11-05`           | 05/11/2026 (#169)                                     | `6454cb58aab5a4608b3971ca3d564ebc13132d4cf7aca1cca14ef638ca15f726` | Substituída em 09/11/2026          |
-| `termos-de-uso-2026-11-09`           | 09/11/2026                                            | `5e724f85a52c0cdf3fcbfcdd29699c0e94f42007a70b0ea8ec355a67242ba64b` | Substituída em 09/12/2026          |
-| `termos-de-uso-2026-12-09`           | 09/12/2026 (ADR 0014)                                 | `946859d2724954bed57289e5db0f52a321c6611761c6acb6a37eaf8d8276fa33` | Atual                              |
-| `politica-de-privacidade-2026-11-01` | 01/11/2026 (#428)                                     | `02742f6e09412c1120dfde651216ce4c4c9c601a63fd453aaf3109dd04a3a899` | Substituída em 09/11/2026          |
-| `politica-de-privacidade-2026-11-09` | 09/11/2026                                            | `73bafea7430910be042f4afa890eb02cbfab3450fd4fa30018487b67065050c5` | Vale até 07/01/2027                |
-| `politica-de-privacidade-2026-12-09` | 09/12/2026 (ADR 0014)                                 | `02e8ad2ef6b5cae2a8b88be51686197a26040f043e18c733c6e0ae377bbc2824` | Atual, vale a partir de 08/01/2027 |
+| Versão                               | No console desde                                      | SHA-256 do arquivo                                                 | Situação                                                           |
+| ------------------------------------ | ----------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| `captura-fiscal-2026-10-22`          | 22/10/2026, PR #406 (`a4ec90c`)                       | `46dfca81f3c7413e2001d76c011417a9fd03a1f4bb3a863af7e7811a37379daa` | Atual                                                              |
+| `emissao-fiscal-2026-12-06`          | Servidor desde 06/12/2026; tela na fase 3 da ADR 0013 | `75004cc194271663e393deca0567e5804761555157e4bc47f68c7bc9c052db30` | Atual                                                              |
+| `termos-de-uso-2026-11-01`           | 01/11/2026 (#428)                                     | `9473250bf91250e3bb6091f01eb1f6e05b6e5259a440027bd7761b3de23e1e3b` | Substituída em 02/11/2026                                          |
+| `termos-de-uso-2026-11-02`           | 02/11/2026 (#142)                                     | `3d0ebb439785d879900f7822b6d7bfa2480737ea0acdf8824db6498f85ba5984` | Substituída em 04/11/2026                                          |
+| `termos-de-uso-2026-11-04`           | 04/11/2026 (ADR 0012)                                 | `41a617856f796a8d6219d04eb4a5260effc3eb59669d6146c483ca7f2f130748` | Substituída em 05/11/2026                                          |
+| `termos-de-uso-2026-11-05`           | 05/11/2026 (#169)                                     | `6454cb58aab5a4608b3971ca3d564ebc13132d4cf7aca1cca14ef638ca15f726` | Substituída em 09/11/2026                                          |
+| `termos-de-uso-2026-11-09`           | 09/11/2026                                            | `5e724f85a52c0cdf3fcbfcdd29699c0e94f42007a70b0ea8ec355a67242ba64b` | Substituída em 09/12/2026; vale até 07/01/2027 para quem a aceitou |
+| `termos-de-uso-2026-12-09`           | 09/12/2026 (ADR 0014)                                 | `946859d2724954bed57289e5db0f52a321c6611761c6acb6a37eaf8d8276fa33` | Substituída em 11/12/2026; vale até 09/01/2027 para quem a aceitou |
+| `termos-de-uso-2026-12-11`           | 11/12/2026 (#703)                                     | `a680e7661b2a285395e8a4b478ccfa35e7bfdf442cac499b1f00cd38c911f9d0` | Atual                                                              |
+| `politica-de-privacidade-2026-11-01` | 01/11/2026 (#428)                                     | `02742f6e09412c1120dfde651216ce4c4c9c601a63fd453aaf3109dd04a3a899` | Substituída em 09/11/2026                                          |
+| `politica-de-privacidade-2026-11-09` | 09/11/2026                                            | `73bafea7430910be042f4afa890eb02cbfab3450fd4fa30018487b67065050c5` | Vale até 07/01/2027                                                |
+| `politica-de-privacidade-2026-12-09` | 09/12/2026 (ADR 0014)                                 | `02e8ad2ef6b5cae2a8b88be51686197a26040f043e18c733c6e0ae377bbc2824` | Vale de 08/01/2027 a 09/01/2027                                    |
+| `politica-de-privacidade-2026-12-11` | 11/12/2026 (#703)                                     | `d62f97c5d33f7788f04085978f9f12b1957c6c927b340608717002a9a0df8956` | Vale a partir de 10/01/2027                                        |
 
 O texto de `captura-fiscal-2026-10-22` é o mesmo desde que entrou no console.
 O histórico do Git mostra uma única mudança no componente, em 23/10/2026
@@ -213,6 +215,19 @@ a plataforma faz menos do que o texto permite: nada é encerrado por
 inadimplência nem por inatividade do Gratuito, e o encerramento ainda guarda
 os documentos fiscais.
 
+A versão 1.6, `termos-de-uso-2026-12-11`, entra no console em 11/12/2026
+(#703). Ela descreve o serviço de hoje, sem mudar prazos, preços, guarda nem
+cobrança: a emissão real de NFS-e em Produção, pela Sefin Nacional, para a
+empresa que a libera no console, inclusive a pedida pela conexão Stripe, com a suspensão dela na seção 8; a
+importação de NFC-e 65, CT-e 57 e CT-e OS 67; o canal de segurança; o nome
+Freecorps Fiscal; e, na cláusula de operadora, a emissão, a DPS e o DANFSe.
+As fontes de cada mudança estão em
+[TERMS-DRAFT.md](../v1.0/TERMS-DRAFT.md#versão-16-de-11122026). O dono
+aprova o texto na PR. As organizações existentes aceitam a 1.6 até
+10/01/2027, meia-noite de Brasília, inclusive as que ainda não tinham
+aceitado a 1.5; as regras que a 1.5 trouxe continuam valendo a partir de
+08/01/2027, como ela anunciou.
+
 Cada versão é um arquivo `arquivo/termos-de-uso-AAAA-MM-DD.md`, imutável, no
 subconjunto aceito pelo console, e o servidor guarda a versão, o SHA-256 e a
 data em que entrou no console em `TERMS_OF_USE_ARCHIVE`
@@ -260,9 +275,13 @@ A política não é aceita: ela vale para todos e fica pública em
 `/privacidade`, com a versão, a data, o hash e as versões anteriores
 (`/privacidade/<versão>`), como promete a seção 9 dela. Cada versão é um
 arquivo `arquivo/politica-de-privacidade-AAAA-MM-DD.md`, no mesmo subconjunto,
-registrado com o SHA-256 e a data em `PRIVACY_POLICY_ARCHIVE`
+registrado com o SHA-256, a data de publicação (`since`) e a de vigência
+(`effective`) em `PRIVACY_POLICY_ARCHIVE`
 (`platform/convex/lib/privacyPolicyArchive.ts`); `PRIVACY_POLICY_VERSION` é a
-versão em vigor. `apps/console/src/terms/privacy-policy.test.tsx` falha nas mesmas
+versão mais nova, a que `/privacidade` mostra. A linha "Situação" de cada
+versão e a lista de versões dizem, pela data de Brasília no carregamento da
+página, qual vale hoje, a partir de quando vale uma versão publicada e quando
+uma versão foi substituída (#703). `apps/console/src/terms/privacy-policy.test.tsx` falha nas mesmas
 condições dos termos. A primeira versão, `politica-de-privacidade-2026-11-01`,
 vale desde 01/11/2026 (#428). A 1.1, `politica-de-privacidade-2026-11-09`,
 vale desde 09/11/2026: o GitHub passa a executar os jobs, inclusive o backup,
@@ -283,6 +302,16 @@ cabeçalho, e a 1.1 no histórico: a página serve de aviso, e até 08/01/2027
 vale a 1.1. Uma versão nova que mude o tratamento exige o
 aviso de 30 dias da seção 9, por e-mail e no console; o aviso automático da
 seção 11 dos termos não cobre a política, e esse aviso é feito à parte.
+
+A 1.3, `politica-de-privacidade-2026-12-11`, foi publicada em 11/12/2026 e
+vale a partir de 10/01/2027 (#703). Ela descreve dados que o serviço já
+trata e a 1.2 não citava: as NFS-e emitidas, com a DPS, o DANFSe e os dados
+do tomador, enviados à Sefin Nacional; a conexão Stripe e os avisos de pagamento que ela guarda; a liberação da emissão pelo console;
+e o segundo fator da verificação em duas etapas. Os prazos, as bases legais
+e os provedores são os da 1.2
+([fontes](../v1.0/PRIVACY-DRAFT.md#versão-13-de-11122026)). Com isso, a 1.1
+vale até 07/01/2027, a 1.2 em 08 e 09/01/2027, e a 1.3 desde 10/01/2027. O
+aviso de 30 dias por e-mail e no console é feito à parte, pelo dono.
 
 ### Aviso por e-mail
 

@@ -1,7 +1,11 @@
-> **Versão 1.5 publicada em 09/12/2026.** O texto em vigor é o arquivo
+> **Versão 1.6 publicada em 11/12/2026.** O texto atual é o arquivo
+> [`termos-de-uso-2026-12-11.md`](../termos/arquivo/termos-de-uso-2026-12-11.md),
+> com a [cláusula de operadora](OPERADORA-DRAFT.md) no fim. Ela descreve o
+> serviço de hoje: a emissão real de NFS-e e os modelos novos da importação
+> ([versão 1.6](#versão-16-de-11122026)). A 1.5,
 > [`termos-de-uso-2026-12-09.md`](../termos/arquivo/termos-de-uso-2026-12-09.md),
-> com a [cláusula de operadora](OPERADORA-DRAFT.md) no fim. Ela traz a guarda
-> só com a conta ativa ([decisão](#decisão-de-09122026)). A 1.4,
+> foi publicada em 09/12/2026 e traz a guarda só com a conta ativa
+> ([decisão](#decisão-de-09122026)). A 1.4,
 > [`termos-de-uso-2026-11-09.md`](../termos/arquivo/termos-de-uso-2026-11-09.md),
 > foi publicada em 09/11/2026 e troca a Blacksmith pelo GitHub nos itens 7 e 8
 > da cláusula. A 1.3,
@@ -28,13 +32,13 @@ infraestrutura própria segue a licença do repositório
 
 | Seção | Fonte                                                                                                                                                                                                    |
 | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1     | [README](../../README.md#o-que-dá-para-fazer), [ACCEPTANCE.md](ACCEPTANCE.md#capacidades-e-limites), [ISSUANCE.md](../plataforma/ISSUANCE.md), [LAUNCH.md](LAUNCH.md) e ADR 0007, §3                     |
-| 2     | [ADR 0007](../adr/0007-captura-fiscal-no-site.md), §1 e §2, e a tabela "Efeito" de [CAPTURE.md](../plataforma/CAPTURE.md#liberação-fiscal-no-site)                                                       |
+| 1     | [README](../../README.md#o-que-dá-para-fazer), [ACCEPTANCE.md](ACCEPTANCE.md#capacidades-e-limites), [ISSUANCE.md](../plataforma/ISSUANCE.md), [LAUNCH.md](LAUNCH.md), ADR 0007, §3, e ADR 0013          |
+| 2     | [ADR 0007](../adr/0007-captura-fiscal-no-site.md), §1 e §2, a tabela "Efeito" de [CAPTURE.md](../plataforma/CAPTURE.md#liberação-fiscal-no-site) e [ADR 0013](../adr/0013-emissao-fiscal-no-site.md)     |
 | 3     | [ORGANIZATIONS.md](../plataforma/ORGANIZATIONS.md), [PROJECTS.md](../plataforma/PROJECTS.md) e [ACCOUNT-EMAIL.md](../plataforma/ACCOUNT-EMAIL.md)                                                        |
 | 4     | [ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md), §6, [USAGE.md](../plataforma/USAGE.md#admissão-e-recuperação)                                                                                    |
 | 5     | [USAGE.md](../plataforma/USAGE.md#plano-e-autorização) e [EXPORTS.md](../plataforma/EXPORTS.md): a exportação não depende de plano nem de cota                                                           |
 | 6     | D04 e D05 em [RETENTION.md](../plataforma/RETENTION.md#proposta-operacional-de-06102026): RPO e RTO são metas internas, "não é SLA contratado"; [OPERATIONS.md](../plataforma/OPERATIONS.md)             |
-| 8     | `captureRelease.set` e a [retirada de emergência](../operacao/captura-fiscal.md)                                                                                                                         |
+| 8     | `captureRelease.set`, `issuanceFiscal.set` e as retiradas de emergência da [captura](../operacao/captura-fiscal.md) e da [emissão](../plataforma/ISSUANCE.md#liberação-da-emissão-real)                  |
 | 9     | [Encerramento implementado](../plataforma/RETENTION.md#encerramento-implementado-d01), [Minha conta](../plataforma/RIGHTS.md#exclusão-de-conta) e [ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md) |
 
 ## Decisões de 28/10/2026
@@ -188,3 +192,34 @@ dessas organizações espera o "vai" do dono
 [runbook](../operacao/expurgo-encerrados.md)). A publicação
 segue a seção 11: aviso por e-mail e no console, e 30 dias para o aceite, até
 08/01/2027.
+
+## Versão 1.6, de 11/12/2026
+
+A [#703](https://github.com/freecorps/freecorpsNFE/issues/703) mostrou que a
+1.5 descreve um serviço menor do que o de hoje. A 1.6 corrige a descrição sem
+mudar prazos, preços, guarda nem cobrança; o texto segue para aprovação do
+dono na PR, sem revisão jurídica. Cada mudança e a fonte que a sustenta:
+
+| Onde                                | Mudança                                                                                                                  | Fonte                                                                                                                                                          |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Título e seção 1                    | Nome comercial Freecorps Fiscal                                                                                          | [ARQUITETURA.md](../ARQUITETURA.md), "Marca e distribuição", decisão de 18/10/2026                                                                             |
+| Seção 1, importação                 | NFC-e 65, CT-e 57 e CT-e OS 67, além da NF-e 55                                                                          | `documentModel` em `packages/contracts/src/external.ts` (#540, #560)                                                                                           |
+| Seção 1, emissão                    | Sandbox sem validade fiscal; Produção pela Sefin Nacional, com validade, para a empresa que libera no console            | [ISSUANCE.md](../plataforma/ISSUANCE.md#ambientes-e-transporte), `PRODUCTION_ORIGINS` em `issuanceWorker.ts`, ADR 0013 e os termos `emissao-fiscal-2026-12-06` |
+| Seção 1, fora do serviço            | Sai "emissão de nota com validade fiscal"; entram NF-e, NFC-e e CT-e e a escolha de alíquotas e classificação            | A emissão usa os dados que a empresa informa ([ISSUANCE.md](../plataforma/ISSUANCE.md#issuanceinput)); a captura é só da distribuição de NF-e                  |
+| Seção 2                             | Produção também para a empresa que liberou a emissão real                                                                | `requireProductionGate` em `issuance.ts` e `environmentIsolation.test.ts`                                                                                      |
+| Seção 4                             | Emitir só por empresa representada; conferir os dados da NFS-e antes de emitir                                           | Termos da emissão, segundo parágrafo                                                                                                                           |
+| Seção 4, segurança                  | Canal `seguranca@nfe.freecorps.com.br`                                                                                   | `apps/console/public/.well-known/security.txt` e [SECURITY.md](../../SECURITY.md)                                                                              |
+| Seção 5A                            | "Upgrade" e "Downgrade" viram "Mudança para um plano maior" e "menor"                                                    | Só redação                                                                                                                                                     |
+| Seções 6 e 10                       | O fisco na emissão; a Sefin Nacional e os dados das notas pedidas pelo cliente                                           | [ISSUANCE.md](../plataforma/ISSUANCE.md#transmissão-e-reconciliação)                                                                                           |
+| Seção 8                             | Suspensão da emissão real; ela para também cancelamento e novas tentativas                                               | `emergency_withdraw` em [ISSUANCE.md](../plataforma/ISSUANCE.md#liberação-da-emissão-real)                                                                     |
+| Cláusula, itens 1 a 4               | Emissão e cancelamento a pedido do cliente; DPS e DANFSe; os modelos novos; o fisco como autoridade                      | [ISSUANCE.md](../plataforma/ISSUANCE.md#documento-emitido-artefatos-uso-e-auditoria)                                                                           |
+| Seções 1 e 4, cláusula, itens 3 e 4 | Conexão Stripe: emissão automática a cada pagamento avisado, configurações a conferir e os dados dos clientes do cliente | [STRIPE.md](../plataforma/STRIPE.md) e `stripeEvents.taker` em `platform/convex/lib/stripeSchema.ts`                                                           |
+| Cláusula, item 12, e anexo          | Auditoria da emissão; parada geral da emissão; verificação em duas etapas opcional                                       | `issuanceEvents`, `FNFE_ISSUANCE_FISCAL` e o plugin `twoFactor` em `platform/convex/auth.ts`                                                                   |
+
+A emissão de NFS-e é medida (`issuances`) sem cota de plano, e a seção 5
+continua sem citá-la entre as cotas. A publicação segue a seção 11: o aviso
+por e-mail sai na publicação, e as organizações que já existiam têm até
+10/01/2027, meia-noite de Brasília, para aceitar, inclusive as que ainda não
+tinham aceitado a 1.5. Os prazos que a 1.5 trouxe continuam contados de
+08/01/2027 (`DELINQUENCY_EFFECTIVE_AT` e `FREE_IDLE_FROM`): a 1.6 repete
+essas regras sem mudá-las.
