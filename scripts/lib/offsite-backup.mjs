@@ -442,7 +442,12 @@ export function evaluateBackups(plan, ids, latest, now) {
  * copy, not by which cron fired. Due one tick before the cadence, so copies stay about
  * `cadenceHours` apart when the ticks run; a failed or skipped attempt is retried on the next
  * tick. A copy counts once both objects are listed; the check verifies its hashes.
+ *
+ * A failure that does not clear by itself (credential, export) would otherwise export
+ * production and comment on the alert every hour. Past `cadenceHours + 2` the alert is already
+ * open, so attempts space out to the UTC hours divisible by 3: about eight a day until fixed.
  */
+export const RETRY_SPACING_HOURS = 3;
 export function snapshotDue(plan, snapshots, now) {
   const latest =
     snapshots
@@ -451,8 +456,13 @@ export function snapshotDue(plan, snapshots, now) {
       .sort(byCodeUnit)
       .at(-1) ?? null;
   const latestAgeHours = latest === null ? null : (now - snapshotTime(latest)) / HOUR;
+  const backoff =
+    latestAgeHours !== null &&
+    latestAgeHours >= plan.cadenceHours + 2 &&
+    new Date(now).getUTCHours() % RETRY_SPACING_HOURS !== 0;
   return {
-    due: latestAgeHours === null || latestAgeHours >= plan.cadenceHours - 1,
+    due: (latestAgeHours === null || latestAgeHours >= plan.cadenceHours - 1) && !backoff,
+    backoff,
     latestComplete: latest,
     latestAgeHours,
   };

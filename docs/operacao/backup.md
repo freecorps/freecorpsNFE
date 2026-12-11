@@ -82,7 +82,11 @@ da meia hora, quando o agendador fica mais carregado. A cada disparo:
    nada, e mede a idade da cópia completa mais nova, a que tem manifesto e
    cifra. O resumo do run mostra essa idade.
 2. Se ela tem 11 horas ou mais (`cadenceHours` menos um disparo), ou se não
-   há cópia, o job `snapshot` roda. Senão, o disparo termina ali.
+   há cópia, o job `snapshot` roda. Senão, o disparo termina ali. A partir de
+   14 horas, com o alerta já aberto, as tentativas se espaçam para as horas
+   UTC divisíveis por 3. Assim uma falha que não se resolve sozinha não
+   exporta a produção nem comenta no alerta a cada hora: são cerca de oito
+   tentativas por dia até a correção.
 3. O job `check` roda depois de toda tentativa de `snapshot`, qualquer que
    seja o resultado, inclusive timeout, e também quando o `due` não termina
    com sucesso.
@@ -92,8 +96,10 @@ abaixo do alerta de 13 horas. Um `snapshot` que falha, por exemplo ao
 coincidir com uma publicação, ou um disparo descartado é repetido no
 seguinte, uma hora depois, sem esperar o próximo ciclo de 12 horas. O workflow
 roda um disparo por vez (grupo de concorrência `offsite-backup`); um disparo
-novo substitui o que ainda espera na fila, inclusive um disparo manual. Se o
-manual some da lista de runs como cancelado, dispare-o de novo.
+novo substitui o que ainda espera na fila, inclusive um disparo manual. Depois
+de um disparo manual, confira com
+`gh run list --workflow offsite-backup.yml --limit 3` que ele não aparece como
+cancelado; se aparecer, dispare-o de novo.
 
 O disparo manual tem três opções: `auto` faz um disparo como o agendado,
 `snapshot` força uma cópia seguida do `check`, e `check` confere a cópia
@@ -233,8 +239,8 @@ estiver aberta. O texto lista os `problems` do recibo, para que um alerta novo
 não se confunda com um aviso de capacidade ainda aberto. O próximo `check`
 bem-sucedido fecha a issue. O GitHub também avisa por e-mail quem editou o
 workflow por último quando um run agendado falha. Um `snapshot` que falha
-sempre, por credencial ou export, gera esse e-mail a cada hora até ser
-corrigido.
+sempre, por credencial ou export, gera esse e-mail e um comentário no alerta
+a cada tentativa, de hora em hora até 14 horas e a cada 3 horas depois.
 
 Ao receber o alerta:
 
@@ -242,7 +248,9 @@ Ao receber o alerta:
 2. Confira o último run do `snapshot`. Uma publicação concorrente se resolve
    sozinha no disparo seguinte. Falha de credencial ou de export pede
    correção e depois um snapshot manual, que roda o `check` em seguida:
-   `gh workflow run offsite-backup.yml -f job=snapshot`.
+   `gh workflow run offsite-backup.yml -f job=snapshot`. Confira que o run
+   não foi substituído por um disparo agendado (veja
+   [Disparo de hora em hora](#disparo-de-hora-em-hora)).
 3. Hash divergente ou snapshot sem manifesto: não apague nada. Preserve o
    objeto para investigação e gere outro snapshot.
 4. Cópia acima de 15 dias: confira a regra de lifecycle do bucket.
@@ -324,7 +332,8 @@ gratuito em repositório público; o `due` ocupa cerca de um minuto por hora.
 
 O custo também inclui a origem: leitura do banco e dos arquivos, geração e
 download do ZIP no Convex, cerca de 60 vezes em um mês de 30 dias, mais as
-repetições de um snapshot que falhou. A saída
+repetições de um snapshot que falhou, até oito por dia enquanto a falha
+durar. A saída
 gratuita do R2 não elimina essas cobranças. Confira a
 [comparação de custos e hipóteses](../plataforma/PLATFORM-COSTS.md#referência-anterior-export-completo-reproduzível)
 antes de definir cotas comerciais. `maxSnapshotBytes` vem do plano

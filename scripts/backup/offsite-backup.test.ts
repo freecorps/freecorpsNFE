@@ -739,11 +739,13 @@ describe("monitor", () => {
       // The orphan upload of 15:00 does not count as a copy: the age stays from 03:00.
       expect(snapshotDue(plan, listed, at("2026-12-10T16:00:00Z"))).toEqual({
         due: true,
+        backoff: false,
         latestComplete: "2026-12-10T03-00-00Z",
         latestAgeHours: 13,
       });
       expect(snapshotDue(plan, [], at("2026-12-10T16:00:00Z"))).toEqual({
         due: true,
+        backoff: false,
         latestComplete: null,
         latestAgeHours: null,
       });
@@ -758,6 +760,23 @@ describe("monitor", () => {
       expect(gapHours).toBeGreaterThanOrEqual(plan.cadenceHours - 1);
       expect(gapHours).toBeLessThan(plan.cadenceHours);
       expect(gapHours).toBeLessThan(plan.alertAfterHours);
+    });
+    it("spaces out a persistent failure to one attempt every 3 h, before the RPO runs out", () => {
+      // The copy of 00:00 keeps failing to be replaced; hourly ticks until 24 h later.
+      const first = at("2026-12-10T00:00:00Z");
+      const listed: [string, Record<string, boolean>][] = [["2026-12-10T00-00-00Z", complete]];
+      const attempts = Array.from(
+        { length: 25 },
+        (_, hour) => first + hour * 3_600_000 + 23 * 60_000,
+      )
+        .filter((tick) => snapshotDue(plan, listed, tick).due)
+        .map((tick) => new Date(tick).getUTCHours());
+      // Every tick from 11 h to 13 h, then the hours divisible by 3, still before 24 h.
+      expect(attempts).toEqual([11, 12, 13, 15, 18, 21, 0]);
+      expect(snapshotDue(plan, listed, at("2026-12-10T16:23:00Z"))).toMatchObject({
+        due: false,
+        backoff: true,
+      });
     });
   });
   describe("capacity", () => {

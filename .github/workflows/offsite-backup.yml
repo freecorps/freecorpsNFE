@@ -3,8 +3,9 @@ name: Offsite backup
 # D04 (docs/operacao/backup.md): encrypted copy of production database and storage
 # to R2 every 12 hours, and a monitor that runs on another runner. GitHub delays scheduled
 # runs by hours and drops some (#666), so the cycle does not hang on one cron time: every
-# hourly tick lists the copies, snapshots once the newest complete one is 11 h old, and
-# checks after every snapshot attempt. A missed tick is retried by the next one. Manual
+# hourly tick lists the copies, snapshots once the newest complete one is 11 h old (every
+# 3 h once it is 14 h old, so a persistent failure does not export hourly), and checks after
+# every snapshot attempt. A missed tick is retried by the next one. Manual
 # dispatch runs one tick (auto), a snapshot (followed by the check) or the check alone.
 on:
   schedule:
@@ -62,7 +63,7 @@ jobs:
           node -e '
             const r = require("./.ci-results/offsite-backup/due.json");
             const latest = r.latestComplete ? `${r.latestComplete}, ${r.latestAgeHours.toFixed(1)} h` : "nenhuma";
-            console.log(`Cópia completa mais nova: ${latest}; snapshot: ${r.due ? "sim" : "não"}`);
+            console.log(`Cópia completa mais nova: ${latest}; snapshot: ${r.due ? "sim" : r.backoff ? "não, tentativas espaçadas" : "não"}`);
           ' >> "$GITHUB_STEP_SUMMARY"
           node -e 'console.log(`snapshot=${require("./.ci-results/offsite-backup/due.json").due === true}`)' >> "$GITHUB_OUTPUT"
 
