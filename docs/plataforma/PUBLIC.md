@@ -400,6 +400,13 @@ resolução. As cenas ficam em `landing/shader-scenes.ts`; o plugin
 que elas citam, no build e no `vp dev`, e falha se a versão instalada não for a
 revisada (#456, medições em `docs/v1.0/evidence/456/`). O módulo não é pedido
 em celular, com economia de dados, poucos recursos ou movimento reduzido.
+Cada cena nasce quando o canvas chega a uma tela de distância e só roda
+enquanto está na tela com a aba visível; fora disso guarda o último quadro
+(#608). Os `.client.ts` das figuras vão dentro do script da landing, sem um
+pedido por figura. O pipeline fixado anda por animações de rolagem que só
+mexem em `transform`, `opacity` e `filter`, rodadas pelo compositor sem
+recalcular o estilo da página a cada quadro; o brilho, a borda acesa e os
+números apagados são camadas que aparecem por opacidade.
 Antes do shader, o hero mostra `public/landing/hero-field.png`, o
 primeiro quadro do mesmo shader. A figura do hero roda três ciclos de 7 s
 (um no celular e em tela de toque) e para no último quadro. Animações de figura pausam fora da tela e as
