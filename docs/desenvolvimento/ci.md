@@ -1109,25 +1109,25 @@ documento cita não aparece como órfão.
 Cada script fica na pasta do seu domínio, com o teste ao lado. Os helpers que
 mais de um domínio usa ficam em `scripts/lib/`.
 
-| Pasta           | Conteúdo                                                                          |
-| --------------- | --------------------------------------------------------------------------------- |
-| `backup/`       | Backup offsite, exportação incremental, custódia e provas de restauração          |
-| `billing/`      | Conferência da conta Stripe e estado da migração de uso                           |
-| `build/`        | Build dos pacotes fiscais, typecheck e fronteiras entre pacotes                   |
-| `ci/`           | Executores do CI (`ci`, `ci-changes`, `validate-local`, `prove-acceptance`)       |
-| `cold-tier/`    | Arquivo frio, travas no R2 e provas locais e hospedadas do tier frio              |
-| `console/`      | Build e publicação do console, prova do site público e medições de bundle         |
-| `contracts/`    | Geração e deriva dos contratos, build e prova do SDK                              |
-| `deploy/`       | Publicação hospedada e da produção NFS-e, gate de emissão, liberação da captura   |
-| `distribution/` | Provas dos pacotes npm e publicação                                               |
-| `fiscal/`       | Prova fiscal, schemas NF-e e NFS-e, corpus, referências, captura e certificados   |
-| `licenses/`     | Inventário de licenças, licenças próprias e avisos dos pacotes                    |
-| `proofs/`       | Provas hospedadas e locais sem domínio mais estreito                              |
-| `public-copy/`  | Varredura pública, `pre-push` e varredura de credenciais                          |
-| `repo/`         | Catálogo de `bun run help` e guardas do próprio repositório                       |
-| `triage/`       | Label de tamanho das PRs, issues sem resposta, alerta de workflow e reenvio do CI |
-| `validation/`   | Deployment de validação e diagnóstico do smoke                                    |
-| `worktree/`     | `bun run dev` e testes do ciclo de vida dos worktrees                             |
+| Pasta           | Conteúdo                                                                                                |
+| --------------- | ------------------------------------------------------------------------------------------------------- |
+| `backup/`       | Backup offsite, exportação incremental, custódia e provas de restauração                                |
+| `billing/`      | Conferência da conta Stripe e estado da migração de uso                                                 |
+| `build/`        | Build dos pacotes fiscais, typecheck e fronteiras entre pacotes                                         |
+| `ci/`           | Executores do CI (`ci`, `ci-changes`, `validate-local`, `prove-acceptance`)                             |
+| `cold-tier/`    | Arquivo frio, travas no R2 e provas locais e hospedadas do tier frio                                    |
+| `console/`      | Build e publicação do console, prova do site público e medições de bundle                               |
+| `contracts/`    | Geração e deriva dos contratos, build e prova do SDK                                                    |
+| `deploy/`       | Publicação hospedada e da produção NFS-e, gate de emissão, liberação da captura                         |
+| `distribution/` | Provas dos pacotes npm e publicação                                                                     |
+| `fiscal/`       | Prova fiscal, schemas NF-e e NFS-e, corpus, referências, captura e certificados                         |
+| `licenses/`     | Inventário de licenças, licenças próprias e avisos dos pacotes                                          |
+| `proofs/`       | Provas hospedadas e locais sem domínio mais estreito                                                    |
+| `public-copy/`  | Varredura pública, `pre-push` e varredura de credenciais                                                |
+| `repo/`         | Catálogo de `bun run help` e guardas do próprio repositório                                             |
+| `triage/`       | Label de tamanho das PRs, issues sem resposta, alertas de workflow, de site e de deploy e reenvio do CI |
+| `validation/`   | Deployment de validação e diagnóstico do smoke                                                          |
+| `worktree/`     | `bun run dev` e testes do ciclo de vida dos worktrees                                                   |
 
 Seis arquivos ficam na raiz de `scripts/`, porque algo de fora do checkout os
 chama pelo caminho:
@@ -1313,6 +1313,17 @@ cada 5 minutos e por `workflow_dispatch`, com `issues: write` e sem segredo.
 Ele lê o `/health` da API e o `/build.json` do console e abre ou fecha a issue
 `uptime-alert`; o roteiro está em
 [monitoramento.md](../operacao/monitoramento.md#site-fora-do-ar).
+
+### Deploy vermelho
+
+O workflow `Deploy alert` (`.github/workflows/deploy-alert.yml`) roda por
+`workflow_run` quando um run de `Deploy production` da `main` termina. Roda o
+código da `main`, com `actions: read` e `issues: write`, sem segredo e sem
+checkout do código do run. Falha (`failure` ou `timed_out`) abre a issue
+`deploy-alert`, atribuída ao dono, ou comenta na aberta; o run verde do topo
+da `main` comenta e fecha a issue (`scripts/triage/deploy-alert.mjs`). O
+roteiro está em
+[monitoramento.md](../operacao/monitoramento.md#deploy-vermelho).
 
 ### Reenvio por falha de infraestrutura
 

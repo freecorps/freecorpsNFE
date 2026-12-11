@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Button } from "../ui/button";
 import { Callout } from "../ui/layout";
 import {
@@ -6,6 +7,7 @@ import {
   useConnectionProblem,
   type ConnectionProblem,
 } from "./connection";
+import { useNewVersionPublished } from "./new-version";
 import { Notice } from "./route-errors";
 
 /** What happened and what the person can do, for each connection problem (#664). */
@@ -75,20 +77,45 @@ export function ConnectionNotice({ problem }: { problem: ConnectionProblem }) {
  * The connection problem while the console is in use, at the bottom of every screen, without
  * taking the page away: what is on screen stays, the subscriptions resume by themselves when the
  * WebSocket reconnects. The live region is always mounted, so the arrival is announced.
+ *
+ * Without a connection problem, the same place says that a new version of the console was
+ * published since this tab opened (#682): one message at a time, the connection first.
  */
 export function ConnectionBanner() {
   const problem = useConnectionProblem();
   const claimed = useConnectionMessageClaimed();
+  const newVersion = useNewVersionPublished();
+  const [versionDismissed, setVersionDismissed] = useState(false);
   const shown = problem && !claimed ? problem : null;
   const copy = shown && connectionCopy(shown);
   const pending = shown && pendingWritesText(shown);
   return (
     <div className="connection-banner" role="status">
-      {shown && copy && (
+      {shown && copy ? (
         <Callout tone="warning" title={copy.title} actions={reloadAction(shown, "sm")}>
           <p>{copy.description}</p>
           {pending && <p>{pending}</p>}
         </Callout>
+      ) : (
+        newVersion &&
+        !versionDismissed && (
+          <Callout
+            tone="info"
+            title="O console foi atualizado."
+            actions={
+              <Button size="sm" onClick={() => window.location.reload()}>
+                Recarregar a página
+              </Button>
+            }
+            onDismiss={() => setVersionDismissed(true)}
+            dismissLabel="Fechar o aviso de versão nova"
+          >
+            <p>
+              Esta aba usa uma versão que não é mais a publicada. Termine o que está fazendo e
+              recarregue para usar a atual.
+            </p>
+          </Callout>
+        )
       )}
     </div>
   );

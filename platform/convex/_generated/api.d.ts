@@ -62,6 +62,7 @@ import type * as exportSource from "../exportSource.js";
 import type * as exportWorker from "../exportWorker.js";
 import type * as exports from "../exports.js";
 import type * as fiscalGuard from "../fiscalGuard.js";
+import type * as health from "../health.js";
 import type * as http from "../http.js";
 import type * as importHistory from "../importHistory.js";
 import type * as importProcessing from "../importProcessing.js";
@@ -351,6 +352,7 @@ declare const fullApi: ApiFromModules<{
   exportWorker: typeof exportWorker;
   exports: typeof exports;
   fiscalGuard: typeof fiscalGuard;
+  health: typeof health;
   http: typeof http;
   importHistory: typeof importHistory;
   importProcessing: typeof importProcessing;
