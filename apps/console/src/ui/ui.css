@@ -739,6 +739,24 @@
     margin-top: var(--space-3);
   }
 
+  /* ---------------------------------------------------------------- Aviso de conexão */
+  /* Embaixo da tela, sobre o conteúdo, sem tirar a página do lugar (lib/connection-notice.tsx). */
+  .connection-banner {
+    position: fixed;
+    right: var(--space-4);
+    bottom: var(--space-4);
+    left: var(--space-4);
+    z-index: 75;
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+  }
+  .connection-banner > .ui-callout {
+    width: min(100%, 560px);
+    pointer-events: auto;
+    box-shadow: var(--elevation-2);
+  }
+
   /* ---------------------------------------------------------------- EmptyState */
   .ui-empty {
     display: grid;

@@ -49,6 +49,7 @@ vi.mock("convex/react", async (original) =>
       }
     },
     useConvexAuth: () => ({ isAuthenticated: state.authenticated, isLoading: state.loading }),
+    useConvexConnectionState: () => ({ isWebSocketConnected: true, connectionCount: 1 }),
     useQuery: (reference: Parameters<typeof getFunctionName>[0], args: unknown) => {
       if (args === "skip") return undefined;
       const name = getFunctionName(reference);
@@ -309,8 +310,20 @@ it("keeps the drafts when only the Convex token failed to refresh, offline", () 
   state.authenticated = false;
   state.authSession = { data: { session: { id: "s" } }, isPending: false, error: { status: 0 } };
   render(createElement(ProtectedLayout));
-  expect(screen.getByText("Entre para continuar.")).toBeTruthy();
+  // Without an answer the session did not end: the console says the server is out of reach
+  // instead of sending the person to the login (#664).
+  expect(screen.getByText("Não conseguimos falar com o servidor.")).toBeTruthy();
+  expect(screen.queryByText("Entre para continuar.")).toBeNull();
   expect(hasDraft("company-registration", scope)).toBe(true);
+});
+
+it("a session Better Auth could not ask for is a connection problem, not a signed-out person (#664)", () => {
+  state.authenticated = false;
+  state.authSession = { data: null, isPending: false, error: { status: 0 } };
+  render(createElement(ProtectedLayout));
+  expect(screen.getByText("Não conseguimos falar com o servidor.")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Recarregar a página" })).toBeTruthy();
+  expect(screen.queryByText("Entre para continuar.")).toBeNull();
 });
 
 it.each([

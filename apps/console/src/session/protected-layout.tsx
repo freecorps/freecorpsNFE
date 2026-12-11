@@ -1,5 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
-import { useConvexAuth, useQueries, useQuery, type RequestForQueries } from "convex/react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useConvexAuth,
+  useConvexConnectionState,
+  useQueries,
+  useQuery,
+  type RequestForQueries,
+} from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { Link, Outlet } from "@tanstack/react-router";
 import { api } from "../../../../platform/convex/_generated/api";
@@ -76,6 +82,21 @@ export function ProtectedLayout() {
   useEffect(() => {
     if (ended) discardDrafts();
   }, [ended]);
+  // Better Auth did not answer (network down, server out of reach): no session is not proof the
+  // session ended, so the person is not sent to the login (#664). It asks again by itself when
+  // the browser goes back online; a server that comes back shows as a new Convex connection.
+  const sessionUnanswered =
+    !isAuthenticated &&
+    !authSession.isPending &&
+    !!authSession.error &&
+    authSession.error.status !== 401;
+  const connections = useConvexConnectionState().connectionCount;
+  const seenConnections = useRef(connections);
+  useEffect(() => {
+    if (connections === seenConnections.current) return;
+    seenConnections.current = connections;
+    if (sessionUnanswered) authClient.$store.notify("$sessionSignal");
+  }, [connections, sessionUnanswered]);
   const [signOutError, setSignOutError] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   if (profileAnswer instanceof Error) throw profileAnswer;
@@ -138,13 +159,13 @@ export function ProtectedLayout() {
   };
   // With a session in this browser the wait happens inside the shell's frame, without any private
   // data; it is the same AppShell that then receives the account, so nothing remounts.
-  if (pending)
+  if (pending || sessionUnanswered)
     return hint ? (
       <AppShell account={null} {...shell}>
-        <Pending />
+        <Pending sessionUnanswered={sessionUnanswered} />
       </AppShell>
     ) : (
-      <Pending />
+      <Pending sessionUnanswered={sessionUnanswered} />
     );
   // The transport still holds a token the server no longer accepts (an ended session, a removed
   // account). The login would see the token and send the person back here: end it instead.

@@ -33,7 +33,7 @@ do navegador. Os relatórios de domínio existentes continuam nos caminhos
 indicados por cada roteiro. Um recibo `running` ou `incomplete` não é aprovação.
 O recibo de preparação não copia credenciais, respostas ou ambiente.
 
-Os onze runners locais usam `withLocalBrowser(root, journey, callback)`, de
+Os doze runners locais usam `withLocalBrowser(root, journey, callback)`, de
 `scripts/lib/local-browser.mjs`. Apenas os imports e o cálculo da raiz ficam
 fora do callback. Ele abrange a preparação posterior ao preflight, a aquisição
 do navegador, contextos e páginas, a jornada, o diagnóstico, o fechamento e a
@@ -465,6 +465,19 @@ cenários no console local: acesso direto, sugestão sem sobrescrita, atualizaç
 com cache, confirmação seletiva, reload, stale, indisponibilidade, ausência e
 formato não suportado. Inclui desktop/mobile e axe. Usa cache sintético e não
 chama o provedor. Recibos e limites.
+
+## Rede e servidor fora
+
+`node --experimental-strip-types apps/console/e2e/connection.mjs` cria uma
+conta e uma organização sintéticas e exercita cinco cenários do console sem
+rede ou sem servidor (#664): carga inicial com o backend fora, rede cortada no
+meio do uso (desktop e 390 px), servidor que para de responder, navegação sem
+rede para uma página ainda não baixada e convite enviado sem rede. Cada um
+espera a mensagem e a ação na tela e a volta sozinha quando a conexão retorna,
+com axe e sem rolagem horizontal. O "servidor fora" bloqueia no navegador o
+HTTP e o WebSocket das portas do Convex local; o backend continua no ar. A
+rede cortada é a emulação do Playwright (`context.setOffline`). As capturas e
+o `report.json` ficam em `.browser-results/connection`.
 
 ### Conferência posterior
 

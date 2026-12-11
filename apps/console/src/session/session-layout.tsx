@@ -1,4 +1,4 @@
-import { Suspense, type ReactNode } from "react";
+import { Suspense, useEffect, type ReactNode } from "react";
 import { useConvexAuth } from "convex/react";
 import {
   Outlet,
@@ -6,15 +6,31 @@ import {
   useRouterState,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { ErrorBoundary, ErrorNotice } from "../lib/route-errors";
+import { ErrorBoundary, ErrorNotice, Notice } from "../lib/route-errors";
+import { Button } from "../ui/button";
 import { AuthLayout } from "./auth-layout";
 import { PageSkeleton } from "../ui/layout";
+import {
+  PageOfflineError,
+  useBrowserOnline,
+  useClaimConnectionMessage,
+  useConnectionProblem,
+} from "../lib/connection";
+import { ConnectionBanner, ConnectionNotice } from "../lib/connection-notice";
 /**
  * The session is being checked: the authentication transport or the server's answer. The same
  * page skeleton as the organization's wait and the page's code (`PageSkeleton`), so the cold load
- * goes from one to the next without anything on screen changing (#565).
+ * goes from one to the next without anything on screen changing (#565). Without network, or with
+ * a server that does not answer, the wait says so instead of checking forever (#664); the check
+ * goes on by itself and the console opens when the connection comes back.
  */
-export function Pending() {
+export function Pending({ sessionUnanswered = false }: { sessionUnanswered?: boolean }) {
+  // Better Auth could not answer the session (network or server): the server is out of reach
+  // even while the WebSocket has not noticed it yet.
+  const problem =
+    useConnectionProblem() ??
+    (sessionUnanswered ? { kind: "unreachable" as const, pendingWrites: 0 } : null);
+  if (problem) return <ConnectionNotice problem={problem} />;
   return <PageSkeleton label="Verificando sua sessão…" />;
 }
 /**
@@ -28,16 +44,30 @@ export function PagePending() {
 /** Error of a route, in the place of that route: the shell stays around a page that failed. */
 export function RouteError({ error, reset }: ErrorComponentProps) {
   const router = useRouter();
-  return (
-    <ErrorNotice
-      error={error}
-      onRetry={() => {
-        reset();
-        // A chunk or a load that failed is fetched again; a page that threw renders again.
-        void router.invalidate();
-      }}
-    />
-  );
+  const retry = () => {
+    reset();
+    // A chunk or a load that failed is fetched again; a page that threw renders again.
+    void router.invalidate();
+  };
+  const offline = error instanceof PageOfflineError;
+  const online = useBrowserOnline();
+  useClaimConnectionMessage(offline && !online);
+  // A page whose code did not arrive offline downloads it again as soon as the network is back.
+  useEffect(() => {
+    if (offline && online) retry();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `retry` changes on every render; only the network coming back triggers it.
+  }, [offline, online]);
+  if (offline)
+    return (
+      <Notice
+        eyebrow="Conexão"
+        title="Esta página não carregou: sem conexão com a internet."
+        action={<Button onClick={retry}>Tentar de novo</Button>}
+      >
+        Ela abre sozinha quando a conexão voltar. Você continua no console e nada foi alterado.
+      </Notice>
+    );
+  return <ErrorNotice error={error} onRetry={retry} />;
 }
 
 /**
@@ -59,6 +89,7 @@ export function Frame() {
           <Outlet />
         </Suspense>
       </ErrorBoundary>
+      <ConnectionBanner />
     </>
   );
 }
