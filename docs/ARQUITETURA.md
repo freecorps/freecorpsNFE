@@ -30,8 +30,12 @@ Em produção, o Worker `freecorpsnfe-backoffice` é gerado por
 serve o console em `https://nfe.freecorps.com.br` e encaminha `/api/auth/*`
 pelo proxy assinado. Em `https://api.nfe.freecorps.com.br`, aceita somente
 `/v1/*` e `/health` e repassa a chamada ao backend com o IP do cliente
-assinado. `apps/console/wrangler.json` descreve o Worker de validação.
-Ambientes e gates de publicação estão em
+assinado. O backend tem 100 s para responder (15 s no proxy de
+autenticação); sem resposta no prazo, ou com falha de rede, a REST devolve 503
+`API_UPSTREAM_UNAVAILABLE`. O prazo para quando chegam os cabeçalhos da
+resposta, então um download lento não é cortado.
+`apps/console/wrangler.json` descreve o Worker de validação. Ambientes e gates
+de publicação estão em
 [deploy-producao.md](operacao/deploy-producao.md).
 
 ## Domínio e trabalho assíncrono
