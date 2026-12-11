@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { internalMutation } from "./_generated/server";
-import { armRetention } from "./lib/operationalRetention";
+import { armRetention, retentionJob } from "./lib/operationalRetention";
+import { logChainError } from "./lib/chainGuard";
 import { apiUsageExpiresAt, compactApiUsage } from "./lib/apiUsageRetention";
 import { internal } from "./_generated/api";
 
@@ -22,15 +23,42 @@ export const backfillApiUsage = internalMutation({
   },
 });
 
+/**
+ * One run of an organization's telemetry retention chain. The compaction runs as a subtransaction
+ * (#679): an exception rolls back only its deletes and the chain is armed again an hour later, so
+ * it never stops on a failing run with its `nextAt` blocking every later `armRetention`.
+ */
 export const sweep = internalMutation({
   args: { organizationId: v.id("organizations"), generation: v.number() },
   returns: v.number(),
   handler: async (ctx, a) => {
-    const job = await ctx.db
-      .query("operationalRetention")
-      .withIndex("by_organizationId", (q) => q.eq("organizationId", a.organizationId))
-      .unique();
+    const job = await retentionJob(ctx, a.organizationId);
     if (!job || job.generation !== a.generation || job.nextAt > Date.now()) return 0;
+    let result: { removed: number; nextAt: number | null };
+    try {
+      result = await ctx.runMutation(internal.telemetryRetention.compact, {
+        organizationId: a.organizationId,
+      });
+    } catch (thrown) {
+      logChainError("telemetry_retention", job._id, thrown);
+      result = { removed: 0, nextAt: Date.now() + RETENTION_RETRY };
+    }
+    await ctx.db.delete("operationalRetention", job._id);
+    if (result.nextAt !== null)
+      await armRetention(ctx, a.organizationId, Math.max(Date.now() + 1000, result.nextAt));
+    return result.removed;
+  },
+});
+/** Wait before a retention run that failed is tried again. */
+const RETENTION_RETRY = 60 * 60_000;
+/**
+ * One compaction of `sweep`, called only by it: what it removed and the next expiry still
+ * retained, or null when nothing is.
+ */
+export const compact = internalMutation({
+  args: { organizationId: v.id("organizations") },
+  returns: v.object({ removed: v.number(), nextAt: v.union(v.number(), v.null()) }),
+  handler: async (ctx, a) => {
     const compacted = await compactApiUsage(ctx, a.organizationId);
     let removed = compacted.removed,
       nextAt = compacted.nextAt;
@@ -57,9 +85,6 @@ export const sweep = internalMutation({
         .first();
       if (first) nextAt = Math.min(nextAt, first.expiresAt);
     }
-    await ctx.db.delete("operationalRetention", job._id);
-    if (Number.isFinite(nextAt))
-      await armRetention(ctx, a.organizationId, Math.max(Date.now() + 1000, nextAt));
-    return removed;
+    return { removed, nextAt: Number.isFinite(nextAt) ? nextAt : null };
   },
 });

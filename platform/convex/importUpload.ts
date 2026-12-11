@@ -19,6 +19,8 @@ import {
 import { publicError } from "./lib/publicErrors";
 import { DOCUMENT_CONTENT_MIME } from "./lib/documentValues";
 import { requirePlatformEnvironment } from "./environment";
+import { cleanupState } from "./lib/importCore";
+import { logChainError } from "./lib/chainGuard";
 
 async function tokenFile(ctx: MutationCtx, tokenHash: string) {
   const file = await ctx.db
@@ -185,15 +187,42 @@ async function sweepPage(
   }
   return page;
 }
+/**
+ * One run of the orphan-upload cleanup chain. The page runs as a subtransaction (#679): an
+ * exception rolls back only that page, keeps the window where the last committed run left it and
+ * still schedules the next run, so the chain never stops on a failing page.
+ */
 export const cleanup = internalMutation({
   args: {},
   returns: v.null(),
   handler: async (ctx) => {
-    const state = await ctx.db
-      .query("importMaintenance")
-      .withIndex("by_key", (q) => q.eq("key", "storage-cleanup"))
-      .unique();
+    const state = await cleanupState(ctx);
     if (!state?.nextAt || state.nextAt > Date.now()) return null;
+    let nextAt: number | null;
+    try {
+      nextAt = await ctx.runMutation(internal.importUpload.cleanupPage, {});
+    } catch (thrown) {
+      logChainError("upload_cleanup", state._id, thrown);
+      nextAt = Date.now() + UPLOAD_TTL;
+    }
+    const scheduledId =
+      nextAt === null
+        ? undefined
+        : await ctx.scheduler.runAt(nextAt, internal.importUpload.cleanup, {});
+    await ctx.db.patch("importMaintenance", state._id, {
+      nextAt: nextAt ?? undefined,
+      scheduledId,
+    });
+    return null;
+  },
+});
+/** One page of `cleanup`, called only by it: the next run's date, or null when it is done. */
+export const cleanupPage = internalMutation({
+  args: {},
+  returns: v.union(v.number(), v.null()),
+  handler: async (ctx) => {
+    const state = await cleanupState(ctx);
+    if (!state) return null;
     const before = state.scanBefore ?? Math.min(Date.now() - UPLOAD_TTL, state.requestedUntil);
     const page = await sweepPage(ctx, {
       after: state.lastSweptAt,
@@ -206,10 +235,8 @@ export const cleanup = internalMutation({
       lastSweptAt: page.isDone ? before : state.lastSweptAt,
       cursor: page.isDone ? undefined : page.continueCursor,
       scanBefore: page.isDone ? undefined : before,
-      nextAt,
     });
-    if (nextAt !== undefined) await ctx.scheduler.runAt(nextAt, internal.importUpload.cleanup, {});
-    return null;
+    return nextAt ?? null;
   },
 });
 /** Explicit local/admin diagnostic. Normal traffic uses the coalesced cleanup above. */

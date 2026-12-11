@@ -16,6 +16,8 @@ export const importTables = {
     lastSweptAt: v.number(),
     requestedUntil: v.number(),
     nextAt: v.optional(v.number()),
+    /** The run scheduled for `nextAt` (#679); absent on rows written before it. */
+    scheduledId: v.optional(v.id("_scheduled_functions")),
     cursor: v.optional(v.string()),
     scanBefore: v.optional(v.number()),
   }).index("by_key", ["key"]),
@@ -39,7 +41,9 @@ export const importTables = {
       "companyId",
       "environment",
     ])
-    .index("by_organizationId_and_environment", ["organizationId", "environment"]),
+    .index("by_organizationId_and_environment", ["organizationId", "environment"])
+    // The batches still open, oldest first, for `operatorSummary.stopped` (#679).
+    .index("by_completedAt_and_createdAt", ["completedAt", "createdAt"]),
   importFiles: defineTable({
     ...archiveOriginFields,
     importId: v.id("imports"),

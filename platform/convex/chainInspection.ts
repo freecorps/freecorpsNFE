@@ -1,0 +1,78 @@
+import { v } from "convex/values";
+import { internalMutation, type MutationCtx } from "./_generated/server";
+import { chainStopped } from "./lib/chainGuard";
+import { cleanupState, cleanupStopped, rearmCleanup } from "./lib/importCore";
+import { scheduleEvaluation } from "./lib/monitorChain";
+import { armRetention } from "./lib/operationalRetention";
+import { recoverySweepRow } from "./lib/operationRecovery";
+
+/**
+ * The recovery sweep's look at the other self-rescheduling chains (#679): the monitor
+ * evaluations, the orphan-upload cleanup and the telemetry retention. Each of them already runs
+ * its work inside `try` and schedules the next run outside it; this is the backstop for a run
+ * that failed anyway (outside the `try`, or before #679) and left a date long past with nothing
+ * scheduled. Such a chain is armed again, with one `chain_rearmed` line in the log.
+ *
+ * Each sweep reads one page of monitor runs and of retention rows, going on from where the last
+ * one stopped, so a deployment with many organizations is covered over a few sweeps. Called only
+ * by `operations.sweep`, as a subtransaction: a failure here never touches the recovery itself.
+ */
+const PAGE = 50;
+/** Interval of a monitor's evaluation chain (`observability.evaluate`). */
+const MONITOR_INTERVAL = 60_000;
+
+export const inspect = internalMutation({
+  args: {},
+  returns: v.object({ rearmed: v.number() }),
+  handler: async (ctx) => {
+    const row = await recoverySweepRow(ctx);
+    if (!row) return { rearmed: 0 };
+    const cursor = row.chainCursor ?? { monitors: 0, retention: 0 };
+    const monitors = await inspectMonitors(ctx, cursor.monitors);
+    const retention = await inspectRetention(ctx, cursor.retention);
+    let rearmed = monitors.rearmed + retention.rearmed;
+    const cleanup = await cleanupState(ctx);
+    if (cleanup && (await cleanupStopped(ctx, cleanup))) {
+      await rearmCleanup(ctx, cleanup);
+      rearmed++;
+    }
+    await ctx.db.patch("operationRecovery", row._id, {
+      chainCursor: { monitors: monitors.after, retention: retention.after },
+    });
+    return { rearmed };
+  },
+});
+
+async function inspectMonitors(ctx: MutationCtx, after: number) {
+  const runs = await ctx.db
+    .query("operationalMonitorRuns")
+    .withIndex("by_creation_time", (q) => q.gt("_creationTime", after))
+    .take(PAGE);
+  let rearmed = 0;
+  for (const run of runs) {
+    const due = (run.checkedAt ?? run._creationTime) + MONITOR_INTERVAL;
+    if (!(await chainStopped(ctx, due, run.scheduledId))) continue;
+    const monitor = await ctx.db.get("operationalMonitors", run.monitorId);
+    // A monitor turned off keeps its run, inert (`operationalMonitorRuns`): nothing to re-arm.
+    if (!monitor?.enabled) continue;
+    await scheduleEvaluation(ctx, monitor, 0, run);
+    console.warn(JSON.stringify({ type: "chain_rearmed", chain: "monitor", target: monitor._id }));
+    rearmed++;
+  }
+  return { rearmed, after: runs.length < PAGE ? 0 : runs[runs.length - 1]!._creationTime };
+}
+
+async function inspectRetention(ctx: MutationCtx, after: number) {
+  const rows = await ctx.db
+    .query("operationalRetention")
+    .withIndex("by_creation_time", (q) => q.gt("_creationTime", after))
+    .take(PAGE);
+  let rearmed = 0;
+  for (const row of rows) {
+    if (!(await chainStopped(ctx, row.nextAt, row.scheduledId))) continue;
+    // `armRetention` finds the same stopped run and arms the chain again.
+    await armRetention(ctx, row.organizationId, row.nextAt);
+    rearmed++;
+  }
+  return { rearmed, after: rows.length < PAGE ? 0 : rows[rows.length - 1]!._creationTime };
+}

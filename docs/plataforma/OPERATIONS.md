@@ -183,6 +183,17 @@ reenfileiramento duplicado. O watchdog não depende de cron, e a
 O orçamento é de seis chamadas de execução/reconciliação e doze recuperações.
 Retomar resposta/checkpoint não repete a chamada externa. Esgotamento pausa;
 retry manual não reinicia orçamento nem antecipa a próxima data.
+
+A espera entre duas tentativas dobra a cada uma, até 5 minutos. A base é de
+1 segundo, salvo na emissão e no cancelamento NFS-e (`workload: "issuance"`),
+cuja base é de 30 segundos (`ISSUANCE_BACKOFF_BASE_MS`, #679): as falhas ali
+são do fisco (503, limite de taxa 429, timeout a reconciliar) e duram minutos.
+As seis chamadas cobrem então cerca de 17 minutos (60 s, 120 s, 240 s e duas
+de 5 minutos, mais o jitter) antes da pausa, em vez do minuto que a base de
+1 segundo dava. A espera não muda a regra: uma tentativa incerta volta como
+reconciliação e consulta a DPS antes de qualquer reenvio (prova:
+`platform/convex/issuanceOutcomes.test.ts` › "com o fisco fora o tempo todo, a
+emissão espera minutos entre tentativas antes de pausar (#679)").
 Intervenções geram auditoria, sem request, XML, credenciais ou stack.
 
 Operação incerta com reconciliador não fica presa ao esgotar as seis
@@ -260,6 +271,38 @@ atribuí-lo. Um lote bem-sucedido encerra a sequência (prova:
 `platform/convex/operationRecovery.test.ts` › "lote que lança inteiro ainda
 agenda a próxima varredura e registra a sequência de falhas").
 
+**As outras cadeias que se reagendam (#679).** A avaliação dos monitores
+operacionais (`observability.evaluate`), a limpeza de uploads órfãos
+(`importUpload.cleanup`) e a retenção de telemetria
+(`telemetryRetention.sweep`) seguem o mesmo modelo: o trabalho de cada
+execução roda como subtransação dentro de `try`, e a próxima execução é
+agendada fora dele. Uma exceção desfaz só aquele trabalho e gera uma linha
+`chain_error` com a cadeia, o id da linha e o erro cortado como acima. O
+monitor avalia de novo no minuto seguinte; a limpeza mantém a janela onde a
+última execução confirmada a deixou e tenta de novo depois de 15 minutos; a
+retenção tenta de novo depois de uma hora (prova:
+`platform/convex/chainInspection.test.ts` › "avaliação de monitor que lança
+ainda agenda a próxima e registra a falha", "limpeza de uploads que lança
+mantém a janela e agenda a próxima" e "retenção de telemetria que lança é
+armada de novo uma hora depois").
+
+Uma cadeia ainda pode parar fora do `try`, ou ter parado antes da #679: a data
+da próxima execução fica no passado e nada está agendado. Antes, a limpeza e a
+retenção recusavam rearmar enquanto essa data existisse. Agora uma data vencida
+há mais de 5 minutos (`CHAIN_STALL_GRACE`) cuja execução registrada não está
+pendente nem rodando conta como cadeia parada, e é armada de novo de dois
+jeitos: pelo próximo pedido que a armaria (uma importação admitida, uma
+telemetria retida) e pela varredura de recuperação. A cada execução, a
+varredura inspeciona a limpeza e uma página de 50 cadeias de monitor e de
+retenção, continuando de onde a anterior parou (`operationRecovery.chainCursor`),
+numa subtransação própria (`chainInspection.inspect`) cuja falha só gera
+`chain_inspection_error`. Cada cadeia armada de novo gera uma linha
+`chain_rearmed` (prova: `platform/convex/chainInspection.test.ts` › "cadeia
+parada sem execução à vista é armada de novo pela inspeção da varredura; a
+viva fica" e "pedido seguinte arma de novo a limpeza e a retenção paradas, sem
+esperar a varredura"). A inspeção só roda enquanto a varredura roda, isto é,
+enquanto há operação com `recoveryAt`.
+
 **Alertas para a Freecorps.** Dois casos viram alerta da Freecorps, na mesma
 tabela `captureAlerts` e no mesmo e-mail operacional da
 [supervisão da captura](../operacao/captura-fiscal.md#alertas-da-captura),
@@ -294,6 +337,21 @@ pausa decidida pelo cliente não"; prova:
 `platform/convex/operationRecovery.test.ts` › "cadeia parada: a varredura
 recupera a operação cujo watchdog não voltou, sem repetir o efeito incerto, e
 avisa uma vez").
+
+**O que está parado no deployment.** `bunx convex run operatorSummary:stopped`
+(#679), com a chave de deploy, devolve o que está parado em todas as
+organizações: operações `paused` e `failed` contadas por tarefa e por código,
+com a data da mais antiga; entregas de webhook esperando (`queued` e
+`retry_wait`) e pausadas, com a criação da mais antiga; lotes de importação
+ainda abertos, com a criação do mais antigo; e as últimas 500 linhas de
+alertas da captura e de operação contadas por estado de entrega, com a data do
+mais antigo não entregue. Só números, estados, nomes de tarefa, códigos e
+datas, sem organização, empresa, pedido ou resposta. Cada leitura tem teto
+(50 operações por estado, 1.000 organizações, 200 entregas por estado, 200
+lotes); uma contagem no teto vem com `capped: true` e quer dizer "pelo menos".
+A idade é a hora atual menos a data devolvida: a query não lê o relógio
+(prova: `platform/convex/operatorSummary.test.ts` › "conta operações pausadas
+e com falha de todas as organizações, só com números, estados e datas").
 
 ## Contratos de consulta e controle
 

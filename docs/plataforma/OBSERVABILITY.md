@@ -106,7 +106,11 @@ partir dele com o próprio relógio, e `checkedAt` do monitor passa a ser a últ
 mudança; a hora da última avaliação fica no `checkedAt` da cadeia. Com 20
 monitores e métricas estáveis, `observability.overview` deixa de rodar de novo a
 cada avaliação (benchmark `consoleSubscriptions`). Pausar cancela o próximo
-agendamento e apaga a cadeia.
+agendamento e apaga a cadeia. A avaliação roda numa subtransação
+(`observability.evaluateMonitor`) e o próximo minuto é agendado fora dela: uma
+exceção desfaz só aquela avaliação, gera uma linha `chain_error` e a cadeia
+segue; uma cadeia que parou mesmo assim é armada de novo pela varredura de
+recuperação (#679, [OPERATIONS.md](OPERATIONS.md#varredura-e-alertas-de-operação)).
 
 Sem `checkedAt` regravado a cada minuto, o painel não mostra que a cadeia está
 viva: mostra a última mudança nas métricas e conta as idades a partir da
