@@ -14,6 +14,8 @@
     "/v1/export-download": {
       "get": {
         "operationId": "downloadExportPart",
+        "summary": "Baixar parte da exportação",
+        "description": "Devolve os bytes gzip JSONL da parte com o ticket de `exportTicket` no cabeçalho `X-Download-Token`, sem API key. O ticket vale por até 60 segundos e o acesso é revalidado; ticket expirado pede outro.",
         "x-scope": "ticket privado com acesso revalidado",
         "x-retry-policy": "never",
         "security": [],
@@ -26,7 +28,8 @@
               "type": "string",
               "minLength": 72,
               "maxLength": 72
-            }
+            },
+            "example": "00000000-0000-4000-8000-00000000000100000000-0000-4000-8000-000000000001"
           }
         ],
         "responses": {
@@ -70,23 +73,13 @@
     "/v1/import-upload": {
       "post": {
         "operationId": "uploadImport",
+        "summary": "Enviar arquivo",
+        "description": "Recebe o XML original com o token de `createUpload` no cabeçalho `X-Upload-Token`, sem API key. Confere tamanho e SHA-256 declarados na reserva antes de armazenar. Depois, chame `confirmImport`.",
         "x-scope": "ticket de upload",
         "x-retry-policy": "never",
         "security": [
           {
             "uploadTicket": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "X-Upload-Token",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 72,
-              "maxLength": 72
-            }
           }
         ],
         "requestBody": {
@@ -101,6 +94,19 @@
             }
           }
         },
+        "parameters": [
+          {
+            "name": "X-Upload-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 72,
+              "maxLength": 72
+            },
+            "example": "00000000-0000-4000-8000-00000000000200000000-0000-4000-8000-000000000002"
+          }
+        ],
         "responses": {
           "200": {
             "description": "Bytes conferidos; confirmação ainda necessária",
@@ -108,6 +114,12 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UploadResponse"
+                },
+                "example": {
+                  "data": {
+                    "uploaded": true
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -128,6 +140,8 @@
     "/v1/document-artifacts/{artifactId}/original": {
       "get": {
         "operationId": "downloadOriginal",
+        "summary": "Baixar XML original",
+        "description": "Devolve os bytes originais do arquivo como foram importados ou capturados, como anexo. A autorização é revalidada a cada download.",
         "x-scope": "documents:read",
         "x-retry-policy": "never",
         "parameters": [
@@ -137,7 +151,8 @@
             "required": true,
             "schema": {
               "type": "string"
-            }
+            },
+            "example": "ja77r4t8y1u5i9o3p6a0s4d7f1g5h8j2"
           },
           {
             "name": "companyId",
@@ -145,7 +160,8 @@
             "required": true,
             "schema": {
               "type": "string"
-            }
+            },
+            "example": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1"
           },
           {
             "name": "X-Environment",
@@ -154,7 +170,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           }
         ],
         "responses": {
@@ -185,6 +202,8 @@
     "/v1/documents/{documentId}/danfe": {
       "get": {
         "operationId": "downloadDanfe",
+        "summary": "Baixar DANFE",
+        "description": "Devolve o PDF do DANFE de uma NF-e 55 com XML completo, gerado do XML preservado; a primeira chamada pode gerar o arquivo. Documento sem DANFE responde `DANFE_UNAVAILABLE`.",
         "x-scope": "documents:read",
         "x-retry-policy": "never",
         "parameters": [
@@ -196,7 +215,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jd74q1w5e8r2t6y9u3i7o0p4a8s1d5f9"
           },
           {
             "name": "companyId",
@@ -206,7 +226,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1"
           },
           {
             "name": "X-Environment",
@@ -215,7 +236,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           }
         ],
         "responses": {
@@ -246,6 +268,8 @@
     "/v1/issuances/{issuanceId}/artifacts/{artifactId}": {
       "get": {
         "operationId": "downloadIssuanceArtifact",
+        "summary": "Baixar arquivo da emissão",
+        "description": "Devolve um artefato preservado da emissão: XML da DPS, da NFS-e, do pedido ou do retorno do evento, ou o PDF do DANFSe. A autorização é revalidada a cada download.",
         "x-scope": "documents:issue ou documents:cancel",
         "x-retry-policy": "never",
         "parameters": [
@@ -257,7 +281,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jn84h9j3k6l0z4x8c1v5b9n2m6q0w3e7"
           },
           {
             "name": "artifactId",
@@ -267,7 +292,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jt85g2h6j9k3l7z0x4c8v1b5n9m2q6w0"
           },
           {
             "name": "companyId",
@@ -277,7 +303,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1"
           },
           {
             "name": "X-Environment",
@@ -286,7 +313,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           }
         ],
         "responses": {
@@ -317,6 +345,8 @@
     "/v1/exports": {
       "post": {
         "operationId": "createExport",
+        "summary": "Criar exportação",
+        "description": "Aceita a exportação de um documento da empresa em partes gzip JSONL e devolve o pedido em `running`. Exige `Idempotency-Key`: repetir o pedido com a mesma chave devolve a mesma exportação. Acompanhe com `getExport` até `succeeded` e baixe as partes por `exportTicket`.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -325,7 +355,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "Idempotency-Key",
@@ -334,7 +365,8 @@
             "schema": {
               "type": "string",
               "pattern": "^[\\x21-\\x7e]{1,128}$"
-            }
+            },
+            "example": "pedido-2026-12-10-0001"
           }
         ],
         "x-scope": "documents:read",
@@ -359,6 +391,10 @@
                 },
                 "required": ["companyId", "documentId"],
                 "additionalProperties": false
+              },
+              "example": {
+                "companyId": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1",
+                "documentId": "jd74q1w5e8r2t6y9u3i7o0p4a8s1d5f9"
               }
             }
           }
@@ -384,6 +420,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/createExportResponse"
+                },
+                "example": {
+                  "data": {
+                    "id": "je81d7s1a4p8o2i6u9y3t7r0e4w8q1m5",
+                    "selection": {
+                      "kind": "document",
+                      "documentId": "jd74q1w5e8r2t6y9u3i7o0p4a8s1d5f9",
+                      "companyId": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1",
+                      "projectId": "jp72h6d3s9f1g4k8l2z5x7c0v3b6n9m1"
+                    },
+                    "environment": "sandbox",
+                    "state": "running",
+                    "createdAt": 1796904000000,
+                    "expiresAt": 1796990400000,
+                    "parts": 0,
+                    "bytes": 0,
+                    "code": null
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -418,6 +473,8 @@
     "/v1/exports/{exportId}": {
       "get": {
         "operationId": "getExport",
+        "summary": "Consultar exportação",
+        "description": "Devolve escopo, estado, número de partes, bytes e prazo da exportação. Depois de `expiresAt` a exportação aparece como `expired` e as partes não são mais baixadas; `revoked` também encerra os downloads.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -426,7 +483,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "exportId",
@@ -436,7 +494,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "je81d7s1a4p8o2i6u9y3t7r0e4w8q1m5"
           }
         ],
         "x-scope": "documents:read",
@@ -462,6 +521,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/getExportResponse"
+                },
+                "example": {
+                  "data": {
+                    "id": "je81d7s1a4p8o2i6u9y3t7r0e4w8q1m5",
+                    "selection": {
+                      "kind": "document",
+                      "documentId": "jd74q1w5e8r2t6y9u3i7o0p4a8s1d5f9",
+                      "companyId": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1",
+                      "projectId": "jp72h6d3s9f1g4k8l2z5x7c0v3b6n9m1"
+                    },
+                    "environment": "sandbox",
+                    "state": "succeeded",
+                    "createdAt": 1796904000000,
+                    "expiresAt": 1796990400000,
+                    "parts": 1,
+                    "bytes": 6144,
+                    "code": null
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -496,6 +574,8 @@
     "/v1/exports/{exportId}/parts": {
       "get": {
         "operationId": "exportParts",
+        "summary": "Listar partes da exportação",
+        "description": "Manifesto paginado das partes, com sequência, tamanho e SHA-256 de cada uma; confira o SHA-256 depois do download. Paginação em `data.page` e `data.nextCursor`, `limit` de 1 a 50.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -504,7 +584,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "exportId",
@@ -514,7 +595,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "je81d7s1a4p8o2i6u9y3t7r0e4w8q1m5"
           },
           {
             "name": "cursor",
@@ -533,7 +615,8 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 50
-            }
+            },
+            "example": 50
           }
         ],
         "x-scope": "documents:read",
@@ -559,6 +642,20 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/exportPartsResponse"
+                },
+                "example": {
+                  "data": {
+                    "page": [
+                      {
+                        "id": "jq82w8e2r5t9y3u7i0o4p8a1s5d9f2g6",
+                        "sequence": 1,
+                        "sha256": "880c4d94ecf1b4eb967793cb8db6e1adb849d3f28cc2e8f0d925a00f0e62b8e0",
+                        "size": 6144
+                      }
+                    ],
+                    "nextCursor": null
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -593,6 +690,8 @@
     "/v1/exports/{exportId}/revoke": {
       "post": {
         "operationId": "revokeExport",
+        "summary": "Revogar exportação",
+        "description": "Interrompe a geração e invalida os downloads da exportação, inclusive tickets já emitidos. Devolve a exportação em `revoked`.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -601,7 +700,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "exportId",
@@ -611,7 +711,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "je81d7s1a4p8o2i6u9y3t7r0e4w8q1m5"
           }
         ],
         "x-scope": "documents:read",
@@ -624,7 +725,8 @@
                 "type": "object",
                 "properties": {},
                 "additionalProperties": false
-              }
+              },
+              "example": {}
             }
           }
         },
@@ -649,6 +751,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/revokeExportResponse"
+                },
+                "example": {
+                  "data": {
+                    "id": "je81d7s1a4p8o2i6u9y3t7r0e4w8q1m5",
+                    "selection": {
+                      "kind": "document",
+                      "documentId": "jd74q1w5e8r2t6y9u3i7o0p4a8s1d5f9",
+                      "companyId": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1",
+                      "projectId": "jp72h6d3s9f1g4k8l2z5x7c0v3b6n9m1"
+                    },
+                    "environment": "sandbox",
+                    "state": "revoked",
+                    "createdAt": 1796904000000,
+                    "expiresAt": 1796990400000,
+                    "parts": 1,
+                    "bytes": 6144,
+                    "code": null
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -683,6 +804,8 @@
     "/v1/export-parts/{partId}/ticket": {
       "post": {
         "operationId": "exportTicket",
+        "summary": "Gerar ticket de download",
+        "description": "Emite um ticket privado, válido por até 60 segundos, para baixar a parte em `GET /v1/export-download` com o cabeçalho `X-Download-Token`. Peça outro ticket se ele expirar; o acesso é revalidado no download.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -691,7 +814,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "partId",
@@ -701,7 +825,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jq82w8e2r5t9y3u7i0o4p8a1s5d9f2g6"
           }
         ],
         "x-scope": "documents:read",
@@ -714,7 +839,8 @@
                 "type": "object",
                 "properties": {},
                 "additionalProperties": false
-              }
+              },
+              "example": {}
             }
           }
         },
@@ -739,6 +865,13 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/exportTicketResponse"
+                },
+                "example": {
+                  "data": {
+                    "token": "00000000-0000-4000-8000-00000000000100000000-0000-4000-8000-000000000001",
+                    "expiresAt": 1796904060000
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -773,6 +906,8 @@
     "/v1/connections/nfe": {
       "post": {
         "operationId": "controlCapture",
+        "summary": "Controlar captura de NF-e",
+        "description": "Comanda a captura de NF-e 55 da distribuição DF-e da empresa: `activate` cria a conexão do projeto da chave; `sync`, `pause` e `resume` exigem `expectedVersion`, a versão lida em `getCapture`. Uma captura de outro projeto para o mesmo CNPJ responde `STREAM_CONFLICT`; em produção, só com a captura fiscal liberada para a empresa.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -781,7 +916,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "production"
           }
         ],
         "x-scope": "connections:write",
@@ -810,6 +946,11 @@
                 },
                 "required": ["companyId", "action"],
                 "additionalProperties": false
+              },
+              "example": {
+                "companyId": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1",
+                "action": "sync",
+                "expectedVersion": 3
               }
             }
           }
@@ -835,6 +976,30 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/controlCaptureResponse"
+                },
+                "example": {
+                  "data": {
+                    "id": "jk83n4m8q1w5e9r2t6y0u3i7o1p4a8s2",
+                    "organizationId": "jx71m4q2v8c5n3b6z9k0w1e7r4t2y5u8",
+                    "companyId": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1",
+                    "projectId": "jp72h6d3s9f1g4k8l2z5x7c0v3b6n9m1",
+                    "environment": "production",
+                    "state": "active",
+                    "version": 4,
+                    "checkpoint": "000000000012345",
+                    "sourceCursor": "000000000012345",
+                    "sourceMaxNsu": "000000000012345",
+                    "nextAllowedAt": 1796907600000,
+                    "lastAttemptAt": 1796904000000,
+                    "lastSuccessAt": 1796904000000,
+                    "code": null,
+                    "received": 12,
+                    "operationId": null,
+                    "operationState": null,
+                    "certificateState": "valid",
+                    "certificateExpiresAt": 1814184000000
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -867,6 +1032,8 @@
       },
       "get": {
         "operationId": "getCapture",
+        "summary": "Consultar captura de NF-e",
+        "description": "Devolve estado, versão, checkpoint, último NSU informado pela Receita, próxima consulta permitida e certificado da captura do projeto da chave. `data` é `null` quando o projeto não tem captura para a empresa, inclusive quando a captura dela pertence ao console.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -875,7 +1042,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "production"
           },
           {
             "name": "companyId",
@@ -885,7 +1053,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1"
           }
         ],
         "x-scope": "connections:read",
@@ -911,6 +1080,30 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/getCaptureResponse"
+                },
+                "example": {
+                  "data": {
+                    "id": "jk83n4m8q1w5e9r2t6y0u3i7o1p4a8s2",
+                    "organizationId": "jx71m4q2v8c5n3b6z9k0w1e7r4t2y5u8",
+                    "companyId": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1",
+                    "projectId": "jp72h6d3s9f1g4k8l2z5x7c0v3b6n9m1",
+                    "environment": "production",
+                    "state": "active",
+                    "version": 3,
+                    "checkpoint": "000000000012345",
+                    "sourceCursor": "000000000012345",
+                    "sourceMaxNsu": "000000000012345",
+                    "nextAllowedAt": 1796907600000,
+                    "lastAttemptAt": 1796904000000,
+                    "lastSuccessAt": 1796904000000,
+                    "code": null,
+                    "received": 12,
+                    "operationId": null,
+                    "operationState": null,
+                    "certificateState": "valid",
+                    "certificateExpiresAt": 1814184000000
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -945,6 +1138,8 @@
     "/v1/connections/nfe/recover": {
       "post": {
         "operationId": "recoverCapture",
+        "summary": "Recuperar NF-e pela chave",
+        "description": "Pede à distribuição DF-e a NF-e da chave informada, quando a fila ainda não a trouxe ou trouxe só o resumo. Exige `Idempotency-Key` e devolve a operação `connections.recover`; o desfecho fica em `result` de `getOperation`.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -953,7 +1148,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "production"
           },
           {
             "name": "Idempotency-Key",
@@ -962,7 +1158,8 @@
             "schema": {
               "type": "string",
               "pattern": "^[\\x21-\\x7e]{1,128}$"
-            }
+            },
+            "example": "pedido-2026-12-10-0001"
           }
         ],
         "x-scope": "connections:write",
@@ -987,6 +1184,10 @@
                 },
                 "required": ["companyId", "accessKey"],
                 "additionalProperties": false
+              },
+              "example": {
+                "companyId": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1",
+                "accessKey": "35261211222333000181550010000012341123456784"
               }
             }
           }
@@ -1012,6 +1213,13 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/recoverCaptureResponse"
+                },
+                "example": {
+                  "data": {
+                    "operationId": "jo76k3l7z0x4c8v2b5n9m3q6w0e4r7t1",
+                    "reused": false
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -1046,6 +1254,8 @@
     "/v1/registry/cnpj/{cnpj}": {
       "get": {
         "operationId": "getRegistry",
+        "summary": "Consultar cadastro de CNPJ",
+        "description": "Lê somente o cache do cadastro público do CNPJ da própria empresa, sem consultar a fonte; outro CNPJ responde `NOT_FOUND`. `status` distingue `not_consulted` (sem cache), `found`, `not_found`, `unavailable` e `unsupported_format`; `freshness` diz se o cache venceu. Para atualizar, use `refreshRegistry`.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -1054,7 +1264,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "cnpj",
@@ -1063,7 +1274,8 @@
             "schema": {
               "type": "string",
               "pattern": "^[A-Z0-9]{12}[0-9]{2}$"
-            }
+            },
+            "example": "11222333000181"
           },
           {
             "name": "companyId",
@@ -1073,7 +1285,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1"
           }
         ],
         "x-scope": "registry:read",
@@ -1099,6 +1312,35 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/getRegistryResponse"
+                },
+                "example": {
+                  "data": {
+                    "cnpj": "11222333000181",
+                    "provider": "opencnpj",
+                    "sourceUrl": "https://opencnpj.org/",
+                    "status": "found",
+                    "freshness": "fresh",
+                    "data": {
+                      "name": "EMPRESA EXEMPLO COMERCIO LTDA",
+                      "status": "ATIVA",
+                      "address": {
+                        "street": "RUA DOS EXEMPLOS",
+                        "number": "100",
+                        "complement": "SALA 2",
+                        "district": "CENTRO",
+                        "city": "SAO PAULO",
+                        "state": "SP",
+                        "postalCode": "01001000"
+                      }
+                    },
+                    "sourceUpdatedAt": 1796644800000,
+                    "consultedAt": 1796904000000,
+                    "lastAttemptAt": 1796904000000,
+                    "expiresAt": 1799496000000,
+                    "refreshAfter": 1797508800000,
+                    "version": 1
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -1133,6 +1375,8 @@
     "/v1/registry/cnpj/{cnpj}/refresh": {
       "post": {
         "operationId": "refreshRegistry",
+        "summary": "Atualizar cadastro de CNPJ",
+        "description": "Reserva uma consulta à fonte cadastral do CNPJ da própria empresa e devolve a operação. Exige `Idempotency-Key`. Acompanhe a operação até `succeeded` e leia o resultado com `getRegistry`.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -1141,7 +1385,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "cnpj",
@@ -1150,7 +1395,8 @@
             "schema": {
               "type": "string",
               "pattern": "^[A-Z0-9]{12}[0-9]{2}$"
-            }
+            },
+            "example": "11222333000181"
           },
           {
             "name": "Idempotency-Key",
@@ -1159,7 +1405,8 @@
             "schema": {
               "type": "string",
               "pattern": "^[\\x21-\\x7e]{1,128}$"
-            }
+            },
+            "example": "pedido-2026-12-10-0001"
           }
         ],
         "x-scope": "registry:read",
@@ -1179,6 +1426,9 @@
                 },
                 "required": ["companyId"],
                 "additionalProperties": false
+              },
+              "example": {
+                "companyId": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1"
               }
             }
           }
@@ -1204,6 +1454,13 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/refreshRegistryResponse"
+                },
+                "example": {
+                  "data": {
+                    "operationId": "jo76k3l7z0x4c8v2b5n9m3q6w0e4r7t1",
+                    "reused": false
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -1238,6 +1495,8 @@
     "/v1/references/municipalities": {
       "get": {
         "operationId": "listMunicipalities",
+        "summary": "Listar municípios",
+        "description": "Busca municípios por prefixo do código ou da descrição, sem acentos e sem distinguir maiúsculas. `date` é a data de referência (padrão: data UTC do pedido); reenvie a data devolvida nas páginas seguintes. Paginação em `data.page` e `data.nextCursor`; mudar os parâmetros com o mesmo cursor responde `INVALID_CURSOR`.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -1246,7 +1505,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "companyId",
@@ -1256,7 +1516,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1"
           },
           {
             "name": "cursor",
@@ -1275,7 +1536,8 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 50
-            }
+            },
+            "example": 20
           },
           {
             "name": "q",
@@ -1284,7 +1546,8 @@
             "schema": {
               "type": "string",
               "maxLength": 100
-            }
+            },
+            "example": "sao paulo"
           },
           {
             "name": "date",
@@ -1293,7 +1556,8 @@
             "schema": {
               "type": "string",
               "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-            }
+            },
+            "example": "2026-12-10"
           },
           {
             "name": "version",
@@ -1329,6 +1593,39 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/listMunicipalitiesResponse"
+                },
+                "example": {
+                  "data": {
+                    "manifest": {
+                      "version": "2026-12-01",
+                      "source": "Fonte oficial do catálogo (exemplo)",
+                      "sourceUrl": "https://example.invalid/referencias",
+                      "sourceVersion": "2026-12-01",
+                      "retrievedAt": "2026-12-01T03:00:00Z",
+                      "asOf": "2026-12-01",
+                      "coverage": "intervals",
+                      "sourceSha256": "4a3ca66509b081008beea43cfc873a99b200e4da96243c9570b583c5710c9a52",
+                      "contentSha256": "c6399f24e5f109e2755fbd9ac8482515e68c96da9524b3bf2930429401af51be",
+                      "count": 1,
+                      "termsUrl": "https://example.invalid/termos",
+                      "redistribution": "synthetic",
+                      "terms": "Valores ilustrativos do exemplo; consulte o manifesto devolvido pela API.",
+                      "dataset": "municipalities"
+                    },
+                    "date": "2026-12-10",
+                    "page": [
+                      {
+                        "code": "3550308",
+                        "description": "São Paulo",
+                        "state": "SP",
+                        "validFrom": null,
+                        "validTo": null,
+                        "status": "valid"
+                      }
+                    ],
+                    "nextCursor": null
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -1363,6 +1660,8 @@
     "/v1/references/municipalities/{code}": {
       "get": {
         "operationId": "getMunicipality",
+        "summary": "Consultar município",
+        "description": "Consulta o município de sete dígitos na data de referência. `status` `not_found` com `entry` nulo indica código ausente da versão.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -1371,7 +1670,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "code",
@@ -1380,7 +1680,8 @@
             "schema": {
               "type": "string",
               "pattern": "^\\d{7}$"
-            }
+            },
+            "example": "3550308"
           },
           {
             "name": "companyId",
@@ -1390,7 +1691,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1"
           },
           {
             "name": "date",
@@ -1399,7 +1701,8 @@
             "schema": {
               "type": "string",
               "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-            }
+            },
+            "example": "2026-12-10"
           },
           {
             "name": "version",
@@ -1435,6 +1738,36 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/getMunicipalityResponse"
+                },
+                "example": {
+                  "data": {
+                    "manifest": {
+                      "version": "2026-12-01",
+                      "source": "Fonte oficial do catálogo (exemplo)",
+                      "sourceUrl": "https://example.invalid/referencias",
+                      "sourceVersion": "2026-12-01",
+                      "retrievedAt": "2026-12-01T03:00:00Z",
+                      "asOf": "2026-12-01",
+                      "coverage": "intervals",
+                      "sourceSha256": "4a3ca66509b081008beea43cfc873a99b200e4da96243c9570b583c5710c9a52",
+                      "contentSha256": "c6399f24e5f109e2755fbd9ac8482515e68c96da9524b3bf2930429401af51be",
+                      "count": 1,
+                      "termsUrl": "https://example.invalid/termos",
+                      "redistribution": "synthetic",
+                      "terms": "Valores ilustrativos do exemplo; consulte o manifesto devolvido pela API.",
+                      "dataset": "municipalities"
+                    },
+                    "date": "2026-12-10",
+                    "status": "valid",
+                    "entry": {
+                      "code": "3550308",
+                      "description": "São Paulo",
+                      "state": "SP",
+                      "validFrom": null,
+                      "validTo": null
+                    }
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -1469,6 +1802,8 @@
     "/v1/references/ncm": {
       "get": {
         "operationId": "listNcm",
+        "summary": "Listar NCM",
+        "description": "Busca itens NCM de oito dígitos por prefixo do código ou da descrição, com vigência e situação na data de referência. Paginação em `data.page` e `data.nextCursor`.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -1477,7 +1812,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "companyId",
@@ -1487,7 +1823,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1"
           },
           {
             "name": "cursor",
@@ -1506,7 +1843,8 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 50
-            }
+            },
+            "example": 20
           },
           {
             "name": "q",
@@ -1515,7 +1853,8 @@
             "schema": {
               "type": "string",
               "maxLength": 100
-            }
+            },
+            "example": "8471"
           },
           {
             "name": "date",
@@ -1524,7 +1863,8 @@
             "schema": {
               "type": "string",
               "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-            }
+            },
+            "example": "2026-12-10"
           },
           {
             "name": "version",
@@ -1560,6 +1900,39 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/listNcmResponse"
+                },
+                "example": {
+                  "data": {
+                    "manifest": {
+                      "version": "2026-12-01",
+                      "source": "Fonte oficial do catálogo (exemplo)",
+                      "sourceUrl": "https://example.invalid/referencias",
+                      "sourceVersion": "2026-12-01",
+                      "retrievedAt": "2026-12-01T03:00:00Z",
+                      "asOf": "2026-12-01",
+                      "coverage": "intervals",
+                      "sourceSha256": "4a3ca66509b081008beea43cfc873a99b200e4da96243c9570b583c5710c9a52",
+                      "contentSha256": "c6399f24e5f109e2755fbd9ac8482515e68c96da9524b3bf2930429401af51be",
+                      "count": 1,
+                      "termsUrl": "https://example.invalid/termos",
+                      "redistribution": "synthetic",
+                      "terms": "Valores ilustrativos do exemplo; consulte o manifesto devolvido pela API.",
+                      "dataset": "ncm"
+                    },
+                    "date": "2026-12-10",
+                    "page": [
+                      {
+                        "code": "84713012",
+                        "description": "Máquinas automáticas para processamento de dados, portáteis, de peso não superior a 3,5 kg",
+                        "state": null,
+                        "validFrom": "2022-04-01",
+                        "validTo": null,
+                        "status": "valid"
+                      }
+                    ],
+                    "nextCursor": null
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -1594,6 +1967,8 @@
     "/v1/references/ncm/{code}": {
       "get": {
         "operationId": "getNcm",
+        "summary": "Consultar NCM",
+        "description": "Consulta o NCM de oito dígitos na data de referência e informa se ele estava vigente (`valid`), fora da vigência ou com vigência desconhecida.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -1602,7 +1977,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "code",
@@ -1611,7 +1987,8 @@
             "schema": {
               "type": "string",
               "pattern": "^\\d{8}$"
-            }
+            },
+            "example": "84713012"
           },
           {
             "name": "companyId",
@@ -1621,7 +1998,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1"
           },
           {
             "name": "date",
@@ -1630,7 +2008,8 @@
             "schema": {
               "type": "string",
               "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-            }
+            },
+            "example": "2026-12-10"
           },
           {
             "name": "version",
@@ -1666,6 +2045,36 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/getNcmResponse"
+                },
+                "example": {
+                  "data": {
+                    "manifest": {
+                      "version": "2026-12-01",
+                      "source": "Fonte oficial do catálogo (exemplo)",
+                      "sourceUrl": "https://example.invalid/referencias",
+                      "sourceVersion": "2026-12-01",
+                      "retrievedAt": "2026-12-01T03:00:00Z",
+                      "asOf": "2026-12-01",
+                      "coverage": "intervals",
+                      "sourceSha256": "4a3ca66509b081008beea43cfc873a99b200e4da96243c9570b583c5710c9a52",
+                      "contentSha256": "c6399f24e5f109e2755fbd9ac8482515e68c96da9524b3bf2930429401af51be",
+                      "count": 1,
+                      "termsUrl": "https://example.invalid/termos",
+                      "redistribution": "synthetic",
+                      "terms": "Valores ilustrativos do exemplo; consulte o manifesto devolvido pela API.",
+                      "dataset": "ncm"
+                    },
+                    "date": "2026-12-10",
+                    "status": "valid",
+                    "entry": {
+                      "code": "84713012",
+                      "description": "Máquinas automáticas para processamento de dados, portáteis, de peso não superior a 3,5 kg",
+                      "state": null,
+                      "validFrom": "2022-04-01",
+                      "validTo": null
+                    }
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -1700,6 +2109,8 @@
     "/v1/references/cfop": {
       "get": {
         "operationId": "listCfop",
+        "summary": "Listar CFOP",
+        "description": "Busca CFOP por prefixo do código ou da descrição, com os indicadores da tabela oficial em `details`. Paginação em `data.page` e `data.nextCursor`.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -1708,7 +2119,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "companyId",
@@ -1718,7 +2130,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1"
           },
           {
             "name": "cursor",
@@ -1737,7 +2150,8 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 50
-            }
+            },
+            "example": 20
           },
           {
             "name": "q",
@@ -1746,7 +2160,8 @@
             "schema": {
               "type": "string",
               "maxLength": 100
-            }
+            },
+            "example": "51"
           },
           {
             "name": "date",
@@ -1755,7 +2170,8 @@
             "schema": {
               "type": "string",
               "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-            }
+            },
+            "example": "2026-12-10"
           },
           {
             "name": "version",
@@ -1791,6 +2207,52 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/listCfopResponse"
+                },
+                "example": {
+                  "data": {
+                    "manifest": {
+                      "version": "2026-12-01",
+                      "source": "Fonte oficial do catálogo (exemplo)",
+                      "sourceUrl": "https://example.invalid/referencias",
+                      "sourceVersion": "2026-12-01",
+                      "retrievedAt": "2026-12-01T03:00:00Z",
+                      "asOf": "2026-12-01",
+                      "coverage": "intervals",
+                      "sourceSha256": "4a3ca66509b081008beea43cfc873a99b200e4da96243c9570b583c5710c9a52",
+                      "contentSha256": "c6399f24e5f109e2755fbd9ac8482515e68c96da9524b3bf2930429401af51be",
+                      "count": 1,
+                      "termsUrl": "https://example.invalid/termos",
+                      "redistribution": "synthetic",
+                      "terms": "Valores ilustrativos do exemplo; consulte o manifesto devolvido pela API.",
+                      "dataset": "cfop"
+                    },
+                    "date": "2026-12-10",
+                    "page": [
+                      {
+                        "code": "5102",
+                        "description": "Venda de mercadoria adquirida ou recebida de terceiros",
+                        "state": null,
+                        "validFrom": "2023-01-01",
+                        "validTo": null,
+                        "details": {
+                          "kind": "cfop",
+                          "note": null,
+                          "indNFe": 1,
+                          "indComunica": 0,
+                          "indTransp": 0,
+                          "indDevol": 0,
+                          "indRetor": 0,
+                          "indAnula": 0,
+                          "indRemes": 0,
+                          "indComb": 0,
+                          "indExcIBSCBS": 0
+                        },
+                        "status": "valid"
+                      }
+                    ],
+                    "nextCursor": null
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -1825,6 +2287,8 @@
     "/v1/references/cfop/{code}": {
       "get": {
         "operationId": "getCfop",
+        "summary": "Consultar CFOP",
+        "description": "Consulta o CFOP de quatro dígitos na data de referência, com os indicadores da tabela oficial.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -1833,7 +2297,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "code",
@@ -1842,7 +2307,8 @@
             "schema": {
               "type": "string",
               "pattern": "^\\d{4}$"
-            }
+            },
+            "example": "5102"
           },
           {
             "name": "companyId",
@@ -1852,7 +2318,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1"
           },
           {
             "name": "date",
@@ -1861,7 +2328,8 @@
             "schema": {
               "type": "string",
               "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-            }
+            },
+            "example": "2026-12-10"
           },
           {
             "name": "version",
@@ -1897,6 +2365,49 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/getCfopResponse"
+                },
+                "example": {
+                  "data": {
+                    "manifest": {
+                      "version": "2026-12-01",
+                      "source": "Fonte oficial do catálogo (exemplo)",
+                      "sourceUrl": "https://example.invalid/referencias",
+                      "sourceVersion": "2026-12-01",
+                      "retrievedAt": "2026-12-01T03:00:00Z",
+                      "asOf": "2026-12-01",
+                      "coverage": "intervals",
+                      "sourceSha256": "4a3ca66509b081008beea43cfc873a99b200e4da96243c9570b583c5710c9a52",
+                      "contentSha256": "c6399f24e5f109e2755fbd9ac8482515e68c96da9524b3bf2930429401af51be",
+                      "count": 1,
+                      "termsUrl": "https://example.invalid/termos",
+                      "redistribution": "synthetic",
+                      "terms": "Valores ilustrativos do exemplo; consulte o manifesto devolvido pela API.",
+                      "dataset": "cfop"
+                    },
+                    "date": "2026-12-10",
+                    "status": "valid",
+                    "entry": {
+                      "code": "5102",
+                      "description": "Venda de mercadoria adquirida ou recebida de terceiros",
+                      "state": null,
+                      "validFrom": "2023-01-01",
+                      "validTo": null,
+                      "details": {
+                        "kind": "cfop",
+                        "note": null,
+                        "indNFe": 1,
+                        "indComunica": 0,
+                        "indTransp": 0,
+                        "indDevol": 0,
+                        "indRetor": 0,
+                        "indAnula": 0,
+                        "indRemes": 0,
+                        "indComb": 0,
+                        "indExcIBSCBS": 0
+                      }
+                    }
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -1931,6 +2442,8 @@
     "/v1/references/cst-ibs-cbs": {
       "get": {
         "operationId": "listCstIbsCbs",
+        "summary": "Listar CST do IBS e da CBS",
+        "description": "Busca os CST do IBS e da CBS por prefixo do código ou da descrição, com os grupos que cada situação exige ou proíbe. Paginação em `data.page` e `data.nextCursor`.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -1939,7 +2452,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "companyId",
@@ -1949,7 +2463,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1"
           },
           {
             "name": "cursor",
@@ -1968,7 +2483,8 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 50
-            }
+            },
+            "example": 20
           },
           {
             "name": "q",
@@ -1986,7 +2502,8 @@
             "schema": {
               "type": "string",
               "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-            }
+            },
+            "example": "2026-12-10"
           },
           {
             "name": "version",
@@ -2022,6 +2539,50 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/listCstIbsCbsResponse"
+                },
+                "example": {
+                  "data": {
+                    "manifest": {
+                      "version": "2026-12-01",
+                      "source": "Fonte oficial do catálogo (exemplo)",
+                      "sourceUrl": "https://example.invalid/referencias",
+                      "sourceVersion": "2026-12-01",
+                      "retrievedAt": "2026-12-01T03:00:00Z",
+                      "asOf": "2026-12-01",
+                      "coverage": "intervals",
+                      "sourceSha256": "4a3ca66509b081008beea43cfc873a99b200e4da96243c9570b583c5710c9a52",
+                      "contentSha256": "c6399f24e5f109e2755fbd9ac8482515e68c96da9524b3bf2930429401af51be",
+                      "count": 1,
+                      "termsUrl": "https://example.invalid/termos",
+                      "redistribution": "synthetic",
+                      "terms": "Valores ilustrativos do exemplo; consulte o manifesto devolvido pela API.",
+                      "dataset": "cst-ibs-cbs"
+                    },
+                    "date": "2026-12-10",
+                    "page": [
+                      {
+                        "code": "000",
+                        "description": "Tributação integral",
+                        "state": null,
+                        "validFrom": "2026-01-01",
+                        "validTo": null,
+                        "details": {
+                          "kind": "cst-ibs-cbs",
+                          "ind_gIBSCBS": 1,
+                          "ind_gIBSCBSMono": 0,
+                          "ind_gRed": 0,
+                          "ind_gDif": 0,
+                          "ind_gTransfCred": 0,
+                          "ind_gCredPresIBSZFM": 0,
+                          "ind_gAjusteCompet": 0,
+                          "ind_RedutorBC": 0
+                        },
+                        "status": "valid"
+                      }
+                    ],
+                    "nextCursor": null
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -2056,6 +2617,8 @@
     "/v1/references/cst-ibs-cbs/{code}": {
       "get": {
         "operationId": "getCstIbsCbs",
+        "summary": "Consultar CST do IBS e da CBS",
+        "description": "Consulta o CST de três dígitos na data de referência.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -2064,7 +2627,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "code",
@@ -2073,7 +2637,8 @@
             "schema": {
               "type": "string",
               "pattern": "^\\d{3}$"
-            }
+            },
+            "example": "000"
           },
           {
             "name": "companyId",
@@ -2083,7 +2648,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1"
           },
           {
             "name": "date",
@@ -2092,7 +2658,8 @@
             "schema": {
               "type": "string",
               "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-            }
+            },
+            "example": "2026-12-10"
           },
           {
             "name": "version",
@@ -2128,6 +2695,47 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/getCstIbsCbsResponse"
+                },
+                "example": {
+                  "data": {
+                    "manifest": {
+                      "version": "2026-12-01",
+                      "source": "Fonte oficial do catálogo (exemplo)",
+                      "sourceUrl": "https://example.invalid/referencias",
+                      "sourceVersion": "2026-12-01",
+                      "retrievedAt": "2026-12-01T03:00:00Z",
+                      "asOf": "2026-12-01",
+                      "coverage": "intervals",
+                      "sourceSha256": "4a3ca66509b081008beea43cfc873a99b200e4da96243c9570b583c5710c9a52",
+                      "contentSha256": "c6399f24e5f109e2755fbd9ac8482515e68c96da9524b3bf2930429401af51be",
+                      "count": 1,
+                      "termsUrl": "https://example.invalid/termos",
+                      "redistribution": "synthetic",
+                      "terms": "Valores ilustrativos do exemplo; consulte o manifesto devolvido pela API.",
+                      "dataset": "cst-ibs-cbs"
+                    },
+                    "date": "2026-12-10",
+                    "status": "valid",
+                    "entry": {
+                      "code": "000",
+                      "description": "Tributação integral",
+                      "state": null,
+                      "validFrom": "2026-01-01",
+                      "validTo": null,
+                      "details": {
+                        "kind": "cst-ibs-cbs",
+                        "ind_gIBSCBS": 1,
+                        "ind_gIBSCBSMono": 0,
+                        "ind_gRed": 0,
+                        "ind_gDif": 0,
+                        "ind_gTransfCred": 0,
+                        "ind_gCredPresIBSZFM": 0,
+                        "ind_gAjusteCompet": 0,
+                        "ind_RedutorBC": 0
+                      }
+                    }
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -2162,6 +2770,8 @@
     "/v1/references/cst-ibs-cbs/{code}/classifications": {
       "get": {
         "operationId": "listCstIbsCbsClassifications",
+        "summary": "Listar classificações de um CST",
+        "description": "Lista as classificações tributárias do CST informado, na versão ativa do cClassTrib ou na pedida em `version`. Não aceita `q`; um CST sem classificação responde página vazia. O manifesto traz a versão do CST a que a tabela pertence. Paginação em `data.page` e `data.nextCursor`.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -2170,7 +2780,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "code",
@@ -2179,7 +2790,8 @@
             "schema": {
               "type": "string",
               "pattern": "^\\d{3}$"
-            }
+            },
+            "example": "000"
           },
           {
             "name": "companyId",
@@ -2189,7 +2801,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1"
           },
           {
             "name": "cursor",
@@ -2208,7 +2821,8 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 50
-            }
+            },
+            "example": 20
           },
           {
             "name": "date",
@@ -2217,7 +2831,8 @@
             "schema": {
               "type": "string",
               "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-            }
+            },
+            "example": "2026-12-10"
           },
           {
             "name": "version",
@@ -2253,6 +2868,81 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/listCstIbsCbsClassificationsResponse"
+                },
+                "example": {
+                  "data": {
+                    "manifest": {
+                      "version": "2026-12-01",
+                      "source": "Fonte oficial do catálogo (exemplo)",
+                      "sourceUrl": "https://example.invalid/referencias",
+                      "sourceVersion": "2026-12-01",
+                      "retrievedAt": "2026-12-01T03:00:00Z",
+                      "asOf": "2026-12-01",
+                      "coverage": "intervals",
+                      "sourceSha256": "4a3ca66509b081008beea43cfc873a99b200e4da96243c9570b583c5710c9a52",
+                      "contentSha256": "c6399f24e5f109e2755fbd9ac8482515e68c96da9524b3bf2930429401af51be",
+                      "count": 1,
+                      "termsUrl": "https://example.invalid/termos",
+                      "redistribution": "synthetic",
+                      "terms": "Valores ilustrativos do exemplo; consulte o manifesto devolvido pela API.",
+                      "dataset": "cclasstrib",
+                      "parent": {
+                        "dataset": "cst-ibs-cbs",
+                        "version": "2026-12-01"
+                      }
+                    },
+                    "date": "2026-12-10",
+                    "page": [
+                      {
+                        "code": "000001",
+                        "description": "Situações tributadas integralmente pelo IBS e CBS",
+                        "state": null,
+                        "validFrom": "2026-01-01",
+                        "validTo": null,
+                        "details": {
+                          "kind": "cclasstrib",
+                          "cst": "000",
+                          "note": null,
+                          "legalBasis": null,
+                          "link": null,
+                          "rateType": "Padrão",
+                          "pRedIBS": "0",
+                          "pRedCBS": "0",
+                          "ind_gTribRegular": 0,
+                          "ind_gCredPresOper": 0,
+                          "ind_gMonoPadrao": 0,
+                          "ind_gMonoReten": 0,
+                          "ind_gMonoRet": 0,
+                          "ind_gpBioDiferenca": 0,
+                          "ind_gEstornoCred": 0,
+                          "tpRBSN": 0,
+                          "tpDoacao": 0,
+                          "annex": null,
+                          "updatedOn": "2026-01-01",
+                          "indNFeABI": 0,
+                          "indNFe": 1,
+                          "indNFCe": 1,
+                          "indCTe": 1,
+                          "indCTeOS": 1,
+                          "indBPe": 1,
+                          "indBPeTA": 0,
+                          "indBPeTM": 0,
+                          "indNF3e": 1,
+                          "indNFSe": 1,
+                          "indNFSeVia": 0,
+                          "indNFCom": 1,
+                          "indNFAg": 0,
+                          "indNFGas": 0,
+                          "indDERE": 0,
+                          "indDIR": 0,
+                          "indDUIMP": 0
+                        },
+                        "status": "valid"
+                      }
+                    ],
+                    "nextCursor": null
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -2287,6 +2977,8 @@
     "/v1/references/cclasstrib": {
       "get": {
         "operationId": "listCClassTrib",
+        "summary": "Listar cClassTrib",
+        "description": "Busca classificações tributárias do IBS e da CBS por prefixo do código ou da descrição. Paginação em `data.page` e `data.nextCursor`.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -2295,7 +2987,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "companyId",
@@ -2305,7 +2998,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1"
           },
           {
             "name": "cursor",
@@ -2324,7 +3018,8 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 50
-            }
+            },
+            "example": 20
           },
           {
             "name": "q",
@@ -2333,7 +3028,8 @@
             "schema": {
               "type": "string",
               "maxLength": 100
-            }
+            },
+            "example": "000"
           },
           {
             "name": "date",
@@ -2342,7 +3038,8 @@
             "schema": {
               "type": "string",
               "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-            }
+            },
+            "example": "2026-12-10"
           },
           {
             "name": "version",
@@ -2378,6 +3075,81 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/listCClassTribResponse"
+                },
+                "example": {
+                  "data": {
+                    "manifest": {
+                      "version": "2026-12-01",
+                      "source": "Fonte oficial do catálogo (exemplo)",
+                      "sourceUrl": "https://example.invalid/referencias",
+                      "sourceVersion": "2026-12-01",
+                      "retrievedAt": "2026-12-01T03:00:00Z",
+                      "asOf": "2026-12-01",
+                      "coverage": "intervals",
+                      "sourceSha256": "4a3ca66509b081008beea43cfc873a99b200e4da96243c9570b583c5710c9a52",
+                      "contentSha256": "c6399f24e5f109e2755fbd9ac8482515e68c96da9524b3bf2930429401af51be",
+                      "count": 1,
+                      "termsUrl": "https://example.invalid/termos",
+                      "redistribution": "synthetic",
+                      "terms": "Valores ilustrativos do exemplo; consulte o manifesto devolvido pela API.",
+                      "dataset": "cclasstrib",
+                      "parent": {
+                        "dataset": "cst-ibs-cbs",
+                        "version": "2026-12-01"
+                      }
+                    },
+                    "date": "2026-12-10",
+                    "page": [
+                      {
+                        "code": "000001",
+                        "description": "Situações tributadas integralmente pelo IBS e CBS",
+                        "state": null,
+                        "validFrom": "2026-01-01",
+                        "validTo": null,
+                        "details": {
+                          "kind": "cclasstrib",
+                          "cst": "000",
+                          "note": null,
+                          "legalBasis": null,
+                          "link": null,
+                          "rateType": "Padrão",
+                          "pRedIBS": "0",
+                          "pRedCBS": "0",
+                          "ind_gTribRegular": 0,
+                          "ind_gCredPresOper": 0,
+                          "ind_gMonoPadrao": 0,
+                          "ind_gMonoReten": 0,
+                          "ind_gMonoRet": 0,
+                          "ind_gpBioDiferenca": 0,
+                          "ind_gEstornoCred": 0,
+                          "tpRBSN": 0,
+                          "tpDoacao": 0,
+                          "annex": null,
+                          "updatedOn": "2026-01-01",
+                          "indNFeABI": 0,
+                          "indNFe": 1,
+                          "indNFCe": 1,
+                          "indCTe": 1,
+                          "indCTeOS": 1,
+                          "indBPe": 1,
+                          "indBPeTA": 0,
+                          "indBPeTM": 0,
+                          "indNF3e": 1,
+                          "indNFSe": 1,
+                          "indNFSeVia": 0,
+                          "indNFCom": 1,
+                          "indNFAg": 0,
+                          "indNFGas": 0,
+                          "indDERE": 0,
+                          "indDIR": 0,
+                          "indDUIMP": 0
+                        },
+                        "status": "valid"
+                      }
+                    ],
+                    "nextCursor": null
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -2412,6 +3184,8 @@
     "/v1/references/cclasstrib/{code}": {
       "get": {
         "operationId": "getCClassTrib",
+        "summary": "Consultar cClassTrib",
+        "description": "Consulta a classificação de seis dígitos na data de referência, com o CST a que pertence, percentuais de redução e indicadores por documento fiscal.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -2420,7 +3194,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "code",
@@ -2429,7 +3204,8 @@
             "schema": {
               "type": "string",
               "pattern": "^\\d{6}$"
-            }
+            },
+            "example": "000001"
           },
           {
             "name": "companyId",
@@ -2439,7 +3215,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1"
           },
           {
             "name": "date",
@@ -2448,7 +3225,8 @@
             "schema": {
               "type": "string",
               "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-            }
+            },
+            "example": "2026-12-10"
           },
           {
             "name": "version",
@@ -2484,6 +3262,78 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/getCClassTribResponse"
+                },
+                "example": {
+                  "data": {
+                    "manifest": {
+                      "version": "2026-12-01",
+                      "source": "Fonte oficial do catálogo (exemplo)",
+                      "sourceUrl": "https://example.invalid/referencias",
+                      "sourceVersion": "2026-12-01",
+                      "retrievedAt": "2026-12-01T03:00:00Z",
+                      "asOf": "2026-12-01",
+                      "coverage": "intervals",
+                      "sourceSha256": "4a3ca66509b081008beea43cfc873a99b200e4da96243c9570b583c5710c9a52",
+                      "contentSha256": "c6399f24e5f109e2755fbd9ac8482515e68c96da9524b3bf2930429401af51be",
+                      "count": 1,
+                      "termsUrl": "https://example.invalid/termos",
+                      "redistribution": "synthetic",
+                      "terms": "Valores ilustrativos do exemplo; consulte o manifesto devolvido pela API.",
+                      "dataset": "cclasstrib",
+                      "parent": {
+                        "dataset": "cst-ibs-cbs",
+                        "version": "2026-12-01"
+                      }
+                    },
+                    "date": "2026-12-10",
+                    "status": "valid",
+                    "entry": {
+                      "code": "000001",
+                      "description": "Situações tributadas integralmente pelo IBS e CBS",
+                      "state": null,
+                      "validFrom": "2026-01-01",
+                      "validTo": null,
+                      "details": {
+                        "kind": "cclasstrib",
+                        "cst": "000",
+                        "note": null,
+                        "legalBasis": null,
+                        "link": null,
+                        "rateType": "Padrão",
+                        "pRedIBS": "0",
+                        "pRedCBS": "0",
+                        "ind_gTribRegular": 0,
+                        "ind_gCredPresOper": 0,
+                        "ind_gMonoPadrao": 0,
+                        "ind_gMonoReten": 0,
+                        "ind_gMonoRet": 0,
+                        "ind_gpBioDiferenca": 0,
+                        "ind_gEstornoCred": 0,
+                        "tpRBSN": 0,
+                        "tpDoacao": 0,
+                        "annex": null,
+                        "updatedOn": "2026-01-01",
+                        "indNFeABI": 0,
+                        "indNFe": 1,
+                        "indNFCe": 1,
+                        "indCTe": 1,
+                        "indCTeOS": 1,
+                        "indBPe": 1,
+                        "indBPeTA": 0,
+                        "indBPeTM": 0,
+                        "indNF3e": 1,
+                        "indNFSe": 1,
+                        "indNFSeVia": 0,
+                        "indNFCom": 1,
+                        "indNFAg": 0,
+                        "indNFGas": 0,
+                        "indDERE": 0,
+                        "indDIR": 0,
+                        "indDUIMP": 0
+                      }
+                    }
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -2518,6 +3368,8 @@
     "/v1/references/ccredpres": {
       "get": {
         "operationId": "listCCredPres",
+        "summary": "Listar cCredPres",
+        "description": "Busca códigos de crédito presumido do IBS e da CBS por prefixo do código ou da descrição. Paginação em `data.page` e `data.nextCursor`.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -2526,7 +3378,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "companyId",
@@ -2536,7 +3389,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1"
           },
           {
             "name": "cursor",
@@ -2555,7 +3409,8 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 50
-            }
+            },
+            "example": 20
           },
           {
             "name": "q",
@@ -2573,7 +3428,8 @@
             "schema": {
               "type": "string",
               "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-            }
+            },
+            "example": "2026-12-10"
           },
           {
             "name": "version",
@@ -2609,6 +3465,64 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/listCCredPresResponse"
+                },
+                "example": {
+                  "data": {
+                    "manifest": {
+                      "version": "2026-12-01",
+                      "source": "Fonte oficial do catálogo (exemplo)",
+                      "sourceUrl": "https://example.invalid/referencias",
+                      "sourceVersion": "2026-12-01",
+                      "retrievedAt": "2026-12-01T03:00:00Z",
+                      "asOf": "2026-12-01",
+                      "coverage": "intervals",
+                      "sourceSha256": "4a3ca66509b081008beea43cfc873a99b200e4da96243c9570b583c5710c9a52",
+                      "contentSha256": "c6399f24e5f109e2755fbd9ac8482515e68c96da9524b3bf2930429401af51be",
+                      "count": 1,
+                      "termsUrl": "https://example.invalid/termos",
+                      "redistribution": "synthetic",
+                      "terms": "Valores ilustrativos do exemplo; consulte o manifesto devolvido pela API.",
+                      "dataset": "ccredpres"
+                    },
+                    "date": "2026-12-10",
+                    "page": [
+                      {
+                        "code": "01",
+                        "description": "Crédito presumido ilustrativo",
+                        "state": null,
+                        "validFrom": "2026-01-01",
+                        "validTo": null,
+                        "details": {
+                          "kind": "ccredpres",
+                          "apropriaViaNF": 1,
+                          "apropriaViaEvento": 0,
+                          "indDeduzCredPres": null,
+                          "ind_gCBSCredPres": 1,
+                          "ind_gIBSCredPres": 1,
+                          "aliquotaCBS": null,
+                          "pAliqCredPresCBS": "1",
+                          "pAliqCredPresCBSText": null,
+                          "aliquotaIBS": null,
+                          "pAliqCredPresIBS": "1",
+                          "pAliqCredPresIBSText": null,
+                          "pRedTransicaoIBS": null,
+                          "cClassTribNota": "000001",
+                          "dIniVigCBS": "2026-01-01",
+                          "dFimVigCBS": null,
+                          "dIniVigIBS": "2026-01-01",
+                          "dFimVigIBS": null,
+                          "indDecPag": 0,
+                          "indNFe": 1,
+                          "indNFCe": 0,
+                          "indCTe": 0,
+                          "indNFSe": 0
+                        },
+                        "status": "valid"
+                      }
+                    ],
+                    "nextCursor": null
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -2643,6 +3557,8 @@
     "/v1/references/ccredpres/{code}": {
       "get": {
         "operationId": "getCCredPres",
+        "summary": "Consultar cCredPres",
+        "description": "Consulta o código de crédito presumido de dois dígitos na data de referência, com vigência e alíquota da CBS e do IBS.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -2651,7 +3567,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "code",
@@ -2660,7 +3577,8 @@
             "schema": {
               "type": "string",
               "pattern": "^\\d{2}$"
-            }
+            },
+            "example": "01"
           },
           {
             "name": "companyId",
@@ -2670,7 +3588,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1"
           },
           {
             "name": "date",
@@ -2679,7 +3598,8 @@
             "schema": {
               "type": "string",
               "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-            }
+            },
+            "example": "2026-12-10"
           },
           {
             "name": "version",
@@ -2715,6 +3635,61 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/getCCredPresResponse"
+                },
+                "example": {
+                  "data": {
+                    "manifest": {
+                      "version": "2026-12-01",
+                      "source": "Fonte oficial do catálogo (exemplo)",
+                      "sourceUrl": "https://example.invalid/referencias",
+                      "sourceVersion": "2026-12-01",
+                      "retrievedAt": "2026-12-01T03:00:00Z",
+                      "asOf": "2026-12-01",
+                      "coverage": "intervals",
+                      "sourceSha256": "4a3ca66509b081008beea43cfc873a99b200e4da96243c9570b583c5710c9a52",
+                      "contentSha256": "c6399f24e5f109e2755fbd9ac8482515e68c96da9524b3bf2930429401af51be",
+                      "count": 1,
+                      "termsUrl": "https://example.invalid/termos",
+                      "redistribution": "synthetic",
+                      "terms": "Valores ilustrativos do exemplo; consulte o manifesto devolvido pela API.",
+                      "dataset": "ccredpres"
+                    },
+                    "date": "2026-12-10",
+                    "status": "valid",
+                    "entry": {
+                      "code": "01",
+                      "description": "Crédito presumido ilustrativo",
+                      "state": null,
+                      "validFrom": "2026-01-01",
+                      "validTo": null,
+                      "details": {
+                        "kind": "ccredpres",
+                        "apropriaViaNF": 1,
+                        "apropriaViaEvento": 0,
+                        "indDeduzCredPres": null,
+                        "ind_gCBSCredPres": 1,
+                        "ind_gIBSCredPres": 1,
+                        "aliquotaCBS": null,
+                        "pAliqCredPresCBS": "1",
+                        "pAliqCredPresCBSText": null,
+                        "aliquotaIBS": null,
+                        "pAliqCredPresIBS": "1",
+                        "pAliqCredPresIBSText": null,
+                        "pRedTransicaoIBS": null,
+                        "cClassTribNota": "000001",
+                        "dIniVigCBS": "2026-01-01",
+                        "dFimVigCBS": null,
+                        "dIniVigIBS": "2026-01-01",
+                        "dFimVigIBS": null,
+                        "indDecPag": 0,
+                        "indNFe": 1,
+                        "indNFCe": 0,
+                        "indCTe": 0,
+                        "indNFSe": 0
+                      }
+                    }
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -2749,6 +3724,8 @@
     "/v1/companies": {
       "get": {
         "operationId": "listCompanies",
+        "summary": "Listar empresas",
+        "description": "Lista as empresas que o projeto da chave alcança no ambiente pedido. Formato de paginação próprio desta rota: `data` é a lista e `nextCursor` fica ao lado de `data`, não dentro dele. `registryStatus` e `fiscalAccess` são marcadores fixos do contrato; o cadastro CNPJ vem de `getRegistry`.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -2757,7 +3734,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "cursor",
@@ -2776,7 +3754,8 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 50
-            }
+            },
+            "example": 20
           }
         ],
         "x-scope": "companies:read",
@@ -2802,6 +3781,20 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/listCompaniesResponse"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "id": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1",
+                      "name": "Empresa Exemplo Comércio Ltda",
+                      "cnpj": "11222333000181",
+                      "kind": "declared",
+                      "registryStatus": "not-consulted",
+                      "fiscalAccess": "not-configured"
+                    }
+                  ],
+                  "nextCursor": null,
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -2836,6 +3829,8 @@
     "/v1/companies/{companyId}": {
       "get": {
         "operationId": "getCompany",
+        "summary": "Consultar empresa",
+        "description": "Devolve a empresa se ela estiver concedida ao projeto da chave; caso contrário, `NOT_FOUND`, sem revelar se ela existe.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -2844,7 +3839,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "companyId",
@@ -2854,7 +3850,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1"
           },
           {
             "name": "cursor",
@@ -2899,6 +3896,17 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/getCompanyResponse"
+                },
+                "example": {
+                  "data": {
+                    "id": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1",
+                    "name": "Empresa Exemplo Comércio Ltda",
+                    "cnpj": "11222333000181",
+                    "kind": "declared",
+                    "registryStatus": "not-consulted",
+                    "fiscalAccess": "not-configured"
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -2933,6 +3941,8 @@
     "/v1/imports": {
       "post": {
         "operationId": "reserveImport",
+        "summary": "Reservar importação",
+        "description": "Primeiro passo da importação: declara de 1 a 20 arquivos XML, cada um com nome, tamanho (até 2 MiB) e SHA-256, e devolve o lote com um `fileId` por arquivo. Exige `Idempotency-Key`; o mesmo pedido com a mesma chave devolve o lote anterior com `reused: true`. Depois, para cada arquivo: `createUpload`, `uploadImport` e `confirmImport`.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -2941,7 +3951,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "Idempotency-Key",
@@ -2950,7 +3961,8 @@
             "schema": {
               "type": "string",
               "pattern": "^[\\x21-\\x7e]{1,128}$"
-            }
+            },
+            "example": "pedido-2026-12-10-0001"
           }
         ],
         "x-scope": "documents:import",
@@ -2995,6 +4007,16 @@
                 },
                 "required": ["companyId", "files"],
                 "additionalProperties": false
+              },
+              "example": {
+                "companyId": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1",
+                "files": [
+                  {
+                    "name": "nfe-1234.xml",
+                    "size": 18432,
+                    "sha256": "0dd1ea5c6d3474a8ec11b7e88f4ae61ae0efb253a3800e55ab920aea735cb83d"
+                  }
+                ]
               }
             }
           }
@@ -3020,6 +4042,14 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/reserveImportResponse"
+                },
+                "example": {
+                  "data": {
+                    "importId": "ji78f5g9h2j6k0l4z7x1c5v8b2n6m9q3",
+                    "fileIds": ["jf79m6n0b3v7c1x5z8l2k6j9h3g7f0d4"],
+                    "reused": false
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -3054,6 +4084,8 @@
     "/v1/imports/{importId}": {
       "get": {
         "operationId": "getImport",
+        "summary": "Consultar importação",
+        "description": "Devolve o estado e o resultado de cada arquivo do lote, com o documento e a versão criados, sem URL de download nem ID de armazenamento. Um XML com mais de um documento lista cada um em `documents`.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -3062,7 +4094,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "importId",
@@ -3072,7 +4105,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "ji78f5g9h2j6k0l4z7x1c5v8b2n6m9q3"
           }
         ],
         "x-scope": "documents:import",
@@ -3098,6 +4132,36 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/getImportResponse"
+                },
+                "example": {
+                  "data": {
+                    "id": "ji78f5g9h2j6k0l4z7x1c5v8b2n6m9q3",
+                    "createdAt": 1796904000000,
+                    "files": [
+                      {
+                        "id": "jf79m6n0b3v7c1x5z8l2k6j9h3g7f0d4",
+                        "name": "nfe-1234.xml",
+                        "size": 18432,
+                        "sha256": "0dd1ea5c6d3474a8ec11b7e88f4ae61ae0efb253a3800e55ab920aea735cb83d",
+                        "state": "succeeded",
+                        "operationId": "jo76k3l7z0x4c8v2b5n9m3q6w0e4r7t1",
+                        "generation": 1,
+                        "code": "IMPORTED",
+                        "documentId": "jd74q1w5e8r2t6y9u3i7o0p4a8s1d5f9",
+                        "versionId": "jv75z2x6c9v3b7n1m4q8w2e5r9t3y6u0",
+                        "documents": [
+                          {
+                            "documentId": "jd74q1w5e8r2t6y9u3i7o0p4a8s1d5f9",
+                            "versionId": "jv75z2x6c9v3b7n1m4q8w2e5r9t3y6u0",
+                            "number": "1234",
+                            "code": "IMPORTED"
+                          }
+                        ],
+                        "result": null
+                      }
+                    ]
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -3132,6 +4196,8 @@
     "/v1/imports/{importId}/files/{fileId}/upload": {
       "post": {
         "operationId": "createUpload",
+        "summary": "Criar ticket de envio",
+        "description": "Emite a URL de envio e um token restrito ao arquivo, válido por até 15 minutos. Envie os bytes em `POST /v1/import-upload` com o cabeçalho `X-Upload-Token`.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -3140,7 +4206,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "importId",
@@ -3150,7 +4217,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "ji78f5g9h2j6k0l4z7x1c5v8b2n6m9q3"
           },
           {
             "name": "fileId",
@@ -3160,7 +4228,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jf79m6n0b3v7c1x5z8l2k6j9h3g7f0d4"
           }
         ],
         "x-scope": "documents:import",
@@ -3173,7 +4242,8 @@
                 "type": "object",
                 "properties": {},
                 "additionalProperties": false
-              }
+              },
+              "example": {}
             }
           }
         },
@@ -3198,6 +4268,14 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/createUploadResponse"
+                },
+                "example": {
+                  "data": {
+                    "url": "https://api.nfe.freecorps.com.br/v1/import-upload",
+                    "token": "00000000-0000-4000-8000-00000000000200000000-0000-4000-8000-000000000002",
+                    "expiresAt": 1796904900000
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -3232,6 +4310,8 @@
     "/v1/imports/{importId}/files/{fileId}/confirm": {
       "post": {
         "operationId": "confirmImport",
+        "summary": "Confirmar arquivo",
+        "description": "Confere os metadados do arquivo enviado, aceita a operação de processamento e invalida o token. Repetir a confirmação devolve a operação inicial com `reused: true`.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -3240,7 +4320,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "importId",
@@ -3250,7 +4331,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "ji78f5g9h2j6k0l4z7x1c5v8b2n6m9q3"
           },
           {
             "name": "fileId",
@@ -3260,7 +4342,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jf79m6n0b3v7c1x5z8l2k6j9h3g7f0d4"
           }
         ],
         "x-scope": "documents:import",
@@ -3273,7 +4356,8 @@
                 "type": "object",
                 "properties": {},
                 "additionalProperties": false
-              }
+              },
+              "example": {}
             }
           }
         },
@@ -3298,6 +4382,13 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/confirmImportResponse"
+                },
+                "example": {
+                  "data": {
+                    "operationId": "jo76k3l7z0x4c8v2b5n9m3q6w0e4r7t1",
+                    "reused": false
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -3332,6 +4423,8 @@
     "/v1/imports/{importId}/files/{fileId}/reprocess": {
       "post": {
         "operationId": "reprocessImport",
+        "summary": "Reprocessar arquivo",
+        "description": "Aceita o processamento do original já armazenado na versão atual do processador, sem novo envio. Exige `Idempotency-Key`; o resultado anterior é preservado no histórico.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -3340,7 +4433,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "importId",
@@ -3350,7 +4444,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "ji78f5g9h2j6k0l4z7x1c5v8b2n6m9q3"
           },
           {
             "name": "fileId",
@@ -3360,7 +4455,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jf79m6n0b3v7c1x5z8l2k6j9h3g7f0d4"
           },
           {
             "name": "Idempotency-Key",
@@ -3369,7 +4465,8 @@
             "schema": {
               "type": "string",
               "pattern": "^[\\x21-\\x7e]{1,128}$"
-            }
+            },
+            "example": "pedido-2026-12-10-0001"
           }
         ],
         "x-scope": "documents:import",
@@ -3382,7 +4479,8 @@
                 "type": "object",
                 "properties": {},
                 "additionalProperties": false
-              }
+              },
+              "example": {}
             }
           }
         },
@@ -3407,6 +4505,13 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/reprocessImportResponse"
+                },
+                "example": {
+                  "data": {
+                    "operationId": "jo76k3l7z0x4c8v2b5n9m3q6w0e4r7t1",
+                    "reused": false
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -3441,6 +4546,8 @@
     "/v1/imports/{importId}/files/{fileId}/history": {
       "get": {
         "operationId": "importHistory",
+        "summary": "Histórico do arquivo",
+        "description": "Devolve até dez versões recentes do processamento, só as concluídas com operação bem-sucedida. `data` é a lista, sem paginação.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -3449,7 +4556,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "importId",
@@ -3459,7 +4567,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "ji78f5g9h2j6k0l4z7x1c5v8b2n6m9q3"
           },
           {
             "name": "fileId",
@@ -3469,7 +4578,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jf79m6n0b3v7c1x5z8l2k6j9h3g7f0d4"
           }
         ],
         "x-scope": "documents:import",
@@ -3495,6 +4605,18 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/importHistoryResponse"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "id": "jh80c1v5b8n2m6q9w3e7r0t4y8u1i5o9",
+                      "processorVersion": "xml-import/3",
+                      "completedAt": 1796904002000,
+                      "code": "IMPORTED",
+                      "result": "{\"documents\":1}"
+                    }
+                  ],
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -3529,6 +4651,8 @@
     "/v1/operations/{operationId}": {
       "get": {
         "operationId": "getOperation",
+        "summary": "Consultar operação",
+        "description": "Devolve estado, geração, tentativas e próxima tentativa da operação assíncrona. `result` só aparece em `succeeded`. `uncertain: true` indica efeito externo sem confirmação, que passa por reconciliação antes de nova tentativa. Exige o escopo da operação original.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -3537,7 +4661,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "operationId",
@@ -3547,7 +4672,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jo76k3l7z0x4c8v2b5n9m3q6w0e4r7t1"
           }
         ],
         "x-scope": "escopo da operação",
@@ -3573,6 +4699,19 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/getOperationResponse"
+                },
+                "example": {
+                  "data": {
+                    "id": "jo76k3l7z0x4c8v2b5n9m3q6w0e4r7t1",
+                    "state": "succeeded",
+                    "generation": 1,
+                    "attempts": 1,
+                    "nextAttemptAt": null,
+                    "code": "IMPORTED",
+                    "result": null,
+                    "uncertain": false
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -3607,6 +4746,8 @@
     "/v1/operations/{operationId}/pause": {
       "post": {
         "operationId": "pauseOperation",
+        "summary": "Pausar operação",
+        "description": "Pausa a operação na geração informada em `expectedGeneration` e avança a geração. Outra geração, ou operação já em `succeeded` ou `failed`, responde `OPERATION_CONFLICT`; pausar uma operação já pausada não muda nada.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -3615,7 +4756,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "operationId",
@@ -3625,7 +4767,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jo76k3l7z0x4c8v2b5n9m3q6w0e4r7t1"
           }
         ],
         "x-scope": "escopo da operação",
@@ -3645,6 +4788,9 @@
                 },
                 "required": ["expectedGeneration"],
                 "additionalProperties": false
+              },
+              "example": {
+                "expectedGeneration": 1
               }
             }
           }
@@ -3670,6 +4816,19 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/pauseOperationResponse"
+                },
+                "example": {
+                  "data": {
+                    "id": "jo76k3l7z0x4c8v2b5n9m3q6w0e4r7t1",
+                    "state": "paused",
+                    "generation": 2,
+                    "attempts": 1,
+                    "nextAttemptAt": null,
+                    "code": "PAUSED_BY_USER",
+                    "result": null,
+                    "uncertain": false
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -3704,6 +4863,8 @@
     "/v1/operations/{operationId}/retry": {
       "post": {
         "operationId": "retryOperation",
+        "summary": "Repetir operação",
+        "description": "Retoma uma operação pausada na geração informada; operação que não está pausada responde `OPERATION_CONFLICT`. Responde `ACCESS_REVOKED` quando a autorização original foi retirada, `RECONCILIATION_REQUIRED` quando um efeito incerto não tem como ser conferido, e `ATTEMPTS_EXHAUSTED` ou `RECOVERY_BUDGET_EXHAUSTED` sem orçamento. A retomada não zera o orçamento de tentativas.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -3712,7 +4873,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "operationId",
@@ -3722,7 +4884,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jo76k3l7z0x4c8v2b5n9m3q6w0e4r7t1"
           }
         ],
         "x-scope": "escopo da operação",
@@ -3742,6 +4905,9 @@
                 },
                 "required": ["expectedGeneration"],
                 "additionalProperties": false
+              },
+              "example": {
+                "expectedGeneration": 2
               }
             }
           }
@@ -3767,6 +4933,19 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/retryOperationResponse"
+                },
+                "example": {
+                  "data": {
+                    "id": "jo76k3l7z0x4c8v2b5n9m3q6w0e4r7t1",
+                    "state": "retry_wait",
+                    "generation": 3,
+                    "attempts": 1,
+                    "nextAttemptAt": 1796904030000,
+                    "code": null,
+                    "result": null,
+                    "uncertain": false
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -3801,6 +4980,8 @@
     "/v1/documents": {
       "get": {
         "operationId": "listDocuments",
+        "summary": "Listar documentos",
+        "description": "Lista os documentos da empresa, com filtros por situação fiscal, origem, período de importação (`from` e `to` em epoch ms) e chave. `indexing: true` indica índice ainda em atualização. Paginação em `data.page` e `data.nextCursor`.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -3809,7 +4990,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "companyId",
@@ -3819,7 +5001,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1"
           },
           {
             "name": "cursor",
@@ -3838,7 +5021,8 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 50
-            }
+            },
+            "example": 20
           },
           {
             "name": "status",
@@ -3847,7 +5031,8 @@
             "schema": {
               "type": "string",
               "enum": ["unknown", "authorized", "cancelled", "denied", "conflict"]
-            }
+            },
+            "example": "authorized"
           },
           {
             "name": "source",
@@ -3924,6 +5109,33 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/listDocumentsResponse"
+                },
+                "example": {
+                  "data": {
+                    "page": [
+                      {
+                        "id": "jd74q1w5e8r2t6y9u3i7o0p4a8s1d5f9",
+                        "model": "55",
+                        "key": "35261211222333000181550010000012341123456784",
+                        "kind": "invoice",
+                        "importedAt": 1796904000000,
+                        "issuedAt": "2026-12-10T09:00:00-03:00",
+                        "number": "1234",
+                        "issuer": "11222333000181",
+                        "total": "1500.00",
+                        "completeness": "full-xml",
+                        "source": "imported-xml",
+                        "fiscalStatus": "authorized",
+                        "projectionState": "ready",
+                        "versionId": "jv75z2x6c9v3b7n1m4q8w2e5r9t3y6u0",
+                        "resourceVersion": 1,
+                        "processing": "complete"
+                      }
+                    ],
+                    "nextCursor": null,
+                    "indexing": false
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -3958,6 +5170,8 @@
     "/v1/documents/{documentId}": {
       "get": {
         "operationId": "getDocument",
+        "summary": "Consultar documento",
+        "description": "Devolve o envelope `documents/1`: modelo, resumo, payload normalizado, versão publicada e situação fiscal declarada no XML preservado, sem consulta ao fisco. `versionId` lê uma versão anterior. Itens e eventos têm rotas paginadas próprias.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -3966,7 +5180,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "documentId",
@@ -3976,7 +5191,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jd74q1w5e8r2t6y9u3i7o0p4a8s1d5f9"
           },
           {
             "name": "companyId",
@@ -3986,7 +5202,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1"
           },
           {
             "name": "versionId",
@@ -4022,6 +5239,130 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/getDocumentResponse"
+                },
+                "example": {
+                  "data": {
+                    "contractVersion": "documents/1",
+                    "model": "55",
+                    "summary": {
+                      "id": "jd74q1w5e8r2t6y9u3i7o0p4a8s1d5f9",
+                      "model": "55",
+                      "key": "35261211222333000181550010000012341123456784",
+                      "kind": "invoice",
+                      "importedAt": 1796904000000,
+                      "issuedAt": "2026-12-10T09:00:00-03:00",
+                      "number": "1234",
+                      "issuer": "11222333000181",
+                      "total": "1500.00",
+                      "completeness": "full-xml",
+                      "source": "imported-xml",
+                      "fiscalStatus": "authorized",
+                      "projectionState": "ready",
+                      "versionId": "jv75z2x6c9v3b7n1m4q8w2e5r9t3y6u0",
+                      "resourceVersion": 1,
+                      "processing": "complete"
+                    },
+                    "payload": {
+                      "kind": "invoice",
+                      "key": "35261211222333000181550010000012341123456784",
+                      "environment": "2",
+                      "number": "1234",
+                      "series": "1",
+                      "issuedAt": "2026-12-10T09:00:00-03:00",
+                      "operation": "Venda de mercadoria",
+                      "purpose": {
+                        "code": "1",
+                        "label": "NF-e normal",
+                        "creditNoteType": null,
+                        "debitNoteType": null,
+                        "inconsistencies": []
+                      },
+                      "issuer": {
+                        "kind": "CNPJ",
+                        "document": "11222333000181",
+                        "name": "Empresa Exemplo Comércio Ltda",
+                        "stateRegistration": "110042490114"
+                      },
+                      "recipient": {
+                        "kind": "CNPJ",
+                        "document": "11444777000161",
+                        "name": "Cliente Exemplo Indústria Ltda",
+                        "stateRegistration": null
+                      },
+                      "total": "1500.00",
+                      "declaredTotals": {
+                        "vNF": "1500.00",
+                        "vNFTot": null
+                      },
+                      "totals": [
+                        {
+                          "path": "ICMSTot/vICMS",
+                          "representation": "decimal",
+                          "value": "270.00",
+                          "basis": "declared"
+                        }
+                      ],
+                      "nt2026008": {
+                        "vProdLiqTot": null
+                      },
+                      "nt2026006": {
+                        "gPgtoVinc": null
+                      },
+                      "payment": {
+                        "detPag": [
+                          {
+                            "indPag": "0",
+                            "tPag": "17",
+                            "tPagLabel": "Pagamento Instantâneo (PIX) - Dinâmico",
+                            "xPag": null,
+                            "vPag": "1500.00",
+                            "dPag": "2026-12-10",
+                            "CNPJPag": null,
+                            "UFPag": null,
+                            "card": null
+                          }
+                        ],
+                        "vTroco": null
+                      },
+                      "protocol": {
+                        "key": "35261211222333000181550010000012341123456784",
+                        "environment": "2",
+                        "status": "100",
+                        "number": "135260000012345",
+                        "receivedAt": "2026-12-10T09:00:05-03:00"
+                      }
+                    },
+                    "version": {
+                      "id": "jv75z2x6c9v3b7n1m4q8w2e5r9t3y6u0",
+                      "operationId": "jo76k3l7z0x4c8v2b5n9m3q6w0e4r7t1",
+                      "artifactId": "ja77r4t8y1u5i9o3p6a0s4d7f1g5h8j2",
+                      "sha256": "0dd1ea5c6d3474a8ec11b7e88f4ae61ae0efb253a3800e55ab920aea735cb83d",
+                      "source": "imported-xml",
+                      "importedAt": 1796904000000,
+                      "publishedAt": 1796904002000,
+                      "parserVersion": "nfe-parser/10",
+                      "normalizerVersion": "nfe-normalizer/1",
+                      "processorVersion": "xml-import/3",
+                      "schema": "PL_010g",
+                      "code": "IMPORTED",
+                      "kind": "invoice",
+                      "itemCount": 1,
+                      "originalAvailable": true
+                    },
+                    "fiscalSituation": {
+                      "ruleVersion": "nfe-status/2",
+                      "key": "35261211222333000181550010000012341123456784",
+                      "reportedStatus": "authorized",
+                      "basis": "preserved-claims",
+                      "assurance": "unverified-origin",
+                      "liveConsultation": false,
+                      "evidenceIds": ["jv75z2x6c9v3b7n1m4q8w2e5r9t3y6u0"],
+                      "excluded": [],
+                      "conflicts": []
+                    },
+                    "previousFiscalSituation": null
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -4056,6 +5397,8 @@
     "/v1/documents/{documentId}/json": {
       "get": {
         "operationId": "documentJson",
+        "summary": "Documento em JSON",
+        "description": "Devolve o mesmo envelope de `getDocument`, para guardar ou exportar; aceita `versionId` de uma versão anterior.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -4064,7 +5407,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "documentId",
@@ -4074,7 +5418,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jd74q1w5e8r2t6y9u3i7o0p4a8s1d5f9"
           },
           {
             "name": "companyId",
@@ -4084,7 +5429,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1"
           },
           {
             "name": "versionId",
@@ -4094,7 +5440,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jv75z2x6c9v3b7n1m4q8w2e5r9t3y6u0"
           }
         ],
         "x-scope": "documents:read",
@@ -4120,6 +5467,130 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/documentJsonResponse"
+                },
+                "example": {
+                  "data": {
+                    "contractVersion": "documents/1",
+                    "model": "55",
+                    "summary": {
+                      "id": "jd74q1w5e8r2t6y9u3i7o0p4a8s1d5f9",
+                      "model": "55",
+                      "key": "35261211222333000181550010000012341123456784",
+                      "kind": "invoice",
+                      "importedAt": 1796904000000,
+                      "issuedAt": "2026-12-10T09:00:00-03:00",
+                      "number": "1234",
+                      "issuer": "11222333000181",
+                      "total": "1500.00",
+                      "completeness": "full-xml",
+                      "source": "imported-xml",
+                      "fiscalStatus": "authorized",
+                      "projectionState": "ready",
+                      "versionId": "jv75z2x6c9v3b7n1m4q8w2e5r9t3y6u0",
+                      "resourceVersion": 1,
+                      "processing": "complete"
+                    },
+                    "payload": {
+                      "kind": "invoice",
+                      "key": "35261211222333000181550010000012341123456784",
+                      "environment": "2",
+                      "number": "1234",
+                      "series": "1",
+                      "issuedAt": "2026-12-10T09:00:00-03:00",
+                      "operation": "Venda de mercadoria",
+                      "purpose": {
+                        "code": "1",
+                        "label": "NF-e normal",
+                        "creditNoteType": null,
+                        "debitNoteType": null,
+                        "inconsistencies": []
+                      },
+                      "issuer": {
+                        "kind": "CNPJ",
+                        "document": "11222333000181",
+                        "name": "Empresa Exemplo Comércio Ltda",
+                        "stateRegistration": "110042490114"
+                      },
+                      "recipient": {
+                        "kind": "CNPJ",
+                        "document": "11444777000161",
+                        "name": "Cliente Exemplo Indústria Ltda",
+                        "stateRegistration": null
+                      },
+                      "total": "1500.00",
+                      "declaredTotals": {
+                        "vNF": "1500.00",
+                        "vNFTot": null
+                      },
+                      "totals": [
+                        {
+                          "path": "ICMSTot/vICMS",
+                          "representation": "decimal",
+                          "value": "270.00",
+                          "basis": "declared"
+                        }
+                      ],
+                      "nt2026008": {
+                        "vProdLiqTot": null
+                      },
+                      "nt2026006": {
+                        "gPgtoVinc": null
+                      },
+                      "payment": {
+                        "detPag": [
+                          {
+                            "indPag": "0",
+                            "tPag": "17",
+                            "tPagLabel": "Pagamento Instantâneo (PIX) - Dinâmico",
+                            "xPag": null,
+                            "vPag": "1500.00",
+                            "dPag": "2026-12-10",
+                            "CNPJPag": null,
+                            "UFPag": null,
+                            "card": null
+                          }
+                        ],
+                        "vTroco": null
+                      },
+                      "protocol": {
+                        "key": "35261211222333000181550010000012341123456784",
+                        "environment": "2",
+                        "status": "100",
+                        "number": "135260000012345",
+                        "receivedAt": "2026-12-10T09:00:05-03:00"
+                      }
+                    },
+                    "version": {
+                      "id": "jv75z2x6c9v3b7n1m4q8w2e5r9t3y6u0",
+                      "operationId": "jo76k3l7z0x4c8v2b5n9m3q6w0e4r7t1",
+                      "artifactId": "ja77r4t8y1u5i9o3p6a0s4d7f1g5h8j2",
+                      "sha256": "0dd1ea5c6d3474a8ec11b7e88f4ae61ae0efb253a3800e55ab920aea735cb83d",
+                      "source": "imported-xml",
+                      "importedAt": 1796904000000,
+                      "publishedAt": 1796904002000,
+                      "parserVersion": "nfe-parser/10",
+                      "normalizerVersion": "nfe-normalizer/1",
+                      "processorVersion": "xml-import/3",
+                      "schema": "PL_010g",
+                      "code": "IMPORTED",
+                      "kind": "invoice",
+                      "itemCount": 1,
+                      "originalAvailable": true
+                    },
+                    "fiscalSituation": {
+                      "ruleVersion": "nfe-status/2",
+                      "key": "35261211222333000181550010000012341123456784",
+                      "reportedStatus": "authorized",
+                      "basis": "preserved-claims",
+                      "assurance": "unverified-origin",
+                      "liveConsultation": false,
+                      "evidenceIds": ["jv75z2x6c9v3b7n1m4q8w2e5r9t3y6u0"],
+                      "excluded": [],
+                      "conflicts": []
+                    },
+                    "previousFiscalSituation": null
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -4154,6 +5625,8 @@
     "/v1/documents/{documentId}/items": {
       "get": {
         "operationId": "documentItems",
+        "summary": "Itens do documento",
+        "description": "Lista os itens da NF-e na versão `versionId` (obrigatória), com valores decimais exatos em texto. `limit` de 1 a 25. Paginação em `data.page` e `data.nextCursor`.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -4162,7 +5635,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "documentId",
@@ -4172,7 +5646,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jd74q1w5e8r2t6y9u3i7o0p4a8s1d5f9"
           },
           {
             "name": "companyId",
@@ -4182,7 +5657,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1"
           },
           {
             "name": "cursor",
@@ -4201,7 +5677,8 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 25
-            }
+            },
+            "example": 25
           },
           {
             "name": "versionId",
@@ -4211,7 +5688,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jv75z2x6c9v3b7n1m4q8w2e5r9t3y6u0"
           }
         ],
         "x-scope": "documents:read",
@@ -4237,6 +5715,49 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/documentItemsResponse"
+                },
+                "example": {
+                  "data": {
+                    "page": [
+                      {
+                        "item": "1",
+                        "code": "NB-001",
+                        "description": "Notebook de exemplo",
+                        "ncm": "84713012",
+                        "cfop": "5102",
+                        "cest": null,
+                        "purchaseOrder": null,
+                        "purchaseOrderItem": null,
+                        "unit": "UN",
+                        "quantity": "1.0000",
+                        "unitPrice": "1500.0000000000",
+                        "total": "1500.00",
+                        "tributaryUnit": "UN",
+                        "tributaryQuantity": "1.0000",
+                        "tributaryUnitPrice": "1500.0000000000",
+                        "gtin": {
+                          "commercial": "SEM GTIN",
+                          "tributary": "SEM GTIN"
+                        },
+                        "nt2026008": {
+                          "vUnComLiq": null,
+                          "vProdLiq": null,
+                          "vICMSPrevisto": null
+                        },
+                        "taxes": [
+                          {
+                            "path": "ICMS/ICMS00/vICMS",
+                            "representation": "decimal",
+                            "value": "270.00",
+                            "basis": "declared"
+                          }
+                        ]
+                      }
+                    ],
+                    "nextCursor": null,
+                    "versionId": "jv75z2x6c9v3b7n1m4q8w2e5r9t3y6u0"
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -4271,6 +5792,8 @@
     "/v1/documents/{documentId}/events": {
       "get": {
         "operationId": "documentEvents",
+        "summary": "Eventos do documento",
+        "description": "Lista os eventos vinculados ao documento, como cancelamento e carta de correção. `kind=event` (padrão) traz os eventos completos; `event-summary`, os resumos de evento da distribuição DF-e, só na NF-e 55. `limit` de 1 a 20. Paginação em `data.page` e `data.nextCursor`.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -4279,7 +5802,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "documentId",
@@ -4289,7 +5813,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jd74q1w5e8r2t6y9u3i7o0p4a8s1d5f9"
           },
           {
             "name": "companyId",
@@ -4299,7 +5824,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1"
           },
           {
             "name": "cursor",
@@ -4318,7 +5844,8 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 20
-            }
+            },
+            "example": 20
           },
           {
             "name": "kind",
@@ -4328,7 +5855,8 @@
               "description": "event (padrão) traz os eventos completos; num CT-e ou CT-e OS, os de payload.kind transport-event. event-summary só existe na NF-e 55.",
               "type": "string",
               "enum": ["event", "event-summary"]
-            }
+            },
+            "example": "event"
           }
         ],
         "x-scope": "documents:read",
@@ -4354,6 +5882,63 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/documentEventsResponse"
+                },
+                "example": {
+                  "data": {
+                    "page": [
+                      {
+                        "version": {
+                          "id": "jv75z2x6c9v3b7n1m4q8w2e5r9t3y6u0",
+                          "operationId": "jo76k3l7z0x4c8v2b5n9m3q6w0e4r7t1",
+                          "artifactId": "ja77r4t8y1u5i9o3p6a0s4d7f1g5h8j2",
+                          "sha256": "0dd1ea5c6d3474a8ec11b7e88f4ae61ae0efb253a3800e55ab920aea735cb83d",
+                          "source": "imported-xml",
+                          "importedAt": 1796904000000,
+                          "publishedAt": 1796904002000,
+                          "parserVersion": "nfe-parser/10",
+                          "normalizerVersion": "nfe-normalizer/1",
+                          "processorVersion": "xml-import/3",
+                          "schema": "PL_010g",
+                          "code": "IMPORTED",
+                          "kind": "event",
+                          "itemCount": 0,
+                          "originalAvailable": true
+                        },
+                        "payload": {
+                          "kind": "event",
+                          "key": "35261211222333000181550010000012341123456784",
+                          "author": {
+                            "kind": "CNPJ",
+                            "document": "11222333000181",
+                            "name": "Empresa Exemplo Comércio Ltda",
+                            "stateRegistration": null
+                          },
+                          "type": "110111",
+                          "sequence": "1",
+                          "occurredAt": "2026-12-10T15:30:00-03:00",
+                          "description": "Cancelamento",
+                          "environment": "2",
+                          "cancellation": {
+                            "protocolNumber": "135260000012345",
+                            "reason": "Pedido emitido em duplicidade"
+                          },
+                          "correction": null,
+                          "manifestation": null,
+                          "receipt": {
+                            "key": "35261211222333000181550010000012341123456784",
+                            "environment": "2",
+                            "type": "110111",
+                            "sequence": "1",
+                            "status": "135",
+                            "number": "135260000012399",
+                            "registeredAt": "2026-12-10T15:30:04-03:00"
+                          }
+                        }
+                      }
+                    ],
+                    "nextCursor": null
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -4388,6 +5973,8 @@
     "/v1/documents/{documentId}/versions": {
       "get": {
         "operationId": "documentVersions",
+        "summary": "Versões do documento",
+        "description": "Lista as versões publicadas do documento, com origem, processador e payload, incluindo resultados anteriores: reprocessar nunca apaga uma versão. `limit` de 1 a 20. Paginação em `data.page` e `data.nextCursor`.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -4396,7 +5983,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "documentId",
@@ -4406,7 +5994,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jd74q1w5e8r2t6y9u3i7o0p4a8s1d5f9"
           },
           {
             "name": "companyId",
@@ -4416,7 +6005,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1"
           },
           {
             "name": "cursor",
@@ -4435,7 +6025,8 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 20
-            }
+            },
+            "example": 20
           }
         ],
         "x-scope": "documents:read",
@@ -4461,6 +6052,103 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/documentVersionsResponse"
+                },
+                "example": {
+                  "data": {
+                    "page": [
+                      {
+                        "version": {
+                          "id": "jv75z2x6c9v3b7n1m4q8w2e5r9t3y6u0",
+                          "operationId": "jo76k3l7z0x4c8v2b5n9m3q6w0e4r7t1",
+                          "artifactId": "ja77r4t8y1u5i9o3p6a0s4d7f1g5h8j2",
+                          "sha256": "0dd1ea5c6d3474a8ec11b7e88f4ae61ae0efb253a3800e55ab920aea735cb83d",
+                          "source": "imported-xml",
+                          "importedAt": 1796904000000,
+                          "publishedAt": 1796904002000,
+                          "parserVersion": "nfe-parser/10",
+                          "normalizerVersion": "nfe-normalizer/1",
+                          "processorVersion": "xml-import/3",
+                          "schema": "PL_010g",
+                          "code": "IMPORTED",
+                          "kind": "invoice",
+                          "itemCount": 1,
+                          "originalAvailable": true
+                        },
+                        "payload": {
+                          "kind": "invoice",
+                          "key": "35261211222333000181550010000012341123456784",
+                          "environment": "2",
+                          "number": "1234",
+                          "series": "1",
+                          "issuedAt": "2026-12-10T09:00:00-03:00",
+                          "operation": "Venda de mercadoria",
+                          "purpose": {
+                            "code": "1",
+                            "label": "NF-e normal",
+                            "creditNoteType": null,
+                            "debitNoteType": null,
+                            "inconsistencies": []
+                          },
+                          "issuer": {
+                            "kind": "CNPJ",
+                            "document": "11222333000181",
+                            "name": "Empresa Exemplo Comércio Ltda",
+                            "stateRegistration": "110042490114"
+                          },
+                          "recipient": {
+                            "kind": "CNPJ",
+                            "document": "11444777000161",
+                            "name": "Cliente Exemplo Indústria Ltda",
+                            "stateRegistration": null
+                          },
+                          "total": "1500.00",
+                          "declaredTotals": {
+                            "vNF": "1500.00",
+                            "vNFTot": null
+                          },
+                          "totals": [
+                            {
+                              "path": "ICMSTot/vICMS",
+                              "representation": "decimal",
+                              "value": "270.00",
+                              "basis": "declared"
+                            }
+                          ],
+                          "nt2026008": {
+                            "vProdLiqTot": null
+                          },
+                          "nt2026006": {
+                            "gPgtoVinc": null
+                          },
+                          "payment": {
+                            "detPag": [
+                              {
+                                "indPag": "0",
+                                "tPag": "17",
+                                "tPagLabel": "Pagamento Instantâneo (PIX) - Dinâmico",
+                                "xPag": null,
+                                "vPag": "1500.00",
+                                "dPag": "2026-12-10",
+                                "CNPJPag": null,
+                                "UFPag": null,
+                                "card": null
+                              }
+                            ],
+                            "vTroco": null
+                          },
+                          "protocol": {
+                            "key": "35261211222333000181550010000012341123456784",
+                            "environment": "2",
+                            "status": "100",
+                            "number": "135260000012345",
+                            "receivedAt": "2026-12-10T09:00:05-03:00"
+                          }
+                        }
+                      }
+                    ],
+                    "nextCursor": null
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -4495,6 +6183,8 @@
     "/v1/documents/{documentId}/files": {
       "get": {
         "operationId": "documentFiles",
+        "summary": "Arquivos do documento",
+        "description": "Lista os XML originais distintos que formaram o documento, com nome, tamanho, SHA-256 e disponibilidade. Baixe cada um por `downloadOriginal`. `limit` de 1 a 20. Paginação em `data.page` e `data.nextCursor`.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -4503,7 +6193,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "documentId",
@@ -4513,7 +6204,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jd74q1w5e8r2t6y9u3i7o0p4a8s1d5f9"
           },
           {
             "name": "companyId",
@@ -4523,7 +6215,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1"
           },
           {
             "name": "cursor",
@@ -4542,7 +6235,8 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 20
-            }
+            },
+            "example": 20
           }
         ],
         "x-scope": "documents:read",
@@ -4568,6 +6262,23 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/documentFilesResponse"
+                },
+                "example": {
+                  "data": {
+                    "page": [
+                      {
+                        "id": "ja77r4t8y1u5i9o3p6a0s4d7f1g5h8j2",
+                        "name": "nfe-1234.xml",
+                        "sha256": "0dd1ea5c6d3474a8ec11b7e88f4ae61ae0efb253a3800e55ab920aea735cb83d",
+                        "size": 18432,
+                        "source": "imported-xml",
+                        "importedAt": 1796904000000,
+                        "originalAvailable": true
+                      }
+                    ],
+                    "nextCursor": null
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -4602,6 +6313,8 @@
     "/v1/document-artifacts": {
       "get": {
         "operationId": "listArtifacts",
+        "summary": "Listar artefatos",
+        "description": "Lista os arquivos importados que não viraram documento, com o código do diagnóstico. O original continua preservado e pode ser baixado por `downloadOriginal`. `limit` de 1 a 20. Paginação em `data.page` e `data.nextCursor`.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -4610,7 +6323,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "companyId",
@@ -4620,7 +6334,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1"
           },
           {
             "name": "cursor",
@@ -4639,7 +6354,8 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 20
-            }
+            },
+            "example": 20
           }
         ],
         "x-scope": "documents:read",
@@ -4665,6 +6381,23 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/listArtifactsResponse"
+                },
+                "example": {
+                  "data": {
+                    "page": [
+                      {
+                        "id": "jb89o6p0a3s7d1f4g8h2j5k9l3z6x0c4",
+                        "name": "arquivo-desconhecido.xml",
+                        "sha256": "500e9d8a5c2e8c1197b375520d942911af2fb62d70fdbe7683709ff7a77f5a49",
+                        "importedAt": 1796904000000,
+                        "size": 2048,
+                        "code": "XML_SCHEMA_UNSUPPORTED",
+                        "originalAvailable": true
+                      }
+                    ],
+                    "nextCursor": null
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -4699,6 +6432,8 @@
     "/v1/documents/{documentId}/reprocess": {
       "post": {
         "operationId": "reprocessDocument",
+        "summary": "Reprocessar documento",
+        "description": "Aceita o reprocessamento do documento a partir do XML original preservado, com o processador atual; a versão anterior continua no histórico. Exige `Idempotency-Key` e responde 202 com a operação.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -4707,7 +6442,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "documentId",
@@ -4717,7 +6453,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jd74q1w5e8r2t6y9u3i7o0p4a8s1d5f9"
           },
           {
             "name": "companyId",
@@ -4727,7 +6464,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1"
           },
           {
             "name": "Idempotency-Key",
@@ -4736,7 +6474,8 @@
             "schema": {
               "type": "string",
               "pattern": "^[\\x21-\\x7e]{1,128}$"
-            }
+            },
+            "example": "pedido-2026-12-10-0001"
           }
         ],
         "x-scope": "documents:import",
@@ -4749,7 +6488,8 @@
                 "type": "object",
                 "properties": {},
                 "additionalProperties": false
-              }
+              },
+              "example": {}
             }
           }
         },
@@ -4774,6 +6514,13 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/reprocessDocumentResponse"
+                },
+                "example": {
+                  "data": {
+                    "operationId": "jo76k3l7z0x4c8v2b5n9m3q6w0e4r7t1",
+                    "reused": false
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -4808,6 +6555,8 @@
     "/v1/issuances": {
       "post": {
         "operationId": "createIssuance",
+        "summary": "Emitir NFS-e",
+        "description": "Aceita a emissão de uma NFS-e pela DPS da empresa e responde 202 com a emissão, em geral em `processing`, e `Location`. Exige `Idempotency-Key`: repetir com a mesma chave devolve a mesma emissão com `reused: true`, sem nova DPS. No sandbox o transporte é simulado e a nota não tem validade fiscal; em produção, só com a emissão real liberada para a empresa. Acompanhe por `getIssuance` ou pelos webhooks `issuance.*`.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -4816,7 +6565,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "Idempotency-Key",
@@ -4825,7 +6575,8 @@
             "schema": {
               "type": "string",
               "pattern": "^[\\x21-\\x7e]{1,128}$"
-            }
+            },
+            "example": "pedido-2026-12-10-0001"
           }
         ],
         "x-scope": "documents:issue",
@@ -5061,6 +6812,33 @@
                   "issWithheld"
                 ],
                 "additionalProperties": false
+              },
+              "example": {
+                "companyId": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1",
+                "activityCode": "010101",
+                "competence": "2026-12",
+                "issueDate": "2026-12-10",
+                "market": "domestic",
+                "taker": {
+                  "kind": "national",
+                  "document": "52998224725",
+                  "name": "Pessoa Tomadora Exemplo",
+                  "email": "tomador@example.com",
+                  "address": {
+                    "municipalityCode": "3550308",
+                    "postalCode": "01001000",
+                    "street": "Rua dos Exemplos",
+                    "number": "100",
+                    "district": "Centro"
+                  }
+                },
+                "description": "Desenvolvimento de software sob encomenda, dezembro de 2026.",
+                "amount": {
+                  "currency": "BRL",
+                  "value": "1000.00"
+                },
+                "issRate": "2.00",
+                "issWithheld": false
               }
             }
           }
@@ -5092,6 +6870,44 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/createIssuanceResponse"
+                },
+                "example": {
+                  "data": {
+                    "reused": false,
+                    "issuance": {
+                      "id": "jn84h9j3k6l0z4x8c1v5b9n2m6q0w3e7",
+                      "companyId": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1",
+                      "projectId": "jp72h6d3s9f1g4k8l2z5x7c0v3b6n9m1",
+                      "environment": "sandbox",
+                      "operationId": "jo76k3l7z0x4c8v2b5n9m3q6w0e4r7t1",
+                      "operationState": "queued",
+                      "state": "processing",
+                      "transport": "simulated",
+                      "target": "sefin-nacional",
+                      "series": "1",
+                      "number": 42,
+                      "dpsId": "DPS355030821122233300018100001000000000000042",
+                      "issueDate": "2026-12-10",
+                      "competence": "2026-12",
+                      "market": "domestic",
+                      "amount": {
+                        "currency": "BRL",
+                        "value": "1000.00"
+                      },
+                      "serviceBrl": "1000.00",
+                      "exchange": null,
+                      "accessKey": null,
+                      "nfseNumber": null,
+                      "code": null,
+                      "rejections": [],
+                      "artifacts": [],
+                      "cancellation": null,
+                      "version": 1,
+                      "createdAt": 1796904000000,
+                      "updatedAt": 1796904000000
+                    }
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -5124,6 +6940,8 @@
       },
       "get": {
         "operationId": "listIssuances",
+        "summary": "Listar emissões",
+        "description": "Lista as emissões da empresa, mais novas primeiro, com filtro opcional por estado. Paginação em `data.page` e `data.nextCursor`, `limit` até 50.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -5132,7 +6950,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "companyId",
@@ -5142,7 +6961,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1"
           },
           {
             "name": "cursor",
@@ -5161,7 +6981,8 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 50
-            }
+            },
+            "example": 20
           },
           {
             "name": "state",
@@ -5170,7 +6991,8 @@
             "schema": {
               "type": "string",
               "enum": ["processing", "authorized", "rejected", "cancelled"]
-            }
+            },
+            "example": "authorized"
           }
         ],
         "x-scope": "documents:issue ou documents:cancel",
@@ -5196,6 +7018,55 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/listIssuancesResponse"
+                },
+                "example": {
+                  "data": {
+                    "page": [
+                      {
+                        "id": "jn84h9j3k6l0z4x8c1v5b9n2m6q0w3e7",
+                        "companyId": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1",
+                        "projectId": "jp72h6d3s9f1g4k8l2z5x7c0v3b6n9m1",
+                        "environment": "sandbox",
+                        "operationId": "jo76k3l7z0x4c8v2b5n9m3q6w0e4r7t1",
+                        "operationState": "succeeded",
+                        "state": "authorized",
+                        "transport": "simulated",
+                        "target": "sefin-nacional",
+                        "series": "1",
+                        "number": 42,
+                        "dpsId": "DPS355030821122233300018100001000000000000042",
+                        "issueDate": "2026-12-10",
+                        "competence": "2026-12",
+                        "market": "domestic",
+                        "amount": {
+                          "currency": "BRL",
+                          "value": "1000.00"
+                        },
+                        "serviceBrl": "1000.00",
+                        "exchange": null,
+                        "accessKey": "35503081211222333000181000000000004226121234567895",
+                        "nfseNumber": "42",
+                        "code": null,
+                        "rejections": [],
+                        "artifacts": [
+                          {
+                            "id": "jt85g2h6j9k3l7z0x4c8v1b5n9m2q6w0",
+                            "kind": "nfse",
+                            "sha256": "be53335a28cd030a3ba083b2055adce72db8b3773043a64a75b89237d715c592",
+                            "size": 9216,
+                            "signed": true,
+                            "createdAt": 1796904003000
+                          }
+                        ],
+                        "cancellation": null,
+                        "version": 2,
+                        "createdAt": 1796904000000,
+                        "updatedAt": 1796904003000
+                      }
+                    ],
+                    "nextCursor": null
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -5230,6 +7101,8 @@
     "/v1/issuances/{issuanceId}": {
       "get": {
         "operationId": "getIssuance",
+        "summary": "Consultar emissão",
+        "description": "Devolve a emissão com estado, numeração da DPS, valores, câmbio congelado (na exportação), rejeições, artefatos preservados e cancelamento. `processing` ainda aguarda o fisco; não trate como autorizada.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -5238,7 +7111,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "issuanceId",
@@ -5248,7 +7122,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jn84h9j3k6l0z4x8c1v5b9n2m6q0w3e7"
           },
           {
             "name": "companyId",
@@ -5258,7 +7133,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1"
           }
         ],
         "x-scope": "documents:issue ou documents:cancel",
@@ -5284,6 +7160,50 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/getIssuanceResponse"
+                },
+                "example": {
+                  "data": {
+                    "id": "jn84h9j3k6l0z4x8c1v5b9n2m6q0w3e7",
+                    "companyId": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1",
+                    "projectId": "jp72h6d3s9f1g4k8l2z5x7c0v3b6n9m1",
+                    "environment": "sandbox",
+                    "operationId": "jo76k3l7z0x4c8v2b5n9m3q6w0e4r7t1",
+                    "operationState": "succeeded",
+                    "state": "authorized",
+                    "transport": "simulated",
+                    "target": "sefin-nacional",
+                    "series": "1",
+                    "number": 42,
+                    "dpsId": "DPS355030821122233300018100001000000000000042",
+                    "issueDate": "2026-12-10",
+                    "competence": "2026-12",
+                    "market": "domestic",
+                    "amount": {
+                      "currency": "BRL",
+                      "value": "1000.00"
+                    },
+                    "serviceBrl": "1000.00",
+                    "exchange": null,
+                    "accessKey": "35503081211222333000181000000000004226121234567895",
+                    "nfseNumber": "42",
+                    "code": null,
+                    "rejections": [],
+                    "artifacts": [
+                      {
+                        "id": "jt85g2h6j9k3l7z0x4c8v1b5n9m2q6w0",
+                        "kind": "nfse",
+                        "sha256": "be53335a28cd030a3ba083b2055adce72db8b3773043a64a75b89237d715c592",
+                        "size": 9216,
+                        "signed": true,
+                        "createdAt": 1796904003000
+                      }
+                    ],
+                    "cancellation": null,
+                    "version": 2,
+                    "createdAt": 1796904000000,
+                    "updatedAt": 1796904003000
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -5318,6 +7238,8 @@
     "/v1/issuances/{issuanceId}/cancellation": {
       "post": {
         "operationId": "cancelIssuance",
+        "summary": "Cancelar NFS-e",
+        "description": "Pede o cancelamento de uma NFS-e autorizada com o código de motivo (`1` erro na emissão, `2` serviço não prestado, `9` outros) e a justificativa. Exige `Idempotency-Key` e responde 202 com a emissão e o cancelamento em `processing`; o desfecho chega por `getIssuance` ou pelos webhooks `issuance.cancelled` e `issuance.cancellation_rejected`.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -5326,7 +7248,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "issuanceId",
@@ -5336,7 +7259,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jn84h9j3k6l0z4x8c1v5b9n2m6q0w3e7"
           },
           {
             "name": "Idempotency-Key",
@@ -5345,7 +7269,8 @@
             "schema": {
               "type": "string",
               "pattern": "^[\\x21-\\x7e]{1,128}$"
-            }
+            },
+            "example": "pedido-2026-12-10-0001"
           }
         ],
         "x-scope": "documents:cancel",
@@ -5373,6 +7298,11 @@
                 },
                 "required": ["companyId", "reasonCode", "reason"],
                 "additionalProperties": false
+              },
+              "example": {
+                "companyId": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1",
+                "reasonCode": "1",
+                "reason": "Erro na descrição do serviço."
               }
             }
           }
@@ -5398,6 +7328,65 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/cancelIssuanceResponse"
+                },
+                "example": {
+                  "data": {
+                    "reused": false,
+                    "issuance": {
+                      "id": "jn84h9j3k6l0z4x8c1v5b9n2m6q0w3e7",
+                      "companyId": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1",
+                      "projectId": "jp72h6d3s9f1g4k8l2z5x7c0v3b6n9m1",
+                      "environment": "sandbox",
+                      "operationId": "jo76k3l7z0x4c8v2b5n9m3q6w0e4r7t1",
+                      "operationState": "succeeded",
+                      "state": "authorized",
+                      "transport": "simulated",
+                      "target": "sefin-nacional",
+                      "series": "1",
+                      "number": 42,
+                      "dpsId": "DPS355030821122233300018100001000000000000042",
+                      "issueDate": "2026-12-10",
+                      "competence": "2026-12",
+                      "market": "domestic",
+                      "amount": {
+                        "currency": "BRL",
+                        "value": "1000.00"
+                      },
+                      "serviceBrl": "1000.00",
+                      "exchange": null,
+                      "accessKey": "35503081211222333000181000000000004226121234567895",
+                      "nfseNumber": "42",
+                      "code": null,
+                      "rejections": [],
+                      "artifacts": [
+                        {
+                          "id": "jt85g2h6j9k3l7z0x4c8v1b5n9m2q6w0",
+                          "kind": "nfse",
+                          "sha256": "be53335a28cd030a3ba083b2055adce72db8b3773043a64a75b89237d715c592",
+                          "size": 9216,
+                          "signed": true,
+                          "createdAt": 1796904003000
+                        }
+                      ],
+                      "cancellation": {
+                        "id": "jr90a7s1d4f8g2h5j9k3l6z0x4c7v1b5",
+                        "operationId": "jo91k3l7z0x4c8v2b5n9m3q6w0e4r7t2",
+                        "state": "processing",
+                        "sequence": 1,
+                        "reasonCode": "1",
+                        "reason": "Erro na descrição do serviço.",
+                        "code": null,
+                        "rejections": [],
+                        "alreadyRegistered": false,
+                        "createdAt": 1796907600000,
+                        "updatedAt": 1796907600000
+                      },
+                      "version": 3,
+                      "createdAt": 1796904000000,
+                      "updatedAt": 1796907600000
+                    }
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -5432,6 +7421,8 @@
     "/v1/webhook-endpoints": {
       "get": {
         "operationId": "listWebhookEndpoints",
+        "summary": "Listar destinos",
+        "description": "Lista os destinos do projeto da chave para a empresa, sem segredos. `data` é a lista, sem paginação.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -5440,7 +7431,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "companyId",
@@ -5450,7 +7442,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1"
           }
         ],
         "x-scope": "webhooks:manage",
@@ -5476,6 +7469,22 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/listWebhookEndpointsResponse"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "id": "jw86e3r7t0y4u8i1o5p9a2s6d0f3g7h1",
+                      "name": "ERP Exemplo",
+                      "url": "https://erp.example.com/webhooks/freecorps",
+                      "events": ["document.received", "issuance.authorized"],
+                      "active": true,
+                      "version": 1,
+                      "secretVersion": 1,
+                      "previousUntil": null,
+                      "createdAt": 1796904000000
+                    }
+                  ],
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -5508,6 +7517,8 @@
       },
       "post": {
         "operationId": "createWebhookEndpoint",
+        "summary": "Criar destino",
+        "description": "Cria o destino HTTPS que recebe os eventos escolhidos. O `secret` de assinatura aparece só nesta resposta: guarde-o no cofre do receptor. Endereço recusado responde `INVALID_REQUEST` com `field: url`.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -5516,7 +7527,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           }
         ],
         "x-scope": "webhooks:manage",
@@ -5561,6 +7573,12 @@
                 },
                 "required": ["companyId", "name", "url", "events"],
                 "additionalProperties": false
+              },
+              "example": {
+                "companyId": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1",
+                "name": "ERP Exemplo",
+                "url": "https://erp.example.com/webhooks/freecorps",
+                "events": ["document.received", "issuance.authorized"]
               }
             }
           }
@@ -5586,6 +7604,23 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/createWebhookEndpointResponse"
+                },
+                "example": {
+                  "data": {
+                    "endpoint": {
+                      "id": "jw86e3r7t0y4u8i1o5p9a2s6d0f3g7h1",
+                      "name": "ERP Exemplo",
+                      "url": "https://erp.example.com/webhooks/freecorps",
+                      "events": ["document.received", "issuance.authorized"],
+                      "active": true,
+                      "version": 1,
+                      "secretVersion": 1,
+                      "previousUntil": null,
+                      "createdAt": 1796904000000
+                    },
+                    "secret": "whsec_exemploFicticio0000000000000000000000"
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -5620,6 +7655,8 @@
     "/v1/webhook-endpoints/{endpointId}": {
       "get": {
         "operationId": "getWebhookEndpoint",
+        "summary": "Consultar destino",
+        "description": "Devolve os metadados do destino, sem o segredo.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -5628,7 +7665,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "endpointId",
@@ -5638,7 +7676,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jw86e3r7t0y4u8i1o5p9a2s6d0f3g7h1"
           }
         ],
         "x-scope": "webhooks:manage",
@@ -5664,6 +7703,20 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/getWebhookEndpointResponse"
+                },
+                "example": {
+                  "data": {
+                    "id": "jw86e3r7t0y4u8i1o5p9a2s6d0f3g7h1",
+                    "name": "ERP Exemplo",
+                    "url": "https://erp.example.com/webhooks/freecorps",
+                    "events": ["document.received", "issuance.authorized"],
+                    "active": true,
+                    "version": 1,
+                    "secretVersion": 1,
+                    "previousUntil": null,
+                    "createdAt": 1796904000000
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -5696,6 +7749,8 @@
       },
       "patch": {
         "operationId": "editWebhookEndpoint",
+        "summary": "Editar destino",
+        "description": "Troca nome, URL, eventos e `active` do destino. `expectedVersion` é a versão lida; outra versão responde `ENDPOINT_CHANGED`. O segredo não muda; para trocá-lo, use `rotateWebhookSecret`.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -5704,7 +7759,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "endpointId",
@@ -5714,7 +7770,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jw86e3r7t0y4u8i1o5p9a2s6d0f3g7h1"
           }
         ],
         "x-scope": "webhooks:manage",
@@ -5762,6 +7819,13 @@
                 },
                 "required": ["name", "url", "events", "active", "expectedVersion"],
                 "additionalProperties": false
+              },
+              "example": {
+                "name": "ERP Exemplo",
+                "url": "https://erp.example.com/webhooks/freecorps",
+                "events": ["document.received", "issuance.authorized"],
+                "active": false,
+                "expectedVersion": 1
               }
             }
           }
@@ -5787,6 +7851,20 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/editWebhookEndpointResponse"
+                },
+                "example": {
+                  "data": {
+                    "id": "jw86e3r7t0y4u8i1o5p9a2s6d0f3g7h1",
+                    "name": "ERP Exemplo",
+                    "url": "https://erp.example.com/webhooks/freecorps",
+                    "events": ["document.received", "issuance.authorized"],
+                    "active": false,
+                    "version": 2,
+                    "secretVersion": 1,
+                    "previousUntil": null,
+                    "createdAt": 1796904000000
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -5821,6 +7899,8 @@
     "/v1/webhook-endpoints/{endpointId}/rotate-secret": {
       "post": {
         "operationId": "rotateWebhookSecret",
+        "summary": "Rotacionar segredo",
+        "description": "Gera um novo segredo de assinatura, devolvido só nesta resposta. Durante `overlapMs` (até 24 horas) as entregas levam as duas assinaturas, para o receptor trocar o segredo sem perder eventos; `previousUntil` marca o fim da sobreposição.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -5829,7 +7909,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "endpointId",
@@ -5839,7 +7920,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jw86e3r7t0y4u8i1o5p9a2s6d0f3g7h1"
           }
         ],
         "x-scope": "webhooks:manage",
@@ -5864,6 +7946,10 @@
                 },
                 "required": ["expectedVersion", "overlapMs"],
                 "additionalProperties": false
+              },
+              "example": {
+                "expectedVersion": 1,
+                "overlapMs": 3600000
               }
             }
           }
@@ -5889,6 +7975,23 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/rotateWebhookSecretResponse"
+                },
+                "example": {
+                  "data": {
+                    "endpoint": {
+                      "id": "jw86e3r7t0y4u8i1o5p9a2s6d0f3g7h1",
+                      "name": "ERP Exemplo",
+                      "url": "https://erp.example.com/webhooks/freecorps",
+                      "events": ["document.received", "issuance.authorized"],
+                      "active": true,
+                      "version": 2,
+                      "secretVersion": 2,
+                      "previousUntil": 1796907600000,
+                      "createdAt": 1796904000000
+                    },
+                    "secret": "whsec_exemploFicticio0000000000000000000000"
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -5923,6 +8026,8 @@
     "/v1/webhook-endpoints/{endpointId}/test": {
       "post": {
         "operationId": "testWebhookEndpoint",
+        "summary": "Testar destino",
+        "description": "Enfileira um evento `webhook.test` para o destino e devolve o `eventId`. Exige `Idempotency-Key` de 8 a 128 caracteres alfanuméricos, `_` ou `-`. Acompanhe a entrega em `listWebhookDeliveries`.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -5931,7 +8036,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "endpointId",
@@ -5941,7 +8047,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jw86e3r7t0y4u8i1o5p9a2s6d0f3g7h1"
           },
           {
             "name": "Idempotency-Key",
@@ -5950,7 +8057,8 @@
             "schema": {
               "type": "string",
               "pattern": "^[A-Za-z0-9_-]{8,128}$"
-            }
+            },
+            "example": "teste-destino-0001"
           }
         ],
         "x-scope": "webhooks:manage",
@@ -5963,7 +8071,8 @@
                 "type": "object",
                 "properties": {},
                 "additionalProperties": false
-              }
+              },
+              "example": {}
             }
           }
         },
@@ -5988,6 +8097,12 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/testWebhookEndpointResponse"
+                },
+                "example": {
+                  "data": {
+                    "eventId": "jz88u5i9o2p6a0s3d7f1g4h8j2k5l9z3"
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -6022,6 +8137,8 @@
     "/v1/webhook-deliveries": {
       "get": {
         "operationId": "listWebhookDeliveries",
+        "summary": "Listar entregas",
+        "description": "Lista as entregas do destino com estado, tentativas, status HTTP, duração e próxima tentativa. Formato de paginação próprio desta rota: `data.items` e `data.nextCursor`.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -6030,7 +8147,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "endpointId",
@@ -6040,7 +8158,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jw86e3r7t0y4u8i1o5p9a2s6d0f3g7h1"
           },
           {
             "name": "cursor",
@@ -6059,7 +8178,8 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 50
-            }
+            },
+            "example": 20
           }
         ],
         "x-scope": "webhooks:manage",
@@ -6085,6 +8205,31 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/listWebhookDeliveriesResponse"
+                },
+                "example": {
+                  "data": {
+                    "items": [
+                      {
+                        "id": "jy87t4y8u1i5o9p2a6s0d3f7g1h4j8k2",
+                        "eventId": "jz88u5i9o2p6a0s3d7f1g4h8j2k5l9z3",
+                        "type": "document.received",
+                        "resourceVersion": 1,
+                        "state": "delivered",
+                        "attempts": 1,
+                        "resends": 0,
+                        "generation": 1,
+                        "nextAttemptAt": null,
+                        "code": null,
+                        "httpStatus": 200,
+                        "durationMs": 184,
+                        "response": "ok",
+                        "createdAt": 1796904000000,
+                        "canRetry": true
+                      }
+                    ],
+                    "nextCursor": null
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -6119,6 +8264,8 @@
     "/v1/webhook-deliveries/{deliveryId}/retry": {
       "post": {
         "operationId": "retryWebhookDelivery",
+        "summary": "Reenviar entrega",
+        "description": "Reenvia uma entrega com `canRetry: true` na geração informada, com os mesmos bytes e a mesma identidade do evento: o receptor deduplica pelo `eventId`. Exige `Idempotency-Key`.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -6127,7 +8274,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           },
           {
             "name": "deliveryId",
@@ -6137,7 +8285,8 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
-            }
+            },
+            "example": "jy87t4y8u1i5o9p2a6s0d3f7g1h4j8k2"
           },
           {
             "name": "Idempotency-Key",
@@ -6146,7 +8295,8 @@
             "schema": {
               "type": "string",
               "pattern": "^[A-Za-z0-9_-]{8,128}$"
-            }
+            },
+            "example": "teste-destino-0001"
           }
         ],
         "x-scope": "webhooks:manage",
@@ -6166,6 +8316,9 @@
                 },
                 "required": ["expectedGeneration"],
                 "additionalProperties": false
+              },
+              "example": {
+                "expectedGeneration": 1
               }
             }
           }
@@ -6191,6 +8344,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/retryWebhookDeliveryResponse"
+                },
+                "example": {
+                  "data": {
+                    "id": "jy87t4y8u1i5o9p2a6s0d3f7g1h4j8k2",
+                    "eventId": "jz88u5i9o2p6a0s3d7f1g4h8j2k5l9z3",
+                    "type": "document.received",
+                    "resourceVersion": 1,
+                    "state": "queued",
+                    "attempts": 1,
+                    "resends": 1,
+                    "generation": 2,
+                    "nextAttemptAt": 1796904000000,
+                    "code": null,
+                    "httpStatus": null,
+                    "durationMs": null,
+                    "response": null,
+                    "createdAt": 1796904000000,
+                    "canRetry": false
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
@@ -6225,6 +8398,8 @@
     "/v1/capabilities": {
       "get": {
         "operationId": "getCapabilities",
+        "summary": "Consultar capacidades",
+        "description": "Devolve a versão do contrato, o ambiente da chave, os modelos e capacidades que ele atende para ao menos uma das empresas da chave, os eventos de webhook e os limites. Não concede acesso: cada chamada ainda confere empresa, escopo e concessão.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -6233,7 +8408,8 @@
             "schema": {
               "type": "string",
               "enum": ["sandbox", "production"]
-            }
+            },
+            "example": "sandbox"
           }
         ],
         "x-scope": "chave válida",
@@ -6259,6 +8435,42 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/getCapabilitiesResponse"
+                },
+                "example": {
+                  "data": {
+                    "apiVersion": "9.0.0",
+                    "environment": "sandbox",
+                    "models": ["55", "57", "65", "67", "nfse"],
+                    "capabilities": [
+                      "companies.read",
+                      "documents.import",
+                      "documents.read",
+                      "documents.issue",
+                      "documents.cancel",
+                      "webhooks",
+                      "references.read",
+                      "registry.read"
+                    ],
+                    "webhookEvents": [
+                      "document.received",
+                      "document.updated",
+                      "document.event_received",
+                      "import.completed",
+                      "connection.attention_required",
+                      "connection.release_withdrawn",
+                      "connection.history_limited",
+                      "issuance.authorized",
+                      "issuance.rejected",
+                      "issuance.cancelled",
+                      "issuance.cancellation_rejected"
+                    ],
+                    "limits": {
+                      "importFiles": 20,
+                      "importBytes": 2097152,
+                      "pageSize": 50
+                    }
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
                 }
               }
             }
