@@ -93,7 +93,9 @@ de qualquer reenvio. As mutations importam só o subcaminho
 `@freecorps/fiscal-nfse/pure`, sem dependências de Node. Do `fiscal-nfe`, a
 action de captura importa só `@freecorps/fiscal-nfe/distribution` (XML
 protegido e XSD, sem a verificação de assinatura) e a do DANFE só
-`@freecorps/fiscal-nfe/danfe`; `@freecorps/fiscal-nfe/manifestation` monta e
+`@freecorps/fiscal-nfe/danfe`; `@freecorps/fiscal-nfe/cte-distribution` monta e lê a
+distribuição DF-e do CT-e, ainda sem consumidor na plataforma (#689);
+`@freecorps/fiscal-nfe/manifestation` monta e
 lê a Ciência da Operação, ainda sem consumidor na plataforma (#590); importação, reprocessamento e projeção usam a
 entrada principal, porque `processNfe` reúne parsing, XSD e assinatura.
 

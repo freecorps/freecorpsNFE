@@ -13,13 +13,15 @@ envio. Passe o mesmo `mode` a `parseDistribution`: na resposta de
 envelope fica com o chamador: `envelopeAccessKey` a lê de resumos, NF-e
 processadas e eventos e devolve `null` quando não consegue confirmá-la.
 
-A entrada principal reexporta tudo da NF-e. Quatro subcaminhos carregam menos:
+A entrada principal reexporta tudo da NF-e. Cinco subcaminhos carregam menos:
 `@freecorps/fiscal-nfe/distribution` traz só o conector de distribuição, com o
 XML protegido e o XSD, sem `xml-crypto`, `pdf-lib` nem a normalização;
 `@freecorps/fiscal-nfe/manifestation` traz a Ciência da Operação
 ([Ciência da Operação](#ciência-da-operação)); `@freecorps/fiscal-nfe/danfe`
-traz o gerador de DANFE ([DANFE](#danfe)); e `@freecorps/fiscal-nfe/cte` traz a
-leitura do CT-e ([CT-e e CT-e OS](#ct-e-e-ct-e-os)).
+traz o gerador de DANFE ([DANFE](#danfe)); `@freecorps/fiscal-nfe/cte` traz a
+leitura do CT-e ([CT-e e CT-e OS](#ct-e-e-ct-e-os)); e
+`@freecorps/fiscal-nfe/cte-distribution` traz só o conector da distribuição
+DF-e do CT-e, com o seu XSD.
 
 > [!WARNING]
 > Este componente exige atenção reforçada nas próximas integrações. A revisão
@@ -357,6 +359,26 @@ de XSDs é separado do da NF-e (`schemas/cte/manifest.json`). Esquemas
 fixados, campos lidos, recusas e limites estão em
 `docs/plataforma/CTE-SCHEMAS.md`. A situação fiscal do CT-e e o DACTE ainda
 não existem.
+
+`@freecorps/fiscal-nfe/cte-distribution` é o conector da distribuição DF-e
+de interesse dos atores do CT-e (NT 2015.002), no molde do de NF-e: monta o
+pedido (`distNSU` ou `consNSU`, com `cUFAutor`), interpreta a resposta e
+executa `distributeCte` com transporte e credencial injetados. Tem catálogo
+próprio (`schemas/cte-distribution/manifest.json`) e não carrega o leiaute
+do CT-e.
+
+```js
+import { distributeCte } from "@freecorps/fiscal-nfe/cte-distribution";
+
+const { status, lastNsu, maxNsu, envelopes } = await distributeCte({
+  cnpj: "00000000000191",
+  uf: "35",
+  environment: "sandbox",
+  nsu: "0",
+  credential,
+  transport,
+});
+```
 
 ## Corpus, XSDs e provas
 
