@@ -118,7 +118,7 @@ export const route = jsonRoute(
   { notFound: "Importação ou arquivo não encontrado." },
   async (input) => {
     if (input.url.search) return deny("INVALID_REQUEST");
-    if (!input.route) return deny("NOT_FOUND");
+    if (!input.route) return deny("NOT_FOUND", { reason: "UNKNOWN_ROUTE" });
     const dispatchArgs = {
       keyHash: input.keyHash,
       environment: input.environment,

@@ -1,3 +1,4 @@
+import { denyIdempotencyKey } from "./lib/publicErrors";
 import { v, type Infer } from "convex/values";
 import { paginationOptsValidator, paginationResultValidator } from "convex/server";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
@@ -252,7 +253,8 @@ export async function testEndpoint(
   keyHash?: string,
 ) {
   const { endpoint, actor } = await endpointAccess(ctx, endpointId, keyHash);
-  if (!endpoint.active || !/^[A-Za-z0-9_-]{8,128}$/.test(key)) return deny("INVALID_REQUEST");
+  if (!endpoint.active) return deny("INVALID_REQUEST");
+  if (!/^[A-Za-z0-9_-]{8,128}$/.test(key)) return denyIdempotencyKey(key);
   await limitOrganizationAction(ctx, "webhook-test", endpointId, 5);
   const id = await emitEvent(ctx, {
     organizationId: endpoint.organizationId,
@@ -370,7 +372,7 @@ export async function retryDelivery(
   const d = await ctx.db.get("webhookDeliveries", id);
   if (!d) return deny("NOT_FOUND");
   const { endpoint, actor } = await endpointAccess(ctx, d.endpointId, keyHash);
-  if (!/^[A-Za-z0-9_-]{8,128}$/.test(key)) return deny("INVALID_REQUEST");
+  if (!/^[A-Za-z0-9_-]{8,128}$/.test(key)) return denyIdempotencyKey(key);
   if (d.lastRetryKey === key) return summarizeDelivery(ctx, d);
   if (
     d.generation !== expectedGeneration ||

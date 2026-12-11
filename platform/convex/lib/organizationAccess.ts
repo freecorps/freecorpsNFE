@@ -10,21 +10,23 @@ import { requirePlatformEnvironment } from "../environment";
 import { closureOf, exportWindowOpen } from "./organizationClosure";
 import { clockOf } from "./clock";
 import { assertOrganizationHot } from "./coldArchiveCore";
+import type { PublicErrorReason } from "@freecorps/contracts/external";
 
 /**
  * Refuses with `code`. `availableAt`, when known, is the instant the refused sale becomes
  * available (ADR 0012, one paid plan at a time): the console shows it beside the code. `field`
  * names the request field that was refused, as a dotted path the REST answer repeats
- * (`error.field`).
+ * (`error.field`), and `reason` the check that refused it (`error.reason`, #660).
  */
 export function deny(
   code = "ACCESS_DENIED",
-  detail: { availableAt?: number | null; field?: string } = {},
+  detail: { availableAt?: number | null; field?: string; reason?: PublicErrorReason } = {},
 ): never {
   throw new ConvexError({
     code,
     ...(typeof detail.availableAt === "number" ? { availableAt: detail.availableAt } : {}),
     ...(detail.field ? { field: detail.field } : {}),
+    ...(detail.reason ? { reason: detail.reason } : {}),
   });
 }
 /** The code of a `deny` refusal, or null for any other error. */

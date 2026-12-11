@@ -96,6 +96,31 @@ export function ErrorCodes() {
   );
 }
 
+export function ErrorReasons() {
+  return (
+    <div className="contract-table" tabIndex={0} role="region" aria-label="Causas de erro">
+      <table>
+        <thead>
+          <tr>
+            <th>Causa</th>
+            <th>Significado</th>
+          </tr>
+        </thead>
+        <tbody>
+          {useContract().reasons.map((item) => (
+            <tr key={item.reason}>
+              <td>
+                <code>{item.reason}</code>
+              </td>
+              <td>{item.meaning}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export function Operations() {
   return (
     <div className="contract-table" tabIndex={0} role="region" aria-label="Operações REST">

@@ -1,6 +1,7 @@
 import { afterAll, afterEach, expect, it, vi } from "vite-plus/test";
 import { proxyAuthentication } from "./auth-proxy";
 import { proxyApi } from "./api-proxy";
+import { errorResponse } from "../../packages/contracts/src/external";
 import {
   signAuthRequest,
   verifyAuthRequest,
@@ -180,6 +181,72 @@ it("forwards REST calls with the edge IP signed, streaming body and response unc
   Object.defineProperty(noIp, "cf", { value: {} });
   expect((await proxyApi(noIp, secret, "https://backend.example.invalid")).status).toBe(503);
   expect(fetch).toHaveBeenCalledTimes(1);
+});
+it("answers its own refusals in the API error body, with a reference (#660)", async () => {
+  const api = "https://api.example.invalid";
+  const edge = (path: string, method = "GET") => {
+    const request = new Request(`${api}${path}`, {
+      method,
+      headers: { "cf-connecting-ip": "203.0.113.7" },
+    });
+    Object.defineProperty(request, "cf", { value: {} });
+    return request;
+  };
+  const refused = async (response: Response) => {
+    const body = errorResponse.parse(await response.json());
+    expect(response.headers.get("X-Request-Id")).toBe(body.requestId);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    return { status: response.status, error: body.error };
+  };
+  const site = "https://backend.example.invalid";
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  expect(await refused(await proxyApi(edge("/companies"), secret, site))).toEqual({
+    status: 404,
+    error: {
+      code: "NOT_FOUND",
+      message: "Rota não encontrada.",
+      retryable: false,
+      reason: "UNKNOWN_ROUTE",
+    },
+  });
+  const deleted = await proxyApi(edge("/v1/companies", "DELETE"), secret, site);
+  expect(deleted.headers.get("Allow")).toBe("GET, HEAD, POST, PATCH, OPTIONS");
+  expect(await refused(deleted)).toEqual({
+    status: 405,
+    error: {
+      code: "METHOD_NOT_ALLOWED",
+      message: "Método HTTP não suportado pela API.",
+      retryable: false,
+    },
+  });
+  const unavailable = {
+    status: 503,
+    error: {
+      code: "UNAVAILABLE",
+      message: "A API não está disponível agora. Tente de novo em instantes.",
+      retryable: true,
+    },
+  };
+  expect(await refused(await proxyApi(edge("/v1/companies"), undefined, site))).toEqual(
+    unavailable,
+  );
+  const noIp = new Request(`${api}/v1/companies`);
+  Object.defineProperty(noIp, "cf", { value: {} });
+  expect(await refused(await proxyApi(noIp, secret, site))).toEqual(unavailable);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => {
+      throw new TypeError("connection refused");
+    }),
+  );
+  expect(await refused(await proxyApi(edge("/v1/companies"), secret, site))).toEqual(unavailable);
+  // The caller sees UNAVAILABLE; the Worker's log keeps which failure it was.
+  expect(warn.mock.calls.map(([line]) => JSON.parse(String(line)).cause)).toEqual([
+    "configuration",
+    "client_ip",
+    "upstream",
+  ]);
+  warn.mockRestore();
 });
 it("refuses stale API signatures and changed paths", async () => {
   const url = "https://backend.example.invalid/v1/companies";

@@ -24,6 +24,8 @@ import { danfeResolution } from "./lib/danfeValues";
 import { fiscalStatuses, type FiscalStatus } from "@freecorps/contracts";
 import { selectedPlan } from "./lib/documentContentPlan";
 import { selection } from "./lib/documentRender";
+// The read routes under `/v1/documents`; the HTTP action refuses any other path before access.
+const readPath = /^\/v1\/documents(?:\/([^/]+)(?:\/(items|events|versions|json|files))?)?$/;
 const fields = {
   keyHash: v.string(),
   environment: v.string(),
@@ -101,10 +103,8 @@ export const dispatch = internalQuery({
         ),
       );
     }
-    const match = /^\/v1\/documents(?:\/([^/]+)(?:\/(items|events|versions|json|files))?)?$/.exec(
-      args.path,
-    );
-    if (!match) return deny("NOT_FOUND");
+    const match = readPath.exec(args.path);
+    if (!match) return deny("NOT_FOUND", { reason: "UNKNOWN_ROUTE" });
     const allowed = !match[1]
       ? ["companyId", "cursor", "limit", "status", "source", "from", "to", "key"]
       : match[2] === "items"
@@ -248,7 +248,7 @@ export const danfe = internalMutation({
 export const route = jsonRoute(
   { notFound: "Documento não encontrado.", maxBody: 1024 },
   async ({ ctx, request, url, requestId, route, ...input }) => {
-    if (request.url.length > 8192) return deny("INVALID_REQUEST");
+    if (request.url.length > 8192) return deny("INVALID_REQUEST", { reason: "URL_TOO_LONG" });
     const args = {
       keyHash: input.keyHash,
       environment: input.environment,
@@ -300,6 +300,9 @@ export const route = jsonRoute(
       );
       return new Response(blob, { headers: { ...danfeHeaders(name), "X-Request-Id": requestId } });
     }
+    // An unknown path says so before the company check, as in the other resources (#660).
+    if (url.pathname !== "/v1/document-artifacts" && !readPath.test(url.pathname))
+      return deny("NOT_FOUND", { reason: "UNKNOWN_ROUTE" });
     const dispatchArgs = { ...args, path: url.pathname, search: url.search };
     let data: string;
     if (url.pathname === "/v1/documents") {

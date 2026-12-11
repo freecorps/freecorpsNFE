@@ -1,3 +1,4 @@
+import { denyIdempotencyKey } from "./lib/publicErrors";
 import { v, type Infer } from "convex/values";
 import { mutation, query, type MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
@@ -135,7 +136,7 @@ export const lookup = mutation({
     const { user, membership } = await requireMembership(ctx, args.organizationId);
     requireManager(membership);
     const cnpj = companyCnpj(args.cnpj);
-    if (!/^[\w-]{8,100}$/.test(args.key)) deny("INVALID_REQUEST");
+    if (!/^[\w-]{8,100}$/.test(args.key)) denyIdempotencyKey(args.key);
     const environment = baseEnvironment();
     const prior = await ctx.db
       .query("registryLookups")

@@ -4,7 +4,7 @@ import { internal } from "./_generated/api";
 import { requirePlatformEnvironment } from "./environment";
 import { authComponent, createAuth } from "./auth";
 import { buildSha } from "./buildInfo";
-import { companyRoute } from "./rest";
+import { companyRoute, unknownRoute } from "./rest";
 import { route as operationRoute } from "./operationRest";
 import { route as importRoute } from "./importRest";
 import { route as issuanceRoute } from "./issuanceRest";
@@ -96,4 +96,9 @@ http.route({
     }
   }),
 });
+// Any other path under `/v1/` answers the public error body, not the router's text (#660). The
+// longest prefix wins, so every route above keeps its own path; a preflight of such a path gets
+// the same refusal, without CORS permission.
+for (const method of ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"] as const)
+  http.route({ pathPrefix: "/v1/", method, handler: unknownRoute });
 export default http;

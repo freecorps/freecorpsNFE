@@ -72,7 +72,7 @@ O cliente também tem `upload`, para enviar os bytes de uma importação. Os dow
 
 ## Erros, timeout e retentativas [#erros]
 
-Falhas da API viram `FreecorpsError`, com `status`, `code`, `requestId` e `retryable`. Erros de validação da emissão trazem também `field` e, quando falta algo no perfil, `missing`. `nextAllowedAt` traz, em epoch ms, o instante a partir do qual a chamada recusada pode ser feita de novo, quando a API informa; nos outros casos, é `null`.
+Falhas da API viram `FreecorpsError`, com `status`, `code`, `requestId` e `retryable`, a mensagem da API em `detail` (repetida em `message`) e, quando a API diz qual verificação recusou o pedido, a causa em `reason`, com o campo em `field` ([causas](/docs/contrato#erros)). Erros de validação da emissão trazem também `field` e, quando falta algo no perfil, `missing`. `nextAllowedAt` traz, em epoch ms, o instante a partir do qual a chamada recusada pode ser feita de novo, quando a API informa; nos outros casos, é `null`.
 
 `retryable` indica se o SDK pode repetir a chamada sozinho com segurança, e não copia o campo da resposta. Por isso, `SOURCE_COOLDOWN` (409), recebido ao retomar uma [captura NF-e](/docs/captura-nfe#codigos) bloqueada pela Receita antes da hora, chega com `retryable` falso, embora a API mande `retryable: true`. Nesse caso, espere até `nextAllowedAt` e repita a retomada.
 

@@ -719,8 +719,37 @@ export const publicErrorStatus = {
   CANCEL_REASON_INVALID: 400,
   ISSUANCE_NOT_CANCELLABLE: 409,
   ISSUANCE_TRANSPORT_CHANGED: 409,
+  // #660: a method the public address (the Worker) does not forward (`DELETE`, `PUT`). The backend
+  // answers any other unrouted method as `NOT_FOUND` with `UNKNOWN_ROUTE`, as its 404 did before.
+  METHOD_NOT_ALLOWED: 405,
   UNAVAILABLE: 503,
 } as const;
+/**
+ * Machine-readable cause of a refusal (#660), beside `code`: `code` and the status stay the
+ * contract a client branches on, and `reason` says which check refused the request.
+ */
+export const publicErrorReasons = [
+  "MALFORMED_JSON",
+  "UNSUPPORTED_MEDIA_TYPE",
+  "BODY_REQUIRED",
+  "BODY_TOO_LARGE",
+  "URL_TOO_LONG",
+  "IDEMPOTENCY_KEY_REQUIRED",
+  "IDEMPOTENCY_KEY_INVALID",
+  "DUPLICATE_PARAMETER",
+  "UNKNOWN_PARAMETER",
+  "UNKNOWN_FIELD",
+  "REQUIRED",
+  "INVALID_TYPE",
+  "INVALID_FORMAT",
+  "INVALID_VALUE",
+  "BELOW_MINIMUM",
+  "ABOVE_MAXIMUM",
+  "ENVIRONMENT_REQUIRED",
+  "ENVIRONMENT_UNKNOWN",
+  "UNKNOWN_ROUTE",
+] as const;
+export type PublicErrorReason = (typeof publicErrorReasons)[number];
 /**
  * Codes the API answers with `retryable: true`. A plan quota keeps the public `RATE_LIMITED`
  * code with `retryable: false`: waiting a minute does not refill it.
@@ -739,11 +768,16 @@ export const errorResponse = object({
     retryable: z.boolean(),
     /**
      * Request field that failed validation, as a dotted path (`taker.document`; `url` of a
-     * refused webhook destination, with `INVALID_REQUEST`).
+     * refused webhook destination, with `INVALID_REQUEST`; `files.0.sha256` with the item index).
      */
     field: z
       .string()
-      .regex(/^[A-Za-z][A-Za-z.]{0,79}$/)
+      .regex(/^[A-Za-z][A-Za-z0-9_.]{0,79}$/)
+      .optional(),
+    /** Which check refused the request (#660), beside `code`. */
+    reason: z
+      .enum(publicErrorReasons)
+      .describe("Causa da recusa, legível por máquina; `code` e o status continuam o contrato.")
       .optional(),
     /** Profile fields the issuance still needs (`NFSE_ROUTE_PROFILE_INCOMPLETE`). */
     missing: z
@@ -1673,12 +1707,21 @@ export function matchRoute(method: string, pathname: string) {
   }
   return null;
 }
+/** A query parameter sent more than once (#660): the transport answers `DUPLICATE_PARAMETER`. */
+export class DuplicateParameterError extends Error {
+  readonly parameter: string;
+  constructor(parameter: string) {
+    super("INVALID_REQUEST");
+    this.name = "DuplicateParameterError";
+    this.parameter = parameter;
+  }
+}
 export function parseRequest(method: string, url: URL, body: unknown) {
   const match = matchRoute(method, url.pathname);
   if (!match) return null;
   const query: Record<string, unknown> = {};
   for (const [name, value] of url.searchParams) {
-    if (Object.hasOwn(query, name)) throw new Error("INVALID_REQUEST");
+    if (Object.hasOwn(query, name)) throw new DuplicateParameterError(name);
     query[name] = ["limit", "from", "to"].includes(name)
       ? value.trim()
         ? Number(value)

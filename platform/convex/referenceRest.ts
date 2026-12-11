@@ -14,7 +14,7 @@ export const route = jsonRoute(
     const classifications = /^\/v1\/references\/cst-ibs-cbs\/(\d+)\/classifications$/.exec(
       url.pathname,
     );
-    if (!match && !classifications) return deny("NOT_FOUND");
+    if (!match && !classifications) return deny("NOT_FOUND", { reason: "UNKNOWN_ROUTE" });
     const environment = input.environment;
     if (environment !== "sandbox" && environment !== "production")
       return deny("ENVIRONMENT_DENIED");

@@ -33,7 +33,8 @@ pelo proxy assinado, além dos relatos de erro de `/api/errors`
 `/v1/*` e `/health` e repassa a chamada ao backend com o IP do cliente
 assinado. O backend tem 100 s para responder (15 s no proxy de
 autenticação); sem resposta no prazo, ou com falha de rede, a REST devolve 503
-`API_UPSTREAM_UNAVAILABLE`. O prazo para quando chegam os cabeçalhos da
+`UNAVAILABLE` no corpo de erro da API, e o log do Worker registra
+`api_proxy_unavailable` com a causa `upstream`. O prazo para quando chegam os cabeçalhos da
 resposta, então um download lento não é cortado.
 `apps/console/wrangler.json` descreve o Worker de validação. Ambientes e gates
 de publicação estão em

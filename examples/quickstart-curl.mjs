@@ -111,7 +111,11 @@ async function curl(path, method = "GET", body, key, upload) {
     throw new Error(`${step}: resposta sem JSON; confira a URL da API`);
   }
   if (value.error) {
-    const error = new Error(`${step}: ${value.error.code}; requestId=${value.requestId}`);
+    // The code is what to branch on; reason and message say which check refused the request.
+    const { code, reason, message } = value.error;
+    const error = new Error(
+      `${step}: ${code}${reason ? ` (${reason})` : ""}: ${message}; requestId=${value.requestId}`,
+    );
     error.code = value.error.code;
     const retryAfter = /^retry-after:\s*(\d+)/im.exec(readFileSync(headerFile, "utf8"));
     error.retryAfter = retryAfter ? Number(retryAfter[1]) : 0;
@@ -205,6 +209,10 @@ try {
       sha256: document.version.sha256,
     }),
   );
+} catch (error) {
+  // An expected refusal is one line with its step, cause and reference, not a stack trace.
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exitCode = 1;
 } finally {
   if (dirname(resolve(directory)) === resolve(tmpdir()))
     rmSync(directory, { recursive: true, force: true });

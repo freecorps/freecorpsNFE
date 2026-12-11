@@ -19,7 +19,12 @@ import {
   sharePreview,
 } from "../apps/console/site-plugin.ts";
 import { hashedFileName, withHashedUrls } from "../apps/console/site-assets.ts";
-import { ContractProvider, ErrorCodes, Operations } from "../apps/docs/app/components/contract.tsx";
+import {
+  ContractProvider,
+  ErrorCodes,
+  ErrorReasons,
+  Operations,
+} from "../apps/docs/app/components/contract.tsx";
 import { contractData } from "../apps/docs/app/lib/contract.server.ts";
 import { baseOptions } from "../apps/docs/app/lib/layout.tsx";
 import { apiSlug } from "../apps/docs/app/lib/openapi.ts";
@@ -831,11 +836,24 @@ describe("distribuição pública estática", () => {
       );
       expect(meaning?.length, code).toBeGreaterThan(10);
     }
+    const reasons = Array.from(
+      contract(ErrorReasons).querySelectorAll('[aria-label="Causas de erro"] tbody tr'),
+      (row) => Array.from(row.querySelectorAll("td"), (cell) => cell.textContent ?? ""),
+    );
+    expect(reasons.map(([reason]) => reason)).toEqual(
+      api.components.schemas.Error.properties.error.properties.reason.enum,
+    );
+    for (const [reason, meaning] of reasons) expect(meaning?.length, reason).toBeGreaterThan(10);
     const data = contractData();
     expect(data.environments).toEqual(expect.arrayContaining(["sandbox", "production"]));
     expect(data.events).toEqual([...webhookEvents]);
     // The contract and webhook pages render these lists through their MDX components.
-    for (const component of ["<Environments />", "<ErrorCodes />", "<Operations />"])
+    for (const component of [
+      "<Environments />",
+      "<ErrorCodes />",
+      "<ErrorReasons />",
+      "<Operations />",
+    ])
       expect(guides.contrato).toContain(component);
     expect(guides.webhooks).toContain("<WebhookEvents />");
   });
@@ -849,7 +867,7 @@ describe("distribuição pública estática", () => {
       ),
     );
     const components =
-      /<(Op|Environments|WebhookEvents|PageRange|Tolerance|ContractVersion|ErrorCodes|Operations)\b/;
+      /<(Op|Environments|WebhookEvents|PageRange|Tolerance|ContractVersion|ErrorCodes|ErrorReasons|Operations)\b/;
     for (const [name, source] of Object.entries(guides)) {
       for (const [, id] of source.matchAll(/<Op id="([^"]+)"/g))
         expect(ids.has(id!), `${name}: ${id}`).toBe(true);

@@ -33,13 +33,15 @@ function hungUpstream() {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
-it("answers 503 API_UPSTREAM_UNAVAILABLE when the upstream misses the deadline, without details", async () => {
+it("answers 503 UNAVAILABLE when the upstream misses the deadline, without details", async () => {
   // Relógio falso: o prazo corre só quando o teste avança o tempo (freecorps/no-wall-clock-in-tests).
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
   const { fetch, signals, reached } = hungUpstream();
   vi.stubGlobal("fetch", fetch);
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   let settled = false;
   const pending = proxyApi(incoming(), secret, backend).finally(() => (settled = true));
   await reached;
@@ -50,7 +52,16 @@ it("answers 503 API_UPSTREAM_UNAVAILABLE when the upstream misses the deadline, 
   const response = await pending;
   expect(signals[0]!.aborted).toBe(true);
   expect(response.status).toBe(503);
-  expect(await response.json()).toEqual({ code: "API_UPSTREAM_UNAVAILABLE" });
+  // The API's error body (#660); the log says it was the upstream, the caller sees no details.
+  expect(await response.json()).toEqual({
+    error: {
+      code: "UNAVAILABLE",
+      message: "A API não está disponível agora. Tente de novo em instantes.",
+      retryable: true,
+    },
+    requestId: response.headers.get("X-Request-Id"),
+  });
+  expect(JSON.parse(String(warn.mock.calls[0]?.[0])).cause).toBe("upstream");
 });
 
 it("clears the deadline once the upstream answers, so the response body streams past it", async () => {

@@ -1,3 +1,4 @@
+import { denyIdempotencyKey } from "./lib/publicErrors";
 import {
   reserveCapacity,
   commitCapacity,
@@ -67,7 +68,7 @@ export async function createExport(
   },
   keyHash?: string,
 ) {
-  if (!/^[\x21-\x7e]{1,128}$/.test(args.key)) return deny("INVALID_REQUEST");
+  if (!/^[\x21-\x7e]{1,128}$/.test(args.key)) return denyIdempotencyKey(args.key);
   const { member, key } = keyHash
     ? { member: null, key: await authenticateKey(ctx, keyHash) }
     : {

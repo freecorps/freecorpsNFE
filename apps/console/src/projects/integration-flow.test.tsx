@@ -467,7 +467,8 @@ describe("primeira chamada", () => {
       "resposta sem JSON",
       "processamento: Operação ${operation.state}",
       "resultado: ${batch.files[0].code",
-      "${step}: ${value.error.code}; requestId=",
+      "requestId=${value.requestId}",
+      "console.error(error instanceof Error ? error.message : String(error));",
     ])
       expect(script).toContain(literal);
     render(

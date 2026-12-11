@@ -44,11 +44,12 @@ Timeout não desfaz um pedido aceito. Depois de perder uma resposta, consulte o 
 
 ## Erros [#erros]
 
-Sucesso e erro usam envelopes diferentes, sempre com `requestId`:
+Sucesso e erro usam envelopes diferentes, sempre com `requestId`. Toda resposta de erro em `/v1/` usa o mesmo envelope, inclusive rota inexistente e método não roteado:
 
 ```json title="Envelopes de resposta"
 { "data": { ... }, "requestId": "..." }
 { "error": { "code": "...", "message": "...", "retryable": false }, "requestId": "..." }
+{ "error": { "code": "INVALID_REQUEST", "message": "Valor acima do máximo: limit.", "retryable": false, "reason": "ABOVE_MAXIMUM", "field": "limit" }, "requestId": "..." }
 ```
 
 Decida pelo `code` e pelo `retryable`, nunca pelo texto de `message`. Guarde o `requestId` para o suporte, sem registrar a chave. Para pedir ajuda com um erro, envie o `code` e o `requestId` como em [Como pedir ajuda](/docs/ajuda#pedir-ajuda), sem XML, credenciais ou dados fiscais.
@@ -56,6 +57,10 @@ Decida pelo `code` e pelo `retryable`, nunca pelo texto de `message`. Guarde o `
 A coluna <Ui>Repetível</Ui> diz o que a API responde em `retryable`. Só `UNAVAILABLE`, `RATE_LIMITED` e `SOURCE_COOLDOWN` vêm com `true`, com uma exceção: a cota do plano, descrita em [Limites](#limites), responde `RATE_LIMITED` com `retryable: false`. Repita só o que vier com `true`. Numa escrita, repita com a mesma `Idempotency-Key` ou, numa rota sem ela, consulte o recurso antes: depois de `UNAVAILABLE`, o pedido pode ter sido aceito.
 
 <ErrorCodes />
+
+Quando o pedido é recusado pela forma, `reason` diz qual verificação o recusou e `field`, quando há, o caminho do campo (`files.0.sha256`). `reason` é opcional: trate um valor desconhecido como ausente.
+
+<ErrorReasons />
 
 ## Limites [#limites]
 

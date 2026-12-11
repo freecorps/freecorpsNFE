@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, it, expect, vi, afterEach } from "vite-plus/test";
-import { FreecorpsClient } from "./src/index";
+import { FreecorpsClient, FreecorpsError } from "./src/index";
 import { routes, exactDecimal, nfePayload, parseRequest } from "../contracts/src/external";
 import {
   openApi,
@@ -771,6 +771,60 @@ it("exposes the url field of a refused webhook destination (#314)", async () => 
     }),
   ).rejects.toMatchObject({ status: 400, code: "INVALID_REQUEST", field: "url", requestId });
   expect(send).toHaveBeenCalledTimes(1);
+});
+it("carries the cause and the server's message of a refusal (#660)", async () => {
+  const send = vi.fn<typeof fetch>().mockResolvedValue(
+    Response.json(
+      {
+        error: {
+          code: "INVALID_REQUEST",
+          message: "Valor fora do formato: files.0.sha256.",
+          retryable: false,
+          reason: "INVALID_FORMAT",
+          field: "files.0.sha256",
+        },
+        requestId,
+      },
+      { status: 400 },
+    ),
+  );
+  const error = await client(send)
+    .call("listCompanies", { path: {}, query: {}, body: {} })
+    .catch((caught: unknown) => caught);
+  expect(error).toBeInstanceOf(FreecorpsError);
+  expect(error).toMatchObject({
+    status: 400,
+    code: "INVALID_REQUEST",
+    reason: "INVALID_FORMAT",
+    field: "files.0.sha256",
+    detail: "Valor fora do formato: files.0.sha256.",
+    message: "Freecorps: INVALID_REQUEST: Valor fora do formato: files.0.sha256.",
+    requestId,
+  });
+  // A cause this version does not know yet reads as absent, not as an invalid response.
+  send.mockResolvedValueOnce(
+    Response.json(
+      {
+        error: {
+          code: "INVALID_REQUEST",
+          message: "Causa nova.",
+          retryable: false,
+          reason: "SOME_FUTURE_CAUSE",
+        },
+        requestId,
+      },
+      { status: 400 },
+    ),
+  );
+  await expect(
+    client(send).call("listCompanies", { path: {}, query: {}, body: {} }),
+  ).rejects.toMatchObject({ code: "INVALID_REQUEST", reason: null, detail: "Causa nova." });
+  // A refusal without a body keeps the bare code in the message.
+  expect(new FreecorpsError(0, "NETWORK_ERROR", null)).toMatchObject({
+    message: "Freecorps: NETWORK_ERROR",
+    reason: null,
+    detail: null,
+  });
 });
 const connection = {
   id: "stream",

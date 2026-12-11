@@ -53,7 +53,8 @@ export const route = jsonRoute({ notFound: "Operação não encontrada." }, asyn
       : input.route?.name === "retryOperation"
         ? "retry"
         : undefined;
-  if (!input.route || input.url.search) return deny("NOT_FOUND");
+  if (!input.route) return deny("NOT_FOUND", { reason: "UNKNOWN_ROUTE" });
+  if (input.url.search) return deny("NOT_FOUND");
   const { path, body } = input.route.value as {
     path: { operationId: string };
     body: { expectedGeneration?: number };

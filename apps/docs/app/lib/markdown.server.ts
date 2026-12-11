@@ -7,6 +7,7 @@ import {
   contractVersion,
   environments,
   errors,
+  reasons,
   events,
   largestPage,
   operations,
@@ -58,6 +59,11 @@ const renderers: Record<string, (data: PlaceholderData) => string> = {
         error.retryable ? "sim" : "não",
         error.meaning,
       ]),
+    ),
+  ErrorReasons: () =>
+    table(
+      ["Causa", "Significado"],
+      reasons.map((item) => [`\`${item.reason}\``, item.meaning]),
     ),
   kbd: ({ children }) => children.trim(),
   li: ({ children }) => `- ${children.trim()}\n`,
