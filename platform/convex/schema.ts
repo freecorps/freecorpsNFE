@@ -326,7 +326,9 @@ export default defineSchema({
     .index("by_organizationId_and_cnpj", ["organizationId", "cnpj"])
     .index("by_organizationId", ["organizationId"])
     // The Freecorps capture workflows find a company by its CNPJ across organizations (#424).
-    .index("by_cnpj", ["cnpj"]),
+    .index("by_cnpj", ["cnpj"])
+    // The invitation's choice finds a company by name among hundreds (#649).
+    .searchIndex("search_name", { searchField: "name", filterFields: ["organizationId"] }),
   companyGrants: defineTable({
     organizationId: v.id("organizations"),
     companyId: v.id("companies"),

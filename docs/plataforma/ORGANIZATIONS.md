@@ -76,6 +76,9 @@ organizationId, membershipId, invitationId e papel enviados pelo cliente
 nunca substituem essas verificações. Alvos de edição precisam pertencer à
 mesma organização autorizada. A lista de memberships de uma pessoa, membros,
 convites e atividade é paginada com índices e páginas de até 50 registros.
+O nome da organização pode se repetir; onde o console lista organizações (a
+lista em `/app`, o seletor da lateral, a paleta e "Excluir conta"), o endereço
+(slug, único) aparece junto do nome para distingui-las.
 
 `ownerCount` e `memberCount` são atualizados na mesma transação que cria,
 aceita, remove ou altera um vínculo. O documento da organização participa
@@ -149,6 +152,14 @@ operator e viewer só acessam empresas com concessão (veja
 [COMPANIES.md](COMPANIES.md#permissões)); para eles o gestor marca até 20
 empresas no convite. O convite guarda só a intenção, em `companyIds`; nada é
 concedido antes do aceite.
+
+Até 10 empresas, a escolha é uma grade com todas. Acima disso, o console mostra
+as marcadas no topo, uma lista de altura fixa e uma busca por nome ou início do
+CNPJ. A busca é a query `companies.search`, só para owner e admin, que lê a
+organização inteira pelo índice de texto `search_name` e, quando o texto pode
+ser o início de um CNPJ, também pelo prefixo do CNPJ, e devolve no máximo 20
+empresas (`companySearchLimit`). Texto acima de 160 caracteres é recusado com
+`INVALID_SEARCH`; da busca por nome valem os 16 primeiros termos.
 
 No envio, `invitations.send` recusa empresa removida ou de outra organização
 com `COMPANY_UNAVAILABLE`, sem distinguir os dois casos, e lista para owner ou

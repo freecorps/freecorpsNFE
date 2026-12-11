@@ -43,6 +43,7 @@ vi.mock("../lib/convex-query", async (original) => ({
     status: "Exhausted",
     loadMore: vi.fn(),
   }),
+  useQuery: () => undefined,
 }));
 vi.mock("convex/react", () => ({
   useConvexConnectionState: () => ({ isWebSocketConnected: true, connectionCount: 1 }),

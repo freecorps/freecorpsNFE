@@ -113,7 +113,10 @@ function OrganizationList() {
                   >
                     <span className="gestao-cell">
                       <strong>{org.name}</strong>
-                      <span className="gestao-meta">{labels[org.role]}</span>
+                      {/* O endereço separa organizações de mesmo nome (#649). */}
+                      <span className="gestao-meta">
+                        {labels[org.role]} · endereço {org.slug}
+                      </span>
                     </span>
                     <Icon name="arrowRight" />
                   </Link>

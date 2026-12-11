@@ -266,7 +266,9 @@ function InvitationForm({
     [error, setError] = useState(""),
     [message, setMessage] = useState("");
   const [role, setRole] = useState<MembershipRole>("viewer"),
-    [companyIds, setCompanyIds] = useState<Id<"companies">[]>([]);
+    [companyIds, setCompanyIds] = useState<Id<"companies">[]>([]),
+    // Each invitation sent starts the company choice over, its search included.
+    [sent, setSent] = useState(0);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const element = event.currentTarget,
@@ -288,6 +290,7 @@ function InvitationForm({
         element.reset();
         setRole("viewer");
         setCompanyIds([]);
+        setSent((count) => count + 1);
       } else
         setError(
           "O envio não foi confirmado. O convite não concede acesso. Confira o e-mail e tente enviar novamente.",
@@ -370,6 +373,7 @@ function InvitationForm({
           </div>
         </div>
         <InvitationCompanyPicker
+          key={sent}
           organizationId={org.id}
           contextKey={contextKey}
           role={role}

@@ -111,6 +111,13 @@
     grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
     gap: var(--space-2) var(--space-4);
   }
+  /* Muitas empresas no convite (#649): a lista rola dentro de uma altura fixa, não a página. */
+  .gestao-choices--scroll {
+    max-height: 320px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 2px;
+  }
 
   /* ---------------------------------------------------------------- Referência copiável */
   .gestao-reference {
