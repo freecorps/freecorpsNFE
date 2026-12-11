@@ -51,6 +51,12 @@ it("vigência e período contratados saem no horário de Brasília, em qualquer 
   expect(format.formatBrasiliaInstant(midnightUtc)).toBe("30/11/2026 às 21:00");
 });
 
+it("o dia de Brasília e o mês de quem lê saem de format.ts (#732)", () => {
+  // 01/12 às 02:00 UTC: ainda 30/11 em Brasília, já 01/12 às 16:00 em Kiritimati.
+  expect(format.formatBrasiliaDate(Date.UTC(2026, 11, 1, 2))).toBe("30/11/2026");
+  expect(format.formatMonth(Date.UTC(2026, 10, 30, 12))).toBe("dezembro de 2026");
+});
+
 it("o dia civil de Brasília não muda com o fuso", () => {
   // 01/12 às 02:00 UTC ainda é 30/11 em Brasília, e já é 01/12 em Kiritimati.
   expect(format.todayInBrasilia(Date.UTC(2026, 11, 1, 2))).toBe("2026-11-30");

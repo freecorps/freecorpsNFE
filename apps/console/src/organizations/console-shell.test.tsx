@@ -1275,6 +1275,30 @@ describe("cadastro e verificação", () => {
     expect(state.auth.signUp).not.toHaveBeenCalled();
   });
 
+  it("o botão de cada ação diz o que espera: criar conta e pedir outro código (#732)", async () => {
+    let created: (value: unknown) => void = () => {};
+    state.auth.signUp.mockReturnValue(new Promise((resolve) => (created = resolve)));
+    state.auth.resend.mockReturnValue(new Promise(() => {}));
+    render(<AccountForm mode="signup" />);
+    fireEvent.change(screen.getByLabelText("Seu nome"), { target: { value: "Ana" } });
+    fireEvent.change(screen.getByLabelText("E-mail"), {
+      target: { value: "ana@development.invalid" },
+    });
+    fireEvent.change(screen.getByLabelText("Senha"), {
+      target: { value: "frase longa de teste 123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Criar conta" }));
+    expect(await screen.findByRole("button", { name: "Criando conta…" })).toBeTruthy();
+    await act(async () => created({ data: {}, error: null }));
+    fireEvent.click(await screen.findByRole("button", { name: "Solicitar outro código" }));
+    // Só o botão que pediu o código diz que espera; o principal fica desabilitado, sem mentir.
+    expect(await screen.findByRole("button", { name: "Enviando código…" })).toBeTruthy();
+    const verify = screen.getByRole<HTMLButtonElement>("button", { name: "Verificar e-mail" });
+    expect(verify.disabled).toBe(true);
+    expect(screen.queryByText("Verificando…")).toBeNull();
+    expect(screen.queryByText("Aguarde…")).toBeNull();
+  });
+
   it("continua no mesmo cartão até verificar e entra sozinho, de volta ao convite", async () => {
     state.search = { redirect: "/accept-invitation" };
     state.auth.signUp.mockResolvedValue({ data: {}, error: null });

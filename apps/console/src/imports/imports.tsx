@@ -1206,7 +1206,7 @@ export function ImportFlow({
           <EmptyState
             icon="upload"
             headingLevel={3}
-            title="Nenhuma importação nesta empresa ainda."
+            title="Nenhuma importação nesta empresa ainda"
             description="As importações enviadas pelo painel ou pela API aparecem aqui."
           />
         ) : (

@@ -438,7 +438,7 @@ function ProfileForm({
       ) : null}
       <ErrorSummary
         id="nfse-profile-errors"
-        title={profile ? "O perfil não foi salvo." : "O perfil não foi criado."}
+        title={profile ? "O perfil não foi salvo" : "O perfil não foi criado"}
         errors={errors}
         fields={fieldOrder(draft)}
         general={general}

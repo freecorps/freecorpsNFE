@@ -182,7 +182,7 @@ export function CaptureTermsPage() {
   if (text === undefined || archived === undefined)
     return (
       <Notice
-        title="Versão dos termos não encontrada."
+        title="Versão dos termos não encontrada"
         action={<TermsLink version={CAPTURE_TERMS_VERSION}>Ler os termos em vigor</TermsLink>}
       >
         Confira o endereço. Os termos em vigor são os de {termsDate(CAPTURE_TERMS_VERSION)}.

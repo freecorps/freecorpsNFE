@@ -114,7 +114,7 @@ await withLocalBrowser(root, "certificates", async () => {
       report.scenarios.push("baseline-company");
     } else {
       await page
-        .getByText("Nenhum certificado enviado para esta empresa.", { exact: true })
+        .getByText("Nenhum certificado enviado para esta empresa", { exact: true })
         .waitFor();
       await capture("empty-desktop");
       const material = syntheticCertificate();

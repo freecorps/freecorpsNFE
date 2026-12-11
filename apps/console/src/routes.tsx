@@ -184,7 +184,7 @@ const projectTitles = {
 const rootRoute = createRootRoute({
   component: Frame,
   notFoundComponent: () => (
-    <SessionMessage title="Página não encontrada.">
+    <SessionMessage title="Página não encontrada">
       <p className="auth-card__description">Confira o endereço ou volte ao painel.</p>
       <HomeLink className={buttonClass({ variant: "primary", block: true })}>
         Voltar ao painel
@@ -275,7 +275,7 @@ const componentsRoute = createRoute({
       <ComponentReference />
     ) : (
       <Notice
-        title="Página não encontrada."
+        title="Página não encontrada"
         action={<HomeLink className={buttonClass()}>Voltar ao painel</HomeLink>}
       >
         A referência de componentes só existe no desenvolvimento.

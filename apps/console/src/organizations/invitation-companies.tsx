@@ -227,7 +227,7 @@ export function AcceptedCompanies({ result }: { result: Accepted }) {
           </ul>
         </Callout>
       ) : (
-        <Callout tone="warning" title="Você ainda não tem acesso a nenhuma empresa.">
+        <Callout tone="warning" title="Você ainda não tem acesso a nenhuma empresa">
           Peça a um proprietário ou administrador da organização que conceda o acesso às empresas
           com que você vai trabalhar.
         </Callout>

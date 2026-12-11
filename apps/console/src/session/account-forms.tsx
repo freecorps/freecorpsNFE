@@ -14,34 +14,39 @@ import { Callout, SkeletonBlock } from "../ui/layout";
 import { FormField, Input } from "../ui/form";
 
 type Mode = "signup" | "verify-email" | "forgot-password" | "reset-password";
-const content: Record<Mode, { title: string; description: string; submit: string }> = {
-  signup: {
-    title: "Crie sua conta.",
-    // Os perfis locais aceitam qualquer e-mail; os outros, só os autorizados no painel
-    // (`ACCOUNT_EMAIL_RECIPIENTS`), e aceitam os demais sem criar conta.
-    description: local
-      ? "Use um e-mail que você possa verificar. A senha precisa ter entre 16 e 128 caracteres."
-      : "Use um e-mail autorizado neste painel e que você possa verificar. A senha precisa ter entre 16 e 128 caracteres.",
-    submit: "Criar conta",
-  },
-  "verify-email": {
-    title: "Verifique seu e-mail.",
-    description:
-      "Informe o código de oito dígitos. Ele expira em dez minutos e só pode ser usado uma vez.",
-    submit: "Verificar e-mail",
-  },
-  "forgot-password": {
-    title: "Recupere seu acesso.",
-    description: "Informe o e-mail da sua conta. Enviaremos um código para redefinir a senha.",
-    submit: "Solicitar código",
-  },
-  "reset-password": {
-    title: "Escolha uma nova senha.",
-    description:
-      "Use o código de recuperação. Ao trocar a senha, suas sessões anteriores serão encerradas.",
-    submit: "Salvar nova senha",
-  },
-};
+const content: Record<Mode, { title: string; description: string; submit: string; busy: string }> =
+  {
+    signup: {
+      title: "Crie sua conta",
+      // Os perfis locais aceitam qualquer e-mail; os outros, só os autorizados no painel
+      // (`ACCOUNT_EMAIL_RECIPIENTS`), e aceitam os demais sem criar conta.
+      description: local
+        ? "Use um e-mail que você possa verificar. A senha precisa ter entre 16 e 128 caracteres."
+        : "Use um e-mail autorizado neste painel e que você possa verificar. A senha precisa ter entre 16 e 128 caracteres.",
+      submit: "Criar conta",
+      busy: "Criando conta…",
+    },
+    "verify-email": {
+      title: "Verifique seu e-mail",
+      description:
+        "Informe o código de oito dígitos. Ele expira em dez minutos e só pode ser usado uma vez.",
+      submit: "Verificar e-mail",
+      busy: "Verificando…",
+    },
+    "forgot-password": {
+      title: "Recupere seu acesso",
+      description: "Informe o e-mail da sua conta. Enviaremos um código para redefinir a senha.",
+      submit: "Solicitar código",
+      busy: "Enviando código…",
+    },
+    "reset-password": {
+      title: "Escolha uma nova senha",
+      description:
+        "Use o código de recuperação. Ao trocar a senha, suas sessões anteriores serão encerradas.",
+      submit: "Salvar nova senha",
+      busy: "Salvando…",
+    },
+  };
 /**
  * The server answers signup, new code and recovery the same way whether or not an account
  * exists (no account oracle). The texts say what happens in each case without telling which.
@@ -92,6 +97,8 @@ export function AccountForm({ mode }: { mode: Mode }) {
   const navigate = useNavigate();
   const [email, setEmail] = useState(() => initialEmail(search));
   const [busy, setBusy] = useState(false);
+  // Asking another code also blocks the form, but the main button is not what is waiting.
+  const [resending, setResending] = useState(false);
   const [error, setError] = useState("");
   const [errors, setErrors] = useState<FieldErrors>({});
   const [message, setMessage] = useState("");
@@ -199,6 +206,7 @@ export function AccountForm({ mode }: { mode: Mode }) {
     setMessage("");
     if (found.email) return;
     setBusy(true);
+    setResending(true);
     try {
       const result = await authClient.emailOtp.sendVerificationOtp({
         email: email.trim(),
@@ -210,6 +218,7 @@ export function AccountForm({ mode }: { mode: Mode }) {
       setError("Não foi possível solicitar outro código. Tente novamente.");
     } finally {
       setBusy(false);
+      setResending(false);
     }
   }
   // The form is drawn at once, in its final size, and only the submit waits for the answers
@@ -265,7 +274,7 @@ export function AccountForm({ mode }: { mode: Mode }) {
           Sua conta · {mode === "signup" ? "Primeiro acesso" : "Segurança"}
         </p>
         <h1 id="account-title" className="auth-card__title">
-          {mode === "signup" && done ? "Confirme seu e-mail." : text.title}
+          {mode === "signup" && done ? "Confirme seu e-mail" : text.title}
         </h1>
         {finished ? (
           <div className="auth-status" role="status">
@@ -381,13 +390,27 @@ export function AccountForm({ mode }: { mode: Mode }) {
                 type="submit"
                 variant="primary"
                 block
-                loading={busy || waiting}
-                loadingLabel="Aguarde…"
+                loading={(busy && !resending) || waiting}
+                disabled={resending}
+                loadingLabel={
+                  waiting
+                    ? "Carregando…"
+                    : step === "verify-email"
+                      ? content["verify-email"].busy
+                      : text.busy
+                }
               >
                 {step === "verify-email" ? "Verificar e-mail" : text.submit}
               </Button>
               {step === "verify-email" && (
-                <Button variant="ghost" block disabled={busy || waiting} onClick={resend}>
+                <Button
+                  variant="ghost"
+                  block
+                  loading={resending}
+                  loadingLabel="Enviando código…"
+                  disabled={busy || waiting}
+                  onClick={resend}
+                >
                   Solicitar outro código
                 </Button>
               )}

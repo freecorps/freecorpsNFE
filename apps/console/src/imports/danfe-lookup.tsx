@@ -86,20 +86,20 @@ function photoOutcome(reading: Exclude<BarcodeReading, { kind: "one" }>): Photo 
     case "none":
       return {
         state: "refused",
-        title: "Não encontrei o código de barras da chave nesta imagem.",
+        title: "Não encontrei o código de barras da chave nesta imagem",
         message: "Tente outra foto ou digite a chave no campo abaixo.",
         tips: true,
       };
     case "not_key":
       return {
         state: "refused",
-        title: "O código de barras lido não é a chave de acesso.",
+        title: "O código de barras lido não é a chave de acesso",
         message: `${notKeyReason(reading)} Fotografe o código de barras que fica acima da chave de acesso impressa, no alto do DANFE.`,
       };
     case "nfce":
       return {
         state: "refused",
-        title: "Esta imagem é de uma NFC-e (modelo 65).",
+        title: "Esta imagem é de uma NFC-e (modelo 65)",
         message:
           "O QR code lido é o do cupom do consumidor, e esta consulta atende só NF-e modelo 55. Aponte a câmera do celular para o QR code do cupom: ele abre a consulta da Sefaz do estado.",
       };
@@ -108,7 +108,7 @@ function photoOutcome(reading: Exclude<BarcodeReading, { kind: "one" }>): Photo 
   }
 }
 function photoAnnouncement(photo: Photo): string {
-  if (photo.state === "refused") return `${photo.title} ${photo.message}`;
+  if (photo.state === "refused") return `${photo.title}. ${photo.message}`;
   if (photo.state === "choose")
     return `Encontrei ${photo.keys.length} chaves diferentes nesta imagem. Escolha a que você quer conferir.`;
   return "";
@@ -194,20 +194,20 @@ export function DanfeLookup({ org }: { org: Organization }) {
     if (files.length > 1)
       return refusePhoto({
         state: "refused",
-        title: "Escolha uma imagem por vez.",
+        title: "Escolha uma imagem por vez",
         message: "Solte ou escolha só a foto do DANFE que você quer conferir.",
       });
     // No type is common for HEIC/AVIF photos: the header check decides those.
     if (file.type && !file.type.startsWith("image/"))
       return refusePhoto({
         state: "refused",
-        title: "Este arquivo não é uma imagem.",
+        title: "Este arquivo não é uma imagem",
         message: "Escolha uma foto ou uma captura de tela do DANFE, em JPEG, PNG ou WebP.",
       });
     if (file.size > MAX_PHOTO_BYTES)
       return refusePhoto({
         state: "refused",
-        title: "A imagem passa de 25 MB.",
+        title: "A imagem passa de 25 MB",
         message: "Use uma foto menor ou uma captura de tela do DANFE.",
       });
     setPhoto({ state: "reading" });
@@ -221,7 +221,7 @@ export function DanfeLookup({ org }: { org: Organization }) {
     } catch {
       return refusePhoto({
         state: "refused",
-        title: "Não consegui ler a imagem.",
+        title: "Não consegui ler a imagem",
         message:
           "O leitor de código de barras não carregou ou parou no meio. Tente novamente, ou digite a chave no campo abaixo.",
       });
@@ -229,7 +229,7 @@ export function DanfeLookup({ org }: { org: Organization }) {
     if (read.kind === "unreadable")
       return refusePhoto({
         state: "refused",
-        title: "Não consegui abrir esta imagem.",
+        title: "Não consegui abrir esta imagem",
         message:
           "Tente uma foto em JPEG ou PNG. Fora do Safari, fotos em HEIC podem não abrir; uma captura de tela da foto resolve.",
       });
@@ -244,7 +244,7 @@ export function DanfeLookup({ org }: { org: Organization }) {
       return refusePhoto({
         state: "refused",
         tone: "info",
-        title: "Mantive o que você digitou.",
+        title: "Mantive o que você digitou",
         message:
           "Você mexeu no campo enquanto a foto era lida, então a leitura não trocou a chave. Para usar a foto, escolha a imagem de novo.",
       });

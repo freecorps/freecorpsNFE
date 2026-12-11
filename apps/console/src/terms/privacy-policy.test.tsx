@@ -226,11 +226,11 @@ describe("Textos legais públicos (#428)", () => {
 
   it("uma versão desconhecida não mostra outro texto no lugar", () => {
     render(<TermsOfUseVersion version="termos-de-uso-2099-01-01" />);
-    expect(screen.getByText("Versão dos termos de uso não encontrada.")).toBeTruthy();
+    expect(screen.getByText("Versão dos termos de uso não encontrada")).toBeTruthy();
     expect(screen.queryByText("SHA-256 do texto")).toBeNull();
     cleanup();
     render(<PrivacyPolicyVersion version="politica-de-privacidade-2099-01-01" />);
-    expect(screen.getByText("Versão da política de privacidade não encontrada.")).toBeTruthy();
+    expect(screen.getByText("Versão da política de privacidade não encontrada")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Ler a política atual" })).toBeTruthy();
   });
 });

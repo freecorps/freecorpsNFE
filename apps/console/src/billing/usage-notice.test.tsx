@@ -328,6 +328,22 @@ describe("webhooks", () => {
     expectNotice(notice, manager);
   });
 
+  it("conta as tentativas da entrega no singular e no plural (#732)", () => {
+    page(true, "QUOTA_EXCEEDED");
+    expect(screen.getByText(/^0 tentativas ·/)).toBeTruthy();
+    cleanup();
+    state.pages["webhooks:deliveries"] = [{ ...delivery("QUOTA_EXCEEDED"), attempts: 1 }];
+    render(
+      <Webhooks
+        org={orgAs(true)}
+        projectId={"p1" as never}
+        grants={[grant] as unknown as Parameters<typeof Webhooks>[0]["grants"]}
+      />,
+    );
+    expect(screen.getByText(/^1 tentativa ·/)).toBeTruthy();
+    expect(document.body.textContent).not.toContain("tentativa(s)");
+  });
+
   it("outro motivo da entrega continua como antes", () => {
     page(true, "ACCESS_REVOKED");
     expect(

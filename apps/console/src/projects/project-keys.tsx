@@ -13,7 +13,7 @@ import type { Organization } from "../organizations/organizations";
 import { Feedback, SectionLink } from "./project-sections";
 import { OneTimeSecret, ScopePicker, scopeNames } from "./integration-controls";
 import { useAsyncAction, useSecretOnce } from "../lib/async-action";
-import { formatDateTime } from "../lib/format";
+import { formatDateTime, plural } from "../lib/format";
 import { More } from "../lib/load-more";
 import { Button } from "../ui/button";
 import { DataTable, type Column } from "../ui/data-table";
@@ -102,7 +102,8 @@ export function Keys({
         <span className="gestao-cell">
           <span>{environmentLabel[k.environment]}</span>
           <span className="gestao-meta">
-            {scopeNames(k.scopes)} · {k.companyIds.length} empresa(s)
+            {scopeNames(k.scopes)} · {k.companyIds.length}{" "}
+            {plural(k.companyIds.length, "empresa", "empresas")}
           </span>
         </span>
       ),
@@ -206,7 +207,7 @@ export function Keys({
                 <EmptyState
                   icon="code"
                   headingLevel={3}
-                  title="Nenhuma chave criada neste projeto."
+                  title="Nenhuma chave criada neste projeto"
                   description="Crie a primeira chave para o seu sistema chamar a API."
                 />
               }

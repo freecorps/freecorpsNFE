@@ -125,7 +125,7 @@ export function SandboxClosureCallout({
       <Callout
         tone="warning"
         role="status"
-        title={`Organização será encerrada a partir de ${date}.`}
+        title={`Organização será encerrada a partir de ${date}`}
         actions={action}
       >
         {free ? (

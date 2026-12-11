@@ -177,7 +177,7 @@ describe("resultado do aceite", () => {
         result={{ ...result, companyAccess: "granted", granted: [], dropped: [] }}
       />,
     );
-    expect(screen.getByText("Você ainda não tem acesso a nenhuma empresa.")).toBeTruthy();
+    expect(screen.getByText("Você ainda não tem acesso a nenhuma empresa")).toBeTruthy();
   });
 
   it("mostra papel e empresas antes de aceitar e o resultado depois", async () => {

@@ -1059,6 +1059,7 @@ function DraftForm({
           title="Emitir NFS-e em produção?"
           description="A nota vai ao fisco e, autorizada, tem validade fiscal. Depois disso, só um cancelamento a desfaz."
           confirmLabel="Pedir emissão"
+          busyLabel="Pedindo emissão…"
           cancelLabel="Revisar"
           tone="primary"
           // The second click of a double click, or the second tap, never decides for the person.

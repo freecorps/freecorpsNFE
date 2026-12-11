@@ -17,7 +17,7 @@ export function ConfirmDialog({
   description,
   children,
   confirmLabel,
-  busyLabel = "Aguarde…",
+  busyLabel,
   cancelLabel = "Cancelar",
   tone = "danger",
   onConfirm,
@@ -32,7 +32,8 @@ export function ConfirmDialog({
   description?: ReactNode;
   children?: ReactNode;
   confirmLabel: string;
-  busyLabel?: string;
+  /** O que o botão diz enquanto o servidor responde, com o verbo da ação ("Revogando…"). */
+  busyLabel: string;
   cancelLabel?: string;
   tone?: "danger" | "primary";
   onConfirm: () => Promise<string>;

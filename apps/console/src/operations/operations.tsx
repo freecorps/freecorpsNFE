@@ -28,6 +28,7 @@ import {
 import { Button } from "../ui/button";
 import { CopyButton } from "../ui/copy-button";
 import { Checkbox, FormField, Input, Select } from "../ui/form";
+import { ConfirmDialog } from "../ui/dialog";
 import { Icon } from "../ui/icons";
 import {
   Callout,
@@ -206,7 +207,9 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
   const audit = useAudit(org, contextKey);
   const minute = useMinute();
   const remove = useMutation(api.observability.remove);
-  const [removeError, setRemoveError] = useState("");
+  // The dialog and its focus target live here: on success the monitor's card disappears.
+  const [removing, setRemoving] = useState<Doc<"operationalMonitors"> | null>(null);
+  const monitorList = useRef<HTMLDivElement>(null);
   const reference = referenceFrom(useSearch({ strict: false }));
   const navigate = useNavigate();
   const [editing, setEditing] = useState<Doc<"operationalMonitors"> | "new" | null>(null);
@@ -292,12 +295,7 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
             </Button>
           }
         >
-          <div className="gestao-stack">
-            {removeError ? (
-              <Callout tone="danger" role="alert">
-                {removeError}
-              </Callout>
-            ) : null}
+          <div className="gestao-stack" ref={monitorList} tabIndex={-1}>
             {editing ? (
               <MonitorForm
                 key={editing === "new" ? "new" : `${editing._id}:${editing.generation}`}
@@ -312,7 +310,7 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
               <EmptyState
                 icon="gauge"
                 headingLevel={3}
-                title="Nenhum monitor configurado."
+                title="Nenhum monitor configurado"
                 description="Escolha a empresa, o projeto e o responsável."
               />
             ) : null}
@@ -338,22 +336,7 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
                       Editar monitor
                     </Button>
                     {!m.enabled ? (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={async () => {
-                          setRemoveError("");
-                          try {
-                            await remove({
-                              organizationId: org.id,
-                              monitorId: m._id,
-                              expectedGeneration: m.generation,
-                            });
-                          } catch (e) {
-                            setRemoveError(failure(e, "remove"));
-                          }
-                        }}
-                      >
+                      <Button size="sm" variant="ghost" onClick={() => setRemoving(m)}>
                         Remover monitor pausado
                       </Button>
                     ) : null}
@@ -440,6 +423,34 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
             ))}
           </div>
         </Card>
+        <ConfirmDialog
+          open={removing !== null}
+          onOpenChange={(open) => {
+            if (!open) setRemoving(null);
+          }}
+          title={
+            removing
+              ? `Remover o monitor de ${monitorName(removing)} no projeto ${names.project(removing.projectId) ?? "sem nome disponível"}?`
+              : "Remover este monitor?"
+          }
+          description="O monitor pausado sai da lista e os alertas abertos dele somem. As notificações já enviadas e a trilha de ações continuam. Para voltar a monitorar, configure o monitoramento de novo."
+          confirmLabel="Confirmar remoção"
+          busyLabel="Removendo…"
+          onConfirm={async () => {
+            if (!removing) return "";
+            try {
+              await remove({
+                organizationId: org.id,
+                monitorId: removing._id,
+                expectedGeneration: removing.generation,
+              });
+              return "";
+            } catch (e) {
+              return failure(e, "remove");
+            }
+          }}
+          returnFocusTo={() => monitorList.current}
+        />
         <Card title="Notificações no painel" flush>
           {overview.notifications.length ? (
             <ul className="gestao-list">
@@ -467,7 +478,7 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
             <EmptyState
               icon="inbox"
               headingLevel={3}
-              title="Nenhuma notificação."
+              title="Nenhuma notificação"
               description="A abertura e a recuperação dos alertas aparecem aqui."
             />
           )}
@@ -604,7 +615,7 @@ function OperationControl({
             <Button
               variant={op.state === "paused" ? "primary" : "secondary"}
               loading={busy}
-              loadingLabel="Aguarde…"
+              loadingLabel={op.state === "paused" ? "Retomando…" : "Pausando…"}
               onClick={async () => {
                 setBusy(true);
                 setError("");
@@ -862,7 +873,7 @@ function Audit({
           <EmptyState
             icon="inbox"
             headingLevel={3}
-            title="Nenhum registro neste período e filtro."
+            title="Nenhum registro neste período e filtro"
             description="Amplie o período ou limpe os filtros de ator e ação."
           />
         ) : (

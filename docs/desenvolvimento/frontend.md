@@ -469,7 +469,7 @@ de sessão e acesso (`UNAUTHENTICATED`, `EMAIL_UNVERIFIED`, `ACCESS_DENIED`)
 mostram "Não foi possível confirmar o acesso" com "Verificar sessão
 novamente"; `NOT_FOUND` (registro removido ou fora das organizações da
 pessoa, que o servidor não distingue) mostra "Registro não encontrado"; os
-demais mostram "Não foi possível carregar esta página.". Os dois últimos têm
+demais mostram "Não foi possível carregar esta página". Os dois últimos têm
 "Tentar novamente", que refaz a página sem sair dela. Mudar de endereço ou de
 sessão esquece o erro (`route-errors.tsx`).
 
@@ -484,9 +484,9 @@ o WebSocket fechado por 5 s seguidos (`UNREACHABLE_MS`), é `unreachable`. Uma
 reconexão mais curta não mostra nada.
 
 - **Carga inicial.** No lugar de "Verificando sua sessão…", a espera mostra
-  "Sem conexão com a internet." ou "Não conseguimos falar com o servidor.".
+  "Sem conexão com a internet" ou "Não conseguimos falar com o servidor".
   Uma sessão que o Better Auth não conseguiu pedir (erro de rede, não 401)
-  também é servidor fora, e não "Entre para continuar.": sem resposta não há
+  também é servidor fora, e não "Entre para continuar": sem resposta não há
   prova de que a sessão terminou. O Better Auth pede a sessão de novo quando o
   navegador volta a ficar online, e o layout protegido pede de novo a cada
   nova conexão do Convex, que marca a volta do servidor; enquanto pede, o
@@ -525,7 +525,7 @@ mostra a própria página de erro, porque o console não tem service worker. Num
 rede sem internet de fato (portal cativo), o navegador se diz online: o aviso
 é o de servidor fora, e recarregar ali também termina na página de erro do
 navegador. Um token do Convex que venceu sem rede e não foi renovado continua
-levando a "Entre para continuar." depois que a sessão do Better Auth responde.
+levando a "Entre para continuar" depois que a sessão do Better Auth responde.
 
 ### Padrões de página
 
@@ -753,7 +753,7 @@ as perde.
   com a chave nova. Durante a queda e a revalidação não há formulário nem
   botão de salvar; a tela de reconexão avisa que as alterações ficam
   guardadas. O formulário abre já em edição, sem tirar o foco, com
-  "Recuperamos as alterações que você ainda não salvou." e a opção de
+  "Recuperamos as alterações que você ainda não salvou" e a opção de
   descartá-las. Sair para outra aba da empresa e voltar recupera do mesmo
   jeito; salvar ou cancelar apaga o rascunho.
 - **Quando vai embora.** Sair da conta ou a sessão terminar de outro jeito,
@@ -811,7 +811,7 @@ Nos formulários curtos valem as mesmas regras, com três particularidades:
 - **O sucesso espera a resposta.** "Nome da organização atualizado." e a
   abertura do projeto só acontecem com a resposta do servidor; uma recusa
   depois da reconexão devolve o rascunho com o aviso de recuperado e o motivo
-  ("O envio feito antes da queda foi recusado."), que some quando a pessoa
+  ("O envio feito antes da queda foi recusado"), que some quando a pessoa
   edita. A mensagem de sucesso da tela desmontada não reaparece: o campo já
   mostra o nome salvo.
 
@@ -1080,8 +1080,14 @@ controle vai com `aria-hidden` e o controle aponta o original), `Skeleton` e `Sk
 das assinaturas paginadas é `More` (`load-more.tsx`).
 
 Regras de uso: uma ação primária por área; ações destrutivas pedem
-`ConfirmDialog`; estado não
-depende só de cor; texto do usuário quebra (`overflow-wrap: anywhere`); números
+`ConfirmDialog`, inclusive remover membro e remover monitor; o botão que
+espera o servidor diz o verbo da ação (`busyLabel` obrigatório no
+`ConfirmDialog`, `loadingLabel` no `Button`: "Salvando…", "Abrindo o
+Stripe…"), nunca "Aguarde…"; título de página, cartão, aviso, estado vazio e
+diálogo não leva ponto final (a pergunta mantém "?", o andamento mantém "…"),
+e a descrição é frase, com ponto; quando o título também vira aviso lido em
+voz alta, a frase lida ganha o ponto; contagem usa `plural`, nunca "(s)";
+estado não depende só de cor; texto do usuário quebra (`overflow-wrap: anywhere`); números
 em `tabular-nums`; nada de hover que mexa layout em toque. A referência interna
 fica em `/console/componentes`, só no desenvolvimento, com os dois temas e o
 seletor "Dados de exemplo / Pior caso". Os estilos dela (`dev/component-reference.css`)

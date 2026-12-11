@@ -28,7 +28,7 @@ export function DraftConflictNotice({
     <Callout
       tone="warning"
       role="alert"
-      title={`Outra sessão salvou ${subject} enquanto você editava.`}
+      title={`Outra sessão salvou ${subject} enquanto você editava`}
       actions={
         <>
           <Button size="sm" variant="primary" onClick={onKeep}>

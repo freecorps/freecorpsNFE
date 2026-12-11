@@ -77,7 +77,7 @@ describe("E-mail de acesso só oferece a troca quando o painel envia o código (
   function expectChangeForm() {
     expect(screen.getByLabelText("Novo e-mail")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Enviar código" })).toBeTruthy();
-    expect(screen.queryByText("Este painel não troca o e-mail de acesso.")).toBeNull();
+    expect(screen.queryByText("Este painel não troca o e-mail de acesso")).toBeNull();
   }
 
   it("com e-mail, mostra o formulário que envia o código", () => {
@@ -90,7 +90,7 @@ describe("E-mail de acesso só oferece a troca quando o painel envia o código (
     state.capabilities = off;
     render(<AccountSettings />);
     expect(screen.getByText("ana@exemplo.invalid")).toBeTruthy();
-    expect(screen.getByText("Este painel não troca o e-mail de acesso.")).toBeTruthy();
+    expect(screen.getByText("Este painel não troca o e-mail de acesso")).toBeTruthy();
     expect(
       screen.getByText(
         "A troca exige um código enviado ao novo endereço, e este painel não envia e-mails de conta. Para usar outro endereço, peça a quem administra o painel que ative o envio de e-mails de conta.",

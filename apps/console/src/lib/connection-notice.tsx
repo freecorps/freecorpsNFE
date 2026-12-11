@@ -14,12 +14,12 @@ import { Notice } from "./route-errors";
 export function connectionCopy(problem: ConnectionProblem) {
   return problem.kind === "offline"
     ? {
-        title: "Sem conexão com a internet.",
+        title: "Sem conexão com a internet",
         description:
           "Confira sua conexão com a internet. O painel volta sozinho quando ela voltar.",
       }
     : {
-        title: "Não conseguimos falar com o servidor.",
+        title: "Não conseguimos falar com o servidor",
         description:
           "Tentando de novo automaticamente: a tela volta sozinha quando ele responder. Se demorar, recarregue a página.",
       };
@@ -101,7 +101,7 @@ export function ConnectionBanner() {
         !versionDismissed && (
           <Callout
             tone="info"
-            title="O painel foi atualizado."
+            title="O painel foi atualizado"
             actions={
               <Button size="sm" onClick={() => window.location.reload()}>
                 Recarregar a página

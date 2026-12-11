@@ -79,14 +79,14 @@ describe("carga inicial sem conexão (#664)", () => {
     expect(screen.getByText("Verificando sua sessão…")).toBeTruthy();
 
     setOnline(false);
-    expect(screen.getByRole("heading", { name: "Sem conexão com a internet." })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Sem conexão com a internet" })).toBeTruthy();
     // Reloading offline ends on the browser's error page: no such button.
     expect(screen.queryByRole("button", { name: "Recarregar a página" })).toBeNull();
     // One message at a time: the banner stays away while the page tells it.
     expect(screen.getAllByText(/Sem conexão com a internet/)).toHaveLength(1);
 
     setOnline(true);
-    expect(screen.queryByText("Sem conexão com a internet.")).toBeNull();
+    expect(screen.queryByText("Sem conexão com a internet")).toBeNull();
     expect(screen.getByText("Verificando sua sessão…")).toBeTruthy();
   });
 
@@ -98,7 +98,7 @@ describe("carga inicial sem conexão (#664)", () => {
 
     act(() => void vi.advanceTimersByTime(1));
     expect(
-      screen.getByRole("heading", { name: "Não conseguimos falar com o servidor." }),
+      screen.getByRole("heading", { name: "Não conseguimos falar com o servidor" }),
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Recarregar a página" })).toBeTruthy();
 
@@ -124,7 +124,7 @@ describe("perda de conexão no meio do uso (#664)", () => {
 
     act(() => connection.set({ inflightMutations: 1 }));
     setOnline(false);
-    expect(region.textContent).toContain("Sem conexão com a internet.");
+    expect(region.textContent).toContain("Sem conexão com a internet");
     expect(region.textContent).toContain(
       "1 alteração aguarda a conexão para ser enviada e ainda não foi confirmada.",
     );
@@ -145,7 +145,7 @@ describe("perda de conexão no meio do uso (#664)", () => {
     act(() => connection.set({ isWebSocketConnected: false }));
     act(() => void vi.advanceTimersByTime(UNREACHABLE_MS));
     expect(screen.getByRole("status").textContent).toContain(
-      "Não conseguimos falar com o servidor.",
+      "Não conseguimos falar com o servidor",
     );
     expect(screen.getByRole("button", { name: "Recarregar a página" })).toBeTruthy();
   });
@@ -205,7 +205,7 @@ describe("navegação sem rede (#664)", () => {
     );
     expect(
       screen.getByRole("heading", {
-        name: "Esta página não carregou: sem conexão com a internet.",
+        name: "Esta página não carregou: sem conexão com a internet",
       }),
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeTruthy();

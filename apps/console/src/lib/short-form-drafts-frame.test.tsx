@@ -160,7 +160,7 @@ it("Criar projeto: o que foi digitado volta depois da queda e da reconexão", ()
   update({ contexts: { equipe: context() } });
   expect(field("Nome do projeto")!.value).toBe("ERP da loja");
   expect(field("Referência do sistema")!.value).toBe("erp-loja");
-  expect(screen.getByText("Recuperamos as alterações que você ainda não salvou.")).toBeTruthy();
+  expect(screen.getByText("Recuperamos as alterações que você ainda não salvou")).toBeTruthy();
   // Discarding is the person's choice: the form goes back to empty and nothing waits any more.
   fireEvent.click(button("Descartar estas alterações")!);
   expect(field("Nome do projeto")!.value).toBe("");
@@ -187,7 +187,7 @@ it("Criar projeto: queda durante o envio espera a resposta, sem reenviar nem diz
   expect(field("Nome do projeto")!.value).toBe("ERP da loja");
   expect(field("Nome do projeto")!.disabled).toBe(true);
   expect(screen.getByText("Aguardando o servidor confirmar a criação do projeto.")).toBeTruthy();
-  expect(screen.queryByText("Recuperamos as alterações que você ainda não salvou.")).toBeNull();
+  expect(screen.queryByText("Recuperamos as alterações que você ainda não salvou")).toBeNull();
   // Sending again is not possible while the first send has no answer.
   expect(button("Criar projeto")!.disabled).toBe(true);
   await act(async () => {
@@ -220,19 +220,19 @@ it("Criar projeto: recusa depois da reconexão devolve o rascunho para corrigir 
   expect(field("Referência do sistema")!.value).toBe("erp-loja");
   expect(field("Referência do sistema")!.disabled).toBe(false);
   expect(button("Criar projeto")!.disabled).toBe(false);
-  expect(screen.getByText("Recuperamos as alterações que você ainda não salvou.")).toBeTruthy();
+  expect(screen.getByText("Recuperamos as alterações que você ainda não salvou")).toBeTruthy();
   // The reason reaches the remounted form, and editing the draft clears it.
   expect(screen.getByRole("alert").textContent).toContain(
-    "O envio feito antes da queda foi recusado.",
+    "O envio feito antes da queda foi recusado",
   );
   fireEvent.change(field("Referência do sistema")!, { target: { value: "erp-loja-2" } });
-  expect(screen.queryByText("O envio feito antes da queda foi recusado.")).toBeNull();
+  expect(screen.queryByText("O envio feito antes da queda foi recusado")).toBeNull();
   // A refusal of a send from this form is the form's own error, not one from before the drop.
   server.mutate.mockRejectedValueOnce(new Error("PROJECT_CONFLICT"));
   await act(async () => {
     fireEvent.click(button("Criar projeto")!);
   });
-  expect(screen.queryByText("O envio feito antes da queda foi recusado.")).toBeNull();
+  expect(screen.queryByText("O envio feito antes da queda foi recusado")).toBeNull();
   expect(field("Referência do sistema")!.disabled).toBe(false);
   expect(server.navigate).not.toHaveBeenCalled();
 });
@@ -252,13 +252,13 @@ it("Nome da organização: volta depois da queda; a troca feita por outra sessã
   openSettings();
   dropAndReconnect(2);
   expect(field("Nome da organização")!.value).toBe("Equipe Renovada");
-  expect(screen.getByText("Recuperamos as alterações que você ainda não salvou.")).toBeTruthy();
+  expect(screen.getByText("Recuperamos as alterações que você ainda não salvou")).toBeTruthy();
 
   // Another session renamed the organization during the next drop: nothing is overwritten.
   dropAndReconnect(3, context("Equipe Outra Sessão"));
   expect(field("Nome da organização")!.value).toBe("Equipe Renovada");
   expect(
-    screen.getByText("Outra sessão salvou o nome da organização enquanto você editava."),
+    screen.getByText("Outra sessão salvou o nome da organização enquanto você editava"),
   ).toBeTruthy();
   expect(button("Salvar nome")!.disabled).toBe(true);
   fireEvent.click(button("Descartar as minhas e usar a versão salva")!);
@@ -282,7 +282,7 @@ it("Nome da organização: queda durante o envio não diz que salvou antes da re
   await act(async () => answer(null));
   expect(field("Nome da organização")!.value).toBe("Equipe Renovada");
   expect(field("Nome da organização")!.disabled).toBe(false);
-  expect(screen.queryByText("Recuperamos as alterações que você ainda não salvou.")).toBeNull();
+  expect(screen.queryByText("Recuperamos as alterações que você ainda não salvou")).toBeNull();
   expect(server.mutate).toHaveBeenCalledTimes(1);
 });
 
@@ -323,7 +323,7 @@ it("Nome do projeto: volta depois da queda e salva com a versão atual", async (
   openProjectName();
   dropAndReconnect(2);
   expect(field("Nome do projeto")!.value).toBe("ERP renovado");
-  expect(screen.getByText("Recuperamos as alterações que você ainda não salvou.")).toBeTruthy();
+  expect(screen.getByText("Recuperamos as alterações que você ainda não salvou")).toBeTruthy();
   // Deactivating elsewhere moves the version, not the name: no conflict.
   update({ project: project("ERP da loja", 4, "disabled") });
   expect(field("Nome do projeto")!.value).toBe("ERP renovado");
@@ -345,7 +345,7 @@ it("Nome do projeto: outra sessão que renomeia durante a queda gera conflito", 
   update({ contexts: { equipe: context() } });
   expect(field("Nome do projeto")!.value).toBe("ERP renovado");
   expect(
-    screen.getByText("Outra sessão salvou o nome do projeto enquanto você editava."),
+    screen.getByText("Outra sessão salvou o nome do projeto enquanto você editava"),
   ).toBeTruthy();
   expect(button("Salvar nome")!.disabled).toBe(true);
   fireEvent.click(button("Manter minhas alterações")!);

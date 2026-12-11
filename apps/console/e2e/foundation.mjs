@@ -168,7 +168,7 @@ await withLocalBrowser(root, "foundation", async () => {
       .getByText("Senha atualizada. Entre novamente com a nova senha.", { exact: true })
       .waitFor();
     await oldPage.reload();
-    await oldPage.getByRole("heading", { name: "Entre para continuar." }).waitFor();
+    await oldPage.getByRole("heading", { name: "Entre para continuar" }).waitFor();
     await login(page, password);
     await page.getByRole("alert").filter({ hasText: "Confira seu e-mail e senha" }).waitFor();
     await page.getByLabel("Senha", { exact: true }).fill(newPassword);
@@ -183,12 +183,12 @@ await withLocalBrowser(root, "foundation", async () => {
     // "Sair" ends at the landing; the console no longer opens for this browser.
     await page.waitForURL((address) => address.pathname === "/");
     await page.goto(`${site}/console`);
-    await page.getByRole("heading", { name: "Entre para continuar." }).waitFor();
+    await page.getByRole("heading", { name: "Entre para continuar" }).waitFor();
     await tab.bringToFront();
-    await tab.getByRole("heading", { name: "Entre para continuar." }).waitFor();
+    await tab.getByRole("heading", { name: "Entre para continuar" }).waitFor();
     report.scenarios.push("logout-and-other-tab-session-cleared");
     await page.goto(`${site}/missing-foundation-page`);
-    await page.getByRole("heading", { name: "Página não encontrada." }).waitFor();
+    await page.getByRole("heading", { name: "Página não encontrada" }).waitFor();
     await capture("not-found-mobile");
     // The import pipeline in the Node runtime, with a synthetic corpus invoice.
     const bytes = readFileSync(join(root, "tests/fixtures/nfe/4.00/invoice-signed.xml"));

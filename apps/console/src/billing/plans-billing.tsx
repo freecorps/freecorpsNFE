@@ -123,7 +123,7 @@ export function PlanBilling({ org, contextKey }: { org: Organization; contextKey
       fallback={(error, reset) => (
         <Callout
           tone="warning"
-          title="Não foi possível carregar a cobrança."
+          title="Não foi possível carregar a cobrança"
           actions={<Button onClick={reset}>Tentar novamente</Button>}
         >
           {failure(error)}
@@ -550,7 +550,17 @@ export function Billing({ org, data }: { org: Organization; data: BillingOvervie
                       : "Vale a partir da próxima renovação, se o uso atual couber no plano. O mês pago não muda."
         }
         confirmLabel={pending?.kind === "checkout" ? "Ir para o Stripe" : "Confirmar"}
-        busyLabel="Aguarde…"
+        busyLabel={
+          pending?.kind === "checkout"
+            ? "Abrindo o Stripe…"
+            : pending?.kind === "abandon"
+              ? "Desistindo…"
+              : pending?.kind === "renewal" && pending.change === "cancel"
+                ? "Cancelando a renovação…"
+                : pending?.kind === "renewal" && pending.change === "resume"
+                  ? "Retomando a renovação…"
+                  : "Agendando a renovação…"
+        }
         tone={
           pending?.kind === "abandon" ||
           (pending?.kind === "renewal" && pending.change === "cancel")

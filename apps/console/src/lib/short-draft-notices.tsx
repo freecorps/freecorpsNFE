@@ -14,7 +14,7 @@ export function DraftRecovered({ onDiscard }: { onDiscard: () => void }) {
     <Callout
       tone="info"
       role="status"
-      title="Recuperamos as alterações que você ainda não salvou."
+      title="Recuperamos as alterações que você ainda não salvou"
       actions={
         <Button size="sm" onClick={onDiscard}>
           Descartar estas alterações
@@ -65,7 +65,7 @@ export function ShortDraftNotices({
       <Callout
         tone="warning"
         role="alert"
-        title={`Outra sessão salvou ${subject} enquanto você editava.`}
+        title={`Outra sessão salvou ${subject} enquanto você editava`}
         actions={
           <>
             <Button size="sm" variant="primary" onClick={draft.keepMine}>
@@ -87,7 +87,7 @@ export function ShortDraftNotices({
   return (
     <>
       {draft.failure && (
-        <Callout tone="danger" role="alert" title="O envio feito antes da queda foi recusado.">
+        <Callout tone="danger" role="alert" title="O envio feito antes da queda foi recusado">
           {draft.failure}
         </Callout>
       )}

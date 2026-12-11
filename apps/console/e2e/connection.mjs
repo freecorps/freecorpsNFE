@@ -139,7 +139,7 @@ await withLocalBrowser(root, "connection", async () => {
     serverDown();
     await page.goto(home);
     await page
-      .getByRole("heading", { name: "Não conseguimos falar com o servidor.", exact: true })
+      .getByRole("heading", { name: "Não conseguimos falar com o servidor", exact: true })
       .waitFor();
     await page.getByRole("button", { name: "Recarregar a página" }).waitFor();
     assert.equal(await page.getByText("Verificando sua sessão…").count(), 0);
@@ -147,7 +147,7 @@ await withLocalBrowser(root, "connection", async () => {
     server.down = false;
     await currentOrganization(page, name).waitFor({ timeout: 60_000 });
     await page
-      .getByRole("heading", { name: "Não conseguimos falar com o servidor." })
+      .getByRole("heading", { name: "Não conseguimos falar com o servidor" })
       .waitFor({ state: "detached" });
     await capture("2-initial-load-recovered");
     report.scenarios.push("initial-load-unreachable-then-resumes");
@@ -155,7 +155,7 @@ await withLocalBrowser(root, "connection", async () => {
     // 2. The network drops in the middle of use: the banner comes at once, the page stays.
     report.step = "network drops while in use";
     await context.setOffline(true);
-    await banner().getByText("Sem conexão com a internet.", { exact: true }).waitFor();
+    await banner().getByText("Sem conexão com a internet", { exact: true }).waitFor();
     assert.equal(await banner().getByRole("button").count(), 0, "No reload offline");
     await capture("3-in-use-offline");
     await page.setViewportSize({ width: 390, height: 844 });
@@ -164,7 +164,7 @@ await withLocalBrowser(root, "connection", async () => {
     await capture("3b-in-use-offline-mobile");
     await page.setViewportSize({ width: 1280, height: 860 });
     await context.setOffline(false);
-    await banner().getByText("Sem conexão com a internet.").waitFor({ state: "detached" });
+    await banner().getByText("Sem conexão com a internet").waitFor({ state: "detached" });
     await currentOrganization(page, name).waitFor();
     report.scenarios.push("in-use-offline-banner-then-resumes");
 
@@ -172,13 +172,13 @@ await withLocalBrowser(root, "connection", async () => {
     report.step = "server stops answering while in use";
     serverDown();
     await banner()
-      .getByText("Não conseguimos falar com o servidor.", { exact: true })
+      .getByText("Não conseguimos falar com o servidor", { exact: true })
       .waitFor({ timeout: 20_000 });
     await banner().getByRole("button", { name: "Recarregar a página" }).waitFor();
     await capture("4-in-use-unreachable");
     server.down = false;
     await banner()
-      .getByText("Não conseguimos falar com o servidor.")
+      .getByText("Não conseguimos falar com o servidor")
       .waitFor({ state: "detached", timeout: 60_000 });
     await currentOrganization(page, name).waitFor();
     report.scenarios.push("in-use-unreachable-banner-then-resumes");
@@ -194,7 +194,7 @@ await withLocalBrowser(root, "connection", async () => {
     await page.evaluate(() => window.dispatchEvent(new PopStateEvent("popstate")));
     await page
       .getByRole("heading", {
-        name: "Esta página não carregou: sem conexão com a internet.",
+        name: "Esta página não carregou: sem conexão com a internet",
         exact: true,
       })
       .waitFor();
@@ -203,7 +203,7 @@ await withLocalBrowser(root, "connection", async () => {
     await capture("5-navigation-offline");
     await context.setOffline(false);
     await page
-      .getByRole("heading", { name: "Esta página não carregou: sem conexão com a internet." })
+      .getByRole("heading", { name: "Esta página não carregou: sem conexão com a internet" })
       .waitFor({ state: "detached" });
     await page.getByLabel("E-mail da pessoa").waitFor();
     await capture("6-navigation-recovered");
@@ -216,7 +216,7 @@ await withLocalBrowser(root, "connection", async () => {
       .getByLabel("E-mail da pessoa")
       .fill(`convidada-${crypto.randomUUID()}@development.invalid`);
     await context.setOffline(true);
-    await banner().getByText("Sem conexão com a internet.", { exact: true }).waitFor();
+    await banner().getByText("Sem conexão com a internet", { exact: true }).waitFor();
     await page.getByRole("button", { name: "Enviar convite", exact: true }).click();
     await banner()
       .getByText("1 pedido ainda não teve resposta do servidor e não foi confirmado.", {

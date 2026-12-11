@@ -429,7 +429,7 @@ await withLocalBrowser(root, "keys", async () => {
       .getByRole("alertdialog", { name: "Revogar o acesso a Empresa Ipê Integrações?" })
       .getByRole("button", { name: "Confirmar revogação", exact: true })
       .click();
-    await page.getByText("O projeto ainda não tem acesso a empresas.", { exact: true }).waitFor();
+    await page.getByText("O projeto ainda não tem acesso a empresas", { exact: true }).waitFor();
     assert.equal((await call(secret, `/v1/companies/${company.companyId}`)).status, 404);
     await page.getByLabel("Empresa", { exact: true }).selectOption(company.companyId);
     await page.getByRole("button", { name: "Salvar concessão", exact: true }).click();
@@ -461,7 +461,7 @@ await withLocalBrowser(root, "keys", async () => {
     await delay(30_000);
     await delay(31_000);
     await page.goto(`${site}/app/${org.slug}/developer/keys/invalid-project`);
-    await page.getByRole("heading", { name: "Projeto indisponível.", exact: true }).waitFor();
+    await page.getByRole("heading", { name: "Projeto indisponível", exact: true }).waitFor();
     await capture(owner, "project-invalid-route");
     passed("invalid project URL renders the unavailable state without leaking private data");
     report.theme = await page.evaluate(() => ({
@@ -571,7 +571,7 @@ await withLocalBrowser(root, "keys", async () => {
       expectedVersion: membership.version,
     });
     await developer.page
-      .getByRole("heading", { name: "Organização indisponível.", exact: true })
+      .getByRole("heading", { name: "Organização indisponível", exact: true })
       .waitFor();
     await noSecret(developer, devSecret);
     await capture(developer, "membership-removed");

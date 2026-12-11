@@ -183,7 +183,7 @@ export function Usage({ org, contextKey }: { org: Organization; contextKey: stri
     <Page>
       {header}
       {inactive ? (
-        <Callout tone="danger" role="alert" title="Plano fora da vigência.">
+        <Callout tone="danger" role="alert" title="Plano fora da vigência">
           Novas operações estão bloqueadas. Documentos e exportações autorizadas continuam
           disponíveis.
         </Callout>

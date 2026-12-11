@@ -154,7 +154,7 @@ await withLocalBrowser(root, "captures", async () => {
     });
     await page.getByRole("tab", { name: "Captura", exact: true }).waitFor();
     await page
-      .getByText("A captura ainda não foi ativada para esta empresa.", { exact: true })
+      .getByText("A captura ainda não foi ativada para esta empresa", { exact: true })
       .waitFor();
     await capture("before-activation");
     const material = syntheticCertificate({ cnpj });

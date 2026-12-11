@@ -215,7 +215,7 @@ function EmailCard({ email }: { email: string }) {
       <div className="ui-stack">
         <DescriptionList items={[{ term: "E-mail atual", value: email }]} />
         {!emailChange ? (
-          <Callout title="Este painel não troca o e-mail de acesso.">
+          <Callout title="Este painel não troca o e-mail de acesso">
             A troca exige um código enviado ao novo endereço, e este painel não envia e-mails de
             conta. Para usar outro endereço, peça a quem administra o painel que ative o envio de
             e-mails de conta.

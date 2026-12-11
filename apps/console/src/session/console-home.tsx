@@ -54,7 +54,7 @@ function ValidationOverview() {
     <Page>
       <PageHeader
         eyebrow="Validação · Visão geral"
-        title="O primeiro passo está funcionando."
+        title="O primeiro passo está funcionando"
         description="Sua conta está conectada ao ambiente de teste da plataforma."
       />
       <Card
@@ -62,7 +62,7 @@ function ValidationOverview() {
         description={`Sessão válida · Perfil ${data.role === "operator" ? "operador" : "leitura"}`}
         actions={<StatusBadge tone="success">Conectado</StatusBadge>}
       />
-      <Card title="Um ambiente para validar juntos." description="Entrega atual">
+      <Card title="Um ambiente para validar juntos" description="Entrega atual">
         <DescriptionList
           items={[
             {
@@ -109,7 +109,7 @@ export function Diagnostics() {
     return (
       <Notice
         eyebrow="Permissão necessária"
-        title="Diagnóstico restrito."
+        title="Diagnóstico restrito"
         action={
           <Link className={buttonClass()} to="/console">
             Voltar ao início
@@ -146,7 +146,7 @@ export function Diagnostics() {
     <Page>
       <PageHeader
         eyebrow={validationProfile ? "Validação · Diagnóstico" : "Plataforma · Diagnóstico"}
-        title="Estado do ambiente."
+        title="Estado do ambiente"
         description={
           validationProfile
             ? "Informações verificadas pelo servidor. Disponíveis para operadores."

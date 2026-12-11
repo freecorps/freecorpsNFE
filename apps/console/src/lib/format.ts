@@ -103,6 +103,15 @@ export function todayInBrasilia(now: number = Date.now()): string {
   return brasilia.format(now);
 }
 
+/** Epoch em milissegundos → "02/10/2026", o dia civil de Brasília, qualquer que seja o fuso do navegador. */
+export const formatBrasiliaDate = (ms: number) => formatIsoDate(todayInBrasilia(ms));
+
+/** Epoch em milissegundos → "outubro de 2026", o mês no fuso de quem lê, como `formatDateTime`. */
+export function formatMonth(ms: number): string {
+  const date = new Date(ms);
+  return `${months[date.getMonth()]} de ${date.getFullYear()}`;
+}
+
 /** "52998224725" → "529.982.247-25"; outro texto volta como veio. */
 export function formatCpf(value: string): string {
   return value.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4");

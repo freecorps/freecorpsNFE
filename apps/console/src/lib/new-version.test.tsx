@@ -126,7 +126,7 @@ describe("aviso de versão nova", () => {
     expect(screen.getByRole("status").textContent).toBe("");
     vi.advanceTimersByTime(CHECK_EVERY_MS);
     await settle();
-    expect(screen.getByText("O painel foi atualizado.")).toBeTruthy();
+    expect(screen.getByText("O painel foi atualizado")).toBeTruthy();
     const reload = vi.fn();
     vi.stubGlobal("location", { reload });
     fireEvent.click(screen.getByRole("button", { name: "Recarregar a página" }));
@@ -136,11 +136,11 @@ describe("aviso de versão nova", () => {
     connection.isWebSocketConnected = false;
     rerender(<ConnectionBanner />);
     act(() => void vi.advanceTimersByTime(10_000));
-    expect(screen.getByText("Não conseguimos falar com o servidor.")).toBeTruthy();
-    expect(screen.queryByText("O painel foi atualizado.")).toBeNull();
+    expect(screen.getByText("Não conseguimos falar com o servidor")).toBeTruthy();
+    expect(screen.queryByText("O painel foi atualizado")).toBeNull();
     connection.isWebSocketConnected = true;
     rerender(<ConnectionBanner />);
-    expect(screen.getByText("O painel foi atualizado.")).toBeTruthy();
+    expect(screen.getByText("O painel foi atualizado")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Fechar o aviso de versão nova" }));
     expect(screen.getByRole("status").textContent).toBe("");

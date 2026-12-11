@@ -428,8 +428,8 @@ function Capture({
             production
               ? writable
                 ? "Falta um passo: Iniciar captura fiscal"
-                : "A captura fiscal está ativada, mas ainda não começou."
-              : "A captura ainda não foi ativada para esta empresa."
+                : "A captura fiscal está ativada, mas ainda não começou"
+              : "A captura ainda não foi ativada para esta empresa"
           }
           description={
             writable

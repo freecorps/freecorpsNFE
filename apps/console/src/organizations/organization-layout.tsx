@@ -119,7 +119,7 @@ function OrganizationContext({
   if (org === null || !scope)
     return (
       <Unavailable
-        title="Organização indisponível."
+        title="Organização indisponível"
         description="Confira o endereço ou solicite acesso a um administrador."
         action={
           <Link className={buttonClass()} to="/app">
@@ -132,7 +132,7 @@ function OrganizationContext({
     return (
       <Page>
         <PageHeader
-          title="Organização encerrada."
+          title="Organização encerrada"
           description="Só a exportação dos dados continua disponível."
         />
         <ClosureNotice org={org} closure={org.closure} view={view} />
@@ -183,7 +183,7 @@ function ClosureNotice({
       <Callout
         tone="warning"
         role="alert"
-        title={view === "exports" ? "Organização encerrada." : undefined}
+        title={view === "exports" ? "Organização encerrada" : undefined}
         actions={
           open && org.capabilities.manageOrganization && view !== "exports" ? (
             <Link

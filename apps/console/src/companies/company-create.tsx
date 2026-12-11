@@ -49,6 +49,8 @@ type Notice = State | "failed" | "gone";
 type Field = "name" | "address";
 const fieldsOf: Field[] = ["name", "address"];
 
+/** A title read aloud as a notice ends like a sentence; on screen it is a heading, without the period. */
+const sentence = (text: string) => (/[.…?!]$/.test(text) ? text : `${text}.`);
 const stateCopy: Record<
   Notice,
   { title: string; body?: string; tone: "info" | "warning"; retry?: boolean }
@@ -61,40 +63,40 @@ const stateCopy: Record<
   found: { tone: "info", title: "Cadastro encontrado. Revise os dados antes de salvar." },
   not_found: {
     tone: "warning",
-    title: "CNPJ não encontrado na base da fonte.",
+    title: "CNPJ não encontrado na base da fonte",
     body: "Cadastros recentes podem ainda não constar na base publicada. Preencha os dados manualmente.",
   },
   unavailable: {
     tone: "warning",
-    title: "Não foi possível obter os dados deste CNPJ agora.",
+    title: "Não foi possível obter os dados deste CNPJ agora",
     body: "Consulte novamente em alguns minutos ou preencha os dados manualmente.",
     retry: true,
   },
   unsupported_format: {
     tone: "info",
-    title: "A fonte ainda não consulta este formato de CNPJ.",
+    title: "A fonte ainda não consulta este formato de CNPJ",
     body: "O cadastro aceita o CNPJ alfanumérico: preencha os dados manualmente.",
   },
   quota: {
     tone: "warning",
-    title: "A consulta cadastral atingiu o limite do plano.",
+    title: "A consulta cadastral atingiu o limite do plano",
     body: "O cadastro não depende da consulta: preencha os dados manualmente.",
   },
   expired: {
     tone: "warning",
-    title: "Os dados desta consulta venceram.",
+    title: "Os dados desta consulta venceram",
     body: "Consulte novamente para revisar dados atuais ou preencha os dados manualmente.",
     retry: true,
   },
   gone: {
     tone: "warning",
-    title: "Esta consulta não está mais disponível.",
+    title: "Esta consulta não está mais disponível",
     body: "Consulte novamente ou preencha os dados manualmente.",
     retry: true,
   },
   failed: {
     tone: "warning",
-    title: "Não foi possível acompanhar esta consulta.",
+    title: "Não foi possível acompanhar esta consulta",
     body: "Consulte novamente ou preencha os dados manualmente.",
     retry: true,
   },
@@ -295,7 +297,8 @@ export function CreateCompany({
     setUse(take);
     setReviewed(found);
     setManual(true);
-    if (!completeAddress(found.data)) setNotice(`${stateCopy.found.title} ${incompleteText}`);
+    if (!completeAddress(found.data))
+      setNotice(`${sentence(stateCopy.found.title)} ${incompleteText}`);
   }
   // Each new state of the lookup, adjusted during the render that shows it: announced (a voided
   // lookup that reads found again is not offered for review, so nothing to announce), reviewed
@@ -306,7 +309,8 @@ export function CreateCompany({
     setSeen(liveKey);
     if (status) {
       const found = status.state === "found";
-      if (!(found && lookupId && voided.has(lookupId))) setNotice(stateCopy[status.state].title);
+      if (!(found && lookupId && voided.has(lookupId)))
+        setNotice(sentence(stateCopy[status.state].title));
       if (found && status.preview) review(status.preview);
       if (voids.includes(status.state) && reviewed)
         revert("Os dados consultados deixaram de valer.");
@@ -504,14 +508,14 @@ export function CreateCompany({
   return (
     <Card
       id={CREATE_ANCHOR}
-      title="Cadastrar uma empresa."
+      title="Cadastrar uma empresa"
       titleRef={headingRef}
       description="Comece pelo CNPJ: a consulta preenche nome e endereço para você revisar. Um CNPJ já cadastrado abre a mesma empresa, preservando os dados existentes."
     >
       <form className="ui-form" onSubmit={submit} aria-busy={form.busy} noValidate>
         <ErrorSummary
           id="create-company-errors"
-          title="A empresa não foi salva."
+          title="A empresa não foi salva"
           errors={form.errors}
           fields={companyFieldOrder}
           general={form.general}

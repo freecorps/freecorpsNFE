@@ -523,7 +523,7 @@ function Results({
               title={
                 "status" in result
                   ? labels[result.status]
-                  : "Nenhum resultado para esta pesquisa nesta versão."
+                  : "Nenhum resultado para esta pesquisa nesta versão"
               }
               description="Confira o código, a tabela e a data de referência."
             />

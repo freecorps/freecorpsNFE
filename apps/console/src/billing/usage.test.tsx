@@ -260,7 +260,7 @@ it("a plan without an end reads Sem vencimento and stays in force", () => {
     ),
   ).toBeTruthy();
   expect(screen.getByText("Plano vigente")).toBeTruthy();
-  expect(screen.queryByText("Plano fora da vigência.")).toBeNull();
+  expect(screen.queryByText("Plano fora da vigência")).toBeNull();
 });
 
 it("a plan without an end but with an anchor renews on its own month, not on the 1st (#732)", () => {
@@ -356,7 +356,7 @@ describe("período de consumo", () => {
     };
     view.rerender(<Usage org={{ ...org }} contextKey="test" />);
     expect(screen.getByText("Plano vigente")).toBeTruthy();
-    expect(screen.queryByText("Plano fora da vigência.")).toBeNull();
+    expect(screen.queryByText("Plano fora da vigência")).toBeNull();
   });
 
   it("follows a plan anchored after the hour it asked, instead of the civil month", () => {

@@ -165,7 +165,7 @@ it("a queda guarda o rascunho, nada se salva enquanto o acesso não é confirmad
 
   update({ contexts: { equipe: context("equipe", "m1") } });
   expect(nameField()!.value).toBe("Oficina Renovada");
-  expect(screen.getByText("Recuperamos as alterações que você ainda não salvou.")).toBeTruthy();
+  expect(screen.getByText("Recuperamos as alterações que você ainda não salvou")).toBeTruthy();
   server.mutate.mockResolvedValue(null);
   await act(async () => {
     fireEvent.submit(saveButton()!.closest("form")!);
@@ -178,7 +178,7 @@ it("a queda guarda o rascunho, nada se salva enquanto o acesso não é confirmad
 it("sem acesso na reconexão, o rascunho vai embora e uma resposta autorizada depois não o devolve", () => {
   update(disconnected);
   update({ ...connected(2), contexts: { equipe: null } });
-  expect(screen.getByText("Organização indisponível.")).toBeTruthy();
+  expect(screen.getByText("Organização indisponível")).toBeTruthy();
   update({ contexts: { equipe: context("equipe", "m1") } });
   expect(screen.getByRole("button", { name: "Editar cadastro" })).toBeTruthy();
   expect(nameField()).toBeNull();

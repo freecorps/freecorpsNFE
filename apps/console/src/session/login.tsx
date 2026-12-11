@@ -127,7 +127,7 @@ export function Login() {
         <section className="auth-card" aria-labelledby="login-title">
           <p className="auth-card__eyebrow">Sua conta</p>
           <h1 id="login-title" className="auth-card__title">
-            Confirme que é você.
+            Confirme que é você
           </h1>
           <p className="auth-card__description">
             Sua conta usa verificação em duas etapas. Informe o código do aplicativo autenticador.
@@ -175,7 +175,7 @@ export function Login() {
       <section className="auth-card" aria-labelledby="login-title">
         <p className="auth-card__eyebrow">Sua conta</p>
         <h1 id="login-title" className="auth-card__title">
-          Entre no painel.
+          Entre no painel
         </h1>
         <p className="auth-card__description">
           {redirect?.startsWith("/accept-invitation")

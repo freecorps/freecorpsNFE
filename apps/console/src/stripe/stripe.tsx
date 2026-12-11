@@ -143,7 +143,7 @@ export function StripeConnections({
               <EmptyState
                 icon="layers"
                 headingLevel={3}
-                title="Nenhuma conexão Stripe neste projeto."
+                title="Nenhuma conexão Stripe neste projeto"
                 description="Crie uma conexão para uma empresa e um ambiente; o passo a passo mostra o que fazer no painel do Stripe."
               />
             }

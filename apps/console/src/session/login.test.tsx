@@ -109,7 +109,7 @@ describe("login em cada perfil (#517)", () => {
   for (const profile of profiles)
     it(`orienta a entrar no painel, sem aviso fiscal: ${profile.name}`, async () => {
       const page = await renderLogin(profile.appEnv);
-      expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Entre no painel.");
+      expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Entre no painel");
       expect(screen.getByRole("button", { name: "Entrar no painel" })).toBeTruthy();
       const text = page.textContent ?? "";
       for (const internal of [
