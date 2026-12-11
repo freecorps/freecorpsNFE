@@ -55,6 +55,24 @@ export const accountOf = (ctx: QueryCtx, organizationId: Id<"organizations">, li
     )
     .unique();
 
+/**
+ * The marks of the account's last conference (#600): its row in `billingConferences`, or the
+ * legacy fields an account recorded before it, whichever is newer.
+ */
+export async function conferenceOf(ctx: QueryCtx, account: Doc<"billingAccounts">) {
+  const row = await ctx.db
+    .query("billingConferences")
+    .withIndex("by_accountId", (q) => q.eq("accountId", account._id))
+    .unique();
+  const newest = (a: number | undefined, b: number | undefined) =>
+    a === undefined ? b : b === undefined ? a : Math.max(a, b);
+  return {
+    row,
+    readAt: newest(row?.readAt, account.readAt),
+    syncedAt: newest(row?.syncedAt, account.syncedAt),
+  };
+}
+
 /** A card subscription that Stripe will charge again at the end of the period. */
 export const renews = (account: Doc<"billingAccounts"> | null) =>
   !!account?.subscription &&

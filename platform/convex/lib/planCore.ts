@@ -856,6 +856,15 @@ export async function purgePlanRecords(
         del("billingAccounts"),
       ),
     () =>
+      drain<"billingConferences">(
+        (n) =>
+          ctx.db
+            .query("billingConferences")
+            .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
+            .take(n),
+        del("billingConferences"),
+      ),
+    () =>
       drain<"billingCheckouts">(
         (n) =>
           ctx.db

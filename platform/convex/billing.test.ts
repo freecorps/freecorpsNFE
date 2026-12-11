@@ -3,6 +3,7 @@ import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { person, usePlatformEnvironment } from "../../tests/helpers/platform";
 import { activateCatalogPlan } from "./lib/planCore";
+import { conferenceOf } from "./lib/billingCore";
 import {
   OCT,
   NOV,
@@ -26,6 +27,7 @@ import {
   processEvents,
   serverNow,
   startCard,
+  holdNextSubscriptionList,
   type Fixture,
 } from "../../tests/helpers/billing";
 import { chunked } from "../../tests/helpers/http";
@@ -1163,29 +1165,12 @@ describe("retomada da conferência (#398)", () => {
 });
 
 describe("conferências simultâneas (#401)", () => {
-  const account = (f: Fixture) => f.t.run((ctx) => ctx.db.query("billingAccounts").first());
-  /**
-   * Holds the next reading of the subscription list: Stripe answers with what it has now, and the
-   * conference gets the answer only after `release`, as a request that took longer.
-   */
-  function holdNextSubscriptionList() {
-    const stripe = globalThis.fetch;
-    let release!: () => void;
-    const released = new Promise<void>((resolve) => (release = resolve));
-    let read!: () => void;
-    const reading = new Promise<void>((resolve) => (read = resolve));
-    let held = false;
-    vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
-      const response = await stripe(input, init);
-      if (held || new URL(String(input)).pathname !== "/v1/subscriptions") return response;
-      held = true;
-      const body = await response.json();
-      read();
-      await released;
-      return Response.json(body);
+  /** The account with the marks of its last conference, kept apart since #600. */
+  const account = (f: Fixture) =>
+    f.t.run(async (ctx) => {
+      const row = await ctx.db.query("billingAccounts").first();
+      return row && { ...row, readAt: (await conferenceOf(ctx, row)).readAt };
     });
-    return { reading, release };
-  }
 
   it("a conferência que leu antes e grava depois não volta a assinatura ao estado antigo", async () => {
     const f = await fixture();

@@ -463,3 +463,25 @@ export async function startCard(f: Fixture, tier: "intermediate" | "large" = "in
   const customer = (await f.t.run((ctx) => ctx.db.query("billingAccounts").first()))!.customerId;
   return { url, customer };
 }
+/**
+ * Holds the next reading of the subscription list: Stripe answers with what it has now, and the
+ * conference gets the answer only after `release`, as a request that took longer.
+ */
+export function holdNextSubscriptionList() {
+  const stripe = globalThis.fetch;
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let read!: () => void;
+  const reading = new Promise<void>((resolve) => (read = resolve));
+  let held = false;
+  vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
+    const response = await stripe(input, init);
+    if (held || new URL(String(input)).pathname !== "/v1/subscriptions") return response;
+    held = true;
+    const body = await response.json();
+    read();
+    await released;
+    return Response.json(body);
+  });
+  return { reading, release };
+}

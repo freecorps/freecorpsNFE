@@ -65,6 +65,7 @@ import {
   needsPerson,
   accountOf,
   applyInvoice,
+  conferenceOf,
   openCheckout,
   checkoutEndsAt,
   paidByCard,
@@ -295,7 +296,7 @@ export const overview = query({
             renewalTier: account.renewalTier ?? null,
             subscription: account.subscription ?? null,
             openInvoice: account.openInvoice ?? null,
-            syncedAt: account.syncedAt ?? null,
+            syncedAt: (await conferenceOf(ctx, account)).syncedAt ?? null,
             syncError: account.syncError ?? null,
           }
         : null,
@@ -1019,6 +1020,23 @@ export const syncTarget = internalQuery({
   },
 });
 
+/** Same JSON value, whatever the order of the keys: a stored document against one rebuilt. */
+function sameValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const ka = Object.keys(a);
+  const kb = Object.keys(b);
+  return (
+    ka.length === kb.length &&
+    ka.every(
+      (key) =>
+        Object.hasOwn(b, key) &&
+        sameValue((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]),
+    )
+  );
+}
+
 const priceValue = v.object({ priceId: v.string(), productId: v.string() });
 const pricesValue = v.object({ intermediate: priceValue, large: priceValue });
 /**
@@ -1091,7 +1109,8 @@ export const reconcile = internalMutation({
       });
     }
     const account = (await ctx.db.get("billingAccounts", first._id))!;
-    if (account.readAt !== undefined && args.readAt < account.readAt) return "stale";
+    const last = await conferenceOf(ctx, account);
+    if (last.readAt !== undefined && args.readAt < last.readAt) return "stale";
     const sub = args.subscription;
     const priced = sub ? pricedTier(args.prices, args.annualPrices, sub.priceId) : null;
     const tier = priced?.tier ?? null;
@@ -1105,7 +1124,21 @@ export const reconcile = internalMutation({
       (invoice) => invoice.status === "open" && invoice.attempted && invoice.amountDue > 0,
     );
     const now = Date.now();
-    await ctx.db.replace("billingAccounts", account._id, {
+    // Every conference leaves its marks; only one that changed what Stripe says rewrites the
+    // account, so the mutations reading it do not collide with a conference that confirmed it (#600).
+    if (last.row)
+      await ctx.db.patch("billingConferences", last.row._id, {
+        readAt: args.readAt,
+        syncedAt: now,
+      });
+    else
+      await ctx.db.insert("billingConferences", {
+        accountId: account._id,
+        organizationId: account.organizationId,
+        readAt: args.readAt,
+        syncedAt: now,
+      });
+    const reconciled: Omit<Doc<"billingAccounts">, "_id" | "_creationTime"> = {
       organizationId: account.organizationId,
       customerId: account.customerId,
       livemode: account.livemode,
@@ -1125,15 +1158,20 @@ export const reconcile = internalMutation({
       ...(open
         ? { openInvoice: { id: open.id, amountDueCents: open.amountDue, url: open.hostedUrl } }
         : {}),
-      syncedAt: now,
-      readAt: args.readAt,
       ...(args.duplicates ? { syncError: "SUBSCRIPTION_DUPLICATE" } : {}),
       // Dropped only when the whole conference succeeds (`syncSucceeded`): a price switch that
       // fails after this still counts as the next failure in a row.
       ...(account.syncRetry ? { syncRetry: account.syncRetry } : {}),
       createdAt: account.createdAt,
-      updatedAt: now,
-    });
+      updatedAt: account.updatedAt,
+    };
+    // The legacy marks (`syncedAt`, `readAt`) leave the account at its next rewrite.
+    const { _id, _creationTime, syncedAt: _s, readAt: _r, ...stored } = account;
+    if (!sameValue(stored, reconciled))
+      await ctx.db.replace("billingAccounts", account._id, { ...reconciled, updatedAt: now });
+    // The price switch is keyed by the previous conference, as when every conference rewrote the
+    // account: each conference sends its own key.
+    const previous = Math.max(account.updatedAt, last.syncedAt ?? 0);
     // A monthly subscription, even at a price that no longer verifies, moves to the verified
     // price of `renewalTier`. An annual one never moves to a monthly price, verified or not
     // (`annual` reads the yearly lookup key or interval): it would reset the anchor and charge at
@@ -1172,7 +1210,7 @@ export const reconcile = internalMutation({
         subscriptionId: sub.id,
         itemId: sub.itemId,
         priceId: yearly.priceId,
-        key: `fnfe-renewal:${sub.id}:${yearly.priceId}:${account.updatedAt}`,
+        key: `fnfe-renewal:${sub.id}:${yearly.priceId}:${previous}`,
         annual: true,
       };
     }
@@ -1181,7 +1219,7 @@ export const reconcile = internalMutation({
       subscriptionId: sub.id,
       itemId: sub.itemId,
       priceId,
-      key: `fnfe-renewal:${sub.id}:${priceId}:${account.updatedAt}`,
+      key: `fnfe-renewal:${sub.id}:${priceId}:${previous}`,
       annual: false,
     };
   },
@@ -1489,7 +1527,12 @@ async function organizationOf(ctx: MutationCtx, customerId: string | undefined) 
     .first();
   return account?.organizationId;
 }
-/** Records an authenticated event once. Its processing reads Stripe again, so order is moot. */
+/**
+ * Records an authenticated event once. Its processing reads Stripe again, so order is moot. It
+ * does not read the customer's account: a conference rewriting the account at the same moment
+ * does not collide with it (#600); `processEvent` finds the organization. An event of the other
+ * mode, which nothing processes, is the exception: it reads the account to keep its organization.
+ */
 export const recordEvent = internalMutation({
   args: {
     stripeEventId: v.string(),
@@ -1511,18 +1554,13 @@ export const recordEvent = internalMutation({
         .first()
     )
       return false;
-    const account = args.customerId
-      ? await ctx.db
-          .query("billingAccounts")
-          .withIndex("by_customerId", (q) => q.eq("customerId", args.customerId!))
-          .first()
-      : null;
     const { review, modeMatches, ...fields } = args;
     const now = Date.now();
     const ignored = !modeMatches ? "LIVEMODE_MISMATCH" : null;
+    const organizationId = ignored ? await organizationOf(ctx, args.customerId) : undefined;
     const id = await ctx.db.insert("billingEvents", {
       ...fields,
-      ...(account ? { organizationId: account.organizationId } : {}),
+      ...(organizationId ? { organizationId } : {}),
       state: ignored ? "ignored" : "received",
       ...(ignored ? { code: ignored } : review ? { code: review } : {}),
       review: false,
@@ -1563,6 +1601,8 @@ export const finishEvent = internalMutation({
   args: {
     eventId: v.id("billingEvents"),
     customerId: v.optional(v.string()),
+    /** The organization `processEvent` found, so this mutation need not read the account. */
+    organizationId: v.optional(v.id("organizations")),
     error: v.optional(v.string()),
   },
   returns: v.null(),
@@ -1570,8 +1610,12 @@ export const finishEvent = internalMutation({
     const event = await ctx.db.get("billingEvents", args.eventId);
     if (!event || event.state !== "received") return null;
     const now = Date.now();
-    // A dispute names only the charge: the customer read from it finds the organization.
-    const organizationId = event.organizationId ?? (await organizationOf(ctx, args.customerId));
+    // The organization the processing found; without it (configuration unreadable), the customer
+    // recorded, or the one a dispute's charge named, finds it.
+    const organizationId =
+      event.organizationId ??
+      args.organizationId ??
+      (await organizationOf(ctx, args.customerId ?? event.customerId));
     // Flagged whether or not the conference succeeds: a person must answer a dispute in time.
     const review = !!organizationId && !event.resolvedBy && REVIEW_TYPES.includes(event.type);
     const found = {
@@ -1624,6 +1668,7 @@ export const processEvent = internalAction({
     const target = await ctx.runQuery(internal.billing.eventTarget, args);
     if (!target) return null;
     let customerId = target.customerId ?? undefined;
+    let organizationId: Id<"organizations"> | undefined = target.organizationId ?? undefined;
     try {
       // Inside the try: a broken configuration ends the event with its code, after the retries.
       const cfg = config();
@@ -1640,17 +1685,21 @@ export const processEvent = internalAction({
         );
         if (typeof charge.customer === "string") customerId = charge.customer;
       }
-      const organizationId =
-        target.organizationId ??
-        (customerId
-          ? await ctx.runQuery(internal.billing.organizationOfCustomer, { customerId })
-          : null);
+      if (!organizationId && customerId)
+        organizationId =
+          (await ctx.runQuery(internal.billing.organizationOfCustomer, { customerId })) ??
+          undefined;
       if (organizationId) await syncOrganization(ctx, organizationId, cfg);
-      await ctx.runMutation(internal.billing.finishEvent, { ...args, customerId });
+      await ctx.runMutation(internal.billing.finishEvent, { ...args, customerId, organizationId });
     } catch (error) {
       const code = failureCode(error);
       console.error("billing.event", code);
-      await ctx.runMutation(internal.billing.finishEvent, { ...args, customerId, error: code });
+      await ctx.runMutation(internal.billing.finishEvent, {
+        ...args,
+        customerId,
+        organizationId,
+        error: code,
+      });
     }
     return null;
   },

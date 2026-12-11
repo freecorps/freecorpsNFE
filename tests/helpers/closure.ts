@@ -558,12 +558,18 @@ export async function seedGuarded(f: Fixture, environment: "sandbox" | "producti
       planVersion: 1,
       createdAt: now,
     });
-    await ctx.db.insert("billingAccounts", {
+    const accountId = await ctx.db.insert("billingAccounts", {
       organizationId,
       customerId: `cus_guard_${organizationId}`,
       livemode: false,
       createdAt: now,
       updatedAt: now,
+    });
+    await ctx.db.insert("billingConferences", {
+      accountId,
+      organizationId,
+      readAt: now,
+      syncedAt: now,
     });
     await ctx.db.insert("billingCheckouts", {
       organizationId,
@@ -837,6 +843,7 @@ export async function rest(f: Fixture, before: Record<string, string[]>) {
 export const ownRecords = [
   "billingAccounts",
   "billingCheckouts",
+  "billingConferences",
   "billingEvents",
   "billingGrants",
   "capacityAccounts",
