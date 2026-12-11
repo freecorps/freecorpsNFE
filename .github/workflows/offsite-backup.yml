@@ -17,11 +17,6 @@ on:
         required: true
         type: choice
         options: [auto, snapshot, check]
-      fake:
-        description: DESCARTÁVEL (prova do grafo no CI), reverter antes do merge
-        required: true
-        type: choice
-        options: [fresh, due, due-fails, snapshot-fails]
 
 permissions:
   contents: read
@@ -39,9 +34,10 @@ env:
 jobs:
   due:
     name: Decide the tick
-    if: (github.event_name == 'schedule' || inputs.job == 'auto')
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.job == 'auto')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    environment: offsite-backup
     outputs:
       snapshot: ${{ steps.due.outputs.snapshot }}
     steps:
@@ -61,14 +57,8 @@ jobs:
         env:
           R2_ACCESS_KEY_ID: ${{ secrets.R2_READ_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_READ_SECRET_ACCESS_KEY }}
-          FAKE: ${{ inputs.fake || 'fresh' }}
         run: |
-          mkdir -p .ci-results/offsite-backup
-          case "$FAKE" in
-            fresh) echo '{"mode":"due","result":"passed","due":false,"latestComplete":"2026-12-11T03-23-00Z","latestAgeHours":2.5}' > .ci-results/offsite-backup/due.json ;;
-            due|snapshot-fails) echo '{"mode":"due","result":"passed","due":true,"latestComplete":"2026-12-10T15-23-00Z","latestAgeHours":11.2}' > .ci-results/offsite-backup/due.json ;;
-            due-fails) echo '{"mode":"due","result":"failed","error":"Credenciais R2 ausentes"}' > .ci-results/offsite-backup/due.json; exit 1 ;;
-          esac
+          node scripts/backup/backup-offsite.mjs due
           node -e '
             const r = require("./.ci-results/offsite-backup/due.json");
             const latest = r.latestComplete ? `${r.latestComplete}, ${r.latestAgeHours.toFixed(1)} h` : "nenhuma";
@@ -80,11 +70,12 @@ jobs:
     name: Encrypted snapshot
     needs: due
     if: >-
-      !cancelled() &&
+      !cancelled() && github.ref == 'refs/heads/main' &&
       (inputs.job == 'snapshot' || needs.due.outputs.snapshot == 'true')
     # A fresh GitHub-hosted VM; production credentials stay in the protected environment.
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    environment: offsite-backup
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -110,11 +101,7 @@ jobs:
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           R2_COLD_READ_ACCESS_KEY_ID: ${{ secrets.R2_COLD_READ_ACCESS_KEY_ID }}
           R2_COLD_READ_SECRET_ACCESS_KEY: ${{ secrets.R2_COLD_READ_SECRET_ACCESS_KEY }}
-          FAKE: ${{ inputs.fake || 'fresh' }}
-        run: |
-          mkdir -p .ci-results/offsite-backup
-          if [ "$FAKE" = snapshot-fails ]; then echo '{"result":"failed","error":"Houve publicação durante o export; repetir"}' > .ci-results/offsite-backup/snapshot.json; exit 1; fi
-          echo '{"result":"passed"}' > .ci-results/offsite-backup/snapshot.json
+        run: node scripts/backup/backup-offsite.mjs snapshot
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -130,11 +117,12 @@ jobs:
     # After every snapshot attempt, whatever its result (a timeout ends as cancelled), and
     # whenever the tick could not decide. A separate VM with a read-only token.
     if: >-
-      !cancelled() &&
+      !cancelled() && github.ref == 'refs/heads/main' &&
       (inputs.job == 'check' || needs.snapshot.result != 'skipped' ||
       (inputs.job != 'snapshot' && needs.due.result != 'success'))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    environment: offsite-backup
     permissions:
       contents: read
       issues: write
@@ -156,13 +144,7 @@ jobs:
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_READ_SECRET_ACCESS_KEY }}
           R2_COLD_READ_ACCESS_KEY_ID: ${{ secrets.R2_COLD_READ_ACCESS_KEY_ID }}
           R2_COLD_READ_SECRET_ACCESS_KEY: ${{ secrets.R2_COLD_READ_SECRET_ACCESS_KEY }}
-          FAKE: ${{ inputs.fake || 'fresh' }}
-        run: |
-          mkdir -p .ci-results/offsite-backup
-          case "$FAKE" in
-            due-fails|snapshot-fails) echo '{"result":"failed","error":"BACKUP_CHECK_FAILED: consulte problems no recibo","problems":["Último backup íntegro tem 13.4 h (alerta acima de 13 h; RPO 24 h)"]}' > .ci-results/offsite-backup/check.json; exit 1 ;;
-            *) echo '{"result":"passed","problems":[]}' > .ci-results/offsite-backup/check.json ;;
-          esac
+        run: node scripts/backup/backup-offsite.mjs check
       # One open issue carries the alert; recovery closes it.
       - name: Open or update the alert
         if: failure()
@@ -170,7 +152,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          gh() { if [ "$1 $2" = "issue list" ]; then command gh "$@"; else echo "SIMULADO: gh $*"; fi; }
           problem=$(node -e 'try { const r = require("./.ci-results/offsite-backup/check.json"); console.log([r.error ?? "falha sem recibo", ...(r.problems ?? []).map((p) => `- ${p}`)].join("\n")) } catch { console.log("falha sem recibo") }')
           body=$(printf 'Backup externo D04 fora do esperado.\n\n%s\n\nRun: %s\n\nRoteiro: docs/operacao/backup.md#alerta' "$problem" "$RUN_URL")
           number=$(gh issue list --label offsite-backup-alert --state open --json number --jq '.[0].number')
@@ -186,7 +167,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          gh() { if [ "$1 $2" = "issue list" ]; then command gh "$@"; else echo "SIMULADO: gh $*"; fi; }
           for number in $(gh issue list --label offsite-backup-alert --state open --json number --jq '.[].number'); do
             gh issue close "$number" --comment "Backup externo íntegro e dentro do prazo. Run: $RUN_URL"
           done
