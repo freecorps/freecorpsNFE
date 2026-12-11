@@ -37,10 +37,11 @@ validação não relata.
 Origem, tipo do erro, rota-modelo do console
 (`/_authenticated/app/$organizationSlug/documents`, nunca o endereço), função
 do Convex ou rota da REST, quadro do bundle (`assets/main-abc.js:1:2345`) e
-revisão. A mensagem só vai quando é uma frase conhecida do motor JavaScript
+revisão (o Worker não a conhece: o e-mail dele diz "desconhecida"). A mensagem só vai quando é uma frase conhecida do motor JavaScript
 sobre um nome do código, como
-`Cannot read properties of undefined (reading 'items')` ou
-`documents.map is not a function`, e sem dígitos. Qualquer outra vai sem
+`documents.map is not a function` ou
+`Cannot read properties of undefined (reading '…')`, sem dígitos e sem a
+chave lida ou gravada, que pode ser um valor do momento (`obj[slug]`). Qualquer outra vai sem
 mensagem: o motor interpola valores em outras frases
 (`Cannot convert <valor> to a BigInt`), e um erro próprio pode ter sido
 montado com o nome de uma empresa. O saneamento é o mesmo no navegador, no
@@ -65,8 +66,10 @@ ou segredo.
 4. O primeiro registro de um erro manda um e-mail com o assunto
    `[Freecorps NF-e] Erro inesperado no <console|Worker|backend>: <tipo> em <onde>`.
    Manda de novo quando o erro volta depois de um dia sem ocorrência, ou na
-   ocorrência seguinte quando o último e-mail não pôde sair (teto da hora ou
-   endereço ausente).
+   ocorrência seguinte quando o último e-mail não saiu (teto da hora,
+   endereço ausente, recusa do provedor ou entrega que não rodou em uma hora).
+   O relato do navegador leva `[navegador]` no assunto: ele não é autenticado
+   e qualquer pessoa pode mandá-lo.
 
 Cada linha tem um canal: `browser` (o console, sem autenticação, relatado pelo
 Worker) ou `server` (o Worker e a REST). Cada canal tem os próprios tetos: 50
@@ -132,5 +135,10 @@ segundos uma da outra (`scripts/triage/uptime-monitor.mjs`).
   é relatada; aparece no painel do Convex e no estado da operação. O Log
   Stream do Convex por webhook cobriria esse caminho e é uma configuração do
   painel do Convex (Settings → Integrations).
+- **REST e Worker agrupam por lugar.** Sem mensagem nem quadro, a exceção da
+  REST é uma linha por rota e tipo, e a do Worker por parte, tipo e mensagem
+  do motor: um defeito novo do mesmo tipo no mesmo lugar, enquanto o anterior
+  se repete todo dia, só soma `count`. O Worker relata o mesmo erro no máximo
+  uma vez por minuto por isolate.
 - **Convex fora do ar.** Os relatos de erro dependem do Convex; com ele fora,
   o aviso vem do monitor externo.

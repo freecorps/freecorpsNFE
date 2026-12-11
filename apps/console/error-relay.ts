@@ -55,6 +55,9 @@ export async function relayClientError(
 }
 
 /** O relato de uma exceção do próprio Worker, com a parte que falhou (`api`, `auth`, `asset`). */
+/** Relatos do Worker já feitos neste isolate, com a hora: o mesmo erro sai uma vez por minuto. */
+const recentWorkerErrors = new Map<string, number>();
+
 export function reportWorkerError(
   error: unknown,
   where: string,
@@ -68,8 +71,15 @@ export function reportWorkerError(
     where: `worker:${where}`,
     message: error instanceof Error ? error.message : "",
   });
+  if (!report) return;
+  // Uma falha sistemática (toda requisição) não vira um relato por requisição.
+  const key = [report.where, report.kind, report.message].join("|");
+  const now = Date.now();
+  if (now - (recentWorkerErrors.get(key) ?? -Infinity) < 60_000) return;
+  if (recentWorkerErrors.size > 100) recentWorkerErrors.clear();
+  recentWorkerErrors.set(key, now);
   const ip = clientIp(request.headers.get("cf-connecting-ip")) ?? "127.0.0.1";
-  if (report) waitUntil(forward(report, ip, target));
+  waitUntil(forward(report, ip, target));
 }
 
 /** Entrega assinada; uma falha aqui só se perde, sem repetir nem afetar a resposta já dada. */

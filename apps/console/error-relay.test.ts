@@ -115,7 +115,7 @@ describe("relé de erros do Worker (#665)", () => {
         source: "worker",
         kind: "TypeError",
         where: "worker:auth",
-        message: "Cannot read properties of null (reading 'headers')",
+        message: "Cannot read properties of null (reading '…')",
       });
       return new Response(null, { status: 204 });
     });

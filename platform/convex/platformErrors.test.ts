@@ -135,7 +135,7 @@ describe("erros inesperados da plataforma", () => {
       kind: "TypeError",
       where: report.where,
       channel: "browser",
-      message: "Cannot read properties of undefined (reading 'items')",
+      message: "Cannot read properties of undefined (reading '…')",
       frame: report.frame,
       sha: report.sha,
       count: 1,
@@ -153,7 +153,7 @@ describe("erros inesperados da plataforma", () => {
     const sent = JSON.parse(init.body as string) as { to: string[]; subject: string; text: string };
     expect(sent.to).toEqual(["operacao@operator.invalid"]);
     expect(sent.subject).toBe(
-      `[Freecorps NF-e] Erro inesperado no console: TypeError em ${report.where}`,
+      `[Freecorps NF-e] [navegador] Erro inesperado no console: TypeError em ${report.where}`,
     );
     expect(sent.text).toContain("docs/operacao/monitoramento.md#erro-inesperado");
     expect(sent.text).toContain("Relatado por: navegador, sem autenticação");
@@ -278,6 +278,21 @@ describe("erros inesperados da plataforma", () => {
       delivery: "pending",
       alertedAt: T0 + 61 * MINUTE,
     });
+  });
+
+  it("o e-mail recusado pelo provedor tenta de novo na ocorrência seguinte", async () => {
+    const t = platformTest();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ message: "muitos pedidos" }, { status: 429 })),
+    );
+    await relay(t);
+    const [job] = await deliveries(t);
+    await t.action(internal.platformErrors.deliver, job!);
+    expect((await rows(t))[0]!.delivery).toBe("failed");
+    vi.setSystemTime(T0 + 2 * MINUTE);
+    await relay(t);
+    expect((await rows(t))[0]).toMatchObject({ delivery: "pending", alertedAt: T0 + 2 * MINUTE });
   });
 
   it("sem endereço de operação, guarda a linha como não configurada", async () => {

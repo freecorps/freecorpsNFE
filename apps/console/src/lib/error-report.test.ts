@@ -21,7 +21,7 @@ describe("relato de erro do console", () => {
       source: "console",
       kind: "TypeError",
       where: route,
-      message: "Cannot read properties of undefined (reading 'items')",
+      message: "Cannot read properties of undefined (reading '…')",
       frame: "assets/documents-abc.js:1:2345",
       sha: "local",
     });

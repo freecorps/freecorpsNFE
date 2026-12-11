@@ -92,10 +92,15 @@ export const record = internalMutation({
         ...(clean.frame ? { frame: clean.frame } : {}),
       });
       console.warn(JSON.stringify({ ...line, repeated: true, returned }));
-      // An error whose e-mail could not go (ceiling of the hour, no address) tries again on its
-      // next occurrence: one that never stops would otherwise never complete a day of silence.
-      if (returned || row.delivery === "suppressed" || row.delivery === "unconfigured")
-        await alert(ctx, row._id, args.channel, now);
+      // An error whose e-mail did not go (ceiling of the hour, no address, a refusal of the
+      // provider, a delivery that never ran) tries again on its next occurrence: one that never
+      // stops would otherwise never complete a day of silence. `uncertain` may have arrived.
+      const undelivered =
+        row.delivery === "suppressed" ||
+        row.delivery === "unconfigured" ||
+        row.delivery === "failed" ||
+        (row.delivery === "pending" && now - (row.alertedAt ?? 0) >= HOUR);
+      if (returned || undelivered) await alert(ctx, row._id, args.channel, now);
       return null;
     }
     const recent = await ctx.db
@@ -201,7 +206,8 @@ export function errorMail(
 ) {
   const origin = { console: "console", worker: "Worker", convex: "backend" }[error.source];
   return {
-    subject: `[Freecorps NF-e] Erro inesperado no ${origin}: ${error.kind} em ${error.where}`,
+    // A browser report is unauthenticated: the subject says so before anything it chose.
+    subject: `[Freecorps NF-e]${error.channel === "browser" ? " [navegador]" : ""} Erro inesperado no ${origin}: ${error.kind} em ${error.where}`,
     text: [
       `Um erro inesperado aconteceu no ${origin}.`,
       "",
@@ -294,8 +300,9 @@ export const errorReportRoute = httpAction(async (ctx, request) => {
   }
   const clean = parseErrorReport(input);
   if (!clean) return new Response(null, { status: 400 });
+  // The Worker's own reports have their own bucket: a browser flood does not silence them.
   const allowed = await limiter.limit(ctx, "platform-error", {
-    key: await digest(ipBucket(ip)),
+    key: await digest(`${clean.source === "worker" ? "worker" : "browser"}|${ipBucket(ip)}`),
     config: {
       kind: "fixed window",
       rate: CLIENT_MINUTE_LIMIT,

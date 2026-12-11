@@ -39,8 +39,8 @@ const SHA = /^(?:[a-f0-9]{7,40}|local)$/;
 const NAME = "[A-Za-z_$][\\w$]{0,39}";
 const EXPRESSION = "(?:\\(intermediate value\\))?[\\w$.]{1,80}";
 const ENGINE_MESSAGES = [
-  `Cannot read properties of (?:undefined|null) \\(reading '${NAME}'\\)`,
-  `Cannot set properties of (?:undefined|null) \\(setting '${NAME}'\\)`,
+  `Cannot read properties of (?:undefined|null) \\(reading '(?:${NAME}|…)'\\)`,
+  `Cannot set properties of (?:undefined|null) \\(setting '(?:${NAME}|…)'\\)`,
   `Cannot destructure property '${NAME}' of '${EXPRESSION}' as it is (?:undefined|null)\\.`,
   `${EXPRESSION} is not (?:a function|a constructor|iterable|defined|a function or its return value is not iterable)`,
   `Cannot access '${NAME}' before initialization`,
@@ -57,12 +57,13 @@ const ENGINE_MESSAGES = [
 
 /**
  * A mensagem que pode sair, ou `""`: a primeira linha, se for uma frase conhecida do motor.
- * Dígito nenhum passa, nem dentro de um nome.
+ * Dígito nenhum passa, nem dentro de um nome, e a chave de `reading`/`setting` vira `…`.
  */
 export function engineMessage(text: string): string {
   const line = text.split("\n", 1)[0]!.trim();
   if (line.length > 200 || !ENGINE_MESSAGES.some((pattern) => pattern.test(line))) return "";
-  return line.replace(/\d+/g, "#");
+  // A chave lida ou gravada é a do momento (`obj[slug]`), não o nome escrito no código: some.
+  return line.replace(/\((reading|setting) '[^']*'\)/, "($1 '…')").replace(/\d+/g, "#");
 }
 
 /**

@@ -13,8 +13,6 @@ import {
 describe("mensagem do relato de erro", () => {
   it("deixa sair só a frase do motor sobre um nome do código", () => {
     for (const message of [
-      "Cannot read properties of undefined (reading 'items')",
-      "Cannot set properties of null (setting 'value')",
       "documents.map is not a function",
       "(intermediate value).items is not iterable",
       "chave is not defined",
@@ -24,9 +22,17 @@ describe("mensagem do relato de erro", () => {
       "Invalid time value",
     ])
       expect(engineMessage(message), message).toBe(message);
-    expect(engineMessage("Cannot read properties of undefined (reading 'item2')")).toBe(
-      "Cannot read properties of undefined (reading 'item#')",
+    // A chave lida pode ser um valor do momento (`obj[slug]`): some.
+    expect(engineMessage("Cannot read properties of undefined (reading 'padaria_joao')")).toBe(
+      "Cannot read properties of undefined (reading '…')",
     );
+    expect(engineMessage("Cannot set properties of null (setting 'value')")).toBe(
+      "Cannot set properties of null (setting '…')",
+    );
+    expect(engineMessage("fn2 is not a function")).toBe("fn# is not a function");
+    // O saneamento repetido (navegador, Worker, Convex) dá o mesmo resultado.
+    const once = engineMessage("Cannot read properties of undefined (reading 'x')");
+    expect(engineMessage(once)).toBe(once);
     expect(engineMessage("x is not a function\n    at f (https://a/assets/main.js:1:2)")).toBe(
       "x is not a function",
     );
