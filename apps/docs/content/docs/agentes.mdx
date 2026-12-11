@@ -25,7 +25,8 @@ Cole este bloco nas instruções do projeto, como `AGENTS.md` ou `CLAUDE.md`:
 Integração com a API REST da Freecorps Fiscal (https://api.nfe.freecorps.com.br).
 Documentação: https://nfe.freecorps.com.br/docs/llms-full.txt
 Contrato: https://nfe.freecorps.com.br/developer/openapi.json
-SDK: @freecorps/freecorpsnfe-sdk no npm (TypeScript, ESM). Sem o SDK, chame a API REST
+SDK: @freecorps/freecorpsnfe-sdk no npm (TypeScript, ESM). A 0.2.0 do npm não lê documentos,
+itens nem capacidades da API atual (INVALID_RESPONSE); para essas leituras, chame a API REST
 pelo contrato.
 
 Regras:

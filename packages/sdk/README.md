@@ -19,6 +19,13 @@ const document = await client.documents.get(documentId, { companyId });
 
 No serviço hospedado, `baseUrl` é `https://api.nfe.freecorps.com.br`, sem `/v1`.
 
+A 0.2.0 embute o contrato 8.0.0 e não lê a API no contrato 9.0.0:
+`capabilities.get`, `documents.get`, `documents.json`, as versões e os itens
+de uma NF-e falham com `INVALID_RESPONSE`, mesmo com HTTP 200. Listar empresas
+e documentos de NF-e, consultar eventos e verificar webhooks continuam
+funcionando. A 0.3.0 embute o 9.0.0 e lê essas respostas. Com a 0.2.0, leia
+documentos pela API REST.
+
 Requer Node 22 ou 24 com Fetch, AbortSignal e Web Crypto. O receptor SQLite de
 referência requer Node 22.13+ ou 24. O subpath `@freecorps/freecorpsnfe-sdk/webhooks` usa
 somente Web Crypto; não importa Zod, Convex, React ou bibliotecas de login.
