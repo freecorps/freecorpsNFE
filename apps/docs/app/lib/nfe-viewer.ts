@@ -311,7 +311,7 @@ export function readNfe(xml: string, parse: (xml: string) => Document): ViewedNf
 export function problemMessage(error: ViewerError): string {
   switch (error.problem) {
     case "too-large":
-      return "O arquivo passa de 2 MiB, o limite de um XML de NF-e na plataforma.";
+      return "O arquivo passa de 2 MB, o limite de um XML de NF-e na plataforma.";
     case "encoding":
       return "O arquivo não está em UTF-8, a codificação que o leiaute da NF-e exige.";
     case "unsafe":
