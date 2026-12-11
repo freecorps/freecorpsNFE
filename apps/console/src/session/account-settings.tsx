@@ -1,7 +1,7 @@
+import { REFUSED_FALLBACK, messageForError } from "../lib/errors";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useAction, useConvex, useMutation, useQuery } from "convex/react";
-import { ConvexError } from "convex/values";
 import { membershipRoleLabels } from "@freecorps/contracts/organizations";
 import { api } from "../../../../platform/convex/_generated/api";
 import { authClient } from "./auth";
@@ -31,12 +31,12 @@ const outcomes = {
   unavailable: "Este e-mail já é usado por outra conta. Escolha outro endereço.",
 } as const;
 function failure(error: unknown) {
-  const data: unknown = error instanceof ConvexError ? error.data : null;
-  const code =
-    data && typeof data === "object" && "code" in data && typeof data.code === "string"
-      ? data.code
-      : "";
-  return messages[code] ?? "Não foi possível concluir agora. Tente novamente.";
+  return messageForError(
+    error,
+    messages,
+    "Não foi possível concluir agora. Confira sua conexão e tente novamente.",
+    REFUSED_FALLBACK,
+  );
 }
 function text(form: FormData, name: string) {
   const value = form.get(name);

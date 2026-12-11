@@ -1,4 +1,5 @@
 import { ConvexError } from "convex/values";
+import { usageMessages } from "../billing/usage-messages";
 
 /** Código do `ConvexError` do servidor; "" para outra falha, como rede ou erro inesperado. */
 export function errorCode(error: unknown): string {
@@ -9,15 +10,42 @@ export function errorCode(error: unknown): string {
 }
 
 /**
- * Mensagem da área para o código da falha, ou a genérica dela. Cada área tem a sua tabela: o
- * mesmo código pode pedir outra ação em outra tela. Só chaves próprias da tabela contam, para
- * que um código como "toString" não devolva o que o objeto herda.
+ * Recusas que valem igual em qualquer tela: sessão (`requireUser`), situação da organização
+ * (`requireMembership`), limite por minuto (`limitOrganizationAction`) e plano
+ * (`usage-messages.ts`, no texto neutro). A tabela da área vem antes e troca qualquer uma delas
+ * quando a tela tem uma ação mais precisa.
+ */
+export const commonMessages: Readonly<Record<string, string>> = {
+  ...usageMessages,
+  UNAUTHENTICATED: "Sua sessão terminou. Entre novamente para continuar.",
+  EMAIL_UNVERIFIED: "Verifique seu e-mail antes de continuar.",
+  ACCESS_DENIED: "Seu acesso mudou ou esta ação não está disponível para seu papel.",
+  ORGANIZATION_ARCHIVED:
+    "A organização está em arquivo econômico: novas operações ficam paradas até a reativação. O aviso no alto da página diz o que fazer.",
+  ORGANIZATION_CLOSED:
+    "Esta organização foi encerrada. Só a exportação dos dados continua disponível.",
+  RATE_LIMITED: "Muitas tentativas. Aguarde um minuto e tente novamente.",
+};
+
+/** Texto de uma recusa com código que nenhuma tabela conhece: não é falha de conexão. */
+export const REFUSED_FALLBACK =
+  "O servidor recusou a ação. Recarregue a página para ver a situação atual e tente de novo.";
+
+/**
+ * Mensagem para o código da falha: a tabela da área, depois a comum e, sem código conhecido, a
+ * genérica da área. Cada área tem a sua tabela: o mesmo código pode pedir outra ação em outra
+ * tela. `refused` é o texto de um código que nenhuma tabela conhece, quando a genérica da área
+ * fala de conexão e não serve a uma recusa do servidor. Só chaves próprias das tabelas contam,
+ * para que um código como "toString" não devolva o que o objeto herda.
  */
 export function messageForError(
   error: unknown,
   messages: Readonly<Record<string, string>>,
   fallback: string,
+  refused: string = fallback,
 ): string {
   const code = errorCode(error);
-  return Object.hasOwn(messages, code) ? messages[code]! : fallback;
+  if (Object.hasOwn(messages, code)) return messages[code]!;
+  if (Object.hasOwn(commonMessages, code)) return commonMessages[code]!;
+  return code ? refused : fallback;
 }

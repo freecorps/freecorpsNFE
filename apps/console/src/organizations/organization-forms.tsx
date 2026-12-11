@@ -1,4 +1,4 @@
-import { ConvexError } from "convex/values";
+import { REFUSED_FALLBACK, messageForError } from "../lib/errors";
 import {
   canManageRole,
   membershipRoleLabels,
@@ -43,10 +43,12 @@ export function failure(error: unknown) {
     EMAIL_UNVERIFIED: "Verifique seu e-mail antes de continuar.",
     UNAUTHENTICATED: "Sua sessão terminou. Entre novamente para continuar.",
   };
-  const data: unknown = error instanceof ConvexError ? error.data : null;
-  return data && typeof data === "object" && "code" in data && typeof data.code === "string"
-    ? (messages[data.code] ?? "Não foi possível concluir. Confira sua conexão e tente novamente.")
-    : "Não foi possível concluir. Confira sua conexão e tente novamente.";
+  return messageForError(
+    error,
+    messages,
+    "Não foi possível concluir. Confira sua conexão e tente novamente.",
+    REFUSED_FALLBACK,
+  );
 }
 export function Pending({ label = "Confirmando o acesso à organização…" }: { label?: string }) {
   return <PageSkeleton label={label} />;

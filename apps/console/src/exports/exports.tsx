@@ -26,6 +26,34 @@ import {
 } from "../ui/layout";
 import { EXPORTS_PAGE_SIZE, exportsListArgs } from "../lib/page-queries";
 import { formatDateTime } from "../lib/format";
+import { messageForError } from "../lib/errors";
+import { usageAudience, usageMessagesFor, type UsageAudience } from "../billing/usage-messages";
+
+/**
+ * Recusas do pedido de exportação (`createExport` em `platform/convex/exports.ts`). Duas
+ * exportações em preparo ou dois pedidos no mesmo minuto respondem `RATE_LIMITED`: esperar um
+ * minuto só resolve o segundo caso, e a mensagem aponta a lista. Sem papel conhecido, o texto do
+ * plano é o neutro.
+ */
+const exportMessages: Record<string, string> = {
+  RATE_LIMITED:
+    "Há exportações demais em preparo nesta organização. Aguarde uma delas terminar, na lista de Exportações, e solicite de novo.",
+  ACCESS_DENIED: "Só proprietários e administradores exportam a organização inteira.",
+  SCOPE_DENIED: "Seu acesso a esta empresa mudou. Recarregue a página para ver o acesso atual.",
+  NOT_FOUND: "Documento indisponível ou seu acesso a ele mudou. Recarregue a página.",
+  ENVIRONMENT_DENIED:
+    "Este ambiente não tem dados para exportar nesta organização. Escolha outro ambiente no topo da página.",
+};
+/** Mensagem da recusa de um pedido de exportação, com a orientação de plano pelo papel. */
+export function exportError(error: unknown, audience?: UsageAudience) {
+  return messageForError(
+    error,
+    { ...usageMessagesFor(audience), ...exportMessages },
+    // Sem resposta: a chave é preservada, e a retentativa devolve o pedido já aceito.
+    "Não foi possível confirmar o pedido. Confira sua conexão e tente de novo: a mesma solicitação não cria duas exportações.",
+    "O servidor recusou a exportação. Recarregue a página e tente de novo.",
+  );
+}
 
 const states = {
   queued: "Na fila",
@@ -76,9 +104,9 @@ export function ExportDocument({
       setRequested(job.id);
       setKey(crypto.randomUUID());
       return "";
-    } catch {
+    } catch (error) {
       // The key is kept: a retry after a lost answer returns the request already accepted.
-      return "Não foi possível solicitar a exportação. Confira o acesso ou aguarde um minuto e tente de novo.";
+      return exportError(error);
     }
   }
   return (
@@ -218,9 +246,9 @@ export function Exports({ org }: { org: Organization }) {
       setRequestedId(job.id);
       setKey(crypto.randomUUID());
       return "";
-    } catch {
+    } catch (error) {
       // A chave é preservada: a retentativa devolve o mesmo pedido se o servidor já o aceitou.
-      return "Não foi possível solicitar. Confira o acesso ou aguarde um minuto e tente novamente.";
+      return exportError(error, usageAudience(org));
     }
   }
   return (
@@ -478,8 +506,13 @@ function ExportRow({
               try {
                 await revoke({ exportId: job.id });
                 return "";
-              } catch {
-                return "Não foi possível revogar. Confira seu acesso e tente novamente.";
+              } catch (error) {
+                return messageForError(
+                  error,
+                  { NOT_FOUND: "Esta exportação não está mais disponível. Recarregue a página." },
+                  "Não foi possível revogar. Confira sua conexão e tente novamente.",
+                  "O servidor recusou a revogação. Recarregue a página e tente de novo.",
+                );
               }
             }}
           />

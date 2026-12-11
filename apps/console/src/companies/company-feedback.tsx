@@ -1,4 +1,4 @@
-import { messageForError } from "../lib/errors";
+import { REFUSED_FALLBACK, messageForError } from "../lib/errors";
 import { Button, Icon, SkeletonBlock } from "../ui";
 
 // Messages and feedback shared by the company pages: registration, access, status and the first
@@ -29,6 +29,7 @@ export const errorText = (error: unknown) =>
     error,
     companyMessages,
     "Não foi possível concluir. Confira sua conexão e tente novamente.",
+    REFUSED_FALLBACK,
   );
 /** Result of an action next to its button: the error first, then the confirmation. */
 export function Feedback({ error, message }: { error: string; message?: string }) {

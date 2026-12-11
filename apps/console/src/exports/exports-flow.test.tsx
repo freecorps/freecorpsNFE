@@ -126,6 +126,73 @@ it("falha ao exportar mostra erro com estilo e preserva a chave para retentativa
   expect(second).toBe(first);
 });
 
+/** Pede a exportação da organização com o servidor recusando `error` e devolve o aviso. */
+async function refuseOrganizationExport(error: unknown, manager = true) {
+  state.mutate.mockRejectedValueOnce(error);
+  render(<Exports org={org(manager)} />);
+  fireEvent.click(screen.getByRole("button", { name: "Exportar organização" }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar exportação" }));
+  });
+  return screen.getByRole("alert").textContent;
+}
+
+it.each([
+  [
+    "RATE_LIMITED",
+    "Há exportações demais em preparo nesta organização. Aguarde uma delas terminar, na lista de Exportações, e solicite de novo.",
+  ],
+  ["ACCESS_DENIED", "Só proprietários e administradores exportam a organização inteira."],
+  [
+    "ENVIRONMENT_DENIED",
+    "Este ambiente não tem dados para exportar nesta organização. Escolha outro ambiente no topo da página.",
+  ],
+  ["UNAUTHENTICATED", "Sua sessão terminou. Entre novamente para continuar."],
+  ["EMAIL_UNVERIFIED", "Verifique seu e-mail antes de continuar."],
+  [
+    "ORGANIZATION_CLOSED",
+    "Esta organização foi encerrada. Só a exportação dos dados continua disponível.",
+  ],
+  ["OUTRO_CODIGO", "O servidor recusou a exportação. Recarregue a página e tente de novo."],
+])("a recusa %s da exportação da organização diz a causa e a ação", async (code, message) => {
+  expect(await refuseOrganizationExport(new ConvexError({ code }))).toContain(message);
+});
+
+it("sem resposta do servidor, a exportação fala da conexão e da retentativa segura", async () => {
+  const text = await refuseOrganizationExport(new Error("rede"));
+  expect(text).toContain("Confira sua conexão e tente de novo");
+  expect(text).not.toContain("acesso");
+});
+
+it("a cota da exportação orienta pelo papel de quem pediu", async () => {
+  expect(await refuseOrganizationExport(new ConvexError({ code: "QUOTA_EXCEEDED" }))).toContain(
+    "Confira o consumo em Organização › Uso e plano",
+  );
+});
+
+it.each([
+  [
+    "RATE_LIMITED",
+    "Há exportações demais em preparo nesta organização. Aguarde uma delas terminar, na lista de Exportações, e solicite de novo.",
+  ],
+  ["NOT_FOUND", "Documento indisponível ou seu acesso a ele mudou. Recarregue a página."],
+  ["QUOTA_EXCEEDED", "Esta operação atingiu o limite do plano."],
+  ["UNAUTHENTICATED", "Sua sessão terminou. Entre novamente para continuar."],
+])("a recusa %s da exportação de um documento diz a causa e a ação", async (code, message) => {
+  state.mutate.mockRejectedValueOnce(new ConvexError({ code }));
+  render(
+    <ExportDocument
+      scope={{ organizationId: "org", companyId: "c1", environment: "sandbox" } as never}
+      documentId="d1"
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Exportar documento e histórico" }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar exportação" }));
+  });
+  expect(screen.getByRole("alert").textContent).toContain(message);
+});
+
 it("revogar exige confirmação e descreve o documento exportado", async () => {
   state.mutate.mockResolvedValue(null);
   state.results = [

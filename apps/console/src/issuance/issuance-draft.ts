@@ -22,6 +22,7 @@ import {
 import { formatMoney, todayInBrasilia } from "../lib/format";
 import { exchangeRuleIn } from "./exchange-rule";
 import { usageErrorMessage } from "../billing/usage-messages";
+import { messageForError } from "../lib/errors";
 
 // Draft of the issuance form, without React: the empty and resubmitted drafts, the validation
 // that mirrors the server, the request sent and the reading of the server's refusals.
@@ -415,8 +416,12 @@ export function issuanceError(error: unknown): { message: string; field?: string
   // Quota and plan: the console's shared text, without the role here; the form shows it by role.
   const message =
     usageErrorMessage(error) ??
-    serverMessages[code] ??
-    `O servidor recusou o pedido (${code}). Revise os dados e tente de novo.`;
+    messageForError(
+      error,
+      serverMessages,
+      "",
+      `O servidor recusou o pedido (${code}). Revise os dados e tente de novo.`,
+    );
   return { message: detail ? `${message} ${detail}` : message, ...(field ? { field } : {}) };
 }
 

@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ConvexError } from "convex/values";
 import { afterEach, expect, it, vi } from "vite-plus/test";
-import { EndpointForm, urlRefused } from "./webhooks";
+import { EndpointForm, Rotation, urlRefused } from "./webhooks";
 
 const server = vi.hoisted(() => ({ refusal: {} as Record<string, string> }));
 vi.mock("convex/react", () => ({
@@ -74,3 +74,28 @@ for (const refusal of [
     expect(screen.getByRole("alert").textContent).toMatch(/Confira o nome/);
     expect(document.activeElement).not.toBe(field);
   });
+
+it.each([
+  ["INVALID_REQUEST", "Escolha uma das janelas de coexistência da lista, de zero a 24 horas."],
+  ["ROTATION_IN_PROGRESS", "Aguarde o fim da coexistência antes de uma nova rotação."],
+  ["UNAUTHENTICATED", "Sua sessão terminou. Entre novamente para continuar."],
+  ["EMAIL_UNVERIFIED", "Verifique seu e-mail antes de continuar."],
+])(
+  "a troca de segredo recusada com %s diz a causa da troca, não a do cadastro",
+  async (code, text) => {
+    server.refusal = { code };
+    render(<Rotation endpoint={endpoint!} close={() => {}} />);
+    await act(async () => {
+      fireEvent.submit(screen.getByRole("button", { name: "Confirmar rotação" }).closest("form")!);
+    });
+    const alert = screen.getByRole("alert").textContent;
+    expect(alert).toContain(text);
+    expect(alert).not.toContain("Confira o nome");
+  },
+);
+
+it("no cadastro, a sessão vencida pede para entrar de novo", async () => {
+  server.refusal = { code: "UNAUTHENTICATED" };
+  await submit("https://receiver.example.com/webhook");
+  expect(screen.getByRole("alert").textContent).toContain("Sua sessão terminou.");
+});

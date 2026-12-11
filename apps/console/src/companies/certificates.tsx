@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useAction, useMutation, type UsePaginatedQueryReturnType } from "convex/react";
-import { ConvexError } from "convex/values";
+import { messageForError } from "../lib/errors";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Organization } from "../organizations/organizations";
@@ -56,12 +56,17 @@ const messages: Record<string, string> = {
   ACCESS_REVOKED:
     "O acesso de quem enviou o certificado foi alterado. Faça um novo envio autorizado.",
   RATE_LIMITED: "Muitos envios. Aguarde um minuto antes de tentar novamente.",
+  CERTIFICATE_CHANGED:
+    "Este envio mudou em outra sessão ou seu acesso foi alterado. Selecione o arquivo e envie de novo.",
+  DEMONSTRATION_READ_ONLY:
+    "A empresa de demonstração não recebe certificado. Cadastre a sua empresa para enviar o A1.",
 };
 function errorMessage(error: unknown) {
-  const data: unknown = error instanceof ConvexError ? error.data : null;
-  const code = data && typeof data === "object" && "code" in data ? String(data.code) : "";
-  return (
-    messages[code] ?? "Não foi possível concluir a ação. Confira seu acesso e tente novamente."
+  return messageForError(
+    error,
+    messages,
+    "Não foi possível concluir a ação. Confira sua conexão e tente novamente.",
+    "Não foi possível concluir a ação. Confira seu acesso e tente novamente.",
   );
 }
 const MAX_PFX = 262144;

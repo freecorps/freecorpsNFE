@@ -1,3 +1,4 @@
+import { messageForError } from "../lib/errors";
 import { useRef, useState, type ReactNode } from "react";
 import { useAction, useMutation } from "convex/react";
 import { useServerClock, useSettled } from "../lib/product-components";
@@ -77,9 +78,13 @@ export function refusalOf(error: unknown) {
 }
 function failure(error: unknown) {
   const { code, availability } = refusalOf(error);
-  return code && planMessages[code]
+  return code && Object.hasOwn(planMessages, code)
     ? planMessages[code] + availability
-    : "Não foi possível concluir. Confira a situação do plano e tente novamente.";
+    : messageForError(
+        error,
+        {},
+        "Não foi possível concluir. Confira a situação do plano e tente novamente.",
+      );
 }
 const planMessages: Record<string, string> = {
   ...annualMessages,

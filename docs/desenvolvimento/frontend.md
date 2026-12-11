@@ -1160,7 +1160,13 @@ contratado em UTC (vigência do plano, período de cota) sai por
 `formatUtcInstant`, igual em qualquer fuso. A forma da palavra para uma
 contagem sai de `plural`, com 0 no plural ("0 arquivos"). Mensagens
 de erro por código do servidor passam por `messageForError` (`errors.ts`), com
-a tabela de cada área. CNPJ alfanumérico aceita letras e não usa teclado
+a tabela de cada área. Sessão, situação da organização, limite por minuto e
+plano vêm da tabela comum (`commonMessages`), que a da área substitui quando
+a tela tem uma ação mais precisa. Um código que nenhuma tabela conhece é uma
+recusa do servidor, não falha de conexão: a tela diz isso (`refused`) e
+reserva "confira sua conexão" para a falha sem resposta. Recusa que outra
+tentativa não muda (documento sem DANFE, XML original indisponível) não
+oferece "Tentar de novo". CNPJ alfanumérico aceita letras e não usa teclado
 exclusivamente numérico.
 
 ### Ações assíncronas

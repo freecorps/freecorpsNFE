@@ -277,3 +277,34 @@ it("explica que a operação de uma integração é controlada pela API dela", a
   expect(screen.getByRole("alert").textContent).toMatch(/Criado pela integração ERP Sintético/);
   state.queries["observability:operation"] = undefined;
 });
+
+it.each([
+  ["ACCESS_REVOKED", /O acesso que originou esta operação mudou.*Faça um novo pedido/],
+  [
+    "RECOVERY_BUDGET_EXHAUSTED",
+    /já usou as 12 retomadas.*Fale com o suporte informando a referência/,
+  ],
+  ["RECONCILIATION_REQUIRED", /resultado externo é incerto.*Não faça um novo pedido/],
+  ["ATTEMPTS_EXHAUSTED", /esgotou as tentativas.*Corrija a causa indicada em Situação/],
+  ["OPERATION_CONFLICT", /mudou de estado enquanto a página estava aberta/],
+  ["UNAUTHENTICATED", /Sua sessão terminou. Entre novamente/],
+  ["OUTRO_CODIGO", /O servidor recusou a ação. Recarregue a página/],
+])("retomar recusado com %s diz a causa e o que resta fazer", async (code, message) => {
+  state.search = { ref: "op1" };
+  state.queries["observability:operation"] = {
+    state: "paused",
+    attempts: 3,
+    nextAttemptAt: null,
+    generation: 1,
+    uncertain: false,
+  };
+  state.mutate.mockRejectedValueOnce(new ConvexError({ code }));
+  render(<Operations org={org} contextKey="ctx" />);
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Retomar operação" }));
+  });
+  const alert = screen.getByRole("alert").textContent ?? "";
+  expect(alert).toMatch(message);
+  expect(alert).not.toContain("Confira os dados e a ação permitida");
+  state.queries["observability:operation"] = undefined;
+});
