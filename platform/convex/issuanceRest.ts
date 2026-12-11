@@ -189,7 +189,8 @@ export const route = jsonRoute(
     const key = input.idempotencyKey;
 
     if (request.method === "POST") {
-      if (url.search || !route) return deny("NOT_FOUND");
+      if (!route) return deny("NOT_FOUND", { reason: "UNKNOWN_ROUTE" });
+      if (url.search) return deny("NOT_FOUND");
       if (route.name === "createIssuance") {
         // The contract already parsed the body with `issuanceRequest`.
         const { companyId, ...issuance } = route.value.body as IssuanceRequest;
@@ -247,7 +248,8 @@ export const route = jsonRoute(
       });
     }
 
-    if (route?.name !== "listIssuances" && route?.name !== "getIssuance") return deny("NOT_FOUND");
+    if (route?.name !== "listIssuances" && route?.name !== "getIssuance")
+      return deny("NOT_FOUND", { reason: "UNKNOWN_ROUTE" });
     const limitText = url.searchParams.get("limit") ?? "20";
     if (!/^\d{1,2}$/.test(limitText)) return deny("INVALID_PAGINATION");
     // The key's expiry was checked against the clock at admission (`observedAction`).

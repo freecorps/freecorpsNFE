@@ -43,7 +43,8 @@ export const dispatch = internalMutation({
 export const route = jsonRoute({ notFound: "Empresa não encontrada." }, async (input) => {
   const match = /^\/v1\/registry\/cnpj\/([A-Z0-9]{14})(\/refresh)?$/.exec(input.url.pathname);
   const post = input.request.method === "POST";
-  if (!match || post !== Boolean(match[2]) || !input.route) return deny("NOT_FOUND");
+  if (!match || post !== Boolean(match[2]) || !input.route)
+    return deny("NOT_FOUND", { reason: "UNKNOWN_ROUTE" });
   const companyId = post
     ? (input.route.value.body as { companyId: string }).companyId
     : input.url.searchParams.get("companyId");
