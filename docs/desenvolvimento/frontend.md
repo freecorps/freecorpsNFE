@@ -432,6 +432,60 @@ demais mostram "Não foi possível carregar esta página.". Os dois últimos tê
 "Tentar de novo", que refaz a página sem sair dela. Mudar de endereço ou de
 sessão esquece o erro (`route-errors.tsx`).
 
+### Sem conexão ou servidor fora
+
+O console lê a conexão por dois sinais que já chegam como eventos, sem
+consultar o servidor de novo nem trocar assinatura por polling
+(`lib/connection.ts`, #664): o `online`/`offline` do navegador, que sabe na
+hora que a rede caiu, e o estado do WebSocket do Convex, que percebe o
+servidor que parou de responder. Sem rede, o problema é `offline`; com rede e
+o WebSocket fechado por 5 s seguidos (`UNREACHABLE_MS`), é `unreachable`. Uma
+reconexão mais curta não mostra nada.
+
+- **Carga inicial.** No lugar de "Verificando sua sessão…", a espera mostra
+  "Sem conexão com a internet." ou "Não conseguimos falar com o servidor.".
+  Uma sessão que o Better Auth não conseguiu pedir (erro de rede, não 401)
+  também é servidor fora, e não "Entre para continuar.": sem resposta não há
+  prova de que a sessão terminou. O Better Auth pede a sessão de novo quando o
+  navegador volta a ficar online, e o layout protegido pede de novo a cada
+  nova conexão do Convex, que marca a volta do servidor; enquanto pede, o
+  aviso fica (o Better Auth limpa o erro durante o novo pedido).
+- **No meio do uso.** Uma faixa no rodapé de toda tela (`ConnectionBanner`,
+  `role="status"`) diz o mesmo sem tirar a página do lugar, e conta as
+  mutations que o cliente Convex segura e reenvia quando a conexão volta ("1
+  alteração aguarda a conexão para ser enviada e ainda não foi confirmada.").
+  As actions sem resposta aparecem à parte ("1 pedido ainda não teve resposta
+  do servidor e não foi confirmado."), sem prometer envio: a que já tinha
+  saído quando a conexão caiu é recusada pelo cliente, não reenviada. Enquanto a faixa está à vista, o fim
+  da página ganha espaço embaixo dela; a faixa fica acima da gaveta do
+  celular e abaixo de diálogos e menus. Só a
+  resposta do servidor confirma cada uma; a tela de sucesso vem depois dela.
+  Quando a página já diz o problema no lugar dela, a faixa some
+  (`useClaimConnectionMessage`), para não repetir a mensagem.
+- **Navegação.** O `lazyRouteComponent` do roteador recarrega o documento
+  quando o código de uma rota não baixa, o que resolve um deploy que trocou o
+  chunk, mas sem rede termina na página de erro do navegador, fora do console.
+  As rotas usam `routeComponent` (`routes.tsx`), que, com o navegador
+  offline ou nos 10 s depois do evento `online` (`RECONNECT_GRACE_MS`; o
+  evento costuma vir antes de o DNS responder), troca essa falha por
+  `PageOfflineError`: a rota mostra "Esta página não carregou: sem conexão
+  com a internet." com "Tentar de novo" e baixa o código sozinha no evento
+  `online` e a cada nova conexão do Convex. Fora disso, a recarga do deploy
+  continua.
+- **Ação.** Sem rede, a ação é conferir a conexão, e não há botão de
+  recarregar, que terminaria na página de erro do navegador. Com o servidor
+  fora, "Recarregar a página" fica ao lado do aviso. Nos dois casos as
+  assinaturas voltam sozinhas quando o WebSocket reconecta.
+
+O layout da organização continua desmontando formulários e consultas
+privadas quando o WebSocket cai ([Entrada de contexto](#entrada-de-contexto)).
+Abrir o console sem rede nenhuma não chega ao código do painel: o navegador
+mostra a própria página de erro, porque o console não tem service worker. Numa
+rede sem internet de fato (portal cativo), o navegador se diz online: o aviso
+é o de servidor fora, e recarregar ali também termina na página de erro do
+navegador. Um token do Convex que venceu sem rede e não foi renovado continua
+levando a "Entre para continuar." depois que a sessão do Better Auth responde.
+
 ### Padrões de página
 
 Um ajuste de configuração usa `Card` com `className="ui-card--split"`: o

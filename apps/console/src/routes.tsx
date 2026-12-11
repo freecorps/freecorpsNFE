@@ -56,6 +56,7 @@ import { Frame, PagePending, RouteError, SessionMessage } from "./session/sessio
 import { Login } from "./session/login";
 import { buttonClass } from "./ui/button";
 import { SandboxOnly } from "./lib/sandbox-only";
+import { offlineAware } from "./lib/connection";
 
 const Prototype = import.meta.env.DEV
   ? lazy(() => import("./dev/prototype").then((m) => ({ default: m.Prototype })))
@@ -66,6 +67,14 @@ const ComponentReference = import.meta.env.DEV
   : null;
 
 /**
+ * A route's code in its own chunk. Offline, a download that fails stays in the console as the
+ * route's error, which retries when the network comes back, instead of the router's reload that
+ * would end on the browser's error page (#664).
+ */
+const routeComponent: typeof lazyRouteComponent = (importer, exportName) =>
+  lazyRouteComponent(offlineAware(importer), exportName);
+
+/**
  * A page of an organization, in its own chunk. The router downloads it together with the
  * organization layout (and on hover or focus of a link, `defaultPreload: "intent"`), never after
  * the organization's query answered; the page reads the authorized organization from the layout.
@@ -74,7 +83,7 @@ function organizationPage<M>(
   load: () => Promise<M>,
   render: (module: M, scope: OrganizationScope, params: PageParams) => ReactNode,
 ) {
-  return lazyRouteComponent(
+  return routeComponent(
     () =>
       load().then((module) => ({
         default: function OrganizationPageRoute() {
@@ -182,7 +191,7 @@ const accountRoutes = (
     getParentRoute: () => rootRoute,
     path: `/${mode}` as const,
     validateSearch: accountSearch,
-    component: lazyRouteComponent(
+    component: routeComponent(
       () =>
         import("./session/account-forms").then((m) => ({
           default: () => <m.AccountForm mode={mode} />,
@@ -201,7 +210,7 @@ const authenticatedRoute = createRoute({
   // The shell, its menu and the session check in their own chunk (#566): the login and the
   // account screens do not download them. console-entry.ts asks for it with main on the pages
   // behind the login.
-  component: lazyRouteComponent(() => import("./session/protected-layout"), "ProtectedLayout"),
+  component: routeComponent(() => import("./session/protected-layout"), "ProtectedLayout"),
 });
 const consoleRoute = createRoute({
   getParentRoute: () => authenticatedRoute,
@@ -211,12 +220,12 @@ const overviewRoute = createRoute({
   getParentRoute: () => consoleRoute,
   path: "/",
   validateSearch: taskOnTheWay,
-  component: lazyRouteComponent(() => import("./session/console-home"), "Overview"),
+  component: routeComponent(() => import("./session/console-home"), "Overview"),
 });
 const diagnosticsRoute = createRoute({
   getParentRoute: () => consoleRoute,
   path: "/diagnostico",
-  component: lazyRouteComponent(() => import("./session/console-home"), "Diagnostics"),
+  component: routeComponent(() => import("./session/console-home"), "Diagnostics"),
 });
 const componentsRoute = createRoute({
   getParentRoute: () => consoleRoute,
@@ -274,15 +283,12 @@ function PrototypeRoute() {
 const invitationRoute = createRoute({
   getParentRoute: () => authenticatedRoute,
   path: "/accept-invitation",
-  component: lazyRouteComponent(
-    () => import("./organizations/accept-invitation"),
-    "AcceptInvitation",
-  ),
+  component: routeComponent(() => import("./organizations/accept-invitation"), "AcceptInvitation"),
 });
 const accountRoute = createRoute({
   getParentRoute: () => authenticatedRoute,
   path: "/account",
-  component: lazyRouteComponent(() => import("./session/account-settings"), "AccountSettings"),
+  component: routeComponent(() => import("./session/account-settings"), "AccountSettings"),
 });
 /**
  * The archived text of a version of the fiscal capture terms (#428), behind the login. `voltar` is
@@ -295,7 +301,7 @@ const captureTermsRoute = createRoute({
     const voltar = safeRedirect(search.voltar);
     return voltar ? { voltar } : {};
   },
-  component: lazyRouteComponent(() => import("./terms/capture-terms"), "CaptureTermsPage"),
+  component: routeComponent(() => import("./terms/capture-terms"), "CaptureTermsPage"),
 });
 /**
  * The legal texts the organization accepts or that apply to everyone (#428): public, outside the
@@ -309,22 +315,22 @@ const termsOfUseRoute = createRoute({
     const voltar = safeRedirect(search.voltar);
     return voltar ? { voltar } : {};
   },
-  component: lazyRouteComponent(() => import("./terms/public-texts"), "TermsOfUsePage"),
+  component: routeComponent(() => import("./terms/public-texts"), "TermsOfUsePage"),
 });
 const currentTermsOfUseRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/termos",
-  component: lazyRouteComponent(() => import("./terms/public-texts"), "CurrentTermsOfUsePage"),
+  component: routeComponent(() => import("./terms/public-texts"), "CurrentTermsOfUsePage"),
 });
 const currentPrivacyPolicyRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/privacidade",
-  component: lazyRouteComponent(() => import("./terms/public-texts"), "CurrentPrivacyPolicyPage"),
+  component: routeComponent(() => import("./terms/public-texts"), "CurrentPrivacyPolicyPage"),
 });
 const privacyPolicyRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/privacidade/$version",
-  component: lazyRouteComponent(() => import("./terms/public-texts"), "PrivacyPolicyPage"),
+  component: routeComponent(() => import("./terms/public-texts"), "PrivacyPolicyPage"),
 });
 const appRoute = createRoute({
   getParentRoute: () => authenticatedRoute,
@@ -334,16 +340,13 @@ const organizationsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/",
   validateSearch: taskOnTheWay,
-  component: lazyRouteComponent(
-    () => import("./organizations/organization-list"),
-    "OrganizationHome",
-  ),
+  component: routeComponent(() => import("./organizations/organization-list"), "OrganizationHome"),
 });
 /** The organization: authorized once by its layout, kept across its pages. */
 const organizationRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "$organizationSlug",
-  component: lazyRouteComponent(
+  component: routeComponent(
     () => import("./organizations/organization-layout"),
     "OrganizationLayout",
   ),
@@ -352,7 +355,7 @@ const organizationHomeRoute = createRoute({
   getParentRoute: () => organizationRoute,
   path: "/",
   ...view("overview"),
-  component: lazyRouteComponent(
+  component: routeComponent(
     () => import("./organizations/organization-home"),
     "OrganizationOverviewRoute",
   ),
@@ -376,7 +379,7 @@ const organizationSettingsRoute = createRoute({
   getParentRoute: () => organizationRoute,
   path: "settings/$section",
   ...view("settings"),
-  component: lazyRouteComponent(
+  component: routeComponent(
     () => import("./organizations/organization-settings"),
     "OrganizationSettingsRoute",
   ),

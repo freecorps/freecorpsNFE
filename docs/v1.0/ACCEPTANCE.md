@@ -66,6 +66,16 @@ recuperação de uso único e a recusa do código por e-mail; `two-factor.test.t
 `login.test.tsx` e `recent-login.test.tsx` provam as telas. Nenhum aplicativo
 autenticador real foi usado contra o site hospedado.
 
+O console diz quando a rede cai ou o servidor não responde, na carga inicial,
+na navegação e no meio do uso, e volta sozinho quando a conexão retorna
+([frontend.md](../desenvolvimento/frontend.md#sem-conexão-ou-servidor-fora),
+#664). `connection.test.tsx` e `session-guard.test.tsx` provam as telas; a
+jornada `apps/console/e2e/connection.mjs` prova os cinco cenários no Chromium
+contra o Convex local, com a rede cortada pela emulação do Playwright e o
+servidor bloqueado no navegador. Não houve ensaio com rede real caindo nem
+contra o site hospedado, e abrir o console sem rede nenhuma ainda mostra a
+página de erro do navegador.
+
 Código implementado, publicação em um ambiente e aceite são estados distintos.
 Um contrato documentado ou um teste local não comprova a jornada inteira,
 compatibilidade com todas as fontes fiscais ou prontidão de produção. A tabela
