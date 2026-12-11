@@ -35,6 +35,7 @@ const domains: [name: string, modules: string[]][] = [
       "telemetryRetention",
       "lib/accessSchema",
       "lib/apiUsageRetention",
+      "lib/chainGuard",
       "lib/observabilitySchema",
       "lib/operationSources",
       "lib/operationalAudit",
@@ -97,6 +98,7 @@ const domains: [name: string, modules: string[]][] = [
   [
     "operations",
     [
+      "chainInspection",
       "operationRest",
       "operationWorker",
       "operations",
