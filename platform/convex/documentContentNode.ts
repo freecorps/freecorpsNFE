@@ -8,6 +8,7 @@ import { internalAction } from "./_generated/server";
 import { readStoredContent, type ContentStorage } from "./lib/documentContentRead";
 import {
   extractParts,
+  selectedPlan,
   storedRef,
   type ContentPlan,
   type PlannedParts,
@@ -39,10 +40,7 @@ export async function resolveParts(storage: ContentStorage, plan: ContentPlan) {
 }
 
 /** A selection answered with `{ $plan }`; anything else is already the response. */
-function unwrap(selected: string): ContentPlan | null {
-  const value = JSON.parse(selected) as { $plan?: ContentPlan };
-  return value && typeof value === "object" && value.$plan ? value.$plan : null;
-}
+const unwrap = selectedPlan;
 
 /** Three tries before giving up when the document keeps changing between selections. */
 const MAX_TRIES = 3;
@@ -95,7 +93,7 @@ const restArgs = {
   path: v.string(),
   search: v.string(),
 };
-/** REST routes of `documentRest.plannedPath`: detail, `json`, `items`, `events` and `versions`. */
+/** REST reads of `documentRest.dispatch` whose selection needs a blob (`lib/documentRender.ts`). */
 export const restRead = internalAction({
   args: restArgs,
   returns: v.string(),

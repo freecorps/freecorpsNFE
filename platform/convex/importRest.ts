@@ -10,6 +10,8 @@ import { reprocessArtifact } from "./importProcessing";
 import { historyPlan } from "./importHistory";
 import { retryImportAdmission } from "./lib/importAdmission";
 import { currentRow } from "./lib/coldArchiveCurrent";
+import { selectedPlan } from "./lib/documentContentPlan";
+import { selection } from "./lib/documentRender";
 
 export const dispatch = internalMutation({
   args: {
@@ -80,7 +82,7 @@ export const dispatch = internalMutation({
     const batch = match ? await currentRow(ctx, key.organizationId, "imports", match[1]!) : null;
     if (!match || !batch) return deny("NOT_FOUND");
     await importAccess(ctx, batch, args.keyHash, args.method === "POST");
-    // GET goes to `read` through the Node reader (`documentContentNode.importRead`).
+    // GET goes to `read`, and through the Node reader (`documentContentNode.importRead`) when a blob is read.
     if (!match[2] || args.method !== "POST" || match[3] === "history") return deny("NOT_FOUND");
     const file = await currentRow(ctx, key.organizationId, "importFiles", match[2]);
     if (!file || file.importId !== batch._id) return deny("NOT_FOUND");
@@ -92,8 +94,9 @@ export const dispatch = internalMutation({
   },
 });
 /**
- * The GET routes, read-only: the batch summary and a file's history. Both answer with a content
- * plan (`lib/documentContentPlan.ts`), since each `result` is the content of a version.
+ * The GET routes, read-only: the batch summary and a file's history. Each `result` is the content
+ * of a version: inline, the query answers rendered; with a blob, with the content plan
+ * (`lib/documentContentPlan.ts`) the Node reader resolves (`lib/documentRender.ts`, `selection`).
  */
 export const read = internalQuery({
   args: { keyHash: v.string(), environment: v.string(), path: v.string() },
@@ -105,10 +108,10 @@ export const read = internalQuery({
     const batch = match ? await currentRow(ctx, key.organizationId, "imports", match[1]!) : null;
     if (!match || !batch) return deny("NOT_FOUND");
     await importAccess(ctx, batch, args.keyHash, false);
-    if (!match[2]) return JSON.stringify({ $plan: await importSummaryPlan(ctx, batch) });
+    if (!match[2]) return selection(await importSummaryPlan(ctx, batch));
     const file = await currentRow(ctx, key.organizationId, "importFiles", match[2]);
     if (!file || file.importId !== batch._id) return deny("NOT_FOUND");
-    return JSON.stringify({ $plan: await historyPlan(ctx, file._id, args.keyHash) });
+    return selection(await historyPlan(ctx, file._id, args.keyHash));
   },
 });
 export const route = jsonRoute(
@@ -128,11 +131,15 @@ export const route = jsonRoute(
       const body: unknown = input.body;
       if (body && (typeof body !== "object" || Array.isArray(body) || Object.keys(body).length))
         return deny("INVALID_REQUEST");
-      const data = await input.ctx.runAction(internal.documentContentNode.importRead, {
+      const readArgs = {
         keyHash: input.keyHash,
         environment: input.environment,
         path: input.url.pathname,
-      });
+      };
+      // Inline content comes rendered from the query; only a blob needs the Node reader (#640).
+      let data = await input.ctx.runQuery(internal.importRest.read, readArgs);
+      if (selectedPlan(data))
+        data = await input.ctx.runAction(internal.documentContentNode.importRead, readArgs);
       return { data: JSON.parse(data) as unknown };
     }
     const dispatch = () => input.ctx.runMutation(internal.importRest.dispatch, dispatchArgs);

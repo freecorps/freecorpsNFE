@@ -136,6 +136,12 @@ export async function contentNeed(
   };
 }
 
+/** The plan of a selection answered with `{ $plan }`; `null` when it is already the response. */
+export function selectedPlan(selected: string): ContentPlan | null {
+  const value = JSON.parse(selected) as { $plan?: ContentPlan } | null;
+  return value && typeof value === "object" && value.$plan ? value.$plan : null;
+}
+
 /** The parts of a need already answered inline, for renderers that run without the action. */
 export function inlineParts(plan: ContentPlan): PlannedParts | null {
   const parts: PlannedParts = {};
