@@ -31,7 +31,14 @@ Valores fiscais e quantidades são **strings decimais exatas**, como `"1500.00"`
 
 ## Idempotência [#idempotencia]
 
-Escritas que podem ser repetidas aceitam `Idempotency-Key`, que identifica a intenção por projeto e operação. A mesma chave com o mesmo pedido devolve o resultado original com `reused: true`. A mesma chave com outro conteúdo responde `IDEMPOTENCY_CONFLICT`.
+As escritas marcadas como `idempotent` na coluna <Ui>Retry automático</Ui> da [tabela de operações](#operacoes) exigem o header `Idempotency-Key`; sem ele, a resposta é `INVALID_REQUEST`. A chave identifica a intenção por projeto e operação. A mesma chave com o mesmo pedido devolve o resultado original com `reused: true`. A mesma chave com outro conteúdo responde `IDEMPOTENCY_CONFLICT`.
+
+| Rotas                                                        | Formato da chave                                                           |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------- |
+| Webhooks (`/v1/webhook-endpoints`, `/v1/webhook-deliveries`) | 8 a 128 caracteres entre letras, dígitos, `-` e `_`                        |
+| As demais                                                    | 1 a 128 caracteres ASCII visíveis, sem espaço, como `pedido-42` ou um UUID |
+
+As outras escritas não levam a chave: um header enviado a elas é ignorado e não deduplica nada.
 
 Timeout não desfaz um pedido aceito. Depois de perder uma resposta, consulte o recurso antes de repetir.
 
@@ -46,19 +53,38 @@ Sucesso e erro usam envelopes diferentes, sempre com `requestId`:
 
 Decida pelo `code` e pelo `retryable`, nunca pelo texto de `message`. Guarde o `requestId` para o suporte, sem registrar a chave. Para pedir ajuda com um erro, envie o `code` e o `requestId` como em [Como pedir ajuda](/docs/ajuda#pedir-ajuda), sem XML, credenciais ou dados fiscais.
 
+A coluna <Ui>Repetível</Ui> diz o que a API responde em `retryable`. Só `UNAVAILABLE`, `RATE_LIMITED` e `SOURCE_COOLDOWN` vêm com `true`, com uma exceção: a cota do plano, descrita em [Limites](#limites), responde `RATE_LIMITED` com `retryable: false`. Repita só o que vier com `true`. Numa escrita, repita com a mesma `Idempotency-Key` ou, numa rota sem ela, consulte o recurso antes: depois de `UNAVAILABLE`, o pedido pode ter sido aceito.
+
 <ErrorCodes />
 
 ## Limites [#limites]
 
-| Limite                        | Valor                         |
-| ----------------------------- | ----------------------------- |
-| Chamadas REST por chave       | 60 por minuto                 |
-| Chamadas REST por organização | 120 por minuto                |
-| Novas reservas de importação  | 20 por minuto por organização |
-| Arquivos por reserva          | 20 XMLs, até 2 MiB cada       |
-| Destinos de webhook           | 20 por empresa e ambiente     |
+| Limite                              | Valor                         |
+| ----------------------------------- | ----------------------------- |
+| Chamadas REST por chave             | 60 por minuto                 |
+| Chamadas REST por organização       | 120 por minuto                |
+| Novas reservas de importação        | 20 por minuto por organização |
+| Arquivos por reserva                | 20 XMLs, até 2 MiB cada       |
+| Destinos de webhook                 | 20 por empresa e ambiente     |
+| Criar destino de webhook            | 10 por minuto por projeto     |
+| Editar ou desativar um destino      | 10 por minuto por destino     |
+| Rotacionar o segredo de um destino  | 3 por minuto por destino      |
+| Enviar teste sintético a um destino | 5 por minuto por destino      |
+| Reenviar entregas de um destino     | 5 por minuto por destino      |
+| Reenvios manuais de uma entrega     | 3                             |
+| Corpo JSON das rotas de webhook     | 8 KiB                         |
 
-Acima dos limites por minuto, a resposta é `RATE_LIMITED`, com `Retry-After`. Uma reserva com mais de 20 arquivos responde `INVALID_REQUEST`, e um arquivo declarado acima de 2 MiB, `INVALID_FILE`. O 21º destino de webhook da empresa no ambiente responde `ENDPOINT_LIMIT`. Cotas do plano contratado aparecem como `RATE_LIMITED`; cada ambiente tem o próprio saldo, e o sandbox não gasta a cota de produção. Limites de tamanho de cada campo estão no OpenAPI.
+`RATE_LIMITED` (HTTP 429) tem três origens nas chamadas com chave, e cada uma pede uma espera diferente:
+
+| Origem                                                  | `retryable` | `Retry-After`    | O que fazer                                                            |
+| ------------------------------------------------------- | ----------- | ---------------- | ---------------------------------------------------------------------- |
+| Chamadas REST por chave ou por organização              | `true`      | Sim, em segundos | Espere o `Retry-After` e repita.                                       |
+| Limite por ação (reservas e rotas de webhook da tabela) | `true`      | Não              | O limite vale por minuto: espere o minuto seguinte e repita.           |
+| Cota do plano contratado                                | `false`     | Não              | Repetir não adianta: espere a renovação mensal ou peça um plano maior. |
+
+Fora delas, o envio dos bytes e os downloads por ticket também respondem `RATE_LIMITED`, com `Retry-After`, depois de 30 tickets desconhecidos ou vencidos por minuto vindos do mesmo endereço.
+
+Uma reserva com mais de 20 arquivos ou com um arquivo declarado acima de 2 MiB responde `INVALID_REQUEST`, antes de qualquer envio. Bytes enviados acima de 2 MiB respondem `FILE_TOO_LARGE`, e bytes diferentes do tamanho ou do SHA-256 declarados, `INVALID_FILE`. O 21º destino de webhook da empresa no ambiente responde `ENDPOINT_LIMIT`, o quarto reenvio manual da mesma entrega, `OPERATION_CONFLICT`, e um corpo acima de 8 KiB numa rota de webhook, `FILE_TOO_LARGE`; nas outras rotas, o corpo JSON vai até 16 KiB. Cada ambiente tem o próprio saldo de cota, e o sandbox não gasta a cota de produção. Limites de tamanho de cada campo estão no OpenAPI.
 
 A captura em Produção exige plano vigente com cotas de consultas (ou notas, no Gratuito) e bytes,
 inclusive no plano gratuito. Se faltar esse plano, o pedido de nova consulta

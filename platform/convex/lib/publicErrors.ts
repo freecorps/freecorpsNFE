@@ -1,5 +1,5 @@
 import { ConvexError } from "convex/values";
-import { publicErrorStatus } from "@freecorps/contracts/external";
+import { publicErrorStatus, retryablePublicErrors } from "@freecorps/contracts/external";
 
 /**
  * The public error vocabulary of the REST API. The code and status are the contract; the message
@@ -189,7 +189,7 @@ export function publicError(error: unknown, notFound = "Recurso não encontrado.
     error: {
       code,
       message: code === "NOT_FOUND" ? notFound : (messages[code] ?? fallback),
-      retryable: code === "UNAVAILABLE" || code === "RATE_LIMITED" || code === "SOURCE_COOLDOWN",
+      retryable: (retryablePublicErrors as readonly string[]).includes(code),
       ...(field ? { field } : {}),
       ...(missing ? { missing } : {}),
       ...(nextAllowedAt !== undefined ? { nextAllowedAt } : {}),

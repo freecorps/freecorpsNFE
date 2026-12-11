@@ -4,9 +4,18 @@ description: Eventos, assinatura HMAC, retentativas e deduplicação. No fim, um
 contract: true
 ---
 
+## Antes de começar [#antes]
+
+Um destino de webhook pertence a um projeto, numa empresa e num ambiente. Para cadastrá-lo, a concessão do projeto para a empresa precisa do grupo <Ui>Webhooks</Ui> (`webhooks:manage`), além do escopo de cada evento escolhido, na tabela abaixo. No percurso <Ui>Conectar meu sistema</Ui> da [primeira chamada](/docs/primeira-chamada#chave), escolha as permissões <Ui>Importar, consultar e receber webhooks</Ui>; a opção <Ui>Importar XML e consultar documentos</Ui> não inclui webhooks. Num projeto que já existe, acrescente o grupo <Ui>Webhooks</Ui> em <Ui>Integrações</Ui> → o projeto → aba <Ui>Empresas e acesso</Ui>.
+
+- **Pelo painel**, a aba <Ui>Webhooks</Ui> do mesmo projeto lista e cadastra os destinos de cada empresa concedida e ambiente. Uma empresa sem `webhooks:manage` no ambiente aparece marcada como <Ui>sem permissão de webhooks</Ui>, com o link para editar o acesso.
+- **Pela API**, a chave também precisa de `webhooks:manage`. Uma chave gerada antes de ampliar a concessão não ganha o escopo: gere outra em <Ui>Chaves de API</Ui>. As chamadas estão em [Pela API](#api).
+
+A URL do destino é HTTPS, na porta 443, sem query, sem credenciais e com um nome DNS público: IP literal, `localhost` e nomes `.local` ou `.internal` são recusados com `INVALID_REQUEST` e `field: "url"`. Um túnel como o do [teste na sua máquina](#testar) atende a essas regras.
+
 ## Eventos [#eventos]
 
-Um destino de webhook pertence a um projeto, numa empresa e num ambiente, e assina os eventos que escolher. Cada evento exige um escopo na concessão do projeto.
+Cada destino assina os eventos que escolher. Cada evento exige um escopo na concessão do projeto.
 
 | Evento                                                  | Quando                                              | Escopo             |
 | ------------------------------------------------------- | --------------------------------------------------- | ------------------ |
@@ -72,7 +81,43 @@ A assinatura é HMAC-SHA256 sobre os bytes originais do corpo, precedidos por es
 <timestamp>.<versão-segredo>.<versão-envelope>.<eventId>.<deliveryId>.<versão-recurso>.
 ```
 
-Verifique antes de qualquer parser JSON. O [verificador do SDK](/docs/sdk#instalar) faz isso por você. Sem o SDK, calcule você mesmo o HMAC-SHA256 sobre o prefixo acima seguido dos bytes do corpo, com o segredo do webhook, e compare em tempo constante com o `v1` do cabeçalho [`X-Fnfe-Signature`](/docs/webhooks#payload).
+Verifique antes de qualquer parser JSON. O [verificador do SDK](/docs/sdk#instalar) faz isso por você. Sem o SDK, calcule você mesmo o HMAC-SHA256 sobre o prefixo acima seguido dos bytes do corpo, com o segredo do webhook, e compare em tempo constante com o `v1` do cabeçalho [`X-Fnfe-Signature`](/docs/webhooks#payload):
+
+- O segredo é a string inteira, `whsec_` incluído, como bytes UTF-8. Não decodifique o trecho hexadecimal nem remova o prefixo.
+- `<timestamp>` é o `t` do cabeçalho, em milissegundos, como texto; `<versão-segredo>` é o `k` da assinatura; os outros campos vêm dos headers `X-Fnfe-Webhook-Version`, `X-Fnfe-Event-Id`, `X-Fnfe-Delivery-Id` e `X-Fnfe-Resource-Version`.
+- O cabeçalho separa os campos por `;`. Durante uma rotação ele traz duas assinaturas, `t=…;k=1,v1=…;k=2,v1=…`: aceite a entrega se uma delas conferir com um segredo seu da mesma versão.
+
+```js title="Verificar sem o SDK (Node)"
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+function verify(body, headers, secret, secretVersion) {
+  const [t, ...signatures] = headers["x-fnfe-signature"].split(";");
+  const timestamp = t.slice(2);
+  const prefix =
+    [
+      timestamp,
+      secretVersion,
+      headers["x-fnfe-webhook-version"],
+      headers["x-fnfe-event-id"],
+      headers["x-fnfe-delivery-id"],
+      headers["x-fnfe-resource-version"],
+    ].join(".") + ".";
+  const expected = createHmac("sha256", secret) // "whsec_…", como texto
+    .update(prefix)
+    .update(body) // bytes originais, sem parse
+    .digest();
+  const tolerance = 5 * 60_000;
+  if (Math.abs(Date.now() - Number(timestamp)) > tolerance) return false;
+  return signatures.some((signature) => {
+    const match = /^k=(\d+),v1=([0-9a-f]{64})$/.exec(signature);
+    return (
+      match !== null &&
+      Number(match[1]) === secretVersion &&
+      timingSafeEqual(Buffer.from(match[2], "hex"), expected)
+    );
+  });
+}
+```
 
 ```ts title="Verificar com o SDK"
 import { verifyWebhook } from "@freecorps/freecorpsnfe-sdk/webhooks";
@@ -92,10 +137,11 @@ A tolerância padrão é de <Tolerance /> minutos para passado e futuro, então 
 ## Entrega e retentativas [#entrega]
 
 - A entrega é **pelo menos uma vez**. Não há garantia de ordem nem de exatamente uma vez.
-- Respostas `2xx` confirmam. `429`, `5xx` e falhas de rede geram até seis tentativas, com espera crescente de até uma hora. Outros `3xx` e `4xx` encerram a entrega como falha.
+- Respostas `2xx` confirmam. Cada tentativa espera a resposta por até 15 segundos; sem resposta nesse prazo, conta como falha de rede.
+- `429`, `5xx` e falhas de rede geram até seis tentativas, com espera crescente a partir de 5 segundos. Um `Retry-After` do seu receptor, em segundos ou data HTTP, adia a próxima tentativa por até 24 horas. Outros `3xx` e `4xx` encerram a entrega como falha.
 - Uma nova tentativa leva timestamp novo e conserva `eventId` e `deliveryId`.
-- O painel e a API permitem reenviar uma entrega manualmente.
-- Cada empresa admite até 20 destinos por ambiente.
+- O painel e a API permitem reenviar manualmente uma entrega entregue, com falha ou pausada, até três vezes por entrega, enquanto o destino estiver ativo.
+- Cada empresa admite até 20 destinos por ambiente. Os limites por minuto das rotas de webhook estão no [contrato](/docs/contrato#limites).
 
 <Callout type="warn" title="Assinatura válida não impede efeito duplicado">
   Grave o `eventId` e a última versão do recurso na mesma transação do seu efeito. Se o evento já
@@ -103,9 +149,108 @@ A tolerância padrão é de <Tolerance /> minutos para passado e futuro, então 
   uma assinatura inválida e `503` a uma falha temporária, para que a entrega seja repetida.
 </Callout>
 
+## Pela API [#api]
+
+As rotas de destino e de entrega pedem `webhooks:manage` na chave e na concessão, e o corpo JSON vai até 8 KiB. Os exemplos usam as variáveis do [passo a passo com curl](/docs/importar-xml#curl); no SDK, os métodos ficam em `client.webhooks`, como `client.webhooks.createEndpoint`.
+
+<Op id="createWebhookEndpoint" /> cadastra o destino e devolve o segredo, que aparece só nesta
+resposta:
+
+```bash title="Cadastrar o destino"
+curl -sS -X POST "$FREECORPS_BASE_URL/v1/webhook-endpoints" \
+  -H "Authorization: Bearer $FREECORPS_API_KEY" \
+  -H 'X-Environment: sandbox' \
+  -H 'Content-Type: application/json' \
+  --data "{\"companyId\":\"$FREECORPS_COMPANY_ID\",\"name\":\"Receptor de teste\",\"url\":\"https://receptor.example.com/webhook\",\"events\":[\"document.received\",\"import.completed\"]}"
+```
+
+```json title="Resposta"
+{
+  "data": {
+    "endpoint": {
+      "id": "…",
+      "name": "Receptor de teste",
+      "url": "https://receptor.example.com/webhook",
+      "events": ["document.received", "import.completed"],
+      "active": true,
+      "version": 1,
+      "secretVersion": 1,
+      "previousUntil": null,
+      "createdAt": 1765000000000
+    },
+    "secret": "whsec_…"
+  },
+  "requestId": "…"
+}
+```
+
+Guarde `secret` e `secretVersion` no cofre do receptor e copie o ID: `ENDPOINT_ID='…'`.
+
+<Op id="testWebhookEndpoint" /> envia o evento `webhook.test`, com `synthetic: true`. A
+`Idempotency-Key` é obrigatória, com 8 a 128 letras, dígitos, `-` ou `_`; a mesma chave devolve o
+mesmo `eventId`, sem outro envio. O destino precisa estar ativo.
+
+```bash title="Enviar teste"
+curl -sS -X POST "$FREECORPS_BASE_URL/v1/webhook-endpoints/$ENDPOINT_ID/test" \
+  -H "Authorization: Bearer $FREECORPS_API_KEY" \
+  -H 'X-Environment: sandbox' \
+  -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: teste-destino-001' \
+  --data '{}'
+```
+
+```json title="Resposta"
+{ "data": { "eventId": "…" }, "requestId": "…" }
+```
+
+<Op id="listWebhookDeliveries" /> mostra as entregas do destino em páginas, a mais recente primeiro,
+com `state`, `httpStatus` e `canRetry`:
+
+```bash title="Listar entregas"
+curl -sS "$FREECORPS_BASE_URL/v1/webhook-deliveries?endpointId=$ENDPOINT_ID" \
+  -H "Authorization: Bearer $FREECORPS_API_KEY" \
+  -H 'X-Environment: sandbox'
+```
+
+```json title="Resposta"
+{
+  "data": {
+    "items": [
+      {
+        "id": "…",
+        "eventId": "…",
+        "type": "webhook.test",
+        "resourceVersion": 1,
+        "state": "delivered",
+        "attempts": 1,
+        "resends": 0,
+        "generation": 2,
+        "nextAttemptAt": null,
+        "code": null,
+        "httpStatus": 204,
+        "durationMs": 180,
+        "response": null,
+        "createdAt": 1765000000000,
+        "canRetry": true
+      }
+    ],
+    "nextCursor": null
+  },
+  "requestId": "…"
+}
+```
+
+As outras operações:
+
+- <Op id="retryWebhookDelivery" /> reenvia uma entrega com `canRetry: true`, num destino ativo. O corpo leva o `generation` lido na lista, como `{"expectedGeneration": 2}`, e a `Idempotency-Key` segue o mesmo formato do teste. Cada entrega aceita até três reenvios.
+- <Op id="editWebhookEndpoint" /> altera nome, URL, eventos e `active`, com o `version` lido em `expectedVersion`. Envie todos os campos: `{"name": …, "url": …, "events": […], "active": false, "expectedVersion": 1}` desativa o destino.
+- <Op id="rotateWebhookSecret" /> gera um segredo novo, com `{"expectedVersion": 1, "overlapMs": 3600000}`. Durante `overlapMs`, até 24 horas, as entregas trazem as duas assinaturas, e `previousUntil` diz quando o segredo anterior deixa de valer. A rota não usa `Idempotency-Key`, e o segredo novo só aparece na resposta. Se ela se perder, leia o destino com <Op id="getWebhookEndpoint" />: se `secretVersion` subiu, o segredo anterior vale até `previousUntil`, e uma nova rotação só é aceita depois disso (antes, `ROTATION_IN_PROGRESS`).
+
+Um `version` ou `generation` desatualizado responde `ENDPOINT_CHANGED` ou `OPERATION_CONFLICT`: leia de novo e repita com o valor atual.
+
 ## Testar na sua máquina [#testar]
 
-O receptor de exemplo verifica a assinatura, consulta o documento e deduplica em SQLite. Você vai precisar de Node 22.23.4 ou mais recente, do [SDK](/docs/sdk#instalar) e de dois terminais, além daquele em que fez a [primeira chamada](/docs/primeira-chamada).
+O receptor de exemplo verifica a assinatura, consulta o documento e deduplica em SQLite. Você vai precisar de Node 22.13 ou mais recente, pelo `node:sqlite`, do [SDK](/docs/sdk#instalar) e de dois terminais, além daquele em que fez a [primeira chamada](/docs/primeira-chamada).
 
 <Steps>
 <Step>
@@ -149,7 +294,7 @@ Espere a URL `https://….trycloudflare.com` e deixe o terminal aberto. A URL mu
 
 ### Cadastre o destino [#destino]
 
-No painel, na empresa de teste e em sandbox, abra <Ui>Webhooks</Ui> → <Ui>Novo destino</Ui>. Em URL HTTPS, cole a URL do túnel seguida de `/webhook`. Selecione os eventos `document.received`, `document.updated`, `document.event_received` e `import.completed` e clique em <Ui>Criar destino</Ui>.
+Confira primeiro se a concessão tem o grupo <Ui>Webhooks</Ui>, como em [Antes de começar](#antes). No painel, abra <Ui>Integrações</Ui> → o projeto da primeira chamada → aba <Ui>Webhooks</Ui>, escolha a empresa de demonstração em sandbox e clique em <Ui>Novo destino</Ui>. Em <Ui>URL HTTPS</Ui>, cole a URL do túnel seguida de `/webhook`. Selecione os eventos `document.received`, `document.updated`, `document.event_received` e `import.completed` e clique em <Ui>Criar destino</Ui>.
 
 O segredo exibido é o do webhook, diferente da chave de API, e aparece uma vez só. Antes de fechar a tela, salve-o em `segredos-locais.json`, em UTF-8 sem BOM:
 
@@ -164,9 +309,13 @@ Mantenha esse arquivo fora do Git.
 
 ### Inicie o receptor [#iniciar]
 
-No segundo terminal, com as mesmas variáveis da primeira chamada:
+No segundo terminal, na pasta do receptor, defina a URL da API e a chave, as mesmas da primeira chamada, e inicie o receptor. A chave é pedida sem eco; o receptor a usa para consultar o documento de cada evento e precisa de `documents:read`.
 
 ```powershell title="PowerShell"
+$env:FREECORPS_BASE_URL = 'https://api.nfe.freecorps.com.br'
+$chave = Read-Host 'Chave de API' -AsSecureString
+$env:FREECORPS_API_KEY = [System.Net.NetworkCredential]::new('', $chave).Password
+Remove-Variable chave
 $env:FREECORPS_ENVIRONMENT = 'sandbox'
 $env:FREECORPS_WEBHOOK_SECRETS_FILE = './segredos-locais.json'
 $env:FREECORPS_WEBHOOK_DATABASE = './eventos.sqlite'
@@ -178,6 +327,9 @@ node sdk-webhook-receiver.mjs --serve
 <summary>Alternativa em Bash</summary>
 
 ```bash title="Bash"
+export FREECORPS_BASE_URL='https://api.nfe.freecorps.com.br'
+read -r -s -p 'Chave de API: ' FREECORPS_API_KEY; echo
+export FREECORPS_API_KEY
 export FREECORPS_ENVIRONMENT='sandbox'
 export FREECORPS_WEBHOOK_SECRETS_FILE='./segredos-locais.json'
 export FREECORPS_WEBHOOK_DATABASE='./eventos.sqlite'
@@ -194,7 +346,7 @@ Deve aparecer **Receptor disponível em /webhook**.
 
 ### Gere um evento e confira [#conferir]
 
-Rode a primeira chamada de novo com outra chave de idempotência, por exemplo `importacao-sintetica-002`. No painel, a entrega deve aparecer como <Ui>Entregue</Ui>, com HTTP 204.
+Primeiro, na aba <Ui>Webhooks</Ui>, clique em <Ui>Enviar teste sintético</Ui>: o evento `webhook.test` prova a assinatura e o túnel sem importar nada. Depois, rode a primeira chamada de novo com outra chave de idempotência, por exemplo `importacao-sintetica-002`. No painel, as entregas devem aparecer como <Ui>Entregue</Ui>, com HTTP 204.
 
 Clique em <Ui>Reenviar entrega</Ui>. O receptor responde 204 de novo, mas não repete o efeito: o `eventId` já está gravado em `eventos.sqlite`.
 
