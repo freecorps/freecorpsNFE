@@ -45,7 +45,8 @@ FILES = [
     "evCancPrestDesacordo_v4.00.xsd",
 ]
 SCHEMA = "{http://www.w3.org/2001/XMLSchema}"
-# Distribution of DF-e of interest to the CT-e actors (NT 2015.002 v1.05), read on 2026-12-11:
+# Distribution of DF-e of interest to the CT-e actors (NT 2015.002, listed as v1.05 on the portal;
+# the PDF cover says 1.04), read on 2026-12-11:
 # request, answer and their types. The XMLDSig copy in the archive is not included by them.
 DIST_DEST = ROOT / "packages/fiscal-nfe/schemas/cte-distribution"
 DIST_SRC = ROOT / "packages/fiscal-nfe/src/cte-distribution"
@@ -55,10 +56,12 @@ DIST_CODE = "l6I2ehbBicE="
 DIST_PINNED = "f546a5792e2b70af28a825a944a34e0e91a78722d014be021d86318217f3b7b6"
 DIST_FOLDER = "PL_CTeDistDFe_100/"
 DIST_FILES = ["distDFeInt_v1.00.xsd", "retDistDFeInt_v1.00.xsd", "tiposDistDFe_v1.00.xsd"]
-REDISTRIBUTION = {"license": "not-explicitly-stated",
-                  "source": "Official CT-e portal archive (state finance secretariats and Receita Federal)",
-                  "xmldsig": "W3C Software Notice and License 19980720, full text in LICENSING.md",
-                  "decision": "Redistributed unmodified under the 2026-10-20 maintainer decision for official schemas; see LICENSING.md"}
+# The XMLDSig note only where the catalog includes the XMLDSig schema (the layout package).
+def redistribution(xmldsig):
+    return {"license": "not-explicitly-stated",
+            "source": "Official CT-e portal archive (state finance secretariats and Receita Federal)",
+            **({"xmldsig": "W3C Software Notice and License 19980720, full text in LICENSING.md"} if xmldsig else {}),
+            "decision": "Redistributed unmodified under the 2026-10-20 maintainer decision for official schemas; see LICENSING.md"}
 
 
 def sha(data):
@@ -116,7 +119,7 @@ def decimal_fields(catalog):
     return dict(sorted(result.items()))
 
 
-def pin(package, code, pinned, folder, names, dest, retrieved_at):
+def pin(package, code, pinned, folder, names, dest, retrieved_at, rights):
     """Fetch (with --download) or read the cached archive, refuse another hash, write each XSD
     unmodified with its manifest, and return the runtime catalog."""
     (dest / package).mkdir(parents=True, exist_ok=True)
@@ -147,7 +150,7 @@ def pin(package, code, pinned, folder, names, dest, retrieved_at):
                       "runtimeUtf8Sha256": sha(xml.encode())})
     manifest = {"version": 1, "retrievedAt": retrieved_at,
                 "sources": [{"id": package, "source": url, "archiveSha256": pinned, "nested": None}],
-                "files": files, "redistribution": REDISTRIBUTION}
+                "files": files, "redistribution": rights}
     (dest / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
     return catalog, files
 
@@ -159,14 +162,15 @@ def write_catalog(src, catalog):
 
 def main():
     CACHE.mkdir(parents=True, exist_ok=True)
-    catalog, files = pin(PACKAGE, CODE, PINNED, FOLDER, FILES, DEST, RETRIEVED_AT)
+    catalog, files = pin(PACKAGE, CODE, PINNED, FOLDER, FILES, DEST, RETRIEVED_AT,
+                          redistribution(True))
     write_catalog(SRC, catalog)
     policy = {"catalogSha256": sha(json.dumps(catalog, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()),
               "decimalFields": decimal_fields(catalog)}
     (SRC / "schema-policy.json").write_text(json.dumps(policy, indent=2) + "\n", encoding="utf-8", newline="\n")
     print(f"Pinned {len(files)} CT-e XSDs from {PACKAGE}")
     catalog, files = pin(DIST_PACKAGE, DIST_CODE, DIST_PINNED, DIST_FOLDER, DIST_FILES, DIST_DEST,
-                         DIST_RETRIEVED_AT)
+                         DIST_RETRIEVED_AT, redistribution(False))
     write_catalog(DIST_SRC, catalog)
     print(f"Pinned {len(files)} CT-e distribution XSDs from {DIST_PACKAGE}")
 

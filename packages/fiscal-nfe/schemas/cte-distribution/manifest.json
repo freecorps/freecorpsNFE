@@ -41,7 +41,6 @@
   "redistribution": {
     "license": "not-explicitly-stated",
     "source": "Official CT-e portal archive (state finance secretariats and Receita Federal)",
-    "xmldsig": "W3C Software Notice and License 19980720, full text in LICENSING.md",
     "decision": "Redistributed unmodified under the 2026-10-20 maintainer decision for official schemas; see LICENSING.md"
   }
 }

@@ -1,5 +1,5 @@
 /**
- * Conector da distribuição DF-e de interesse dos atores do CT-e (NT 2015.002 v1.05, #688):
+ * Conector da distribuição DF-e de interesse dos atores do CT-e (NT 2015.002, #688):
  * montagem do pedido, interpretação da resposta e `distributeCte` com transporte e credencial
  * injetados, como o conector de NF-e (`./distribution`). Subpath próprio
  * (`@freecorps/fiscal-nfe/cte-distribution`), com catálogo próprio (`PL_CTeDistDFe_100`): não
@@ -142,7 +142,7 @@ export function parseCteDistribution(
 // Root of an event envelope, after the optional declaration and comments; only these are parsed
 // again (see `envelopeEventType` of the NF-e connector).
 const EVENT_ROOT =
-  /^﻿?\s*(?:<\?xml[^?]*\?>\s*)?(?:<!--(?:[^-]|-(?!->))*-->\s*)*<(?:[\w.-]+:)?procEventoCTe[\s/>]/;
+  /^\uFEFF?\s*(?:<\?xml[^?]*\?>\s*)?(?:<!--(?:[^-]|-(?!->))*-->\s*)*<(?:[\w.-]+:)?procEventoCTe[\s/>]/;
 /**
  * Shallow read of the `tpEvento` of a `procEventoCTe` envelope (CT-e and CT-e OS events). It never
  * fails the answer: any other envelope, an unknown layout or a malformed field is `null`.

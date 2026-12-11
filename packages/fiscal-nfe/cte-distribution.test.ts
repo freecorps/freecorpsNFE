@@ -97,7 +97,7 @@ it("refuses an invalid request before anything is sent", async () => {
         return answer();
       },
     }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("DISTRIBUTION_SCHEMA_INVALID");
   expect(sent).toBe(0);
 });
 

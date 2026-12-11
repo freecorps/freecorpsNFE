@@ -13,13 +13,15 @@ envio. Passe o mesmo `mode` a `parseDistribution`: na resposta de
 envelope fica com o chamador: `envelopeAccessKey` a lê de resumos, NF-e
 processadas e eventos e devolve `null` quando não consegue confirmá-la.
 
-A entrada principal reexporta tudo da NF-e. Quatro subcaminhos carregam menos:
+A entrada principal reexporta tudo da NF-e. Cinco subcaminhos carregam menos:
 `@freecorps/fiscal-nfe/distribution` traz só o conector de distribuição, com o
 XML protegido e o XSD, sem `xml-crypto`, `pdf-lib` nem a normalização;
 `@freecorps/fiscal-nfe/manifestation` traz a Ciência da Operação
 ([Ciência da Operação](#ciência-da-operação)); `@freecorps/fiscal-nfe/danfe`
-traz o gerador de DANFE ([DANFE](#danfe)); e `@freecorps/fiscal-nfe/cte` traz a
-leitura do CT-e ([CT-e e CT-e OS](#ct-e-e-ct-e-os)).
+traz o gerador de DANFE ([DANFE](#danfe)); `@freecorps/fiscal-nfe/cte` traz a
+leitura do CT-e ([CT-e e CT-e OS](#ct-e-e-ct-e-os)); e
+`@freecorps/fiscal-nfe/cte-distribution` traz só o conector da distribuição
+DF-e do CT-e, com o seu XSD.
 
 > [!WARNING]
 > Este componente exige atenção reforçada nas próximas integrações. A revisão
