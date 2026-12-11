@@ -23,6 +23,13 @@
     width: 100%;
     max-width: 640px;
   }
+  /* Vários cartões na coluna estreita guardam entre si o mesmo espaço que `Page` dá aos cartões
+     das telas largas, como em Configurações da organização. Herdar o `gap` de `.ui-page`
+     acompanha também a redução dele em telas estreitas. */
+  .gestao-narrow-page--cards {
+    display: grid;
+    gap: inherit;
+  }
   .gestao-closure {
     width: 100%;
     max-width: var(--content-width);
