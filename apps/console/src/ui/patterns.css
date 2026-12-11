@@ -111,12 +111,20 @@
     grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
     gap: var(--space-2) var(--space-4);
   }
-  /* Muitas empresas no convite (#649): a lista rola dentro de uma altura fixa, não a página. */
+  /* A list of choices that loads (the invitation's companies, with a search above ten, #649):
+     it scrolls inside a fixed height, so a long list does not push the page, and its skeleton
+     takes that same height while it loads (#645). The padding keeps the focus ring inside the
+     scroll box. */
   .gestao-choices--scroll {
-    max-height: 320px;
+    max-height: 15rem;
     overflow-y: auto;
     overscroll-behavior: contain;
     padding: 2px;
+    margin: -2px;
+  }
+  .gestao-choices--loading {
+    height: 15rem;
+    overflow: hidden;
   }
 
   /* ---------------------------------------------------------------- Referência copiável */

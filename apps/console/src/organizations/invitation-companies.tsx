@@ -15,7 +15,7 @@ import { plural } from "../lib/format";
 import { useSettled } from "../lib/product-components";
 import { More } from "../lib/load-more";
 import { Checkbox, FormField, Input } from "../ui/form";
-import { Callout, SkeletonBlock } from "../ui/layout";
+import { Callout, Skeleton, SkeletonBlock, SkeletonText } from "../ui/layout";
 
 // The companies of an invitation (#32): the choice when inviting, the summary in the list and
 // on the acceptance screen, and the result of the acceptance. The server decides what is
@@ -42,6 +42,36 @@ export const pickerGridLimit = 10;
 
 type PickerCompany = { id: Id<"companies">; name: string; cnpj: string };
 
+/**
+ * The picker while the companies load: the scroll box of the choices at its full height and the
+ * line below it, so the list arrives without pushing the invitations card out of place (#645).
+ */
+function ChoicesSkeleton() {
+  // Two children of the fieldset, as the list and its line below are, so its gap applies too.
+  return (
+    <>
+      <div className="gestao-choices gestao-choices--scroll gestao-choices--loading" role="status">
+        <span className="ui-visually-hidden">Carregando as empresas…</span>
+        {Array.from({ length: 12 }, (_, index) => (
+          <div className="gestao-choice" key={index} aria-hidden="true">
+            <span className="ui-checkbox">
+              <Skeleton width={16} height={16} />
+              <span>
+                <SkeletonText width="9em" />
+                <span className="ui-checkbox__help">
+                  <SkeletonText width="8em" />
+                </span>
+              </span>
+            </span>
+          </div>
+        ))}
+      </div>
+      <p className="gestao-help" aria-hidden="true">
+        <SkeletonText width="20em" />
+      </p>
+    </>
+  );
+}
 /**
  * The companies the invited person will reach, for a role that needs grants. Owner and admin
  * reach every company; for them the choice does not appear, so it never reads as a limit.
@@ -124,7 +154,7 @@ export function InvitationCompanyPicker({
     <fieldset className="gestao-fieldset" disabled={disabled}>
       <legend>Empresas que a pessoa poderá acessar</legend>
       {status === "LoadingFirstPage" ? (
-        <SkeletonBlock label="Carregando as empresas…" lines={2} />
+        <ChoicesSkeleton />
       ) : results.length === 0 ? (
         <p className="gestao-help">
           Nenhuma empresa cadastrada. A pessoa entra sem acesso a empresas; conceda depois, em cada
@@ -174,7 +204,7 @@ export function InvitationCompanyPicker({
               )}
             </>
           ) : (
-            <div className="gestao-choices">{results.map(choice)}</div>
+            <div className="gestao-choices gestao-choices--scroll">{results.map(choice)}</div>
           )}
           <p className="gestao-help" aria-live="polite">
             {selected.length === 0
