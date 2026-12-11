@@ -165,13 +165,20 @@
   .app-search > span:first-of-type {
     flex: 1;
   }
+  /*
+   * Coluna `minmax(0, 1fr)`: a coluna `auto` não encolhe abaixo do nome inteiro do item, e
+   * quando a lista ganha barra vertical (no Sandbox a faixa do topo tira altura) o nome mais
+   * longo empurrava a lista para os lados, com barra horizontal. Assim o nome corta com "…".
+   */
   .app-nav {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
     margin-top: var(--space-4);
   }
   .app-nav__group {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 2px;
   }
   .app-nav__label {
