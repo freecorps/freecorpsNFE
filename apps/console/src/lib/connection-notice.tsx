@@ -27,11 +27,22 @@ export function connectionCopy(problem: ConnectionProblem) {
  * Mutations the Convex client holds until the connection comes back: never shown as done. The
  * client sends them again on reconnect; the server's answer is what confirms each one.
  */
-export function pendingWritesText(count: number) {
-  if (!(count > 0)) return null;
-  return count === 1
-    ? "1 alteração aguarda a conexão para ser enviada e ainda não foi confirmada."
-    : `${count} alterações aguardam a conexão para serem enviadas e ainda não foram confirmadas.`;
+export function pendingWritesText({ pendingWrites, pendingActions }: ConnectionProblem) {
+  const lines = [];
+  if (pendingWrites > 0)
+    lines.push(
+      pendingWrites === 1
+        ? "1 alteração aguarda a conexão para ser enviada e ainda não foi confirmada."
+        : `${pendingWrites} alterações aguardam a conexão para serem enviadas e ainda não foram confirmadas.`,
+    );
+  // An action is not sent again by the client: no promise about when it goes.
+  if (pendingActions > 0)
+    lines.push(
+      pendingActions === 1
+        ? "1 pedido ainda não teve resposta do servidor e não foi confirmado."
+        : `${pendingActions} pedidos ainda não tiveram resposta do servidor e não foram confirmados.`,
+    );
+  return lines.length ? lines.join(" ") : null;
 }
 
 /** Reloading needs the network: offline it would end on the browser's error page. */
@@ -51,7 +62,7 @@ function reloadAction(problem: ConnectionProblem, size?: "sm") {
 export function ConnectionNotice({ problem }: { problem: ConnectionProblem }) {
   useClaimConnectionMessage(true);
   const copy = connectionCopy(problem);
-  const pending = pendingWritesText(problem.pendingWrites);
+  const pending = pendingWritesText(problem);
   return (
     <Notice eyebrow="Conexão" title={copy.title} action={reloadAction(problem)}>
       {copy.description}
@@ -70,7 +81,7 @@ export function ConnectionBanner() {
   const claimed = useConnectionMessageClaimed();
   const shown = problem && !claimed ? problem : null;
   const copy = shown && connectionCopy(shown);
-  const pending = shown && pendingWritesText(shown.pendingWrites);
+  const pending = shown && pendingWritesText(shown);
   return (
     <div className="connection-banner" role="status">
       {shown && copy && (

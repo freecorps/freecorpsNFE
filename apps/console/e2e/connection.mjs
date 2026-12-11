@@ -184,8 +184,8 @@ await withLocalBrowser(root, "connection", async () => {
     await capture("6-navigation-recovered");
     report.scenarios.push("navigation-offline-notice-then-loads");
 
-    // 5. A write sent offline waits in the client: the banner counts it as not confirmed, and the
-    // screen shows success only after the server answers, once the network is back.
+    // 5. An invitation (a Convex action) sent offline: the banner counts it as without an answer
+    // and not confirmed, and the screen shows success only after the server answers.
     report.step = "write sent offline";
     await page
       .getByLabel("E-mail da pessoa")
@@ -194,7 +194,7 @@ await withLocalBrowser(root, "connection", async () => {
     await banner().getByText("Sem conexão com a internet.", { exact: true }).waitFor();
     await page.getByRole("button", { name: "Enviar convite", exact: true }).click();
     await banner()
-      .getByText("1 alteração aguarda a conexão para ser enviada e ainda não foi confirmada.", {
+      .getByText("1 pedido ainda não teve resposta do servidor e não foi confirmado.", {
         exact: true,
       })
       .waitFor();
@@ -204,7 +204,7 @@ await withLocalBrowser(root, "connection", async () => {
     await page.getByText("Convite enviado.", { exact: false }).waitFor({ timeout: 60_000 });
     assert.equal(
       await banner()
-        .getByText(/aguarda a conexão/)
+        .getByText(/não foi confirmad/)
         .count(),
       0,
     );

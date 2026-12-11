@@ -129,9 +129,12 @@ describe("perda de conexão no meio do uso (#664)", () => {
       "1 alteração aguarda a conexão para ser enviada e ainda não foi confirmada.",
     );
 
-    // An action already sent is rejected on the drop, not sent again: only mutations wait.
+    // An action is not sent again on reconnect: counted apart, with no promise of sending.
     act(() => connection.set({ inflightMutations: 2, inflightActions: 1 }));
     expect(region.textContent).toContain("2 alterações aguardam a conexão");
+    expect(region.textContent).toContain(
+      "1 pedido ainda não teve resposta do servidor e não foi confirmado.",
+    );
 
     setOnline(true);
     expect(region.textContent).toBe("");

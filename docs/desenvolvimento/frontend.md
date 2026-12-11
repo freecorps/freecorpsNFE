@@ -454,8 +454,9 @@ reconexão mais curta não mostra nada.
   `role="status"`) diz o mesmo sem tirar a página do lugar, e conta as
   mutations que o cliente Convex segura e reenvia quando a conexão volta ("1
   alteração aguarda a conexão para ser enviada e ainda não foi confirmada.").
-  Actions ficam fora da conta: a que já tinha saído quando a conexão caiu é
-  recusada pelo cliente, não reenviada. Enquanto a faixa está à vista, o fim
+  As actions sem resposta aparecem à parte ("1 pedido ainda não teve resposta
+  do servidor e não foi confirmado."), sem prometer envio: a que já tinha
+  saído quando a conexão caiu é recusada pelo cliente, não reenviada. Enquanto a faixa está à vista, o fim
   da página ganha espaço embaixo dela; a faixa fica acima da gaveta do
   celular e abaixo de diálogos e menus. Só a
   resposta do servidor confirma cada uma; a tela de sucesso vem depois dela.

@@ -12,11 +12,13 @@ import { useConvexConnectionState } from "convex/react";
  *   (the server is down, blocked or out of reach). A reconnect that ends sooner shows nothing.
  *
  * Mutations sent meanwhile wait in the Convex client and go when the connection comes back;
- * `pendingWrites` counts them so the screen can say nothing was confirmed yet.
+ * `pendingWrites` counts them so the screen can say nothing was confirmed yet. `pendingActions`
+ * counts the actions still without an answer, which the client does not send again.
  */
 export type ConnectionProblem = {
   kind: "offline" | "unreachable";
   pendingWrites: number;
+  pendingActions: number;
 };
 
 /** How long a closed WebSocket waits before the screen calls the server unreachable. */
@@ -57,11 +59,11 @@ export function useConnectionProblem(): ConnectionProblem | null {
   const online = useBrowserOnline();
   const state = useConvexConnectionState();
   const closedLong = useHeldFor(!state.isWebSocketConnected, UNREACHABLE_MS);
-  // Only mutations: the client sends them again on reconnect. An action already sent when the
-  // connection drops is rejected, not sent again, so it never "waits for the connection".
-  const pendingWrites = state.inflightMutations;
-  if (!online) return { kind: "offline", pendingWrites };
-  if (closedLong) return { kind: "unreachable", pendingWrites };
+  // Mutations are sent again on reconnect. An action already sent when the connection drops is
+  // rejected instead, so it is only "without an answer", never "waiting for the connection".
+  const pending = { pendingWrites: state.inflightMutations, pendingActions: state.inflightActions };
+  if (!online) return { kind: "offline", ...pending };
+  if (closedLong) return { kind: "unreachable", ...pending };
   return null;
 }
 

@@ -29,7 +29,9 @@ export function Pending({ sessionUnanswered = false }: { sessionUnanswered?: boo
   // even while the WebSocket has not noticed it yet.
   const problem =
     useConnectionProblem() ??
-    (sessionUnanswered ? { kind: "unreachable" as const, pendingWrites: 0 } : null);
+    (sessionUnanswered
+      ? { kind: "unreachable" as const, pendingWrites: 0, pendingActions: 0 }
+      : null);
   if (problem) return <ConnectionNotice problem={problem} />;
   return <PageSkeleton label="Verificando sua sessão…" />;
 }
