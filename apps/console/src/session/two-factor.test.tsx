@@ -2,10 +2,10 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
-const state = vi.hoisted(() => ({ enabled: false }));
+const state = vi.hoisted(() => ({ enabled: false, user: "ana" }));
 vi.mock("./auth", () => ({
   authClient: {
-    useSession: () => ({ data: { user: { twoFactorEnabled: state.enabled } } }),
+    useSession: () => ({ data: { user: { id: state.user, twoFactorEnabled: state.enabled } } }),
     twoFactor: {
       enable: vi.fn(),
       verifyTotp: vi.fn(),
@@ -28,6 +28,7 @@ const codes = Array.from({ length: 10 }, (_, i) => `codigo-${i}`);
 afterEach(() => {
   cleanup();
   state.enabled = false;
+  state.user = "ana";
   vi.clearAllMocks();
 });
 
@@ -68,8 +69,38 @@ describe("verificação em duas etapas na conta", () => {
     state.enabled = true;
     render(<TwoFactorCard />);
     expect(screen.getByText("codigo-9")).toBeTruthy();
+    // Someone else signing in on the same page never sees them.
+    cleanup();
+    state.user = "bia";
+    render(<TwoFactorCard />);
+    expect(screen.queryByText("codigo-9")).toBeNull();
+    cleanup();
+    state.user = "ana";
+    render(<TwoFactorCard />);
+    expect(screen.queryByText("codigo-9")).toBeNull();
+  });
+
+  it("os códigos ficam na tela de quem os recebeu até ela confirmar que guardou", async () => {
+    vi.mocked(authClient.twoFactor.generateBackupCodes).mockResolvedValue({
+      data: { backupCodes: codes },
+      error: null,
+    } as never);
+    state.enabled = true;
+    render(<TwoFactorCard />);
+    fireEvent.click(screen.getByRole("button", { name: "Gerar novos códigos de recuperação" }));
+    password();
+    fireEvent.click(screen.getByRole("button", { name: "Gerar códigos" }));
+    expect(await screen.findByText("codigo-9")).toBeTruthy();
+    cleanup();
+    render(<TwoFactorCard />);
+    expect(screen.getByText("codigo-9")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Já guardei os códigos" }));
-    expect(screen.getByRole("status").textContent).toBe("Verificação em duas etapas ativa.");
+    expect(screen.getByRole("status").textContent).toBe(
+      "Novos códigos de recuperação gerados. Os anteriores deixaram de valer.",
+    );
+    expect(screen.queryByText("codigo-0")).toBeNull();
+    cleanup();
+    render(<TwoFactorCard />);
     expect(screen.queryByText("codigo-0")).toBeNull();
   });
 

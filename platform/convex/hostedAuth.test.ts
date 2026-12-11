@@ -487,6 +487,44 @@ it("asks an enrolled person for the authenticator code or a single-use backup co
   };
   expect((await backup("203.0.113.4")).status).toBe(200);
   expect((await backup("203.0.113.5")).status).toBe(401);
+
+  // New backup codes and disabling ask the password; the new codes replace the old ones.
+  const signedIn = cookiesOf(verified, step);
+  const own = (path: string, body: Record<string, unknown>) =>
+    request(t, path, body, "203.0.113.3", signedIn);
+  expect((await own("/two-factor/generate-backup-codes", {})).status).toBe(400);
+  expect(
+    (await own("/two-factor/generate-backup-codes", { password: `${password}x` })).status,
+  ).toBe(400);
+  const renewed = await own("/two-factor/generate-backup-codes", { password });
+  expect(renewed.status).toBe(200);
+  const fresh = ((await renewed.json()) as { backupCodes: string[] }).backupCodes;
+  expect(fresh).toHaveLength(10);
+  const withCode = async (code: string, ip: string) => {
+    const again = await request(t, "/sign-in/email", { email, password }, ip);
+    return request(t, "/two-factor/verify-backup-code", { code }, ip, cookiesOf(again));
+  };
+  expect((await withCode(backupCodes[1]!, "203.0.113.6")).status).toBe(401);
+  expect((await withCode(fresh[0]!, "203.0.113.7")).status).toBe(200);
+
+  // Guessing codes meets the credential limit: five tries a minute per address.
+  vi.setSystemTime(Date.now() + 61_000);
+  const guess = await request(t, "/sign-in/email", { email, password }, "203.0.113.8");
+  const guessStep = cookiesOf(guess);
+  const tries = [];
+  for (let i = 0; i < 6; i++)
+    tries.push(
+      (await request(t, "/two-factor/verify-totp", { code: "000000" }, "203.0.113.8", guessStep))
+        .status,
+    );
+  expect(tries).toEqual([401, 401, 401, 401, 401, 429]);
+
+  expect((await own("/two-factor/disable", {})).status).toBe(400);
+  expect((await own("/two-factor/disable", { password: `${password}x` })).status).toBe(400);
+  expect((await own("/two-factor/disable", { password })).status).toBe(200);
+  // Disabled, the password alone signs in again.
+  const plain = await request(t, "/sign-in/email", { email, password }, "203.0.113.9");
+  expect(((await plain.json()) as { token?: string }).token).toBeTruthy();
 });
 
 it("verifies, recovers without account enumeration, and revokes the old password and session", async () => {

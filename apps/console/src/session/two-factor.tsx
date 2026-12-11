@@ -16,8 +16,19 @@ type CodesStage = Extract<Stage, { kind: "codes" }>;
 /**
  * Backup codes still on screen. Confirming the app replaces the session, and the token swap
  * remounts the page; the codes stay here, in memory only, until the person dismisses them.
+ * They come back only for the account that received them.
  */
-let shownCodes: CodesStage | null = null;
+let shownCodes: (CodesStage & { owner: string }) | null = null;
+
+function codesFor(userId: string): CodesStage | null {
+  if (!shownCodes || !userId) return null;
+  if (shownCodes.owner !== userId) {
+    shownCodes = null;
+    return null;
+  }
+  const { owner: _owner, ...stage } = shownCodes;
+  return stage;
+}
 
 function passwordError(status: number | undefined) {
   if (status === 429) return "Muitas tentativas. Aguarde alguns minutos e tente novamente.";
@@ -60,15 +71,28 @@ function TotpQr({ uri }: { uri: string }) {
 export function TwoFactorCard() {
   const { data } = authClient.useSession();
   const enabled = Boolean(data?.user.twoFactorEnabled);
-  const [stage, setStage] = useState<Stage>(() => shownCodes ?? { kind: "idle" });
+  const userId = data?.user.id ?? "";
+  const [stage, setStage] = useState<Stage>(() => codesFor(userId) ?? { kind: "idle" });
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  // The session may arrive after the remount, or belong to someone else: show only their codes.
+  useEffect(() => {
+    if (!userId) return;
+    const codes = codesFor(userId);
+    setStage((current) =>
+      codes && current.kind === "idle"
+        ? codes
+        : !codes && current.kind === "codes"
+          ? { kind: "idle" }
+          : current,
+    );
+  }, [userId]);
 
   function reset(next: Stage = { kind: "idle" }) {
-    shownCodes = next.kind === "codes" ? next : null;
+    shownCodes = next.kind === "codes" && userId ? { ...next, owner: userId } : null;
     setStage(next);
     setPassword("");
     setCode("");
