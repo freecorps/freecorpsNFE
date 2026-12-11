@@ -20,7 +20,7 @@ Os valores aparecem como o XML os declara, com as casas decimais exatas e sem c�
 
 O visualizador lê o arquivo; ele não comprova que a nota vale. Ele não confere o XML contra o schema da Sefaz, não verifica a assinatura digital e não consulta a situação da nota. O protocolo mostrado é o que está dentro do arquivo. Para saber se a NF-e foi autorizada ou cancelada, consulte a chave no Portal da NF-e, como descreve [Consultar NF-e pelo DANFE](/docs/consultar-danfe).
 
-Ele aceita o XML de uma NF-e modelo 55 no leiaute 4.00, com ou sem protocolo, de até 2 MB e em UTF-8. O resumo (`resNFe`), os eventos e a NFC-e (modelo 65) são recusados com o motivo. Para entender as partes do arquivo, veja [O que é o XML da NF-e modelo 55](/docs/xml-nfe-modelo-55) e [O que é a chave de acesso](/docs/chave-de-acesso).
+Ele aceita o XML de uma NF-e modelo 55 no leiaute 4.00, com ou sem protocolo, de até 2 MiB e em UTF-8. O resumo (`resNFe`), os eventos e a NFC-e (modelo 65) são recusados com o motivo. Para entender as partes do arquivo, veja [O que é o XML da NF-e modelo 55](/docs/xml-nfe-modelo-55) e [O que é a chave de acesso](/docs/chave-de-acesso).
 
 Sem um XML à mão, use <Ui>Usar a nota de exemplo</Ui>: ela abre a nota fictícia de `/examples/nfe-demonstracao.xml`, a mesma dos guias, com CNPJ e chave sintéticos.
 

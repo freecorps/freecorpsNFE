@@ -449,25 +449,25 @@ ao lado de licenças e da privacidade da consulta CNPJ.
 
 A página só repete condições registradas: conta e organização abertas pelo
 cadastro; importação só no sandbox; a emissão de NFS-e simulada no sandbox e,
-em produção, para a empresa cujo `owner` ou `admin` ativa a emissão real; a
+em produção, para a empresa cujo Proprietário ou Administrador ativa a emissão real; a
 captura de NF-e em produção, por empresa, quando a Freecorps a oferece no
-ambiente e `owner` ou `admin` a ativa, com consulta, exportação e webhooks dos
-documentos capturados e plano atribuído pela Freecorps
+ambiente e o Proprietário ou o Administrador a ativa, com consulta, exportação e webhooks dos
+documentos capturados e plano vigente
 ([USAGE.md](USAGE.md#ambientes)); termos de uso e política de privacidade
 publicados em 01/11/2026, em `/termos` e `/privacidade`, ligados no rodapé
-([termos](../termos/README.md)); e o catálogo de planos desligado. Preços,
-cotas e o Gratuito permanente foram aprovados em 27/10/2026
-([PLATFORM-PLAN-PROPOSAL.md](PLATFORM-PLAN-PROPOSAL.md)), mas não são
-ofertados, e a página não os cita: a liberação do catálogo e da oferta
-(#549), os meios de pagamento (#556) e os termos (#428) ficam nomeados como
-decisão do mantenedor pendente. Em 27/10/2026 o mantenedor decidiu que,
-enquanto o catálogo estiver desligado, os pedidos de plano, como o da captura
-em produção, vão ao canal geral de ajuda, que vale para todas as
-organizações. Os níveis de suporte por plano da proposta (Gratuito com
-documentação e comunidade, e-mail a partir do Intermediário) só passam a
-valer com a liberação do catálogo (#549). Fora de `ajuda.mdx`, os guias não
-citam o endereço: o `PLAN_REQUIRED` de `captura-nfe` e o pedido de mais
-capacidade de `contrato#limites` ligam para `/docs/ajuda#pedir-ajuda`. A
+([termos](../termos/README.md)); e os planos. O catálogo está ligado na
+produção desde 09/12/2026 ([BILLING.md](BILLING.md)): a seção `#planos` diz
+que um Proprietário ou Administrador ativa o plano em "Uso e plano", o
+Gratuito na hora e os pagos por cartão, e liga para os preços na landing
+(`/#planos`), sem repeti-los. O Personalizado continua pelo canal de ajuda.
+Até 09/12/2026 o catálogo ficou desligado e, por decisão do mantenedor de
+27/10/2026, os pedidos de plano iam ao canal geral de ajuda; a #704 tirou
+esse texto dos guias. Os níveis de suporte por plano da proposta (Gratuito com
+documentação e comunidade, e-mail a partir do Intermediário) estavam
+condicionados à liberação do catálogo (#549); a página continua tratando
+`suporte@` como canal geral, sem nível por plano. Fora de `ajuda.mdx`, os guias não citam o endereço: o
+`PLAN_REQUIRED` de `captura-nfe` e a cota atingida de `contrato#limites`
+ligam para `/docs/ajuda#planos`. A
 primeira resposta segue a decisão de 27/10/2026 em
 [suporte-email.md](../operacao/suporte-email.md): "respondemos assim que
 possível, sem prazo garantido". Não há SLA. Os limites técnicos não são
@@ -484,7 +484,9 @@ painel em `developer-quickstart.tsx` continua igual ao da tabela da primeira
 chamada, porque o teste de paridade compara o texto sem os links. O teste
 `publica ajuda e condições de acesso só com o que foi decidido` de
 `tests/publicSite.test.ts` exige os três endereços e os links de entrada e
-recusa preço, prazo de resposta e gratuidade permanente na página. A página
+recusa preço, prazo de resposta e gratuidade permanente na página, além do
+texto de catálogo desligado ou de plano atribuído pela Freecorps em qualquer
+guia. A página
 cita o endereço de suporte e entrou na `main` depois do ensaio da caixa em
 27/10/2026 (passo 4 de
 [suporte-email.md](../operacao/suporte-email.md#estado-em-27102026)).
