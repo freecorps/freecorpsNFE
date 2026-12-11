@@ -21,6 +21,7 @@ import { route as registryRoute } from "./registryRest";
 import { route as captureRoute, recoverRoute } from "./captureRest";
 import { route as stripeRoute } from "./stripeRest";
 import { route as billingRoute } from "./billingRest";
+import { errorReportRoute } from "./platformErrors";
 
 const http = httpRouter();
 http.route({ path: "/v1/exports", method: "POST", handler: exportRoute });
@@ -70,6 +71,8 @@ authComponent.registerRoutesLazy(http, createAuth, {
   trustedOrigins: () => [requirePlatformEnvironment().siteUrl],
   cors: { allowedOrigins: [] },
 });
+// Unexpected errors the Worker relays, signed (#665, `platformErrors.ts`).
+http.route({ path: "/errors", method: "POST", handler: errorReportRoute });
 // freecorps-access: sem-tenant — saúde pública do deployment, sem dado de organização
 http.route({
   path: "/health",

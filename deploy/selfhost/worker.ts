@@ -5,15 +5,38 @@ import { adLandingPath, carryAdClick } from "../../apps/console/ad-click-links";
 import { serveAsset } from "../../apps/console/asset-fallback";
 import { proxyAuthentication } from "../../apps/console/auth-proxy";
 import { proxyApi } from "../../apps/console/api-proxy";
+import { ERROR_PATH, relayClientError, reportWorkerError } from "../../apps/console/error-relay";
 import { withSecurityHeaders } from "../../apps/console/security-headers";
 
 export default {
-  async fetch(request, env) {
-    return withSecurityHeaders(await answer(request, env));
+  async fetch(request, env, ctx) {
+    try {
+      return withSecurityHeaders(await answer(request, env, ctx));
+    } catch (error) {
+      // An exception of the Worker itself reaches the operator (#665), the request does not.
+      reportWorkerError(error, part(request, env), request, relayTarget(env), (promise) =>
+        ctx.waitUntil(promise),
+      );
+      return withSecurityHeaders(Response.json({ code: "WORKER_ERROR" }, { status: 500 }));
+    }
   },
 } satisfies ExportedHandler<InstallationWorkerEnv>;
 
-async function answer(request: Request, env: InstallationWorkerEnv) {
+const relayTarget = (env: InstallationWorkerEnv) => ({
+  site: env.BACKEND_SITE_URL,
+  consoleOrigin: env.CONSOLE_ORIGIN,
+  secret: env.AUTH_PROXY_SECRET,
+});
+
+/** Which part of the Worker answered: the report names it, never the address. */
+function part(request: Request, env: InstallationWorkerEnv) {
+  const url = new URL(request.url);
+  if (env.API_ORIGIN && url.origin === env.API_ORIGIN) return "api";
+  if (url.pathname === ERROR_PATH) return "errors";
+  return url.pathname.startsWith("/api/auth/") ? "auth" : "asset";
+}
+
+async function answer(request: Request, env: InstallationWorkerEnv, ctx: ExecutionContext) {
   const url = new URL(request.url);
   // The REST address is a separate host; the Worker never serves console routes on it.
   // The asset layer still answers real files before the Worker runs, so `/console`
@@ -24,6 +47,8 @@ async function answer(request: Request, env: InstallationWorkerEnv) {
     return adLandingPath(url.pathname)
       ? serveAsset(request, env.ASSETS)
       : proxyApi(request, env.AUTH_PROXY_SECRET, env.BACKEND_SITE_URL);
+  if (url.pathname === ERROR_PATH)
+    return relayClientError(request, relayTarget(env), (promise) => ctx.waitUntil(promise));
   if (!url.pathname.startsWith("/api/auth/"))
     return carryAdClick(request, await serveAsset(request, env.ASSETS));
   return proxyAuthentication(request, env.AUTH_PROXY_SECRET, {

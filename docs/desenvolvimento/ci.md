@@ -1303,6 +1303,14 @@ O alerta não cobre a própria falha: uma política que impeça todo workflow de
 iniciar também impede este, e então o sinal é a ausência dos checks
 obrigatórios `Validate` e `Public scan`, que travam o merge.
 
+### Site fora do ar
+
+O workflow `Uptime monitor` (`.github/workflows/uptime-monitor.yml`) roda a
+cada 5 minutos e por `workflow_dispatch`, com `issues: write` e sem segredo.
+Ele lê o `/health` da API e o `/build.json` do console e abre ou fecha a issue
+`uptime-alert`; o roteiro está em
+[monitoramento.md](../operacao/monitoramento.md#site-fora-do-ar).
+
 ### Reenvio por falha de infraestrutura
 
 Uma falha da máquina, e não da mudança, derruba o `Validate`: o download do

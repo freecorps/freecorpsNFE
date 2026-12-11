@@ -155,6 +155,10 @@ const routes: Record<string, Expected> = {
     body: { code: "NOT_FOUND" },
   },
 
+  // Erros inesperados que o Worker relata (#665): só a instalação com proxy assinado aceita;
+  // aqui, em desenvolvimento, a rota não existe. platformErrors.test.ts prova a assinatura.
+  "POST /errors": { credential: "assinatura", status: 404, body: "" },
+
   "GET /health": {
     credential: "público",
     status: 200,

@@ -1,0 +1,44 @@
+name: Uptime monitor
+
+# External monitor of the hosted site (#665, docs/operacao/monitoramento.md): every 5 minutes,
+# from outside Cloudflare and Convex, reads the API /health and the console /build.json at the
+# addresses of deploy/platform-release.json, three attempts each. Something down opens an issue
+# with the `uptime-alert` label assigned to the owner; everything back closes it
+# (scripts/triage/uptime-monitor.mjs). Runs on main's code, has no secret and only reads public
+# addresses and writes issues. GitHub may delay or skip scheduled runs under load: the alert is
+# best effort, not a guarantee of 5 minutes.
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: uptime-monitor
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check the site and the API
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            deploy/platform-release.json
+            scripts/lib/github-api.mjs
+            scripts/triage/uptime-monitor.mjs
+          sparse-checkout-cone-mode: false
+      - name: Open, keep or close the alert
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          ALERT_ASSIGNEE: wolf-stievano
+        run: node scripts/triage/uptime-monitor.mjs

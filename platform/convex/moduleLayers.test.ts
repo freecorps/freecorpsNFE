@@ -175,7 +175,17 @@ const domains: [name: string, modules: string[]][] = [
       "lib/unguardedClosure",
     ],
   ],
-  ["monitoring", ["observability", "lib/operationalMetrics", "lib/monitorChain"]],
+  // Monitores da organização e os erros inesperados da plataforma (#665).
+  [
+    "monitoring",
+    [
+      "observability",
+      "platformErrors",
+      "lib/operationalMetrics",
+      "lib/monitorChain",
+      "lib/platformErrorReport",
+    ],
+  ],
   // Transporte REST comum: telemetria, consumo e admissão de cada pedido.
   ["rest", ["capabilityRest", "rest", "lib/externalHttp", "lib/restAdmission", "lib/restLimits"]],
   ["console", ["consoleHome", "deployment", "lib/consoleTasks"]],

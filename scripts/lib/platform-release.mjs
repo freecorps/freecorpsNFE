@@ -250,6 +250,7 @@ export function releaseWorker(target, root) {
       // `/docs/*` also covers `/docs/404`, which Wrangler refuses as a redundant rule.
       run_worker_first: [
         "/api/auth/*",
+        "/api/errors",
         "/v1/*",
         "/health",
         "/",
