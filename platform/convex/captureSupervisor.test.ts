@@ -710,23 +710,173 @@ describe("e-mail operacional", () => {
     expect(JSON.stringify(body)).not.toContain("Empresa sintética");
   });
 
-  it("sem resposta fica incerto, 4xx falha, e nenhum dos dois é reenviado", async () => {
+  /** The pending retries (#693): `deliver` runs scheduled with `retry`, by alert. */
+  const retries = async (f: Fixture) =>
+    (await f.jobs("deliver"))
+      .filter((job) => (job.args[0] as { retry?: boolean }).retry === true)
+      .map((job) => ({
+        alertId: (job.args[0] as { alertId: Id<"captureAlerts"> }).alertId,
+        at: job.scheduledTime,
+      }));
+
+  it("sem resposta fica incerto e nunca é reenviado; enviado também não", async () => {
     const f = await fixture();
     stub(mail);
     const timeout = vi.fn(async () => {
       throw new DOMException("timeout", "TimeoutError");
     });
     vi.stubGlobal("fetch", timeout);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     const uncertain = await raised(f, "attention:sintetico:2");
     await f.t.action(internal.captureSupervisor.deliver, { alertId: uncertain });
     await f.t.action(internal.captureSupervisor.deliver, { alertId: uncertain });
+    // Not even a retry call takes it: the provider may have accepted the first e-mail.
+    await f.t.action(internal.captureSupervisor.deliver, { alertId: uncertain, retry: true });
     expect(timeout).toHaveBeenCalledTimes(1);
     expect(await delivery(f, uncertain)).toBe("uncertain");
+    const fetch = ok();
+    vi.stubGlobal("fetch", fetch);
+    const sent = await raised(f, "attention:sintetico:3");
+    await f.t.action(internal.captureSupervisor.deliver, { alertId: sent });
+    await f.t.action(internal.captureSupervisor.deliver, { alertId: sent, retry: true });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(await delivery(f, sent)).toBe("sent");
+    expect(await retries(f)).toEqual([]);
+  });
+
+  it("4xx falha e é reenviado uma vez uma hora depois, com outra chave, e para aí (#693)", async () => {
+    const f = await fixture();
+    stub(mail);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     const refused = vi.fn(async () => new Response("{}", { status: 403 }));
     vi.stubGlobal("fetch", refused);
-    const failed = await raised(f, "attention:sintetico:3");
+    const failed = await raised(f, "attention:sintetico:10");
+    const first = Date.now();
     await f.t.action(internal.captureSupervisor.deliver, { alertId: failed });
     expect(await delivery(f, failed)).toBe("failed");
+    // An hour after the refusal (the test clock ticks a millisecond per call).
+    expect(await retries(f)).toEqual([
+      { alertId: failed, at: expect.closeTo(first + HOUR, -2) as number },
+    ]);
+    // A repeated first call takes nothing: only the scheduled retry does.
+    await f.t.action(internal.captureSupervisor.deliver, { alertId: failed });
+    expect(refused).toHaveBeenCalledTimes(1);
+    // The provider is back by the retry.
+    f.at(first + HOUR);
+    const fetch = ok();
+    vi.stubGlobal("fetch", fetch);
+    await f.t.action(internal.captureSupervisor.deliver, { alertId: failed, retry: true });
+    await f.t.action(internal.captureSupervisor.deliver, { alertId: failed, retry: true });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(await delivery(f, failed)).toBe("sent");
+    const key = (call: unknown[]) =>
+      new Headers((call[1] as RequestInit).headers).get("Idempotency-Key");
+    expect(key(refused.mock.calls[0]!)).toBe(`capture-alert/${failed}`);
+    expect(key(fetch.mock.calls[0]!)).toBe(`capture-alert/${failed}/2`);
+    // Refused twice: the second failure schedules nothing more.
+    vi.stubGlobal("fetch", refused);
+    const twice = await raised(f, "attention:sintetico:11");
+    await f.t.action(internal.captureSupervisor.deliver, { alertId: twice });
+    f.at(Date.now() + HOUR);
+    await f.t.action(internal.captureSupervisor.deliver, { alertId: twice, retry: true });
+    expect(await delivery(f, twice)).toBe("failed");
+    expect(refused).toHaveBeenCalledTimes(3);
+    expect((await retries(f)).filter((job) => job.alertId === twice)).toEqual([
+      expect.objectContaining({ alertId: twice }),
+    ]);
+    await f.t.action(internal.captureSupervisor.deliver, { alertId: twice, retry: true });
+    expect(await delivery(f, twice)).toBe("failed");
+  });
+
+  it("no Email Sending, um endereço recusado depois de outro aceitar não ganha nova tentativa (#693)", async () => {
+    const f = await fixture();
+    stub({
+      ...mail,
+      EMAIL_MODE: "cloudflare",
+      MAIL_API_URL: undefined,
+      MAIL_API_KEY: undefined,
+      CLOUDFLARE_EMAIL_API_TOKEN: "synthetic-provider-token",
+    });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    // The first address took the message and the second bounced: a retry would repeat the first.
+    const bounced = vi.fn(async () =>
+      Response.json({
+        success: true,
+        result: {
+          delivered: ["operacao@operator.invalid"],
+          permanent_bounces: ["plantao@operator.invalid"],
+        },
+      }),
+    );
+    vi.stubGlobal("fetch", bounced);
+    const id = await raised(f, "attention:sintetico:13");
+    await f.t.action(internal.captureSupervisor.deliver, { alertId: id });
+    expect(await delivery(f, id)).toBe("failed");
+    expect(await retries(f)).toEqual([]);
+    expect(bounced).toHaveBeenCalledTimes(1);
+  });
+
+  it("um alerta recusado antes da nova tentativa existir ganha só uma (#693)", async () => {
+    const f = await fixture();
+    stub(mail);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const refused = vi.fn(async () => new Response("{}", { status: 403 }));
+    vi.stubGlobal("fetch", refused);
+    // Claimed by the previous code (no `attempts`) and finished by this one.
+    const id = await f.t.run((ctx) =>
+      ctx.db.insert("captureAlerts", {
+        organizationId: f.scope.organizationId,
+        companyId: f.scope.companyId,
+        kind: "attention",
+        key: "anterior:em-voo",
+        delivery: "sending",
+        sentAt: Date.now(),
+        createdAt: Date.now(),
+      }),
+    );
+    await f.t.mutation(internal.captureSupervisor.finishAlert, {
+      alertId: id,
+      delivery: "failed",
+      nothingSent: true,
+    });
+    expect(await retries(f)).toHaveLength(1);
+    f.at(Date.now() + HOUR);
+    await f.t.action(internal.captureSupervisor.deliver, { alertId: id, retry: true });
+    expect(refused).toHaveBeenCalledTimes(1);
+    expect(await delivery(f, id)).toBe("failed");
+    expect(await retries(f)).toHaveLength(1);
+    const key = new Headers(((refused.mock.calls[0] as unknown[])[1] as RequestInit).headers);
+    expect(key.get("Idempotency-Key")).toBe(`capture-alert/${id}/2`);
+  });
+
+  it("a nova tentativa respeita o teto por hora (#693)", async () => {
+    const f = await fixture();
+    stub(mail);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("{}", { status: 403 })),
+    );
+    const failed = await raised(f, "attention:sintetico:12");
+    await f.t.action(internal.captureSupervisor.deliver, { alertId: failed });
+    f.at(Date.now() + HOUR);
+    await f.t.run(async (ctx) => {
+      for (let n = 0; n < 20; n++)
+        await ctx.db.insert("captureAlerts", {
+          organizationId: f.scope.organizationId,
+          companyId: f.scope.companyId,
+          kind: "attention",
+          key: `teto:${n}`,
+          delivery: "sent",
+          sentAt: Date.now() - 10 * 60_000,
+          createdAt: Date.now() - 10 * 60_000,
+        });
+    });
+    const fetch = ok();
+    vi.stubGlobal("fetch", fetch);
+    await f.t.action(internal.captureSupervisor.deliver, { alertId: failed, retry: true });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await delivery(f, failed)).toBe("suppressed");
   });
 
   it("os alertas de operação (#667) têm teto próprio e não seguram o e-mail da captura", async () => {

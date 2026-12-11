@@ -241,9 +241,10 @@ function oldest(values: number[]) {
 /**
  * What is stopped across every organization of the deployment (#679), for
  * `bunx convex run operatorSummary:stopped`: operations paused or failed by task, the webhook
- * deliveries waiting or paused, the import batches still open and the delivery of the capture
- * alerts. Numbers, states, task names and dates only: no organization, company, request or
- * response, so a script around it cannot print a customer's data. Each read is bounded
+ * deliveries waiting or paused, the last ones that failed by code (#693: a destination down for
+ * days ends its deliveries as `failed`, not paused), the import batches still open and the
+ * delivery of the capture alerts. Numbers, states, task names and dates only: no organization,
+ * company, request or response, so a script around it cannot print a customer's data. Each read is bounded
  * (`STOPPED_CAP`); a count at the cap says `capped`, and then the oldest date, tasks and codes
  * cover only the rows read (the operations of the first organizations read). Ages are now minus `oldestAt`: a query does
  * not read the clock.
@@ -257,7 +258,21 @@ export const stopped = internalQuery({
       /** More organizations than were read: the operation counts cover only the first ones. */
       organizationsCapped: v.boolean(),
     }),
-    webhooks: v.object({ waiting: tally, paused: tally }),
+    webhooks: v.object({
+      waiting: tally,
+      paused: tally,
+      /**
+       * The last failed deliveries read (#693), by code: a failure stays until a resend, so this
+       * is the latest ones, with the date of the newest attempt, not a count of open incidents.
+       */
+      failed: v.object({
+        read: v.number(),
+        capped: v.boolean(),
+        /** When the newest one's last attempt was scheduled. */
+        latestAt: v.union(v.number(), v.null()),
+        byCode: byKey,
+      }),
+    }),
     imports: v.object({ open: tally }),
     captureAlerts: v.object({
       /** The last alerts read, newest first, counted by delivery state. */
@@ -308,6 +323,13 @@ export const stopped = internalQuery({
       return { count: dates.length, capped, oldestAt: oldest(dates) };
     };
 
+    const failedDeliveries = await ctx.db
+      .query("webhookDeliveries")
+      .withIndex("by_state_and_nextAttemptAt", (q) => q.eq("state", "failed"))
+      .order("desc")
+      .take(STOPPED_CAP.deliveries + 1);
+    const failedKept = failedDeliveries.slice(0, STOPPED_CAP.deliveries);
+
     const open = await ctx.db
       .query("imports")
       .withIndex("by_completedAt_and_createdAt", (q) => q.eq("completedAt", undefined))
@@ -332,6 +354,12 @@ export const stopped = internalQuery({
       webhooks: {
         waiting: await deliveriesIn(["queued", "retry_wait"]),
         paused: await deliveriesIn(["paused"]),
+        failed: {
+          read: failedKept.length,
+          capped: failedDeliveries.length > STOPPED_CAP.deliveries,
+          latestAt: failedKept[0]?.nextAttemptAt ?? null,
+          byCode: countBy(failedKept, (row) => row.code ?? "UNKNOWN"),
+        },
       },
       imports: {
         open: {

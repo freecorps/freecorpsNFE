@@ -1206,8 +1206,8 @@ atenção em Produção. O site não tem log stream declarado
 ([OBSERVABILITY.md](OBSERVABILITY.md)); com um, a linha `capture_alert` serve
 para a mesma contagem fora do Convex.
 
-O destino do alerta é o **e-mail operacional** da Freecorps, enviado uma vez
-por alerta pelo [Ember Mail](../operacao/email.md), o mesmo das contas:
+O destino do alerta é o **e-mail operacional** da Freecorps, um e-mail por
+alerta, com uma nova tentativa se recusado, pelo [Ember Mail](../operacao/email.md), o mesmo das contas:
 
 - `FNFE_CAPTURE_ALERT_EMAIL`: de um a cinco endereços, separados por vírgula.
   No site, é `operacao@nfe.freecorps.com.br`, a
@@ -1221,10 +1221,20 @@ por alerta pelo [Ember Mail](../operacao/email.md), o mesmo das contas:
 
 Sem algum deles, o alerta fica `unconfigured`: registrado, no log e na lista.
 O envio (`captureSupervisor.deliver`) toma o alerta `pending` uma vez
-(`sending`) e termina em `sent`, `failed` (4xx) ou `uncertain` (sem resposta);
-nenhum é reenviado sozinho. Um alerta que fica em `sending` é um envio
-interrompido no meio e vale como `uncertain`. Com 20 e-mails entregues ao provedor na última
-hora, o alerta seguinte fica `suppressed`, para que um evento em massa (o
+(`sending`) e termina em `sent`, `failed` (o provedor recusou) ou `uncertain`
+(sem resposta). Um `failed` do Ember Mail, cuja recusa garante que nada saiu,
+ganha uma nova tentativa, uma só, uma hora depois (#693), com outra chave de
+idempotência (`capture-alert/<id>/2`); se falhar de novo, fica `failed`. No
+Email Sending da Cloudflare (`EMAIL_MODE=cloudflare`), `failed` pode ser o
+retorno de um endereço depois de outro ter recebido, e não há nova tentativa.
+O campo `attempts` conta os e-mails entregues ao provedor. Um `sent` e um
+`uncertain` nunca são reenviados: o provedor pode ter aceitado o
+e-mail sem resposta, e nada diz se aceitou (prova:
+`platform/convex/captureSupervisor.test.ts` › "4xx falha e é reenviado uma vez
+uma hora depois, com outra chave, e para aí (#693)"). Um alerta que fica em
+`sending` é um envio interrompido no meio e vale como `uncertain`. Com 20
+e-mails entregues ao provedor na última hora, o alerta seguinte, inclusive uma
+nova tentativa, fica `suppressed`, para que um evento em massa (o
 transporte removido para todas as empresas, por exemplo) não inunde a caixa.
 Um alerta `suppressed` não vira e-mail nem depois: ele existe só no log (a
 linha `capture_alert` da criação e uma `capture_alert_delivery` com

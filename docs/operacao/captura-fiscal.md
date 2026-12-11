@@ -346,7 +346,9 @@ A mesma caixa recebe os alertas de operação `operation_paused` e
 eles está em [OPERATIONS.md](../plataforma/OPERATIONS.md#varredura-e-alertas-de-operação).
 
 O resumo da lista traz `recent`, a contagem dos alertas dos últimos 30 dias
-por tipo e código. Um e-mail `uncertain` ou `failed` não é reenviado: o alerta
+por tipo e código. Um e-mail `failed`, que o Ember Mail recusou sem enviar,
+ganha uma nova tentativa uma hora depois, uma só; um `uncertain` não é
+reenviado, porque o provedor pode tê-lo aceitado. Nos dois casos o alerta
 continua na lista. Sem `FNFE_CAPTURE_ALERT_EMAIL`, os alertas ficam
 `unconfigured`, só no log e na lista.
 

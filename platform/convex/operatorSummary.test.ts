@@ -210,4 +210,93 @@ describe("operatorSummary.stopped", () => {
       expect(text).not.toContain(id);
     expect(text).not.toContain("pedido-sintetico");
   });
+
+  it("conta as últimas entregas de webhook com falha por código, sem destino nem corpo (#693)", async () => {
+    stub(loopback);
+    const t = platformTest();
+    const empty = await t.query(internal.operatorSummary.stopped, {});
+    expect(empty.webhooks.failed).toEqual({ read: 0, capped: false, latestAt: null, byCode: [] });
+    const { scope } = await organization(t, "f");
+    const now = Date.now();
+    await t.run(async (ctx) => {
+      const endpointId = await ctx.db.insert("webhookEndpoints", {
+        organizationId: scope.organizationId,
+        projectId: scope.projectId,
+        companyId: scope.companyId,
+        environment: "sandbox",
+        name: "destino-sintetico",
+        url: "https://destino-sintetico.invalid/webhook",
+        events: ["document.received"],
+        active: true,
+        version: 1,
+        secretVersion: 1,
+        secret: "segredo-sintetico",
+        projectEpoch: 0,
+        grantEpoch: 0,
+        createdAt: now,
+        updatedAt: now,
+      });
+      const eventId = await ctx.db.insert("outboxEvents", {
+        organizationId: scope.organizationId,
+        companyId: scope.companyId,
+        environment: "sandbox",
+        logicalKey: "sintetico",
+        eventId: crypto.randomUUID(),
+        type: "document.received",
+        resourceType: "document",
+        resourceId: "sintetico",
+        resourceVersion: 1,
+        body: "corpo-sintetico",
+        createdAt: now,
+      });
+      const delivery = {
+        endpointId,
+        eventId,
+        generation: 7,
+        attempts: 6,
+        resends: 0,
+        cycleAttempts: 6,
+        leaseUntil: 0,
+        createdAt: now - 3 * 86_400_000,
+      };
+      // A destination down for days: its deliveries exhaust the cycle and end failed with the
+      // code of the last attempt, not paused.
+      await ctx.db.insert("webhookDeliveries", {
+        ...delivery,
+        state: "failed",
+        code: "NETWORK_ERROR",
+        nextAttemptAt: now - 86_400_000,
+      });
+      await ctx.db.insert("webhookDeliveries", {
+        ...delivery,
+        state: "failed",
+        code: "NETWORK_ERROR",
+        nextAttemptAt: now - 2 * 86_400_000,
+      });
+      await ctx.db.insert("webhookDeliveries", {
+        ...delivery,
+        state: "failed",
+        code: "HTTP_410",
+        nextAttemptAt: now - 3 * 86_400_000,
+      });
+      await ctx.db.insert("webhookDeliveries", {
+        ...delivery,
+        state: "delivered",
+        nextAttemptAt: now,
+      });
+    });
+    const summary = await t.query(internal.operatorSummary.stopped, {});
+    expect(summary.webhooks.failed).toEqual({
+      read: 3,
+      capped: false,
+      latestAt: now - 86_400_000,
+      byCode: [
+        { key: "NETWORK_ERROR", count: 2 },
+        { key: "HTTP_410", count: 1 },
+      ],
+    });
+    const text = JSON.stringify(summary);
+    for (const secret of [scope.organizationId, "destino-sintetico", "corpo-sintetico"])
+      expect(text).not.toContain(secret);
+  });
 });
