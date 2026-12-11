@@ -17,6 +17,8 @@ Você vai precisar de Node 22 ou mais recente e de curl. O exemplo, `quickstart-
    - **Guiado.** Em <Ui>Integrações</Ui>, clique em <Ui>Conectar meu sistema</Ui> e escolha a empresa de demonstração, o ambiente <Ui>Sandbox</Ui> e as permissões <Ui>Importar XML e consultar documentos</Ui>. O percurso cria o projeto, a concessão e a chave e termina com um link para a aba <Ui>Primeira chamada</Ui>.
    - **Pelas abas do projeto.** Crie um projeto e, em <Ui>Empresas e acesso</Ui>, conceda a ele essa empresa no ambiente `sandbox` com o grupo <Ui>Importar e consultar documentos</Ui>. Depois, em <Ui>Chaves de API</Ui>, gere uma chave Sandbox para essa empresa.
 
+   Gerar a chave pede a senha de novo quando o seu último login tem mais de 15 minutos ([confirmação de senha](/docs/conceitos#login)).
+
    Nos dois caminhos, a chave precisa dos escopos `documents:import` (<Ui>Importar XML</Ui>) e `documents:read` (<Ui>Consultar documentos</Ui>). O exemplo não precisa de outro: ele não lista empresas nem cadastra webhook.
 
 4. Na aba <Ui>Primeira chamada</Ui> do projeto, confira o ambiente e os escopos e copie a URL da API e o ID da empresa marcada como <Ui>Demonstração</Ui>. A aba lista só as empresas com acesso em sandbox e os dois escopos, a de demonstração primeiro; se aparecer um aviso, ajuste o acesso em <Ui>Empresas e acesso</Ui>. O XML de exemplo só vale para a empresa de demonstração.

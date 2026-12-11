@@ -355,7 +355,7 @@ export function Infrastructure() {
             Minuta em revisão jurídica. Não é software livre; o SDK cliente usa MIT.
           </p>
           <a className="link" href="/docs/licencas">
-            Ler a licença
+            Resumo e textos das licenças
             <Arrow />
           </a>
         </article>

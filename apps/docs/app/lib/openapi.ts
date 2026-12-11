@@ -19,7 +19,7 @@ const groups: [string, string[]][] = [
   ["Documentos", ["documents", "document-artifacts"]],
   ["Importação", ["imports", "import-upload"]],
   ["Operações", ["operations"]],
-  ["Emissão NFS-e (sandbox)", ["issuances"]],
+  ["Emissão NFS-e", ["issuances"]],
   ["Webhooks", ["webhook-endpoints", "webhook-deliveries"]],
   ["Exportação", ["exports", "export-parts", "export-download"]],
   ["Captura", ["connections"]],
