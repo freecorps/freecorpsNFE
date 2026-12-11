@@ -32,7 +32,7 @@ até 15 minutos.
 
 ### Envie os bytes [#enviar]
 
-Faça `POST` na `url` do ticket com os bytes originais no corpo e o token no header `X-Upload-Token`. A plataforma confere tamanho e SHA-256 contra a reserva antes de guardar o arquivo.
+Faça `POST` na `url` do ticket com os bytes originais no corpo, `Content-Type: application/xml` e o token no header `X-Upload-Token`, sem `Authorization` nem `X-Environment`. A plataforma confere tamanho e SHA-256 contra a reserva antes de guardar o arquivo.
 
 </Step>
 <Step>
@@ -46,6 +46,150 @@ devolve a mesma operação.
 </Steps>
 
 Depois de confirmar, acompanhe <Op id="getOperation" /> até `succeeded`, ou espere o webhook `import.completed`. <Op id="getImport" /> mostra o resultado de cada arquivo e o `documentId` criado.
+
+## Com curl, chamada a chamada [#curl]
+
+As mesmas chamadas, só com curl, num terminal Bash (no Windows, Git Bash ou WSL). Você precisa da chave e do ID da empresa preparados na [primeira chamada](/docs/primeira-chamada#chave) e do <a href="/examples/nfe-demonstracao.xml" download>XML de demonstração</a> na pasta atual. As respostas abaixo trazem `…` no lugar dos IDs, que mudam a cada execução.
+
+<Callout type="warn" title="A chave entra na linha de comando">
+  Nestes exemplos a chave vai no argumento do curl e fica visível para outros processos da mesma
+  máquina. Numa máquina compartilhada, use o script da [primeira chamada](/docs/primeira-chamada),
+  que entrega a chave ao curl pela entrada padrão.
+</Callout>
+
+```bash title="Variáveis"
+export FREECORPS_BASE_URL='https://api.nfe.freecorps.com.br'
+read -r -p 'ID da empresa: ' FREECORPS_COMPANY_ID
+read -r -s -p 'Chave de API: ' FREECORPS_API_KEY; echo
+XML=nfe-demonstracao.xml
+SIZE=$(wc -c < "$XML" | tr -d ' ')
+SHA=$(sha256sum "$XML" | cut -d ' ' -f 1)  # no macOS: shasum -a 256
+```
+
+**1. Reserve.** O corpo é JSON e a chave de idempotência é obrigatória:
+
+```bash title="Reservar"
+curl -sS -X POST "$FREECORPS_BASE_URL/v1/imports" \
+  -H "Authorization: Bearer $FREECORPS_API_KEY" \
+  -H 'X-Environment: sandbox' \
+  -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: importacao-curl-001' \
+  --data "{\"companyId\":\"$FREECORPS_COMPANY_ID\",\"files\":[{\"name\":\"$XML\",\"size\":$SIZE,\"sha256\":\"$SHA\"}]}"
+```
+
+```json title="Resposta"
+{ "data": { "importId": "…", "fileIds": ["…"], "reused": false }, "requestId": "…" }
+```
+
+Copie os dois IDs: `IMPORT_ID='…'` e `FILE_ID='…'`. Repetir o comando devolve os mesmos, com `reused: true`.
+
+**2. Peça o ticket.**
+
+```bash title="Ticket de envio"
+curl -sS -X POST "$FREECORPS_BASE_URL/v1/imports/$IMPORT_ID/files/$FILE_ID/upload" \
+  -H "Authorization: Bearer $FREECORPS_API_KEY" \
+  -H 'X-Environment: sandbox' \
+  -H 'Content-Type: application/json' \
+  --data '{}'
+```
+
+```json title="Resposta"
+{
+  "data": {
+    "url": "https://api.nfe.freecorps.com.br/v1/import-upload",
+    "token": "…",
+    "expiresAt": 1765000000000
+  },
+  "requestId": "…"
+}
+```
+
+Copie o token: `UPLOAD_TOKEN='…'`.
+
+**3. Envie os bytes** para a `url` do ticket, só com o token:
+
+```bash title="Enviar o XML"
+curl -sS -X POST "$FREECORPS_BASE_URL/v1/import-upload" \
+  -H "X-Upload-Token: $UPLOAD_TOKEN" \
+  -H 'Content-Type: application/xml' \
+  --data-binary "@$XML"
+```
+
+```json title="Resposta"
+{ "data": { "uploaded": true }, "requestId": "…" }
+```
+
+Use `--data-binary`, que envia os bytes como estão; `--data` remove as quebras de linha e o SHA-256 deixa de bater (`INVALID_FILE`).
+
+**4. Confirme.**
+
+```bash title="Confirmar"
+curl -sS -X POST "$FREECORPS_BASE_URL/v1/imports/$IMPORT_ID/files/$FILE_ID/confirm" \
+  -H "Authorization: Bearer $FREECORPS_API_KEY" \
+  -H 'X-Environment: sandbox' \
+  -H 'Content-Type: application/json' \
+  --data '{}'
+```
+
+```json title="Resposta"
+{ "data": { "operationId": "…", "reused": false }, "requestId": "…" }
+```
+
+**5. Acompanhe a operação** com `OPERATION_ID='…'`, no máximo uma vez por segundo, até `state` ser `succeeded`:
+
+```bash title="Operação"
+curl -sS "$FREECORPS_BASE_URL/v1/operations/$OPERATION_ID" \
+  -H "Authorization: Bearer $FREECORPS_API_KEY" \
+  -H 'X-Environment: sandbox'
+```
+
+```json title="Resposta (alguns campos)"
+{
+  "data": {
+    "id": "…",
+    "state": "succeeded",
+    "generation": 1,
+    "attempts": 1,
+    "nextAttemptAt": null,
+    "code": null,
+    "uncertain": false
+  },
+  "requestId": "…"
+}
+```
+
+**6. Leia o resultado** da importação, copie o `documentId` da resposta (`DOCUMENT_ID='…'`) e leia o documento:
+
+```bash title="Resultado e documento"
+curl -sS "$FREECORPS_BASE_URL/v1/imports/$IMPORT_ID" \
+  -H "Authorization: Bearer $FREECORPS_API_KEY" \
+  -H 'X-Environment: sandbox'
+
+curl -sS "$FREECORPS_BASE_URL/v1/documents/$DOCUMENT_ID/json?companyId=$FREECORPS_COMPANY_ID" \
+  -H "Authorization: Bearer $FREECORPS_API_KEY" \
+  -H 'X-Environment: sandbox'
+```
+
+```json title="Resposta da importação (alguns campos)"
+{
+  "data": {
+    "id": "…",
+    "files": [
+      {
+        "id": "…",
+        "name": "nfe-demonstracao.xml",
+        "state": "succeeded",
+        "code": "IMPORTED",
+        "documentId": "…",
+        "versionId": "…"
+      }
+    ]
+  },
+  "requestId": "…"
+}
+```
+
+Um arquivo processado sem documento traz `documentId: null` e o diagnóstico em `code`, como `COMPANY_MISMATCH` (veja [Resultados por arquivo](#resultados)). Um erro vem no envelope `error`, com `code`, `retryable` e `requestId`; o que cada código significa está no [contrato](/docs/contrato#erros).
 
 ## Quando uma resposta se perde [#recuperar]
 
@@ -71,7 +215,7 @@ A NF-e completa é aceita quando a empresa é emitente ou destinatária. Um resu
 
 ## Ler o documento [#ler]
 
-Com o `documentId`, use <Op id="getDocument" /> para o resumo, <Op id="documentJson" /> para o JSON completo e <Op id="documentItems" /> para os itens, em páginas. <Op id="downloadOriginal" /> devolve os bytes exatos que você enviou. Para uma NF-e modelo 55 completa, <Op id="downloadDanfe" /> devolve o PDF do DANFE, a representação auxiliar gerada desse XML e dos cancelamentos guardados; a nota continua sendo o XML. A primeira chamada pode levar alguns segundos, e um documento sem DANFE responde `DANFE_UNAVAILABLE`.
+Com o `documentId`, use <Op id="getDocument" /> ou <Op id="documentJson" />, que devolvem o mesmo JSON: o resumo em `summary`, a versão em `version` e o documento normalizado em `payload`, sem os itens. Os itens vêm de <Op id="documentItems" />, em páginas. <Op id="downloadOriginal" /> devolve os bytes exatos que você enviou. Para uma NF-e modelo 55 completa, <Op id="downloadDanfe" /> devolve o PDF do DANFE, a representação auxiliar gerada desse XML e dos cancelamentos guardados; a nota continua sendo o XML. A primeira chamada pode levar alguns segundos, e um documento sem DANFE responde `DANFE_UNAVAILABLE`.
 
 O campo `completeness` diz o que existe: `full-xml` para a nota completa, `summary` para resumo e `event-only` quando só há evento. Resumo e evento não trazem o número da nota; nesses casos, `number` vem da chave de acesso e é o mesmo que a nota completa mostra. Um resumo não vira nota completa nem situação fiscal presumida. Só ofereça o download quando `originalAvailable` for `true`; caso contrário, a resposta é `ORIGINAL_UNAVAILABLE`.
 
