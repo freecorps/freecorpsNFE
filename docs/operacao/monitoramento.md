@@ -1,14 +1,18 @@
 # Monitoramento da produção
 
-Dois avisos chegam ao dono sem que ninguém abra um painel
-([#665](https://github.com/freecorps/freecorpsNFE/issues/665)):
+Três avisos chegam ao dono sem que ninguém abra um painel
+([#665](https://github.com/freecorps/freecorpsNFE/issues/665),
+[#682](https://github.com/freecorps/freecorpsNFE/issues/682)), e um quarto
+chega a quem usa o console:
 
 | Aviso                               | Quem detecta                                                   | Como chega                                          |
 | ----------------------------------- | -------------------------------------------------------------- | --------------------------------------------------- |
 | [Erro inesperado](#erro-inesperado) | O console, o Worker e a REST do Convex, no momento da falha    | E-mail aos endereços de `FNFE_CAPTURE_ALERT_EMAIL`  |
 | [Site fora do ar](#site-fora-do-ar) | O workflow `Uptime monitor`, de fora da Cloudflare e do Convex | Issue com a label `uptime-alert`, atribuída ao dono |
+| [Deploy vermelho](#deploy-vermelho) | O workflow `Deploy alert`, ao fim de cada `Deploy production`  | Issue com a label `deploy-alert`, atribuída ao dono |
+| [Aba antiga](#aba-antiga)           | O próprio console, ao voltar à aba e a cada 15 minutos         | Faixa no rodapé do console, para quem está nele     |
 
-Os dois usam só o que já existe: o e-mail de operação dos alertas da captura
+Todos usam só o que já existe: o e-mail de operação dos alertas da captura
 ([operacao-email.md](operacao-email.md)), o Convex, o Worker e o GitHub
 Actions. Nenhuma conta ou serviço novo.
 
@@ -113,13 +117,60 @@ segundos uma da outra (`scripts/triage/uptime-monitor.mjs`).
 - `--dry-run` só lê e imprime, com `GITHUB_TOKEN` e `GITHUB_REPOSITORY` no
   ambiente.
 
+O `/health` responde `ok` só depois de uma leitura no banco
+(`platform/convex/health.ts`): uma mutation que lê no máximo uma linha de
+`validationProbes`, tabela sem dado de cliente, e não grava nada. Mutation e
+não query, porque o resultado de uma query pode vir do cache enquanto a tabela
+não muda. Com o banco sem responder, o `/health` devolve `503` com
+`{"status":"unavailable"}`; com a configuração inválida,
+`{"status":"misconfigured"}`. Nenhum dos dois diz o erro.
+
 ### Ao receber a issue
 
 1. Abra os dois endereços da tabela. `HTTP 5xx` no `/health` com o console de
-   pé aponta o Convex; os dois fora apontam a Cloudflare ou o DNS.
+   pé aponta o Convex (`unavailable`: o banco; `misconfigured`: as variáveis
+   do deployment); os dois fora apontam a Cloudflare ou o DNS.
 2. Confira o último run de `Deploy production` e o status da Cloudflare e do
    Convex.
 3. A issue fecha sozinha na primeira verificação com tudo de volta.
+
+## Deploy vermelho
+
+O workflow `Deploy alert` (`.github/workflows/deploy-alert.yml`) roda quando
+um run de `Deploy production` da `main` termina
+(`scripts/triage/deploy-alert.mjs`).
+
+- Run em `failure`, `timed_out` ou `startup_failure`: abre a issue
+  `Alerta: deploy de produção falhou` com a label `deploy-alert`, atribuída
+  ao dono, com o commit e o link do run. Com a issue já aberta, comenta nela:
+  cada deploy vermelho é um commit diferente.
+- Run verde com o job de publicação concluído: comenta e fecha a issue
+  aberta. Um run verde cujo job foi pulado (dispatch com SHA diferente do
+  aprovado) não publicou e não fecha nada.
+- Run cancelado não abre nem fecha.
+
+A issue não traz o log: ele fica no run, para quem tem acesso ao repositório.
+
+### Ao receber a issue
+
+1. Abra o run e veja o passo que falhou. O recibo (artefato
+   `platform-release-…`) diz o que chegou a ser publicado: a produção pode ter
+   ficado parcial, com o Convex de um commit e o console de outro.
+2. Siga [deploy-producao.md](deploy-producao.md) para reexecutar, reverter ou
+   corrigir; a decisão é do dono.
+3. A issue fecha sozinha no próximo deploy que publicar.
+
+## Aba antiga
+
+Uma aba aberta antes de um deploy segue com o bundle velho contra o backend
+novo. O console compara a própria revisão (`VITE_APP_SHA`) com a do
+`/build.json` do site ao voltar à aba (`visibilitychange` e `focus`) e a cada
+15 minutos com a aba visível, no máximo uma leitura por minuto
+(`apps/console/src/lib/new-version.ts`). Revisão diferente mostra no rodapé
+"Uma versão nova do console foi publicada.", com o botão de recarregar; quem
+fecha o aviso não o vê de novo até recarregar. Um problema de conexão tem
+prioridade sobre ele no mesmo lugar. Build sem revisão publicada (local ou
+com alteração não commitada) não lê nada.
 
 ## Limites
 
@@ -128,8 +179,12 @@ segundos uma da outra (`scripts/triage/uptime-monitor.mjs`).
   minutos. Uma sonda de outro provedor (Cloudflare Health Checks, que pede o
   plano Pro na zona, ou um serviço externo de uptime) daria um prazo
   garantido: é uma decisão de conta e custo do dono.
-- **`/health` não lê o banco.** Ele prova que o Worker e o Convex respondem,
-  não que o banco e as filas funcionam.
+- **`/health` lê o banco, não as filas.** Ele prova que o Worker, o Convex e
+  uma transação no banco respondem; funções agendadas e filas paradas
+  aparecem em `bunx convex run operatorSummary:stopped`, não no monitor.
+- **Alerta de deploy só da `main`.** O `workflow_run` roda o workflow da
+  `main`; um deploy que nem iniciou é coberto pelo
+  [alerta de workflow que não inicia](../desenvolvimento/ci.md#workflow-que-não-inicia).
 - **Funções agendadas e filas.** Uma exceção numa mutation ou action agendada
   (importação, captura, webhooks) não passa pela REST nem pelo navegador e não
   é relatada; aparece no painel do Convex e no estado da operação. O Log

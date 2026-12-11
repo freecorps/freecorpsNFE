@@ -1,9 +1,7 @@
 import { httpRouter } from "convex/server";
 import { httpAction } from "./_generated/server";
-import { internal } from "./_generated/api";
 import { requirePlatformEnvironment } from "./environment";
 import { authComponent, createAuth } from "./auth";
-import { buildSha } from "./buildInfo";
 import { companyRoute, unknownRoute } from "./rest";
 import { route as operationRoute } from "./operationRest";
 import { route as importRoute } from "./importRest";
@@ -22,6 +20,7 @@ import { route as captureRoute, recoverRoute } from "./captureRest";
 import { route as stripeRoute } from "./stripeRest";
 import { route as billingRoute } from "./billingRest";
 import { errorReportRoute } from "./platformErrors";
+import { healthResponse } from "./health";
 
 const http = httpRouter();
 http.route({ path: "/v1/exports", method: "POST", handler: exportRoute });
@@ -77,24 +76,8 @@ http.route({ path: "/errors", method: "POST", handler: errorReportRoute });
 http.route({
   path: "/health",
   method: "GET",
-  handler: httpAction(async (ctx) => {
-    const headers = { "Cache-Control": "no-store" };
-    try {
-      // The installation profile is the only one that may open the real issuance and capture
-      // (ADR 0007, ADR 0013): anonymously it says only that it is up and which revision it serves,
-      // and the profile and switches are for whoever holds the deploy key
-      // (`operatorSummary:deployment`). Development and validation never open either
-      // (`requirePlatformEnvironment` keeps both switches off there) and keep describing
-      // themselves.
-      if (!requirePlatformEnvironment().installation)
-        return Response.json(await ctx.runQuery(internal.operatorSummary.deployment, {}), {
-          headers,
-        });
-      return Response.json({ status: "ok", sha: buildSha }, { headers });
-    } catch {
-      return Response.json({ status: "misconfigured" }, { status: 503, headers });
-    }
-  }),
+  // The profile, one read of the database and the revision (`health.ts`, #682).
+  handler: httpAction(async (ctx) => await healthResponse(ctx)),
 });
 // Any other path under `/v1/` answers the public error body, not the router's text (#660). The
 // longest prefix wins, so every route above keeps its own path; a preflight of such a path gets
