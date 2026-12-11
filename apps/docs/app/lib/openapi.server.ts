@@ -76,6 +76,9 @@ function operationDocument(path: string, method: string): Document {
 
 const operations = apiOperations(spec as unknown as Spec);
 
+// The operation of a reference page, by its slug (`api/<slug>`), for the search index.
+export const operationBySlug = new Map(operations.map((op) => [apiSlug(op.operationId), op]));
+
 // Plain description of each reference page, by slug: meta description, search
 // result and the previous/next cards. The page body keeps the full Markdown.
 const descriptions = new Map(

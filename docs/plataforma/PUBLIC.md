@@ -76,6 +76,15 @@ baixam; numa página de referência aberta direto, o módulo da rota espera esse
 chunk antes de hidratar, para o React não trocar a página pré-renderizada por
 um vazio no meio da carga. A busca é estática:
 o build grava `/docs/search.json` e o navegador busca localmente, sem servidor.
+Cada página da referência entra no índice também com o `operationId` e a rota
+(`app/lib/search-index.ts`): `listDocuments` ou `POST /v1/issuances` levam à
+página da operação (#707).
+
+O fim de cada página mostra a data do último commit que mudou o guia, no fuso
+de Brasília (`app/lib/updated.server.ts`, lida do Git no build; fora de um
+checkout Git ou num clone raso a data some), e os links para a página anterior e a próxima do
+menu, num `<nav>` com nome e `rel="prev"` e `rel="next"`
+(`app/components/page-nav.tsx`). As páginas da referência têm só os links.
 
 Os guias seguem cinco grupos na navegação: Começar (visão geral, primeira
 chamada, conceitos, ajuda e condições de acesso), Guias (importação pelo
@@ -171,11 +180,25 @@ copie o diretório interno de documentação inteiro para o site.
 
 O tema da documentação é o da landing: fundo noturno com neutros esverdeados,
 um único acento (fósforo), pílulas nos controles, painéis de 16px e blocos de
-código de 12px, só escuro. Os tokens de `landing/landing.css` estão mapeados nas
+código de 12px. Desde a #707 a documentação segue o tema do sistema, com a
+paleta clara do painel, e o leitor escolhe Claro, Escuro ou Sistema no topo
+(no menu lateral do celular). A escolha usa a chave `fnfe:console-theme` do
+painel: vale nos dois lugares. Cada token de `app.css` é
+`light-dark(claro, escuro)`, então a página segue `prefers-color-scheme` mesmo
+sem JavaScript; as classes `light` e `dark` que o `next-themes` põe no `<html>`
+antes da primeira pintura fixam a escolha, e a cor da barra do navegador
+(`theme-color`) acompanha a escolha explícita. O fósforo como texto ou linha fina
+usa `--accent`, mais escuro no claro, para manter o contraste. A landing
+continua só escura ([DESIGN.md](../../DESIGN.md#cor)). Os tokens de
+`landing/landing.css` estão mapeados nas
 variáveis `--color-fd-*` do Fumadocs em `apps/docs/app/app.css`, com Geist e
 Geist Mono declaradas em `apps/console/src/ui/fonts.css`, as mesmas da landing
 e do painel; os arquivos ficam em `apps/console/public/fonts/` (licença OFL ao
-lado) e o build os serve com hash em `/assets/`. O
+lado) e o build os serve com hash em `/assets/`. O `<head>` de cada página pede
+os pesos 400, 500 e 600 da Geist com `preload`, junto da folha de estilo: sem
+isso, num celular lento a fonte chegava depois da primeira pintura e o texto
+pulava ao trocar de fonte (CLS de 0,2 em `/docs/primeira-chamada` a 375 px,
+0,02 depois; #707). O
 realce de código usa um tema Shiki próprio (`app/lib/code-theme.ts`) que troca
 as cores inline por classes. O texto corrido fica um tom abaixo do texto
 principal, para que títulos, negrito e links se destaquem; código inline usa o
@@ -213,10 +236,11 @@ pelo Worker, que faz duas leituras internas da camada de assets.
 `/docs/404` é a rota `docs/404` do app da documentação (`not-found.tsx`),
 prerenderizada em `docs/404.html`. O build retira dela os scripts: hidratada
 em outro endereço, a rota de guia do React Router tentaria carregar dados que
-não existem. Saem também os botões do layout (busca e menu do celular), que
-sem JavaScript não fariam nada. A página é HTML estático com os estilos e a
+não existem. Fica só o script do `next-themes`, que aplica o tema escolhido
+antes da pintura. Saem também os botões do layout (busca, menu do celular e
+escolha de tema), que sem JavaScript não fariam nada. A página é HTML estático com os estilos e a
 navegação em links, fica fora do sitemap, mantém `X-Robots-Tag: noindex`, e
-a prova do site confere o link de volta e a ausência de script e botão.
+a prova do site confere o link de volta e a ausência de módulo e botão.
 Como `docs/404.html` é um arquivo, o próprio `/docs/404` está em
 `run_worker_first` (coberto por `/docs/*` desde a #425), e o Worker responde a
 ele também com 404.
@@ -653,9 +677,11 @@ ganha também a prévia de link: `og:type`, `og:site_name`, `og:locale`,
 guias: `public/landing/share-preview.png`, PNG de 1200 × 630 abaixo de 300 KB
 com o nome e a oferta sobre o campo do hero, servida de `/landing/`, que o
 `robots.txt` libera (#421). Todo build, com ou sem origem, recusa página
-pública sem título ou descrição. Só a landing leva um bloco schema.org
+pública sem título ou descrição. A landing leva um bloco schema.org
 (`application/ld+json`) com `Organization`, `WebSite` e `SoftwareApplication`,
-sem `Offer` enquanto o catálogo de planos está desligado. O bloco é dado, não script: o navegador não
+sem `Offer` enquanto o catálogo de planos está desligado. Cada guia e página da
+referência leva `TechArticle` (título, descrição, endereço, `dateModified` da
+data no fim da página) e `BreadcrumbList` até `/docs/` (#707). O bloco é dado, não script: o navegador não
 o executa e a CSP não precisa liberá-lo, e `prove-public-site.mjs` aceita
 apenas esse tipo inline e confere que o JSON é válido. O candidato sem origem
 não leva nenhuma dessas tags.
