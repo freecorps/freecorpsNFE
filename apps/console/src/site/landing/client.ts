@@ -16,6 +16,7 @@ const figureClients = import.meta.glob<FigureClient>("./figures/*.client.ts", { 
 
 if (root) {
   root.classList.add("js");
+  menu();
   tabs();
   replay();
   stripe();
@@ -65,6 +66,32 @@ function shadersWorthIt() {
   if (nav.deviceMemory !== undefined && nav.deviceMemory < 4) return false;
   if (nav.hardwareConcurrency && nav.hardwareConcurrency < 4) return false;
   return window.matchMedia("(min-width: 768px) and (pointer: fine)").matches;
+}
+
+// The phone menu opens with details/summary alone. Here it closes once a link
+// is chosen (the panel would cover the section it scrolled to), on Escape, on
+// a tap outside it and when the focus leaves it. pointerdown, not click: iOS
+// Safari does not send the document clicks on text.
+function menu() {
+  const details = root!.querySelector<HTMLDetailsElement>(".top-menu");
+  if (!details) return;
+  const close = (focus: boolean) => {
+    if (!details.open) return;
+    details.open = false;
+    if (focus) details.querySelector("summary")?.focus();
+  };
+  details.addEventListener("click", (event) => {
+    if ((event.target as Element).closest(".top-menu-panel a")) close(false);
+  });
+  details.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") close(true);
+  });
+  details.addEventListener("focusout", (event) => {
+    if (!details.contains(event.relatedTarget as Node | null)) close(false);
+  });
+  document.addEventListener("pointerdown", (event) => {
+    if (!details.contains(event.target as Node)) close(false);
+  });
 }
 
 // Without JavaScript every example stays visible, one under the other; with it

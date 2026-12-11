@@ -267,7 +267,7 @@ a:hover > .arrow {
   color: var(--muted);
   font-weight: 500;
 }
-.top nav {
+.top-nav {
   display: flex;
   gap: 26px;
   margin: 0 auto;
@@ -289,12 +289,113 @@ a:hover > .arrow {
   gap: 18px;
   font-size: 14.5px;
 }
+/* The phone menu (#705): a ghost pill with 44px of touch height and a panel
+   under the sticky header, hidden while the links fit in the bar. All of it
+   stays here: landing-below.css must not restyle the header (#575). */
+.top-menu {
+  display: none;
+}
+.top-menu summary {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  color: var(--muted-hi);
+  list-style: none;
+  cursor: pointer;
+  transition:
+    color 160ms,
+    transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.top-menu summary::-webkit-details-marker {
+  display: none;
+}
+.top-menu summary::before {
+  content: "";
+  position: absolute;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  transition: border-color 160ms;
+}
+.top-menu summary svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+/* Enters with a fade from scale(0.97) and leaves the same way. Without
+   ::details-content it still enters with the fade but closes at once; without
+   @starting-style it opens at once too. */
+.top-menu[open] summary {
+  color: var(--text);
+}
+.top-menu[open] summary::before {
+  border-color: var(--muted);
+}
+@media (hover: hover) {
+  .top-menu summary:hover {
+    color: var(--text);
+  }
+}
+.top-menu summary:active {
+  transform: scale(0.97);
+}
+.top-menu summary:focus-visible {
+  outline-offset: -2px;
+  border-radius: 999px;
+}
+.top-menu-panel {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  display: grid;
+  padding: 8px var(--pad) 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--night);
+  font-size: 17px;
+  transform-origin: top right;
+  transition:
+    opacity 120ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 120ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.top-menu-panel a {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+}
+.top-menu-panel a + a {
+  border-top: 1px solid var(--line);
+}
+.top-menu::details-content {
+  transition: content-visibility 120ms allow-discrete;
+}
+.top-menu:not([open]) .top-menu-panel {
+  opacity: 0;
+  transform: scale(0.97);
+}
+@starting-style {
+  .top-menu[open] .top-menu-panel {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
 @media (max-width: 960px) {
-  .top nav {
+  .top-nav {
     display: none;
   }
   .top-actions {
     margin-left: auto;
+  }
+  .top-menu {
+    display: block;
+    margin-right: -6px;
   }
 }
 
@@ -759,12 +860,15 @@ a:hover > .arrow {
     inset: -4px 0;
   }
 }
-/* Under 380px the wordmark drops "fiscal" and the bar tightens so both actions
-   fit down to 320px; the link keeps its full name in aria-label. */
-@media (max-width: 380px) {
+/* With the menu beside both actions, the wordmark drops "fiscal" under 440px
+   (#705); the link keeps its full name in aria-label. Under 380px the bar also
+   tightens so everything fits down to 360px. */
+@media (max-width: 439px) {
   .top .brand-light {
     display: none;
   }
+}
+@media (max-width: 380px) {
   .top-inner {
     gap: 8px;
   }
@@ -773,6 +877,12 @@ a:hover > .arrow {
   }
   .top-actions .btn-sm {
     padding: 0 12px;
+  }
+}
+/* With the menu beside them, the bar keeps only the mark under 360px. */
+@media (max-width: 359px) {
+  .top .brand > span:not(.brand-mark) {
+    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {

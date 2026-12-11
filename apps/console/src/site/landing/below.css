@@ -933,6 +933,36 @@
   content-visibility: auto;
   contain-intrinsic-size: auto 900px;
 }
+/* On a phone every section is two to three times taller than 900px, so the
+   page grew by thousands of pixels while it was drawn and the footer anchors
+   stopped short of their titles (#705). These are the content heights at
+   375px; "auto" keeps the real one once a section has been drawn. */
+@media (max-width: 640px) {
+  .documents {
+    contain-intrinsic-size: auto 2970px;
+  }
+  .coverage {
+    contain-intrinsic-size: auto 2490px;
+  }
+  .developers {
+    contain-intrinsic-size: auto 1290px;
+  }
+  .stripe {
+    contain-intrinsic-size: auto 750px;
+  }
+  .infra {
+    contain-intrinsic-size: auto 2120px;
+  }
+  .guarantees {
+    contain-intrinsic-size: auto 1560px;
+  }
+  .closing {
+    contain-intrinsic-size: auto 590px;
+  }
+  .foot {
+    contain-intrinsic-size: auto 910px;
+  }
+}
 
 /* Stripe */
 .stripe {
@@ -1295,5 +1325,24 @@
   .doc-nfe,
   .doc-municipal {
     grid-column: auto;
+  }
+  /* Footer links reach 44px of touch height (#705) in two columns. */
+  .foot-inner {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 32px 24px;
+  }
+  .foot nav {
+    gap: 0;
+  }
+  .foot nav h2 {
+    margin-bottom: 2px;
+  }
+  .foot nav a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .foot-brand .brand {
+    min-height: 44px;
   }
 }
