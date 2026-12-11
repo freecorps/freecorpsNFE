@@ -28,6 +28,9 @@ import { humanAccess, keyInForce } from "./lib/operationAccess";
 import { operationSummary } from "./lib/operationValues";
 import { summary } from "./lib/operationCore";
 import { armRetention } from "./lib/operationalRetention";
+import { CHAIN_LIMITS, logChainError } from "./lib/chainGuard";
+import { armRecoverySweep } from "./lib/operationRecovery";
+import { internal } from "./_generated/api";
 import {
   cancelPending,
   monitorRun,
@@ -372,13 +375,16 @@ export const configure = mutation({
         scheduledId: undefined,
         stopped: undefined,
       });
-    if (a.enabled)
+    if (a.enabled) {
       await scheduleEvaluation(
         ctx,
         { _id: id, organizationId: a.organizationId, generation },
         0,
         null,
       );
+      // The recovery sweep inspects the monitor chains while any exists (#679).
+      await armRecoverySweep(ctx);
+    }
     await recordAudit(ctx, {
       organizationId: a.organizationId,
       projectId: a.projectId,
@@ -442,6 +448,35 @@ export const evaluate = internalMutation({
       await cancelPending(ctx, run?.scheduledId);
       await cancelPending(ctx, monitor.scheduledId);
     }
+    const now = Date.now();
+    // The evaluation is a subtransaction (#679): an exception rolls back only its writes, and the
+    // next evaluation is still scheduled below, so a failing minute never ends the chain.
+    let outcome: "stopped" | "evaluated" | "failed";
+    try {
+      outcome = await ctx.runMutation(
+        internal.observability.evaluateMonitor,
+        { monitorId: monitor._id, generation: monitor.generation, now },
+        { transactionLimits: CHAIN_LIMITS },
+      );
+    } catch (thrown) {
+      outcome = "failed";
+      logChainError("monitor", monitor._id, thrown);
+    }
+    if (outcome === "stopped") return null;
+    await scheduleEvaluation(ctx, monitor, 60_000, run, now);
+    return null;
+  },
+});
+/**
+ * One evaluation of a monitor, called only by `evaluate` as a subtransaction: `stopped` when the
+ * monitor lost its access (the chain ends here), otherwise its alerts are written.
+ */
+export const evaluateMonitor = internalMutation({
+  args: { monitorId: v.id("operationalMonitors"), generation: v.number(), now: v.number() },
+  returns: v.union(v.literal("stopped"), v.literal("evaluated")),
+  handler: async (ctx, a) => {
+    const monitor = await ctx.db.get("operationalMonitors", a.monitorId);
+    if (!monitor?.enabled || monitor.generation !== a.generation) return "stopped";
     const owner = await ctx.db.get("memberships", monitor.ownerMembershipId);
     const project = await ctx.db.get("projects", monitor.projectId);
     const grant = await projectGrant(ctx, monitor.projectId, monitor.companyId);
@@ -480,9 +515,9 @@ export const evaluate = internalMutation({
         target: monitor._id,
         code,
       });
-      return null;
+      return "stopped";
     }
-    const now = Date.now(),
+    const now = a.now,
       metrics = await operationalMetrics(ctx, monitor, now),
       limits = await effectiveThresholds(ctx, monitor);
     for (const sample of metrics) {
@@ -569,8 +604,7 @@ export const evaluate = internalMutation({
         checkedAt: now,
         scheduledId: undefined,
       });
-    await scheduleEvaluation(ctx, monitor, 60_000, run, now);
-    return null;
+    return "evaluated";
   },
 });
 /**

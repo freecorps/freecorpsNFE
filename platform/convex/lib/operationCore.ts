@@ -5,7 +5,13 @@ import { ConvexError, type Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { components, internal } from "../_generated/api";
-import { backoff, LEASE_MS, type claimFields, type responseDiagnostic } from "./operationValues";
+import {
+  backoff,
+  ISSUANCE_BACKOFF_BASE_MS,
+  LEASE_MS,
+  type claimFields,
+  type responseDiagnostic,
+} from "./operationValues";
 import { projectAccess } from "./operationAccess";
 import { findCompany } from "./companyAccess";
 import { certificateUsable } from "./certificateAccess";
@@ -434,7 +440,10 @@ export async function retryOperation(
     await pauseOperation(ctx, op, uncertain ? "RECONCILIATION_REQUIRED" : "ATTEMPTS_EXHAUSTED");
     return;
   }
-  const delay = backoff(op.attempts);
+  const delay = backoff(
+    op.attempts,
+    op.task.workload === "issuance" ? ISSUANCE_BACKOFF_BASE_MS : undefined,
+  );
   await ctx.db.patch("operations", op._id, {
     state: uncertain ? "reconciling" : "retry_wait",
     generation: op.generation + 1,
