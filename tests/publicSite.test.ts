@@ -799,6 +799,46 @@ describe("distribuição pública estática", () => {
     );
   });
 
+  it("anda o pipeline fixado só com propriedades que o compositor anima", () => {
+    const css = readFileSync("apps/console/src/site/landing/below.css", "utf8");
+    // A custom property animated by scroll restyles every element that reads it each frame.
+    expect(css).not.toMatch(/@property/);
+    const start = css.indexOf("@supports (animation-timeline: view())", css.indexOf(".pipeline {"));
+    const pinned = css.slice(start, css.indexOf("/* Documents bento"));
+    const names = new Set(
+      [...pinned.matchAll(/animation(?:-name)?: ([\w-]+)/g)]
+        .map((match) => match[1]!)
+        .filter((name) => name !== "none"),
+    );
+    expect([...names].sort()).toEqual(
+      [
+        "pipe-in",
+        "pipe-out",
+        "rail-fill",
+        "station-arrive",
+        "station-develop",
+        "station-glow",
+        "station-leave",
+        "station-visit",
+        "walk",
+      ].sort(),
+    );
+    for (const name of names) {
+      const body = css.match(new RegExp(`@keyframes ${name} \\{([\\s\\S]*?)\\n\\}`))?.[1];
+      expect(body, name).toBeTruthy();
+      const properties = new Set([...body!.matchAll(/^\s+([\w-]+):/gm)].map((match) => match[1]));
+      properties.delete("animation-timing-function");
+      for (const property of properties)
+        expect(["transform", "opacity", "scale", "filter"], `${name}: ${property}`).toContain(
+          property,
+        );
+    }
+    // Only motion-tolerant readers on wide screens get the pinned walk.
+    expect(pinned).toMatch(
+      /^@supports \(animation-timeline: view\(\)\) \{\s*@media \(prefers-reduced-motion: no-preference\) and \(min-width: 821px\)/,
+    );
+  });
+
   it("deriva todas as operações e escopos do contrato versionado", () => {
     const rows = Array.from(
       contract(Operations).querySelectorAll('[aria-label="Operações REST"] tbody tr'),
