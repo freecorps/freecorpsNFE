@@ -512,7 +512,7 @@ Os campos são os que o parser da plataforma entrega ao console, lidos como
 texto e conferidos com `decimal` do `fiscal-core`, e a exibição usa os
 helpers do console (`apps/console/src/lib/format.ts`: `formatBRL`,
 `formatBRLExact`, `formatDecimal`, `formatIsoDate`, `groupKey`). O leitor
-repete as recusas de leitura da importação (2 MB, UTF-8, DOCTYPE e
+repete as recusas de leitura da importação (2 MiB, UTF-8, DOCTYPE e
 entidades) e as checagens de forma do parser: data de emissão no calendário,
 `nNF`, `serie` e `nItem`, item repetido, até 990 itens, dígito da chave,
 exatamente um entre CNPJ e CPF e versão 4.00 da nota e do `nfeProc`. Resumo,
