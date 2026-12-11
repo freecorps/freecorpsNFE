@@ -5,7 +5,8 @@ name: Offsite backup
 # runs by hours and drops some (#666), so the cycle does not hang on one cron time: every
 # hourly tick lists the copies, snapshots once the newest complete one is 11 h old (every
 # 3 h once it is 14 h old, so a persistent failure does not export hourly), and checks after
-# every snapshot attempt. A missed tick is retried by the next one. Manual
+# every snapshot attempt. A missed tick is retried by the next one. Each tick pings an
+# external monitor, which alerts when the scheduler stops firing (#677). Manual
 # dispatch runs one tick (auto), a snapshot (followed by the check) or the check alone.
 on:
   schedule:
@@ -42,6 +43,24 @@ jobs:
     outputs:
       snapshot: ${{ steps.due.outputs.snapshot }}
     steps:
+      # Dead man's switch (#677): an external monitor alerts when these pings stop for 13 h,
+      # which is how a scheduler that stops firing becomes visible. First, so a later failure
+      # still counts as a tick (the check covers it). Only a ping URL, no GitHub token. Never
+      # fails the tick: a ping that does not arrive is what the monitor reports.
+      - name: Ping the scheduler monitor
+        continue-on-error: true
+        env:
+          HEARTBEAT_URL: ${{ secrets.OFFSITE_BACKUP_HEARTBEAT_URL }}
+        run: |
+          case "$HEARTBEAT_URL" in
+            "") echo "::warning::OFFSITE_BACKUP_HEARTBEAT_URL ausente: uma parada do agendador não gera alerta (docs/operacao/backup.md#agendador-parado)"; exit 0 ;;
+            https://*) ;;
+            *) echo "::warning::OFFSITE_BACKUP_HEARTBEAT_URL não é HTTPS; nenhum aviso enviado"; exit 0 ;;
+          esac
+          if ! curl -fsS -o /dev/null --max-time 10 --retry 3 --retry-all-errors "$HEARTBEAT_URL"; then
+            echo "::warning::O aviso ao monitor do agendador falhou; o monitor alerta se a falha persistir"
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
