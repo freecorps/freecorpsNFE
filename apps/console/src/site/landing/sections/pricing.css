@@ -137,9 +137,9 @@
 @media (max-width: 760px) {
   .pricing {
     padding-block: 96px 88px;
-    /* The stacked board's content height (#705, as in below.css): 1735px from
-       641 to 760px, 1960px at 375px, set under 640px at the end. */
-    contain-intrinsic-size: auto 1735px;
+    /* The stacked board's content height (#705, as in below.css): 1880px from
+       641 to 760px, 2140px at 375px, set under 640px at the end. */
+    contain-intrinsic-size: auto 1880px;
   }
   .price-board {
     grid-template-columns: minmax(0, 1fr);
@@ -172,6 +172,6 @@
 }
 @media (max-width: 640px) {
   .pricing {
-    contain-intrinsic-size: auto 1960px;
+    contain-intrinsic-size: auto 2140px;
   }
 }

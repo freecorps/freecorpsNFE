@@ -825,10 +825,10 @@
    375px; "auto" keeps the real one once a section has been drawn. */
 @media (max-width: 640px) {
   .documents {
-    contain-intrinsic-size: auto 2850px;
+    contain-intrinsic-size: auto 2970px;
   }
   .coverage {
-    contain-intrinsic-size: auto 2340px;
+    contain-intrinsic-size: auto 2490px;
   }
   .developers {
     contain-intrinsic-size: auto 1290px;
@@ -840,10 +840,10 @@
     contain-intrinsic-size: auto 2120px;
   }
   .guarantees {
-    contain-intrinsic-size: auto 1520px;
+    contain-intrinsic-size: auto 1560px;
   }
   .closing {
-    contain-intrinsic-size: auto 570px;
+    contain-intrinsic-size: auto 590px;
   }
   .foot {
     contain-intrinsic-size: auto 910px;
