@@ -22,9 +22,9 @@ import { getFile } from "./lib/importCore";
 import { PROCESSOR_VERSION, reprocessTask } from "./lib/importValues";
 import schema from "./schema";
 import { requestProjection, recordEvidence } from "./documentProjection";
-import { documentEvent, completeImport } from "./lib/webhookOutbox";
+import { documentEvent } from "./lib/webhookOutbox";
 import { recordUsage } from "./lib/usageCore";
-import { releaseBatchNotes, releasePendingNote } from "./lib/importCore";
+import { releaseBatchNotes, releasePendingNote, scheduleImportCompletion } from "./lib/importCore";
 import { firstId } from "./lib/coldArchiveOrigin";
 import { syncNfseBatch } from "./lib/unclassifiedArtifacts";
 import {
@@ -342,7 +342,7 @@ export const published = internalMutation({
       // so do the notes held by an NFS-e batch staged before that import was retired.
       await releasePendingNote(ctx, operation.organizationId, file._id);
       await releaseBatchNotes(ctx, operation.organizationId, operation._id);
-      await completeImport(ctx, file.importId);
+      await scheduleImportCompletion(ctx, file.importId);
     }
     return null;
   },

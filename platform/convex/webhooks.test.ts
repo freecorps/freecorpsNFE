@@ -778,6 +778,9 @@ it("publishes document and import events from real XML processing without duplic
       generation: 1,
     });
     await f.t.mutation(internal.importProcessing.published, { operationId: operation.operationId });
+    // The batch ends in its own transaction, which the publication schedules (#652); like the
+    // publication above, the test runs it by hand.
+    await f.t.mutation(internal.imports.complete, { importId: batch.importId });
     return batch;
   }
   await imported("first-import");

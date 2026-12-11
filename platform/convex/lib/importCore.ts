@@ -261,3 +261,14 @@ export async function requestCleanup(ctx: MutationCtx, until: number) {
     });
   await ctx.scheduler.runAt(nextAt, internal.importUpload.cleanup, {});
 }
+/**
+ * `completeImport` in its own transaction, right after this one commits (#652). A file's
+ * processing ends in a long transaction; reading the batch's files there made every ticket,
+ * upload and confirmation of a sibling file restart it, until it ran out of retries. The check
+ * still meets those writes, and the workers' writes to the operations it reads, but it is short,
+ * so a conflict costs a cheap retry of the check alone. Two checks of one batch, from files that
+ * ended together, finish it once: the second finds `completedAt`.
+ */
+export async function scheduleImportCompletion(ctx: MutationCtx, importId: Id<"imports">) {
+  await ctx.scheduler.runAfter(0, internal.imports.complete, { importId });
+}
