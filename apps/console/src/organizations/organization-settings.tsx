@@ -407,6 +407,11 @@ function InvitationForm({
             >
               Enviar convite
             </Button>
+            {invitationEmail === undefined && (
+              <span className="ui-visually-hidden" role="status">
+                Carregando as opções de convite…
+              </span>
+            )}
           </div>
         </div>
         <InvitationCompanyPicker

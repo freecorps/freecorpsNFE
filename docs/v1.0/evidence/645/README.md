@@ -4,7 +4,9 @@ Medição de 11/12/2026 sobre a base `9e6e9f2` ("antes") e a mesma base com a
 mudança da #645 ("depois"), no worktree local, com a conta e as organizações
 sintéticas de `verify-console` (`seed-account.mjs`) e dez empresas sintéticas
 a mais na organização com dados (`measure.mjs --seed-companies`), que fica
-com onze.
+com onze. Depois do rebase sobre `2e63cb3` (com a #729, que leva o
+foco ao título ao navegar), uma rodada do "depois" repetiu os mesmos valores,
+salvo 0,003 em `/forgot-password` no desktop.
 
 ## Como foi medido
 
@@ -55,6 +57,11 @@ Na organização sem empresas a grade reservada é maior que o aviso "Nenhuma
 empresa cadastrada" e "Convites" sobe ao chegar o dado: 0,037 no desktop,
 abaixo do limite de 0,1. Com mais membros do que a linha reservada, a tabela
 cresce para baixo; a primeira página típica é o proprietário sozinho.
+
+Num painel sem e-mail de contas (`account.capabilities` com `registration` ou
+`invitationEmail` em `false`), o formulário dá lugar, uma vez, ao aviso de
+indisponível quando a resposta chega; a medição cobre só o perfil com e-mail.
+O que promete o envio de um e-mail fica invisível até a resposta.
 
 ## Tiras
 

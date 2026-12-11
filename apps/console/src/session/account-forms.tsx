@@ -192,6 +192,7 @@ export function AccountForm({ mode }: { mode: Mode }) {
     }
   }
   async function resend() {
+    if (waiting) return;
     const found = checkFields({ email });
     setErrors(found);
     setError("");
@@ -212,10 +213,15 @@ export function AccountForm({ mode }: { mode: Mode }) {
     }
   }
   // The form is drawn at once, in its final size, and only the submit waits for the answers
-  // (#645): a short skeleton in its place made the whole card jump when they arrived. The
+  // (#645): a short skeleton in its place made the whole card jump when they arrived. Where the
+  // server turns out to refuse registration the card still changes, once, to the notice. The
   // skeleton stays for who is leaving to the console: already signed in, or probably so while
   // the session check runs (`browserSessionHint`).
   const waiting = capabilities === undefined || (beforeSignup && isLoading);
+  // What promises a sent e-mail keeps its place, unseen, until the server says it sends one:
+  // without `registration` the card below takes the form's place.
+  const reserve =
+    capabilities === undefined ? { className: "ui-reserve", "aria-hidden": true } : {};
   if (signedIn || (beforeSignup && isLoading && browserSessionHint()))
     return (
       <AuthLayout>
@@ -295,7 +301,9 @@ export function AccountForm({ mode }: { mode: Mode }) {
                 </p>
               </div>
             ) : (
-              <p className="auth-card__description">{text.description}</p>
+              <p className="auth-card__description">
+                <span {...reserve}>{text.description}</span>
+              </p>
             )}
             <form className="ui-form" onSubmit={submit} aria-busy={busy} noValidate>
               {step === "signup" && (
@@ -373,14 +381,13 @@ export function AccountForm({ mode }: { mode: Mode }) {
                 type="submit"
                 variant="primary"
                 block
-                loading={busy}
+                loading={busy || waiting}
                 loadingLabel="Aguarde…"
-                disabled={waiting}
               >
                 {step === "verify-email" ? "Verificar e-mail" : text.submit}
               </Button>
               {step === "verify-email" && (
-                <Button variant="ghost" block disabled={busy} onClick={resend}>
+                <Button variant="ghost" block disabled={busy || waiting} onClick={resend}>
                   Solicitar outro código
                 </Button>
               )}
@@ -399,7 +406,9 @@ export function AccountForm({ mode }: { mode: Mode }) {
             enviado à internet.
           </p>
         ) : !finished ? (
-          <p className="auth-note">Confira sua caixa de entrada e a pasta de spam.</p>
+          <p className="auth-note">
+            <span {...reserve}>Confira sua caixa de entrada e a pasta de spam.</span>
+          </p>
         ) : null}
         <nav className="auth-links" aria-label="Conta">
           <Link to="/login" search={forward}>

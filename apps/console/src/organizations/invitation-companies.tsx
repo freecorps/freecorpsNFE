@@ -34,10 +34,6 @@ const counted = (count: number, one: string, many: string) =>
   `${count} ${plural(count, one, many)}`;
 
 /**
- * The companies the invited person will reach, for a role that needs grants. Owner and admin
- * reach every company; for them the choice does not appear, so it never reads as a limit.
- */
-/**
  * The picker while the companies load: the scroll box of the choices at its full height and the
  * line below it, so the list arrives without pushing the invitations card out of place (#645).
  */
@@ -67,6 +63,10 @@ function ChoicesSkeleton() {
     </>
   );
 }
+/**
+ * The companies the invited person will reach, for a role that needs grants. Owner and admin
+ * reach every company; for them the choice does not appear, so it never reads as a limit.
+ */
 export function InvitationCompanyPicker({
   organizationId,
   contextKey,

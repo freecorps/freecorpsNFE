@@ -214,8 +214,11 @@ Dentro da página, o que espera dado reserva o tamanho do que vai chegar
 (#645). Um formulário que depende de uma resposta do servidor
 (`account.capabilities` no cadastro, na verificação, na recuperação e no
 convite de Membros) aparece de imediato no tamanho final e só o envio espera,
-desabilitado; um texto que promete algo ainda não confirmado guarda o lugar
-invisível (`ui-reserve`). A primeira página de uma tabela espera com
+desabilitado e anunciado; um texto que promete algo ainda não confirmado
+guarda o lugar invisível (`ui-reserve`). Num painel sem e-mail de contas o
+cartão ainda troca uma vez, pelo aviso de indisponível, e o cadastro de quem
+provavelmente já tem sessão (`session-hint.ts`) espera com o esqueleto, porque
+segue para o console. A primeira página de uma tabela espera com
 `DataTable loading`, que mantém o cabeçalho e desenha linhas de esqueleto com
 o `placeholder` de cada coluna, nas classes da célula de verdade. A Geist Mono
 tem um fallback com as métricas dela (`Geist Mono Fallback` em
