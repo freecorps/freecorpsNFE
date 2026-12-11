@@ -1041,7 +1041,7 @@ export function ImportFlow({
                     loadingLabel="Cancelando…"
                     onClick={() => void cancelUploads()}
                   >
-                    Cancelar uploads pendentes
+                    Cancelar envios pendentes
                   </Button>
                 ) : null}
                 <Button
@@ -1071,7 +1071,7 @@ export function ImportFlow({
               ) : null}
               {cancelable ? (
                 <p className="ui-help">
-                  “Cancelar uploads pendentes” interrompe a sequência e encerra os envios que ainda
+                  “Cancelar envios pendentes” interrompe a sequência e encerra os envios que ainda
                   não terminaram. O processamento já aceito continua registrado.
                 </p>
               ) : null}

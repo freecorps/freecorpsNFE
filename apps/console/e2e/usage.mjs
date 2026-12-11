@@ -250,7 +250,7 @@ export async function usageJourney({
   await page.emulateMedia({ colorScheme: "light" });
   await page.waitForFunction(() => document.documentElement.dataset.theme === "light");
   await settle();
-  await page.getByRole("button", { name: "Cancelar uploads pendentes", exact: true }).click();
+  await page.getByRole("button", { name: "Cancelar envios pendentes", exact: true }).click();
   const cancelText = "2 envios cancelados; esses arquivos não serão processados.";
   await page.getByText(cancelText, { exact: true }).waitFor();
   // Whatever the server or the network answers late, the sequence does not resume.

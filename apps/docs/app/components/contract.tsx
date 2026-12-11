@@ -131,7 +131,7 @@ export function Operations() {
             <th>operationId</th>
             <th>Método do SDK</th>
             <th>Escopo</th>
-            <th>Retry automático</th>
+            <th>Repetição automática</th>
             <th>Página máxima</th>
           </tr>
         </thead>

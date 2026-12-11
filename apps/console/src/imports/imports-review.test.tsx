@@ -501,7 +501,7 @@ it("reads an integration's batch without offering the writes the server refuses"
   render(<ImportFlow scope={scope} writable organizationSlug="organization" />);
   expect(screen.queryByRole("button", { name: /Retomar processamento/ })).toBeNull();
   expect(screen.queryByRole("button", { name: /Reprocessar/ })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Cancelar uploads pendentes" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Cancelar envios pendentes" })).toBeNull();
   const resume = screen.getByRole("button", { name: "Retomar esta importação" });
   expect((resume as HTMLButtonElement).disabled).toBe(true);
   expect(document.getElementById(resume.getAttribute("aria-describedby")!)!.textContent).toMatch(
@@ -518,7 +518,7 @@ it("says why resuming is unavailable and mentions cancel only when the button ex
   expect(document.getElementById(resume.getAttribute("aria-describedby")!)!.textContent).toMatch(
     /Nenhum arquivo desta importação aguarda envio/,
   );
-  expect(screen.queryByText(/Cancelar uploads pendentes/)).toBeNull();
+  expect(screen.queryByText(/Cancelar envios pendentes/)).toBeNull();
 });
 
 it("shows the five newest imports, plus the open one and any still running", () => {
@@ -741,7 +741,7 @@ it("never starts the second file after cancelling during the first, even with a 
   await batch.click("Retomar esta importação");
   await batch.settle("imports:upload", "a.xml", ticket);
   expect(batch.sentFiles()).toEqual(["a.xml"]);
-  await batch.click("Cancelar uploads pendentes");
+  await batch.click("Cancelar envios pendentes");
   // A's cancellation is still on its way to the server: nothing else may start meanwhile.
   expect(batch.calls()).toEqual(["imports:upload a.xml", "imports:cancel a.xml"]);
   // The run is over: nothing says it is still sending, and nothing new can start.
@@ -819,7 +819,7 @@ it("says inside the drop area why it is unavailable, read once, in every block (
   });
   // Cancelling: the area shows the reason written under the buttons, and points to that one,
   // so it is read once.
-  await batch.click("Cancelar uploads pendentes");
+  await batch.click("Cancelar envios pendentes");
   const cancel = "Aguarde a resposta do cancelamento.";
   expect(dropArea()).toEqual({
     disabled: true,
@@ -887,7 +887,7 @@ it("leaves the focus where the person took it during a slow cancel and announces
   const live = document.getElementById("import-cancel-status")!;
   expect(live.getAttribute("role")).toBe("status");
   expect(live.textContent).toBe("");
-  await batch.click("Cancelar uploads pendentes");
+  await batch.click("Cancelar envios pendentes");
   const elsewhere = document.body.appendChild(document.createElement("button"));
   elsewhere.focus();
   await batch.settle("imports:cancel", "a.xml");
@@ -919,7 +919,7 @@ it("drops the progress of an upload stopped by the cancel, even when its cancel 
     } as ProgressEvent),
   );
   expect(screen.getByRole("progressbar", { name: "Envio de a.xml" })).toBeTruthy();
-  await batch.click("Cancelar uploads pendentes");
+  await batch.click("Cancelar envios pendentes");
   await batch.refuse("imports:cancel", "a.xml", new Error("Server Error"));
   await batch.settle("imports:cancel", "b.xml");
   expect(screen.queryByRole("progressbar")).toBeNull();
@@ -936,7 +936,7 @@ it.each([
     await batch.settle("imports:upload", "a.xml", ticket);
     await act(async () => FakeUpload.sent[0]!.finish());
   }
-  await batch.click("Cancelar uploads pendentes");
+  await batch.click("Cancelar envios pendentes");
   if (late === "imports:upload") {
     await batch.settle("imports:cancel", "a.xml");
     await batch.settle(late, "a.xml", ticket);
@@ -960,7 +960,7 @@ it.each([
 
 it("keeps a file the server already accepted and cancels only the rest", async () => {
   const batch = await twoFileBatch();
-  await batch.click("Cancelar uploads pendentes");
+  await batch.click("Cancelar envios pendentes");
   await batch.refuse("imports:cancel", "a.xml", accepted());
   await batch.settle("imports:cancel", "b.xml");
   expect(
@@ -973,7 +973,7 @@ it("keeps a file the server already accepted and cancels only the rest", async (
 
 it("does not announce a cancellation when every pending file was already accepted", async () => {
   const batch = await twoFileBatch();
-  await batch.click("Cancelar uploads pendentes");
+  await batch.click("Cancelar envios pendentes");
   await batch.refuse("imports:cancel", "a.xml", accepted());
   await batch.refuse("imports:cancel", "b.xml", accepted());
   expect(
@@ -988,7 +988,7 @@ it("resumes in a new run after a partial cancel without reviving the cancelled o
   const batch = await twoFileBatch();
   await batch.click("Retomar esta importação");
   // A's ticket is still on its way; the server refuses B's cancellation.
-  await batch.click("Cancelar uploads pendentes");
+  await batch.click("Cancelar envios pendentes");
   await batch.settle("imports:cancel", "a.xml");
   await batch.refuse("imports:cancel", "b.xml", new Error("Server Error"));
   expect(screen.getByText(/Não foi possível cancelar todos/)).toBeTruthy();
@@ -1032,7 +1032,7 @@ it("keeps the controls blocked while the chosen files are still being read", asy
     screen.getByLabelText("Arraste os XMLs aqui ou escolha os arquivos") as HTMLInputElement;
   await act(async () => fireEvent.change(input(), { target: { files: [file] } }));
   await act(async () =>
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar uploads pendentes" })),
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar envios pendentes" })),
   );
   expect(state.mutate.mock.calls).toEqual([["imports:cancel", { fileId: "a.xml" }]]);
   // No run was stopped: the reading of the files still holds the controls.
@@ -1388,7 +1388,7 @@ it("does not confirm or go on when the cancel arrives during the re-read", async
   let reread!: (value: unknown) => void;
   state.query.mockImplementationOnce(() => new Promise((resolve) => (reread = resolve)));
   await act(async () => FakeUpload.sent[0]!.onerror?.());
-  await batch.click("Cancelar uploads pendentes");
+  await batch.click("Cancelar envios pendentes");
   await batch.settle("imports:cancel", "a.xml");
   await batch.settle("imports:cancel", "b.xml");
   // The re-read answers late, even saying A arrived: the cancelled run does nothing with it.
