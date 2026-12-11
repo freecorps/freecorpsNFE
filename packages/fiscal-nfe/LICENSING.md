@@ -32,6 +32,12 @@ origem, hashes e conversões estão em `schemas/cte/manifest.json`, e a decisão
 sobre cada pacote do portal em `docs/plataforma/CTE-SCHEMAS.md`. O portal
 também não declara licença para esses arquivos.
 
+Em 11/12/2026 entraram, na mesma condição, os três XSDs do pacote
+"PL_CTeDistDFe_100" (distribuição de DF-e de interesse dos atores do CT-e) do
+mesmo portal. O artefato os incorpora em `dist/cte-distribution/schemas.json`;
+origem e hashes estão em `schemas/cte-distribution/manifest.json`. A cópia do
+XMLDSig desse pacote não é incluída por eles e fica de fora.
+
 ### XMLDSig
 
 `xmldsig-core-schema_v1.01.xsd`, repetido em cada pacote de liberação, é uma

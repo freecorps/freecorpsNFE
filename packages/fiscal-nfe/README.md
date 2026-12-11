@@ -358,6 +358,26 @@ fixados, campos lidos, recusas e limites estão em
 `docs/plataforma/CTE-SCHEMAS.md`. A situação fiscal do CT-e e o DACTE ainda
 não existem.
 
+`@freecorps/fiscal-nfe/cte-distribution` é o conector da distribuição DF-e
+de interesse dos atores do CT-e (NT 2015.002), no molde do de NF-e: monta o
+pedido (`distNSU` ou `consNSU`, com `cUFAutor`), interpreta a resposta e
+executa `distributeCte` com transporte e credencial injetados. Tem catálogo
+próprio (`schemas/cte-distribution/manifest.json`) e não carrega o leiaute
+do CT-e.
+
+```js
+import { distributeCte } from "@freecorps/fiscal-nfe/cte-distribution";
+
+const { status, lastNsu, maxNsu, envelopes } = await distributeCte({
+  cnpj: "00000000000191",
+  uf: "35",
+  environment: "sandbox",
+  nsu: "0",
+  credential,
+  transport,
+});
+```
+
 ## Corpus, XSDs e provas
 
 O corpus compartilhado está em `tests/fixtures/nfe/4.00`, com origem, hashes,

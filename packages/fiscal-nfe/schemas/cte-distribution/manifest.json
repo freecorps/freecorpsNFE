@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "retrievedAt": "2026-12-11",
+  "sources": [
+    {
+      "id": "cte-distribution-1.00",
+      "source": "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=l6I2ehbBicE%3D",
+      "archiveSha256": "f546a5792e2b70af28a825a944a34e0e91a78722d014be021d86318217f3b7b6",
+      "nested": null
+    }
+  ],
+  "files": [
+    {
+      "path": "cte-distribution-1.00/distDFeInt_v1.00.xsd",
+      "sourceArchive": "cte-distribution-1.00",
+      "archivePath": "PL_CTeDistDFe_100/distDFeInt_v1.00.xsd",
+      "sha256": "0317751b82a9713ad253c4f4f72f29c0728f5fe9db2e18a98e9e93c3f05bb314",
+      "declaredEncoding": "utf-8",
+      "decodedEncoding": "utf-8",
+      "runtimeUtf8Sha256": "629a81aa7ee9bef9a7aef3636ce15a210b1971a718850f018d3d2c093987d619"
+    },
+    {
+      "path": "cte-distribution-1.00/retDistDFeInt_v1.00.xsd",
+      "sourceArchive": "cte-distribution-1.00",
+      "archivePath": "PL_CTeDistDFe_100/retDistDFeInt_v1.00.xsd",
+      "sha256": "c67ceebfcae203a83ecac390b7c1edfd3b38a3a94c17c2b3e3627a31d27da77d",
+      "declaredEncoding": "utf-8",
+      "decodedEncoding": "utf-8",
+      "runtimeUtf8Sha256": "5d746059b112592db6d06c5ba4a02f5af7002ea06a82e05d5f700ac968070381"
+    },
+    {
+      "path": "cte-distribution-1.00/tiposDistDFe_v1.00.xsd",
+      "sourceArchive": "cte-distribution-1.00",
+      "archivePath": "PL_CTeDistDFe_100/tiposDistDFe_v1.00.xsd",
+      "sha256": "2d90cd27ee49b67f44aaeda1c488ba53a854cdac34f2d601320f7ed13ec46414",
+      "declaredEncoding": "utf-8",
+      "decodedEncoding": "utf-8",
+      "runtimeUtf8Sha256": "f25d534d264932142a67d1bc7f99d13797a4acfc94845fe2cf4d8179a2036110"
+    }
+  ],
+  "redistribution": {
+    "license": "not-explicitly-stated",
+    "source": "Official CT-e portal archive (state finance secretariats and Receita Federal)",
+    "xmldsig": "W3C Software Notice and License 19980720, full text in LICENSING.md",
+    "decision": "Redistributed unmodified under the 2026-10-20 maintainer decision for official schemas; see LICENSING.md"
+  }
+}
