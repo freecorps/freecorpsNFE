@@ -105,6 +105,35 @@ O disparo manual tem três opções: `auto` faz um disparo como o agendado,
 `snapshot` força uma cópia seguida do `check`, e `check` confere a cópia
 mais nova sozinho.
 
+### Agendador parado
+
+O `check` roda no mesmo agendador que dispara o backup: se o GitHub parar
+de disparar, nenhum dos dois roda e nenhuma issue abre. Por isso o primeiro
+passo do `due`, antes de qualquer outro, faz um GET na URL do secret
+`OFFSITE_BACKUP_HEARTBEAT_URL`, de um monitor externo do tipo dead man's
+switch ([#677](https://github.com/freecorps/freecorpsNFE/issues/677)). O
+monitor espera um aviso por hora, com tolerância de 12 horas: 13 horas sem
+aviso, ele manda o alerta ao mantenedor por um caminho fora do GitHub.
+
+O aviso não usa token do GitHub e não dá acesso a nada. Quem tiver a URL só
+consegue avisar o monitor, o que esconderia uma parada; por isso ela fica no
+environment, como os demais secrets. O passo nunca reprova o disparo: sem o
+secret, ou com uma URL que não é HTTPS, ele termina com um aviso no run; se o
+GET falha depois de três novas tentativas, o passo aparece com falha e o
+disparo segue. Um aviso que não chega por muitas horas é exatamente o que o
+monitor relata.
+
+Ao receber o alerta do monitor:
+
+1. Veja os últimos disparos: `gh run list --workflow offsite-backup.yml --limit 20`.
+   Nenhum run recente confirma a parada do agendador; runs recentes com o
+   passo `Ping the scheduler monitor` em falha apontam para a URL ou para o
+   monitor.
+2. Com o agendador parado, dispare à mão um disparo
+   (`gh workflow run offsite-backup.yml -f job=auto`), que também avisa o
+   monitor, e repita a cada 12 horas até os disparos agendados voltarem.
+   Confira a página de status do GitHub Actions.
+
 ### Snapshot
 
 O job `snapshot`:
@@ -309,6 +338,14 @@ de custódia. Nenhum valor secreto entra no repositório, em issues ou em logs.
    menos 14 dias depois da última cópia que as usa.
 7. **Primeira execução.** `gh workflow run offsite-backup.yml -f job=snapshot`,
    que roda o `check` em seguida. Confira os dois recibos.
+8. **Monitor do agendador.** Num serviço de dead man's switch que alerte por
+   e-mail (Healthchecks.io, por exemplo), crie um check com período de
+   1 hora e tolerância de 12 horas, com o alerta para o e-mail do
+   mantenedor. Guarde a URL de aviso, HTTPS, como secret
+   `OFFSITE_BACKUP_HEARTBEAT_URL` do environment `offsite-backup`. Dispare
+   `gh workflow run offsite-backup.yml -f job=auto` e confira que o passo
+   `Ping the scheduler monitor` passou sem aviso e que o monitor registrou o
+   aviso ([agendador parado](#agendador-parado)).
 
 ### Troca de custodiante
 
@@ -473,13 +510,14 @@ deployment de nuvem.
 ## Limites
 
 - O agendador do GitHub é o único gatilho do ciclo, e o `check` depende dele.
-  O disparo de hora em hora tolera atrasos e descartes isolados, mas, se
-  nenhum disparo começar por mais de 13 horas, a cópia atrasa sem alerta. Só
-  o e-mail do GitHub sobre runs agendados que falham, e não sobre os que não
-  começam, chega por outro caminho. Um gatilho fora do GitHub exigiria um
-  token com `Actions: write`, capaz de disparar também `deploy.yml`,
-  `capture-fiscal.yml` e `nfse-fiscal.yml`; essa decisão segue na
-  [#677](https://github.com/freecorps/freecorpsNFE/issues/677).
+  O disparo de hora em hora tolera atrasos e descartes isolados. Uma parada
+  de mais de 13 horas só gera alerta pelo monitor externo do
+  [agendador parado](#agendador-parado); sem o secret
+  `OFFSITE_BACKUP_HEARTBEAT_URL`, a cópia atrasa sem alerta. O monitor avisa,
+  não dispara: a cópia volta com um disparo manual ou com o agendador. Um
+  gatilho fora do GitHub exigiria um token com `Actions: write`, capaz de
+  disparar também `deploy.yml`, `capture-fiscal.yml` e `nfse-fiscal.yml`, e
+  ficou de fora ([#677](https://github.com/freecorps/freecorpsNFE/issues/677)).
 - O formato 1 ainda lê o export inteiro em memória, mantém o preflight de
   64 MiB por tabela e recusa plano acima de 1 GiB. Na leitura, soma os
   tamanhos declarados antes de descompactar e recusa o ZIP quando a soma
