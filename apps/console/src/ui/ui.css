@@ -92,6 +92,14 @@
     outline: 2px solid var(--color-focus);
     outline-offset: 2px;
   }
+  /* O título que recebe o foco ao trocar de tela (#657): o contorno abraça o texto, não a coluna. */
+  h1[tabindex="-1"] {
+    width: fit-content;
+    max-width: 100%;
+  }
+  h1[tabindex="-1"]:focus-visible {
+    outline-offset: 4px;
+  }
   .ui-visually-hidden {
     position: absolute;
     width: 1px;

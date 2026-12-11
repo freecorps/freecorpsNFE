@@ -197,6 +197,19 @@ esperas da sessão, da organização e do código da página usam o mesmo
 outra sem mudar nada na tela, e o Início chega com o cabeçalho e o cartão no
 mesmo lugar (#565). Voltar e avançar restauram a rolagem.
 
+Cada rota que mostra uma página declara o nome da tela em `staticData.title`
+(texto, ou função dos parâmetros para as seções de `settings` e `developer`),
+e a aba do navegador mostra "<tela> · Freecorps Fiscal" (`lib/screen.tsx`,
+#657). Rota nova sem título quebra o teste que percorre a árvore em
+`navigation.test.tsx`. Depois de uma navegação para outro caminho, o foco vai
+ao `h1` da página nova, que o leitor de tela lê como leria uma página
+carregada; a página cujo título chega com os dados recebe o foco quando ele
+aparece. O foco fica onde está na carga a frio e nos redirecionamentos dela
+(nada move o foco antes de a pessoa usar o teclado ou o ponteiro, para o
+primeiro Tab ainda chegar a "Pular para o conteúdo"), numa troca só de
+parâmetros de busca e quando já está num controle da página (as abas de `TabNav` de um
+projeto, por exemplo) ou a pessoa o levou a outro lugar enquanto esperava.
+
 ### Casa e redirecionamento
 
 O login, a marca e "Voltar ao painel" abrem a última organização usada neste
@@ -1286,6 +1299,17 @@ esquecer a falha, um `resetKey`.
 - Teclado e foco: diálogos prendem e devolvem o foco; abas usam setas, Home e
   End; erros de formulário são associados ao campo; status usa texto além de
   cor; movimento respeita `prefers-reduced-motion`.
+- Foco depois de navegar e de enviar (#657): trocar de tela o leva ao `h1`
+  ([Árvore de rotas](#árvore-de-rotas)). Em Documentos, abrir um documento o
+  leva ao nome dele e voltar o devolve à linha de origem, ou ao título da
+  lista quando a linha não está na página; aplicar ou limpar filtros e trocar
+  o tamanho da página o mantêm no controle usado, ou no primeiro campo quando
+  esse controle saiu da tela (inclusive dentro de "Mais filtros" fechado).
+  Formulários podem desabilitar campos, botões ou um `fieldset` inteiro
+  enquanto enviam: o `FocusKeeper` de `lib/focus-keeper.tsx`, montado no
+  `Frame`, devolve o foco ao controle quando ele volta a ficar ativo e o foco
+  ainda está no `body`; um clique ou o foco em outro lugar no meio do caminho
+  cancela a devolução. A paginação de Documentos ainda não devolve o foco.
 - XML, JSON e texto de terceiros são renderizados como texto (`CodeBlock`),
   nunca como HTML executável.
 - Redirecionamentos internos passam por `safeRedirect`; a CSP não aceita script

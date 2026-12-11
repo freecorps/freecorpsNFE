@@ -17,6 +17,8 @@ import {
   useConnectionProblem,
 } from "../lib/connection";
 import { ConnectionBanner, ConnectionNotice } from "../lib/connection-notice";
+import { ScreenAnnouncer } from "../lib/screen";
+import { FocusKeeper } from "../lib/focus-keeper";
 /**
  * The session is being checked: the authentication transport or the server's answer. The same
  * page skeleton as the organization's wait and the page's code (`PageSkeleton`), so the cold load
@@ -87,7 +89,8 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
  * Root frame: the skip link and the last error boundary. Each layout draws its own chrome: the
  * account pages (`AuthLayout`) show the environment and the version; the console (`AppShell`)
  * shows them in the sidebar. The boundary forgets a failure when the address or the session
- * changes, without remounting the tree while nothing failed.
+ * changes, without remounting the tree while nothing failed. It also names each screen in the
+ * tab and keeps the focus where a keyboard user can find it (#657).
  */
 export function Frame() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -103,6 +106,8 @@ export function Frame() {
         </Suspense>
       </ErrorBoundary>
       <ConnectionBanner />
+      <ScreenAnnouncer />
+      <FocusKeeper />
     </>
   );
 }

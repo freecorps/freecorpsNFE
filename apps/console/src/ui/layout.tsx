@@ -25,17 +25,22 @@ export function PageHeader({
   title,
   description,
   actions,
+  titleRef,
 }: {
   eyebrow?: ReactNode;
   title: ReactNode;
   description?: ReactNode;
   actions?: ReactNode;
+  /** Para levar o foco ao título quando a tela muda sem trocar de endereço. */
+  titleRef?: Ref<HTMLHeadingElement>;
 }) {
   return (
     <header className="ui-page-header">
       <div className="ui-page-header__text">
         {eyebrow && <p className="ui-page-header__eyebrow">{eyebrow}</p>}
-        <h1 className="ui-page-header__title">{title}</h1>
+        <h1 className="ui-page-header__title" ref={titleRef} tabIndex={titleRef ? -1 : undefined}>
+          {title}
+        </h1>
         {description && <p className="ui-page-header__description">{description}</p>}
       </div>
       {actions && <div className="ui-page-header__actions">{actions}</div>}

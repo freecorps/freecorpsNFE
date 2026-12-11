@@ -20,6 +20,7 @@ import type { Organization } from "../organizations/organizations";
 import { environmentNames, useDeployment, type ProductEnvironment } from "../lib/deployment";
 import { useProductEnvironment } from "../lib/product-environment";
 import { companyScope } from "../lib/page-queries";
+import { focusLost, pageHeading, personActed } from "../lib/screen";
 import { Reprocess } from "./document-reprocess";
 import { useFiscalRead } from "./fiscal-read";
 import { kindLabels, Original } from "./document-original";
@@ -304,6 +305,19 @@ function DocumentScope({
   const { organizationId, companyId, environment } = scope;
   const detail = !!search.document;
   const list = useListPosition(!detail);
+  // Closing a document gives the focus back to its row, or to the list's title when the row is
+  // not on the page shown (#657). The list stays mounted (hidden) under the document.
+  const listRef = useRef<HTMLDivElement>(null);
+  const shownDocument = useRef(search.document);
+  useEffect(() => {
+    const closed = shownDocument.current;
+    shownDocument.current = search.document;
+    if (!closed || search.document || !focusLost()) return;
+    const row = listRef.current?.querySelector<HTMLElement>(
+      `[data-document-row="${CSS.escape(closed)}"]`,
+    );
+    (row ?? pageHeading())?.focus({ preventScroll: true });
+  }, [search.document]);
   useEffect(() => {
     let active = true;
     void initialize({ organizationId, companyId, environment }).catch(() => {
@@ -324,7 +338,7 @@ function DocumentScope({
       {/* The list stays mounted under an open document, so its page, filters and scroll are
           there when the person comes back. */}
       {list.mounted ? (
-        <div hidden={detail}>
+        <div hidden={detail} ref={listRef}>
           <DocumentList
             org={org}
             scope={scope}
@@ -352,6 +366,17 @@ function DocumentScope({
   );
 }
 const listSources = ["imported-xml", "distribution-xml"] as const;
+/** The list's filters and page size, as one value: another value is another list. */
+const filterKey = (search: Search) =>
+  JSON.stringify([
+    search.status,
+    search.key,
+    search.from,
+    search.to,
+    search.source,
+    search.completeness,
+    search.perPage,
+  ]);
 const pageSizes = [20, 50] as const;
 /** The list's filters as the URL carries them; `invalid` when the list cannot be asked. */
 function listFilters(search: Search) {
@@ -407,15 +432,25 @@ function DocumentList({
   open: (document: string) => void;
 }) {
   // The page belongs to the filters it was opened with: other filters start at the first page.
-  const filters = JSON.stringify([
-    search.status,
-    search.key,
-    search.from,
-    search.to,
-    search.source,
-    search.completeness,
-    search.perPage,
-  ]);
+  const filters = filterKey(search);
+  // The form starts over with other filters (`key={filters}`), and the field or button that
+  // applied them would leave the focus on the body (#657): it comes back to the same control, or
+  // to the first field when that control left (the "Limpar filtros" of a list with no filters).
+  const refocus = useRef<string | null>(null);
+  function applyFilters(next: Search) {
+    if (filterKey(next) !== filters)
+      refocus.current = document.activeElement?.id || "documents-filter-key";
+    change(next);
+  }
+  useEffect(() => {
+    const id = refocus.current;
+    refocus.current = null;
+    if (!id || !focusLost()) return;
+    // A field of "Mais filtros" whose panel closed with the new filters cannot take the focus.
+    const control = document.getElementById(id);
+    const reachable = control && !control.closest("details:not([open])") ? control : null;
+    (reachable ?? document.getElementById("documents-filter-key"))?.focus();
+  }, [filters]);
   // By position when the server counts the list (#39), by cursor where it does not.
   const [paging, setPaging] = useState({ filters, cursor: firstPage, page: 1 });
   const current = paging.filters === filters ? paging : { cursor: firstPage, page: 1 };
@@ -438,7 +473,7 @@ function DocumentList({
   // them (#433).
   const env = scope.environment;
   function clearFilters() {
-    change({ company: scope.companyId, env, perPage: search.perPage });
+    applyFilters({ company: scope.companyId, env, perPage: search.perPage });
   }
   const perPage = search.perPage === "50" ? 50 : 20;
   const importable = scope.environment === useDeployment().environment;
@@ -465,7 +500,7 @@ function DocumentList({
         id="documents-per-page"
         value={String(perPage)}
         onChange={(event) =>
-          change({
+          applyFilters({
             ...search,
             perPage: event.currentTarget.value === "50" ? "50" : undefined,
           })
@@ -486,7 +521,7 @@ function DocumentList({
       const value = data.get(name);
       return typeof value === "string" ? value.trim() || undefined : undefined;
     };
-    change({
+    applyFilters({
       company: scope.companyId,
       env,
       status: field("status"),
@@ -529,10 +564,14 @@ function DocumentList({
             </Select>
           </FormField>
           <div className="fiscal-filters__actions">
-            <Button type="submit" variant="primary">
+            <Button id="documents-filter-apply" type="submit" variant="primary">
               Aplicar filtros
             </Button>
-            {hasFilters && <Button onClick={clearFilters}>Limpar filtros</Button>}
+            {hasFilters && (
+              <Button id="documents-filter-clear" onClick={clearFilters}>
+                Limpar filtros
+              </Button>
+            )}
           </div>
           <Disclosure
             className="fiscal-filters__more"
@@ -655,6 +694,7 @@ function DocumentList({
                         <Button
                           variant="link"
                           className="fiscal-row-link"
+                          data-document-row={doc.id}
                           onClick={() => open(doc.id)}
                         >
                           {documentName(doc)}
@@ -839,6 +879,13 @@ function DocumentDetail({
   const canProcess = useQuery(api.documents.canProcess, scope);
   const rebuild = useMutation(api.documents.rebuild),
     [rebuildError, setRebuildError] = useState("");
+  // Opened from the list (whose row the screen hid) or on another version: the focus goes to the
+  // document's name, which a screen reader then reads (#657).
+  const heading = useRef<HTMLHeadingElement>(null);
+  const loaded = detail !== undefined;
+  useEffect(() => {
+    if (loaded && personActed() && focusLost()) heading.current?.focus({ preventScroll: true });
+  }, [loaded]);
   if (!detail) return <SkeletonBlock label="Carregando o documento…" lines={5} />;
   const select = (version: string) => change({ ...search, version });
   const rebuildPending = detail.summary.projectionState === "pending";
@@ -848,6 +895,7 @@ function DocumentDetail({
         <PageHeader
           eyebrow={`Documentos / ${environmentNames[scope.environment]} · ${kindLabels[detail.payload.kind]} · ${companyName}`}
           title={documentName(detail.summary)}
+          titleRef={heading}
           description={
             <span className="fiscal-meta">
               <FiscalStatusLabel status={detail.summary.fiscalStatus} />

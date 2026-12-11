@@ -472,6 +472,86 @@ it("keeps the list, its page and filters mounted while a document is open", () =
   expect((first as HTMLButtonElement).disabled).toBe(true);
 });
 
+describe("o foco ao abrir, voltar e filtrar (#657)", () => {
+  // The person already used the keyboard on the page (`personActed`).
+  beforeEach(() => fireEvent.keyDown(document.body, { key: "Tab" }));
+  it("leva o foco ao nome do documento aberto e o devolve à linha ao voltar", () => {
+    state.queries["documents:list"] = { page: [captured], indexing: false, nextCursor: null };
+    state.queries["documents:detail"] = detailFixture;
+    state.queries["documents:canProcess"] = false;
+    const view = render(<Documents org={org} contextKey="test" />);
+    const row = screen.getByRole("button", { name: "NF-e 7" });
+    row.focus();
+    fireEvent.click(row);
+    state.search = { company: "company", document: "document" };
+    view.rerender(<Documents org={org} contextKey="test" />);
+    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1, name: "NF-e 7" }));
+    screen.getByRole("button", { name: /Voltar à lista de documentos/ }).focus();
+    fireEvent.click(screen.getByRole("button", { name: /Voltar à lista de documentos/ }));
+    state.search = { company: "company" };
+    view.rerender(<Documents org={org} contextKey="test" />);
+    expect(document.activeElement).toBe(row);
+  });
+
+  it("devolve o foco ao título da lista quando a linha do documento não está na página", () => {
+    state.search = { company: "company", document: "document" };
+    state.queries["documents:detail"] = detailFixture;
+    state.queries["documents:canProcess"] = false;
+    const view = render(<Documents org={org} contextKey="test" />);
+    screen.getByRole("button", { name: /Voltar à lista de documentos/ }).focus();
+    state.search = { company: "company" };
+    view.rerender(<Documents org={org} contextKey="test" />);
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { level: 1, name: "Documentos fiscais" }),
+    );
+  });
+
+  it("mantém o foco no campo que aplicou os filtros e no primeiro campo depois de limpar", () => {
+    const view = render(<Documents org={org} contextKey="test" />);
+    const key = screen.getByLabelText("Identidade do documento");
+    key.focus();
+    fireEvent.change(key, { target: { value: "nfse:1" } });
+    fireEvent.submit(key.closest("form")!);
+    state.search = { company: "company", env: "sandbox", key: "nfse:1" };
+    view.rerender(<Documents org={org} contextKey="test" />);
+    // The form started over with the new filters: another node, with the focus.
+    const field = screen.getByLabelText("Identidade do documento");
+    expect(field).not.toBe(key);
+    expect(document.activeElement).toBe(field);
+    screen.getAllByRole("button", { name: "Limpar filtros" })[0]!.focus();
+    fireEvent.click(screen.getAllByRole("button", { name: "Limpar filtros" })[0]!);
+    state.search = { company: "company", env: "sandbox" };
+    view.rerender(<Documents org={org} contextKey="test" />);
+    expect(document.activeElement).toBe(screen.getByLabelText("Identidade do documento"));
+  });
+
+  it('leva o foco ao primeiro campo quando o campo usado fechou com "Mais filtros"', () => {
+    state.search = { company: "company", env: "sandbox", from: "2026-09-01" };
+    const view = render(<Documents org={org} contextKey="test" />);
+    const from = screen.getByLabelText("Recebido desde");
+    from.focus();
+    fireEvent.change(from, { target: { value: "" } });
+    fireEvent.submit(from.closest("form")!);
+    state.search = { company: "company", env: "sandbox" };
+    view.rerender(<Documents org={org} contextKey="test" />);
+    expect(document.activeElement).toBe(screen.getByLabelText("Identidade do documento"));
+  });
+
+  it("não perde o foco quando outro tamanho de página recarrega a lista", () => {
+    state.queries["documents:list"] = { page: [captured], indexing: false, nextCursor: "next" };
+    const view = render(<Documents org={org} contextKey="test" />);
+    const perPage = screen.getByLabelText("Por página");
+    perPage.focus();
+    fireEvent.change(perPage, { target: { value: "50" } });
+    // The other list is still on its way: its skeleton takes the place of the selector.
+    state.queries["documents:list"] = undefined;
+    state.search = { company: "company", env: "sandbox", perPage: "50" };
+    view.rerender(<Documents org={org} contextKey="test" />);
+    expect(screen.queryByLabelText("Por página")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByLabelText("Identidade do documento"));
+  });
+});
+
 it("drops the steps once the only company is in use, without it in the URL", () => {
   state.search = {};
   render(<Documents org={org} contextKey="test" />);
