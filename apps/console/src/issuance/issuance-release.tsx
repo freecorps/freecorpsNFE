@@ -1,6 +1,6 @@
+import { commonMessages, messageForError } from "../lib/errors";
 import { useState } from "react";
 import { useMutation } from "convex/react";
-import { ConvexError } from "convex/values";
 import type { FunctionReturnType } from "convex/server";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import { api } from "../../../../platform/convex/_generated/api";
@@ -57,9 +57,18 @@ export const issuanceReleaseMessages: Record<string, string> = {
   [RECENT_LOGIN_REQUIRED]: RECENT_LOGIN_MESSAGE,
 };
 export const issuanceReleaseText = (code: string) =>
-  issuanceReleaseMessages[code] ?? "Não foi possível concluir. Tente de novo.";
+  Object.hasOwn(issuanceReleaseMessages, code)
+    ? issuanceReleaseMessages[code]!
+    : Object.hasOwn(commonMessages, code)
+      ? commonMessages[code]!
+      : "Não foi possível concluir. Tente de novo.";
 const errorMessage = (e: unknown) =>
-  issuanceReleaseText(e instanceof ConvexError ? String(e.data?.code) : "");
+  messageForError(
+    e,
+    issuanceReleaseMessages,
+    "Não foi possível concluir. Confira sua conexão e tente de novo.",
+    "Não foi possível concluir. Tente de novo.",
+  );
 
 /** What stays after the issuance is turned off, in every notice that says so. */
 const KEPT =

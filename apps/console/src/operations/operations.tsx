@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { usePaginatedQuery, useQuery } from "../lib/convex-query";
-import { ConvexError } from "convex/values";
+import { operationFailure as failure } from "./operation-messages";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Doc, Id } from "../../../../platform/convex/_generated/dataModel";
 import type { Organization } from "../organizations/organizations";
@@ -83,20 +83,6 @@ const knownActions = [
 function field(data: FormData, name: string) {
   const value = data.get(name);
   return typeof value === "string" ? value : "";
-}
-function failure(error: unknown) {
-  const code =
-    error instanceof ConvexError &&
-    typeof error.data === "object" &&
-    error.data &&
-    "code" in error.data
-      ? error.data.code
-      : "";
-  return code === "OPERATION_CONFLICT"
-    ? "Os dados mudaram. Reabra a configuração e tente novamente."
-    : code === "NOT_FOUND" || code === "ACCESS_DENIED"
-      ? "Acesso indisponível. Confira organização, empresa e projeto."
-      : "Não foi possível concluir. Confira os dados e a ação permitida para o estado atual.";
 }
 function Copy({ text }: { text: string }) {
   return (
@@ -358,7 +344,7 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
                               expectedGeneration: m.generation,
                             });
                           } catch (e) {
-                            setRemoveError(failure(e));
+                            setRemoveError(failure(e, "remove"));
                           }
                         }}
                       >
@@ -624,7 +610,7 @@ function OperationControl({
                   });
                 } catch (e) {
                   // Operations an integration started are paused and resumed through its API.
-                  setError(integrationRecordMessage(e) ?? failure(e));
+                  setError(integrationRecordMessage(e) ?? failure(e, "control"));
                 } finally {
                   setBusy(false);
                 }
@@ -941,7 +927,7 @@ function MonitorForm({
       });
       onClose();
     } catch (e) {
-      setError(failure(e));
+      setError(failure(e, "monitor"));
     } finally {
       setBusy(false);
     }

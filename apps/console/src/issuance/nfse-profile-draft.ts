@@ -1,3 +1,4 @@
+import { REFUSED_FALLBACK, messageForError } from "../lib/errors";
 import { ConvexError } from "convex/values";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import type { api } from "../../../../platform/convex/_generated/api";
@@ -143,13 +144,16 @@ export const profileMessages: Record<string, string> = {
 };
 export function profileError(error: unknown) {
   const data: unknown = error instanceof ConvexError ? error.data : null;
-  const code = data && typeof data === "object" && "code" in data ? String(data.code) : "";
   const index =
     data && typeof data === "object" && "activity" in data && typeof data.activity === "number"
       ? data.activity
       : null;
-  const message =
-    profileMessages[code] ?? "Não foi possível salvar. Confira sua conexão e tente novamente.";
+  const message = messageForError(
+    error,
+    profileMessages,
+    "Não foi possível salvar. Confira sua conexão e tente novamente.",
+    REFUSED_FALLBACK,
+  );
   return index === null ? message : `Atividade ${index + 1}: ${message}`;
 }
 export const emptyActivity: Activity = {

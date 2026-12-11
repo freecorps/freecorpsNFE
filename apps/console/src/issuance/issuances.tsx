@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ErrorBoundary } from "../lib/route-errors";
+import { messageForError } from "../lib/errors";
 import { useMutation } from "convex/react";
 import { usePaginatedQuery, useQuery } from "../lib/convex-query";
 import { ConvexError } from "convex/values";
@@ -1440,8 +1441,9 @@ const cancelMessages: Record<string, string> = {
 export function cancelError(error: unknown) {
   const data: unknown = error instanceof ConvexError ? error.data : null;
   const code = data && typeof data === "object" && "code" in data ? String(data.code) : "";
+  // Sessão, acesso e plano vêm da tabela comum; um código fora dela aparece para o suporte.
   return code
-    ? (cancelMessages[code] ?? `O servidor recusou o cancelamento (${code}).`)
+    ? messageForError(error, cancelMessages, "", `O servidor recusou o cancelamento (${code}).`)
     : "Não foi possível confirmar o pedido. Envie de novo: a mesma tentativa não cancela duas vezes.";
 }
 

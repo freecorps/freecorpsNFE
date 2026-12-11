@@ -1,3 +1,4 @@
+import { messageForError } from "../lib/errors";
 import { useEffect, useRef, useState } from "react";
 import { useAction } from "convex/react";
 import { useServerClock, useSettled } from "../lib/product-components";
@@ -96,9 +97,13 @@ function failure(error: unknown) {
     RATE_LIMITED: "Muitas consultas seguidas. Aguarde um minuto.",
     ORGANIZATION_CLOSED: "Esta organização foi encerrada.",
   };
-  return code && messages[code]
+  return code && Object.hasOwn(messages, code)
     ? messages[code] + availability
-    : "Não foi possível concluir. Confira a situação da cobrança e tente novamente.";
+    : messageForError(
+        error,
+        {},
+        "Não foi possível concluir. Confira a situação da cobrança e tente novamente.",
+      );
 }
 
 /**

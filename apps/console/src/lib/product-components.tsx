@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ConvexError } from "convex/values";
+import { commonMessages, errorCode } from "./errors";
+import { usageMessages } from "../billing/usage-messages";
 import { Button } from "../ui/button";
 import { Callout, StatusBadge } from "../ui/layout";
 import { todayInBrasilia } from "./format";
@@ -206,7 +207,8 @@ type Phase =
   | { phase: "preparing" }
   | { phase: "downloading" }
   | { phase: "done"; message: string }
-  | { phase: "failed"; message: string };
+  /** `final`: a new attempt cannot change the answer, and the feedback offers no retry. */
+  | { phase: "failed"; message: string; final?: boolean };
 /** Seconds each step waits before saying it did not answer, instead of spinning forever. */
 export const DOWNLOAD_TICKET_TIMEOUT = 20_000;
 export const DOWNLOAD_FETCH_TIMEOUT = 45_000;
@@ -220,16 +222,109 @@ function within<T>(promise: Promise<T>, ms: number) {
     }),
   ]).finally(() => clearTimeout(timer));
 }
-function ticketFailure(error: unknown, label: string) {
+const capital = (label: string) => `${label[0]!.toUpperCase()}${label.slice(1)}`;
+/**
+ * Recusa do arquivo pelo código, no ticket (`ConvexError`) ou no download (`error.code` da
+ * resposta JSON). Sem DANFE e sem XML guardado, tentar de novo não muda nada: a mensagem diz
+ * o que resta. `conflict` é o texto da tela para o documento sem DANFE.
+ */
+function refusal(code: string, label: string, conflict?: string) {
+  switch (code) {
+    case "RATE_LIMITED":
+      return `Muitos downloads em sequência. Aguarde um minuto e tente o ${label} de novo.`;
+    case "NOT_FOUND":
+    case "SCOPE_DENIED":
+      return `${capital(label)} indisponível ou seu acesso mudou.`;
+    case "DANFE_UNAVAILABLE":
+    case "DANFE_EVIDENCE_LIMIT":
+      return (
+        conflict ??
+        "Não há DANFE para este documento: ele só existe para a NF-e modelo 55 com o XML completo preservado. O XML original continua disponível."
+      );
+    case "ORIGINAL_UNAVAILABLE":
+      return `O ${label} não pode ser entregue: um arquivo original deste documento não está mais guardado. Fale com o suporte informando a chave do documento.`;
+    case "UNAVAILABLE":
+      return `O servidor não conseguiu entregar o ${label} agora. Tente de novo em alguns minutos.`;
+  }
+  return Object.hasOwn(commonMessages, code) ? commonMessages[code]! : null;
+}
+/** Códigos em que outra tentativa recebe a mesma resposta. */
+const finalCodes = new Set(["DANFE_UNAVAILABLE", "DANFE_EVIDENCE_LIMIT", "ORIGINAL_UNAVAILABLE"]);
+function ticketFailure(error: unknown, label: string, conflict?: string) {
   if (error instanceof Timeout)
-    return `A preparação do ${label} não respondeu. Confira sua conexão e tente de novo.`;
-  const data: unknown = error instanceof ConvexError ? error.data : null;
-  const code = data && typeof data === "object" && "code" in data ? String(data.code) : "";
-  if (code === "RATE_LIMITED")
-    return `Muitos downloads em sequência. Aguarde um minuto e tente o ${label} de novo.`;
-  if (code === "NOT_FOUND" || code === "SCOPE_DENIED")
-    return `${label[0]!.toUpperCase()}${label.slice(1)} indisponível ou seu acesso mudou.`;
-  return `Não foi possível preparar o ${label}. Tente de novo.`;
+    return {
+      message: `A preparação do ${label} não respondeu. Confira sua conexão e tente de novo.`,
+    };
+  const code = errorCode(error);
+  return {
+    message:
+      refusal(code, label, conflict) ??
+      (code
+        ? `O servidor recusou o ${label}. Recarregue a página e tente de novo.`
+        : `Não foi possível preparar o ${label}. Confira sua conexão e tente de novo.`),
+    final: finalCodes.has(code),
+  };
+}
+/** O `error` do corpo JSON de uma resposta recusada, ou vazio se o corpo não o tem. */
+async function responseError(response: Response) {
+  try {
+    const body: unknown = await response.json();
+    const error = body && typeof body === "object" && "error" in body ? body.error : null;
+    if (!error || typeof error !== "object") return { code: "" };
+    return {
+      code: "code" in error && typeof error.code === "string" ? error.code : "",
+      message: "message" in error && typeof error.message === "string" ? error.message : "",
+      retryable: "retryable" in error ? error.retryable : undefined,
+    };
+  } catch {
+    return { code: "" };
+  }
+}
+/**
+ * A rota REST devolve o vocabulário público (`platform/convex/lib/publicErrors.ts`): a cota do
+ * plano chega como `RATE_LIMITED` sem retentativa, e plano fora da vigência ou termos pendentes
+ * como `SCOPE_DENIED` com o próprio texto em pt-BR. Esperar não resolve nenhum dos dois.
+ */
+function planRefusal(error: Awaited<ReturnType<typeof responseError>>) {
+  if (error.code === "RATE_LIMITED" && error.retryable === false)
+    return usageMessages.QUOTA_EXCEEDED!;
+  // The key wording ("A chave ...") never reaches a console session; any other text is the plan's.
+  if (error.code === "SCOPE_DENIED" && error.message && !error.message.startsWith("A chave"))
+    return error.message;
+  return null;
+}
+/** A download the route refused, with the message the screen shows. */
+export class Refused extends Error {
+  readonly final: boolean;
+  constructor(message: string, final: boolean) {
+    super(message);
+    this.final = final;
+  }
+}
+/**
+ * Recusa do download pela resposta: o código do corpo e, sem ele, o status HTTP. Exportado para
+ * os downloads que não passam por `useTicketDownload`, como as partes de uma exportação.
+ */
+export async function downloadFailure(response: Response, label: string, conflict?: string) {
+  const error = await responseError(response);
+  const { code } = error;
+  const plan = planRefusal(error);
+  if (plan) return new Refused(plan, true);
+  const message =
+    refusal(code, label, conflict) ??
+    (response.status === 404
+      ? `${capital(label)} indisponível ou seu acesso mudou.`
+      : response.status === 409 && conflict
+        ? conflict
+        : response.status === 429
+          ? refusal("RATE_LIMITED", label)!
+          : response.status >= 500
+            ? refusal("UNAVAILABLE", label)!
+            : `O servidor recusou o ${label}. Recarregue a página e tente de novo.`);
+  return new Refused(
+    message,
+    finalCodes.has(code) || (!code && response.status === 409 && !!conflict),
+  );
 }
 
 /**
@@ -262,7 +357,8 @@ export function useTicketDownload() {
     try {
       token = (await within(ticket(), DOWNLOAD_TICKET_TIMEOUT)).token;
     } catch (error) {
-      if (live()) setState({ phase: "failed", message: ticketFailure(error, options.label) });
+      if (live())
+        setState({ phase: "failed", ...ticketFailure(error, options.label, options.conflict) });
       return null;
     }
     if (!live()) return null;
@@ -274,14 +370,7 @@ export function useTicketDownload() {
         signal: abort.signal,
         cache: "no-store",
       });
-      if (!response.ok)
-        throw new Error(
-          response.status === 404
-            ? `${options.label[0]!.toUpperCase()}${options.label.slice(1)} indisponível ou seu acesso mudou.`
-            : response.status === 409 && options.conflict
-              ? options.conflict
-              : `O servidor não entregou o ${options.label} (HTTP ${response.status}). Tente de novo.`,
-        );
+      if (!response.ok) throw await downloadFailure(response, options.label, options.conflict);
       const blob = await response.blob();
       if (!live()) return null;
       if (options.save !== false) saveBlob(blob, options.name);
@@ -297,6 +386,8 @@ export function useTicketDownload() {
       if (live())
         setState({
           phase: "failed",
+          // A timeout while reading the refusal is still a transfer that may answer next time.
+          final: !abort.signal.aborted && error instanceof Refused && error.final,
           message: abort.signal.aborted
             ? `O ${options.label} não chegou a tempo. Confira sua conexão e tente de novo.`
             : error instanceof Error && error.message
@@ -338,9 +429,11 @@ export function DownloadFeedback({
         tone="danger"
         role="alert"
         actions={
-          <Button size="sm" onClick={onRetry}>
-            Tentar de novo
-          </Button>
+          state.final ? undefined : (
+            <Button size="sm" onClick={onRetry}>
+              Tentar de novo
+            </Button>
+          )
         }
       >
         <p>{state.message}</p>

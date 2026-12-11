@@ -1,7 +1,7 @@
+import { REFUSED_FALLBACK, messageForError } from "../lib/errors";
 import { useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
-import { ConvexError } from "convex/values";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import { TERMS_OF_USE_ARCHIVE } from "../../../../platform/convex/lib/termsOfUseArchive";
@@ -111,16 +111,16 @@ export function TermsOfUseAcceptance({
 }
 
 function failure(error: unknown) {
-  const data: unknown = error instanceof ConvexError ? error.data : null;
-  const code =
-    data && typeof data === "object" && "code" in data && typeof data.code === "string"
-      ? data.code
-      : null;
-  if (code === "TERMS_OF_USE_OUTDATED")
-    return "Os termos mudaram enquanto a página estava aberta. Recarregue a página e leia a versão atual.";
-  if (code === "RATE_LIMITED") return "Muitas tentativas. Aguarde um minuto e tente novamente.";
-  if (code === "ACCESS_DENIED") return "Só um proprietário da organização aceita os termos de uso.";
-  return "Não foi possível concluir. Confira sua conexão e tente novamente.";
+  return messageForError(
+    error,
+    {
+      TERMS_OF_USE_OUTDATED:
+        "Os termos mudaram enquanto a página estava aberta. Recarregue a página e leia a versão atual.",
+      ACCESS_DENIED: "Só um proprietário da organização aceita os termos de uso.",
+    },
+    "Não foi possível concluir. Confira sua conexão e tente novamente.",
+    REFUSED_FALLBACK,
+  );
 }
 
 /**

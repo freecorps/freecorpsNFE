@@ -1,3 +1,4 @@
+import { operationFailure } from "../operations/operation-messages";
 import { importCodeMessages } from "./import-messages";
 import { RefusedFiles } from "./refused-files";
 import {
@@ -1633,8 +1634,8 @@ function ProcessingActions({
       });
     } catch (error) {
       setError(
-        integrationRecordMessage(error) ??
-          "Não foi possível retomar. Confira se o acesso permanece válido.",
+        // Same mutation as Operação e suporte: the same refusal, the same words.
+        integrationRecordMessage(error) ?? operationFailure(error, "control"),
       );
     } finally {
       setBusy(false);

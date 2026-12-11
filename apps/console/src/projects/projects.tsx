@@ -30,10 +30,28 @@ export function Projects({
   projectId,
   section = "projects",
 }: Props & { projectId?: string; section?: string }) {
-  if (
-    !org.capabilities.manageIntegrations ||
-    !(section === "connect" || projectSections.some(([target]) => target === section))
-  )
+  // An unknown section is a missing page, not a permission matter.
+  if (!(section === "connect" || projectSections.some(([target]) => target === section)))
+    return (
+      <Page>
+        <div role="alert">
+          <PageHeader
+            title="Página não encontrada."
+            description="Confira o endereço ou escolha uma página no menu da organização."
+            actions={
+              <Link
+                className={buttonClass()}
+                to="/app/$organizationSlug"
+                params={{ organizationSlug: org.slug }}
+              >
+                Voltar à organização
+              </Link>
+            }
+          />
+        </div>
+      </Page>
+    );
+  if (!org.capabilities.manageIntegrations)
     return (
       <Page>
         <PageHeader

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { ConvexError } from "convex/values";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import {
   DOWNLOAD_TICKET_TIMEOUT,
@@ -106,6 +107,122 @@ it("says the download is being prepared and gives up with a retry when the ticke
     fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
   });
   expect(ticket).toHaveBeenCalledTimes(2);
+});
+
+function DanfeHarness({ ticket }: { ticket: () => Promise<{ token: string }> }) {
+  const download = useTicketDownload();
+  const start = () => void download.start(ticket, { name: "danfe.pdf", label: "DANFE" });
+  return (
+    <>
+      <button onClick={start}>Baixar DANFE</button>
+      <DownloadFeedback state={download.state} onRetry={start} />
+    </>
+  );
+}
+async function downloadDanfe(ticket: () => Promise<{ token: string }>) {
+  render(<DanfeHarness ticket={ticket} />);
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Baixar DANFE" }));
+  });
+  return screen.getByRole("alert");
+}
+const refusedTicket = (code: string) => () => Promise.reject(new ConvexError({ code }));
+const refusedDownload = (status: number, code?: string) => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      code
+        ? Response.json({ error: { code, message: "", retryable: false } }, { status })
+        : new Response("falha", { status }),
+    ),
+  );
+  return () => Promise.resolve({ token: "t".repeat(72) });
+};
+
+it.each([
+  ["no ticket", "DANFE_UNAVAILABLE", () => refusedTicket("DANFE_UNAVAILABLE")],
+  ["no download", "DANFE_UNAVAILABLE", () => refusedDownload(409, "DANFE_UNAVAILABLE")],
+])(
+  "sem DANFE (%s, %s), diz que ele não existe para o documento e não oferece repetir",
+  async (_where, _code, ticket) => {
+    const alert = await downloadDanfe(ticket());
+    expect(alert.textContent).toContain("Não há DANFE para este documento");
+    expect(alert.textContent).toContain("O XML original continua disponível.");
+    expect(screen.queryByRole("button", { name: "Tentar de novo" })).toBeNull();
+  },
+);
+
+it("sem o XML original guardado, aponta o suporte e não oferece repetir", async () => {
+  const alert = await downloadDanfe(refusedDownload(404, "ORIGINAL_UNAVAILABLE"));
+  expect(alert.textContent).toContain(
+    "O DANFE não pode ser entregue: um arquivo original deste documento não está mais guardado. Fale com o suporte",
+  );
+  expect(screen.queryByRole("button", { name: "Tentar de novo" })).toBeNull();
+});
+
+it.each([
+  [500, undefined],
+  [503, "UNAVAILABLE"],
+])(
+  "o servidor fora (HTTP %i) pede nova tentativa em minutos, sem mostrar o status",
+  async (status, code) => {
+    const alert = await downloadDanfe(refusedDownload(status, code));
+    expect(alert.textContent).toContain(
+      "O servidor não conseguiu entregar o DANFE agora. Tente de novo em alguns minutos.",
+    );
+    expect(alert.textContent).not.toContain("HTTP");
+    expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeTruthy();
+  },
+);
+
+it.each([
+  ["RATE_LIMITED", "Muitos downloads em sequência. Aguarde um minuto e tente o DANFE de novo."],
+  ["NOT_FOUND", "DANFE indisponível ou seu acesso mudou."],
+  ["UNAUTHENTICATED", "Sua sessão terminou. Entre novamente para continuar."],
+  ["OUTRO_CODIGO", "O servidor recusou o DANFE. Recarregue a página e tente de novo."],
+])("o ticket recusado com %s diz a causa", async (code, text) => {
+  expect((await downloadDanfe(refusedTicket(code))).textContent).toContain(text);
+});
+
+it("o limite por minuto na resposta (HTTP 429, retentável) pede para aguardar", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({ error: { code: "RATE_LIMITED", retryable: true } }, { status: 429 }),
+    ),
+  );
+  const alert = await downloadDanfe(() => Promise.resolve({ token: "t".repeat(72) }));
+  expect(alert.textContent).toContain("Aguarde um minuto");
+  expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeTruthy();
+});
+
+it("a cota do plano na resposta (HTTP 429, sem retentativa) fala do plano e não oferece repetir", async () => {
+  const alert = await downloadDanfe(refusedDownload(429, "RATE_LIMITED"));
+  expect(alert.textContent).toContain("Esta operação atingiu o limite do plano.");
+  expect(alert.textContent).not.toContain("Aguarde um minuto");
+  expect(screen.queryByRole("button", { name: "Tentar de novo" })).toBeNull();
+});
+
+it("plano fora da vigência na resposta (HTTP 403) mostra o texto do servidor", async () => {
+  const plan = "Plano fora da vigência. Solicite revisão do plano.";
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json(
+        { error: { code: "SCOPE_DENIED", message: plan, retryable: false } },
+        { status: 403 },
+      ),
+    ),
+  );
+  const alert = await downloadDanfe(() => Promise.resolve({ token: "t".repeat(72) }));
+  expect(alert.textContent).toContain(plan);
+  expect(alert.textContent).not.toContain("seu acesso mudou");
+});
+
+it("sem o XML original no ticket, também não oferece repetir", async () => {
+  const alert = await downloadDanfe(refusedTicket("ORIGINAL_UNAVAILABLE"));
+  expect(alert.textContent).toContain("não está mais guardado");
+  expect(screen.queryByRole("button", { name: "Tentar de novo" })).toBeNull();
 });
 
 it("keeps the last answer while a new one loads, only for the same key", () => {

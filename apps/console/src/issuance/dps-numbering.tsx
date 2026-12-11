@@ -1,7 +1,7 @@
+import { REFUSED_FALLBACK, errorCode, messageForError } from "../lib/errors";
 import { useState, type FormEvent } from "react";
 import { useMutation } from "convex/react";
 import { useQuery } from "../lib/convex-query";
-import { ConvexError } from "convex/values";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Organization } from "../organizations/organizations";
@@ -82,10 +82,13 @@ export function DpsNumbering({
           : "O número inicial já era esse.",
       });
     } catch (error) {
-      const data: unknown = error instanceof ConvexError ? error.data : null;
-      const code = data && typeof data === "object" && "code" in data ? String(data.code) : "";
-      const text =
-        startMessages[code] ?? "Não foi possível salvar. Confira sua conexão e tente novamente.";
+      const code = errorCode(error);
+      const text = messageForError(
+        error,
+        startMessages,
+        "Não foi possível salvar. Confira sua conexão e tente novamente.",
+        REFUSED_FALLBACK,
+      );
       if (code === "INVALID_DPS_START") setFieldError(text);
       else setFeedback({ error: true, text });
     } finally {

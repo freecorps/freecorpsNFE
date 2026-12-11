@@ -1,3 +1,4 @@
+import { errorCode, messageForError } from "../lib/errors";
 import {
   UsageErrorNotice,
   UsageGuidance,
@@ -61,11 +62,15 @@ import {
 
 /** Failure of an action other than a quota or plan refusal. */
 function actionError(e: unknown, production: boolean) {
-  const code = e instanceof ConvexError ? String(e.data?.code) : "";
   return (
     integrationRecordMessage(e) ??
-    captureFailureText(code, production) ??
-    "Não foi possível concluir a ação. Confira seu acesso e tente novamente."
+    captureFailureText(errorCode(e), production) ??
+    messageForError(
+      e,
+      {},
+      "Não foi possível concluir a ação. Confira sua conexão e tente novamente.",
+      "Não foi possível concluir a ação. Confira seu acesso e tente novamente.",
+    )
   );
 }
 /** Com segundos: o botão libera no instante exato, não no começo do minuto. */
