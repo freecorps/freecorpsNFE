@@ -17,7 +17,7 @@ import {
   useFormDraft,
   type DraftValues,
 } from "../lib/form-drafts";
-import { ShortDraftNotices } from "../companies/draft-notices";
+import { ShortDraftNotices } from "../lib/short-draft-notices";
 import { OneTimeSecret, ScopePicker, scopeLabels } from "./integration-controls";
 import {
   quickstartCompanies,

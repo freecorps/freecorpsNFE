@@ -27,7 +27,7 @@ import {
   useFormDraft,
   type DraftValues,
 } from "../lib/form-drafts";
-import { ShortDraftNotices } from "../companies/draft-notices";
+import { ShortDraftNotices } from "../lib/short-draft-notices";
 import { type Props, type Project, errorText, Loading } from "./project-common";
 import { PROJECTS_PAGE_SIZE, projectArgs, projectsListArgs } from "../lib/page-queries";
 

@@ -4,29 +4,9 @@ import { Disclosure } from "../ui/disclosure";
 // What a form with a recoverable draft (form-drafts.ts) tells the person: edits recovered after a
 // reconnect, and a newer version saved elsewhere while they had edits. Neither saves anything.
 
-export type DraftDifference = { field: string; theirs: string; mine: string };
+export { DraftRecovered } from "../lib/short-draft-notices";
 
-/**
- * Edits typed before the form unmounted (a reconnect, another tab of the company) came back,
- * after the server confirmed the access again.
- */
-export function DraftRecovered({ onDiscard }: { onDiscard: () => void }) {
-  return (
-    <Callout
-      tone="info"
-      role="status"
-      title="Recuperamos as alterações que você ainda não salvou."
-      actions={
-        <Button size="sm" onClick={onDiscard}>
-          Descartar estas alterações
-        </Button>
-      }
-    >
-      Elas ficaram guardadas só nesta aba enquanto o formulário esteve fechado, e o acesso foi
-      confirmado de novo. Confira os campos antes de salvar.
-    </Callout>
-  );
-}
+export type DraftDifference = { field: string; theirs: string; mine: string };
 
 const empty = (value: string) => value || "(vazio)";
 /**
@@ -83,65 +63,5 @@ export function DraftConflictNotice({
         />
       </Disclosure>
     </Callout>
-  );
-}
-
-/**
- * The notices of a short form with a recoverable draft (#673): a conflict with another session's
- * save, the recovered edits or a send from before the drop still without an answer.
- */
-export function ShortDraftNotices({
-  draft,
-  subject,
-  field,
-  waiting,
-}: {
-  draft: {
-    restored: boolean;
-    failure?: string;
-    conflict: { theirs: Record<string, string | number> } | null;
-    values: Record<string, string | number>;
-    keepMine: () => void;
-    takeTheirs: () => void;
-    discard: () => void;
-  };
-  /** What another session may have saved, as in "Outra sessão salvou o nome do projeto". */
-  subject?: string;
-  /** Label of the single field the conflict compares. */
-  field?: { key: string; label: string };
-  /** What the person waits for while a send from before the drop has no answer. */
-  waiting: string | null;
-}) {
-  if (waiting)
-    return (
-      <p className="ui-help" role="status">
-        {waiting}
-      </p>
-    );
-  if (draft.conflict && subject && field)
-    return (
-      <DraftConflictNotice
-        subject={subject}
-        differences={[
-          {
-            field: field.label,
-            theirs: String(draft.conflict.theirs[field.key] ?? ""),
-            mine: String(draft.values[field.key] ?? ""),
-          },
-        ]}
-        onKeep={draft.keepMine}
-        onDiscard={draft.takeTheirs}
-      />
-    );
-  if (!draft.restored) return null;
-  return (
-    <>
-      {draft.failure && (
-        <Callout tone="danger" role="alert" title="O envio feito antes da queda foi recusado.">
-          {draft.failure}
-        </Callout>
-      )}
-      <DraftRecovered onDiscard={draft.discard} />
-    </>
   );
 }

@@ -34,7 +34,7 @@ import { Feedback, RoleOptions, failure, textField, labels } from "./organizatio
 import type { Organization } from "./organizations";
 import { MEMBERS_PAGE_SIZE, membersArgs } from "../lib/page-queries";
 import { organizationDraftScope, sendDraft, textVersion, useFormDraft } from "../lib/form-drafts";
-import { ShortDraftNotices } from "../companies/draft-notices";
+import { ShortDraftNotices } from "../lib/short-draft-notices";
 /** `/app/$organizationSlug/settings/$section`: members and the organization's settings. */
 export function OrganizationSettingsRoute() {
   const { org, contextKey } = useOrganizationScope();
