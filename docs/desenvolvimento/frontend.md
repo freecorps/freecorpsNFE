@@ -233,7 +233,8 @@ Voltar reabrir a página protegida.
 O console autenticado vive num shell único (`app-shell.tsx`): lateral com o
 seletor de organização (nome e papel; troca e "Todas as organizações"; a lista
 `organizations.listMine` só é assinada com o menu aberto ou com o ponteiro ou o
-foco no botão, e o nome atual vem do contexto), a busca
+foco no botão, e por mais um minuto depois, para que reabrir logo em seguida
+mostre as páginas já carregadas; o nome atual vem do contexto), a busca
 "Buscar ou ir para…" (⌘K / Ctrl+K), a navegação, o indicador único do ambiente
 (com o perfil do build, quando há um, e a versão no título) e, no rodapé,
 o menu da conta: tema, "Todas as organizações", "Aceitar convite" e "Sair".
