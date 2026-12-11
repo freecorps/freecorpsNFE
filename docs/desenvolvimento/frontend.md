@@ -420,6 +420,10 @@ organização vem da rota: o shell abre a entrada do endereço
 (`organization-entry.tsx`, pelo `$organizationSlug` e pela conexão), assina
 `organizations.context` e a entrega ao layout da organização, e os dois
 desenham a mesma resposta no mesmo render, sem efeito que a empurre de volta.
+Os avisos acima das páginas (termos de uso, custódia do arquivo e encerramento
+por inatividade) vêm nessa resposta (`termsOfUse`, `custody` e `idleClosure`),
+sem assinatura por página: aparecem no primeiro desenho do layout e não
+empurram o conteúdo depois (#621).
 O item marcado vem do `staticData` da página. Navegar na mesma organização só
 atualiza o item marcado; enquanto o servidor não autorizou, e ao trocar, sair
 ou perder a conexão, o seletor e o menu somem junto com o conteúdo.

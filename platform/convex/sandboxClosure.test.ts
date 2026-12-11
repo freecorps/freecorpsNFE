@@ -294,6 +294,40 @@ describe("E-mail do aviso", () => {
   });
 });
 
+describe("O aviso no contexto da organização (#621)", () => {
+  it("cada membro lê o aviso com o próprio papel; outra organização e o fim do aviso não o trazem", async () => {
+    const t = platformTest();
+    const organizationId = await organization(t);
+    const slug = (await t.run((ctx) => ctx.db.get("organizations", organizationId)))!.slug;
+    const owner = await person(t, organizationId, "owner");
+    const admin = await person(t, organizationId, "admin");
+    const operator = await person(t, organizationId, "operator");
+    const viewer = await person(t, organizationId, "viewer");
+    const outsider = await person(t, await organization(t), "owner");
+    const read = async (client: typeof viewer) =>
+      (await client.query(api.organizations.context, { slug, contextKey: "k" }))?.idleClosure;
+
+    expect(await read(viewer)).toBeNull();
+    const noticeAt = tick();
+    const noticeId = await notice(t, organizationId);
+    const standing = { noticeId, kind: "sandbox", closeAt: noticeAt + 30 * ARCHIVE_DAY };
+    expect(await read(viewer)).toEqual({ ...standing, canAct: false });
+    expect(await read(operator)).toEqual({ ...standing, canAct: false });
+    expect(await read(admin)).toEqual({ ...standing, canAct: true });
+    expect(await read(owner)).toEqual({ ...standing, canAct: true });
+    // The same answer as the notice's own query, for the tabs opened before.
+    expect(await read(operator)).toEqual(
+      await operator.query(api.sandboxClosure.status, { organizationId }),
+    );
+    // A member of another organization reads no context at all, so no notice.
+    expect(await outsider.query(api.organizations.context, { slug, contextKey: "k" })).toBeNull();
+
+    // Once the notice ends, the context drops it.
+    await admin.mutation(api.sandboxClosure.keepActive, { organizationId, noticeId });
+    expect(await read(viewer)).toBeNull();
+  });
+});
+
 describe("Manter ativa", () => {
   it("owner ou admin mantém ativa; viewer e outra organização são recusados", async () => {
     const t = platformTest();

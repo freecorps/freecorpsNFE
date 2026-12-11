@@ -265,9 +265,10 @@ vencido, que segue a inadimplência
 ([ADR 0014, §2](../adr/0014-guarda-so-com-a-conta-ativa.md#2-inadimplência-bloqueio-no-vencimento-e-70-dias-para-exportar));
 a que só tem Sandbox segue a [seção dela](#organização-só-com-sandbox).
 
-- **Console.** `sandboxClosure.status` devolve também o `kind`. O console
-  mostra, em todas as páginas da organização, a data do encerramento, em
-  Brasília, que ela está sem uso há 12 meses, que os dados e os documentos
+- **Console.** O aviso pendente chega com o contexto da organização
+  (`organizations.context`, campo `idleClosure`, a mesma resposta de
+  `sandboxClosure.status`) e traz também o `kind`. O console mostra, em todas
+  as páginas da organização, a data do encerramento, em Brasília, que ela está sem uso há 12 meses, que os dados e os documentos
   fiscais são apagados sem novo prazo para exportar, que a guarda exigida em
   lei é do emitente e do destinatário e que a conta de cada pessoa continua.
 - **Durante os 60 dias.** A organização segue aberta e usa tudo, inclusive a
@@ -317,7 +318,8 @@ Continua permitido, em qualquer desses estados, pelo console:
 - ler o que não é fiscal: membros, convites, atividade da organização,
   empresas, membros e atividade da empresa, projetos, chaves, certificados,
   conexões Stripe, liberação da captura, endpoints de webhook, termos de uso,
-  plano, cobrança, uso e o estado do arquivo (`archiveNotice.status`);
+  plano, cobrança, uso e o estado do arquivo (`archiveNotice.status` e o
+  campo `custody` de `organizations.context`, que o console lê);
 - contratar, renovar ou mudar de plano só em `archived`: do congelamento à
   remoção e durante a reidratação, a troca recebe `ORGANIZATION_ARCHIVING`
   (`allocateOffer`, `usage:assignPlan` e o início do Checkout e da mudança de
@@ -363,7 +365,12 @@ plano aguardando pagamento ou assinatura de cartão renovando não recebe aviso.
 
 - **Console.** `sandboxClosure.status`, lida por qualquer membro ativo,
   devolve o aviso pendente (`noticeId`, `closeAt`) e `canAct` para owners e
-  admins; sem aviso, `null`. O console mostra, em todas as páginas da
+  admins; sem aviso, `null`. O contexto da organização
+  (`organizations.context`) traz a mesma resposta no campo `idleClosure`, e é
+  dele que o console lê o aviso, no mesmo desenho das páginas (#621);
+  `sandboxClosure.status` fica para as abas abertas antes. Com a organização
+  encerrada, o campo é `null`, e `sandboxClosure.status` recusa com
+  `ORGANIZATION_CLOSED`. O console mostra, em todas as páginas da
   organização, a data a partir da qual ela será encerrada, em Brasília, que
   ela não tem documento com validade fiscal, que os dados são apagados depois
   do encerramento e que a conta de cada pessoa continua.

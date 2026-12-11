@@ -78,10 +78,6 @@ vi.mock("./convex-query", async () => {
     usePaginatedQuery: () => ({ results: [], status: "Exhausted", loadMore: vi.fn() }),
   };
 });
-vi.mock("../organizations/archive-notice", () => ({
-  ArchiveNotice: () => null,
-  SandboxClosureNotice: () => null,
-}));
 
 const context = (name = "Equipe Sintética", membershipVersion = 1) => ({
   id: "org-equipe",
@@ -92,6 +88,8 @@ const context = (name = "Equipe Sintética", membershipVersion = 1) => ({
   membershipVersion,
   closure: null,
   termsOfUse: null,
+  custody: null,
+  idleClosure: null,
   capabilities: {
     manageMembers: true,
     manageOrganization: true,

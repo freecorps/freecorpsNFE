@@ -17,6 +17,12 @@ import {
 } from "./lib/organizationAccess";
 import { closureOf, summarizeClosure } from "./lib/organizationClosure";
 import {
+  custodyStanding,
+  custodyStandingOf,
+  idleClosureStanding,
+  idleClosureStandingOf,
+} from "./lib/organizationNotices";
+import {
   acceptTermsOfUse,
   currentTermsOfUse,
   pendingTermsOfUse,
@@ -104,6 +110,14 @@ export const context = query({
       closure: v.union(v.null(), closureSummary),
       /** The version of the terms of use still to accept and when it takes effect (#586). */
       termsOfUse: v.union(v.null(), v.object({ version: v.string(), effectiveAt: v.number() })),
+      /**
+       * The notices above every page of an open organization (#621): the custody of ADR 0009, §3
+       * and the pending idle closure, as `archiveNotice.status` and `sandboxClosure.status` answer
+       * them. Once the organization is closed both are `null`, where those queries refuse with
+       * `ORGANIZATION_CLOSED`: the closure notice takes their place.
+       */
+      custody: v.union(v.null(), custodyStanding),
+      idleClosure: v.union(v.null(), idleClosureStanding),
     }),
   ),
   handler: async (ctx, { slug }) => {
@@ -130,6 +144,8 @@ export const context = query({
       termsOfUse: currentTermsOfUse()
         ? pendingTermsOfUse((await termsOfUseAcceptance(ctx, org._id))?.version ?? null)
         : null,
+      custody: closure ? null : await custodyStandingOf(ctx, org._id),
+      idleClosure: closure ? null : await idleClosureStandingOf(ctx, org._id, member.role),
     };
   },
 });
