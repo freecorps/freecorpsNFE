@@ -1,5 +1,5 @@
-import { Suspense, useEffect, type ReactNode } from "react";
-import { useConvexAuth } from "convex/react";
+import { Suspense, useEffect, useEffectEvent, type ReactNode } from "react";
+import { useConvexAuth, useConvexConnectionState } from "convex/react";
 import {
   Outlet,
   useRouter,
@@ -51,12 +51,15 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
   };
   const offline = error instanceof PageOfflineError;
   const online = useBrowserOnline();
+  const connections = useConvexConnectionState().connectionCount;
   useClaimConnectionMessage(offline && !online);
-  // A page whose code did not arrive offline downloads it again as soon as the network is back.
-  useEffect(() => {
+  // A page whose code did not arrive offline downloads it again when the network is back, and
+  // again on each new Convex connection, which proves the network answers (the `online` event
+  // can come before DNS does).
+  const retryOffline = useEffectEvent(() => {
     if (offline && online) retry();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `retry` changes on every render; only the network coming back triggers it.
-  }, [offline, online]);
+  });
+  useEffect(() => retryOffline(), [online, connections]);
   if (offline)
     return (
       <Notice

@@ -746,7 +746,8 @@
     right: var(--space-4);
     bottom: var(--space-4);
     left: var(--space-4);
-    z-index: 75;
+    /* Acima da gaveta do celular (50), abaixo dos diálogos (60) e dos menus (70). */
+    z-index: 55;
     display: flex;
     justify-content: center;
     pointer-events: none;
@@ -755,6 +756,11 @@
     width: min(100%, 560px);
     pointer-events: auto;
     box-shadow: var(--elevation-2);
+  }
+
+  /* Enquanto a faixa está à vista, o fim da página sobe acima dela. */
+  :root:has(.connection-banner > .ui-callout) .ui-page {
+    padding-bottom: 144px;
   }
 
   /* ---------------------------------------------------------------- EmptyState */

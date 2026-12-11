@@ -85,11 +85,17 @@ export function ProtectedLayout() {
   // Better Auth did not answer (network down, server out of reach): no session is not proof the
   // session ended, so the person is not sent to the login (#664). It asks again by itself when
   // the browser goes back online; a server that comes back shows as a new Convex connection.
-  const sessionUnanswered =
+  // While asking again it stays so: Better Auth clears the error during the refetch, which
+  // would flash "Entre para continuar." before the answer.
+  const [unanswered, setUnanswered] = useState(false);
+  const failedNow =
     !isAuthenticated &&
     !authSession.isPending &&
     !!authSession.error &&
     authSession.error.status !== 401;
+  if (failedNow !== unanswered && (failedNow || !authSession.isRefetching))
+    setUnanswered(failedNow);
+  const sessionUnanswered = failedNow || (unanswered && !isAuthenticated);
   const connections = useConvexConnectionState().connectionCount;
   const seenConnections = useRef(connections);
   useEffect(() => {

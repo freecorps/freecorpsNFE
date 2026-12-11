@@ -14,7 +14,7 @@ export function connectionCopy(problem: ConnectionProblem) {
     ? {
         title: "Sem conexão com a internet.",
         description:
-          "Confira o Wi-Fi ou o cabo de rede. O console volta sozinho quando a conexão voltar.",
+          "Confira sua conexão com a internet. O console volta sozinho quando ela voltar.",
       }
     : {
         title: "Não conseguimos falar com o servidor.",
@@ -24,7 +24,7 @@ export function connectionCopy(problem: ConnectionProblem) {
 }
 
 /**
- * Writes the Convex client holds until the connection comes back: never shown as done. The
+ * Mutations the Convex client holds until the connection comes back: never shown as done. The
  * client sends them again on reconnect; the server's answer is what confirms each one.
  */
 export function pendingWritesText(count: number) {

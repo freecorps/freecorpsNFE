@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import type { ErrorComponentProps } from "@tanstack/react-router";
 import { Pending, RouteError } from "../session/session-layout";
 import { ConnectionBanner } from "./connection-notice";
-import { offlineAware, PageOfflineError, UNREACHABLE_MS } from "./connection";
+import { offlineAware, PageOfflineError, RECONNECT_GRACE_MS, UNREACHABLE_MS } from "./connection";
 
 /**
  * Network and server problems on screen (#664): the browser's `online`/`offline` and the Convex
@@ -129,8 +129,9 @@ describe("perda de conexão no meio do uso (#664)", () => {
       "1 alteração aguarda a conexão para ser enviada e ainda não foi confirmada.",
     );
 
+    // An action already sent is rejected on the drop, not sent again: only mutations wait.
     act(() => connection.set({ inflightMutations: 2, inflightActions: 1 }));
-    expect(region.textContent).toContain("3 alterações aguardam a conexão");
+    expect(region.textContent).toContain("2 alterações aguardam a conexão");
 
     setOnline(true);
     expect(region.textContent).toBe("");
@@ -159,7 +160,15 @@ describe("navegação sem rede (#664)", () => {
     expect((failure as Error).message.startsWith("Failed to fetch dynamically")).toBe(false);
   });
 
+  it("logo depois do evento online, antes de o DNS responder, ainda é a rede", async () => {
+    setOnline(false);
+    setOnline(true);
+    const failure = await offlineAware(missing)().catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(PageOfflineError);
+  });
+
   it("com rede, a falha segue como veio (um deploy que trocou o chunk ainda recarrega)", async () => {
+    vi.advanceTimersByTime(RECONNECT_GRACE_MS);
     const failure = await offlineAware(missing)().catch((error: unknown) => error);
     expect(failure).not.toBeInstanceOf(PageOfflineError);
   });
@@ -189,5 +198,9 @@ describe("navegação sem rede (#664)", () => {
     setOnline(true);
     expect(reset).toHaveBeenCalledTimes(1);
     expect(router.invalidate).toHaveBeenCalledTimes(1);
+
+    // A new Convex connection proves the network answers: one more try.
+    act(() => connection.set({ connectionCount: 2 }));
+    expect(router.invalidate).toHaveBeenCalledTimes(2);
   });
 });

@@ -15,7 +15,12 @@ const state = vi.hoisted(() => ({
   clearAuth: vi.fn(),
   leave: vi.fn(),
   /** Better Auth's session store, as `useSession` reads it. */
-  authSession: {} as { data: unknown; isPending: boolean; error: { status: number } | null },
+  authSession: {} as {
+    data: unknown;
+    isPending: boolean;
+    isRefetching?: boolean;
+    error: { status: number } | null;
+  },
 }));
 vi.mock("./auth", () => ({
   authClient: { signOut: state.signOut, useSession: () => state.authSession },
@@ -315,6 +320,23 @@ it("keeps the drafts when only the Convex token failed to refresh, offline", () 
   expect(screen.getByText("Não conseguimos falar com o servidor.")).toBeTruthy();
   expect(screen.queryByText("Entre para continuar.")).toBeNull();
   expect(hasDraft("company-registration", scope)).toBe(true);
+});
+
+it("asking the session again keeps the connection notice, without flashing the login (#664)", () => {
+  state.authenticated = false;
+  state.authSession = { data: { session: { id: "s" } }, isPending: false, error: { status: 0 } };
+  const view = render(createElement(ProtectedLayout));
+  expect(screen.getByText("Não conseguimos falar com o servidor.")).toBeTruthy();
+  // Better Auth clears the error while it asks again.
+  state.authSession = {
+    data: { session: { id: "s" } },
+    isPending: false,
+    isRefetching: true,
+    error: null,
+  };
+  view.rerender(createElement(ProtectedLayout));
+  expect(screen.queryByText("Entre para continuar.")).toBeNull();
+  expect(screen.getByText("Não conseguimos falar com o servidor.")).toBeTruthy();
 });
 
 it("a session Better Auth could not ask for is a connection problem, not a signed-out person (#664)", () => {

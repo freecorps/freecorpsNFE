@@ -11,7 +11,7 @@ import { useConvexConnectionState } from "convex/react";
  * - `unreachable`: the network is there, but the WebSocket has been closed for `UNREACHABLE_MS`
  *   (the server is down, blocked or out of reach). A reconnect that ends sooner shows nothing.
  *
- * Writes sent meanwhile wait in the Convex client and go when the connection comes back;
+ * Mutations sent meanwhile wait in the Convex client and go when the connection comes back;
  * `pendingWrites` counts them so the screen can say nothing was confirmed yet.
  */
 export type ConnectionProblem = {
@@ -41,23 +41,25 @@ export function useBrowserOnline() {
 
 /** True once `condition` has held for `ms` without a break; false again as soon as it stops. */
 function useHeldFor(condition: boolean, ms: number) {
-  const [heldSince, setHeldSince] = useState<boolean>(false);
+  const [held, setHeld] = useState(false);
   useEffect(() => {
     if (!condition) return;
-    const timer = setTimeout(() => setHeldSince(true), ms);
+    const timer = setTimeout(() => setHeld(true), ms);
     return () => {
       clearTimeout(timer);
-      setHeldSince(false);
+      setHeld(false);
     };
   }, [condition, ms]);
-  return condition && heldSince;
+  return condition && held;
 }
 
 export function useConnectionProblem(): ConnectionProblem | null {
   const online = useBrowserOnline();
   const state = useConvexConnectionState();
   const closedLong = useHeldFor(!state.isWebSocketConnected, UNREACHABLE_MS);
-  const pendingWrites = state.inflightMutations + state.inflightActions;
+  // Only mutations: the client sends them again on reconnect. An action already sent when the
+  // connection drops is rejected, not sent again, so it never "waits for the connection".
+  const pendingWrites = state.inflightMutations;
   if (!online) return { kind: "offline", pendingWrites };
   if (closedLong) return { kind: "unreachable", pendingWrites };
   return null;
@@ -105,12 +107,24 @@ export class PageOfflineError extends Error {
     this.name = "PageOfflineError";
   }
 }
-/** Wraps a route's `import()`: offline, its failure becomes `PageOfflineError`. */
+/**
+ * The browser fires `online` when the interface comes up, often before DNS answers (a Wi-Fi
+ * reconnecting): a download that fails right after it is still the network, not a deploy.
+ */
+export const RECONNECT_GRACE_MS = 10_000;
+let onlineAt = Number.NEGATIVE_INFINITY;
+if (typeof window !== "undefined")
+  window.addEventListener("online", () => {
+    onlineAt = Date.now();
+  });
+function networkSettling() {
+  if (typeof navigator === "undefined") return false;
+  return !navigator.onLine || Date.now() - onlineAt < RECONNECT_GRACE_MS;
+}
+/** Wraps a route's `import()`: offline (or just back), its failure becomes `PageOfflineError`. */
 export function offlineAware<M>(load: () => Promise<M>) {
   return () =>
     load().catch((error: unknown) => {
-      throw typeof navigator !== "undefined" && !navigator.onLine
-        ? new PageOfflineError(error)
-        : error;
+      throw networkSettling() ? new PageOfflineError(error) : error;
     });
 }
