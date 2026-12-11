@@ -183,3 +183,20 @@ banco, o subsídio mensal do Gratuito e a janela de admissão.
 - Carência de 10 dias antes do bloqueio.
 - Manter a custódia fria da ADR 0009 para o Gratuito parado, paga pela
   Freecorps, ou guardar o Gratuito parado sem prazo.
+
+## Emenda de 11/12/2026 (#708)
+
+Decidida pelo dono do projeto em 11/12/2026. O texto acima fica como foi
+decidido, e o que a emenda não cita continua valendo.
+
+- O plano que as seções 3 e 7 chamam de Gratuito é, desde a #708, o **Sandbox**
+  (chave interna `free`, R$ 0, sem Produção, subsidiado), e a entrada em
+  Produção é o **Essencial**, de R$ 50,00 por mês, plano pago.
+- A seção 3 (Gratuito parado) segue valendo, com o mesmo aviso (`free_idle`),
+  os mesmos 12 meses sem atividade e a janela de 60 dias, para a organização
+  sem plano pago com dados de Produção, como as que ficaram no antigo
+  Gratuito. O texto do e-mail do aviso diz "sem plano pago".
+- O Essencial é plano pago: segue a inadimplência da seção 2 (bloqueio no
+  vencimento e encerramento no 70º dia), e a Freecorps não o encerra por conta
+  própria enquanto estiver em vigor. A cobrança fica em
+  [BILLING.md](../plataforma/BILLING.md).

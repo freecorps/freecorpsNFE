@@ -58,7 +58,7 @@ describe("Aviso de encerramento de organização só com Sandbox (ADR 0009, deci
   });
 });
 
-describe("Aviso do Gratuito parado (ADR 0014, §3)", () => {
+describe("Aviso da organização sem plano pago parada (ADR 0014, §3)", () => {
   it("diz os 12 meses, a data de Brasília, o apagamento sem nova janela e a guarda do cliente", () => {
     expect(archiveDate(eligibleAt)).toBe("26/11/2026");
     render(
@@ -69,7 +69,7 @@ describe("Aviso do Gratuito parado (ADR 0014, §3)", () => {
     );
     const notice = screen.getByRole("status");
     expect(notice.textContent).toContain("encerrada a partir de 26/11/2026");
-    expect(notice.textContent).toContain("do plano Gratuito está sem uso há 12 meses");
+    expect(notice.textContent).toContain("sem plano pago, está sem uso há 12 meses");
     expect(notice.textContent).toContain("inclusive os documentos fiscais, sem novo prazo");
     expect(notice.textContent).toContain("a guarda exigida em lei é do emitente e do destinatário");
     expect(notice.textContent).not.toContain("validade fiscal");

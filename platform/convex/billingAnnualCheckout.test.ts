@@ -39,7 +39,7 @@ describe("Checkout anual por cartão (ADR 0012, fatia 2b)", () => {
   /** Signed on 31/01/2027 at 10:00:07 UTC: the anchor of the chain. */
   const JAN_31 = Date.UTC(2027, 0, 31, 10, 0, 7);
   const JAN_31_2028 = Date.UTC(2028, 0, 31, 10, 0, 7);
-  type Tier = "intermediate" | "large";
+  type Tier = "essential" | "intermediate" | "large";
   async function annualOn(f: Fixture, { yearly = true } = {}) {
     await f.t.mutation(internal.plans.configureAnnual, {
       enabled: true,
@@ -386,7 +386,7 @@ describe("Checkout anual por cartão (ADR 0012, fatia 2b)", () => {
     f.fake.state.prices.push(...(YEARLY_PRICES as Json[]));
     expect(await code(annualCheckout(f))).toBe("ANNUAL_DISABLED");
     expect(f.fake.state.calls).toEqual([]);
-    f.fake.state.prices.splice(2);
+    f.fake.state.prices.splice(3);
     await annualOn(f, { yearly: false });
     expect(await code(annualCheckout(f))).toBe("BILLING_UNAVAILABLE");
     expect(await code(annualCheckout(f, { key: "annual-card-retry" }))).toBe("BILLING_UNAVAILABLE");
@@ -408,6 +408,23 @@ describe("Checkout anual por cartão (ADR 0012, fatia 2b)", () => {
       availableAt: termEndsAt(firstPeriod),
     });
     expect(f.fake.state.calls).toEqual([]);
+  });
+
+  it("o Essencial não tem anual à venda: recusa sem chamar o Stripe nem segurar a vaga (#708)", async () => {
+    const f = await fixture();
+    await annualOn(f);
+    expect(await code(annualCheckout(f, { tier: "essential" }))).toBe("PLAN_UNAVAILABLE");
+    expect(f.fake.state.calls).toEqual([]);
+    expect(await f.t.run((ctx) => ctx.db.query("billingCheckouts").collect())).toEqual([]);
+  });
+
+  it("sem o preço mensal do Essencial no Stripe, só o Essencial fica sem venda (#708)", async () => {
+    const f = await fixture();
+    f.fake.state.prices.splice(0, 1);
+    expect(await code(startCard(f, "essential"))).toBe("BILLING_UNAVAILABLE");
+    expect(sessions(f)).toEqual([]);
+    expect(await code(startCard(f))).toBe("OK");
+    expect(sentParams(f)).toMatchObject({ "line_items[0][price]": "price_int" });
   });
 
   it("recusa com Checkout aberto", async () => {

@@ -315,9 +315,10 @@ describe("annual switch", () => {
     await annual(f, true, 1);
     const on = await view();
     expect(on.annualEnabled).toBe(true);
-    // Custody and subsidy stay out; the free tier has no annual.
+    // Custody and subsidy stay out; the Sandbox has no annual, the Essencial none on sale (#708).
     expect(on.offers.map((offer) => [offer.tier, offer.annualCents])).toEqual([
       ["free", undefined],
+      ["essential", undefined],
       ["intermediate", 149000],
       ["large", 499000],
     ]);

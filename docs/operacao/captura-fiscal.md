@@ -218,7 +218,8 @@ A captura em produção nunca para em silêncio: toda parada que não foi pedida
 deixa o painel em "Captura precisa de atenção", com o motivo, e emite
 `connection.attention_required` ([continuidade](../plataforma/CAPTURE.md#continuidade-da-captura-em-produção)).
 `PLAN_REQUIRED` indica que falta plano atribuído com cotas finitas de capturas
-e bytes, inclusive no plano gratuito. O administrador do deployment atribui
+e bytes, ou que a organização está só no plano Sandbox, que não inclui
+Produção (#708). O administrador do deployment atribui
 o plano pelo procedimento de [consumo](../plataforma/USAGE.md#plano-e-autorização);
 a atribuição rearma as capturas pausadas por esse motivo. Não desligue os
 gates fiscais nem libere manualmente reservas incertas para contornar a recusa.

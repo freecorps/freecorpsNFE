@@ -122,10 +122,11 @@ async function catalogPrices(
   cfg: BillingConfig,
 ): Promise<{ monthly: CatalogPrices; annual: AnnualPrices }> {
   const body = await stripeApi(cfg, "GET", "/v1/prices", {
-    "lookup_keys[0]": PRICE_LOOKUP_KEYS.intermediate,
-    "lookup_keys[1]": PRICE_LOOKUP_KEYS.large,
-    "lookup_keys[2]": ANNUAL_PRICE_LOOKUP_KEYS.intermediate,
-    "lookup_keys[3]": ANNUAL_PRICE_LOOKUP_KEYS.large,
+    ...Object.fromEntries(
+      [...Object.values(PRICE_LOOKUP_KEYS), ...Object.values(ANNUAL_PRICE_LOOKUP_KEYS)].map(
+        (key, index) => [`lookup_keys[${index}]`, key],
+      ),
+    ),
     active: true,
     limit: 10,
   });
@@ -475,6 +476,8 @@ export const prepareCheckout = internalMutation({
       deny("PLAN_REQUEST_UNAVAILABLE");
     }
     if (annual && !(await annualEnabled(ctx))) deny("ANNUAL_DISABLED");
+    // A tier without a yearly price on sale (the Essencial, #708) has no annual start or upgrade.
+    if (annual && ANNUAL_PRICE_LOOKUP_KEYS[args.tier] === undefined) deny("PLAN_UNAVAILABLE");
     // One paid plan at a time (ADR 0012): the card annual is not sold while any term is in force
     // or scheduled, its last month included; it has no deferred start, and a card term renews by
     // its own subscription, at Stripe.
@@ -676,8 +679,9 @@ export const checkout = action({
       const { monthly: prices, annual: annualPrices } = await catalogPrices(cfg);
       const yearly = annualPrices[args.tier];
       // Without its yearly price the annual is not sold, nor the upgrade that renews at it; the
-      // monthly is unaffected.
-      if (prepared.annual && !yearly) throw new StripeApiError(0, "PRICE_MISMATCH");
+      // monthly is unaffected. Without the Essencial's monthly price, only the Essencial (#708).
+      const monthlyPrice = prices[args.tier];
+      if (prepared.annual ? !yearly : !monthlyPrice) throw new StripeApiError(0, "PRICE_MISMATCH");
       let customerId = prepared.customerId;
       if (!customerId) {
         const customer = await stripeApi(
@@ -743,7 +747,7 @@ export const checkout = action({
           : {
               ...common,
               mode: "subscription",
-              "line_items[0][price]": (prepared.annual ? yearly! : prices[args.tier]).priceId,
+              "line_items[0][price]": (prepared.annual ? yearly! : monthlyPrice!).priceId,
               "line_items[0][quantity]": 1,
               // Neither cycle has an anchor, one-off item, trial, coupon or proration (ADR 0012,
               // slices 2a and 2b): Stripe charges the whole month or year at the signing, anchors
@@ -1038,7 +1042,11 @@ function sameValue(a: unknown, b: unknown): boolean {
 }
 
 const priceValue = v.object({ priceId: v.string(), productId: v.string() });
-const pricesValue = v.object({ intermediate: priceValue, large: priceValue });
+const pricesValue = v.object({
+  essential: v.optional(priceValue),
+  intermediate: priceValue,
+  large: priceValue,
+});
 /**
  * Applies what Stripe says now. The facts are read fresh from the API, so the order in which
  * the webhooks arrived does not matter, and each invoice is weighed once. Conferences of the
@@ -1214,7 +1222,10 @@ export const reconcile = internalMutation({
         annual: true,
       };
     }
-    const priceId = args.prices[renewalTier].priceId;
+    // A renewal to the Essencial waits while its price is missing (#708); the subscription keeps
+    // its price until a later conference finds it.
+    const priceId = args.prices[renewalTier]?.priceId;
+    if (!priceId) return null;
     return {
       subscriptionId: sub.id,
       itemId: sub.itemId,

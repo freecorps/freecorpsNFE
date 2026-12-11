@@ -23,9 +23,9 @@ Os limites de chamadas por minuto, de arquivos por reserva e de destinos de webh
 
 ## Planos e cobrança [#planos]
 
-Os planos e os preços estão na [página inicial do site](/#planos). Um Proprietário ou Administrador ativa o plano em <Ui>Uso e plano</Ui>, no painel: o Gratuito, sem vencimento, na hora; o Intermediário e o Grande, mensais ou anuais, pagos com cartão pelo Stripe. O plano pago passa a valer quando o pagamento é confirmado, não quando o Checkout fecha. Na mesma tela ficam o consumo, as cotas, a mudança de plano e o cancelamento. As regras de cobrança estão na seção 5A dos [termos de uso](/termos). O plano Personalizado é combinado pelo canal de [Como pedir ajuda](#pedir-ajuda). Não há SLA de disponibilidade.
+Os planos e os preços estão na [página inicial do site](/#planos). Um Proprietário ou Administrador ativa o plano em <Ui>Uso e plano</Ui>, no painel: o Sandbox, sem custo e sem vencimento, na hora, e só para o ambiente de teste; o Essencial (mensal), o Intermediário e o Grande (mensais ou anuais), pagos com cartão pelo Stripe, para a Produção. O plano pago passa a valer quando o pagamento é confirmado, não quando o Checkout fecha. Na mesma tela ficam o consumo, as cotas, a mudança de plano e o cancelamento. As regras de cobrança estão na seção 5A dos [termos de uso](/termos). O plano Personalizado é combinado pelo canal de [Como pedir ajuda](#pedir-ajuda). Não há SLA de disponibilidade.
 
-A captura em produção exige plano vigente, inclusive o Gratuito. Sem ele, a consulta para com `PLAN_REQUIRED` ([Captura, códigos](/docs/captura-nfe#codigos)). Atingir uma cota não apaga documentos nem gera cobrança automática por excedente, como descrito em [Contrato, Limites](/docs/contrato#limites).
+A captura, a importação e a emissão em produção exigem um plano pago vigente, do Essencial em diante: o plano Sandbox não inclui a Produção. Sem ele, a consulta para com `PLAN_REQUIRED` ([Captura, códigos](/docs/captura-nfe#codigos)). Atingir uma cota não apaga documentos nem gera cobrança automática por excedente, como descrito em [Contrato, Limites](/docs/contrato#limites).
 
 ## Serviço hospedado ou instalação própria [#instalacao-propria]
 

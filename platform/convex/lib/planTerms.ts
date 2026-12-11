@@ -146,7 +146,7 @@ export async function termCovering(ctx: QueryCtx, organizationId: Id<"organizati
 /**
  * The term that refuses or blocks a monthly plan from `startsAt` to `endsAt`
  * (`ANNUAL_TERM_ACTIVE`): one overlapping it, which the plan would shorten or overlap. A plan
- * without end, the Gratuito, only checks `startsAt`: the term's activation replaces it. The
+ * without end, the Sandbox, only checks `startsAt`: the term's activation replaces it. The
  * instant `startsAt` is always checked, even for an `endsAt` already past. A plan that ends before
  * a term scheduled for later is still sold monthly (ADR 0010, decision 9).
  */

@@ -14,18 +14,22 @@ export const STRIPE_API_VERSION = "2025-03-31.basil";
 const STRIPE_API = "https://api.stripe.com";
 const TIMEOUT_MS = 20_000;
 export const PRICE_LOOKUP_KEYS = {
+  essential: "fnfe_plan_essential_monthly_brl",
   intermediate: "fnfe_plan_intermediate_monthly_brl",
   large: "fnfe_plan_large_monthly_brl",
 } as const;
-/** Yearly prices of the annual plan (ADR 0010, decision 9), optional: see `readAnnualPrices`. */
-export const ANNUAL_PRICE_LOOKUP_KEYS = {
+/**
+ * Yearly prices of the annual plan (ADR 0010, decision 9), optional: see `readAnnualPrices`. A
+ * tier without a key has no annual on sale: the Essencial, until its annual ships (#708).
+ */
+export const ANNUAL_PRICE_LOOKUP_KEYS: Partial<Record<PaidTier, string>> = {
   intermediate: "fnfe_plan_intermediate_annual_brl",
   large: "fnfe_plan_large_annual_brl",
-} as const;
+};
 export type PaidTier = keyof typeof PRICE_LOOKUP_KEYS;
 const PAID_TIERS = Object.keys(PRICE_LOOKUP_KEYS) as PaidTier[];
 const isPaidTier = (value: unknown): value is PaidTier =>
-  value === "intermediate" || value === "large";
+  typeof value === "string" && (PAID_TIERS as string[]).includes(value);
 
 export type BillingConfig = { secretKey: string; webhookSecret: string; livemode: boolean };
 
@@ -147,17 +151,24 @@ export function readPortalSession(body: Json, customerId: string, livemode: bool
 }
 
 export type Price = { priceId: string; productId: string };
-export type CatalogPrices = Record<PaidTier, Price>;
+/**
+ * The monthly prices. The Intermediário and the Grande are required; the Essencial's is optional
+ * (#708): without it only the Essencial is not sold, and the paid plans in force keep being read.
+ */
+export type CatalogPrices = Record<Exclude<PaidTier, "essential">, Price> & { essential?: Price };
 /** Per tier: a missing or wrong yearly price stops only the annual grants of that tier. */
 export type AnnualPrices = Partial<Record<PaidTier, Price>>;
 export type Cycle = "monthly" | "annual";
 
 /** The prices in `body` with the lookup keys of `cycle` that charge exactly the catalog. */
 function readPrices(body: Json, livemode: boolean, cycle: Cycle) {
-  const keys = cycle === "annual" ? ANNUAL_PRICE_LOOKUP_KEYS : PRICE_LOOKUP_KEYS;
+  const keys: Partial<Record<PaidTier, string>> =
+    cycle === "annual" ? ANNUAL_PRICE_LOOKUP_KEYS : PRICE_LOOKUP_KEYS;
   const found: AnnualPrices = {};
   for (const price of list(body)) {
-    const tier = PAID_TIERS.find((name) => keys[name] === price.lookup_key);
+    const tier = PAID_TIERS.find(
+      (name) => keys[name] !== undefined && keys[name] === price.lookup_key,
+    );
     const recurring = obj(price.recurring);
     const id = str(price.id);
     const product = ref(price.product);
@@ -196,11 +207,7 @@ export function readCatalogPrices(body: Json, livemode: boolean): CatalogPrices 
 export const readAnnualPrices = (body: Json, livemode: boolean): AnnualPrices =>
   readPrices(body, livemode, "annual");
 export const tierOfPrice = (prices: CatalogPrices, priceId: string | null): PaidTier | null =>
-  priceId === prices.intermediate.priceId
-    ? "intermediate"
-    : priceId === prices.large.priceId
-      ? "large"
-      : null;
+  PAID_TIERS.find((tier) => priceId !== null && prices[tier]?.priceId === priceId) ?? null;
 /** Tier and cycle of a verified price, monthly or yearly; `null` for any other price. */
 export function pricedTier(
   prices: CatalogPrices,
@@ -510,7 +517,7 @@ export function invoiceGrant(
       // The first month: the recurring line at the monthly price of the tier bought, charged at
       // the signing and running to the same day and time next month.
       const tier = marks.tier;
-      const line = invoice.lines.find((item) => item.priceId === prices[tier].priceId);
+      const line = invoice.lines.find((item) => item.priceId === prices[tier]?.priceId);
       return line ? month(tier, line) : { kind: "review", code: "INVOICE_UNEXPECTED" };
     }
     if (!annual[marks.tier]) return { kind: "review", code: "PRICE_UNKNOWN" };

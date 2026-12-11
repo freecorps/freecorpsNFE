@@ -312,9 +312,10 @@ function messages(
     PLAN_REQUIRED: {
       action: "usage",
       reason:
-        "Esta captura exige um plano atribuído à organização, com cotas de consultas e de bytes, inclusive no plano gratuito.",
-      todo: "Solicite o plano à Freecorps; a captura volta sozinha quando ele for atribuído.",
-      actionTodo: "Solicite o plano à Freecorps; os documentos já recebidos continuam disponíveis.",
+        "Esta captura exige um plano pago atribuído à organização, com cotas de notas ou de consultas e de bytes. O plano Sandbox não inclui Produção.",
+      todo: "Contrate um plano em Uso e plano; a captura volta sozinha quando ele estiver em vigência.",
+      actionTodo:
+        "Contrate um plano em Uso e plano; os documentos já recebidos continuam disponíveis.",
     },
     CAPACITY_INVENTORY_REQUIRED: {
       action: "usage",

@@ -237,7 +237,10 @@ reabertura pelo console.
 
 ## Gratuito parado
 
-Uma organização aberta no Gratuito, ou sem plano, com dados de Produção e 12
+O nome é o da #498: o plano que então era gratuito virou o Sandbox na #708, e a
+regra vale para a organização sem plano pago (`free_idle`) com dados de
+Produção, como as anteriores à #708. Uma organização aberta no Sandbox (o antigo
+Gratuito), ou sem plano, com dados de Produção e 12
 meses (365 dias) sem atividade recebe aviso e tem 60 dias para exportar. Sem
 atividade nesse prazo, a Freecorps a encerra e apaga os dados, sem nova janela
 e sem a guarda D01
@@ -398,7 +401,7 @@ termos de uso 1.5, seção 5A). Não há carência:
   nunca antes de 08/01/2027, a vigência dos termos 1.5 para quem já existia).
   Cancelar, "Não renovar" ou rescindir não abrem a linha: cancelar o plano
   não encerra a organização (termos 1.5, seção 5A), que fica sem plano em
-  vigor. Plano Gratuito, personalizado, atribuído sem tier ou coberto por um
+  vigor. Plano Sandbox, personalizado, atribuído sem tier ou coberto por um
   termo anual pago também não abrem.
 - **Avisos.** Na abertura, e de novo 10 dias antes de `closeAt`, sai um
   e-mail a cada owner e admin ativo, pelo mesmo canal e

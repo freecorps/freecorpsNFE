@@ -143,7 +143,7 @@ export function SandboxClosureCallout({
       >
         {free ? (
           <p>
-            Esta organização do plano Gratuito está sem uso há 12 meses. A partir de {date}, a
+            Esta organização, sem plano pago, está sem uso há 12 meses. A partir de {date}, a
             Freecorps vai encerrá-la e apagar os dados, inclusive os documentos fiscais, sem novo
             prazo para exportar. Até lá, exporte os XMLs que precisar guardar: a guarda exigida em
             lei é do emitente e do destinatário das notas. A conta de cada pessoa continua.

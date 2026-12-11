@@ -38,7 +38,19 @@ export function useStripeKeys() {
 }
 
 export type Json = Record<string, unknown>;
+/** The fake's monthly price and product of each paid tier, as `PRICES`. */
+const MONTHLY_PRICE = {
+  essential: "price_essential",
+  intermediate: "price_int",
+  large: "price_large",
+};
+const MONTHLY_PRODUCT = {
+  essential: "prod_essential",
+  intermediate: "prod_int",
+  large: "prod_large",
+};
 export const PRICES: CatalogPrices = {
+  essential: { priceId: "price_essential", productId: "prod_essential" },
   intermediate: { priceId: "price_int", productId: "prod_int" },
   large: { priceId: "price_large", productId: "prod_large" },
 };
@@ -80,6 +92,7 @@ export function fakeStripe() {
     invoices: [] as Json[],
     charges: new Map<string, Json>(),
     prices: [
+      price("price_essential", "fnfe_plan_essential_monthly_brl", 5000),
       price("price_int", "fnfe_plan_intermediate_monthly_brl", 14900),
       price("price_large", "fnfe_plan_large_monthly_brl", 49900),
     ] as Json[],
@@ -190,7 +203,7 @@ export function fakeStripe() {
      */
     subscribe(
       customer: string,
-      tier: "intermediate" | "large",
+      tier: "essential" | "intermediate" | "large",
       periodEnd?: number,
       anchor = s(Date.now()) * 1000,
     ) {
@@ -209,7 +222,7 @@ export function fakeStripe() {
           data: [
             {
               id: "si_1",
-              price: tier === "large" ? "price_large" : "price_int",
+              price: MONTHLY_PRICE[tier],
               current_period_end: s(periodEnd ?? addMonths(anchor, 1)),
             },
           ],
@@ -264,8 +277,8 @@ export const startInvoice = (
         pricing: {
           type: "price_details",
           price_details: {
-            price: tier === "large" ? "price_large" : "price_int",
-            product: tier === "large" ? "prod_large" : "prod_int",
+            price: MONTHLY_PRICE[tier as keyof typeof MONTHLY_PRICE],
+            product: MONTHLY_PRODUCT[tier as keyof typeof MONTHLY_PRODUCT],
           },
         },
       },
@@ -454,7 +467,10 @@ export async function processEvents(f: Fixture) {
   for (const event of pending)
     await f.t.action(internal.billing.processEvent, { eventId: event._id });
 }
-export async function startCard(f: Fixture, tier: "intermediate" | "large" = "intermediate") {
+export async function startCard(
+  f: Fixture,
+  tier: "essential" | "intermediate" | "large" = "intermediate",
+) {
   const { url } = await f.owner.action(api.billing.checkout, {
     organizationId: f.organizationId,
     tier,

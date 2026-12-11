@@ -55,7 +55,7 @@ export const DELINQUENCY_CLOSURE_REQUESTER = "freecorps:delinquency";
  */
 export const DELINQUENCY_EFFECTIVE_AT = Date.parse("2027-01-08T00:00:00-03:00");
 
-const PAID_TIERS = new Set(["intermediate", "large"]);
+const PAID_TIERS = new Set(["essential", "intermediate", "large"]);
 const mails = ["due", "reminder"] as const;
 type Mail = (typeof mails)[number];
 const mailField = { due: "dueMail", reminder: "reminderMail" } as const;
@@ -116,7 +116,7 @@ async function end(
  * Opens the delinquency of a paid catalog plan whose renewal is not paid; scheduled by
  * `plans:refreshExpiry` for `DUE_MAIL_DELAY` after the plan ends, with the version that ended.
  * Idempotent by the organization and the due date. An older one still open ends `recovered`: a
- * later plan was paid past it. Assigned, custom and Free plans never open one, nor a plan whose
+ * later plan was paid past it. Assigned, custom and Sandbox plans never open one, nor a plan whose
  * subscription was cancelled or set not to renew.
  */
 export const open = internalMutation({

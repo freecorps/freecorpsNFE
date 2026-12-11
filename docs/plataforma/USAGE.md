@@ -5,7 +5,10 @@ desses totais. A medição inicia com esta entrega; não reconstrói retroativam
 o consumo nem o estoque de arquivos anterior. Organização sem plano atribuído
 fica em medição sem cota comercial, exceto para novas consultas de captura em
 Produção: elas exigem plano vigente com cotas finitas de consultas (ou de
-notas) e bytes, inclusive no plano gratuito. Desde a #429, cada unidade é medida
+notas) e bytes. Desde a #708, o plano Sandbox (`notes: 0`) não inclui Produção:
+importação, captura e emissão NFS-e nova em Produção são recusadas com
+`PLAN_REQUIRED` ([Cota de notas do Essencial](#cota-de-notas-do-essencial)).
+Desde a #429, cada unidade é medida
 e cobrada no ambiente em que aconteceu, `sandbox` ou `production`
 ([Ambientes](#ambientes)).
 
@@ -31,8 +34,8 @@ outro documento único da mesma identidade.
 ### Período de cota
 
 Em 03/11/2026 o dono decidiu que o período dos planos pagos passa a ser o mês
-da assinatura, a partir do instante da contratação, e que o Gratuito continua
-no mês civil UTC ([ADR 0012](../adr/0012-periodo-por-aniversario.md)). A
+da assinatura, a partir do instante da contratação, e que o Sandbox (o antigo
+Gratuito) continua no mês civil UTC ([ADR 0012](../adr/0012-periodo-por-aniversario.md)). A
 fatia Q da ADR implementou o modelo do período em
 `platform/convex/lib/quotaPeriod.ts`:
 
@@ -72,7 +75,7 @@ fatia Q da ADR implementou o modelo do período em
   assinatura do cartão anterior à 2a tem a âncora no dia 1 às 00:00 UTC, e as
   linhas que ela concede ficam nas chaves `AAAA-MM`. As ativações mensais do
   cartão concedidas antes da 2a não têm âncora e seguem no mês civil até o
-  fim delas. O Gratuito nunca tem. O
+  fim delas. O Sandbox nunca tem. O
   Personalizado segue
   [Plano e autorização](#plano-e-autorização). Uma linha que substitui outra
   não herda a âncora dela; os contadores já gravados ficam na chave antiga.
@@ -140,21 +143,28 @@ Cada ambiente tem saldo próprio sob os mesmos números do plano. O limite de
 `imports`, `captures`, `registry`, `bytes` e `deliveries` vale inteiro no
 `sandbox` e inteiro em `production`. A exceção é a cota de notas
 (`notes`), que só existe em Produção e, no plano que a tem, substitui ali
-`imports` e `captures` ([Cota de notas do Gratuito](#cota-de-notas-do-gratuito)). Até a #429 os dois ambientes somavam
+`imports` e `captures` ([Cota de notas do Essencial](#cota-de-notas-do-essencial)). Até a #429 os dois ambientes somavam
 contra um limite só: um teste no sandbox podia esgotar a cota e pausar a
 captura fiscal no site, e o inverso também. Agora o limite atingido num
 ambiente não recusa nem pausa nada no outro. Em consequência, a organização
 pode consumir, somando os dois ambientes, até o dobro de cada limite do plano.
 Os números de cada plano não mudaram.
 
-### Cota de notas do Gratuito
+### Cota de notas do Essencial
 
 Em 29/10/2026, o dono decidiu que o Gratuito, em Produção, admite no máximo
 100 notas novas por mês, somando importação e captura
 ([ADR 0010](../adr/0010-guarda-em-camadas-e-custo-dos-planos.md), decisões 10
-e 11). O limite fica em `limits.notes` do plano e, no catálogo, só o Gratuito
-o tem. Os planos pagos e o Personalizado do catálogo não têm `notes` e
-continuam com as unidades de antes. `usage:assignPlan` aceita `notes` e pode
+e 11). Em 11/12/2026 (#708), o dono passou essa cota para o **Essencial**,
+plano pago de R$ 50,00 por mês, e o antigo Gratuito virou o **Sandbox**, com
+`notes: 0`: em Produção, importação, captura e emissão NFS-e nova são recusadas
+com `PLAN_REQUIRED` (`requireNotes` com limite zero; `requireProductionPlan`
+na emissão), porque Produção pede outro plano, não o mês seguinte. O limite
+fica em `limits.notes` do plano e, no catálogo, só o Sandbox (zero) e o
+Essencial o têm. O Intermediário, o Grande e o Personalizado do catálogo não
+têm `notes` e continuam com as unidades de antes. Um plano gravado antes da
+#708 mantém os limites gravados na linha (`usagePlans`); a única organização
+no antigo Gratuito em produção é a da própria Freecorps. `usage:assignPlan` aceita `notes` e pode
 atribuí-lo a um Personalizado, que passa a seguir a mesma regra.
 
 - **O que é uma nota.** É a unidade Documento em Produção: um
@@ -220,7 +230,8 @@ simultâneas da mesma organização podem então conflitar e uma delas ser
 repetida pelo Convex. O saldo continua exato; o efeito é latência, não medida.
 
 Em 27/10/2026, o mantenedor decidiu que a captura em Produção exige plano
-atribuído, inclusive no plano gratuito, com cotas explícitas. Ausência de
+atribuído, inclusive no plano então gratuito, com cotas explícitas (desde a
+#708, o Sandbox não inclui Produção). Ausência de
 plano, limite `null` de `bytes` ou limite `null` de `captures` num plano sem
 `notes` impedem novas consultas.
 Plano fora da vigência continua recusado; limite zero é uma cota explícita
@@ -228,9 +239,9 @@ que bloqueia o consumo. A decisão não exige plano para testar a captura no
 Sandbox nem altera a política das outras unidades sem plano.
 
 O [catálogo e suas hipóteses comerciais](PLATFORM-PLAN-PROPOSAL.md) define
-Gratuito permanente, Intermediário de R$ 149/mês, Grande de R$ 499/mês e
-Personalizado por orçamento. A política começa desligada. O console permite
-ativar o Gratuito ou contratar um plano pago quando o operador habilita
+Sandbox sem custo, Essencial de R$ 50/mês, Intermediário de R$ 149/mês, Grande
+de R$ 499/mês e Personalizado por orçamento. A política começa desligada. O
+console permite ativar o Sandbox ou contratar um plano pago quando o operador habilita
 admissões com inventário e orçamento da empresa. Os planos pagos são vendidos
 só pelo cartão, pelo Stripe ([cobrança](BILLING.md)); o Pix assistido saiu do
 código em 09/11/2026 (#125). Não há atribuição automática no cadastro.
@@ -250,7 +261,7 @@ Cada ativação de plano de catálogo (`activateCatalogPlan`, em
 capacidade de `planCatalog.ts` daquele momento, e os limites de empresas,
 membros e integrações leem essa cópia. Uma mudança no catálogo chega a uma
 organização na ativação seguinte: o mês pago seguinte ou um upgrade. O mês já ativado mantém o que foi vendido. Por exemplo, um
-Intermediário ativado com 3 empresas passa a 5 no mês seguinte. O Gratuito não
+Intermediário ativado com 3 empresas passa a 5 no mês seguinte. O Sandbox não
 vence e não é reativado, então mantém a cópia até outra ativação. A ativação
 que vem de um termo anual também grava `termId`. Quando um termo anual se
 sobrepõe ao período do plano mensal, a ativação mensal é recusada com
@@ -402,9 +413,9 @@ origem, não conta estoque nem consumo e não exige plano ativo. Seu custo, uma
 execução num Convex descartável, fica fora dos orçamentos dos planos.
 
 Os orçamentos globais reservam a capacidade integral dos planos, inclusive
-exportações temporárias, e o subsídio do Gratuito. Não há aporte de custódia
+exportações temporárias, e o subsídio do Sandbox. Não há aporte de custódia
 por organização ([ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md),
-§7). Cada proprietário pode obter uma organização gratuita; empresas, membros
+§7). Cada proprietário pode obter uma organização no Sandbox (sem custo); empresas, membros
 e integrações têm limites. O projeto interno do console não consome uma vaga
 de integração.
 
@@ -420,7 +431,7 @@ Com a organização em custódia fria, as leituras REST não fiscais
 arquivo; qualquer outro `GET` responde `ORGANIZATION_ARCHIVED` antes da cobrança
 (`usage.chargeRestRead`).
 A leitura de documentos e emissões pelo console não consome cota, mas conta
-como atividade do Gratuito para o arquivo econômico: o console grava no máximo
+como atividade do [Gratuito parado](ORGANIZATIONS.md#gratuito-parado) para o arquivo econômico: o console grava no máximo
 uma marca por organização a cada dia (`archiveNotice.markFiscalRead`, #641).
 
 Um plano sem vencimento usa `endsAt: null`. Ele começa em `startsAt` e
@@ -562,7 +573,7 @@ com `notes`, Produção diz que
 importações e consultas contam pelas notas novas, mostra a unidade Documento
 como "Notas novas", com o limite e a barra, e põe "na cota de notas" no lugar
 do limite de arquivos importados e de capturas. Na comparação de planos, o
-Gratuito lista as notas novas em Produção e, à parte, as cotas de teste do
+Essencial lista as notas novas em Produção e, à parte, as cotas de teste do
 Sandbox. Na captura, o painel de Produção desse plano diz que cada nota nova
 recebida conta no limite, não cada consulta (`captures.get`, `countsNotes`), e,
 quando a pausa veio dela, que a organização chegou ao limite de notas novas do
@@ -671,8 +682,8 @@ significa ausência de prazo e não remove nenhuma cota.
 `periodAnchor` é opcional e segue a
 [ADR 0012](../adr/0012-periodo-por-aniversario.md#4-modelo-do-período-de-cota):
 um instante em milissegundos, no segundo inteiro, até `startsAt`; senão, a
-atribuição responde `INVALID_REQUEST`. Uma linha do Gratuito
-(`catalogTier: "free"`) não aceita âncora.
+atribuição responde `INVALID_REQUEST`. Uma linha do Sandbox
+(`catalogTier: "free"`, a chave interna que o antigo Gratuito manteve) não aceita âncora.
 
 - **Política desligada.** Sem `periodAnchor`, a linha não tem âncora e conta
   pelo mês civil UTC. O operador pode passar uma.
@@ -797,20 +808,20 @@ do evento, a leitura por papel e por organização.
 `platform/convex/lib/quotaPeriod.test.ts` prova o [período de cota](#período-de-cota):
 as chaves canônicas e a recusa das outras escritas, `quotaPeriod` nas viradas
 ao milissegundo, no dia 31 e no 29/02, o plano ancorado que vira no
-aniversário com a liquidação no período da reserva, o Gratuito no mês civil,
+aniversário com a liquidação no período da reserva, o Sandbox no mês civil,
 a capacidade no período ancorado e o estoque em `stock`, a âncora das linhas
 dos termos anuais, as regras de `usage:assignPlan` com a política ligada e
 desligada e `usage:overview` com e sem `period` e `asOf`.
 `platform/convex/lib/siteCaptureQuota.test.ts` prova que a captura de um plano ancorado,
 parada pela cota, retoma no aniversário da âncora, e que a cota esgotada no sandbox não
 pausa a captura em produção e que a esgotada em produção não bloqueia o sandbox.
-Na cota de notas do Gratuito, prova que a consulta sai com 99 notas, pausa com
+Na cota de notas do Essencial, prova que a consulta sai com 99 notas, pausa com
 100 e volta no mês seguinte, e que uma consulta admitida com 99 notas entra
 inteira, com resumo, XML completo e evento da mesma chave contando uma nota.
 A conclusão do processamento entregue de novo não conta nota, e `captures.get`
 devolve `countsNotes` e, só quando as notas do mês da pausa chegaram ao
 limite, `notesQuota`; o Início (`consoleHome.alerts`) devolve `notesQuota` no
-item `capture-attention`. Uma pausa do Gratuito por `bytes` não leva `notesQuota`.
+item `capture-attention`. Uma pausa do Essencial por `bytes` não leva `notesQuota`.
 `platform/convex/freeNotes.test.ts` prova o mesmo na importação em Produção,
 além da mesma chave em duas empresas, do reenvio e do reprocessamento sem nova
 nota, das notas pendentes (reservas sem envio
