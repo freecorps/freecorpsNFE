@@ -40,21 +40,21 @@ function overview(): PlansOverview {
   return {
     enabled: true,
     changesAt: null,
-    offers: (["free", "intermediate", "large"] as const).map((tier, index) => ({
+    offers: (["free", "essential", "intermediate", "large"] as const).map((tier, index) => ({
       tier,
-      name: ["Gratuito", "Intermediário", "Grande"][index]!,
-      monthlyCents: [0, 14900, 49900][index]!,
+      name: ["Sandbox", "Essencial", "Intermediário", "Grande"][index]!,
+      monthlyCents: [0, 5000, 14900, 49900][index]!,
       limits: {
         imports: 100,
         captures: 50,
         registry: 10,
         bytes: 1048576,
         deliveries: 100,
-        ...(tier === "free" ? { notes: 100 } : {}),
+        ...(tier === "free" ? { notes: 0 } : tier === "essential" ? { notes: 100 } : {}),
       },
       concurrency: 2,
       capacity: {
-        companies: [1, 5, 10][index]!,
+        companies: [1, 1, 5, 10][index]!,
         members: 2,
         projects: 1,
         filesBytes: 1048576,
@@ -102,23 +102,24 @@ it("loads without publishing an offer and hides contracting while disabled", () 
   view.rerender(<Plans org={{ ...org }} contextKey="entry-one" />);
   expect(screen.getByText("A contratação de planos está indisponível no momento.")).toBeTruthy();
   expect(screen.queryByRole("table")).toBeNull();
-  expect(screen.queryByRole("button", { name: "Ativar gratuito" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Ativar Sandbox" })).toBeNull();
 });
 
 it("shows no available offers instead of manufacturing an offer", () => {
   state.data = { ...overview(), offers: [] };
   show();
   expect(screen.getByText(/Nenhum plano disponível/)).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Ativar gratuito" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Ativar Sandbox" })).toBeNull();
 });
 
 it("compares real prices, companies and quotas without requiring consulting", () => {
   show();
   const rows = within(screen.getByRole("table", { name: "Planos e limites" })).getAllByRole("row");
   for (const [index, name, value, companies] of [
-    [1, "Gratuito", "R$ 0,00", "1"],
-    [2, "Intermediário", "R$ 149,00", "5"],
-    [3, "Grande", "R$ 499,00", "10"],
+    [1, "Sandbox", "R$ 0,00", "1"],
+    [2, "Essencial", "R$ 50,00", "1"],
+    [3, "Intermediário", "R$ 149,00", "5"],
+    [4, "Grande", "R$ 499,00", "10"],
   ] as const) {
     expect(within(rows[index]!).getByText(name)).toBeTruthy();
     expect(within(rows[index]!).getByText(value)).toBeTruthy();
@@ -126,20 +127,24 @@ it("compares real prices, companies and quotas without requiring consulting", ()
       within(rows[index]!).getByText(companies, { selector: ".ui-table__value" }),
     ).toBeTruthy();
   }
-  expect(screen.getByText("Sem vencimento")).toBeTruthy();
+  expect(screen.getByText("Só Sandbox, sem vencimento")).toBeTruthy();
   expect(screen.getByText(/Consultoria opcional por R\$\s180,00\/hora/)).toBeTruthy();
   expect(screen.getByText(/Solicite um orçamento pelo canal de atendimento/)).toBeTruthy();
   expect(document.body.textContent).not.toMatch(/Convex|custódia|checkout|emissão real|Pix/);
 });
 
-it("the free tier lists new notes in Production and its sandbox quotas; paid tiers keep files and queries", () => {
+it("the Sandbox says it has no Production, the Essencial lists new notes in Production; the others keep files and queries", () => {
   show();
   const rows = within(screen.getByRole("table", { name: "Planos e limites" })).getAllByRole("row");
-  const free = rows[1]!.textContent!;
-  expect(free).toContain("Notas novas em Produção por mês100, somando importação e captura");
-  expect(free).toContain("Importações por mês no Sandbox100");
-  expect(free).toContain("Consultas de captura por mês no Sandbox50");
-  const paid = rows[2]!.textContent!;
+  const sandbox = rows[1]!.textContent!;
+  expect(sandbox).toContain("ProduçãoNão inclui");
+  expect(sandbox).not.toContain("Notas novas");
+  expect(sandbox).toContain("Importações por mês no Sandbox100");
+  const essential = rows[2]!.textContent!;
+  expect(essential).toContain("Notas novas em Produção por mês100, somando importação e captura");
+  expect(essential).toContain("Importações por mês no Sandbox100");
+  expect(essential).toContain("Consultas de captura por mês no Sandbox50");
+  const paid = rows[3]!.textContent!;
   expect(paid).not.toContain("Notas novas");
   expect(paid).toContain("Importações por mês100");
   expect(paid).toContain("Consultas de captura por mês50");
@@ -149,7 +154,7 @@ it.each(["developer", "operator", "viewer"] as const)("%s can read but cannot co
   show(role);
   expect(screen.getByRole("table")).toBeTruthy();
   expect(screen.getByText(/Apenas o proprietário e administradores/)).toBeTruthy();
-  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Ativar gratuito" }).disabled).toBe(
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Ativar Sandbox" }).disabled).toBe(
     true,
   );
   // Cobrança is not shown to them: no pointer to it.
@@ -159,21 +164,21 @@ it.each(["developer", "operator", "viewer"] as const)("%s can read but cannot co
 it("sells the paid tiers by card in Cobrança, in either cycle, and only the free tier here", async () => {
   state.data = annualOn();
   show();
-  expect(screen.getAllByText("Assine pelo cartão em Cobrança.")).toHaveLength(2);
+  expect(screen.getAllByText("Assine pelo cartão em Cobrança.")).toHaveLength(3);
   expect(screen.queryByRole("button", { name: /^Solicitar/ })).toBeNull();
   await chooseAnnual();
-  expect(screen.getAllByText("Assine pelo cartão em Cobrança.")).toHaveLength(2);
-  expect(screen.getByRole("button", { name: "Ativar gratuito" })).toBeTruthy();
+  expect(screen.getAllByText("Assine pelo cartão em Cobrança.")).toHaveLength(3);
+  expect(screen.getByRole("button", { name: "Ativar Sandbox" })).toBeTruthy();
 });
 
 it("owner activates free only after confirmation and reflects the subscription", async () => {
   const view = show();
-  await click("Ativar gratuito");
+  await click("Ativar Sandbox");
   expect(state.claim).not.toHaveBeenCalled();
   expect(screen.getByRole("alertdialog").textContent).toContain("sem vencimento, para 1 empresa");
   await click("Confirmar ativação");
   expect(state.claim).toHaveBeenCalledWith({ organizationId: "org-one" });
-  expect(screen.getByRole("status").textContent).toContain("Plano gratuito ativado");
+  expect(screen.getByRole("status").textContent).toContain("Plano Sandbox ativado");
   state.data = {
     ...overview(),
     subscription: { tier: "free", endsAt: null, version: 1 },
@@ -181,7 +186,7 @@ it("owner activates free only after confirmation and reflects the subscription",
   };
   view.rerender(<Plans org={{ ...org }} contextKey="entry-one" />);
   expect(screen.getByText("Plano atual")).toBeTruthy();
-  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Ativar gratuito" }).disabled).toBe(
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Ativar Sandbox" }).disabled).toBe(
     true,
   );
 });
@@ -189,14 +194,14 @@ it("owner activates free only after confirmation and reflects the subscription",
 it("refusal leaves the dialog open and makes retry possible without claiming success", async () => {
   state.claim.mockRejectedValueOnce(new ConvexError({ code: "ACCESS_DENIED" }));
   show();
-  await click("Ativar gratuito");
+  await click("Ativar Sandbox");
   await click("Confirmar ativação");
   expect(screen.getByRole("alert").textContent).toContain("Seu acesso mudou");
   expect(screen.getByRole("alertdialog")).toBeTruthy();
   expect(
     screen.getByRole<HTMLButtonElement>("button", { name: "Confirmar ativação" }).disabled,
   ).toBe(false);
-  expect(screen.queryByText(/Plano gratuito ativado/)).toBeNull();
+  expect(screen.queryByText(/Plano Sandbox ativado/)).toBeNull();
   await click("Confirmar ativação");
   expect(state.claim).toHaveBeenCalledTimes(2);
   expect(screen.queryByRole("alertdialog")).toBeNull();
@@ -208,13 +213,13 @@ it("handles unavailable free tier without exposing an internal reason", () => {
     availability: { canClaimFree: false, reason: "private-internal-reason" },
   };
   show();
-  expect(screen.getByText(/Gratuito indisponível para esta organização/)).toBeTruthy();
+  expect(screen.getByText(/Sandbox indisponível para esta organização/)).toBeTruthy();
   expect(document.body.textContent).not.toContain("private-internal-reason");
 });
 
 it("replaces a revoked offer with availability", async () => {
   const view = show();
-  await click("Ativar gratuito");
+  await click("Ativar Sandbox");
   state.data = { ...overview(), enabled: false };
   view.rerender(<Plans org={{ ...org }} contextKey="entry-one" />);
   expect(screen.queryByRole("alertdialog")).toBeNull();
@@ -231,7 +236,7 @@ it("isolates query arguments, dialogs and late mutation results when the organiz
       }),
   );
   const view = show();
-  await click("Ativar gratuito");
+  await click("Ativar Sandbox");
   await click("Confirmar ativação");
   expect(screen.getByRole("alertdialog").getAttribute("aria-busy")).toBe("true");
   view.rerender(
@@ -241,7 +246,7 @@ it("isolates query arguments, dialogs and late mutation results when the organiz
     finish?.();
   });
   expect(screen.queryByRole("alertdialog")).toBeNull();
-  expect(screen.queryByText(/Plano gratuito ativado/)).toBeNull();
+  expect(screen.queryByText(/Plano Sandbox ativado/)).toBeNull();
   expect(state.queries.at(-1)).toEqual({
     name: "plans:overview",
     args: { organizationId: "org-two", contextKey: "entry-two", asOf: expect.any(Number) },
@@ -270,7 +275,7 @@ function annualOn(): PlansOverview {
     ...base,
     annualEnabled: true,
     offers: base.offers.map((offer) =>
-      offer.tier === "free"
+      offer.tier === "free" || offer.tier === "essential"
         ? offer
         : { ...offer, annualCents: offer.tier === "intermediate" ? 149000 : 499000 },
     ),
@@ -322,12 +327,13 @@ it("the annual selector shows the catalog price and the savings over 12 months",
   expect(within(table()).getByText("R$ 149,00")).toBeTruthy();
   await chooseAnnual();
   const rows = within(table()).getAllByRole("row");
-  expect(rows[2]!.textContent).toMatch(/R\$\s1\.490,00por 12 meses/);
-  expect(rows[2]!.textContent).toMatch(/Economia de R\$\s298,00 sobre 12 mensalidades/);
-  expect(rows[3]!.textContent).toMatch(/R\$\s4\.990,00por 12 meses/);
-  expect(rows[3]!.textContent).toMatch(/Economia de R\$\s998,00/);
-  // The free tier has no annual.
-  expect(rows[1]!.textContent).toContain("Sem vencimento");
+  expect(rows[3]!.textContent).toMatch(/R\$\s1\.490,00por 12 meses/);
+  expect(rows[3]!.textContent).toMatch(/Economia de R\$\s298,00 sobre 12 mensalidades/);
+  expect(rows[4]!.textContent).toMatch(/R\$\s4\.990,00por 12 meses/);
+  expect(rows[4]!.textContent).toMatch(/Economia de R\$\s998,00/);
+  // The Sandbox has no annual, and the Essencial has none on sale (#708): monthly price.
+  expect(rows[1]!.textContent).toContain("Só Sandbox, sem vencimento");
+  expect(rows[2]!.textContent).toMatch(/R\$\s50,00por mês/);
 });
 
 it("shows the term in force with its payment method, start, end and the support rule to rescind", () => {

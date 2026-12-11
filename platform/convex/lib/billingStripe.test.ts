@@ -234,9 +234,12 @@ describe("leitura do Stripe", () => {
 
   it("aceita só o preço anual exato, por tier, sem afetar o mensal", () => {
     const monthly = [
+      price("price_essential", "fnfe_plan_essential_monthly_brl", 5000),
       price("price_int", "fnfe_plan_intermediate_monthly_brl", 14900),
       price("price_large", "fnfe_plan_large_monthly_brl", 49900),
     ];
+    // Without the Essencial's monthly price (#708), no monthly is read: nothing is sold.
+    expect(readCatalogPrices({ data: monthly.slice(1) }, false)).toBeNull();
     const read = (yearly: Json[]) => ({
       monthly: readCatalogPrices({ data: [...monthly, ...yearly] }, false),
       annual: readAnnualPrices({ data: [...monthly, ...yearly] }, false),

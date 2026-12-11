@@ -59,7 +59,7 @@ const descriptions: Record<string, [string, string, string]> = {
   ],
 };
 /**
- * Em Produção, um plano com cota de notas (o Gratuito, ADR 0010) conta os documentos únicos como
+ * Em Produção, um plano com cota de notas (o Essencial, ADR 0010) conta os documentos únicos como
  * notas novas e limita por elas as importações e as consultas de captura.
  */
 const notesDescription: [string, string, string] = [

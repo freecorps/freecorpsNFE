@@ -12,8 +12,9 @@ docs/v1.0/evidence/689.
 
 ## O que a passagem faz
 
-Uma nota fica quente por 3 meses no Gratuito e por 12 meses em qualquer outro
-plano, inclusive o personalizado e a organização sem plano. A contagem começa
+Uma nota fica quente por 3 meses no plano `free` (o Sandbox, desde a #708) e
+por 12 meses em qualquer outro plano, inclusive o Essencial, o personalizado e
+a organização sem plano. A contagem começa
 na entrada da nota na plataforma (`fiscalDocuments.createdAt`), e vale o plano
 em vigor no momento da varredura. Passado esse prazo, o blob de cada versão
 publicada (o gzip da fase B) vai, byte a byte, para o bucket da camada fria e

@@ -13,7 +13,8 @@ não concede aceite fiscal, contratual ou de privacidade.
 
 **Situação em 29/10/2026.** O dono do projeto decidiu guardar as notas de
 organizações ativas em duas camadas: quente no banco por 3 meses no Gratuito
-e 12 meses nos planos pagos, e fria depois, até completar no mínimo cinco
+(desde a #708, o plano Sandbox, que só guarda notas de Produção de contas
+anteriores) e 12 meses nos planos pagos, inclusive o Essencial, e fria depois, até completar no mínimo cinco
 anos, pela contagem da D01, com o conteúdo derivado do XML em blobs
 imutáveis conferidos por hash
 ([ADR 0010](../adr/0010-guarda-em-camadas-e-custo-dos-planos.md)). Até a
@@ -740,7 +741,7 @@ Pela [ADR 0014, §4](../adr/0014-guarda-so-com-a-conta-ativa.md#4-encerramento-s
 o encerramento apaga os documentos fiscais ao fim da janela de exportação,
 sem a guarda D01. Dois caminhos chegam ao fim de uma janela que já correu e
 encerram sem janela nova: o
-[Gratuito parado](ORGANIZATIONS.md#gratuito-parado) (#498) e a
+[Gratuito parado](ORGANIZATIONS.md#gratuito-parado) (#498, hoje a organização sem plano pago) e a
 [inadimplência](ORGANIZATIONS.md#inadimplência) (#497), no 70º dia depois do
 vencimento de um plano pago. Desde 08/01/2027, vigência dos termos de uso 1.5
 (§9) e da política de privacidade 1.2 (§§5-6), os outros três também

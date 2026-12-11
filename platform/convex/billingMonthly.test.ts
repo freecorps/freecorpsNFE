@@ -103,6 +103,47 @@ describe("mensal no cartão por aniversário (ADR 0012, fatia 2a)", () => {
     expect(await f.t.run((ctx) => ctx.db.query("billingEvents").collect())).toHaveLength(2);
   });
 
+  it("do Sandbox ao Essencial no cartão: R$ 50, Produção com 100 notas, e o Intermediário sobe pela diferença (#708)", async () => {
+    const f = await fixture();
+    vi.setSystemTime(JAN_31 + 250);
+    const owner = await person(f.t, f.organizationId, "owner");
+    await owner.mutation(api.plans.claimFree, { organizationId: f.organizationId });
+    expect(await f.plan()).toMatchObject({ catalogTier: "free", endsAt: null });
+    expect((await f.plan())!.limits.notes).toBe(0);
+    await owner.action(api.billing.checkout, {
+      organizationId: f.organizationId,
+      tier: "essential",
+      key: "essential-start",
+    });
+    const session = Object.fromEntries(f.fake.sent("/v1/checkout/sessions").at(-1)!.params);
+    expect(session).toMatchObject({
+      mode: "subscription",
+      "line_items[0][price]": "price_essential",
+    });
+    const customer = (await f.t.run((ctx) => ctx.db.query("billingAccounts").first()))!.customerId;
+    const sub = f.fake.subscribe(customer, "essential");
+    f.fake.invoice(startInvoice(customer, sub.id, f.organizationId, 5000, "essential"));
+    await sync(f);
+    expect(await f.plan()).toMatchObject({
+      catalogTier: "essential",
+      endsAt: FEB_28,
+      periodAnchor: JAN_31,
+    });
+    expect((await f.plan())!.limits.notes).toBe(100);
+    // The Intermediário costs the difference for the rest of the month already paid.
+    await owner.action(api.billing.checkout, {
+      organizationId: f.organizationId,
+      tier: "intermediate",
+      key: "essential-upgrade",
+    });
+    const checkouts = await f.t.run((ctx) => ctx.db.query("billingCheckouts").collect());
+    expect(checkouts.at(-1)).toMatchObject({
+      kind: "upgrade",
+      tier: "intermediate",
+      grantCents: 14900 - 5000,
+    });
+  });
+
   it("uma fatura cujo período não é um mês da âncora vai para uma pessoa, sem mexer no plano", async () => {
     const f = await fixture();
     const { customer } = await startCard(f);

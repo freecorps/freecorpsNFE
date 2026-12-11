@@ -16,6 +16,7 @@ import {
   planCapacity,
   PLATFORM_PLANS,
 } from "./lib/planCatalog";
+import { ANNUAL_PRICE_LOOKUP_KEYS } from "./lib/billingStripe";
 import { planFor } from "./lib/usageCore";
 import { nextMark, planEnded } from "./lib/usageValues";
 import {
@@ -194,7 +195,11 @@ export const refreshExpiry = internalMutation({
     if (plan?.version === args.version && planEnded(plan, Date.now())) {
       await ctx.db.patch("usagePlans", plan._id, { updatedAt: Date.now() });
       // Only a paid catalog plan can fall delinquent; `open` checks the rest later.
-      if (plan.catalogTier === "intermediate" || plan.catalogTier === "large")
+      if (
+        plan.catalogTier === "essential" ||
+        plan.catalogTier === "intermediate" ||
+        plan.catalogTier === "large"
+      )
         await ctx.scheduler.runAfter(DUE_MAIL_DELAY, internal.delinquency.open, args);
     }
     return null;
@@ -271,7 +276,7 @@ export const overview = query({
             concurrency,
             limits,
             capacity,
-            ...(annualOnSale && tier !== "free"
+            ...(annualOnSale && tier !== "free" && ANNUAL_PRICE_LOOKUP_KEYS[tier] !== undefined
               ? { annualCents: PLATFORM_PLANS[tier].annualCents }
               : {}),
           };
@@ -284,7 +289,7 @@ export const overview = query({
         canClaimFree,
         reason: canClaimFree
           ? null
-          : "Gratuidade sujeita à elegibilidade, inventário e orçamento disponível.",
+          : "Plano Sandbox sujeito à elegibilidade, inventário e orçamento disponível.",
       },
       annualEnabled: annualOnSale,
       checkout: !!checkout,
@@ -327,7 +332,7 @@ export const claimFree = mutation({
       null,
       0,
       user._id,
-      "Adesão ao plano gratuito",
+      "Adesão ao plano Sandbox",
     );
     await ctx.db.insert("platformFreeClaims", {
       authUserId: user._id,

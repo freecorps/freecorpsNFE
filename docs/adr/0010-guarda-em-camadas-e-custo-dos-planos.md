@@ -260,7 +260,7 @@ Resolve a antiga pendência 5
 
 Implementada na fase D2, com a decisão 11: `notes` no catálogo do Gratuito,
 contada pela unidade Documento de Produção e conferida na admissão
-([USAGE.md](../plataforma/USAGE.md#cota-de-notas-do-gratuito)).
+([USAGE.md](../plataforma/USAGE.md#cota-de-notas-do-essencial)).
 
 Lote NFS-e ([#649](https://github.com/freecorps/freecorpsNFE-arquivo/issues/649)):
 cada arquivo admitido reserva uma nota provisória, mas um lote NFS-e publica
@@ -781,3 +781,27 @@ As demais não estão decididas.
 - Converter as cotas dos planos pagos para notas.
 - Limitar a guarda a um mês; o dono considerou e escolheu as camadas
   ([#642](https://github.com/freecorps/freecorpsNFE-arquivo/issues/642)).
+
+## Emenda de 11/12/2026 (#708)
+
+Decidida pelo dono do projeto em 11/12/2026. O texto acima fica como foi
+decidido; esta emenda diz o que mudou nos planos, e o que ela não cita
+continua valendo.
+
+- **O "Gratuito" das decisões 4, 10 e 11 e do restante desta ADR passa a ser o
+  Sandbox** (chave interna `free`): R$ 0, sem vencimento, só Sandbox, com
+  `notes: 0`. Nenhuma entrada nova em Produção (importação, captura ou emissão
+  NFS-e) é admitida; a recusa é `PLAN_REQUIRED`. As cotas e a capacidade do
+  Sandbox são as do antigo Gratuito, o subsídio de R$ 17,00 continua e a
+  guarda quente dele continua de 3 meses (decisão 3).
+- **A cota de 100 notas novas por mês em Produção (decisão 10) passa para o
+  Essencial**, plano novo (chave `essential`) de R$ 50,00 por mês no cartão,
+  com as demais cotas e a capacidade do antigo Gratuito, sem subsídio e com a
+  guarda quente de 12 meses dos planos pagos. A soma de importação e captura, a
+  unidade Documento e a definição de nota (decisão 11) não mudam.
+- **O preço anual do Essencial, R$ 500 (12 meses pelo preço de 10, decisão 9),
+  está decidido e não está à venda.** Entra numa PR seguinte, com o desenho do
+  upgrade do anual do Essencial.
+- Plano gravado antes da mudança mantém os limites gravados na linha
+  (`usagePlans`). O custo do Essencial a R$ 50 está em
+  [PLATFORM-COSTS.md](../plataforma/PLATFORM-COSTS.md#resultado-condicional-com-um-bucket).

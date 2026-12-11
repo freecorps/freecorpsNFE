@@ -4,7 +4,13 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { deploymentSwitches } from "../environment";
 import type { Doc, Id } from "../_generated/dataModel";
 import { components } from "../_generated/api";
-import { noteLimit, planEnded, planLimit, type UsageMetric } from "./usageValues";
+import {
+  noteLimit,
+  planEnded,
+  planLimit,
+  productionExcluded,
+  type UsageMetric,
+} from "./usageValues";
 import { quotaPeriod } from "./quotaPeriod";
 import type { environment } from "./projectValues";
 import { deny } from "./organizationAccess";
@@ -147,6 +153,8 @@ export async function requireNotes(
   quantity = 1,
   held = 0,
 ) {
+  // A limit of zero is the Sandbox plan's: Production needs another plan, not next month.
+  if (limit === 0) throw new ConvexError({ code: "PLAN_REQUIRED" });
   const total = sumTotals(
     (await periodTotals(ctx, organizationId, period, "documents")).filter(countedIn("production")),
   );
@@ -191,9 +199,21 @@ export async function requireActivePlan(ctx: QueryCtx, organizationId: Id<"organ
   return plan;
 }
 /**
+ * Production issuance (#708): refused under the Sandbox plan, which keeps Production out. Without a
+ * plan, the stock check before it decides (`checkCapacity`), as before.
+ */
+export async function requireProductionPlan(
+  ctx: QueryCtx,
+  organizationId: Id<"organizations">,
+  environment: UsageEnvironment,
+) {
+  if (environment === "production" && productionExcluded(await planFor(ctx, organizationId)))
+    deny("PLAN_REQUIRED");
+}
+/**
  * Production capture, on every deployment and the #50 proof included, needs a plan assigned to the organization with finite
- * `captures` (or `notes`, which gates Production in its place) and `bytes` quotas, the free tier
- * included (#429): without one, a new query is
+ * `captures` (or `notes`, which gates Production in its place) and `bytes` quotas, the Sandbox plan
+ * excluded (#429, #708): without one, a new query is
  * refused with PLAN_REQUIRED, and only `usage.assignPlan` lifts it. The plan's term stays
  * PLAN_INACTIVE (`requireActivePlan`). Sandbox, imports and the other metrics keep metering an
  * organization without a plan. Work already admitted (a query charged under its usage key, a
@@ -202,6 +222,7 @@ export async function requireActivePlan(ctx: QueryCtx, organizationId: Id<"organ
 export const capturePlanRequired = (environment: UsageEnvironment) => environment === "production";
 export const capturePlanMissing = (plan: Doc<"usagePlans"> | null) =>
   !plan ||
+  productionExcluded(plan) ||
   (plan.limits.notes === undefined && plan.limits.captures === null) ||
   plan.limits.bytes === null;
 export async function requireCapturePlan(

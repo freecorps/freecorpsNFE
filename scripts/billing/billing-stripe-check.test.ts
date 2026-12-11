@@ -56,7 +56,7 @@ const hook = (rest = {}) => ({
   enabled_events: [...BILLING_EVENTS],
   ...rest,
 });
-/** O que a plataforma aceita: os dois mensais e os dois anuais. */
+/** O que a plataforma aceita: os três mensais e os dois anuais. */
 const platformAccepts = (body: { data: unknown[] }) =>
   readCatalogPrices(body, false) !== null &&
   Object.keys(readAnnualPrices(body, false)).length === 2;
@@ -64,16 +64,20 @@ const platformAccepts = (body: { data: unknown[] }) =>
 describe("paridade com a plataforma", () => {
   it("usa as mesmas lookup keys, valores, eventos e versão da API", () => {
     expect(CATALOG_PRICES).toEqual({
+      [PRICE_LOOKUP_KEYS.essential]: {
+        interval: "month",
+        cents: PLATFORM_PLANS.essential.monthlyCents,
+      },
       [PRICE_LOOKUP_KEYS.intermediate]: {
         interval: "month",
         cents: PLATFORM_PLANS.intermediate.monthlyCents,
       },
       [PRICE_LOOKUP_KEYS.large]: { interval: "month", cents: PLATFORM_PLANS.large.monthlyCents },
-      [ANNUAL_PRICE_LOOKUP_KEYS.intermediate]: {
+      [ANNUAL_PRICE_LOOKUP_KEYS.intermediate!]: {
         interval: "year",
         cents: PLATFORM_PLANS.intermediate.annualCents,
       },
-      [ANNUAL_PRICE_LOOKUP_KEYS.large]: {
+      [ANNUAL_PRICE_LOOKUP_KEYS.large!]: {
         interval: "year",
         cents: PLATFORM_PLANS.large.annualCents,
       },
@@ -85,7 +89,7 @@ describe("paridade com a plataforma", () => {
   it("aprova e recusa os mesmos preços que a plataforma", () => {
     expect(checkPrices(prices(), false).ok).toBe(true);
     expect(platformAccepts(prices())).toBe(true);
-    const target = ANNUAL_PRICE_LOOKUP_KEYS.large;
+    const target = ANNUAL_PRICE_LOOKUP_KEYS.large!;
     for (const change of [
       { active: false },
       { livemode: true },

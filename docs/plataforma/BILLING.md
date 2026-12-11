@@ -79,9 +79,13 @@ de Checkout com o preço que ele escolheu. O retorno do navegador
 - **Papéis.** `owner` e `admin` contratam, mudam, cancelam e abrem o portal
   (`requireManager`). `developer`, `operator` e `viewer` não veem a
   cobrança; login sem membership e outra organização são recusados.
-- **Preços.** Os dois preços recorrentes são criados no Stripe com as
-  lookup keys `fnfe_plan_intermediate_monthly_brl` e
-  `fnfe_plan_large_monthly_brl`. Antes de cada uso o servidor confere que estão
+- **Preços.** Os três preços recorrentes são criados no Stripe com as
+  lookup keys `fnfe_plan_essential_monthly_brl` (R$ 50),
+  `fnfe_plan_intermediate_monthly_brl` e `fnfe_plan_large_monthly_brl`. Sem
+  qualquer um deles, `readCatalogPrices` recusa e nenhum Checkout é vendido.
+  O Essencial (#708) segue o mesmo caminho dos outros dois: Checkout, período
+  por aniversário, upgrade pela diferença, downgrade e cancelamento na
+  renovação, inadimplência e encerramento no 70º dia. Antes de cada uso o servidor confere que estão
   ativos, em BRL, mensais, licenciados e com o valor exato de
   [`planCatalog.ts`](../../platform/convex/lib/planCatalog.ts). Um preço
   alterado no Stripe sem o catálogo para a venda (`BILLING_UNAVAILABLE`).
@@ -300,7 +304,12 @@ operador. A [tela do console](#tela-do-anual-no-console) só mostra o anual
 com o interruptor ligado.
 
 - **Preço.** `annualCents` em `planCatalog.ts`: R$ 1.490 no Intermediário e
-  R$ 4.990 no Grande. O Gratuito não tem anual.
+  R$ 4.990 no Grande. O Sandbox não tem anual. O Essencial tem o preço anual
+  decidido (`annualCents` de R$ 500, 12 meses pelo preço de 10), mas **não está
+  à venda**: não há lookup key anual dele em `ANNUAL_PRICE_LOOKUP_KEYS`, o
+  servidor recusa o ciclo anual com `PLAN_UNAVAILABLE` e a oferta de
+  `plans:overview` não traz `annualCents` para ele. Fica para uma PR seguinte,
+  com o desenho do upgrade do anual do Essencial.
 - **Interruptor.** `platformPlanSettings.annual` (`enabled`, `evidence`,
   `updatedAt`) fica desligado quando ausente. Só o operador o altera, pela
   mutation interna `plans:configureAnnual`, com `expectedVersion` e evidência
@@ -389,7 +398,7 @@ com o interruptor ligado.
   - quando um termo se sobrepõe ao plano mensal, de `startsAt` até antes de
     `endsAt` (`monthlyBlockedByTerm`), porque o termo o encurtaria: qualquer
     ativação mensal de `activateCatalogPlan`. Um plano sem fim, como o
-    Gratuito (`plans:claimFree`), só é recusado se um termo cobre
+    Sandbox (`plans:claimFree`), só é recusado se um termo cobre
     `startsAt`: a ativação do termo o substitui;
   - quando um termo cobre o instante atual: a atribuição manual
     (`usage:assignPlan`). Um termo agendado para depois substitui a linha
@@ -415,7 +424,7 @@ com o interruptor ligado.
   `ANNUAL_TERM_ACTIVE`, em vez de `SUPERSEDED` ou `DUPLICATE_PAYMENT`.
 
   A guarda olha só o mês corrente: uma ativação mensal sob termo agendado
-  pode ter `endsAt` além de `firstPeriod` (o Gratuito não tem fim). A
+  pode ter `endsAt` além de `firstPeriod` (o Sandbox não tem fim). A
   ativação do termo, no início dele, substitui essa linha.
 
 - **Concessão pelo termo.** `activateCatalogPlan` com `termId` recusa com
@@ -980,7 +989,7 @@ Intermediário, o que nunca dá menos que manter o upgrade.
   `usagePlanAudit`: `endsAt` passa a `accessEndsAt`, e uma conferência
   (`plans:refreshExpiry`) fica agendada para esse momento. No fim, o plano
   termina como qualquer plano vencido: a organização fica sem plano em
-  vigor, não volta sozinha ao Gratuito;
+  vigor, não volta sozinha ao Sandbox;
 - rescinde junto a renovação agendada do termo, já paga e sem uso, com
   reembolso integral e `after` apontando o termo. Assim nenhum termo
   sobra para renovar, e `plans:activateScheduledTerm` não a ativa;
@@ -1108,7 +1117,7 @@ em vigor no `asOf`.
 - **Compra.** "Escolha seu plano" tem o seletor Mensal ou Anual, com o preço
   anual do catálogo e a economia sobre 12 mensalidades. Os planos pagos
   dizem "Assine pelo cartão em Cobrança." nos dois ciclos, só para owner e
-  admin; o Gratuito é ativado ali mesmo. Em Cobrança,
+  admin; o Sandbox é ativado ali mesmo. Em Cobrança,
   "Assinar … anual no cartão" avisa que o ano é cobrado no pagamento e vai
   até o mesmo dia e horário do ano seguinte, em UTC, e que um mensal em
   vigor do mesmo plano ou menor é substituído na hora, sem desconto. O
@@ -1279,7 +1288,10 @@ conferência abaixo usa outra chave, só de leitura.
 No painel do Stripe, antes de ligar:
 
 1. Criar os produtos e os preços recorrentes mensais em BRL com as lookup keys
-   acima e os valores do catálogo.
+   acima e os valores do catálogo, inclusive o do Essencial
+   (`fnfe_plan_essential_monthly_brl`, R$ 50,00, mensal, licenciado), no Stripe
+   de teste e no `live` antes do deploy da #708: sem ele, nenhum Checkout por
+   cartão é vendido.
 2. Antes do anual por cartão, criar nos mesmos produtos os preços
    recorrentes anuais em BRL (`fnfe_plan_intermediate_annual_brl` a
    R$ 1.490 e `fnfe_plan_large_annual_brl` a R$ 4.990, cobrança anual,
@@ -1315,7 +1327,7 @@ O arquivo guarda uma chave restrita própria da conferência (`rk_`, ou `sk_`;
 `test` ou `live`), só com leitura em Prices, Webhook Endpoints e Customer
 portal, separada da que o deployment usa. Sem `--endpoint`, a URL esperada é a
 de produção. `--endpoint` muda a URL esperada,
-por exemplo para a validação. O comando confere os quatro preços com as regras
+por exemplo para a validação. O comando confere os cinco preços (três mensais e os dois anuais) com as regras
 de `readCatalogPrices` e `readAnnualPrices`, um único endpoint ativo nessa URL
 com todos os eventos assinados e a configuração padrão do portal com as regras
 de `readPortalSession`. Sai com 0 se tudo passar, 1 se algum item falhar e 2
@@ -1721,6 +1733,11 @@ Depois, conferir no console conectado que o anual aparece à venda. Os limites
 da matriz continuam valendo: 3DS, disputas, Smart Retries e e-mails não foram demonstrados.
 
 #### Ativação em produção em 09/12/2026
+
+Registro datado: descreve os quatro preços de então. A #708 acrescenta o preço
+mensal do Essencial, que precisa existir no Stripe de teste e no `live` antes
+do deploy dela (item 1 da [Configuração](#configuração)); a conferência
+passa a exigir cinco preços.
 
 Feita pelo mantenedor e registrada na
 [#35](https://github.com/freecorps/freecorpsNFE/issues/35), na ordem acima:

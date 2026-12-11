@@ -1,5 +1,14 @@
 # Catálogo de planos da plataforma
 
+**Emenda de 11/12/2026 (#708).** O antigo Gratuito passou a se chamar
+**Sandbox**: R$ 0, sem vencimento, ativado na hora em Uso e plano
+(`plans:claimFree`), só para o Sandbox, com `notes: 0`: qualquer entrada nova em
+Produção (importação, captura e emissão NFS-e) é recusada com `PLAN_REQUIRED`.
+A entrada em Produção é o novo **Essencial**, de R$ 50,00 por mês no cartão, com
+as cotas e a capacidade do antigo Gratuito e sem subsídio. Os textos abaixo
+usam "Gratuito" onde descrevem as decisões datadas de 27/10 e 29/10; as tabelas
+de preços, cotas e estoque já trazem as colunas atuais.
+
 Redesenho comercial e de produto aprovado para a #429 em 27/10/2026.
 Gratuito permanente, Intermediário de R$ 149/mês, Grande de R$ 499/mês e
 Personalizado por orçamento, sem piso público. Não há implantação obrigatória.
@@ -58,18 +67,24 @@ não demonstra equivalência de volume nem disposição a pagar.
 
 ## Preços e escopo
 
-| Condição                                    | Gratuito                  | Intermediário | Grande             | Personalizado                               |
-| ------------------------------------------- | ------------------------- | ------------- | ------------------ | ------------------------------------------- |
-| Mensalidade do catálogo, ainda não ofertada | R$ 0                      | R$ 149        | R$ 499             | Por orçamento, sem piso público             |
-| Implantação obrigatória                     | Não                       | Não           | Não                | Não                                         |
-| Vigência                                    | Sem vencimento            | Mensal        | Mensal             | Acordada no orçamento                       |
-| Organizações incluídas                      | 1                         | 1             | 1                  | Definidas no orçamento                      |
-| Empresas administradas                      | 1                         | 5             | 10                 | Definidas no orçamento                      |
-| Membros                                     | 2                         | 5             | 15                 | Definidos no orçamento                      |
-| Projetos de integração                      | 1                         | 3             | 10                 | Definidos no orçamento                      |
-| Concorrência de operações                   | 1                         | 2             | 4                  | Definida no orçamento                       |
-| Suporte                                     | Documentação e comunidade | E-mail        | E-mail prioritário | Canal acordado                              |
-| SLA de disponibilidade                      | Não                       | Não           | Não                | Exige contrato e infraestrutura compatíveis |
+| Condição                                    | Sandbox                   | Essencial                 | Intermediário | Grande             | Personalizado                               |
+| ------------------------------------------- | ------------------------- | ------------------------- | ------------- | ------------------ | ------------------------------------------- |
+| Mensalidade do catálogo, ainda não ofertada | R$ 0                      | R$ 50                     | R$ 149        | R$ 499             | Por orçamento, sem piso público             |
+| Implantação obrigatória                     | Não                       | Não                       | Não           | Não                | Não                                         |
+| Vigência                                    | Sem vencimento            | Mensal                    | Mensal        | Mensal             | Acordada no orçamento                       |
+| Produção                                    | Não                       | Sim                       | Sim           | Sim                | Definida no orçamento                       |
+| Organizações incluídas                      | 1                         | 1                         | 1             | 1                  | Definidas no orçamento                      |
+| Empresas administradas                      | 1                         | 1                         | 5             | 10                 | Definidas no orçamento                      |
+| Membros                                     | 2                         | 2                         | 5             | 15                 | Definidos no orçamento                      |
+| Projetos de integração                      | 1                         | 1                         | 3             | 10                 | Definidos no orçamento                      |
+| Concorrência de operações                   | 1                         | 1                         | 2             | 4                  | Definida no orçamento                       |
+| Suporte                                     | Documentação e comunidade | Documentação e comunidade | E-mail        | E-mail prioritário | Canal acordado                              |
+| SLA de disponibilidade                      | Não                       | Não                       | Não           | Não                | Exige contrato e infraestrutura compatíveis |
+
+O Essencial (#708) é o plano de entrada em Produção, só mensal: o anual dele
+(R$ 500, 12 meses pelo preço de 10) está decidido, mas não está à venda
+([BILLING.md](BILLING.md#plano-anual)). A linha "Mensalidade" e o resto das
+colunas descrevem o catálogo em `planCatalog.ts`.
 
 Todos incluem console, API REST e SDK para os modelos já suportados. Emissão
 fiscal real, certificado A1, desenvolvimento sob medida e consultoria fiscal
@@ -86,27 +101,28 @@ opcional não financia o custo obrigatório do plano no modelo.
 ## Cotas mensais
 
 As cotas por ambiente valem com saldos inteiros e independentes em Sandbox e
-Produção. As notas novas só existem em Produção, e só no Gratuito: ali elas
-substituem os arquivos importados e as consultas de captura, que no Gratuito
-ficam como cota de teste do Sandbox. As cotas por organização somam os
+Produção. As notas novas só existem em Produção, e só no Essencial: ali elas
+substituem os arquivos importados e as consultas de captura, que no Essencial
+ficam como cota de teste do Sandbox. O plano Sandbox tem zero notas novas em
+Produção, o que recusa a entrada. As cotas por organização somam os
 ambientes. Nenhuma cota acumula. Uma consulta de captura pode retornar
 documentos, resumos, eventos ou nenhum resultado; não equivale a uma nota.
 Uma nota é uma chave de acesso nova por empresa, somando importação e captura;
 resumo, XML completo e eventos da mesma chave contam uma vez
-([USAGE.md](USAGE.md#cota-de-notas-do-gratuito)).
+([USAGE.md](USAGE.md#cota-de-notas-do-essencial)).
 
-| Unidade                                   |     Gratuito | Intermediário |  Grande |
-| ----------------------------------------- | -----------: | ------------: | ------: |
-| Notas novas / Produção                    |          100 |             — |       — |
-| Arquivos importados / ambiente            | 100, Sandbox |         1.000 |   5.000 |
-| Consultas de captura / ambiente           | 100, Sandbox |         1.000 |   5.000 |
-| Bytes recebidos / ambiente                |       64 MiB |       128 MiB | 512 MiB |
-| Consultas CNPJ despachadas / ambiente     |           10 |           100 |     500 |
-| Entregas de webhook / ambiente            |          300 |         3.000 |  15.000 |
-| Leituras REST / organização               |        2.000 |        10.000 |  50.000 |
-| Downloads / organização                   |      256 MiB |         1 GiB |   4 GiB |
-| Exportações geradas / organização         |            2 |            10 |      30 |
-| Bytes de exportação gerados / organização |      256 MiB |         1 GiB |   4 GiB |
+| Unidade                                   |      Sandbox |    Essencial | Intermediário |  Grande |
+| ----------------------------------------- | -----------: | -----------: | ------------: | ------: |
+| Notas novas / Produção                    |            0 |          100 |             — |       — |
+| Arquivos importados / ambiente            | 100, Sandbox | 100, Sandbox |         1.000 |   5.000 |
+| Consultas de captura / ambiente           | 100, Sandbox | 100, Sandbox |         1.000 |   5.000 |
+| Bytes recebidos / ambiente                |       64 MiB |       64 MiB |       128 MiB | 512 MiB |
+| Consultas CNPJ despachadas / ambiente     |           10 |           10 |           100 |     500 |
+| Entregas de webhook / ambiente            |          300 |          300 |         3.000 |  15.000 |
+| Leituras REST / organização               |        2.000 |        2.000 |        10.000 |  50.000 |
+| Downloads / organização                   |      256 MiB |      256 MiB |         1 GiB |   4 GiB |
+| Exportações geradas / organização         |            2 |            2 |            10 |      30 |
+| Bytes de exportação gerados / organização |      256 MiB |      256 MiB |         1 GiB |   4 GiB |
 
 O Personalizado fixa cada unidade no orçamento, sem cota ilimitada implícita.
 MiB são 1.048.576 bytes e GiB são 1.073.741.824 bytes. Importação e captura
@@ -144,10 +160,10 @@ ou no upgrade; o catálogo precisa estar ligado em ambos os casos
 
 ## Estoque e crescimento
 
-| Estoque acumulado por organização, somando ambientes | Gratuito | Intermediário |  Grande |
-| ---------------------------------------------------- | -------: | ------------: | ------: |
-| Arquivos originais e lotes de captura                |  128 MiB |       512 MiB |   2 GiB |
-| Banco lógico medido pelo guard                       |   32 MiB |        64 MiB | 256 MiB |
+| Estoque acumulado por organização, somando ambientes | Sandbox | Essencial | Intermediário |  Grande |
+| ---------------------------------------------------- | ------: | --------: | ------------: | ------: |
+| Arquivos originais e lotes de captura                | 128 MiB |   128 MiB |       512 MiB |   2 GiB |
+| Banco lógico medido pelo guard                       |  32 MiB |    32 MiB |        64 MiB | 256 MiB |
 
 Estoque não renova a cada mês e não é multiplicado por empresa, projeto ou
 membro. O guard usa `getDocumentSize`, incluindo os campos de sistema dos
@@ -161,9 +177,9 @@ de operação também crescem. Sem novas entradas, retenção e auditoria ainda
 custam dinheiro. O modelo varia amplificação física, tamanho serializado do
 snapshot, I/O e suporte separadamente; nenhum deles foi medido nesta revisão.
 
-No Gratuito, a entrada máxima em ambos os ambientes pode preencher os 128 MiB
+No Sandbox e no Essencial, a entrada máxima em ambos os ambientes pode preencher os 128 MiB
 no primeiro mês. Intermediário e Grande podem preencher arquivos em dois
-meses. A conta gratuita não vence, mas novas entradas param no limite. Não
+meses. A conta Sandbox não vence, mas novas entradas param no limite. Não
 apagar originais ou encurtar a [retenção](RETENTION.md) para liberar capacidade.
 Exports temporários exigem capacidade própria e reserva do pico de geração.
 
@@ -180,7 +196,7 @@ mesmo beneficiário ou por empresas sob controle comum para contornar as cotas
 ou substituir um plano pago. Criar contas, organizações ou usar e-mails
 diferentes não dá direito a acumular franquias gratuitas para essa finalidade.
 Por exemplo, quem administra cinco CNPJs próprios não pode contratar cinco
-Gratuitos para evitar o Intermediário, que inclui cinco empresas.
+Essenciais (ou Sandboxes) para evitar o Intermediário, que inclui cinco empresas.
 
 Suspeitas exigem revisão manual e oportunidade de esclarecimento. Compartilhar
 contador, prestador de serviço ou endereço IP, isoladamente, não comprova abuso.
@@ -189,8 +205,8 @@ sem cobrança automática, exclusão de documentos ou redução da guarda.
 O procedimento de aviso e eventual restrição do benefício deve constar dos
 termos aprovados antes da oferta.
 
-**Cobertura atual:** o produto limita a adesão gratuita a uma organização por
-usuário proprietário e a uma empresa por organização gratuita. Ainda não
+**Cobertura atual:** o produto limita a adesão ao Sandbox (sem custo) a uma organização por
+usuário proprietário e a uma empresa por organização nesse plano. Ainda não
 identifica controle comum entre CNPJs nem relaciona contas de pessoas distintas.
 Essa verificação e o procedimento de tratamento são pendências de lançamento;
 a regra comercial não deve ser apresentada como bloqueio automático implementado.
@@ -236,12 +252,14 @@ admissão não reserva nem orça custódia, e a Freecorps guarda os documentos
 só enquanto a organização está ativa. A conta sem o aporte está na
 [memória de custos](PLATFORM-COSTS.md#memória-de-preço-dos-planos-pagos).
 
-| Custo operacional mensal |  Gratuito | Intermediário |    Grande |
-| ------------------------ | --------: | ------------: | --------: |
-| Na base                  |  R$ 14,83 |      R$ 78,94 | R$ 268,00 |
-| Em estresse              | R$ 16,80* |      R$ 87,70 | R$ 296,93 |
+| Custo operacional mensal |   Sandbox | Essencial | Intermediário |    Grande |
+| ------------------------ | --------: | --------: | ------------: | --------: |
+| Na base                  |  R$ 14,83 |  R$ 14,83 |      R$ 78,94 | R$ 268,00 |
+| Em estresse              | R$ 16,80* | R$ 16,80* |      R$ 87,70 | R$ 296,93 |
 
-O Gratuito segue subsidiado, com R$ 17,00 por mês no catálogo. *O custo
+O Sandbox segue subsidiado, com R$ 17,00 por mês no catálogo; o Essencial,
+com o mesmo envelope de custo, é coberto pela mensalidade de R$ 50,00 e não
+tem subsídio ([conta](PLATFORM-COSTS.md#resultado-condicional-com-um-bucket)). *O custo
 exato em estresse é R$ 16,8030583304. A reserva foi arredondada para cima e o
 assert compara o valor sem arredondamento. Essa cobertura ainda depende das
 hipóteses do modelo. Nos pagos, a mensalidade cobre o custo do mês desde o
@@ -272,8 +290,8 @@ expandidos. Confirmar só o persistido e liberar a diferença. Resultado incerto
 mantém sua reserva até reconciliação. Não reduzir essa proteção para caber na
 cota nem descartar resposta fiscal válida após enviá-la. O teto técnico de
 120 consultas autorizadas por empresa em qualquer hora e os cooldowns da fonte
-continuam independentes do plano. No Gratuito, as 100 consultas são cota de
-teste do Sandbox; Produção usa a cota compartilhada de 100 notas novas.
+continuam independentes do plano. No Sandbox e no Essencial, as 100 consultas são cota de
+teste do Sandbox; no Essencial, a Produção usa a cota compartilhada de 100 notas novas.
 
 A implementação da #429 introduz catálogo, controles de capacidade e caminho
 incremental de backup, sujeitos à prova integrada. O backup incremental usa

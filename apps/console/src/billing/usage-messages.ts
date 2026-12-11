@@ -15,7 +15,7 @@ const quota = "Esta operação atingiu o limite do plano. Seus documentos contin
 const inactive =
   "O plano está fora da vigência. A leitura e a exportação autorizadas continuam disponíveis.";
 const required =
-  "Esta operação exige um plano atribuído à organização, com cotas explícitas, inclusive no plano gratuito. A captura em Produção exige cotas de consultas (ou de notas, no Gratuito) e bytes.";
+  "Esta operação exige um plano atribuído à organização, com cotas explícitas. A Produção exige um plano pago, como o Essencial: o plano Sandbox só inclui o Sandbox.";
 const inventory =
   "O inventário de capacidade está pendente. Solicite a conferência à Freecorps antes de novas entradas.";
 // #586: past the effect of new terms of use, the organization creates no new command until an owner
@@ -28,21 +28,21 @@ const messages: Record<UsageAudience | "unknown", Record<string, string>> = {
     PLAN_INACTIVE: `${inactive} Confira a vigência em Organização › Uso e plano e peça a revisão do plano à Freecorps.`,
     CAPACITY_INVENTORY_REQUIRED: inventory,
     TERMS_OF_USE_REQUIRED: terms,
-    PLAN_REQUIRED: `${required} Confira o plano em Organização › Uso e plano e solicite-o à Freecorps.`,
+    PLAN_REQUIRED: `${required} Contrate o plano em Organização › Uso e plano.`,
   },
   member: {
     QUOTA_EXCEEDED: `${quota} Fale com um gestor da organização (proprietário ou administrador) para revisar o plano.`,
     PLAN_INACTIVE: `${inactive} Fale com um gestor da organização (proprietário ou administrador) para revisar o plano.`,
     CAPACITY_INVENTORY_REQUIRED: inventory,
     TERMS_OF_USE_REQUIRED: terms,
-    PLAN_REQUIRED: `${required} Fale com um gestor da organização (proprietário ou administrador) para solicitar o plano.`,
+    PLAN_REQUIRED: `${required} Fale com um gestor da organização (proprietário ou administrador) para contratar o plano.`,
   },
   unknown: {
     QUOTA_EXCEEDED: `${quota} Proprietários e administradores acompanham o consumo em Uso e plano; se você não é gestor, fale com um deles para revisar o plano.`,
     PLAN_INACTIVE: `${inactive} Proprietários e administradores acompanham a vigência em Uso e plano; se você não é gestor, fale com um deles para revisar o plano.`,
     CAPACITY_INVENTORY_REQUIRED: inventory,
     TERMS_OF_USE_REQUIRED: terms,
-    PLAN_REQUIRED: `${required} Proprietários e administradores acompanham o plano em Uso e plano; se você não é gestor, fale com um deles para solicitá-lo.`,
+    PLAN_REQUIRED: `${required} Proprietários e administradores contratam o plano em Uso e plano; se você não é gestor, fale com um deles.`,
   },
 };
 /** Público da orientação a partir das capacidades do contexto da organização. */
@@ -64,7 +64,7 @@ export function usageErrorCode(error: unknown) {
 }
 /**
  * Cota (`QUOTA_EXCEEDED`), vigência (`PLAN_INACTIVE`), ausência do plano que a captura em
- * Produção exige (`PLAN_REQUIRED`, #429) ou termos de uso em vigor sem aceite
+ * Produção exige (`PLAN_REQUIRED`, #429; no plano Sandbox, toda entrada em Produção, #708) ou termos de uso em vigor sem aceite
  * (`TERMS_OF_USE_REQUIRED`, #586); os demais códigos, não.
  */
 export function isUsageCode(code: string | null | undefined): code is string {

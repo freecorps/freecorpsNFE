@@ -182,7 +182,8 @@ correção da #493) `203b6c5`, #476 `2dd446f`, #497 `968de6b`, #496 `ac767a3`,
 
 ## Redesenho comercial da #429
 
-O candidato inclui catálogo permanente Gratuito, Intermediário R$ 149, Grande
+O candidato inclui catálogo com Gratuito permanente (hoje Sandbox, e o Essencial
+de R$ 50 desde a #708, abaixo), Intermediário R$ 149, Grande
 R$ 499 e Personalizado, com contratação assistida, cotas, estoque, tráfego,
 inventário e backup incremental. A prova no navegador
 cobre contratação, upgrade de R$ 350, cancelamento, recarga mobile e axe.
@@ -226,6 +227,22 @@ Em 27/10, o mantenedor manteve o catálogo desligado e registrou o déficit da
 guarda quente como bloqueio de lançamento, sem rever preços nem aportes.
 Financiamento, backup integral do Grande, R2 real, textos e aceite da oferta
 passaram para a [#549](https://github.com/freecorps/freecorpsNFE-arquivo/issues/549).
+
+Em 11/12/2026, a #708 trocou a entrada do catálogo: o antigo Gratuito é o
+**Sandbox** (R$ 0, sem Produção, `notes: 0`) e a entrada em Produção é o
+**Essencial**, de R$ 50,00 por mês no cartão, com as cotas do antigo Gratuito
+(100 notas novas por mês em Produção, ADR 0010, decisão 10) e a guarda quente
+de 12 meses. Existe, no código: o plano `essential` em `planCatalog.ts`, o
+preço `fnfe_plan_essential_monthly_brl` obrigatório em `readCatalogPrices`, a
+recusa `PLAN_REQUIRED` do Sandbox na importação, na captura e na emissão NFS-e
+em Produção, e a landing com Essencial, Intermediário e Grande. Limites: o preço
+do Essencial precisa existir no Stripe de teste e no `live` antes do deploy,
+sem o que nenhum Checkout por cartão é vendido; o anual dele (R$ 500) está
+decidido e não está à venda (`PLAN_UNAVAILABLE`); o plano gravado antes da
+mudança mantém os limites da linha; os termos de uso (versão 1.7) ficam para
+uma PR seguinte, e os textos de 1.6 ainda falam em Gratuito. A conta de custo
+do Essencial é aritmética, não medida
+([PLATFORM-COSTS.md](../plataforma/PLATFORM-COSTS.md#resultado-condicional-com-um-bucket)).
 
 ## Lacunas e condições de saída
 
