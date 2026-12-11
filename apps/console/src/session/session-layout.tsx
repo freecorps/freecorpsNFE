@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useEffectEvent, type ReactNode } from "react";
+import { Suspense, useEffect, useEffectEvent, useRef, type ReactNode } from "react";
 import { useConvexAuth, useConvexConnectionState } from "convex/react";
 import {
   Outlet,
@@ -61,7 +61,15 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
   const retryOffline = useEffectEvent(() => {
     if (offline && online) retry();
   });
-  useEffect(() => retryOffline(), [online, connections]);
+  // Only on a change after the notice showed (the network or a connection coming back), never on
+  // its first render: a failure right after `online` would otherwise retry again at once, in a
+  // burst until the grace ends.
+  const seen = useRef({ online, connections });
+  useEffect(() => {
+    const before = seen.current;
+    seen.current = { online, connections };
+    if (before.online !== online || before.connections !== connections) retryOffline();
+  }, [online, connections]);
   if (offline)
     return (
       <Notice

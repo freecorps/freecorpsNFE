@@ -176,6 +176,20 @@ describe("navegação sem rede (#664)", () => {
     expect(failure).not.toBeInstanceOf(PageOfflineError);
   });
 
+  it("uma falha logo depois da volta da rede não tenta de novo sozinha na montagem", () => {
+    const reset = vi.fn();
+    const props = {
+      error: new PageOfflineError(new TypeError("Failed to fetch")),
+      reset,
+    } as unknown as ErrorComponentProps;
+    render(<RouteError {...props} />);
+    expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeTruthy();
+    expect(router.invalidate).not.toHaveBeenCalled();
+    // A new Convex connection is the next proof that the network answers.
+    act(() => connection.set({ connectionCount: 2 }));
+    expect(router.invalidate).toHaveBeenCalledTimes(1);
+  });
+
   it("mostra a página sem conexão e baixa de novo quando a rede volta", () => {
     online = false;
     const reset = vi.fn();
