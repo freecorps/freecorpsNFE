@@ -34,6 +34,7 @@ import {
   coldReadCredentials,
   readZip,
   sha256,
+  snapshotDue,
   snapshotId,
   snapshotSummary,
   verifyCustody,
@@ -563,6 +564,11 @@ async function incrementalSnapshot(receipt) {
   }
 }
 
+/** Read-only and cheap: one listing decides whether this tick snapshots (#666). */
+async function due(receipt) {
+  Object.assign(receipt, snapshotDue(plan, await listSnapshots(storage()), Date.now()));
+}
+
 async function check(receipt) {
   const client = storage(),
     snapshots = await listSnapshots(client),
@@ -964,7 +970,8 @@ try {
       if (plan.incremental?.version === 2) await incrementalSnapshot(receipt);
       else await snapshot(receipt);
     });
-  } else if (mode === "check") await check(receipt);
+  } else if (mode === "due") await due(receipt);
+  else if (mode === "check") await check(receipt);
   else if (mode === "fetch") {
     const directory = outsideCheckout(options.out ?? "");
     try {
@@ -979,7 +986,7 @@ try {
   else if (mode === "collect") await collect(receipt);
   else
     throw new Error(
-      "Use snapshot, check, fetch --out <dir> ou rehearse <worktree>, com --identity/--custody na recuperação",
+      "Use snapshot, due, check, fetch --out <dir> ou rehearse <worktree>, com --identity/--custody na recuperação",
     );
   receipt.result = "passed";
 } catch (error) {
@@ -993,7 +1000,7 @@ if (receipt.metrics) {
   receipt.metrics.complete = receipt.result === "passed";
 }
 receipt.finishedAt = new Date().toISOString();
-const name = ["snapshot", "check", "fetch", "rehearse"].includes(mode) ? mode : "usage";
+const name = ["snapshot", "due", "check", "fetch", "rehearse"].includes(mode) ? mode : "usage";
 if (mode !== "collect")
   writeFileSync(join(output, `${name}.json`), JSON.stringify(receipt, null, 2) + "\n", "utf8");
 console.log(JSON.stringify({ mode, result: receipt.result, error: receipt.error }));
