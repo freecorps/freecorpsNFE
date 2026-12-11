@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, posix, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { expect, it } from "vite-plus/test";
 import config from "../vite.config";
@@ -201,6 +201,26 @@ it("gives every project a local task and runs all of them in CI", () => {
     dependsOn: testProjects.map(({ name }) => `ci:test:${name}`),
   });
   expect(tasks.validate?.dependsOn).toContain("ci:tests");
+});
+
+it("keys each area task on its test files, so a new test file never replays an old receipt (#598)", () => {
+  // `generated` drops the listings of packages/* and apps/*: without an explicit
+  // glob, a test added there left the key unchanged and the task replayed the
+  // receipt without it, which ci:tests then failed on the file count.
+  for (const { name } of testProjects)
+    for (const task of [`test:${name}`, `ci:test:${name}`]) {
+      const { input } = tasks[task]!.cache as { input: unknown[] };
+      const globs = input.filter(
+        (entry): entry is string => typeof entry === "string" && !entry.startsWith("!"),
+      );
+      for (const file of [...areaFiles(name), "packages/fiscal-nfe/new.test.ts"].filter(
+        (file) => owners(file)[0] === name,
+      ))
+        expect(
+          globs.some((glob) => posix.matchesGlob(file, glob)),
+          `${task}: ${file}`,
+        ).toBe(true);
+    }
 });
 
 /**

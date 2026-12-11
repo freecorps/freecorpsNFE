@@ -169,6 +169,15 @@ lido nelas continua entrada. A raiz não pode sair assim (`!.` exclui a árvore
 inteira), e `node scripts/ci/ci.mjs identity` cria `.browser-results` antes do
 grafo.
 
+Sem a listagem de `packages/*` e `apps/*`, um arquivo de teste novo direto
+nessas pastas (`packages/fiscal-nfe/paa.test.ts`, `apps/console/*.test.ts`) não
+mudava a chave: `ci:test:<área>` repetia o recibo de um run sem o arquivo, e
+`ci:tests` reprovava pela contagem, em todo run da PR (#598). Por isso as
+tarefas `test:<área>` e `ci:test:<área>` têm também como entrada os globs de
+teste da área (`areaInputs` em `scripts/lib/test-projects.mjs`): criar ou
+apagar um teste da área executa a tarefa
+(`cache miss: 'x.test.ts' added in 'packages/fiscal-nfe'`).
+
 Medido em clones novos no mesmo caminho, um por execução, como no runner
 (Windows local, dois workers por área, 04/11/2026): o grafo da `main` sem cache
 levou 158 s; a PR que muda um arquivo do console, com o cache da `main`, 106 s,
