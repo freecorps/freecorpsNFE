@@ -46,8 +46,9 @@ export function ShellPalette({
               label: item.name,
               group: "Trocar de organização",
               icon: "layers",
-              keywords: `organização trocar ${membershipRoleLabels[item.role]}`,
-              hint: membershipRoleLabels[item.role],
+              keywords: `organização trocar ${membershipRoleLabels[item.role]} ${item.slug}`,
+              // O endereço separa organizações de mesmo nome (#649).
+              hint: `${membershipRoleLabels[item.role]} · endereço ${item.slug}`,
               run: () => {
                 organization.onSwitch();
                 void navigate({

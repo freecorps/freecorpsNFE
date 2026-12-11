@@ -1,5 +1,8 @@
 import type { FunctionReturnType } from "convex/server";
+import { useDeferredValue, useId, useState } from "react";
 import {
+  companySearchLimit,
+  companySearchMaxLength,
   formatCnpj,
   invitationCompanyLimit,
   needsCompanyGrants,
@@ -7,11 +10,12 @@ import {
 import type { MembershipRole } from "@freecorps/contracts/organizations";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
-import { usePaginatedQuery } from "../lib/convex-query";
+import { usePaginatedQuery, useQuery } from "../lib/convex-query";
 import { plural } from "../lib/format";
+import { useSettled } from "../lib/product-components";
 import { More } from "../lib/load-more";
-import { Checkbox } from "../ui/form";
-import { Callout, Skeleton, SkeletonText } from "../ui/layout";
+import { Checkbox, FormField, Input } from "../ui/form";
+import { Callout, Skeleton, SkeletonBlock, SkeletonText } from "../ui/layout";
 
 // The companies of an invitation (#32): the choice when inviting, the summary in the list and
 // on the acceptance screen, and the result of the acceptance. The server decides what is
@@ -32,6 +36,11 @@ const noCompanies =
 /** "1 empresa", "3 empresas": o número e a palavra na forma de `plural`. */
 const counted = (count: number, one: string, many: string) =>
   `${count} ${plural(count, one, many)}`;
+
+/** Up to this many companies the choice is a grid; above it, a search over a list of fixed height. */
+export const pickerGridLimit = 10;
+
+type PickerCompany = { id: Id<"companies">; name: string; cnpj: string };
 
 /**
  * The picker while the companies load: the scroll box of the choices at its full height and the
@@ -66,6 +75,9 @@ function ChoicesSkeleton() {
 /**
  * The companies the invited person will reach, for a role that needs grants. Owner and admin
  * reach every company; for them the choice does not appear, so it never reads as a limit.
+ * Above `pickerGridLimit` companies (#649) the choice is a search answered by the server
+ * (`companies.search`, cut at `companySearchLimit`) over a list of fixed height, with the
+ * companies already marked kept on top.
  */
 export function InvitationCompanyPicker({
   organizationId,
@@ -82,16 +94,62 @@ export function InvitationCompanyPicker({
   onChange: (companyIds: Id<"companies">[]) => void;
   disabled: boolean;
 }) {
+  const needs = needsCompanyGrants(role);
   const { results, status, loadMore } = usePaginatedQuery(
     api.companies.list,
-    needsCompanyGrants(role) ? { organizationId, contextKey } : "skip",
+    needs ? { organizationId, contextKey } : "skip",
     { initialNumItems: 50 },
   );
-  if (!needsCompanyGrants(role))
+  const searchId = useId();
+  const [text, setText] = useState("");
+  const typed = useDeferredValue(text.trim());
+  const found = useQuery(
+    api.companies.search,
+    needs && typed ? { organizationId, contextKey, text: typed } : "skip",
+  );
+  // The last answer stays on screen while the next one loads, so the list does not blink per key;
+  // the count waits for the answer to the text typed now.
+  const settled = useSettled(found, organizationId);
+  const answer = typed ? settled : undefined;
+  const searching = !!typed && found === undefined;
+  // The marked companies by id, so they stay on top while the search shows others.
+  const [marked, setMarked] = useState(() => new Map<Id<"companies">, PickerCompany>());
+  if (!needs)
     return (
       <p className="gestao-help">Proprietários e administradores acessam todas as empresas.</p>
     );
   const full = selected.length >= invitationCompanyLimit;
+  const many =
+    results.length > pickerGridLimit || status === "CanLoadMore" || status === "LoadingMore";
+  const toggle = (company: PickerCompany, checked: boolean) => {
+    if (checked) setMarked((current) => new Map(current).set(company.id, company));
+    onChange(checked ? [...selected, company.id] : selected.filter((id) => id !== company.id));
+  };
+  const choice = (company: PickerCompany) => {
+    const checked = selected.includes(company.id);
+    return (
+      <div className="gestao-choice" key={company.id}>
+        <Checkbox
+          label={company.name}
+          help={formatCnpj(company.cnpj)}
+          checked={checked}
+          disabled={!checked && full}
+          onChange={(event) => toggle(company, event.target.checked)}
+        />
+      </div>
+    );
+  };
+  const known = new Map<Id<"companies">, PickerCompany>([
+    ...marked,
+    ...results.map((company) => [company.id, company] as const),
+  ]);
+  const markedCompanies = selected.flatMap((id) => {
+    const company = known.get(id);
+    return company ? [company] : [];
+  });
+  const listed = (typed ? (answer ?? []) : results).filter(
+    (company) => !selected.includes(company.id),
+  );
   return (
     <fieldset className="gestao-fieldset" disabled={disabled}>
       <legend>Empresas que a pessoa poderá acessar</legend>
@@ -104,28 +162,50 @@ export function InvitationCompanyPicker({
         </p>
       ) : (
         <>
-          <div className="gestao-choices gestao-choices--scroll">
-            {results.map((company) => {
-              const checked = selected.includes(company.id);
-              return (
-                <div className="gestao-choice" key={company.id}>
-                  <Checkbox
-                    label={company.name}
-                    help={formatCnpj(company.cnpj)}
-                    checked={checked}
-                    disabled={!checked && full}
-                    onChange={(event) =>
-                      onChange(
-                        event.target.checked
-                          ? [...selected, company.id]
-                          : selected.filter((id) => id !== company.id),
-                      )
-                    }
-                  />
-                </div>
-              );
-            })}
-          </div>
+          {many ? (
+            <>
+              {markedCompanies.length ? (
+                <div className="gestao-choices">{markedCompanies.map(choice)}</div>
+              ) : null}
+              <FormField id={searchId} label="Buscar empresa">
+                <Input
+                  id={searchId}
+                  type="search"
+                  value={text}
+                  maxLength={companySearchMaxLength}
+                  placeholder="Nome ou CNPJ"
+                  autoComplete="off"
+                  onChange={(event) => setText(event.target.value)}
+                />
+              </FormField>
+              <div className="gestao-choices gestao-choices--scroll" aria-busy={searching}>
+                {typed && answer === undefined ? (
+                  <SkeletonBlock label="Buscando as empresas…" lines={2} />
+                ) : listed.length ? (
+                  listed.map(choice)
+                ) : (
+                  <p className="gestao-help">
+                    {!typed || answer?.length
+                      ? "As empresas desta lista já estão marcadas, no topo."
+                      : "Nenhuma empresa encontrada com esse nome ou CNPJ."}
+                  </p>
+                )}
+              </div>
+              {typed ? (
+                <p className="gestao-help" aria-live="polite">
+                  {answer === undefined || searching
+                    ? ""
+                    : answer.length >= companySearchLimit
+                      ? `A busca mostra até ${companySearchLimit} empresas. Refine para achar outra.`
+                      : `${counted(answer.length, "empresa encontrada", "empresas encontradas")}.`}
+                </p>
+              ) : (
+                <More status={status} loadMore={loadMore} />
+              )}
+            </>
+          ) : (
+            <div className="gestao-choices gestao-choices--scroll">{results.map(choice)}</div>
+          )}
           <p className="gestao-help" aria-live="polite">
             {selected.length === 0
               ? "Sem empresas marcadas, a pessoa entra sem acesso a nenhuma empresa até receber uma concessão."
@@ -133,7 +213,6 @@ export function InvitationCompanyPicker({
                 ? `Limite de ${invitationCompanyLimit} empresas por convite. Conceda as demais depois, em cada empresa.`
                 : `${counted(selected.length, "empresa marcada", "empresas marcadas")}. O acesso é conferido de novo no aceite.`}
           </p>
-          <More status={status} loadMore={loadMore} />
         </>
       )}
     </fieldset>
@@ -157,8 +236,10 @@ export function InvitationCompaniesSummary({
   companyAccess: CompanyAccess;
   companies: InvitationCompany[];
 }) {
-  if (companyAccess === "all") return <span className="gestao-meta">Todas, pelo papel</span>;
-  if (companies.length === 0) return <span className="gestao-meta">Nenhuma</span>;
+  if (companyAccess === "all")
+    return <span className="gestao-meta gestao-whole-words">Todas, pelo papel</span>;
+  if (companies.length === 0)
+    return <span className="gestao-meta gestao-whole-words">Nenhuma</span>;
   const removed = companies.filter((company) => company.name === null).length;
   return (
     <span className="gestao-cell">

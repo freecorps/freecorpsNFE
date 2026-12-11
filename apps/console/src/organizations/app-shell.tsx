@@ -349,6 +349,7 @@ function OrganizationSwitcher({ value }: { value: ShellOrganization }) {
           checked
           value={org.slug}
           meta={membershipRoleLabels[org.role]}
+          detail={`endereço ${org.slug}`}
           onSelect={() => undefined}
         >
           {org.name}
@@ -359,6 +360,7 @@ function OrganizationSwitcher({ value }: { value: ShellOrganization }) {
             checked={false}
             value={item.slug}
             meta={membershipRoleLabels[item.role]}
+            detail={`endereço ${item.slug}`}
             onSelect={() => {
               onSwitch();
               void navigate({

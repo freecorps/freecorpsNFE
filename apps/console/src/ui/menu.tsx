@@ -243,12 +243,15 @@ export function MenuRadioItem({
   icon,
   checked,
   meta,
+  detail,
   value,
   onSelect,
   children,
 }: {
   icon?: IconName;
   checked: boolean;
+  /** Segunda linha, discreta, que distingue opções de mesmo nome (#649). */
+  detail?: ReactNode;
   /** Identificador da opção (`data-value`), para quem automatiza a tela. */
   value?: string;
   meta?: ReactNode;
@@ -270,7 +273,10 @@ export function MenuRadioItem({
       }}
     >
       {icon && <Icon name={icon} />}
-      <span className="ui-menu__item-text">{children}</span>
+      <span className="ui-menu__item-text">
+        {children}
+        {detail && <span className="ui-menu__item-detail">{detail}</span>}
+      </span>
       {meta && <span className="ui-menu__item-meta">{meta}</span>}
       {checked && <Icon name="check" className="ui-menu__item-check" />}
     </button>
