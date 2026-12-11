@@ -1,4 +1,5 @@
 import { ConvexError } from "convex/values";
+import { formatInteger } from "../lib/format";
 
 /**
  * Orientação para cota e vigência, sem React: códigos, textos e público. A tela Uso e plano é
@@ -84,7 +85,7 @@ export function notesQuotaReason(error: unknown) {
   if (!data || data.code !== "QUOTA_EXCEEDED" || data.metric !== "documents") return undefined;
   const limit =
     typeof data.limit === "number" && Number.isSafeInteger(data.limit)
-      ? `${new Intl.NumberFormat("pt-BR").format(data.limit)} `
+      ? `${formatInteger(data.limit)} `
       : "";
   return `A organização chegou ao limite de ${limit}notas novas do mês em Produção.`;
 }

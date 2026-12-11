@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { api, internal } from "./_generated/api";
 import { ISSUANCE_TERMS_VERSION } from "./lib/issuanceTerms";
+import { hashApiKey } from "./lib/apiKeyCrypto";
 import {
   SYNTHETIC_ISSUER_CNPJ,
   person,
+  platformTest,
   softwareLicense,
   stubBuildSha,
   usePlatformEnvironment,
@@ -129,5 +131,83 @@ describe("operatorSummary.companyFiscal", () => {
     await expect(
       f.summary({ organizationId: other.organizationId, companyId: f.ids.companyId }),
     ).rejects.toThrow(/NOT_FOUND/);
+  });
+});
+
+describe("operatorSummary.stopped", () => {
+  const task = {
+    name: "proof.import",
+    workload: "import" as const,
+    scope: "documents:import" as const,
+    executor: "testing/operationTransport:execute",
+    reconciler: "testing/operationTransport:reconcile",
+  };
+  async function organization(t: ReturnType<typeof platformTest>, label: string) {
+    const keyHash = await hashApiKey(`fnfe_${label.repeat(43)}`);
+    const scope = await t.mutation(internal.testing.operationProof.prepare, {
+      keyHash,
+      suffix: crypto.randomUUID(),
+    });
+    const reserve = async (key: string) =>
+      (
+        await t.mutation(internal.operations.reserve, {
+          organizationId: scope.organizationId,
+          projectId: scope.projectId,
+          companyId: scope.companyId,
+          environment: "sandbox",
+          keyHash,
+          key,
+          request: '{"segredo":"pedido-sintetico"}',
+          task,
+        })
+      ).operationId;
+    return { scope, reserve };
+  }
+
+  it("conta operações pausadas e com falha de todas as organizações, só com números, estados e datas", async () => {
+    stub(loopback);
+    const t = platformTest();
+    const empty = await t.query(internal.operatorSummary.stopped, {});
+    expect(empty.operations.paused).toMatchObject({ count: 0, capped: false, oldestAt: null });
+    expect(empty.imports.open.count).toBe(0);
+    const a = await organization(t, "d");
+    const b = await organization(t, "e");
+    const paused = await a.reserve("pausada");
+    const failed = await b.reserve("falhou");
+    await b.reserve("na-fila");
+    const pausedAt = Date.now();
+    await t.run(async (ctx) => {
+      await ctx.db.patch("operations", paused, {
+        state: "paused",
+        code: "ATTEMPTS_EXHAUSTED",
+        recoveryAt: undefined,
+        updatedAt: pausedAt,
+      });
+      await ctx.db.patch("operations", failed, {
+        state: "failed",
+        code: "TASK_FAILED",
+        recoveryAt: undefined,
+      });
+    });
+    const summary = await t.query(internal.operatorSummary.stopped, {});
+    expect(summary.operations).toEqual({
+      paused: {
+        count: 1,
+        capped: false,
+        oldestAt: pausedAt,
+        byTask: [{ key: "proof.import", count: 1 }],
+        byCode: [{ key: "ATTEMPTS_EXHAUSTED", count: 1 }],
+      },
+      failed: expect.objectContaining({
+        count: 1,
+        byTask: [{ key: "proof.import", count: 1 }],
+        byCode: [{ key: "TASK_FAILED", count: 1 }],
+      }),
+      organizationsCapped: false,
+    });
+    const text = JSON.stringify(summary);
+    for (const id of [a.scope.organizationId, b.scope.companyId, paused, failed])
+      expect(text).not.toContain(id);
+    expect(text).not.toContain("pedido-sintetico");
   });
 });

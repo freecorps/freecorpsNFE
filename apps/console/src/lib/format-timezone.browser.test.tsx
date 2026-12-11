@@ -14,6 +14,9 @@ type Format = typeof import("./format");
 let format: Format;
 let Usage: typeof import("../billing/usage").Usage;
 let FixedProductEnvironment: typeof import("./product-environment").FixedProductEnvironment;
+let Plans: typeof import("../billing/plans").Plans;
+let Billing: typeof import("../billing/plans-billing").Billing;
+let certificateStatus: typeof import("../companies/company-status").certificateStatus;
 
 beforeAll(async () => {
   await cdp().send("Emulation.setTimezoneOverride", { timezoneId: "Pacific/Kiritimati" });
@@ -21,6 +24,9 @@ beforeAll(async () => {
   format = await import("./format");
   ({ Usage } = await import("../billing/usage"));
   ({ FixedProductEnvironment } = await import("./product-environment"));
+  ({ Plans } = await import("../billing/plans"));
+  ({ Billing } = await import("../billing/plans-billing"));
+  ({ certificateStatus } = await import("../companies/company-status"));
 });
 // A página do Chromium é a mesma para os outros arquivos da suíte: o fuso volta ao do sistema.
 afterAll(async () => {
@@ -53,6 +59,92 @@ it("o dia civil de Brasília não muda com o fuso", () => {
 it("instante do sistema segue o fuso de quem lê, no mesmo formato em toda tela", () => {
   expect(format.formatDateTime(midnightUtc)).toBe("01/12/2026, 14:00");
   expect(format.formatDateTimeSeconds(midnightUtc + 7_000)).toBe("01/12/2026, 14:00:07");
+});
+
+it("contagens saem com milhar por ponto, iguais em qualquer fuso", () => {
+  expect(format.formatInteger(3945)).toBe("3.945");
+  expect(format.formatInteger(1048576)).toBe("1.048.576");
+});
+
+const owner = {
+  id: "org",
+  slug: "equipe",
+  name: "Equipe",
+  role: "owner",
+} as unknown as Organization;
+
+it("o arquivamento programado em Planos sai em UTC, como o resto da tela", async () => {
+  const convex = new FakeConvex();
+  convex.answer(api.plans.overview, {
+    enabled: true,
+    changesAt: null,
+    offers: [],
+    subscription: null,
+    availability: { canClaimFree: false, reason: null },
+    annualEnabled: false,
+    checkout: false,
+    terms: [],
+    archive: { state: "notice", eligibleAt: midnightUtc },
+  });
+  await using screen = await render(<Plans org={owner} contextKey="test" />, { convex });
+  // No fuso do navegador seria 01/12 às 14:00; em Brasília, ainda 30/11.
+  await expect
+    .element(screen.getByText(/Arquivamento previsto a partir de 01\/12\/2026 às 00:00 UTC\./))
+    .toBeVisible();
+});
+
+it("a cobrança mostra a conferência com o Stripe e a validade do link em UTC", async () => {
+  await using screen = await render(
+    <Billing
+      org={owner}
+      data={{
+        card: true,
+        account: {
+          renewalTier: "intermediate",
+          subscription: null,
+          openInvoice: null,
+          syncedAt: midnightUtc,
+          syncError: null,
+        },
+        checkout: {
+          kind: "start",
+          cycle: "monthly",
+          tier: "intermediate",
+          periodStartsAt: null,
+          grantCents: 14900,
+          url: null,
+          expiresAt: midnightUtc + 3_600_000,
+        },
+        reviews: [],
+        plan: null,
+        planStartsAt: null,
+        annualEnabled: false,
+        subscriptionTerm: false,
+        annualBlocked: false,
+        changesAt: null,
+      }}
+    />,
+  );
+  const synced = screen.getByText("Última conferência com o Stripe").element().parentElement!;
+  expect(synced.textContent).toContain("01/12/2026 às 00:00 UTC");
+  await expect
+    .element(screen.getByText(/O link vale até 01\/12\/2026 às 01:00 UTC\./))
+    .toBeVisible();
+});
+
+it("a validade do certificado na empresa segue o mesmo formato da aba Certificados", () => {
+  const status = certificateStatus(
+    [
+      {
+        version: 2,
+        state: "active",
+        metadata: { notAfter: midnightUtc },
+      } as unknown as Parameters<typeof certificateStatus>[0][number],
+    ],
+    "Exhausted",
+  );
+  // Instante do sistema: o fuso de quem lê, com a hora, como `formatDateTime` na aba Certificados.
+  expect(status.text).toBe("Versão 2 ativa, válida até 01/12/2026, 14:00");
 });
 
 it("a tela de Uso mostra a vigência em UTC e a última agregação no fuso de quem lê", async () => {
@@ -91,12 +183,7 @@ it("a tela de Uso mostra a vigência em UTC e a última agregação no fuso de q
     environments: { sandbox: rows, production: rows },
     rows,
   });
-  const org = {
-    id: "org",
-    slug: "equipe",
-    name: "Equipe",
-    role: "owner",
-  } as unknown as Organization;
+  const org = owner;
   try {
     await using screen = await render(
       <FixedProductEnvironment environment="sandbox">

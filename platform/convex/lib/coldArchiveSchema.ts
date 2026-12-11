@@ -253,11 +253,8 @@ export const coldArchiveTables = {
     ),
   })
     .index("by_organizationId", ["organizationId"])
-    .index("by_key", ["key"])
     // The operator's list of packages to renew (`coldArchive:renewalDue`, ADR 0009, §2).
-    .index("by_state_and_retainUntil", ["state", "retainUntil"])
-    // Open-organization notice e-mails, sent until ADR 0014, §3; nothing writes them any more.
-    .index("by_noticeMail_state_and_noticeAt", ["noticeMail.state", "noticeAt"]),
+    .index("by_state_and_retainUntil", ["state", "retainUntil"]),
   coldArchiveEntries: defineTable({
     runId: v.id("coldArchiveRuns"),
     organizationId: v.id("organizations"),
@@ -280,6 +277,5 @@ export const coldArchiveTables = {
     .index("by_runId", ["runId"])
     .index("by_runId_and_originalId", ["runId", "originalId"])
     .index("by_runId_and_removed", ["runId", "removed"])
-    .index("by_runId_and_kind_and_removed", ["runId", "kind", "removed"])
-    .index("by_originalId", ["originalId"]),
+    .index("by_runId_and_kind_and_removed", ["runId", "kind", "removed"]),
 };

@@ -552,7 +552,12 @@ operação: "Retomar operação" no console ou `POST /v1/operations/{id}/retry`,
 que concede uma reconciliação além do limite
 ([OPERATIONS.md](../plataforma/OPERATIONS.md#recuperação-e-limites)). A
 reconciliação consulta a DPS antes de qualquer reenvio. Uma operação esgotada
-sem incerteza pausa com `ATTEMPTS_EXHAUSTED`.
+sem incerteza pausa com `ATTEMPTS_EXHAUSTED`. Com o fisco fora (503, 429 ou
+timeout), a emissão espera de 1 a 5 minutos entre tentativas e só pausa depois
+de cerca de 17 minutos (#679,
+[OPERATIONS.md](../plataforma/OPERATIONS.md#recuperação-e-limites)); a pausa
+gera o alerta `operation_paused`, e `operatorSummary:stopped` lista as
+emissões pausadas de todas as organizações.
 
 **Com o GitHub ou o Actions fora do ar**, o caminho é a chave geral, no painel
 do Convex do site. Registre na [#6](https://github.com/freecorps/freecorpsNFE/issues/6)

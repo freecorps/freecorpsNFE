@@ -6,6 +6,7 @@ import {
   type PublicDocumentSummary,
   type PublicDocumentVersion,
 } from "@freecorps/contracts";
+import { encodeBoundCursor } from "./boundCursor";
 import { payloadOf } from "./documentCore";
 import { inlineParts, part, type ContentPlan, type PlannedParts } from "./documentContentPlan";
 
@@ -38,7 +39,7 @@ export type ImportSummaryData = {
 };
 
 export const itemsCursor = (binding: string, position: number) =>
-  btoa(JSON.stringify({ binding, cursor: String(position) }));
+  encodeBoundCursor(binding, String(position));
 
 const renderers = {
   detail: (data: DetailData, parts: PlannedParts): PublicDocument => ({

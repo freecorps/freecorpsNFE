@@ -12,7 +12,7 @@ import { useQuery } from "../lib/convex-query";
 import { useAsyncAction } from "../lib/async-action";
 import { ErrorBoundary } from "../lib/route-errors";
 import { formatUtcInstant } from "../lib/format";
-import { annualMessages, price, refusalOf, tierNames, utcDateTime } from "./plans";
+import { annualMessages, price, refusalOf, tierNames } from "./plans";
 import { Button, buttonClass } from "../ui/button";
 import { ConfirmDialog } from "../ui/dialog";
 import { Callout, Card, DescriptionList, StatusBadge } from "../ui/layout";
@@ -329,7 +329,7 @@ export function Billing({ org, data }: { org: Organization; data: BillingOvervie
           {
             term: "Última conferência com o Stripe",
             value: data.account?.syncedAt
-              ? utcDateTime(data.account.syncedAt)
+              ? formatUtcInstant(data.account.syncedAt)
               : "Ainda não conferido",
           },
         ]}
@@ -392,7 +392,7 @@ export function Billing({ org, data }: { org: Organization; data: BillingOvervie
                     ? `, depois ${price(monthly[data.checkout.tier])} por mês, no dia e horário do pagamento`
                     : " pela diferença do mês do plano"
                 }`}
-          . O link vale até {utcDateTime(data.checkout.expiresAt)}.
+          . O link vale até {formatUtcInstant(data.checkout.expiresAt)}.
         </Callout>
       ) : null}
       {canManage && data.annualEnabled && renewing && !live.annual ? (

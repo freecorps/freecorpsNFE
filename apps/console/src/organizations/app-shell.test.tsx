@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { getFunctionName } from "convex/server";
 import {
   beforeAll,
@@ -87,8 +87,13 @@ vi.mock("@tanstack/react-router", () => ({
     select([{ staticData: state.view ? { organizationView: state.view } : {} }]),
 }));
 vi.mock("convex/react", () => ({
-  // As the real hook: "skip" holds no subscription and returns no page.
-  usePaginatedQuery: (query: unknown, args: unknown) => {
+  // As the real hook: "skip" holds no subscription, returns no page and forgets the pages that
+  // "Carregar mais" had loaded; subscribing again starts from the first page.
+  usePaginatedQuery: (
+    query: unknown,
+    args: unknown,
+    { initialNumItems }: { initialNumItems: number },
+  ) => {
     if (getFunctionName(query as never) === "organizations:listMine") state.listMine.push(args);
     const loading = useSyncExternalStore(
       (listener) => {
@@ -97,9 +102,16 @@ vi.mock("convex/react", () => ({
       },
       () => state.listLoading,
     );
-    return args === "skip" || loading
-      ? { results: [], status: "LoadingFirstPage", loadMore: vi.fn() }
-      : { results: state.organizations, status: "Exhausted", loadMore: vi.fn() };
+    const [loaded, setLoaded] = useState(initialNumItems);
+    if (args === "skip" && loaded !== initialNumItems) setLoaded(initialNumItems);
+    if (args === "skip" || loading) {
+      return { results: [], status: "LoadingFirstPage", loadMore: vi.fn() };
+    }
+    return {
+      results: state.organizations.slice(0, loaded),
+      status: loaded < state.organizations.length ? "CanLoadMore" : "Exhausted",
+      loadMore: (count: number) => setLoaded((current) => current + count),
+    };
   },
   useConvexConnectionState: () => ({ isWebSocketConnected: true, connectionCount: 1 }),
   useQuery: (query: unknown, args: unknown) => {
@@ -112,7 +124,7 @@ vi.mock("convex/react", () => ({
   },
 }));
 
-import { AppShell, sectionRoot } from "./app-shell";
+import { AppShell, SWITCHER_LIST_HOLD_MS, sectionRoot } from "./app-shell";
 import { forgetOrganization, rememberOrganization } from "../session/session-handoff";
 import type { Organization } from "./organizations";
 
@@ -295,17 +307,24 @@ describe("shell do console", () => {
   });
 
   it("o seletor assina a lista de organizações só com o ponteiro, o foco ou o menu aberto (#567)", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => void vi.useRealTimers());
     onOrganizationPage("/app/equipe/documents");
     state.listMine = [];
     renderShell(<h1>Documentos</h1>);
     const subscribed = () => state.listMine.at(-1) !== "skip";
     expect(state.listMine.length).toBeGreaterThan(0);
+    // Unused, the switcher never subscribes, however long the page stays open.
+    act(() => void vi.advanceTimersByTime(SWITCHER_LIST_HOLD_MS * 3));
     expect(state.listMine.every((args) => args === "skip")).toBe(true);
     const switcher = screen.getByRole("button", { name: /^Organização atual: Equipe Ipê/ });
-    // Hovering asks ahead of the click; leaving without opening lets it go.
+    // Hovering asks ahead of the click; leaving without opening lets it go after the hold.
     fireEvent.pointerOver(switcher);
     expect(subscribed()).toBe(true);
     fireEvent.pointerOut(switcher);
+    act(() => void vi.advanceTimersByTime(SWITCHER_LIST_HOLD_MS - 1));
+    expect(subscribed()).toBe(true);
+    act(() => void vi.advanceTimersByTime(1));
     expect(subscribed()).toBe(false);
     // Opened by the keyboard: the focus asks, and the open menu keeps it.
     state.listLoading = true;
@@ -325,7 +344,44 @@ describe("shell do console", () => {
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     fireEvent.blur(switcher);
     expect(screen.queryByRole("menu")).toBeNull();
+    act(() => void vi.advanceTimersByTime(SWITCHER_LIST_HOLD_MS));
     expect(subscribed()).toBe(false);
+  });
+
+  it("reabrir o seletor logo depois de carregar mais mostra a lista inteira (#627)", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => void vi.useRealTimers());
+    state.organizations = Array.from({ length: 25 }, (_, index) =>
+      index === 0
+        ? { id: "org", slug: "equipe", name: "Equipe Ipê", role: "operator" }
+        : { id: `org${index}`, slug: `org-${index}`, name: `Organização ${index}`, role: "viewer" },
+    );
+    onOrganizationPage("/app/equipe/documents");
+    renderShell(<h1>Documentos</h1>);
+    const switcher = screen.getByRole("button", { name: /^Organização atual: Equipe Ipê/ });
+    const options = () => screen.getAllByRole("menuitemradio").length;
+    fireEvent.click(switcher);
+    expect(options()).toBe(20);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Carregar mais" }));
+    expect(options()).toBe(25);
+    expect(screen.queryByRole("menuitem", { name: "Carregar mais" })).toBeNull();
+    const closedAt = state.listMine.length;
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    fireEvent.blur(switcher);
+    expect(screen.queryByRole("menu")).toBeNull();
+    // Reopened shortly after: the same subscription, never released, so the same list and no
+    // first page to load again.
+    act(() => void vi.advanceTimersByTime(SWITCHER_LIST_HOLD_MS - 1));
+    fireEvent.click(switcher);
+    expect(options()).toBe(25);
+    expect(state.listMine.slice(closedAt)).not.toContain("skip");
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    fireEvent.blur(switcher);
+    // Unused past the hold, the subscription goes and the next opening starts over.
+    act(() => void vi.advanceTimersByTime(SWITCHER_LIST_HOLD_MS));
+    expect(state.listMine.at(-1)).toBe("skip");
+    fireEvent.click(switcher);
+    expect(options()).toBe(20);
   });
 
   it("com organização: seletor no topo, menu pelo papel e troca que desmonta antes de navegar", () => {

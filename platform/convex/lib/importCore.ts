@@ -7,6 +7,7 @@ import { completeImport } from "./webhookOutbox";
 import { deny } from "./organizationAccess";
 import { importResult, importTask, MAX_IMPORT_FILES, UPLOAD_TTL } from "./importValues";
 import { releaseUsage } from "./usageCore";
+import { chainStopped } from "./chainGuard";
 import { originalId } from "./coldArchiveOrigin";
 import { ConvexError, type Infer } from "convex/values";
 import { contentNeed, type ContentPlan } from "./documentContentPlan";
@@ -246,12 +247,15 @@ export async function requestCleanup(ctx: MutationCtx, until: number) {
   // Cover a full minute once; admitted imports must not all write the same global row.
   // Rounding upward only extends the scanner's lifetime, never advances its safe cutoff.
   const requestedUntil = Math.ceil(until / 60_000) * 60_000;
-  if (state?.nextAt !== undefined && state.requestedUntil >= requestedUntil) return;
+  // A recorded `nextAt` whose run is gone (#679) no longer holds the chain: it is armed again.
+  const stopped = state?.nextAt !== undefined && (await cleanupStopped(ctx, state));
+  if (state?.nextAt !== undefined && state.requestedUntil >= requestedUntil && !stopped) return;
   if (state) {
     await ctx.db.patch("importMaintenance", state._id, {
       requestedUntil: Math.max(state.requestedUntil, requestedUntil),
       ...(!state.nextAt ? { nextAt } : {}),
     });
+    if (stopped) await rearmCleanup(ctx, state);
     if (state.nextAt) return;
   } else
     await ctx.db.insert("importMaintenance", {
@@ -260,7 +264,31 @@ export async function requestCleanup(ctx: MutationCtx, until: number) {
       requestedUntil,
       nextAt,
     });
-  await ctx.scheduler.runAt(nextAt, internal.importUpload.cleanup, {});
+  const scheduledId = await ctx.scheduler.runAt(nextAt, internal.importUpload.cleanup, {});
+  const row = state ?? (await cleanupState(ctx));
+  if (row) await ctx.db.patch("importMaintenance", row._id, { scheduledId });
+}
+export function cleanupState(ctx: QueryCtx) {
+  return ctx.db
+    .query("importMaintenance")
+    .withIndex("by_key", (q) => q.eq("key", "storage-cleanup"))
+    .unique();
+}
+/** Whether the cleanup chain has a `nextAt` long past and no run coming (#679). */
+export function cleanupStopped(ctx: MutationCtx, state: Doc<"importMaintenance">) {
+  return state.nextAt !== undefined && chainStopped(ctx, state.nextAt, state.scheduledId);
+}
+/**
+ * Runs the stopped cleanup now. Its window (`lastSweptAt`, `cursor`) is where the last committed
+ * run left it, so nothing is skipped; a duplicate run finds `nextAt` ahead and does nothing.
+ */
+export async function rearmCleanup(ctx: MutationCtx, state: Doc<"importMaintenance">) {
+  const now = Date.now();
+  const scheduledId = await ctx.scheduler.runAt(now, internal.importUpload.cleanup, {});
+  await ctx.db.patch("importMaintenance", state._id, { nextAt: now, scheduledId });
+  console.warn(
+    JSON.stringify({ type: "chain_rearmed", chain: "upload_cleanup", target: state._id }),
+  );
 }
 /**
  * `completeImport` in its own transaction, right after this one commits (#652). A file's

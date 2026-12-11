@@ -125,6 +125,11 @@ export function countryName(code: string): string {
  */
 export const plural = (count: number, one: string, many: string) => (count === 1 ? one : many);
 
+/** Contagem inteira em pt-BR, com milhar por ponto: 3945 → "3.945". Para quantidades, não dinheiro. */
+export function formatInteger(value: number | bigint): string {
+  return integerFormat.format(value);
+}
+
 /** CEP de oito dígitos "13010000" → "13010-000"; outro texto volta como veio. */
 export const formatCep = (cep: string) => cep.replace(/^(\d{5})(\d{3})$/, "$1-$2");
 

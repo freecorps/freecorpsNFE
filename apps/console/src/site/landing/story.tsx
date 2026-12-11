@@ -218,7 +218,9 @@ export function Pipeline() {
               <Iso figure={station.figure} label={station.label} className="station-figure" />
               <div className="station-copy">
                 <p className="station-name">
-                  <span className="station-n">{i + 1}</span>
+                  <span className="station-n" data-n={i + 1}>
+                    {i + 1}
+                  </span>
                   {station.name}
                 </p>
                 <h3>{station.title}</h3>

@@ -11,3 +11,4 @@ export {
 export { NfeError, LIMITS } from "./xml.js";
 export * from "./types.js";
 export * from "./distribution.js";
+export * from "./manifestation.js";
