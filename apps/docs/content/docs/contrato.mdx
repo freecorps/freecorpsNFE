@@ -23,7 +23,7 @@ Listagens aceitam `limit` e `cursor` na query. O limite máximo vai <PageRange /
 
 O cursor é opaco e preso à consulta: alterá-lo ou trocar os filtros no meio responde `INVALID_CURSOR`. A autorização é conferida de novo a cada página.
 
-Na maioria das listagens os registros ficam em `data.page`, com `data.nextCursor`. Empresas devolvem a lista em `data` e o cursor no envelope; entregas de webhook usam `data.items`. O formato exato de cada rota está no <a href="/developer/openapi.json">OpenAPI</a> e na referência de cada operação, como [Listar documentos](/docs/api/listdocuments).
+Na maioria das listagens os registros ficam em `data.page`, com `data.nextCursor`. Empresas devolvem a lista em `data` e o cursor no envelope; entregas de webhook usam `data.items`. O histórico de um arquivo importado e a lista de destinos de webhook devolvem a lista inteira em `data`, sem cursor. O formato exato de cada rota está no <a href="/developer/openapi.json">OpenAPI</a> e na referência de cada operação, como [Listar documentos](/docs/api/listdocuments).
 
 ## Números e datas [#numeros]
 

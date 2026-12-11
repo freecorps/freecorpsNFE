@@ -1,69 +1,113 @@
 # Referência REST gerada
 
-Gerada por `bun run contracts:generate`. Edite `packages/contracts/src/external.ts`.
+Gerada por `bun run contracts:generate`. Edite `packages/contracts/src/external.ts`; resumo, descrição e exemplo de cada operação ficam em `packages/contracts/src/operationDocs.ts`.
 
-| Operação SDK                 | Método do SDK                                    | Método | Rota                                                | Escopo                               | Retry automático |
-| ---------------------------- | ------------------------------------------------ | ------ | --------------------------------------------------- | ------------------------------------ | ---------------- |
-| downloadExportPart           | —                                                | GET    | `/v1/export-download`                               | ticket privado com acesso revalidado | never            |
-| uploadImport                 | —                                                | POST   | `/v1/import-upload`                                 | ticket de upload                     | never            |
-| downloadOriginal             | `client.documents.downloadOriginal`              | GET    | `/v1/document-artifacts/{artifactId}/original`      | documents:read                       | never            |
-| downloadDanfe                | `client.documents.downloadDanfe`                 | GET    | `/v1/documents/{documentId}/danfe`                  | documents:read                       | never            |
-| downloadIssuanceArtifact     | `client.issuances.downloadArtifact`              | GET    | `/v1/issuances/{issuanceId}/artifacts/{artifactId}` | documents:issue ou documents:cancel  | never            |
-| createExport                 | `client.exports.create`                          | POST   | `/v1/exports`                                       | documents:read                       | idempotent       |
-| getExport                    | `client.exports.get`                             | GET    | `/v1/exports/{exportId}`                            | documents:read                       | read             |
-| exportParts                  | `client.exports.parts`                           | GET    | `/v1/exports/{exportId}/parts`                      | documents:read                       | read             |
-| revokeExport                 | `client.exports.revoke`                          | POST   | `/v1/exports/{exportId}/revoke`                     | documents:read                       | never            |
-| exportTicket                 | `client.exports.ticket`                          | POST   | `/v1/export-parts/{partId}/ticket`                  | documents:read                       | never            |
-| controlCapture               | `client.connections.controlCapture`              | POST   | `/v1/connections/nfe`                               | connections:write                    | never            |
-| getCapture                   | `client.connections.getCapture`                  | GET    | `/v1/connections/nfe`                               | connections:read                     | read             |
-| recoverCapture               | `client.connections.recoverCapture`              | POST   | `/v1/connections/nfe/recover`                       | connections:write                    | idempotent       |
-| getRegistry                  | `client.registry.get`                            | GET    | `/v1/registry/cnpj/{cnpj}`                          | registry:read                        | read             |
-| refreshRegistry              | `client.registry.refresh`                        | POST   | `/v1/registry/cnpj/{cnpj}/refresh`                  | registry:read                        | idempotent       |
-| listMunicipalities           | `client.references.listMunicipalities`           | GET    | `/v1/references/municipalities`                     | references:read                      | read             |
-| getMunicipality              | `client.references.getMunicipality`              | GET    | `/v1/references/municipalities/{code}`              | references:read                      | read             |
-| listNcm                      | `client.references.listNcm`                      | GET    | `/v1/references/ncm`                                | references:read                      | read             |
-| getNcm                       | `client.references.getNcm`                       | GET    | `/v1/references/ncm/{code}`                         | references:read                      | read             |
-| listCfop                     | `client.references.listCfop`                     | GET    | `/v1/references/cfop`                               | references:read                      | read             |
-| getCfop                      | `client.references.getCfop`                      | GET    | `/v1/references/cfop/{code}`                        | references:read                      | read             |
-| listCstIbsCbs                | `client.references.listCstIbsCbs`                | GET    | `/v1/references/cst-ibs-cbs`                        | references:read                      | read             |
-| getCstIbsCbs                 | `client.references.getCstIbsCbs`                 | GET    | `/v1/references/cst-ibs-cbs/{code}`                 | references:read                      | read             |
-| listCstIbsCbsClassifications | `client.references.listCstIbsCbsClassifications` | GET    | `/v1/references/cst-ibs-cbs/{code}/classifications` | references:read                      | read             |
-| listCClassTrib               | `client.references.listCClassTrib`               | GET    | `/v1/references/cclasstrib`                         | references:read                      | read             |
-| getCClassTrib                | `client.references.getCClassTrib`                | GET    | `/v1/references/cclasstrib/{code}`                  | references:read                      | read             |
-| listCCredPres                | `client.references.listCCredPres`                | GET    | `/v1/references/ccredpres`                          | references:read                      | read             |
-| getCCredPres                 | `client.references.getCCredPres`                 | GET    | `/v1/references/ccredpres/{code}`                   | references:read                      | read             |
-| listCompanies                | `client.companies.list`                          | GET    | `/v1/companies`                                     | companies:read                       | read             |
-| getCompany                   | `client.companies.get`                           | GET    | `/v1/companies/{companyId}`                         | companies:read                       | read             |
-| reserveImport                | `client.imports.reserve`                         | POST   | `/v1/imports`                                       | documents:import                     | idempotent       |
-| getImport                    | `client.imports.get`                             | GET    | `/v1/imports/{importId}`                            | documents:import                     | read             |
-| createUpload                 | `client.imports.createUpload`                    | POST   | `/v1/imports/{importId}/files/{fileId}/upload`      | documents:import                     | never            |
-| confirmImport                | `client.imports.confirm`                         | POST   | `/v1/imports/{importId}/files/{fileId}/confirm`     | documents:import                     | never            |
-| reprocessImport              | `client.imports.reprocess`                       | POST   | `/v1/imports/{importId}/files/{fileId}/reprocess`   | documents:import                     | idempotent       |
-| importHistory                | `client.imports.history`                         | GET    | `/v1/imports/{importId}/files/{fileId}/history`     | documents:import                     | read             |
-| getOperation                 | `client.operations.get`                          | GET    | `/v1/operations/{operationId}`                      | escopo da operação                   | read             |
-| pauseOperation               | `client.operations.pause`                        | POST   | `/v1/operations/{operationId}/pause`                | escopo da operação                   | never            |
-| retryOperation               | `client.operations.retry`                        | POST   | `/v1/operations/{operationId}/retry`                | escopo da operação                   | never            |
-| listDocuments                | `client.documents.list`                          | GET    | `/v1/documents`                                     | documents:read                       | read             |
-| getDocument                  | `client.documents.get`                           | GET    | `/v1/documents/{documentId}`                        | documents:read                       | read             |
-| documentJson                 | `client.documents.json`                          | GET    | `/v1/documents/{documentId}/json`                   | documents:read                       | read             |
-| documentItems                | `client.documents.items`                         | GET    | `/v1/documents/{documentId}/items`                  | documents:read                       | read             |
-| documentEvents               | `client.documents.events`                        | GET    | `/v1/documents/{documentId}/events`                 | documents:read                       | read             |
-| documentVersions             | `client.documents.versions`                      | GET    | `/v1/documents/{documentId}/versions`               | documents:read                       | read             |
-| documentFiles                | `client.documents.files`                         | GET    | `/v1/documents/{documentId}/files`                  | documents:read                       | read             |
-| listArtifacts                | `client.documents.listArtifacts`                 | GET    | `/v1/document-artifacts`                            | documents:read                       | read             |
-| reprocessDocument            | `client.documents.reprocess`                     | POST   | `/v1/documents/{documentId}/reprocess`              | documents:import                     | idempotent       |
-| createIssuance               | `client.issuances.create`                        | POST   | `/v1/issuances`                                     | documents:issue                      | idempotent       |
-| listIssuances                | `client.issuances.list`                          | GET    | `/v1/issuances`                                     | documents:issue ou documents:cancel  | read             |
-| getIssuance                  | `client.issuances.get`                           | GET    | `/v1/issuances/{issuanceId}`                        | documents:issue ou documents:cancel  | read             |
-| cancelIssuance               | `client.issuances.cancel`                        | POST   | `/v1/issuances/{issuanceId}/cancellation`           | documents:cancel                     | idempotent       |
-| listWebhookEndpoints         | `client.webhooks.listEndpoints`                  | GET    | `/v1/webhook-endpoints`                             | webhooks:manage                      | read             |
-| createWebhookEndpoint        | `client.webhooks.createEndpoint`                 | POST   | `/v1/webhook-endpoints`                             | webhooks:manage                      | never            |
-| getWebhookEndpoint           | `client.webhooks.getEndpoint`                    | GET    | `/v1/webhook-endpoints/{endpointId}`                | webhooks:manage                      | read             |
-| editWebhookEndpoint          | `client.webhooks.editEndpoint`                   | PATCH  | `/v1/webhook-endpoints/{endpointId}`                | webhooks:manage                      | never            |
-| rotateWebhookSecret          | `client.webhooks.rotateSecret`                   | POST   | `/v1/webhook-endpoints/{endpointId}/rotate-secret`  | webhooks:manage                      | never            |
-| testWebhookEndpoint          | `client.webhooks.testEndpoint`                   | POST   | `/v1/webhook-endpoints/{endpointId}/test`           | webhooks:manage                      | idempotent       |
-| listWebhookDeliveries        | `client.webhooks.listDeliveries`                 | GET    | `/v1/webhook-deliveries`                            | webhooks:manage                      | read             |
-| retryWebhookDelivery         | `client.webhooks.retryDelivery`                  | POST   | `/v1/webhook-deliveries/{deliveryId}/retry`         | webhooks:manage                      | idempotent       |
-| getCapabilities              | `client.capabilities.get`                        | GET    | `/v1/capabilities`                                  | chave válida                         | read             |
+| Operação SDK                 | Resumo                          | Método do SDK                                    | Método | Rota                                                | Escopo                               | Retry automático |
+| ---------------------------- | ------------------------------- | ------------------------------------------------ | ------ | --------------------------------------------------- | ------------------------------------ | ---------------- |
+| downloadExportPart           | Baixar parte da exportação      | —                                                | GET    | `/v1/export-download`                               | ticket privado com acesso revalidado | never            |
+| uploadImport                 | Enviar arquivo                  | —                                                | POST   | `/v1/import-upload`                                 | ticket de upload                     | never            |
+| downloadOriginal             | Baixar XML original             | `client.documents.downloadOriginal`              | GET    | `/v1/document-artifacts/{artifactId}/original`      | documents:read                       | never            |
+| downloadDanfe                | Baixar DANFE                    | `client.documents.downloadDanfe`                 | GET    | `/v1/documents/{documentId}/danfe`                  | documents:read                       | never            |
+| downloadIssuanceArtifact     | Baixar arquivo da emissão       | `client.issuances.downloadArtifact`              | GET    | `/v1/issuances/{issuanceId}/artifacts/{artifactId}` | documents:issue ou documents:cancel  | never            |
+| createExport                 | Criar exportação                | `client.exports.create`                          | POST   | `/v1/exports`                                       | documents:read                       | idempotent       |
+| getExport                    | Consultar exportação            | `client.exports.get`                             | GET    | `/v1/exports/{exportId}`                            | documents:read                       | read             |
+| exportParts                  | Listar partes da exportação     | `client.exports.parts`                           | GET    | `/v1/exports/{exportId}/parts`                      | documents:read                       | read             |
+| revokeExport                 | Revogar exportação              | `client.exports.revoke`                          | POST   | `/v1/exports/{exportId}/revoke`                     | documents:read                       | never            |
+| exportTicket                 | Gerar ticket de download        | `client.exports.ticket`                          | POST   | `/v1/export-parts/{partId}/ticket`                  | documents:read                       | never            |
+| controlCapture               | Controlar captura de NF-e       | `client.connections.controlCapture`              | POST   | `/v1/connections/nfe`                               | connections:write                    | never            |
+| getCapture                   | Consultar captura de NF-e       | `client.connections.getCapture`                  | GET    | `/v1/connections/nfe`                               | connections:read                     | read             |
+| recoverCapture               | Recuperar NF-e pela chave       | `client.connections.recoverCapture`              | POST   | `/v1/connections/nfe/recover`                       | connections:write                    | idempotent       |
+| getRegistry                  | Consultar cadastro de CNPJ      | `client.registry.get`                            | GET    | `/v1/registry/cnpj/{cnpj}`                          | registry:read                        | read             |
+| refreshRegistry              | Atualizar cadastro de CNPJ      | `client.registry.refresh`                        | POST   | `/v1/registry/cnpj/{cnpj}/refresh`                  | registry:read                        | idempotent       |
+| listMunicipalities           | Listar municípios               | `client.references.listMunicipalities`           | GET    | `/v1/references/municipalities`                     | references:read                      | read             |
+| getMunicipality              | Consultar município             | `client.references.getMunicipality`              | GET    | `/v1/references/municipalities/{code}`              | references:read                      | read             |
+| listNcm                      | Listar NCM                      | `client.references.listNcm`                      | GET    | `/v1/references/ncm`                                | references:read                      | read             |
+| getNcm                       | Consultar NCM                   | `client.references.getNcm`                       | GET    | `/v1/references/ncm/{code}`                         | references:read                      | read             |
+| listCfop                     | Listar CFOP                     | `client.references.listCfop`                     | GET    | `/v1/references/cfop`                               | references:read                      | read             |
+| getCfop                      | Consultar CFOP                  | `client.references.getCfop`                      | GET    | `/v1/references/cfop/{code}`                        | references:read                      | read             |
+| listCstIbsCbs                | Listar CST do IBS e da CBS      | `client.references.listCstIbsCbs`                | GET    | `/v1/references/cst-ibs-cbs`                        | references:read                      | read             |
+| getCstIbsCbs                 | Consultar CST do IBS e da CBS   | `client.references.getCstIbsCbs`                 | GET    | `/v1/references/cst-ibs-cbs/{code}`                 | references:read                      | read             |
+| listCstIbsCbsClassifications | Listar classificações de um CST | `client.references.listCstIbsCbsClassifications` | GET    | `/v1/references/cst-ibs-cbs/{code}/classifications` | references:read                      | read             |
+| listCClassTrib               | Listar cClassTrib               | `client.references.listCClassTrib`               | GET    | `/v1/references/cclasstrib`                         | references:read                      | read             |
+| getCClassTrib                | Consultar cClassTrib            | `client.references.getCClassTrib`                | GET    | `/v1/references/cclasstrib/{code}`                  | references:read                      | read             |
+| listCCredPres                | Listar cCredPres                | `client.references.listCCredPres`                | GET    | `/v1/references/ccredpres`                          | references:read                      | read             |
+| getCCredPres                 | Consultar cCredPres             | `client.references.getCCredPres`                 | GET    | `/v1/references/ccredpres/{code}`                   | references:read                      | read             |
+| listCompanies                | Listar empresas                 | `client.companies.list`                          | GET    | `/v1/companies`                                     | companies:read                       | read             |
+| getCompany                   | Consultar empresa               | `client.companies.get`                           | GET    | `/v1/companies/{companyId}`                         | companies:read                       | read             |
+| reserveImport                | Reservar importação             | `client.imports.reserve`                         | POST   | `/v1/imports`                                       | documents:import                     | idempotent       |
+| getImport                    | Consultar importação            | `client.imports.get`                             | GET    | `/v1/imports/{importId}`                            | documents:import                     | read             |
+| createUpload                 | Criar ticket de envio           | `client.imports.createUpload`                    | POST   | `/v1/imports/{importId}/files/{fileId}/upload`      | documents:import                     | never            |
+| confirmImport                | Confirmar arquivo               | `client.imports.confirm`                         | POST   | `/v1/imports/{importId}/files/{fileId}/confirm`     | documents:import                     | never            |
+| reprocessImport              | Reprocessar arquivo             | `client.imports.reprocess`                       | POST   | `/v1/imports/{importId}/files/{fileId}/reprocess`   | documents:import                     | idempotent       |
+| importHistory                | Histórico do arquivo            | `client.imports.history`                         | GET    | `/v1/imports/{importId}/files/{fileId}/history`     | documents:import                     | read             |
+| getOperation                 | Consultar operação              | `client.operations.get`                          | GET    | `/v1/operations/{operationId}`                      | escopo da operação                   | read             |
+| pauseOperation               | Pausar operação                 | `client.operations.pause`                        | POST   | `/v1/operations/{operationId}/pause`                | escopo da operação                   | never            |
+| retryOperation               | Repetir operação                | `client.operations.retry`                        | POST   | `/v1/operations/{operationId}/retry`                | escopo da operação                   | never            |
+| listDocuments                | Listar documentos               | `client.documents.list`                          | GET    | `/v1/documents`                                     | documents:read                       | read             |
+| getDocument                  | Consultar documento             | `client.documents.get`                           | GET    | `/v1/documents/{documentId}`                        | documents:read                       | read             |
+| documentJson                 | Documento em JSON               | `client.documents.json`                          | GET    | `/v1/documents/{documentId}/json`                   | documents:read                       | read             |
+| documentItems                | Itens do documento              | `client.documents.items`                         | GET    | `/v1/documents/{documentId}/items`                  | documents:read                       | read             |
+| documentEvents               | Eventos do documento            | `client.documents.events`                        | GET    | `/v1/documents/{documentId}/events`                 | documents:read                       | read             |
+| documentVersions             | Versões do documento            | `client.documents.versions`                      | GET    | `/v1/documents/{documentId}/versions`               | documents:read                       | read             |
+| documentFiles                | Arquivos do documento           | `client.documents.files`                         | GET    | `/v1/documents/{documentId}/files`                  | documents:read                       | read             |
+| listArtifacts                | Listar artefatos                | `client.documents.listArtifacts`                 | GET    | `/v1/document-artifacts`                            | documents:read                       | read             |
+| reprocessDocument            | Reprocessar documento           | `client.documents.reprocess`                     | POST   | `/v1/documents/{documentId}/reprocess`              | documents:import                     | idempotent       |
+| createIssuance               | Emitir NFS-e                    | `client.issuances.create`                        | POST   | `/v1/issuances`                                     | documents:issue                      | idempotent       |
+| listIssuances                | Listar emissões                 | `client.issuances.list`                          | GET    | `/v1/issuances`                                     | documents:issue ou documents:cancel  | read             |
+| getIssuance                  | Consultar emissão               | `client.issuances.get`                           | GET    | `/v1/issuances/{issuanceId}`                        | documents:issue ou documents:cancel  | read             |
+| cancelIssuance               | Cancelar NFS-e                  | `client.issuances.cancel`                        | POST   | `/v1/issuances/{issuanceId}/cancellation`           | documents:cancel                     | idempotent       |
+| listWebhookEndpoints         | Listar destinos                 | `client.webhooks.listEndpoints`                  | GET    | `/v1/webhook-endpoints`                             | webhooks:manage                      | read             |
+| createWebhookEndpoint        | Criar destino                   | `client.webhooks.createEndpoint`                 | POST   | `/v1/webhook-endpoints`                             | webhooks:manage                      | never            |
+| getWebhookEndpoint           | Consultar destino               | `client.webhooks.getEndpoint`                    | GET    | `/v1/webhook-endpoints/{endpointId}`                | webhooks:manage                      | read             |
+| editWebhookEndpoint          | Editar destino                  | `client.webhooks.editEndpoint`                   | PATCH  | `/v1/webhook-endpoints/{endpointId}`                | webhooks:manage                      | never            |
+| rotateWebhookSecret          | Rotacionar segredo              | `client.webhooks.rotateSecret`                   | POST   | `/v1/webhook-endpoints/{endpointId}/rotate-secret`  | webhooks:manage                      | never            |
+| testWebhookEndpoint          | Testar destino                  | `client.webhooks.testEndpoint`                   | POST   | `/v1/webhook-endpoints/{endpointId}/test`           | webhooks:manage                      | idempotent       |
+| listWebhookDeliveries        | Listar entregas                 | `client.webhooks.listDeliveries`                 | GET    | `/v1/webhook-deliveries`                            | webhooks:manage                      | read             |
+| retryWebhookDelivery         | Reenviar entrega                | `client.webhooks.retryDelivery`                  | POST   | `/v1/webhook-deliveries/{deliveryId}/retry`         | webhooks:manage                      | idempotent       |
+| getCapabilities              | Consultar capacidades           | `client.capabilities.get`                        | GET    | `/v1/capabilities`                                  | chave válida                         | read             |
 
-Schemas completos, opcionais, limites e respostas estão em [openapi.json](openapi.json).
+## Paginação
+
+As listas usam hoje três formatos de página, mais as listas sem cursor. As paginadas recebem `cursor` e `limit` (de 1 a 50, ou o máximo menor da rota) e devolvem o cursor `null` na última página. Unificar tudo em `data.page` muda o contrato e fica para uma versão major (#661).
+
+### `data.page` e `data.nextCursor`
+
+A página fica em `data.page` e o cursor da próxima em `data.nextCursor`.
+
+```json
+{ "data": { "page": [ ... ], "nextCursor": "..." }, "requestId": "..." }
+```
+
+`exportParts`, `listMunicipalities`, `listNcm`, `listCfop`, `listCstIbsCbs`, `listCstIbsCbsClassifications`, `listCClassTrib`, `listCCredPres`, `listDocuments`, `documentItems`, `documentEvents`, `documentVersions`, `documentFiles`, `listArtifacts`, `listIssuances`.
+
+### `data` como lista e `nextCursor` ao lado de `data`
+
+`data` é a própria lista e o cursor fica na raiz da resposta, fora de `data`.
+
+```json
+{ "data": [ ... ], "nextCursor": "...", "requestId": "..." }
+```
+
+`listCompanies`.
+
+### `data.items` e `data.nextCursor`
+
+A página fica em `data.items`, não em `data.page`; o cursor, em `data.nextCursor`.
+
+```json
+{ "data": { "items": [ ... ], "nextCursor": "..." }, "requestId": "..." }
+```
+
+`listWebhookDeliveries`.
+
+### `data` como lista, sem cursor
+
+A resposta traz a lista inteira em `data`, sem `cursor` nem `limit`.
+
+```json
+{ "data": [ ... ], "requestId": "..." }
+```
+
+`importHistory`, `listWebhookEndpoints`.
+
+Schemas completos, opcionais, limites, descrições, exemplos e respostas estão em [openapi.json](openapi.json).

@@ -156,6 +156,14 @@ bun run sdk:build
 bun run sdk:prove
 ```
 
+Resumo, descrição e exemplo de pedido e resposta de cada operação ficam em
+`packages/contracts/src/operationDocs.ts`, fora de `external.ts` para o SDK não
+embutir os exemplos (#661). Os tipos ligam cada exemplo à sua rota, e
+`packages/contracts/operationDocs.test.ts` valida cada um com os schemas da
+rota e confere que só usa CNPJ, CPF e chaves fictícios com dígito válido. A
+geração recusa operação sem resumo, descrição ou exemplo. A referência gerada
+lista o formato de paginação de cada lista.
+
 O gerador produz [OpenAPI](openapi.json) e a referência em
 `docs/v1.0/API-REFERENCE.md` no repositório. Ele não lê variáveis de ambiente
 ou credenciais. O check recusa artefatos desatualizados. Os downloads de
