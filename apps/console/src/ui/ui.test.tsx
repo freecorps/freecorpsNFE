@@ -513,6 +513,40 @@ describe("DataTable", () => {
     expect(screen.queryByRole("table")).toBeNull();
     expect(screen.getByText("Nenhuma emissão")).toBeTruthy();
   });
+
+  it("carregando, mantém a tabela com linhas de esqueleto no lugar das linhas e do vazio (#645)", () => {
+    const columns = [
+      {
+        key: "doc",
+        header: "Documento",
+        primary: true,
+        placeholder: <span className="marca">sob medida</span>,
+        cell: (row: { id: string }) => row.id,
+      },
+      { key: "total", header: "Total", cell: () => "R$ 1,00" },
+    ];
+    const { container } = render(
+      <DataTable
+        label="Emissões"
+        columns={columns}
+        rows={[{ id: "NFS-e 1" }]}
+        rowKey={(r) => r.id}
+        empty={<p>Nenhuma emissão</p>}
+        loading={{ label: "Carregando as emissões…", rows: 2 }}
+      />,
+    );
+    // The header stays, the rows wait: two skeleton rows, out of the accessibility tree.
+    expect(screen.getByRole("table", { name: "Emissões" })).toBeTruthy();
+    expect(screen.getAllByRole("columnheader")).toHaveLength(2);
+    expect(screen.getByRole("status").textContent).toBe("Carregando as emissões…");
+    expect(screen.queryByText("NFS-e 1")).toBeNull();
+    expect(screen.queryByText("Nenhuma emissão")).toBeNull();
+    const placeholders = container.querySelectorAll('tbody tr[aria-hidden="true"]');
+    expect(placeholders).toHaveLength(2);
+    // Each cell keeps the data-label of its column, and a column draws its own placeholder.
+    expect(placeholders[0]!.querySelector("[data-primary] .marca")).toBeTruthy();
+    expect(placeholders[0]!.querySelector('[data-label="Total"] .ui-skeleton')).toBeTruthy();
+  });
 });
 
 /**

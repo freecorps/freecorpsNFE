@@ -210,6 +210,21 @@ primeiro Tab ainda chegar a "Pular para o conteúdo"), numa troca só de
 parâmetros de busca e quando já está num controle da página (as abas de `TabNav` de um
 projeto, por exemplo) ou a pessoa o levou a outro lugar enquanto esperava.
 
+Dentro da página, o que espera dado reserva o tamanho do que vai chegar
+(#645). Um formulário que depende de uma resposta do servidor
+(`account.capabilities` no cadastro, na verificação, na recuperação e no
+convite de Membros) aparece de imediato no tamanho final e só o envio espera,
+desabilitado e anunciado; um texto que promete algo ainda não confirmado
+guarda o lugar invisível (`ui-reserve`). Num painel sem e-mail de contas o
+cartão ainda troca uma vez, pelo aviso de indisponível, e o cadastro de quem
+provavelmente já tem sessão (`session-hint.ts`) espera com o esqueleto, porque
+segue para o console. A primeira página de uma tabela espera com
+`DataTable loading`, que mantém o cabeçalho e desenha linhas de esqueleto com
+o `placeholder` de cada coluna, nas classes da célula de verdade. A Geist Mono
+tem um fallback com as métricas dela (`Geist Mono Fallback` em
+`ui/tokens.css`): no Windows a pilha cai na Consolas, mais estreita, e o CNPJ
+mudava a quebra de linha quando a fonte chegava.
+
 ### Casa e redirecionamento
 
 O login, a marca e "Voltar ao painel" abrem a última organização usada neste
@@ -1058,7 +1073,7 @@ telefone, com `role` explícitos), `StatusBadge` (sempre com texto), `Callout`
 foco devolvido), `CopyButton`, `Tabs` (setas, Home e End), `TabNav` (abas como
 links de rota, com `aria-current="page"`), `CursorPager`, `DisabledReason`
 (motivo ao lado do botão, por `aria-describedby`; uma cópia perto de outro
-controle vai com `aria-hidden` e o controle aponta o original), `Skeleton`,
+controle vai com `aria-hidden` e o controle aponta o original), `Skeleton` e `SkeletonText`,
 `Disclosure` (`details` nativo, controlável para só consultar ao abrir),
 `CodeBlock` (JSON e XML como texto, focável), `Progress`, `Menu` (menu button WAI-ARIA,
 `MenuItem`, `MenuRadioItem`, `MenuGroup`) e `CommandPalette`. "Carregar mais"

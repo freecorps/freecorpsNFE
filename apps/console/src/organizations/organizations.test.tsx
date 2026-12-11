@@ -21,6 +21,7 @@ const state = vi.hoisted(() => ({
   params: {} as Record<string, string>,
   context: undefined as unknown,
   capabilities: undefined as unknown,
+  send: vi.fn(),
   invitations: [] as unknown[],
   terms: null as unknown,
 }));
@@ -48,7 +49,7 @@ vi.mock("convex/react", () => ({
   useConvexConnectionState: () => ({ isWebSocketConnected: true, connectionCount: 1 }),
   usePaginatedQuery: () => ({ results: [], status: "Exhausted", loadMore: vi.fn() }),
   useMutation: () => vi.fn(),
-  useAction: () => vi.fn(),
+  useAction: () => state.send,
   useQuery: (fn: Parameters<typeof getFunctionName>[0]) =>
     ({
       "organizations:context": state.context,
@@ -253,10 +254,21 @@ describe("convidar uma pessoa segue o e-mail de convites (#538)", () => {
   it("enquanto o servidor não respondeu, não afirma nem o envio nem a falta dele", () => {
     renderMembers(undefined);
     expect(screen.getByRole("heading", { name: "Convidar uma pessoa" })).toBeTruthy();
-    expect(screen.getByText("Carregando as opções de convite…")).toBeTruthy();
-    expect(screen.queryByText(promise)).toBeNull();
+    // The form is drawn in its final size (#645): the promise keeps its place hidden from
+    // everyone, and the submit waits for the answer.
+    expect(screen.getByText(promise).closest('[aria-hidden="true"]')?.className).toBe("ui-reserve");
     expect(screen.queryByText(explanation)).toBeNull();
-    expect(screen.queryByRole("button", { name: "Enviar convite" })).toBeNull();
+    expect(screen.getByLabelText("E-mail da pessoa")).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: "Enviar convite" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect(screen.getByText("Carregando as opções de convite…")).toBeTruthy();
+    state.send.mockClear();
+    fireEvent.change(screen.getByLabelText("E-mail da pessoa"), {
+      target: { value: "convidada@exemplo.invalid" },
+    });
+    fireEvent.submit(screen.getByLabelText("E-mail da pessoa").closest("form")!);
+    expect(state.send).not.toHaveBeenCalled();
     // Only an explicit `false` drops the hint to send another invitation.
     expect(revocationText()).toBe(
       "O link e o código deixam de valer na hora. Para convidar de novo, envie outro convite.",

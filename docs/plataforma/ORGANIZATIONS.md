@@ -95,7 +95,9 @@ servidor. Nenhum código de convite aparece na auditoria ou nos DTOs de lista.
    [Empresas no convite](#empresas-no-convite)), e aciona **Enviar convite**. O código só
    chega à pessoa por e-mail: sem e-mail de contas (`accountPolicy`, fora do
    perfil local), `account.capabilities.invitationEmail` é `false` e o console
-   não oferece o envio nem "Aceitar convite" nos menus.
+   não oferece o envio nem "Aceitar convite" nos menus. Enquanto essa resposta
+   não chega, o formulário aparece com **Enviar convite** desabilitado, e a
+   lista de empresas rola dentro de uma altura fixa.
 2. Uma action gera 32 bytes aleatórios e envia apenas o SHA-256 para uma
    mutation interna. Ela revalida o gestor e reserva `sending`. Existe no
    máximo um convite válido pendente/em envio por organização e e-mail.
