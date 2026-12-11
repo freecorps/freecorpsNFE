@@ -235,7 +235,14 @@ describe("configuração dos assets publicados", () => {
     // landing.css, the fonts and the poster are cited by their hashed copies under /assets/
     // (#574); the fixed addresses stay for theme.js, the licenses and the share preview.
     const fixed = ["/theme.js", "/fonts/*", "/landing/*"];
-    const favicons = ["/favicon.ico", "/favicon.png"];
+    // Browsers ask for these by name; the home-screen icons and the manifest (#633) too.
+    const favicons = [
+      "/favicon.ico",
+      "/favicon.png",
+      "/apple-touch-icon.png",
+      "/manifest.webmanifest",
+      "/icons/*",
+    ];
     for (const path of [...fixed, ...favicons])
       expect(rules.filter((block) => block.startsWith(`${path}\n`))).toEqual([
         `${path}\n  ! Cache-Control\n  Cache-Control: no-cache\n`,

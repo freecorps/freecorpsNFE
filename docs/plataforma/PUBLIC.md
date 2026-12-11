@@ -253,6 +253,17 @@ conforme [DESIGN.md](../../DESIGN.md#ícone-de-aba). O `index.html` e o
 de 16, 32 e 48 pixels. A landing, o console e os guias recebem esses arquivos
 da raiz do mesmo site.
 
+Para a tela inicial do celular (#633), o `index.html`, o `console.html` e o
+layout da documentação declaram também `apple-touch-icon.png` (180 × 180),
+`manifest.webmanifest`, com os ícones de 192 e 512 pixels em `public/icons/`,
+e `apple-mobile-web-app-title`, que dá ao iOS o mesmo nome curto do manifest
+em vez do `<title>` da página
+([DESIGN.md](../../DESIGN.md#ícone-de-aba)). O manifest abre `/app` com
+`display: browser`: o atalho abre o painel no navegador, com barra de endereço,
+voltar e os redirecionamentos de pagamento e de download como numa aba comum;
+o modo `standalone` pediria tratar as áreas seguras da tela antes. A CSP libera
+`manifest-src 'self'`, sem a qual o `default-src 'none'` recusaria o manifest.
+
 Cache (#574), por tipo de arquivo:
 
 - `/assets/*` (console) e `/docs/assets/*` (documentação) têm
@@ -271,11 +282,12 @@ Cache (#574), por tipo de arquivo:
   regra exata `/` rodou antes de `/*` no Worker publicado (ver a indexação,
   abaixo).
 - Os estáticos de nome fixo, `theme.js`, `/fonts/*`, `/landing/*`,
-  `favicon.png` e `favicon.ico`, têm `no-cache`, que revalida pelo ETag a cada
+  `favicon.png`, `favicon.ico`, `apple-touch-icon.png`, `manifest.webmanifest`
+  e `/icons/*`, têm `no-cache`, que revalida pelo ETag a cada
   uso. `theme.js` é o script clássico do `console.html` (a landing não o
   carrega), `/fonts/` guarda as licenças ao lado das fontes, `/landing/` a
-  imagem de prévia que os links pedem pelo nome, e os favicons são pedidos
-  pelo nome.
+  imagem de prévia que os links pedem pelo nome, e os favicons, os ícones da
+  tela inicial e o manifest são pedidos pelo nome.
 - O resto fica com o `no-store` da regra `/*`, inclusive o HTML do painel
   (`console.html`, também a resposta das rotas internas), `docs.data` e os
   `.data` das páginas, `search.json`, `llms*.txt`, os `.md`, `robots.txt` e os

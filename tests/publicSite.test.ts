@@ -1084,6 +1084,38 @@ describe("distribuição pública estática", () => {
     expect(policy.replaceAll("'wasm-unsafe-eval'", "")).not.toContain("unsafe-eval");
   });
 
+  it("a landing e o painel levam à tela inicial o símbolo e o nome do produto (#633)", () => {
+    const pngSize = (path: string) => {
+      const png = readFileSync(`apps/console/public${path}`);
+      expect(png.subarray(1, 4).toString("latin1"), path).toBe("PNG");
+      return `${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`;
+    };
+    // O Safari preencheria o nome com o <title>; o meta fixa o mesmo short_name do manifest.
+    const pages = [
+      "apps/console/index.html",
+      "apps/console/console.html",
+      "apps/docs/app/root.tsx",
+    ];
+    for (const page of pages) {
+      const html = readFileSync(page, "utf8");
+      expect(html, page).toContain('<link rel="apple-touch-icon" href="/apple-touch-icon.png" />');
+      expect(html, page).toContain('<link rel="manifest" href="/manifest.webmanifest" />');
+      expect(html, page).toContain(
+        '<meta name="apple-mobile-web-app-title" content="Freecorps" />',
+      );
+    }
+    expect(pngSize("/apple-touch-icon.png")).toBe("180x180");
+    const manifest = JSON.parse(
+      readFileSync("apps/console/public/manifest.webmanifest", "utf8"),
+    ) as { name: string; start_url: string; icons: { src: string; sizes: string }[] };
+    expect(manifest.name).toBe("Freecorps Fiscal");
+    expect(manifest.start_url).toBe("/app");
+    for (const icon of manifest.icons) expect(pngSize(icon.src), icon.src).toBe(icon.sizes);
+    // Sem manifest-src, o default-src 'none' da CSP recusa o manifest.
+    const headers = readFileSync("apps/console/public/_headers", "utf8");
+    expect(/Content-Security-Policy: (.+)/.exec(headers)![1]).toContain("manifest-src 'self';");
+  });
+
   it("copia a documentação compilada e prepara indexação só no opt-in", () => {
     const docs = docsFixture();
     try {

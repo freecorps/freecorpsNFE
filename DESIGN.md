@@ -69,6 +69,14 @@ os mesmos arquivos em `apps/console/public/`: `favicon.png` de 48 × 48 e
 `favicon.ico` com versões de 16, 32 e 48 pixels. Preserve as três peças do
 símbolo e os espaços entre elas ao preparar outros tamanhos.
 
+Na tela inicial do celular, o mesmo símbolo vem em quadrado cheio de noite,
+sem cantos nem transparência, porque o sistema aplica a própria máscara:
+`apple-touch-icon.png` de 180 × 180 para o iOS e, no `manifest.webmanifest`,
+`icons/icon-192.png` e `icons/icon-512.png` com o símbolo na proporção do
+favicon, mais `icons/icon-maskable-512.png` com o símbolo reduzido a 80 % para
+caber no círculo seguro dos ícones adaptáveis do Android. O nome sob o ícone é
+"Freecorps"; o nome completo, "Freecorps Fiscal".
+
 ## Tipo
 
 - **Geist** para texto e títulos, **Geist Mono** para dados, código, chaves de
