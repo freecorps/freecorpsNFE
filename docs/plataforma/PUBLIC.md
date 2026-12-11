@@ -454,9 +454,10 @@ código, que ficam na seção de desenvolvedores.
 Em 11/12/2026 (#708) a seção de preços passou a mostrar Essencial (R$ 50 por
 mês), Intermediário e Grande, lidos de `PLATFORM_PLANS`; o Sandbox, o antigo
 Gratuito, deixou de ser coluna e aparece no texto da seção como o teste sem
-custo e sem cartão, que não inclui a Produção. O Essencial só aparece mensal: o
-anual dele não está à venda ([BILLING.md](BILLING.md#plano-anual)). A frase da
-#702 sobre o Gratuito, acima, descreve o que valia até então.
+custo e sem cartão, que não inclui a Produção. A frase da #702 sobre o
+Gratuito, acima, descreve o que valia até então. Desde a #720, a coluna do
+Essencial mostra também o anual, "ou R$ 500 por ano", como as outras
+([BILLING.md](BILLING.md#plano-anual)).
 
 A página tem tema escuro único e figuras isométricas no estilo iso-glow (MIT, `LICENSES/iso-glow-MIT.txt`),
 uma por módulo em `landing/figures/`, cada uma com o próprio CSS e, quando

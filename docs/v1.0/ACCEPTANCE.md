@@ -251,7 +251,10 @@ Provado com Stripe simulado em `billingAnnualEssential.test.ts`: venda,
 upgrades em meses diferentes e no mesmo mês, troca de preço da renovação,
 "Desfazer upgrade" em sequência e rescisão. Limite: sem o preço anual do
 Essencial no Stripe, esse anual é recusado antes de abrir sessão; o preço no
-`live` não foi conferido por esta mudança.
+`live` não foi conferido por esta mudança. Os termos de uso 1.6, seção do plano
+anual, descrevem só a mudança do Intermediário para o Grande e a volta ao
+Intermediário; o Essencial anual e as mudanças seguidas entram nos termos 1.7
+([#719](https://github.com/freecorps/freecorpsNFE/issues/719)).
 
 ## Lacunas e condições de saída
 
