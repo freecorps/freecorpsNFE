@@ -9,8 +9,7 @@ import { certificatePin } from "./lib/certificateValues";
 import { certificateUsable } from "./lib/certificateAccess";
 import schema from "./schema";
 import { requireActivePlan, rateUsage, acquireUsageLease, recordUsage } from "./lib/usageCore";
-import { completeImport } from "./lib/webhookOutbox";
-import { releaseBatchNotes, releasePendingNote } from "./lib/importCore";
+import { releaseBatchNotes, releasePendingNote, scheduleImportCompletion } from "./lib/importCore";
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import { deny, requireUser } from "./lib/organizationAccess";
 import { keyAccess, humanAccess, memberAccess, projectAccess } from "./lib/operationAccess";
@@ -354,7 +353,7 @@ export const recordOutcome = internalMutation({
       if (op.task.workload === "import") await releaseBatchNotes(ctx, op.organizationId, op._id);
       if (file) {
         await releasePendingNote(ctx, op.organizationId, file._id);
-        await completeImport(ctx, file.importId);
+        await scheduleImportCompletion(ctx, file.importId);
       }
     } else {
       const notBefore = result.notBefore;

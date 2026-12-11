@@ -394,6 +394,11 @@ export const routines = {
     "produção sandbox elated-possum-295 (escreve)",
     "Contenção do rateLimiter com orçamentos sintéticos, removidos no fim; exige o SHA publicado (packages/convex-rate-limiter/README.md)",
   ],
+  "scripts/proofs/prove-import-batch.mjs": [
+    "plataforma",
+    "worktree",
+    "Lote de 15 XMLs pela REST no Convex local; falha se uma transação esgotar as retentativas com o último conflito em importFiles ou capacityTotals (docs/plataforma/IMPORTS.md)",
+  ],
   "scripts/proofs/prove-operations.mjs": [
     "plataforma",
     "worktree",

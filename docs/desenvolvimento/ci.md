@@ -1705,7 +1705,8 @@ hospedados (B07) conserva o recibo registrado. Ficam no histórico do Git.
 As demais provas `scripts/<domínio>/prove-*` são roteiros próprios, fora do CI
 obrigatório e sem esse executor. Exigem ambiente local, Convex local ou
 operador, e não usam dados fiscais reais. Entre elas: `prove-usage-load.mjs`
-(10 mil e 100 mil documentos sintéticos), `prove-operations.mjs` (Workpool
+(10 mil e 100 mil documentos sintéticos), `prove-import-batch.mjs` (lote de
+15 XMLs sem retentativa esgotada), `prove-operations.mjs` (Workpool
 real e fonte HTTP loopback), `prove-selfhost.mjs` (servidor Docker, receptor
 HTTPS e recuperação) e `prove-smoke-diagnostics.mjs` (também executado por
 `tests/validationSmoke.test.ts`). O catálogo de `bun run help` lista cada

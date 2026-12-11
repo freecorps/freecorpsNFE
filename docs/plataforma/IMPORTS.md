@@ -220,6 +220,27 @@ completa de itens, inclusive o prefixo já gravado. Versões antigas concluídas
 continuam legíveis; staging sem esse hash não pode retomar. Revogação interrompe também a aceitação do
 resultado e pausa a operação.
 
+O lote termina (`completedAt` e `import.completed`, uma vez) numa transação
+própria, `imports.complete`, que a publicação ou a falha definitiva de cada
+arquivo agenda (#652). Ela lê os arquivos em ordem e para no primeiro ainda em
+curso. A publicação de um arquivo lê só a própria linha de `importFiles`: o
+ticket, o upload e a confirmação dos arquivos seguintes, que o cliente envia
+enquanto os anteriores processam, não a invalidam. Antes, cada um deles
+reiniciava a publicação, que esgotava as retentativas, e o erro citava a tabela
+do último conflito (`importFiles`, `capacityTotals` ou a árvore da contagem da
+listagem). A expiração e o cancelamento já leem o lote e continuam concluindo
+na própria transação. O teste `platform/convex/importBatchContention.test.ts`
+prova o conjunto de leitura num lote de 15; `bun scripts/proofs/prove-import-batch.mjs`,
+com `bun run dev` ativo, envia o mesmo lote ao Convex local e falha se uma
+transação esgotar as retentativas com o último conflito em `importFiles` ou
+`capacityTotals`, se o estoque somado das faixas divergir de `capacityFiles` e
+`capacityRecords` ou se o stream de logs não trouxer as conferências do lote. O
+erro de retentativas esgotadas cita só a tabela da última tentativa; o roteiro
+resume os demais conflitos, retentados ou esgotados, por tabela e função. Publicações simultâneas da
+mesma empresa ainda disputam a árvore da contagem da listagem e podem esgotar
+as retentativas ali (#670); os conflitos retentados nas faixas de
+`capacityTotals` seguem na #671.
+
 O histórico usa o índice `by_artifactId_and_publishedAt`. A operação marca
 `publishedAt` por callback interno na mesma transação que confirma seu sucesso.
 O limite de dez se aplica às publicações concluídas; tentativas em staging ou

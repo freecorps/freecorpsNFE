@@ -5,6 +5,7 @@ import {
   capacityPolicy,
 } from "./lib/capacityCore";
 import { insertOriginal } from "./lib/originalStore";
+import { completeImport } from "./lib/webhookOutbox";
 import { v, type Infer } from "convex/values";
 import {
   mutation,
@@ -456,6 +457,15 @@ export const expire = internalMutation({
       .withIndex("by_importId", (q) => q.eq("importId", args.importId))
       .take(MAX_IMPORT_FILES);
     for (const file of files) if (file.expiresAt <= Date.now()) await expireFile(ctx, file);
+    return null;
+  },
+});
+/** The batch check a file's processing schedules when it ends (`scheduleImportCompletion`). */
+export const complete = internalMutation({
+  args: { importId: v.id("imports") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await completeImport(ctx, args.importId);
     return null;
   },
 });

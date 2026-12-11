@@ -1,14 +1,12 @@
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync } from "node:fs";
 import { expect, it, vi } from "vite-plus/test";
-import { SignedXml } from "xml-crypto";
 import { makeFunctionReference } from "convex/server";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { PLATFORM_PLANS } from "./lib/planCatalog";
-import { accessKeyDigit } from "../../packages/fiscal-core/src/accessKey";
-import { corpusRoot, fixture as corpus } from "../../tests/helpers/nfe-corpus";
+import { nfeNumber } from "../../tests/helpers/nfe-numbered";
 import { fixture as importFixture } from "../../tests/helpers/imports";
 import { fixture as exportFixture } from "../../tests/helpers/export-fixture";
 import { claim, fixture as captureFixture, persist } from "../../tests/helpers/captures";
@@ -66,45 +64,6 @@ usePlatformEnvironment({
 });
 
 const N = 5;
-const KEY = "35260911222333000181550010000000691123456787";
-
-/** `invoice-authorized` as note number `n` of the same issuer: new access key, signed again. */
-function nfeNumber(n: number) {
-  const xml = corpus("invoice-authorized").toString("utf8");
-  const base = `${KEY.slice(0, 25)}${String(n).padStart(9, "0")}${KEY.slice(34, 43)}`;
-  const key = base + accessKeyDigit(base);
-  const nfe = xml
-    .match(/<NFe [\s\S]*<\/NFe>/)![0]
-    .replace(/<Signature[\s\S]*<\/Signature>/, "")
-    .replaceAll(KEY, key)
-    .replace("<nNF>69</nNF>", `<nNF>${n}</nNF>`)
-    .replace(`<cDV>${KEY.at(-1)}</cDV>`, `<cDV>${key.at(-1)}</cDV>`);
-  const ds = "http://www.w3.org/2000/09/xmldsig#",
-    c14n = "http://www.w3.org/TR/2001/REC-xml-c14n-20010315";
-  const signer = new SignedXml({
-    privateKey: readFileSync(new URL("synthetic-signing-key.pem", corpusRoot), "utf8"),
-    publicCert: readFileSync(new URL("synthetic-certificate.pem", corpusRoot), "utf8"),
-    signatureAlgorithm: ds + "rsa-sha1",
-    canonicalizationAlgorithm: c14n,
-  });
-  signer.addReference({
-    xpath: "//*[local-name()='infNFe']",
-    transforms: [ds + "enveloped-signature", c14n],
-    digestAlgorithm: ds + "sha1",
-  });
-  signer.computeSignature(nfe, {
-    location: { reference: "//*[local-name()='NFe']", action: "append" },
-  });
-  const signed = signer.getSignedXml();
-  const digest = /<DigestValue>([^<]+)<\/DigestValue>/.exec(signed)![1]!;
-  return Buffer.from(
-    xml
-      .replace(/<NFe [\s\S]*<\/NFe>/, signed)
-      .replaceAll(KEY, key)
-      .replace(/<digVal>[^<]+<\/digVal>/, `<digVal>${digest}</digVal>`),
-  );
-}
-
 /** Capacity policy on, with room for everything this file does (as in capacityFlows.test.ts). */
 const policyOn = (t: PlatformTest, organizationId: Id<"organizations">) =>
   t.run(async (ctx) => {

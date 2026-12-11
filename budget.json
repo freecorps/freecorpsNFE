@@ -44,7 +44,7 @@
       "batchedCallsPercentOfBaseline": 50
     },
     "capacityContention": {
-      "importAppTransactions": 131,
+      "importAppTransactions": 136,
       "importTransactionsTouchingTotals": 50,
       "importTotalsWrites": 175,
       "captureAppTransactions": 88,

@@ -120,8 +120,16 @@ async function fixture(capacity: Partial<typeof defaults> = {}) {
     });
     return { companyId, projectId };
   });
+  // A lane other than 0 that empties goes away, so a total whose moves all drew such lanes reads
+  // `null` once it is back to zero: the same balance as a zeroed lane 0.
   const total = (metric: Parameters<typeof capacityTotal>[2]) =>
-    t.run((ctx) => capacityTotal(ctx, organizationId, metric, Date.now()));
+    t.run(
+      async (ctx) =>
+        (await capacityTotal(ctx, organizationId, metric, Date.now())) ?? {
+          committed: 0,
+          reserved: 0,
+        },
+    );
   return { t, organizationId, companyId, projectId, total };
 }
 it("preserva ausência de plano com política desligada e exige plano finito quando ativada", async () => {
