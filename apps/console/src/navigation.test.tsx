@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import { RouterProvider } from "@tanstack/react-router";
@@ -291,4 +291,74 @@ it("a pré-carga do menu baixa o código de cada página do menu, sem pedir cons
   // The code arrived: `lazyRouteComponent` drops its `preload` once its module loaded.
   for (const route of routes)
     expect((route.options.component as { preload?: unknown }).preload).toBeUndefined();
+}, 60_000);
+
+it("cada tela tem título próprio na aba do navegador (#657)", async () => {
+  // Every leaf route names its screen; a layout route without a page needs no name.
+  const leaves = Object.values(router.routesById).filter(
+    (route) => !(route as { children?: unknown }).children,
+  );
+  const untitled = leaves
+    .filter((route) => !route.options.staticData?.title)
+    .map((route) => route.id);
+  expect(untitled).toEqual([]);
+
+  // Signed in, the account screens lead to the console: their names are checked above.
+  render(<RouterProvider router={router} />);
+  const titles = new Map<string, string>();
+  for (const [path, title] of [
+    ["/termos", "Termos de uso"],
+    ["/privacidade", "Política de privacidade"],
+    ["/app", "Organizações"],
+    ["/app/equipe", "Início"],
+    ["/app/equipe/documents", "Documentos"],
+    ["/app/equipe/settings/members", "Membros"],
+    ["/app/equipe/settings/organization", "Configurações"],
+    ["/app/equipe/settings/outra", "Página não encontrada"],
+    ["/app/equipe/companies", "Empresas"],
+    ["/app/equipe/developer/projects", "Integrações"],
+    ["/app/equipe/developer/connect", "Conectar meu sistema"],
+    ["/app/equipe/developer/connect/p1", "Conectar meu sistema"],
+    ["/app/equipe/developer/keys/p1", "Chaves de API · Projeto"],
+    ["/app/equipe/imports/danfe", "Consultar DANFE"],
+    ["/endereco-inexistente", "Página não encontrada"],
+  ] as const) {
+    await go(path);
+    await waitFor(() => expect(document.title).toBe(`${title} · Freecorps Fiscal`));
+    titles.set(path, document.title);
+  }
+  // The screens of the menu are told apart by the title alone.
+  const menu = [...titles.entries()].filter(([path]) =>
+    /^\/app\/equipe\/(?!settings\/outra|developer\/connect\/)/.test(path),
+  );
+  expect(new Set(menu.map(([, title]) => title)).size).toBe(menu.length);
+}, 60_000);
+
+it("trocar de tela pela lateral leva o foco ao título da tela nova (#657)", async () => {
+  render(<RouterProvider router={router} />);
+  await go("/app/equipe/settings/organization");
+  await go("/app/equipe/documents");
+  const list = await screen.findByRole("heading", { level: 1, name: "Documentos fiscais" });
+  // Before the person acts, a navigation is a redirect of the load: the focus stays put, and
+  // the first Tab still reaches "Pular para o conteúdo".
+  expect(document.activeElement).toBe(document.body);
+  const nav = screen.getByRole("navigation", { name: "Navegação da organização" });
+  for (const [item, heading] of [
+    ["Membros", "Membros"],
+    ["Emissões NFS-e", "Emissão de NFS-e"],
+  ] as const) {
+    const link = within(nav).getByRole("link", { name: item });
+    link.focus();
+    fireEvent.keyDown(link, { key: "Enter" });
+    await act(async () => {
+      link.click();
+    });
+    const title = await screen.findByRole("heading", { level: 1, name: heading });
+    await waitFor(() => expect(document.activeElement).toBe(title));
+  }
+  // A change of the query only (filters, an open record) is the same screen: the focus stays.
+  const issuances = document.activeElement;
+  await go("/app/equipe/issuances?view=new");
+  expect(document.activeElement).toBe(issuances);
+  expect(list.isConnected).toBe(false);
 }, 60_000);

@@ -58,6 +58,8 @@ import { Login } from "./session/login";
 import { buttonClass } from "./ui/button";
 import { SandboxOnly } from "./lib/sandbox-only";
 import { offlineAware } from "./lib/connection";
+import { notFoundTitle } from "./lib/screen";
+import { projectSections } from "./projects/project-section-names";
 
 const Prototype = import.meta.env.DEV
   ? lazy(() => import("./dev/prototype").then((m) => ({ default: m.Prototype })))
@@ -152,7 +154,32 @@ function managersOnly(
  * Marks the page of an organization for the shell's menu (`OrganizationLayout`); the
  * `staticData` field is declared beside `OrganizationView` (`organization-scope.tsx`).
  */
-const view = (organizationView: OrganizationView) => ({ staticData: { organizationView } });
+const view = (organizationView: OrganizationView, title: Title) => ({
+  staticData: { organizationView, title },
+});
+/** The screen's name in the browser tab (`lib/screen.tsx`, #657). */
+type Title = string | ((params: Record<string, string>) => string);
+const titled = (title: Title) => ({ staticData: { title } });
+/** A section of an address: its name, or the missing page the screen shows for another one. */
+const sectionTitle =
+  (param: string, names: Record<string, string>): Title =>
+  (params) => {
+    const section = params[param] ?? "";
+    return Object.hasOwn(names, section) ? (names[section] ?? notFoundTitle) : notFoundTitle;
+  };
+const settingsTitles = { members: "Membros", organization: "Configurações" };
+// Without a project, a project section asks to choose one, inside the integrations.
+const developerTitles = {
+  ...Object.fromEntries(
+    projectSections.map(([section, label]) => [section, `${label} · Integrações`]),
+  ),
+  projects: "Integrações",
+  connect: "Conectar meu sistema",
+};
+const projectTitles = {
+  ...Object.fromEntries(projectSections.map(([section, label]) => [section, `${label} · Projeto`])),
+  connect: "Conectar meu sistema",
+};
 
 const rootRoute = createRootRoute({
   component: Frame,
@@ -168,6 +195,7 @@ const rootRoute = createRootRoute({
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
+  ...titled("Painel"),
   component: () => <Navigate to="/console" replace />,
 });
 /** Search of the login and account screens: where to return and the e-mail to fill. */
@@ -182,15 +210,23 @@ const accountSearch = (
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/login",
+  ...titled("Entrar"),
   validateSearch: accountSearch,
   component: Login,
 });
+const accountTitles = {
+  signup: "Criar conta",
+  "verify-email": "Verificar e-mail",
+  "forgot-password": "Recuperar acesso",
+  "reset-password": "Nova senha",
+} as const;
 const accountRoutes = (
   ["signup", "verify-email", "forgot-password", "reset-password"] as const
 ).map((mode) =>
   createRoute({
     getParentRoute: () => rootRoute,
     path: `/${mode}` as const,
+    ...titled(accountTitles[mode]),
     validateSearch: accountSearch,
     component: routeComponent(
       () =>
@@ -220,17 +256,20 @@ const consoleRoute = createRoute({
 const overviewRoute = createRoute({
   getParentRoute: () => consoleRoute,
   path: "/",
+  ...titled("Painel"),
   validateSearch: taskOnTheWay,
   component: routeComponent(() => import("./session/console-home"), "Overview"),
 });
 const diagnosticsRoute = createRoute({
   getParentRoute: () => consoleRoute,
   path: "/diagnostico",
+  ...titled("Diagnóstico"),
   component: routeComponent(() => import("./session/console-home"), "Diagnostics"),
 });
 const componentsRoute = createRoute({
   getParentRoute: () => consoleRoute,
   path: "/componentes",
+  ...titled("Componentes"),
   component: () =>
     ComponentReference ? (
       <ComponentReference />
@@ -246,6 +285,7 @@ const componentsRoute = createRoute({
 const prototypeRoute = createRoute({
   getParentRoute: () => consoleRoute,
   path: "/prototipo/$screen",
+  ...titled("Demonstração"),
   validateSearch: (search: Record<string, unknown>): { role: MembershipRole } => ({
     role: membershipRoles.includes(search.role as MembershipRole)
       ? (search.role as MembershipRole)
@@ -284,11 +324,13 @@ function PrototypeRoute() {
 const invitationRoute = createRoute({
   getParentRoute: () => authenticatedRoute,
   path: "/accept-invitation",
+  ...titled("Aceitar convite"),
   component: routeComponent(() => import("./organizations/accept-invitation"), "AcceptInvitation"),
 });
 const accountRoute = createRoute({
   getParentRoute: () => authenticatedRoute,
   path: "/account",
+  ...titled("Minha conta"),
   component: routeComponent(() => import("./session/account-settings"), "AccountSettings"),
 });
 /**
@@ -298,6 +340,7 @@ const accountRoute = createRoute({
 const captureTermsRoute = createRoute({
   getParentRoute: () => authenticatedRoute,
   path: "/termos/captura-fiscal/$version",
+  ...titled("Termos da captura fiscal"),
   validateSearch: (search: Record<string, unknown>): { voltar?: string } => {
     const voltar = safeRedirect(search.voltar);
     return voltar ? { voltar } : {};
@@ -312,6 +355,7 @@ const captureTermsRoute = createRoute({
 const termsOfUseRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/termos/uso/$version",
+  ...titled("Termos de uso"),
   validateSearch: (search: Record<string, unknown>): { voltar?: string } => {
     const voltar = safeRedirect(search.voltar);
     return voltar ? { voltar } : {};
@@ -321,16 +365,19 @@ const termsOfUseRoute = createRoute({
 const currentTermsOfUseRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/termos",
+  ...titled("Termos de uso"),
   component: routeComponent(() => import("./terms/public-texts"), "CurrentTermsOfUsePage"),
 });
 const currentPrivacyPolicyRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/privacidade",
+  ...titled("Política de privacidade"),
   component: routeComponent(() => import("./terms/public-texts"), "CurrentPrivacyPolicyPage"),
 });
 const privacyPolicyRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/privacidade/$version",
+  ...titled("Política de privacidade"),
   component: routeComponent(() => import("./terms/public-texts"), "PrivacyPolicyPage"),
 });
 const appRoute = createRoute({
@@ -340,6 +387,7 @@ const appRoute = createRoute({
 const organizationsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/",
+  ...titled("Organizações"),
   validateSearch: taskOnTheWay,
   component: routeComponent(() => import("./organizations/organization-list"), "OrganizationHome"),
 });
@@ -355,7 +403,7 @@ const organizationRoute = createRoute({
 const organizationHomeRoute = createRoute({
   getParentRoute: () => organizationRoute,
   path: "/",
-  ...view("overview"),
+  ...view("overview", "Início"),
   component: routeComponent(
     () => import("./organizations/organization-home"),
     "OrganizationOverviewRoute",
@@ -379,7 +427,7 @@ const organizationHomeRoute = createRoute({
 const organizationSettingsRoute = createRoute({
   getParentRoute: () => organizationRoute,
   path: "settings/$section",
-  ...view("settings"),
+  ...view("settings", sectionTitle("section", settingsTitles)),
   component: routeComponent(
     () => import("./organizations/organization-settings"),
     "OrganizationSettingsRoute",
@@ -398,7 +446,7 @@ const companiesPage = organizationPage(
 const companiesRoute = createRoute({
   getParentRoute: () => organizationRoute,
   path: "companies",
-  ...view("companies"),
+  ...view("companies", "Empresas"),
   component: companiesPage,
   loader: organizationLoader((scope) =>
     prewarm(api.companies.list, firstPageArgs(companiesListArgs(scope), COMPANIES_PAGE_SIZE)),
@@ -407,7 +455,7 @@ const companiesRoute = createRoute({
 const companyRoute = createRoute({
   getParentRoute: () => organizationRoute,
   path: "companies/$companyId",
-  ...view("companies"),
+  ...view("companies", "Empresa"),
   component: companiesPage,
   loader: organizationLoader<{ organizationSlug: string; companyId: string }>(
     (scope, _search, params) => prewarm(api.companies.get, companyArgs(scope, params.companyId)),
@@ -416,7 +464,7 @@ const companyRoute = createRoute({
 const onboardingRoute = createRoute({
   getParentRoute: () => organizationRoute,
   path: "onboarding",
-  ...view("onboarding"),
+  ...view("onboarding", "Primeiros passos"),
   component: organizationPage(
     () => import("./companies/onboarding"),
     (m, { org, contextKey }) => <m.Onboarding org={org} contextKey={contextKey} />,
@@ -426,7 +474,7 @@ const onboardingRoute = createRoute({
 const operationsRoute = createRoute({
   getParentRoute: () => organizationRoute,
   path: "operations",
-  ...view("operations"),
+  ...view("operations", "Operação e suporte"),
   component: organizationPage(
     () => import("./operations/operations"),
     (m, scope) =>
@@ -449,7 +497,7 @@ const operationsRoute = createRoute({
 const usageRoute = createRoute({
   getParentRoute: () => organizationRoute,
   path: "usage",
-  ...view("usage"),
+  ...view("usage", "Uso e plano"),
   component: organizationPage(
     () => import("./billing/usage"),
     (m, scope) =>
@@ -472,7 +520,7 @@ const usageRoute = createRoute({
 const exportsRoute = createRoute({
   getParentRoute: () => organizationRoute,
   path: "exports",
-  ...view("exports"),
+  ...view("exports", "Exportações"),
   component: organizationPage(
     () => import("./exports/exports"),
     // A new context entry (or membership version) drops the downloads of the previous one.
@@ -485,7 +533,7 @@ const exportsRoute = createRoute({
 const referencesRoute = createRoute({
   getParentRoute: () => organizationRoute,
   path: "references",
-  ...view("references"),
+  ...view("references", "Tabelas de referência"),
   component: organizationPage(
     () => import("./documents/references"),
     (m, { org, contextKey }) => <m.References org={org} contextKey={contextKey} />,
@@ -506,7 +554,7 @@ const developerPage = organizationPage(
 const developerRoute = createRoute({
   getParentRoute: () => organizationRoute,
   path: "developer/$developerSection",
-  ...view("developer"),
+  ...view("developer", sectionTitle("developerSection", developerTitles)),
   component: developerPage,
   // Only for those `Projects` opens the area to; "Conectar meu sistema" without a project lists
   // none. An unknown section only leaves the answer unclaimed.
@@ -520,7 +568,7 @@ const developerRoute = createRoute({
 const projectRoute = createRoute({
   getParentRoute: () => organizationRoute,
   path: "developer/$developerSection/$projectId",
-  ...view("developer"),
+  ...view("developer", sectionTitle("developerSection", projectTitles)),
   component: developerPage,
   loader: organizationLoader<{
     organizationSlug: string;
@@ -541,7 +589,7 @@ const projectRoute = createRoute({
 const importsRoute = createRoute({
   getParentRoute: () => organizationRoute,
   path: "imports",
-  ...view("imports"),
+  ...view("imports", "Importar XML"),
   component: organizationPage(
     () => import("./imports/imports"),
     (m, { org, contextKey }) => (
@@ -569,7 +617,7 @@ const importsRoute = createRoute({
 const danfeLookupRoute = createRoute({
   getParentRoute: () => organizationRoute,
   path: "imports/danfe",
-  ...view("danfe"),
+  ...view("danfe", "Consultar DANFE"),
   component: organizationPage(
     () => import("./imports/danfe-lookup"),
     (m, { org }) => <m.DanfeLookup org={org} />,
@@ -578,7 +626,7 @@ const danfeLookupRoute = createRoute({
 const documentsRoute = createRoute({
   getParentRoute: () => organizationRoute,
   path: "documents",
-  ...view("documents"),
+  ...view("documents", "Documentos"),
   component: organizationPage(
     () => import("./documents/documents"),
     (m, { org, contextKey }) => <m.Documents org={org} contextKey={contextKey} />,
@@ -615,7 +663,7 @@ const documentsRoute = createRoute({
 const issuancesRoute = createRoute({
   getParentRoute: () => organizationRoute,
   path: "issuances",
-  ...view("issuances"),
+  ...view("issuances", "Emissões NFS-e"),
   component: organizationPage(
     () => import("./issuance/issuances"),
     // Produção is the company's real issuance, released inside the page (ADR 0013).
