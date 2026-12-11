@@ -16,7 +16,6 @@ import {
   planCapacity,
   PLATFORM_PLANS,
 } from "./lib/planCatalog";
-import { ANNUAL_PRICE_LOOKUP_KEYS } from "./lib/billingStripe";
 import { planFor } from "./lib/usageCore";
 import { nextMark, planEnded } from "./lib/usageValues";
 import {
@@ -89,12 +88,12 @@ const termView = v.object({
    */
   renews: v.boolean(),
   /**
-   * The upgrade on sale now, priced by the server (`termUpgradeCents`) over the `months` left,
-   * the current one whole, from `from`, the start of the current term month, to the end of the
-   * term. It closes 72 hours before `endsAt` (`closesAt`).
+   * The upgrades on sale now, one per tier above the one the term has this month, cheapest first
+   * (#720): each priced by the server (`termUpgradeCents`) over the `months` left, the current one
+   * whole, from `from`, the start of the current term month, to the end of the term. They close
+   * 72 hours before `endsAt` (`closesAt`). Empty when none is sold.
    */
-  upgrade: v.union(
-    v.null(),
+  upgrades: v.array(
     v.object({
       tier: paidTier,
       amountCents: v.number(),
@@ -105,12 +104,14 @@ const termView = v.object({
   ),
 });
 type TermView = typeof termView.type;
+/** The tiers an annual term may be raised to, cheapest first (#720). */
+const UPGRADE_TIERS = ["intermediate", "large"] as const;
 
 /**
  * The organization's annual terms for the console: in force or scheduled, and the rescinded ones
  * whose access has not ended, except a renewal rescinded with the term it followed (`after`).
- * The upgrade is offered on the active term covering `now` while no term is scheduled, as
- * `upgradableTerm` sells it. `marks` are the instants after which the views change by time alone:
+ * The upgrades are offered on the active term covering `now` while no term is scheduled, as
+ * `upgradableTerm` sells them: to each tier above the one the term has this month. `marks` are the instants after which the views change by time alone:
  * a start, an end, the access of a rescission, the next term month and the upgrade's close.
  */
 async function termViews(
@@ -151,7 +152,29 @@ async function termViews(
       marks.push(term.firstPeriod, term.endsAt, term.endsAt - UPGRADE_SWITCH_MARGIN);
       if (term.rescission?.accessEndsAt !== undefined) marks.push(term.rescission.accessEndsAt);
       if (month) marks.push(month.endsAt);
-      const amountCents = month === null ? null : termUpgradeCents(term, "large", month.startsAt);
+      const upgrades = month
+        ? UPGRADE_TIERS.flatMap((tier) => {
+            const amountCents = termUpgradeCents(term, tier, month.startsAt);
+            return amountCents === null
+              ? []
+              : [
+                  {
+                    tier,
+                    amountCents,
+                    months: remainingMonths(
+                      {
+                        startsAt: term.firstPeriod,
+                        endsAt: term.endsAt,
+                        anchor: chainAnchor(term),
+                      },
+                      month.startsAt,
+                    ),
+                    from: month.startsAt,
+                    closesAt: term.endsAt - UPGRADE_SWITCH_MARGIN,
+                  },
+                ];
+          })
+        : [];
       return [
         {
           id: term._id,
@@ -163,19 +186,7 @@ async function termViews(
           blocked: term.state === "scheduled" && term.blockedCode !== undefined,
           accessEndsAt: term.rescission?.accessEndsAt ?? null,
           renews: term.state !== "rescinded" && renewing(term.stripeSubscriptionId),
-          upgrade:
-            month === null || amountCents === null
-              ? null
-              : {
-                  tier: "large" as const,
-                  amountCents,
-                  months: remainingMonths(
-                    { startsAt: term.firstPeriod, endsAt: term.endsAt, anchor: chainAnchor(term) },
-                    month.startsAt,
-                  ),
-                  from: month.startsAt,
-                  closesAt: term.endsAt - UPGRADE_SWITCH_MARGIN,
-                },
+          upgrades,
         },
       ];
     });
@@ -276,7 +287,7 @@ export const overview = query({
             concurrency,
             limits,
             capacity,
-            ...(annualOnSale && tier !== "free" && ANNUAL_PRICE_LOOKUP_KEYS[tier] !== undefined
+            ...(annualOnSale && tier !== "free"
               ? { annualCents: PLATFORM_PLANS[tier].annualCents }
               : {}),
           };

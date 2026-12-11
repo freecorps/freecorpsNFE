@@ -275,9 +275,12 @@ function annualOn(): PlansOverview {
     ...base,
     annualEnabled: true,
     offers: base.offers.map((offer) =>
-      offer.tier === "free" || offer.tier === "essential"
+      offer.tier === "free"
         ? offer
-        : { ...offer, annualCents: offer.tier === "intermediate" ? 149000 : 499000 },
+        : {
+            ...offer,
+            annualCents: { essential: 50000, intermediate: 149000, large: 499000 }[offer.tier],
+          },
     ),
   };
 }
@@ -292,11 +295,11 @@ function term(patch: Partial<Term> = {}): Term {
     blocked: false,
     accessEndsAt: null,
     renews: false,
-    upgrade: null,
+    upgrades: [],
     ...patch,
   };
 }
-const upgrade = (patch: Partial<NonNullable<Term["upgrade"]>> = {}) => ({
+const upgrade = (patch: Partial<Term["upgrades"][number]> = {}) => ({
   tier: "large" as const,
   amountCents: 349999,
   months: 12,
@@ -331,9 +334,10 @@ it("the annual selector shows the catalog price and the savings over 12 months",
   expect(rows[3]!.textContent).toMatch(/Economia de R\$\s298,00 sobre 12 mensalidades/);
   expect(rows[4]!.textContent).toMatch(/R\$\s4\.990,00por 12 meses/);
   expect(rows[4]!.textContent).toMatch(/Economia de R\$\s998,00/);
-  // The Sandbox has no annual, and the Essencial has none on sale (#708): monthly price.
+  // The Sandbox has no annual; the Essencial's is 12 months for the price of 10 (#720).
   expect(rows[1]!.textContent).toContain("Só Sandbox, sem vencimento");
-  expect(rows[2]!.textContent).toMatch(/R\$\s50,00por mês/);
+  expect(rows[2]!.textContent).toMatch(/R\$\s500,00por 12 meses/);
+  expect(rows[2]!.textContent).toMatch(/Economia de R\$\s100,00 sobre 12 mensalidades/);
 });
 
 it("shows the term in force with its payment method, start, end and the support rule to rescind", () => {
@@ -405,12 +409,12 @@ it("upgrades a card term in the Stripe Checkout, and closes it in the last 72 ho
     terms: [
       term({
         renews: true,
-        upgrade: upgrade({ months: 1, amountCents: 29166, closesAt: NOW + 1 }),
+        upgrades: [upgrade({ months: 1, amountCents: 29166, closesAt: NOW + 1 })],
       }),
     ],
   };
   const view = show();
-  expect(screen.getByText(/R\$\s291,66 pelo último mês/)).toBeTruthy();
+  expect(screen.getByText(/Grande por R\$\s291,66, pelo último mês/)).toBeTruthy();
   await click("Mudar para Grande anual");
   expect(screen.getByRole("alertdialog").textContent).toContain("Você será levado ao Stripe");
   expect(screen.getByRole("alertdialog").textContent).toContain(
@@ -438,8 +442,44 @@ it("upgrades a card term in the Stripe Checkout, and closes it in the last 72 ho
   vi.unstubAllGlobals();
 });
 
+it("an Essencial term offers the Intermediário and the Grande, each at its own price (#720)", async () => {
+  clock();
+  vi.stubGlobal("location", { search: "", assign: vi.fn() });
+  state.data = {
+    ...annualOn(),
+    terms: [
+      term({
+        tier: "essential",
+        renews: true,
+        upgrades: [
+          upgrade({ tier: "intermediate", amountCents: 99000 }),
+          upgrade({ tier: "large", amountCents: 449000 }),
+        ],
+      }),
+    ],
+  };
+  show();
+  expect(
+    screen.getByText(
+      /Intermediário por R\$\s990,00 ou Grande por R\$\s4\.490,00, pelos 12 meses restantes/,
+    ),
+  ).toBeTruthy();
+  await click("Mudar para Intermediário anual");
+  const dialog = screen.getByRole("alertdialog");
+  expect(dialog.textContent).toContain("Mudar para Intermediário anual?");
+  expect(dialog.textContent).toMatch(/R\$\s990,00 pelos 12 meses restantes do plano anual/);
+  expect(dialog.textContent).toContain("a renovação passa a ser do Intermediário anual");
+  await click("Ir para o Stripe");
+  expect(state.checkout.mock.calls[0]![0]).toMatchObject({
+    tier: "intermediate",
+    cycle: "annual",
+    start: "upgrade",
+  });
+  vi.unstubAllGlobals();
+});
+
 it("only managers see the upgrade", () => {
-  state.data = { ...annualOn(), terms: [term({ upgrade: upgrade() })] };
+  state.data = { ...annualOn(), terms: [term({ upgrades: [upgrade()] })] };
   show("viewer");
   expect(screen.queryByRole("button", { name: /Mudar para/ })).toBeNull();
 });
@@ -454,7 +494,7 @@ it.each([
   ["RATE_LIMITED", "Muitas consultas seguidas. Aguarde um minuto."],
 ])("explains %s in Portuguese", async (refusal, text) => {
   clock();
-  state.data = { ...annualOn(), terms: [term({ renews: true, upgrade: upgrade() })] };
+  state.data = { ...annualOn(), terms: [term({ renews: true, upgrades: [upgrade()] })] };
   state.checkout.mockRejectedValueOnce(new ConvexError({ code: refusal }));
   show();
   await click("Mudar para Grande anual");
@@ -465,7 +505,7 @@ it.each([
 
 it("a sale that waits for the plan in force says when it becomes available", async () => {
   clock();
-  state.data = { ...annualOn(), terms: [term({ renews: true, upgrade: upgrade() })] };
+  state.data = { ...annualOn(), terms: [term({ renews: true, upgrades: [upgrade()] })] };
   state.checkout.mockRejectedValueOnce(
     new ConvexError({ code: "PLAN_UNAVAILABLE", availableAt: Date.UTC(2026, 10, 1) }),
   );
@@ -481,7 +521,7 @@ it("a card term that no longer renews says so, and its upgrade does not promise 
   clock();
   state.data = {
     ...annualOn(),
-    terms: [term({ renews: false, upgrade: upgrade() })],
+    terms: [term({ renews: false, upgrades: [upgrade()] })],
   };
   show();
   const card = screen.getByRole("region", { name: "Plano anual em vigor" });
@@ -510,7 +550,7 @@ it("after the card Checkout goes away, the upgrade is a new intention", async ()
   clock();
   state.data = {
     ...annualOn(),
-    terms: [term({ renews: true, upgrade: upgrade({ closesAt: END }) })],
+    terms: [term({ renews: true, upgrades: [upgrade({ closesAt: END })] })],
   };
   state.checkout.mockRejectedValue(new ConvexError({ code: "BILLING_UNAVAILABLE" }));
   const view = show();

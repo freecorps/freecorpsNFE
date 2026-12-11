@@ -4,6 +4,7 @@ import { api, internal } from "../../platform/convex/_generated/api";
 import { platformTest, person } from "./platform";
 import type { CatalogPrices } from "../../platform/convex/lib/billingStripe";
 import { addMonths, termEndsAt } from "../../platform/convex/lib/annualTerms";
+import { PLATFORM_PLANS } from "../../platform/convex/lib/planCatalog";
 
 /**
  * Fixtures of the card subscription suites through Stripe (#556): a synthetic Stripe API answered
@@ -68,6 +69,7 @@ export const price = (id: string, lookup: string, amount: number, interval = "mo
 export const YEARLY_PRICES = [
   price("price_int_year", "fnfe_plan_intermediate_annual_brl", 149000, "year"),
   price("price_large_year", "fnfe_plan_large_annual_brl", 499000, "year"),
+  price("price_essential_year", "fnfe_plan_essential_annual_brl", 50000, "year"),
 ];
 
 /** A minimal Stripe: what the platform calls, what it sent, and failures on demand. */
@@ -313,7 +315,11 @@ export const cycleInvoice = (
   ...fields,
 });
 export const yearlyPriceOf = (tier: string) =>
-  tier === "large" ? "price_large_year" : "price_int_year";
+  tier === "large"
+    ? "price_large_year"
+    : tier === "essential"
+      ? "price_essential_year"
+      : "price_int_year";
 /**
  * The first invoice of an annual Checkout (ADR 0012, slice 2b): the whole year charged at the
  * signing, the yearly line from `start`, the subscription's anchor, to the same day and time a
@@ -325,7 +331,7 @@ export const annualStartInvoice = (
   organizationId: string,
   {
     tier = "intermediate",
-    amount = tier === "large" ? 499000 : 149000,
+    amount = PLATFORM_PLANS[tier as "intermediate"].annualCents,
     start = s(Date.now()) * 1000,
     end = termEndsAt(start),
     paidAt = Date.now(),

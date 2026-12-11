@@ -20,9 +20,11 @@ export const PRICE_LOOKUP_KEYS = {
 } as const;
 /**
  * Yearly prices of the annual plan (ADR 0010, decision 9), optional: see `readAnnualPrices`. A
- * tier without a key has no annual on sale: the Essencial, until its annual ships (#708).
+ * tier whose yearly price is missing in Stripe is not sold annually (`checkout` refuses before
+ * any session); the Essencial's annual ships with #720.
  */
-export const ANNUAL_PRICE_LOOKUP_KEYS: Partial<Record<PaidTier, string>> = {
+export const ANNUAL_PRICE_LOOKUP_KEYS: Record<PaidTier, string> = {
+  essential: "fnfe_plan_essential_annual_brl",
   intermediate: "fnfe_plan_intermediate_annual_brl",
   large: "fnfe_plan_large_annual_brl",
 };
@@ -162,13 +164,11 @@ export type Cycle = "monthly" | "annual";
 
 /** The prices in `body` with the lookup keys of `cycle` that charge exactly the catalog. */
 function readPrices(body: Json, livemode: boolean, cycle: Cycle) {
-  const keys: Partial<Record<PaidTier, string>> =
+  const keys: Record<PaidTier, string> =
     cycle === "annual" ? ANNUAL_PRICE_LOOKUP_KEYS : PRICE_LOOKUP_KEYS;
   const found: AnnualPrices = {};
   for (const price of list(body)) {
-    const tier = PAID_TIERS.find(
-      (name) => keys[name] !== undefined && keys[name] === price.lookup_key,
-    );
+    const tier = PAID_TIERS.find((name) => keys[name] === price.lookup_key);
     const recurring = obj(price.recurring);
     const id = str(price.id);
     const product = ref(price.product);

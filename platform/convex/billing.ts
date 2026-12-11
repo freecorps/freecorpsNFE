@@ -476,8 +476,6 @@ export const prepareCheckout = internalMutation({
       deny("PLAN_REQUEST_UNAVAILABLE");
     }
     if (annual && !(await annualEnabled(ctx))) deny("ANNUAL_DISABLED");
-    // A tier without a yearly price on sale (the Essencial, #708) has no annual start or upgrade.
-    if (annual && ANNUAL_PRICE_LOOKUP_KEYS[args.tier] === undefined) deny("PLAN_UNAVAILABLE");
     // One paid plan at a time (ADR 0012): the card annual is not sold while any term is in force
     // or scheduled, its last month included; it has no deferred start, and a card term renews by
     // its own subscription, at Stripe.
@@ -1198,7 +1196,8 @@ export const reconcile = internalMutation({
       // of the tier that a term bought by this subscription already reached, so its renewal is
       // the larger tier (ADR 0010, decision 9). Down only after that upgrade was withdrawn within
       // 7 days (`plans:undoTermUpgrade`): back to the yearly price of the tier the term returned
-      // to. Never to a monthly price.
+      // to, even across several upgrades withdrawn before this conference (#720). Never to a
+      // monthly price.
       const yearly = args.annualPrices[renewalTier];
       if (priced?.cycle !== "annual" || !yearly) return null;
       const up = PLATFORM_PLANS[renewalTier].annualCents > PLATFORM_PLANS[priced.tier].annualCents;
@@ -1207,10 +1206,7 @@ export const reconcile = internalMutation({
           (term) =>
             term.stripeSubscriptionId === sub.id &&
             termTierAt(term, now) === renewalTier &&
-            (up ||
-              !!term.undoneUpgrades?.some(
-                (undone) => undone.tier === priced.tier && undone.fromTier === renewalTier,
-              )),
+            (up || undoneDownTo(term, priced.tier, renewalTier)),
         )
       )
         return null;
@@ -1235,6 +1231,26 @@ export const reconcile = internalMutation({
     };
   },
 });
+
+/**
+ * Whether the upgrades withdrawn from `term` lead from `from` down to `to`: each withdrawn upgrade
+ * goes from the tier it bought back to the one it left, so two withdrawn in a row, Grande to
+ * Intermediário and then to Essencial, take the renewal from Grande to Essencial.
+ */
+function undoneDownTo(
+  term: Pick<Doc<"platformPlanTerms">, "undoneUpgrades">,
+  from: typeof paidTier.type,
+  to: typeof paidTier.type,
+) {
+  let tier = from;
+  // Each step goes to a cheaper tier, so there are at most as many as tiers.
+  for (let step = 0; step < 3 && tier !== to; step++) {
+    const undone = term.undoneUpgrades?.findLast((row) => row.tier === tier);
+    if (!undone) return false;
+    tier = undone.fromTier;
+  }
+  return tier === to;
+}
 
 const INVOICE_PAGE = 20;
 const MAX_INVOICE_PAGES = 10;

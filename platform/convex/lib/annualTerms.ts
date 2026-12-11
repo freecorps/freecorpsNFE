@@ -220,13 +220,15 @@ export const isTermReference = (ref: string) => REFERENCE.test(ref);
  * - holds positive integer cents and a valid purchase time;
  * - names at least one payment reference, valid and without repeats;
  * - has valid segments;
- * - records each upgrade charge (`upgrades`) once, inside the term and the money paid.
+ * - records each upgrade charge (`upgrades`) once, inside the term and the money paid, in the
+ *   order they were paid: each from a term month not before the previous one's.
  *
  * `tier` is the tier at the start; `segments` record only the upgrades. Each starts at the start
  * of a term month (`isTermMonthStart`), strictly after the previous one (the first strictly after
  * `firstPeriod`) and before `endsAt`, on a tier above the previous one: a downgrade only happens
  * at renewal. An upgrade in the first term month covers all 12, so it changes `tier` instead of
- * adding a segment.
+ * adding a segment. A second upgrade in the same term month (#720) raises that month's segment,
+ * or `tier`, again: the upgrades stack there, each leaving the tier the previous one bought.
  */
 export function assertTermShape(term: TermShape) {
   const anchor = term.anchor ?? term.firstPeriod;
@@ -272,15 +274,26 @@ export function assertTermShape(term: TermShape) {
   const tierAt = (at: number) =>
     term.segments.findLast((segment) => segment.fromPeriod <= at)?.tier ?? term.tier;
   let upgraded = 0;
-  for (const upgrade of term.upgrades ?? []) {
+  const upgrades = term.upgrades ?? [];
+  for (const [index, upgrade] of upgrades.entries()) {
+    const before = upgrades[index - 1];
+    const after = upgrades[index + 1];
+    // Upgrades of the same term month stack: the next one leaves the tier this one bought, and
+    // only the last of them is the tier the term has from that month.
+    const raisedAgain = after?.fromPeriod === upgrade.fromPeriod;
+    const stacked = before?.fromPeriod === upgrade.fromPeriod;
     if (
       !isTermMonthStart(term.firstPeriod, upgrade.fromPeriod, anchor) ||
       upgrade.fromPeriod < term.firstPeriod ||
       upgrade.fromPeriod >= term.endsAt ||
-      tierAt(upgrade.fromPeriod) !== upgrade.tier ||
+      (before !== undefined && upgrade.fromPeriod < before.fromPeriod) ||
+      (raisedAgain
+        ? after.fromTier !== upgrade.tier
+        : tierAt(upgrade.fromPeriod) !== upgrade.tier) ||
       // The tier it left: the one in force just before. In the first term month the upgrade
       // replaced `tier` itself, so only the order of the tiers is checked below.
-      (upgrade.fromPeriod > term.firstPeriod &&
+      (!stacked &&
+        upgrade.fromPeriod > term.firstPeriod &&
         tierAt(upgrade.fromPeriod - 1) !== upgrade.fromTier) ||
       PLATFORM_PLANS[upgrade.fromTier].monthlyCents >= PLATFORM_PLANS[upgrade.tier].monthlyCents ||
       !term.references.includes(upgrade.reference) ||

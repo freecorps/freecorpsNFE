@@ -4,6 +4,7 @@ import type { Id } from "../../platform/convex/_generated/dataModel";
 import { termEndsAt } from "../../platform/convex/lib/annualTerms";
 import { activateCatalogPlan } from "../../platform/convex/lib/planCore";
 import { insertTerm } from "../../platform/convex/lib/planTerms";
+import { PLATFORM_PLANS } from "../../platform/convex/lib/planCatalog";
 import {
   OCT,
   NOV,
@@ -34,8 +35,8 @@ export function annualCardSuite() {
     f: Fixture,
     {
       yearlyPrices = YEARLY_PRICES as Json[],
-      tier = "intermediate" as "intermediate" | "large",
-      renewalTier = undefined as "intermediate" | "large" | undefined,
+      tier = "intermediate" as "essential" | "intermediate" | "large",
+      renewalTier = undefined as "essential" | "intermediate" | "large" | undefined,
       anchor = OCT,
     } = {},
   ) {
@@ -52,7 +53,9 @@ export function annualCardSuite() {
     );
     const sub = f.fake.subscribe(CUSTOMER, tier, termEndsAt(anchor), anchor);
     // Stripe expands the item's price in a subscription: its lookup key says it is yearly.
-    (sub.items.data[0] as Json).price = YEARLY_PRICES[tier === "large" ? 1 : 0];
+    (sub.items.data[0] as Json).price = YEARLY_PRICES.find(
+      (price) => price.lookup_key === `fnfe_plan_${tier}_annual_brl`,
+    );
     return sub;
   }
   /** First invoice of an annual Checkout: the first year, charged at the signing, `OCT`. */
@@ -61,7 +64,7 @@ export function annualCardSuite() {
     subscription: string,
     {
       tier = "intermediate",
-      amount = tier === "large" ? 499000 : 149000,
+      amount = PLATFORM_PLANS[tier as "intermediate"].annualCents,
       paidAt = Date.now(),
       start = OCT,
       end = termEndsAt(start),

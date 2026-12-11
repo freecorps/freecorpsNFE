@@ -335,6 +335,12 @@ it("sells the annual card only with the switch on: charged at the payment, renew
   cleanup();
   state.data = overview({ annualEnabled: true });
   show();
+  // The Essencial has its annual too, at 12 months for the price of 10 (#720).
+  fireEvent.click(screen.getByRole("button", { name: "Assinar Essencial anual no cartão" }));
+  expect(screen.getByRole("alertdialog").textContent).toMatch(
+    /R\$\s500,00 são cobrados no pagamento/,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
   fireEvent.click(screen.getByRole("button", { name: "Assinar Grande anual no cartão" }));
   const dialog = screen.getByRole("alertdialog").textContent;
   expect(dialog).toMatch(/R\$\s4\.990,00 são cobrados no pagamento/);

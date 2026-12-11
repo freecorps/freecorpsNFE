@@ -314,7 +314,8 @@ export async function grantTerm(
  * Raises an `active` term to `upgrade.tier` from `upgrade.fromPeriod`, the start of one of its
  * term months, until its end (ADR 0010, decision 9), and grants the plan
  * now over `expectedVersion`. The end and the renewal date stay; the upgrade becomes a segment, or
- * the term's `tier` in its first term month, which it covers whole. The charge is added to
+ * the term's `tier` in its first term month, which it covers whole; a later upgrade in the same
+ * term month raises that segment, or `tier`, again (#720). The charge is added to
  * `references`, `paidCents` and `upgrades`; `purchasedAt` stays the annual charge's. The grant
  * goes through `activateCatalogPlan`, whose `allocatePlan` reserves the larger tier's stock in
  * this same transaction, before the plan is raised: any refusal throws and rolls the term back
@@ -333,11 +334,19 @@ export async function upgradeTerm(
   grant: { expectedVersion: number; actor: string; reason: string },
 ) {
   const first = upgrade.fromPeriod === term.firstPeriod;
+  // A second upgrade in the same term month raises the segment the first one opened (#720).
+  const again = term.segments.some((segment) => segment.fromPeriod === upgrade.fromPeriod);
   const fields = {
     tier: first ? upgrade.tier : term.tier,
     segments: first
       ? term.segments
-      : [...term.segments, { tier: upgrade.tier, fromPeriod: upgrade.fromPeriod }],
+      : again
+        ? term.segments.map((segment) =>
+            segment.fromPeriod === upgrade.fromPeriod
+              ? { ...segment, tier: upgrade.tier }
+              : segment,
+          )
+        : [...term.segments, { tier: upgrade.tier, fromPeriod: upgrade.fromPeriod }],
     references: [...term.references, upgrade.reference],
     paidCents: term.paidCents + upgrade.paidCents,
     upgrades: [
@@ -453,10 +462,11 @@ async function rescissionSummary(ctx: QueryCtx, term: Doc<"platformPlanTerms">) 
 }
 
 /**
- * Rescinds one term at `now` (`termRescission`). An upgrade whose payment is still within its 7
- * days, while the annual charge is not, is withdrawn first, as `undoTermUpgrade` would: refunded
- * in full, and the used months priced at the tier before it. The plan the term granted ends at
- * `accessEndsAt`, at the tier the term has then.
+ * Rescinds one term at `now` (`termRescission`). Each upgrade whose payment is still within its 7
+ * days, while the annual charge is not, is withdrawn first, last first, as `undoTermUpgrade`
+ * would: refunded in full, and the used months priced at the tier before it. The withdrawal stops
+ * at the first upgrade past its 7 days; the ones before it were paid earlier. The plan the term
+ * granted ends at `accessEndsAt`, at the tier the term has then.
  */
 async function rescindOne(
   ctx: MutationCtx,
@@ -466,12 +476,12 @@ async function rescindOne(
 ) {
   let current = term;
   let withdrawn = {};
-  if (!withinWithdrawal(term.purchasedAt, now) && withdrawableUpgrade(term, now)) {
-    const { upgrade, fields } = withoutLastUpgrade(term);
+  while (!withinWithdrawal(term.purchasedAt, now) && withdrawableUpgrade(current, now)) {
+    const { upgrade, fields } = withoutLastUpgrade(current);
     withdrawn = {
       ...fields,
       undoneUpgrades: [
-        ...(term.undoneUpgrades ?? []),
+        ...(current.undoneUpgrades ?? []),
         {
           ...upgrade,
           key: input.key,

@@ -300,19 +300,19 @@ O anual dá 12 meses pelo preço de 10
 e 9). O [Checkout anual](#checkout-anual) do cartão o vende, só com o
 interruptor ligado, que está ligado na produção desde 09/12/2026. Uma fatura anual paga vira termo
 ([Fatura anual do cartão](#fatura-anual-do-cartão)). O
-[upgrade](#upgrade-do-anual) do Intermediário anual para o Grande anual
-também é pelo cartão. A [rescisão](#rescisão-do-anual), com o
+[upgrade](#upgrade-do-anual) do anual para um plano maior, uma ou mais
+vezes no mesmo termo, também é pelo cartão. A [rescisão](#rescisão-do-anual), com o
 reembolso calculado pelo servidor, e o upgrade desfeito em 7 dias passam pelo
 operador. A [tela do console](#tela-do-anual-no-console) só mostra o anual
 com o interruptor ligado.
 
-- **Preço.** `annualCents` em `planCatalog.ts`: R$ 1.490 no Intermediário e
-  R$ 4.990 no Grande. O Sandbox não tem anual. O Essencial tem o preço anual
-  decidido (`annualCents` de R$ 500, 12 meses pelo preço de 10), mas **não está
-  à venda**: não há lookup key anual dele em `ANNUAL_PRICE_LOOKUP_KEYS`, o
-  servidor recusa o ciclo anual com `PLAN_UNAVAILABLE` e a oferta de
-  `plans:overview` não traz `annualCents` para ele. Fica para uma PR seguinte,
-  com o desenho do upgrade do anual do Essencial.
+- **Preço.** `annualCents` em `planCatalog.ts`: R$ 500 no Essencial (#720),
+  R$ 1.490 no Intermediário e R$ 4.990 no Grande, 12 meses pelo preço de 10.
+  O Sandbox não tem anual. O anual de cada tier só é vendido com o preço
+  anual dele conferido no Stripe ([Fatura anual do cartão](#fatura-anual-do-cartão)):
+  sem `fnfe_plan_essential_annual_brl`, o Checkout do Essencial anual é
+  recusado com `BILLING_UNAVAILABLE` antes de abrir sessão, sem cobrar nada,
+  e os outros anuais continuam à venda.
 - **Interruptor.** `platformPlanSettings.annual` (`enabled`, `evidence`,
   `updatedAt`) fica desligado quando ausente. Só o operador o altera, pela
   mutation interna `plans:configureAnnual`, com `expectedVersion` e evidência
@@ -461,8 +461,8 @@ com o interruptor ligado.
     corrente, ou termina na hora dentro dos 7 dias. Pela
     [ADR 0012](../adr/0012-periodo-por-aniversario.md#3-reembolso-pelo-mês-da-assinatura),
     o acesso vai até o fim do mês corrente do termo.
-  - O upgrade do Intermediário anual para o Grande anual mantém a data de
-    renovação, e a renovação passa a ser do Grande anual.
+  - O upgrade do anual para um plano maior mantém a data de renovação, e a
+    renovação passa a ser do plano novo.
 - **Termos.** A seção 5A dos [termos de uso 1.0](../termos/arquivo/termos-de-uso-2026-11-01.md) trata o anual desde a
   publicação, em 01/11/2026: início no dia 1 no cartão e imediato só no Pix,
   recusa da admissão antes da cobrança, upgrade, "Não renovar", "Rescindir",
@@ -519,8 +519,8 @@ manual de um termo cujo início passou sem ativação.
 Uma fatura anual paga vira termo. O [Checkout anual](#checkout-anual) cria
 a assinatura que a gera.
 
-- **Preços anuais.** Lookup keys `fnfe_plan_intermediate_annual_brl` e
-  `fnfe_plan_large_annual_brl`, lidas na mesma consulta dos preços mensais
+- **Preços anuais.** Lookup keys `fnfe_plan_essential_annual_brl`,
+  `fnfe_plan_intermediate_annual_brl` e `fnfe_plan_large_annual_brl`, lidas na mesma consulta dos preços mensais
   (`readAnnualPrices`, `lib/billingStripe.ts`). Cada uma vale se o preço
   estiver ativo, em BRL, recorrente anual (`interval: year`,
   `interval_count: 1`), licenciado e com `unit_amount` igual a `annualCents`.
@@ -785,34 +785,46 @@ sandbox.
 
 ### Upgrade do anual
 
-O Intermediário anual sobe para o Grande anual no meio do termo (ADR 0010,
-decisão 9, e decisão do dono de 30/10/2026). O pedido é o do anual, com
-`cycle: "annual"` e `start: "upgrade"`, em `billing:checkout`:
+O anual sobe para um plano maior no meio do termo (ADR 0010, decisão 9, e
+decisão do dono de 30/10/2026): o Essencial anual para o Intermediário ou o
+Grande, e o Intermediário anual para o Grande (#720). O cliente escolhe o
+destino. O pedido é o do anual, com `cycle: "annual"`, `start: "upgrade"` e o
+`tier` de destino, em `billing:checkout`:
 
-- **Preço.** (R$ 4.990 − R$ 1.490) × meses restantes / 12, com o mês
-  corrente contado inteiro e o total arredondado para baixo uma vez
-  (`termUpgradeCents`, `lib/planTerms.ts`). Do 2º ao 12º mês, R$ 3.208,33 a
-  R$ 291,66; no 1º mês, R$ 3.500. O mês do termo da compra, contado da
-  âncora da cadeia, fixa o preço: o Checkout expira 5 minutos antes do fim
-  desse mês do termo.
-- **Termo.** `upgradeTerm` (`lib/planCore.ts`) abre um segmento do Grande a
+- **Preço.** (preço anual do destino − preço anual do tier que o termo tem
+  no mês corrente) × meses restantes / 12, com o mês corrente contado
+  inteiro e o total arredondado para baixo uma vez (`termUpgradeCents`,
+  `lib/planTerms.ts`). Do Intermediário ao Grande, do 2º ao 12º mês,
+  R$ 3.208,33 a R$ 291,66; no 1º mês, R$ 3.500. Do Essencial, no 1º mês,
+  R$ 990 ao Intermediário e R$ 4.490 ao Grande; no 5º mês, R$ 660 e
+  R$ 2.993,33. O mês do termo da compra, contado da âncora da cadeia, fixa o
+  preço: o Checkout expira 5 minutos antes do fim desse mês do termo.
+- **Mais de uma mudança por termo.** Depois de um upgrade, o termo continua
+  oferecendo os tiers acima do novo, precificados a partir dele: o Essencial
+  que subiu para o Intermediário ainda sobe para o Grande, no mesmo mês do
+  termo ou num seguinte. Cada mudança é uma cobrança própria, com os próprios
+  7 dias de arrependimento. Duas mudanças no mesmo mês somam o mesmo que a
+  mudança direta: R$ 660 + R$ 2.333,33 = R$ 2.993,33 no 5º mês.
+- **Termo.** `upgradeTerm` (`lib/planCore.ts`) abre um segmento do destino a
   partir do início do mês corrente do termo (`termMonth`, contado da âncora
   da cadeia); no 1º mês, que o upgrade cobre inteiro, troca o `tier` do
   termo. Num termo de 10/10 às 12:00 UTC, um upgrade pedido em 11/02 vale
   desde 10/02 às 12:00 UTC, e o mês que ele precifica termina em 10/03 às
-  12:00 UTC. `endsAt`, a
-  data de renovação e `purchasedAt` não mudam. A cobrança entra em
-  `references`, em `paidCents` e em `upgrades`.
+  12:00 UTC. Um segundo upgrade no mesmo mês sobe o segmento desse mês (ou o
+  `tier`, no 1º mês) em vez de abrir outro. `endsAt`, a data de renovação e
+  `purchasedAt` não mudam. Cada cobrança entra em `references`, em
+  `paidCents` e em `upgrades`, na ordem do pagamento, com o tier que deixou
+  (`fromTier`) e o que comprou (`assertTermShape`).
 - **Estoque.** O plano sobe por `activateCatalogPlan`, cujo `allocatePlan`
-  reserva, na mesma transação e antes de conceder, o estoque do Grande. O
+  reserva, na mesma transação e antes de conceder, o estoque do destino. O
   estoque de arquivos e de banco e a janela de admissão precisam comportar a
   reserva; senão, nada sobe. Não há aporte de custódia: a
   [ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md) o retirou, e
   `allocateOffer` deixou de reservá-lo e de recusar por ele.
-- **Renovação.** Passa a ser do Grande anual: a assinatura muda de preço.
+- **Renovação.** Passa a ser do anual do destino: a assinatura muda de preço.
 - **Downgrade.** Continua recusado no meio do termo: o Intermediário num
-  termo já Grande responde `PLAN_UNAVAILABLE`, e a assinatura anual não
-  desce de preço (`billing:changeRenewal`). A exceção é o upgrade desfeito
+  termo já Grande, ou o mesmo tier, responde `PLAN_UNAVAILABLE`, e a
+  assinatura anual não desce de preço (`billing:changeRenewal`). A exceção é o upgrade desfeito
   pelo operador em 7 dias ([Rescisão do anual](#rescisão-do-anual)).
 
 Recusas, antes de qualquer chamada ao Stripe:
@@ -877,12 +889,12 @@ mês dele.
   `billing_cycle_anchor: unchanged`, e com chave de idempotência. A troca só
   sobe, de um preço anual conferido para outro, e só quando um termo
   comprado por essa assinatura já tem o tier de `renewalTier` no mês
-  corrente. A cobrança no aniversário é então do Grande anual e cria um
-  termo do Grande, sem intervalo e sem nova reserva. Com "Não renovar", a
+  corrente. A cobrança no aniversário é então do anual do destino e cria um
+  termo desse tier, sem intervalo e sem nova reserva. Com "Não renovar", a
   troca espera a retomada.
 - **Renovação abaixo do upgrade.** Se a troca não chegou ao Stripe antes da
-  âncora (falha da API, evento perdido), a renovação sai pelo Intermediário
-  anual. O dinheiro entrou por esse preço, então a fatura vira um termo do
+  âncora (falha da API, evento perdido), a renovação sai pelo anual do tier
+  anterior, como o Intermediário. O dinheiro entrou por esse preço, então a fatura vira um termo do
   Intermediário, mas a concessão fica `applied` com `RENEWAL_BELOW_UPGRADE`
   e aparece em `billing:overview` (`reviews`) até `billing:resolveReview`.
   A conta passa a renovar pelo Intermediário. Se a troca chegou ao Stripe
@@ -948,6 +960,9 @@ emissão) e, nas duas primeiras, `key` (8 a 100 caracteres
     R$ 894;
   - upgrade no 5º mês por R$ 2.333,33 e rescisão no 8º: R$ 3.823,33 −
     (4 × R$ 149 + 4 × R$ 499) = R$ 1.231,33;
+  - Essencial anual que subiu para o Intermediário no 5º mês (R$ 660) e é
+    rescindido no 7º, fora dos 7 dias de cada cobrança: R$ 1.160 −
+    (4 × R$ 50 + 3 × R$ 149) = R$ 513;
   - a partir do 10º mês, zero.
 - **Termo ainda não começado**, como uma renovação agendada, ou ainda
   `scheduled` depois do início porque a ativação foi recusada
@@ -959,12 +974,16 @@ cobrança de upgrade (decisão do dono de 31/10/2026, na decisão 9 da ADR; a
 revisão jurídica da etapa D4 confirma, como nas renovações).
 `plans:undoTermUpgrade` desfaz o último upgrade do
 termo enquanto o pagamento dele (`paidAt`) está a até 7 × 24 h; depois,
-`WITHDRAWAL_ENDED`, e sem upgrade, `UPGRADE_NOT_FOUND`. É uma ação separada
+`WITHDRAWAL_ENDED`, e sem upgrade, `UPGRADE_NOT_FOUND`. Com mais de um
+upgrade, eles se desfazem do último ao primeiro, cada um nos 7 dias do
+próprio pagamento: o Essencial que subiu ao Intermediário e depois ao Grande
+volta ao Intermediário e, numa segunda chamada com outra chave, ao Essencial. É uma ação separada
 porque o termo continua, com as próprias regras:
 
 - a cobrança volta inteira (`refundCents` igual ao `paidCents` do upgrade);
 - o termo volta ao tier anterior: o segmento sai, ou, no 1º mês, `tier`
-  volta a `fromTier`. A cobrança sai de `upgrades` e de `paidCents`, fica em
+  volta a `fromTier`; depois de outro upgrade do mesmo mês, o segmento desse
+  mês volta a `fromTier`. A cobrança sai de `upgrades` e de `paidCents`, fica em
   `references`, para a referência nunca ser usada de novo, e passa a
   `undoneUpgrades`, com quem desfez, o motivo, o momento, a chave e a ação
   que desfez (`via`: `undo` ou `rescission`);
@@ -972,16 +991,19 @@ porque o termo continua, com as próprias regras:
 - no cartão, `renewalTier` da conta volta ao tier anterior, e a
   reconciliação passa a assinatura anual de volta ao preço anual dele, com
   `proration_behavior: none` e `billing_cycle_anchor: unchanged`. É a única
-  troca para baixo que ela faz, e só para um termo dessa assinatura com o
-  upgrade desfeito. A renovação volta a ser do Intermediário anual. Depois
+  troca para baixo que ela faz, e só para um termo dessa assinatura cujos
+  upgrades desfeitos levam do preço atual ao tier de `renewalTier`: dois
+  desfeitos antes da reconciliação descem do Grande ao Essencial numa troca
+  só. A renovação volta a ser do anual do tier anterior. Depois
   do fim do termo, a renovação já foi cobrada: `renewalTier` não muda, e o
   plano em vigor, que é o do termo novo, também não; o reembolso é só o da
   cobrança do upgrade.
 
-Uma rescisão feita nos 7 dias de um upgrade, fora dos 7 dias da cobrança
-anual, desfaz esse upgrade antes, do mesmo jeito, e calcula sobre o termo
-sem ele. O cliente recebe o upgrade inteiro e os meses voltam ao preço do
-Intermediário, o que nunca dá menos que manter o upgrade.
+Uma rescisão feita fora dos 7 dias da cobrança anual desfaz antes, do mesmo
+jeito, cada upgrade ainda nos 7 dias do próprio pagamento, do último ao
+primeiro, e para no primeiro que já passou deles; calcula sobre o termo sem
+eles. O cliente recebe esses upgrades inteiros e os meses voltam ao preço
+do tier anterior, o que nunca dá menos que mantê-los.
 
 **O que a rescisão faz**, na mesma transação:
 
@@ -1142,11 +1164,13 @@ em vigor no `asOf`.
   segmentos e fim do acesso aparecem como instantes UTC
   (`formatUtcInstant`, `apps/console/src/lib/format.ts`).
 - **Upgrade.** Com o anual à venda e sem termo agendado, o termo `active`
-  que cobre o instante traz `upgrade`: o preço de `termUpgradeCents`, os
+  que cobre o instante traz `upgrades`, um por tier acima do que o termo tem
+  no mês, do mais barato ao mais caro: o preço de `termUpgradeCents`, os
   meses restantes, `from`, o início do mês corrente do termo, e `closesAt`,
-  72 horas antes do fim. "Mudar para Grande anual" abre o Checkout e fica
-  desabilitado a partir de `closesAt`. A confirmação só promete a renovação
-  no Grande anual quando o termo renova. O Checkout de upgrade aberto
+  72 horas antes do fim. Num Essencial são "Mudar para Intermediário anual"
+  e "Mudar para Grande anual"; cada botão abre o Checkout do seu destino e
+  fica desabilitado a partir de `closesAt`. A confirmação só promete a
+  renovação no anual do destino quando o termo renova. O Checkout de upgrade aberto
   aparece como a cobrança da mudança, não como um anual novo. Quando o Checkout some
   (concluído ou abandonado em "Desistir"), a próxima tentativa usa uma nova
   chave de idempotência.
@@ -1295,10 +1319,12 @@ No painel do Stripe, antes de ligar:
    (`fnfe_plan_essential_monthly_brl`, R$ 50,00, mensal, licenciado), no Stripe
    de teste e no `live`: sem ele, o Essencial não é vendido.
 2. Antes do anual por cartão, criar nos mesmos produtos os preços
-   recorrentes anuais em BRL (`fnfe_plan_intermediate_annual_brl` a
-   R$ 1.490 e `fnfe_plan_large_annual_brl` a R$ 4.990, cobrança anual,
-   licenciados) e fazer, no modo de teste, as provas do
-   [Checkout anual](#checkout-anual).
+   recorrentes anuais em BRL (`fnfe_plan_essential_annual_brl` a R$ 500,
+   `fnfe_plan_intermediate_annual_brl` a R$ 1.490 e
+   `fnfe_plan_large_annual_brl` a R$ 4.990, cobrança anual, licenciados) e
+   fazer, no modo de teste, as provas do [Checkout anual](#checkout-anual).
+   O do Essencial (#720) precisa existir no Stripe de teste e no `live`
+   para o Essencial anual ser vendido; sem ele, só esse anual é recusado.
 3. Criar o endpoint com os eventos listados e guardar o segredo no deployment.
 4. Portal do cliente: permitir trocar cartão e ver faturas; **desligar
    cancelamento e troca de plano** na configuração padrão usada pela aplicação.
@@ -1329,7 +1355,7 @@ O arquivo guarda uma chave restrita própria da conferência (`rk_`, ou `sk_`;
 `test` ou `live`), só com leitura em Prices, Webhook Endpoints e Customer
 portal, separada da que o deployment usa. Sem `--endpoint`, a URL esperada é a
 de produção. `--endpoint` muda a URL esperada,
-por exemplo para a validação. O comando confere os cinco preços (três mensais e os dois anuais) com as regras
+por exemplo para a validação. O comando confere os seis preços (três mensais e três anuais) com as regras
 de `readCatalogPrices` e `readAnnualPrices`, um único endpoint ativo nessa URL
 com todos os eventos assinados e a configuração padrão do portal com as regras
 de `readPortalSession`. Sai com 0 se tudo passar, 1 se algum item falhar e 2
@@ -1738,8 +1764,8 @@ da matriz continuam valendo: 3DS, disputas, Smart Retries e e-mails não foram d
 
 Registro datado: descreve os quatro preços de então. A #708 acrescenta o preço
 mensal do Essencial, que precisa existir no Stripe de teste e no `live` para o
-Essencial ser vendido (item 1 da [Configuração](#configuração)); a
-conferência passa a exigir cinco preços.
+Essencial ser vendido (item 1 da [Configuração](#configuração)), e a #720, o
+anual dele (item 2); a conferência passa a exigir seis preços.
 
 Feita pelo mantenedor e registrada na
 [#35](https://github.com/freecorps/freecorpsNFE/issues/35), na ordem acima:
