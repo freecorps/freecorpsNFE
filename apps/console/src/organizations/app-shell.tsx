@@ -35,6 +35,7 @@ import { EnvironmentStamp } from "../lib/environment-stamp";
 import { ProductEnvironmentProvider, useProductEnvironment } from "../lib/product-environment";
 import { environmentNames, type Deployment, type ProductEnvironment } from "../lib/deployment";
 import { Skeleton } from "../ui/layout";
+import { QUERY_CACHE_EXPIRATION_MS } from "../lib/convex-query";
 import { Menu, MenuGroup, MenuHeader, MenuItem, MenuRadioItem, MenuSeparator } from "../ui/menu";
 import { themeLabels, useTheme } from "../ui/theme";
 import { focusableIn, lockDocumentScroll, trapTab } from "../ui/focus";
@@ -291,17 +292,33 @@ function PendingAccount() {
 }
 
 /**
+ * How long the switcher keeps its list after the person stops using it: the minute the
+ * organization's query cache keeps a page. Closing and reopening within it shows every page
+ * already loaded, with no "Carregando…" (#627).
+ */
+export const SWITCHER_LIST_HOLD_MS = QUERY_CACHE_EXPIRATION_MS;
+
+/**
  * Seletor de organização no topo da lateral ("Equipe Ipê ▾"). A lista só é assinada enquanto a
  * pessoa vai usá-la: o menu aberto, ou o ponteiro ou o foco no botão, que a pedem antes do clique
- * (#567). O botão mostra a organização atual, que já vem do contexto.
+ * (#567), e por `SWITCHER_LIST_HOLD_MS` depois. Soltar a assinatura descarta as páginas que
+ * "Carregar mais" trouxe, então ela fica um pouco além do interesse (#627). O botão mostra a
+ * organização atual, que já vem do contexto.
  */
 function OrganizationSwitcher({ value }: { value: ShellOrganization }) {
   const { org, contextKey, onSwitch } = value;
   const navigate = useNavigate();
-  const [interested, setInterested] = useState(false);
+  const [subscribed, setSubscribed] = useState(false);
+  const release = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const onInterest = useCallback((interested: boolean) => {
+    clearTimeout(release.current);
+    if (interested) setSubscribed(true);
+    else release.current = setTimeout(() => setSubscribed(false), SWITCHER_LIST_HOLD_MS);
+  }, []);
+  useEffect(() => () => clearTimeout(release.current), []);
   const { results, status, loadMore } = usePaginatedQuery(
     api.organizations.listMine,
-    interested ? { contextKey } : "skip",
+    subscribed ? { contextKey } : "skip",
     { initialNumItems: 20 },
   );
   // The current organization comes from the context and stays first, the same item while the
@@ -311,7 +328,7 @@ function OrganizationSwitcher({ value }: { value: ShellOrganization }) {
     <Menu
       matchWidth
       triggerClassName="app-switcher"
-      onInterest={setInterested}
+      onInterest={onInterest}
       trigger={
         <>
           <span className="app-mark" aria-hidden="true">
