@@ -142,6 +142,7 @@ it("publica a API REST no mesmo Worker, em host próprio e com o IP assinado", (
   expect(worker.vars.API_ORIGIN).toBe("https://api.nfe.freecorps.com.br");
   expect(worker.assets.run_worker_first).toEqual([
     "/api/auth/*",
+    "/api/errors",
     "/v1/*",
     "/health",
     ...adLandingRoutes,

@@ -28,7 +28,8 @@ O Convex valida permissões em cada entrada e mantém dados, arquivos e tarefas.
 Em produção, o Worker `freecorpsnfe-backoffice` é gerado por
 `scripts/deploy/deploy-platform.mjs` a partir de `deploy/selfhost/worker.ts`. Ele
 serve o console em `https://nfe.freecorps.com.br` e encaminha `/api/auth/*`
-pelo proxy assinado. Em `https://api.nfe.freecorps.com.br`, aceita somente
+pelo proxy assinado, além dos relatos de erro de `/api/errors`
+([monitoramento.md](operacao/monitoramento.md)). Em `https://api.nfe.freecorps.com.br`, aceita somente
 `/v1/*` e `/health` e repassa a chamada ao backend com o IP do cliente
 assinado. `apps/console/wrangler.json` descreve o Worker de validação.
 Ambientes e gates de publicação estão em

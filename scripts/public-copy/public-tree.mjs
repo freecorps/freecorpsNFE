@@ -731,6 +731,11 @@ export const findingAllowlist = [
       1,
       "Pessoa a quem o alerta de workflow que não iniciou é atribuído",
     ],
+    [
+      ".github/workflows/uptime-monitor.yml",
+      1,
+      "Pessoa a quem o alerta de site fora do ar é atribuído",
+    ],
     // A LGPD (art. 41, §1º) exige divulgar a identidade do encarregado.
     [
       "docs/termos/arquivo/politica-de-privacidade-2026-11-01.md",

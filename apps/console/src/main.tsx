@@ -7,6 +7,7 @@ import { convex } from "./lib/convex-client";
 import { settledEarlyToken } from "./session/session-boot";
 import { captureInvitationLink } from "./session/session-handoff";
 import { router } from "./routes";
+import { installErrorReporting } from "./lib/error-report";
 // As mesmas fontes, nos mesmos endereços, da landing e dos guias (#574).
 import "./ui/fonts.css";
 // Tokens primeiro (declaram a camada `ui`), depois a base e os componentes.
@@ -36,6 +37,9 @@ import { applyTheme } from "./ui/theme";
 // desenvolvimento: fora do `main.css` publicado. As classes `reference-*` não colidem com
 // nenhuma outra, então chegar depois do resto não muda a cascata.
 if (import.meta.env.DEV) void import("./dev/component-reference.css");
+
+// Erros fora do React chegam ao operador com a rota-modelo, nunca o endereço (#665).
+installErrorReporting(() => router.state.matches.at(-1)?.routeId);
 
 // public/theme.js já aplicou o tema; aqui só a meta theme-color e o color-scheme definitivos.
 applyTheme();

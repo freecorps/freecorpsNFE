@@ -18,6 +18,8 @@ import { apiProxyHeaders, verifyApiRequest } from "../../auth-transport";
 import { requirePlatformEnvironment } from "../environment";
 import { deny } from "./organizationAccess";
 import { errorJson, publicError, refusal } from "./publicErrors";
+import { recordPlatformError } from "./platformErrorReport";
+import { buildSha } from "../buildInfo";
 
 const apiKey = /^Bearer fnfe_[A-Za-z0-9_-]{43}$/;
 /** Largest JSON body of any public route; a larger one is not a valid request. */
@@ -243,6 +245,7 @@ export function observedAction(
     // and the audit row together after the route (#568).
     let admittedKey: { keyId: Id<"apiKeys">; organizationId: Id<"organizations"> } | null = null;
     let clientIp: string | null = null;
+    let unexpected: string | null = null;
     try {
       // Calls through the public REST address carry the client IP signed by the Worker.
       // An installation refuses direct calls; elsewhere they stay accepted without a record.
@@ -354,6 +357,10 @@ export function observedAction(
       observed = await handler(ctx, request);
     } catch (error) {
       observed = errorJson(requestId, publicError(error));
+      // A ConvexError is an answer of the domain; anything else is unexpected and reaches the
+      // operator (#665) with the route name only, never the message.
+      if (!(error instanceof ConvexError))
+        unexpected = error instanceof Error ? error.name : "Error";
     }
     const { response, operationId, eventId }: { response: Response } & References =
       observed instanceof Response ? { response: observed } : observed;
@@ -369,6 +376,17 @@ export function observedAction(
       } catch {
         console.warn(JSON.stringify({ type: "ticket_limit_unavailable", requestId }));
       }
+    if (unexpected)
+      await recordPlatformError(
+        ctx,
+        {
+          source: "convex",
+          kind: unexpected,
+          where: `rest:${route}`,
+          sha: buildSha ?? undefined,
+        },
+        "server",
+      );
     const durationMs = Date.now() - started;
     console.info(
       JSON.stringify({ type: "http", requestId, route, status: response.status, durationMs }),

@@ -171,4 +171,41 @@ export const observabilityTables = {
     .index("by_organizationId", ["organizationId"])
     .index("by_organizationId_and_expiresAt", ["organizationId", "expiresAt"])
     .index("by_expiresAt", ["expiresAt"]),
+  /**
+   * Unexpected errors of the console, the Worker and the backend (#665), one row per fingerprint
+   * (`platformErrors.ts`). Saneado por `platform/error-report.ts`: no organization, company,
+   * document, IP or message with data. Leaves 30 days after its last occurrence.
+   */
+  platformErrors: defineTable({
+    fingerprint: v.string(),
+    source: v.union(v.literal("console"), v.literal("worker"), v.literal("convex")),
+    /**
+     * Who reported it: `browser` (the console, unauthenticated, relayed by the Worker) or
+     * `server` (the Worker itself or the REST). Each has its own hourly ceilings, so reports
+     * forged from a browser never silence the server's.
+     */
+    channel: v.union(v.literal("browser"), v.literal("server")),
+    kind: v.string(),
+    where: v.string(),
+    message: v.optional(v.string()),
+    frame: v.optional(v.string()),
+    sha: v.optional(v.string()),
+    /** Occurrences recorded, at most one a minute. */
+    count: v.number(),
+    firstAt: v.number(),
+    lastAt: v.number(),
+    /** When the last e-mail of this error was handed over, for the hourly ceiling. */
+    alertedAt: v.optional(v.number()),
+    delivery: v.union(
+      v.literal("unconfigured"),
+      v.literal("pending"),
+      v.literal("sent"),
+      v.literal("failed"),
+      v.literal("uncertain"),
+      v.literal("suppressed"),
+    ),
+  })
+    .index("by_fingerprint", ["fingerprint"])
+    .index("by_channel_and_firstAt", ["channel", "firstAt"])
+    .index("by_channel_and_alertedAt", ["channel", "alertedAt"]),
 };

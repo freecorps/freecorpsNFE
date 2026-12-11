@@ -224,7 +224,8 @@ registrado exige investigar o código publicado antes de continuar.
 
 O time compartilha limites e consumo entre projetos. Rever o custo no dashboard
 ao habilitar ações recorrentes. Não há alerta automático ou monitor externo
-provisionado no bootstrap. Deployments `dev` podem mostrar detalhes de erros aos
+provisionado no bootstrap; os da produção estão em
+[monitoramento.md](monitoramento.md). Deployments `dev` podem mostrar detalhes de erros aos
 clientes; este ambiente recebe apenas dados sintéticos.
 
 Previews por PR são opcionais e ficam para outra entrega. Se introduzidos,

@@ -53,6 +53,7 @@ import { hourClock } from "./organizations/pending-items";
 import { Notice } from "./lib/route-errors";
 import { HomeLink } from "./organizations/home-link";
 import { Frame, PagePending, RouteError, SessionMessage } from "./session/session-layout";
+import { reportError } from "./lib/error-report";
 import { Login } from "./session/login";
 import { buttonClass } from "./ui/button";
 import { SandboxOnly } from "./lib/sandbox-only";
@@ -633,6 +634,8 @@ const issuancesRoute = createRoute({
 export const router = createRouter({
   // A failure stays in the place of the route that failed: inside the shell for a page.
   defaultErrorComponent: RouteError,
+  // ...and reaches the operator when it is a defect, not a domain answer (#665).
+  defaultOnCatch: (error) => reportError(error),
   // A page whose code is still arriving: the previous page stays for a moment, then a skeleton
   // in its place (never the whole screen), shown long enough not to flash.
   defaultPendingComponent: PagePending,
