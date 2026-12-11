@@ -5,6 +5,8 @@ import { getFunctionName } from "convex/server";
 import { RouterProvider } from "@tanstack/react-router";
 import { homeDestination } from "../e2e/m0-headings.mjs";
 import { clock } from "./lib/page-queries";
+import { organizationDestinations } from "./organizations/organization-navigation";
+import { menuPageChunks, menuPageRoutes } from "./organizations/menu-preload";
 
 /**
  * The real route tree of the console (`routes.tsx`), with the Convex hooks answering as an
@@ -269,4 +271,24 @@ it("as páginas da organização pedem a primeira consulta enquanto o código ch
   ).toEqual([
     { name: "projects:get", args: { organizationId: "org", projectId: "p1", contextKey: key } },
   ]);
+}, 60_000);
+
+it("a pré-carga do menu baixa o código de cada página do menu, sem pedir consulta (#605)", async () => {
+  render(<RouterProvider router={router} />);
+  await go("/app/equipe/documents");
+  await screen.findByRole("heading", { level: 1, name: "Documentos fiscais" });
+  // The owner's full menu: each destination finds its page's route, not the layout above it.
+  const destinations = organizationDestinations(organization as never);
+  const routes = menuPageRoutes(router, destinations);
+  const pages = new Set(destinations.map((destination) => destination.to));
+  expect(routes.map((route) => route.fullPath.replace(/\/$/, "") || "/")).toEqual([...pages]);
+  // Inside the organization, a loader would ask for its page's queries (#564); the chunks do not.
+  state.prewarmed = [];
+  await act(async () => {
+    await Promise.all(menuPageChunks(router, destinations).map((load) => load()));
+  });
+  expect(state.prewarmed).toEqual([]);
+  // The code arrived: `lazyRouteComponent` drops its `preload` once its module loaded.
+  for (const route of routes)
+    expect((route.options.component as { preload?: unknown }).preload).toBeUndefined();
 }, 60_000);

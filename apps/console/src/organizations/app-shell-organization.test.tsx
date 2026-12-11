@@ -82,6 +82,8 @@ vi.mock("@tanstack/react-router", async () => {
       </>
     ),
     useNavigate: () => world.navigate,
+    // No route tree here: the menu's idle preload finds no page to download.
+    useRouter: () => ({ routesByPath: {}, loadRouteChunk: () => undefined }),
     useParams: () => useWorld().params,
     useMatches: ({ select }: { select: (matches: World["matches"]) => unknown }) =>
       select(useWorld().matches),
