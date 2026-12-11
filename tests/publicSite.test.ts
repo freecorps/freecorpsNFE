@@ -878,8 +878,13 @@ describe("distribuição pública estática", () => {
         .map((match) => match[1]!)
         .filter((name) => name !== "none"),
     );
+    // The last four are the unpinned version for phones: the swiped track and the terms.
     expect([...names].sort()).toEqual(
       [
+        "gather",
+        "light-up",
+        "station-swipe",
+        "station-swipe-figure",
         "pipe-in",
         "pipe-out",
         "rail-fill",
