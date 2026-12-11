@@ -1,3 +1,4 @@
+import { denyIdempotencyKey } from "./lib/publicErrors";
 import {
   ensureCapacityReady,
   reserveCapacity,
@@ -113,12 +114,8 @@ export async function reserveImport(
   const scope = { ...args, task: importTask };
   const sourceKey = keyHash ? await keyAccess(ctx, keyHash, scope) : null;
   if (!keyHash) await memberAccess(ctx, scope, true);
-  if (
-    !/^[\x21-\x7e]{1,128}$/.test(args.key) ||
-    args.files.length < 1 ||
-    args.files.length > MAX_IMPORT_FILES
-  )
-    deny("INVALID_REQUEST");
+  if (!/^[\x21-\x7e]{1,128}$/.test(args.key)) denyIdempotencyKey(args.key);
+  if (args.files.length < 1 || args.files.length > MAX_IMPORT_FILES) deny("INVALID_REQUEST");
   for (const file of args.files) {
     if (
       !Number.isSafeInteger(file.size) ||

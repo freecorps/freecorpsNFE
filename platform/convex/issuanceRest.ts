@@ -1,3 +1,4 @@
+import { denyIdempotencyKey } from "./lib/publicErrors";
 import { v } from "convex/values";
 import type { RequestOf } from "@freecorps/contracts/external";
 import { internalMutation, internalQuery, type QueryCtx } from "./_generated/server";
@@ -49,7 +50,7 @@ async function keyScope(
   };
 }
 const idempotencyKey = (key: string) =>
-  /^[\x21-\x7e]{1,128}$/.test(key) ? key : deny("INVALID_REQUEST");
+  /^[\x21-\x7e]{1,128}$/.test(key) ? key : denyIdempotencyKey(key);
 
 /**
  * Public DTO: no organization id, and no link to a document outside `documents/1` yet. The exchange
@@ -183,7 +184,7 @@ function only(url: URL, allowed: string[], required: string[]) {
 export const route = jsonRoute(
   { notFound: "Emissão não encontrada." },
   async ({ ctx, request, url, requestId, route, ...input }) => {
-    if (request.url.length > 8192) return deny("INVALID_REQUEST");
+    if (request.url.length > 8192) return deny("INVALID_REQUEST", { reason: "URL_TOO_LONG" });
     const base = { keyHash: input.keyHash, environment: input.environment };
     const key = input.idempotencyKey;
 

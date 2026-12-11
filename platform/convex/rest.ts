@@ -2,7 +2,8 @@ import { jsonRoute } from "./lib/externalHttp";
 import { deny } from "./lib/organizationAccess";
 import { ConvexError, v } from "convex/values";
 import { authenticateKey } from "./lib/operationAccess";
-import { internalMutation } from "./_generated/server";
+import { httpAction, internalMutation } from "./_generated/server";
+import { errorJson, refusal } from "./lib/publicErrors";
 import { internal } from "./_generated/api";
 import { requirePlatformEnvironment } from "./environment";
 import { environmentServed, keyEnvironmentServed } from "./lib/environmentAccess";
@@ -146,6 +147,15 @@ export const companies = internalMutation({
     };
   },
 });
+
+/**
+ * Any other path under `/v1/` answers the public error body (`{ error, requestId }`), not the
+ * router's plain text (#660). It reads nothing and admits nothing: no key, usage or rate limit.
+ */
+// freecorps-access: sem-tenant — caminho fora das rotas da API, responde sem ler dado nenhum
+export const unknownRoute = httpAction(async () =>
+  errorJson(crypto.randomUUID(), refusal("NOT_FOUND", { reason: "UNKNOWN_ROUTE" })),
+);
 
 /** All public responses are DTOs. Raw Convex errors and secrets never reach the HTTP body. */
 export const companyRoute = jsonRoute({ notFound: "Empresa não encontrada." }, async (input) => {

@@ -155,6 +155,27 @@ const routes: Record<string, Expected> = {
     body: { code: "NOT_FOUND" },
   },
 
+  // #660: any other path under /v1/ answers the API's error body, with no credential to check.
+  ...Object.fromEntries(
+    ["GET", "POST", "PUT", "DELETE", "PATCH"].map((method) => [
+      `${method} /v1/*`,
+      {
+        credential: "público",
+        probe: "/v1/nao-existe",
+        status: 404,
+        body: { error: refusal("NOT_FOUND", { reason: "UNKNOWN_ROUTE" }).error },
+        requestId: true,
+      } satisfies Expected,
+    ]),
+  ),
+  // Its preflight gets the same refusal and no CORS permission.
+  "OPTIONS /v1/*": {
+    ...preflight(404),
+    probe: "/v1/nao-existe",
+    body: { error: refusal("NOT_FOUND", { reason: "UNKNOWN_ROUTE" }).error },
+    requestId: true,
+  },
+
   "GET /health": {
     credential: "público",
     status: 200,

@@ -1,3 +1,4 @@
+import { denyIdempotencyKey } from "./lib/publicErrors";
 import { v, type Infer } from "convex/values";
 import { commitCapacity, releaseCapacity } from "./lib/capacityCore";
 import { makeFunctionReference } from "convex/server";
@@ -86,8 +87,8 @@ export const reserve = internalMutation({
       const { membership, accessVersion } = await memberAccess(ctx, args, true);
       human = { sourceMembershipId: membership._id, sourceAccessVersion: accessVersion };
     }
-    if (!/^[\x21-\x7e]{1,128}$/.test(args.key) || !/^[a-z][a-z0-9_.-]{0,79}$/.test(args.task.name))
-      deny("INVALID_REQUEST");
+    if (!/^[\x21-\x7e]{1,128}$/.test(args.key)) denyIdempotencyKey(args.key);
+    if (!/^[a-z][a-z0-9_.-]{0,79}$/.test(args.task.name)) deny("INVALID_REQUEST");
     let request: string, identity: string;
     try {
       request = canonicalRequest(args.request);

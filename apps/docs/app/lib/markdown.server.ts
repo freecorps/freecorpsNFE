@@ -7,6 +7,7 @@ import {
   contractVersion,
   environments,
   errors,
+  reasons,
   events,
   largestPage,
   operations,
@@ -53,6 +54,11 @@ const renderers: Record<string, (data: PlaceholderData) => string> = {
     table(
       ["Código", "HTTP", "Significado"],
       errors.map((error) => [`\`${error.code}\``, String(error.status), error.meaning]),
+    ),
+  ErrorReasons: () =>
+    table(
+      ["Causa", "Significado"],
+      reasons.map((item) => [`\`${item.reason}\``, item.meaning]),
     ),
   kbd: ({ children }) => children.trim(),
   li: ({ children }) => `- ${children.trim()}\n`,

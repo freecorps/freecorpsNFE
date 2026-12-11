@@ -32,7 +32,7 @@ export const dispatch = internalMutation({
     await keyAccess(ctx, args.keyHash, { ...scope, task: registryTask });
     const company = await ctx.db.get("companies", companyId);
     const cnpj = normalizeCnpj(args.cnpj);
-    if (!cnpj) return deny("INVALID_REQUEST");
+    if (!cnpj) return deny("INVALID_REQUEST", { reason: "INVALID_VALUE", field: "cnpj" });
     if (company?.cnpj !== cnpj) return deny("NOT_FOUND");
     if (company.kind === "demonstration") return deny("NOT_FOUND");
     return args.key !== undefined

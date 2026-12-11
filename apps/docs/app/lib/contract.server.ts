@@ -19,7 +19,9 @@ type OpenApi = {
   paths: Record<string, Record<string, Operation>>;
   components: { schemas: { Error: ErrorSchema } };
 };
-type ErrorSchema = { properties: { error: { properties: { code: { enum: string[] } } } } };
+type ErrorSchema = {
+  properties: { error: { properties: { code: { enum: string[] }; reason: { enum: string[] } } } };
+};
 
 const api = openapi as unknown as OpenApi;
 
@@ -58,9 +60,15 @@ type Code = keyof typeof External.publicErrorStatus;
 const errorMeaning: { [K in Code]: [(typeof External.publicErrorStatus)[K], string] } = {
   INVALID_API_KEY: [401, "Chave ausente, inválida, revogada, expirada ou de projeto desativado."],
   SCOPE_DENIED: [403, "A chave ou a concessão da empresa não inclui o escopo da operação."],
-  ENVIRONMENT_DENIED: [403, "O ambiente do header não é o ambiente da chave."],
+  ENVIRONMENT_DENIED: [
+    403,
+    "O ambiente do header não é o ambiente da chave, ou o header X-Environment faltou ou é desconhecido (`reason` diz qual).",
+  ],
   NOT_FOUND: [404, "Recurso inexistente ou fora do alcance desta chave. Não revela qual dos dois."],
-  INVALID_REQUEST: [400, "Corpo, headers ou parâmetros fora do schema da operação."],
+  INVALID_REQUEST: [
+    400,
+    "Corpo, headers ou parâmetros fora do schema da operação; `reason` diz a causa e `field`, o campo.",
+  ],
   INVALID_QUERY: [400, "Query com campo desconhecido, repetido ou valor inválido."],
   INVALID_CURSOR: [400, "Cursor alterado, expirado ou de outra consulta. Recomece a paginação."],
   INVALID_PAGINATION: [400, "Limite de página fora do intervalo aceito pela rota."],
@@ -142,6 +150,31 @@ const errorMeaning: { [K in Code]: [(typeof External.publicErrorStatus)[K], stri
   CANCEL_REASON_INVALID: [400, "Motivo do cancelamento com menos de 15 ou mais de 255 caracteres."],
   ISSUANCE_NOT_CANCELLABLE: [409, "Só uma NFS-e autorizada pode ser cancelada."],
   ISSUANCE_TRANSPORT_CHANGED: [409, "O cancelamento precisa do transporte que autorizou a nota."],
+  METHOD_NOT_ALLOWED: [405, "Método HTTP que a API não roteia, como DELETE ou PUT."],
+};
+
+// Each cause (`error.reason`, #660) needs a sentence too; the mapped type fails type checking
+// when the contract gains one.
+const reasonMeaning: { [K in External.PublicErrorReason]: string } = {
+  MALFORMED_JSON: "O corpo não é JSON válido em UTF-8.",
+  UNSUPPORTED_MEDIA_TYPE: "O corpo não é JSON e o Content-Type declara outro formato.",
+  BODY_REQUIRED: "A rota exige corpo e o pedido veio sem corpo.",
+  BODY_TOO_LARGE: "O corpo JSON passa de 16 KiB.",
+  URL_TOO_LONG: "O endereço passa de 8.192 caracteres.",
+  IDEMPOTENCY_KEY_REQUIRED: "Escrita sem o header Idempotency-Key.",
+  IDEMPOTENCY_KEY_INVALID: "Idempotency-Key fora do formato da rota.",
+  DUPLICATE_PARAMETER: "Parâmetro de consulta repetido; `field` diz qual.",
+  UNKNOWN_PARAMETER: "Parâmetro de consulta que a rota não aceita; `field` diz qual.",
+  UNKNOWN_FIELD: "Campo do corpo que a rota não aceita; `field` diz qual.",
+  REQUIRED: "Campo ou parâmetro obrigatório ausente.",
+  INVALID_TYPE: "Valor de tipo errado, como texto onde se espera número.",
+  INVALID_FORMAT: "Valor fora do formato, como CNPJ, código ou hash com dígitos a menos.",
+  INVALID_VALUE: "Valor fora da lista aceita, como um evento de webhook desconhecido.",
+  BELOW_MINIMUM: "Número, texto ou lista abaixo do mínimo, como `files` vazio.",
+  ABOVE_MAXIMUM: "Número, texto ou lista acima do máximo, como `limit` acima do teto.",
+  ENVIRONMENT_REQUIRED: "Pedido sem o header X-Environment.",
+  ENVIRONMENT_UNKNOWN: "X-Environment diferente de sandbox e production.",
+  UNKNOWN_ROUTE: "Caminho ou método que não é rota da API.",
 };
 
 const declaredCodes = api.components.schemas.Error.properties.error.properties.code.enum;
@@ -149,6 +182,12 @@ export const errors = declaredCodes.map((code) => {
   if (!(code in errorMeaning)) throw new Error(`Código de erro sem descrição: ${code}`);
   const [status, meaning] = errorMeaning[code as Code];
   return { code, status, meaning };
+});
+
+const declaredReasons = api.components.schemas.Error.properties.error.properties.reason.enum;
+export const reasons = declaredReasons.map((reason) => {
+  if (!(reason in reasonMeaning)) throw new Error(`Causa de erro sem descrição: ${reason}`);
+  return { reason, meaning: reasonMeaning[reason as External.PublicErrorReason] };
 });
 
 export const events = webhookEvents;
@@ -163,6 +202,7 @@ export const contractData = () => ({
   smallestPage,
   largestPage,
   errors,
+  reasons,
   events: [...events],
   toleranceMinutes,
 });

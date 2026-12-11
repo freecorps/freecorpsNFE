@@ -3,6 +3,7 @@
 import {
   routes,
   errorResponse,
+  publicErrorReasons,
   uploadResponse,
   type RouteName,
   type RequestOf,
@@ -23,6 +24,10 @@ export class FreecorpsError extends Error {
   readonly missing: readonly string[];
   /** Epoch ms from which the capture may be resumed (`SOURCE_COOLDOWN`), when the API said. */
   readonly nextAllowedAt: number | null;
+  /** Which check refused the request (`MALFORMED_JSON`, `REQUIRED`), when the API said. */
+  readonly reason: string | null;
+  /** The API's own message, also appended to `message`; null when it sent none. */
+  readonly detail: string | null;
   constructor(
     status: number,
     code: string,
@@ -31,8 +36,10 @@ export class FreecorpsError extends Error {
     field: string | null = null,
     missing: readonly string[] = [],
     nextAllowedAt: number | null = null,
+    reason: string | null = null,
+    detail: string | null = null,
   ) {
-    super(`Freecorps: ${code}`);
+    super(detail ? `Freecorps: ${code}: ${detail}` : `Freecorps: ${code}`);
     this.name = "FreecorpsError";
     this.status = status;
     this.code = code;
@@ -41,7 +48,50 @@ export class FreecorpsError extends Error {
     this.field = field;
     this.missing = missing;
     this.nextAllowedAt = nextAllowedAt;
+    this.reason = reason;
+    this.detail = detail;
   }
+}
+
+const knownReasons: ReadonlySet<unknown> = new Set(publicErrorReasons);
+/**
+ * The contract's error body. A cause this version does not know yet reads as absent: `reason`
+ * only explains a refusal, and a new value must not turn it into `INVALID_RESPONSE`.
+ */
+function parseError(data: unknown) {
+  const error =
+    data && typeof data === "object" && "error" in data ? (data.error as unknown) : undefined;
+  if (error && typeof error === "object" && "reason" in error && !knownReasons.has(error.reason)) {
+    const { reason: _unknown, ...known } = error as Record<string, unknown>;
+    return errorResponse.safeParse({ ...(data as Record<string, unknown>), error: known });
+  }
+  return errorResponse.safeParse(data);
+}
+/**
+ * The error of an API refusal: the parsed body when it follows the contract, `INVALID_RESPONSE`
+ * with the header's reference otherwise.
+ */
+function refusal(response: Response, data: unknown, retryable?: boolean) {
+  const failure = parseError(data);
+  if (!failure.success)
+    return new FreecorpsError(
+      response.status,
+      "INVALID_RESPONSE",
+      response.headers.get("X-Request-Id"),
+      retryable ?? false,
+    );
+  const { error } = failure.data;
+  return new FreecorpsError(
+    response.status,
+    error.code,
+    failure.data.requestId,
+    retryable ?? error.retryable,
+    error.field ?? null,
+    error.missing ?? [],
+    error.nextAllowedAt ?? null,
+    error.reason ?? null,
+    error.message,
+  );
 }
 export interface ClientOptions {
   baseUrl: string;
@@ -247,21 +297,12 @@ export class FreecorpsClient {
           );
         return checked.data as ResponseOf<K>;
       }
-      const failure = errorResponse.safeParse(data);
+      const failure = parseError(data);
       const retryable =
         route.retry !== "never" &&
         [429, 502, 503, 504].includes(response.status) &&
         (!failure.success || failure.data.error.retryable);
-      if (attempt >= retries || !retryable)
-        throw new FreecorpsError(
-          response.status,
-          failure.success ? failure.data.error.code : "INVALID_RESPONSE",
-          failure.success ? failure.data.requestId : response.headers.get("X-Request-Id"),
-          retryable,
-          failure.success ? (failure.data.error.field ?? null) : null,
-          failure.success ? (failure.data.error.missing ?? []) : [],
-          failure.success ? (failure.data.error.nextAllowedAt ?? null) : null,
-        );
+      if (attempt >= retries || !retryable) throw refusal(response, data, retryable);
       const retryAfter = response.headers.get("Retry-After");
       const delay =
         retryAfter === null
@@ -329,14 +370,8 @@ export class FreecorpsClient {
       async (response) => {
         const result: unknown = await response.json();
         if (!response.ok) {
-          const failure = errorResponse.safeParse(result);
-          if (failure.success)
-            throw new FreecorpsError(
-              response.status,
-              failure.data.error.code,
-              failure.data.requestId,
-              false,
-            );
+          const failure = refusal(response, result, false);
+          if (failure.code !== "INVALID_RESPONSE") throw failure;
         }
         if (response.status !== 200 || !uploadResponse.safeParse(result).success)
           throw new FreecorpsError(
@@ -404,13 +439,7 @@ export class FreecorpsClient {
       },
       async (response) => {
         if (!response.ok) {
-          const parsed = errorResponse.safeParse(await response.json());
-          throw new FreecorpsError(
-            response.status,
-            parsed.success ? parsed.data.error.code : "INVALID_RESPONSE",
-            parsed.success ? parsed.data.requestId : response.headers.get("X-Request-Id"),
-            parsed.success ? parsed.data.error.retryable : false,
-          );
+          throw refusal(response, await response.json());
         }
         if (response.status !== 200)
           throw new FreecorpsError(

@@ -249,7 +249,7 @@ export const danfe = internalMutation({
 export const route = jsonRoute(
   { notFound: "Documento não encontrado.", maxBody: 1024 },
   async ({ ctx, request, url, requestId, route, ...input }) => {
-    if (request.url.length > 8192) return deny("INVALID_REQUEST");
+    if (request.url.length > 8192) return deny("INVALID_REQUEST", { reason: "URL_TOO_LONG" });
     const args = {
       keyHash: input.keyHash,
       environment: input.environment,

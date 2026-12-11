@@ -6375,6 +6375,7 @@
                   "CANCEL_REASON_INVALID",
                   "ISSUANCE_NOT_CANCELLABLE",
                   "ISSUANCE_TRANSPORT_CHANGED",
+                  "METHOD_NOT_ALLOWED",
                   "UNAVAILABLE"
                 ]
               },
@@ -6386,7 +6387,32 @@
               },
               "field": {
                 "type": "string",
-                "pattern": "^[A-Za-z][A-Za-z.]{0,79}$"
+                "pattern": "^[A-Za-z][A-Za-z0-9_.]{0,79}$"
+              },
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "MALFORMED_JSON",
+                  "UNSUPPORTED_MEDIA_TYPE",
+                  "BODY_REQUIRED",
+                  "BODY_TOO_LARGE",
+                  "URL_TOO_LONG",
+                  "IDEMPOTENCY_KEY_REQUIRED",
+                  "IDEMPOTENCY_KEY_INVALID",
+                  "DUPLICATE_PARAMETER",
+                  "UNKNOWN_PARAMETER",
+                  "UNKNOWN_FIELD",
+                  "REQUIRED",
+                  "INVALID_TYPE",
+                  "INVALID_FORMAT",
+                  "INVALID_VALUE",
+                  "BELOW_MINIMUM",
+                  "ABOVE_MAXIMUM",
+                  "ENVIRONMENT_REQUIRED",
+                  "ENVIRONMENT_UNKNOWN",
+                  "UNKNOWN_ROUTE"
+                ],
+                "description": "Causa da recusa, legível por máquina; `code` e o status continuam o contrato."
               },
               "missing": {
                 "maxItems": 10,

@@ -76,6 +76,16 @@ servidor bloqueado no navegador. Não houve ensaio com rede real caindo nem
 contra o site hospedado, e abrir o console sem rede nenhuma ainda mostra a
 página de erro do navegador.
 
+Toda recusa da API REST em `/v1/`, inclusive rota inexistente, método não
+roteado e as recusas do Worker, responde o corpo `{ error, requestId }` do
+contrato. A recusa pela forma do pedido mantém `code` e status e diz a causa em
+`error.reason` e o campo em `error.field` (#660);
+`platform/convex/restErrorCauses.test.ts` prova um caso por erro e
+`apps/console/auth-proxy.test.ts` prova as recusas do Worker. O SDK 0.2.0 do
+npm, do contrato 8.0.0, valida o corpo de erro em modo estrito e recebe a
+recusa com `reason` como `INVALID_RESPONSE`; só o SDK do contrato 9.0.0 lê a
+causa.
+
 Código implementado, publicação em um ambiente e aceite são estados distintos.
 Um contrato documentado ou um teste local não comprova a jornada inteira,
 compatibilidade com todas as fontes fiscais ou prontidão de produção. A tabela

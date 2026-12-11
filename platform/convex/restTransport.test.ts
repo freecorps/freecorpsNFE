@@ -191,6 +191,18 @@ it("mapeia erros de domínio para o vocabulário público sem copiar texto livre
   expect(
     publicError(new ConvexError({ code: "ISSUANCE_FIELD_INVALID", field: "<script>" })).error,
   ).not.toHaveProperty("field");
+  // Only a cause of the contract reaches the wire, with its own message (#660).
+  expect(
+    publicError(new ConvexError({ code: "INVALID_REQUEST", reason: "BODY_TOO_LARGE" })).error,
+  ).toEqual({
+    code: "INVALID_REQUEST",
+    message: "O corpo JSON passa do limite de 16 KiB.",
+    retryable: false,
+    reason: "BODY_TOO_LARGE",
+  });
+  expect(
+    publicError(new ConvexError({ code: "INVALID_REQUEST", reason: "renderer" })).error,
+  ).not.toHaveProperty("reason");
   for (const error of [
     new Error("segredo interno"),
     new ConvexError({ code: "ACCESS_DENIED", message: "segredo interno" }),

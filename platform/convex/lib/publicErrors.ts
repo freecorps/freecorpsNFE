@@ -1,11 +1,15 @@
 import { ConvexError } from "convex/values";
-import { publicErrorStatus } from "@freecorps/contracts/external";
+import {
+  publicErrorReasons,
+  publicErrorStatus,
+  type PublicErrorReason,
+} from "@freecorps/contracts/external";
 
 /**
  * The public error vocabulary of the REST API. The code and status are the contract; the message
- * is guidance. Domain errors arrive as `ConvexError({ code, field?, missing?, nextAllowedAt? })`;
- * anything else, and any code outside the contract, becomes `UNAVAILABLE` without copying text
- * from the error.
+ * is guidance, and `reason` (#660) says which check refused the request. Domain errors arrive as
+ * `ConvexError({ code, reason?, field?, missing?, nextAllowedAt? })`; anything else, and any code
+ * outside the contract, becomes `UNAVAILABLE` without copying text from the error.
  */
 export type PublicError = {
   status: number;
@@ -13,6 +17,7 @@ export type PublicError = {
     code: string;
     message: string;
     retryable: boolean;
+    reason?: PublicErrorReason;
     field?: string;
     missing?: string[];
     nextAllowedAt?: number;
@@ -76,7 +81,41 @@ const messages: Record<string, string> = {
   ISSUANCE_NOT_CANCELLABLE: "Só uma NFS-e autorizada pode ser cancelada.",
   ISSUANCE_TRANSPORT_CHANGED:
     "O cancelamento precisa sair pelo mesmo transporte que autorizou a nota.",
+  METHOD_NOT_ALLOWED: "Método HTTP não suportado pela API.",
 };
+
+/**
+ * The message of each cause (#660). `field` passed `publicField`: a dotted path the server chose
+ * or, for an unknown or repeated name, the caller's name within the same narrow pattern.
+ */
+const reasonMessages: Record<PublicErrorReason, (field: string | undefined) => string> = {
+  MALFORMED_JSON: () => "O corpo não é JSON válido em UTF-8.",
+  UNSUPPORTED_MEDIA_TYPE: () => "Envie o corpo como JSON, com Content-Type: application/json.",
+  BODY_REQUIRED: () => "O corpo do pedido é obrigatório nesta rota.",
+  BODY_TOO_LARGE: () => "O corpo JSON passa do limite de 16 KiB.",
+  URL_TOO_LONG: () => "O endereço do pedido passa do limite de 8.192 caracteres.",
+  IDEMPOTENCY_KEY_REQUIRED: () => "Informe o cabeçalho Idempotency-Key nesta escrita.",
+  IDEMPOTENCY_KEY_INVALID: () =>
+    "Idempotency-Key fora do formato da rota: até 128 caracteres ASCII visíveis; nos webhooks, de 8 a 128 letras, dígitos, _ ou -.",
+  DUPLICATE_PARAMETER: (field) => named("Parâmetro de consulta repetido", field),
+  UNKNOWN_PARAMETER: (field) => named("Parâmetro de consulta desconhecido", field),
+  UNKNOWN_FIELD: (field) => named("Campo desconhecido no corpo", field),
+  REQUIRED: (field) => named("Campo obrigatório ausente", field),
+  INVALID_TYPE: (field) => named("Tipo de valor inválido", field),
+  INVALID_FORMAT: (field) => named("Valor fora do formato", field),
+  INVALID_VALUE: (field) => named("Valor não aceito", field),
+  BELOW_MINIMUM: (field) => named("Valor abaixo do mínimo", field),
+  ABOVE_MAXIMUM: (field) => named("Valor acima do máximo", field),
+  ENVIRONMENT_REQUIRED: () => "Informe o cabeçalho X-Environment: sandbox ou production.",
+  ENVIRONMENT_UNKNOWN: () => "X-Environment aceita só sandbox ou production.",
+  UNKNOWN_ROUTE: () => "Rota não encontrada.",
+};
+const named = (text: string, field: string | undefined) =>
+  field ? `${text}: ${field}.` : `${text}.`;
+const reasonSet: ReadonlySet<string> = new Set(publicErrorReasons);
+/** A dotted path the server chose; never free text from the domain or the caller. */
+export const publicField = (value: unknown): value is string =>
+  typeof value === "string" && /^[A-Za-z][A-Za-z0-9_.]{0,79}$/.test(value);
 
 /** Internal codes that reach the public vocabulary under another code and their own message. */
 const aliases: Record<string, { code: string; status: number; message: string }> = {
@@ -161,9 +200,17 @@ export function publicError(error: unknown, notFound = "Recurso não encontrado.
     data &&
     typeof data === "object" &&
     "field" in data &&
-    typeof data.field === "string" &&
-    /^[A-Za-z][A-Za-z.]{0,79}$/.test(data.field)
+    publicField(data.field)
       ? data.field
+      : undefined;
+  const reason =
+    code !== "UNAVAILABLE" &&
+    data &&
+    typeof data === "object" &&
+    "reason" in data &&
+    typeof data.reason === "string" &&
+    reasonSet.has(data.reason)
+      ? (data.reason as PublicErrorReason)
       : undefined;
   const missing =
     code === "NFSE_ROUTE_PROFILE_INCOMPLETE" &&
@@ -188,8 +235,13 @@ export function publicError(error: unknown, notFound = "Recurso não encontrado.
     status: statuses[code]!,
     error: {
       code,
-      message: code === "NOT_FOUND" ? notFound : (messages[code] ?? fallback),
+      message: reason
+        ? reasonMessages[reason](field)
+        : code === "NOT_FOUND"
+          ? notFound
+          : (messages[code] ?? fallback),
       retryable: code === "UNAVAILABLE" || code === "RATE_LIMITED" || code === "SOURCE_COOLDOWN",
+      ...(reason ? { reason } : {}),
       ...(field ? { field } : {}),
       ...(missing ? { missing } : {}),
       ...(nextAllowedAt !== undefined ? { nextAllowedAt } : {}),
@@ -212,5 +264,19 @@ export function errorJson(
   );
 }
 
+/**
+ * Refuses a missing or malformed `Idempotency-Key`. Each domain checks the key at its own point,
+ * after access, so the cause names the refusal the domain chose (#660).
+ */
+export function denyIdempotencyKey(key: string): never {
+  throw new ConvexError({
+    code: "INVALID_REQUEST",
+    reason: key ? "IDEMPOTENCY_KEY_INVALID" : "IDEMPOTENCY_KEY_REQUIRED",
+  });
+}
+
 /** A transport refusal decided before the domain runs: same vocabulary, no domain context. */
-export const refusal = (code: string) => publicError(new ConvexError({ code }));
+export const refusal = (
+  code: string,
+  detail: { reason?: PublicErrorReason; field?: string } = {},
+) => publicError(new ConvexError({ code, ...detail }));
