@@ -151,7 +151,7 @@ const aliases: Record<string, { code: string; status: number; message: string }>
     code: "SCOPE_DENIED",
     status: 403,
     message:
-      "A organização precisa aceitar os termos de uso em vigor para criar operações novas. Um proprietário aceita no console. Documentos e exportações autorizadas continuam disponíveis.",
+      "A organização precisa aceitar os termos de uso em vigor para criar operações novas. Um proprietário aceita no painel. Documentos e exportações autorizadas continuam disponíveis.",
   },
   // #429: a production capture needs a plan with finite quotas; #708: the Sandbox plan brings
   // nothing into Production. Same public answer as a plan out of its term; documents already
@@ -160,7 +160,7 @@ const aliases: Record<string, { code: string; status: number; message: string }>
     code: "SCOPE_DENIED",
     status: 403,
     message:
-      "Esta operação exige um plano atribuído com cotas explícitas. A Produção exige um plano pago; o plano Sandbox só inclui o Sandbox. Contrate o plano no console.",
+      "Esta operação exige um plano atribuído com cotas explícitas. A Produção exige um plano pago; o plano Sandbox só inclui o Sandbox. Contrate o plano no painel.",
   },
   // Added after the contract's 6.0.0: the public enum stays as it was, and the REST answer is the
   // route refusal it already documents, with a message of its own (ISSUANCE.md, Grupo IBSCBS).

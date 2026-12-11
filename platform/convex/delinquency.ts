@@ -409,8 +409,8 @@ export function delinquencyMail(notice: {
       `A leitura e a exportação dos documentos continuam até ${close}. Nessa data, se o pagamento não for feito, a Freecorps encerra a organização e apaga os documentos fiscais e os cadastros dela. A guarda dos XML pelo prazo da lei é obrigação do emitente e do destinatário das notas: exporte os documentos antes dessa data.`,
       "",
       notice.mail === "due"
-        ? `Para voltar a usar, pague a fatura em aberto enquanto a Stripe ainda tenta a cobrança, até 3 semanas depois do vencimento, ou contrate um plano em Cobrança, no console: ${link}`
-        : `Para voltar a usar, contrate um plano em Cobrança, no console: ${link}`,
+        ? `Para voltar a usar, pague a fatura em aberto enquanto a Stripe ainda tenta a cobrança, até 3 semanas depois do vencimento, ou contrate um plano em Cobrança, no painel: ${link}`
+        : `Para voltar a usar, contrate um plano em Cobrança, no painel: ${link}`,
       "",
       "Você recebe este e-mail por ser proprietário ou administrador da organização.",
     ].join("\n"),
