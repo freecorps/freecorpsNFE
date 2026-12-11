@@ -374,6 +374,8 @@ export function useFormDraft<F extends DraftForm, V extends DraftValues<F>>(
   const [state, setState] = useState(initial.state);
   const [restored, setRestored] = useState(initial.restored);
   const [seen, setSeen] = useState(initial.seen);
+  // A send from this very form shows its own failure; `failure` is for a send from before a drop.
+  const [sentHere, setSentHere] = useState(false);
   const status = useSyncExternalStore(
     (listener) => {
       listeners.add(listener);
@@ -442,7 +444,7 @@ export function useFormDraft<F extends DraftForm, V extends DraftValues<F>>(
     /** The form opened with edits recovered from before a reconnect. */
     restored,
     /** Why a save sent before a reconnect failed; editing the draft clears it. */
-    failure,
+    failure: sentHere ? undefined : failure,
     /** A save of these edits is in flight (maybe from before a reconnect): wait for its answer. */
     saving: status === "saving",
     edit: (mine: Values) => {
@@ -472,6 +474,7 @@ export function useFormDraft<F extends DraftForm, V extends DraftValues<F>>(
     },
     /** Right before the mutation: the save's answer reaches the draft even after an unmount. */
     submitting: () => {
+      setSentHere(true);
       settle(lease, ["editing"], "saving");
     },
     /** The mutation succeeded: the draft is done, wherever the form is now. */

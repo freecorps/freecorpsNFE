@@ -25,6 +25,7 @@ const server = vi.hoisted(() => {
     connection: { isWebSocketConnected: true, connectionCount: 1 },
     params: { organizationSlug: "equipe" } as Record<string, string>,
     contexts: {} as Record<string, Context>,
+    project: null as Record<string, unknown> | null,
   };
   return {
     get: () => value,
@@ -66,11 +67,17 @@ vi.mock("convex/react", async () => {
     useAction: () => vi.fn(),
   };
 });
-vi.mock("./convex-query", () => ({
-  OrganizationQueryCache: ({ children }: { children: React.ReactNode }) => children,
-  useQuery: () => undefined,
-  usePaginatedQuery: () => ({ results: [], status: "Exhausted", loadMore: vi.fn() }),
-}));
+vi.mock("./convex-query", async () => {
+  const { useSyncExternalStore } = await import("react");
+  return {
+    OrganizationQueryCache: ({ children }: { children: React.ReactNode }) => children,
+    useQuery: (fn: Parameters<typeof getFunctionName>[0]) => {
+      const now = useSyncExternalStore(server.subscribe, server.get);
+      return getFunctionName(fn) === "projects:get" ? now.project : undefined;
+    },
+    usePaginatedQuery: () => ({ results: [], status: "Exhausted", loadMore: vi.fn() }),
+  };
+});
 vi.mock("../organizations/archive-notice", () => ({
   ArchiveNotice: () => null,
   SandboxClosureNotice: () => null,
@@ -130,6 +137,7 @@ afterEach(() => {
   discardDrafts();
   server.mutate.mockReset();
   server.navigate.mockReset();
+  server.set({ project: null });
 });
 
 function openProjects() {
@@ -221,6 +229,13 @@ it("Criar projeto: recusa depois da reconexão devolve o rascunho para corrigir 
   );
   fireEvent.change(field("Referência do aplicativo")!, { target: { value: "erp-loja-2" } });
   expect(screen.queryByText("O envio feito antes da queda foi recusado.")).toBeNull();
+  // A refusal of a send from this form is the form's own error, not one from before the drop.
+  server.mutate.mockRejectedValueOnce(new Error("PROJECT_CONFLICT"));
+  await act(async () => {
+    fireEvent.click(button("Criar projeto")!);
+  });
+  expect(screen.queryByText("O envio feito antes da queda foi recusado.")).toBeNull();
+  expect(field("Referência do aplicativo")!.disabled).toBe(false);
   expect(server.navigate).not.toHaveBeenCalled();
 });
 
@@ -277,4 +292,64 @@ it("um papel alterado durante a queda descarta o rascunho de Criar projeto", () 
   openProjects();
   dropAndReconnect(2, context("Equipe Sintética", 2));
   expect(field("Nome do projeto")!.value).toBe("");
+});
+
+const project = (name: string, version: number, state = "active") => ({
+  id: "p1",
+  name,
+  externalReference: "erp-loja",
+  state,
+  version,
+  accessVersion: `${version}:0`,
+  createdAt: 0,
+  grantableScopes: [],
+  deploymentEnvironment: "sandbox",
+});
+function openProjectName() {
+  update({ project: project("ERP da loja", 3) });
+  function ProjectPage() {
+    const { org, contextKey } = useOrganizationScope();
+    return <Projects org={org} contextKey={contextKey} projectId="p1" />;
+  }
+  render(
+    <OpenedEntry>
+      <OrganizationFrame view="developer">
+        <ProjectPage />
+      </OrganizationFrame>
+    </OpenedEntry>,
+  );
+  fireEvent.change(field("Nome do projeto")!, { target: { value: "ERP renovado" } });
+}
+
+it("Nome do projeto: volta depois da queda e salva com a versão atual", async () => {
+  openProjectName();
+  dropAndReconnect(2);
+  expect(field("Nome do projeto")!.value).toBe("ERP renovado");
+  expect(screen.getByText("Recuperamos as alterações que você ainda não salvou.")).toBeTruthy();
+  // Deactivating elsewhere moves the version, not the name: no conflict.
+  update({ project: project("ERP da loja", 4, "disabled") });
+  expect(field("Nome do projeto")!.value).toBe("ERP renovado");
+  expect(screen.queryByText(/Outra sessão salvou/)).toBeNull();
+  server.mutate.mockResolvedValue(null);
+  await act(async () => {
+    fireEvent.click(button("Salvar nome")!);
+  });
+  expect(server.mutate).toHaveBeenCalledWith(
+    expect.objectContaining({ name: "ERP renovado", expectedVersion: 4, state: "disabled" }),
+  );
+});
+
+it("Nome do projeto: outra sessão que renomeia durante a queda gera conflito", () => {
+  openProjectName();
+  update(disconnected);
+  update({ project: project("ERP de outra sessão", 4) });
+  update({ ...connected(2), contexts: { equipe: undefined } });
+  update({ contexts: { equipe: context() } });
+  expect(field("Nome do projeto")!.value).toBe("ERP renovado");
+  expect(
+    screen.getByText("Outra sessão salvou o nome do projeto enquanto você editava."),
+  ).toBeTruthy();
+  expect(button("Salvar nome")!.disabled).toBe(true);
+  fireEvent.click(button("Manter minhas alterações")!);
+  expect(button("Salvar nome")!.disabled).toBe(false);
 });
