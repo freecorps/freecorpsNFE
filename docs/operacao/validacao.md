@@ -277,7 +277,8 @@ os builds do console e da documentação gravam JavaScript, CSS, fontes e o
 poster da landing com o hash do conteúdo no nome, trocam o `no-store` por
 `public, max-age=31536000, immutable` (`! Cache-Control` desliga o header
 herdado da regra `/*`). `theme.js`, `/fonts/*`, `/landing/*`,
-`favicon.png` e `favicon.ico` têm nome fixo e trocam o `no-store` por
+`favicon.png`, `favicon.ico`, `apple-touch-icon.png`, `manifest.webmanifest`
+e `/icons/*` têm nome fixo e trocam o `no-store` por
 `no-cache`, que revalida pelo ETag. O Worker dá `no-cache` também ao HTML da
 landing e dos guias; o HTML do painel e os dados e índices de `/docs`
 continuam `no-store`. Assets são públicos; dados exigem autenticação

@@ -7,7 +7,7 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=()
   Strict-Transport-Security: max-age=31536000
   Cache-Control: no-store
-  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'sha256-vGQdhYJbTuF+M8iCn1IZCHpdkiICocWHDq4qnQF4Rjw='; img-src 'self' data:; font-src 'self'; connect-src 'self' https://modest-seal-118.convex.cloud wss://modest-seal-118.convex.cloud https://modest-seal-118.convex.site; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'sha256-vGQdhYJbTuF+M8iCn1IZCHpdkiICocWHDq4qnQF4Rjw='; img-src 'self' data:; font-src 'self'; manifest-src 'self'; connect-src 'self' https://modest-seal-118.convex.cloud wss://modest-seal-118.convex.cloud https://modest-seal-118.convex.site; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'
 
 # Vite names every file under /assets/ by its content hash: a new build is a new address, so
 # these never change. The landing's two stylesheets and the hashed copies of the fonts and the
@@ -28,9 +28,10 @@
 
 # Static files whose name is fixed: theme.js is the blocking classic script of console.html,
 # /fonts/ holds the fonts' licenses beside the files, /landing/ the share preview that link
-# previews fetch by name, and browsers ask for the favicons by name. no-cache keeps a copy but
-# asks the server first (ETag): an unchanged file costs a 304, a new build is seen on the next
-# visit. Panel pages, data and downloads stay no-store.
+# previews fetch by name, and browsers ask for the favicons, the home-screen icons and the
+# manifest by name (#633). no-cache keeps a copy but asks the server first (ETag): an unchanged
+# file costs a 304, a new build is seen on the next visit. Panel pages, data and downloads stay
+# no-store.
 /theme.js
   ! Cache-Control
   Cache-Control: no-cache
@@ -48,5 +49,17 @@
   Cache-Control: no-cache
 
 /favicon.png
+  ! Cache-Control
+  Cache-Control: no-cache
+
+/apple-touch-icon.png
+  ! Cache-Control
+  Cache-Control: no-cache
+
+/manifest.webmanifest
+  ! Cache-Control
+  Cache-Control: no-cache
+
+/icons/*
   ! Cache-Control
   Cache-Control: no-cache

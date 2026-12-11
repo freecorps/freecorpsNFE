@@ -40,6 +40,9 @@ export function Layout({ children }: { children: ReactNode }) {
         <meta name="theme-color" content="#09100d" />
         <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
         <link rel="icon" href="/favicon.png" type="image/png" sizes="48x48" />
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+        <link rel="manifest" href="/manifest.webmanifest" />
+        <meta name="apple-mobile-web-app-title" content="Freecorps" />
         <Meta />
         <Links />
       </head>

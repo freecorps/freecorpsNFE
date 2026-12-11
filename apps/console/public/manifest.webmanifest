@@ -1,0 +1,23 @@
+{
+  "id": "/app",
+  "name": "Freecorps Fiscal",
+  "short_name": "Freecorps",
+  "description": "Emissão de NFS-e e importação de NF-e pelo painel ou pela API.",
+  "lang": "pt-BR",
+  "dir": "ltr",
+  "start_url": "/app",
+  "scope": "/",
+  "display": "browser",
+  "background_color": "#09100d",
+  "theme_color": "#09100d",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
