@@ -23,6 +23,12 @@
     width: 100%;
     max-width: 640px;
   }
+  /* Vários cartões na coluna estreita guardam entre si o mesmo espaço que `Page` dá aos cartões
+     das telas largas, como em Configurações da organização. */
+  .gestao-narrow-page--cards {
+    display: grid;
+    gap: var(--space-8);
+  }
   .gestao-closure {
     width: 100%;
     max-width: var(--content-width);

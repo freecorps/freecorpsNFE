@@ -72,7 +72,7 @@ export function AccountSettings() {
         title="Minha conta"
         description="Seu nome, o e-mail de acesso, a verificação em duas etapas e a exclusão da conta."
       />
-      <div className="gestao-narrow-page">
+      <div className="gestao-narrow-page gestao-narrow-page--cards">
         {session ? (
           <>
             <NameCard name={session.name} />
