@@ -469,10 +469,14 @@ chama o provedor. Recibos e limites.
 ## Rede e servidor fora
 
 `node --experimental-strip-types apps/console/e2e/connection.mjs` cria uma
-conta e uma organização sintéticas e exercita cinco cenários do console sem
+conta e uma organização sintéticas e exercita seis cenários do console sem
 rede ou sem servidor (#664): carga inicial com o backend fora, rede cortada no
 meio do uso (desktop e 390 px), servidor que para de responder, navegação sem
-rede para uma página ainda não baixada e convite enviado sem rede. Cada um
+rede para uma página ainda não baixada, convite enviado sem rede e servidor que
+cai no meio do envio de "Criar projeto" (#673). Neste, a mensagem da mutation
+chega ao servidor e a conexão fecha antes da resposta; o reenvio do cliente
+fica retido no navegador até a captura do formulário recuperado, em espera e
+bloqueado, e a lista termina com um projeto só. Cada um
 espera a mensagem e a ação na tela e a volta sozinha quando a conexão retorna,
 com axe e sem rolagem horizontal. O "servidor fora" bloqueia no navegador o
 HTTP e o WebSocket das portas do Convex local; o backend continua no ar. A

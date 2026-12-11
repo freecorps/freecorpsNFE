@@ -75,6 +75,12 @@ contra o Convex local, com a rede cortada pela emulação do Playwright e o
 servidor bloqueado no navegador. Não houve ensaio com rede real caindo nem
 contra o site hospedado, e abrir o console sem rede nenhuma ainda mostra a
 página de erro do navegador.
+Desde a #673, "Criar projeto", o percurso guiado e os nomes do projeto e da
+organização guardam o que foi digitado durante a queda e a reconexão, e um
+envio interrompido espera a resposta sem duplicar o projeto
+([frontend.md](../desenvolvimento/frontend.md#rascunhos-recuperáveis));
+provado em `short-form-drafts-frame.test.tsx` e no sexto cenário da mesma
+jornada.
 
 Toda recusa da API REST em `/v1/`, inclusive rota inexistente, método não
 roteado e as recusas do Worker, responde o corpo `{ error, requestId }` do
