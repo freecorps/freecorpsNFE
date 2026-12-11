@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { readSelected, sameNeeds } from "./documentContentNode";
+import { importConfirms, readSelected, sameNeeds } from "./documentContentNode";
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import { nfeWithItems, writeContent } from "../../tests/helpers/document-footprint";
 import { platformTest, usePlatformEnvironment } from "../../tests/helpers/platform";
@@ -191,4 +191,9 @@ describe("sameNeeds", () => {
     await expect(readSelected(select, { get: async () => null }, sameNeeds)).rejects.toThrow();
     expect(calls).toBe(4);
   });
+});
+
+it("só o resumo do lote aceita o retrato; o histórico de um arquivo exige a mesma seleção", () => {
+  expect(importConfirms("/v1/imports/i1")).toBe(sameNeeds);
+  expect(importConfirms("/v1/imports/i1/files/f1/history")).toBeUndefined();
 });

@@ -115,9 +115,14 @@ export const importRead = internalAction({
     readSelected(
       () => ctx.runQuery(internal.importRest.read, args),
       ctx.storage,
-      args.path.includes("/files/") ? undefined : sameNeeds,
+      importConfirms(args.path),
     ),
 });
+
+/** `sameNeeds` for the batch summary only; a file's history keeps the same selection. */
+export function importConfirms(path: string): Confirms | undefined {
+  return path.includes("/files/") ? undefined : sameNeeds;
+}
 
 /**
  * The whole content of one version for the workers that need more than a part: from the blob
