@@ -22,7 +22,8 @@ import { documentAccess, loadScopedDocument } from "./lib/documentCore";
 import { auditDanfe, danfeHeaders, resolveDanfe, serveDanfe } from "./documentDanfe";
 import { danfeResolution } from "./lib/danfeValues";
 import { fiscalStatuses, type FiscalStatus } from "@freecorps/contracts";
-import type { ContentPlan } from "./lib/documentContentPlan";
+import { selectedPlan } from "./lib/documentContentPlan";
+import { selection } from "./lib/documentRender";
 const fields = {
   keyHash: v.string(),
   environment: v.string(),
@@ -47,13 +48,6 @@ async function parse(
   await documentAccess(ctx, scope, args.keyHash);
   return scope;
 }
-/**
- * Routes whose response needs a version's content answer with the plan, never the data: the
- * route hands them to `documentContentNode.restRead`, which reads the blobs and renders.
- */
-const planned = (plan: ContentPlan) => JSON.stringify({ $plan: plan });
-/** The paths `dispatch` answers with a plan (`planned`). */
-export const plannedPath = /^\/v1\/documents\/[^/]+(?:\/(?:items|events|versions|json))?$/;
 /**
  * Whether the company still has documents of before the listings (`listedAt` absent), the gap
  * `initialize` closes. A read asks this query first and writes only when it is true (#568).
@@ -84,6 +78,11 @@ export const initialize = internalMutation({
     return null;
   },
 });
+/**
+ * The read routes. Those whose response holds a version's content (detail, `json`, `items`,
+ * `events`, `versions`) come rendered when the content is inline, else as the plan (`selection`)
+ * the route hands to `documentContentNode.restRead`, which reads the blobs (#640).
+ */
 export const dispatch = internalQuery({
   args: fields,
   returns: v.string(),
@@ -149,7 +148,7 @@ export const dispatch = internalQuery({
       versionId = params.get("versionId") ?? undefined;
     if (match[2] === "items") {
       if (!versionId) return deny("INVALID_REQUEST");
-      return planned(
+      return selection(
         await documentItems(ctx, { ...scope, documentId, versionId, cursor, limit }, args.keyHash),
       );
     }
@@ -158,7 +157,7 @@ export const dispatch = internalQuery({
         await documentFiles(ctx, { ...scope, documentId, cursor, limit }, args.keyHash),
       );
     if (["events", "versions"].includes(match[2] ?? ""))
-      return planned(
+      return selection(
         await documentVersions(
           ctx,
           {
@@ -171,7 +170,7 @@ export const dispatch = internalQuery({
           args.keyHash,
         ),
       );
-    return planned(
+    return selection(
       await getDocument(
         ctx,
         { ...scope, documentId, ...(versionId ? { versionId } : {}) },
@@ -316,9 +315,11 @@ export const route = jsonRoute(
       // Like the list: query first, and the legacy backfill only when the company has a gap.
       if (await ctx.runQuery(internal.documentRest.pending, args))
         await ctx.runMutation(internal.documentRest.initialize, args);
-      data = plannedPath.test(url.pathname)
-        ? await ctx.runAction(internal.documentContentNode.restRead, dispatchArgs)
-        : await ctx.runQuery(internal.documentRest.dispatch, dispatchArgs);
+      data = await ctx.runQuery(internal.documentRest.dispatch, dispatchArgs);
+      // Inline content came rendered from the query; a blob goes to the Node reader, which
+      // selects again around the read (`readSelected`), so access and version hold to the end.
+      if (selectedPlan(data))
+        data = await ctx.runAction(internal.documentContentNode.restRead, dispatchArgs);
     }
     return { data: JSON.parse(data) as unknown };
   },

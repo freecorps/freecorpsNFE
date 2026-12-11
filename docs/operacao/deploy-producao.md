@@ -127,7 +127,8 @@ aceita `FNFE_CAPTURE_TRANSPORT` só ausente, `disabled` ou `sefaz`, o adaptador
 da [captura fiscal no site](../plataforma/CAPTURE.md#liberação-fiscal-no-site).
 Publicar preserva `FNFE_CAPTURE_FISCAL`, `FNFE_CAPTURE_TRANSPORT` e
 `FNFE_CAPTURE_ALERT_EMAIL`, o endereço dos
-[alertas da captura](../plataforma/CAPTURE.md#supervisão-e-alertas-422). A
+[alertas da captura](../plataforma/CAPTURE.md#supervisão-e-alertas-422) e dos
+[erros inesperados](monitoramento.md#erro-inesperado). A
 emissão NFS-e real roda neste deployment, liberada por empresa, com
 `FNFE_ISSUANCE_FISCAL=enabled` como chave geral
 ([ISSUANCE.md](../plataforma/ISSUANCE.md#chave-geral-do-site), ADR 0013).

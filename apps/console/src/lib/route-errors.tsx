@@ -2,6 +2,7 @@ import { Component, type ReactNode } from "react";
 import { ConvexError } from "convex/values";
 import { Button, buttonClass } from "../ui/button";
 import { Page, PageHeader } from "../ui/layout";
+import { reportError } from "./error-report";
 
 /**
  * Codes with which the server says the session or the access is no longer valid
@@ -114,6 +115,10 @@ export class ErrorBoundary extends Component<
   }
   static getDerivedStateFromError(error: unknown) {
     return { failed: true, error };
+  }
+  // A defect, not a domain answer, reaches the operator (#665); the notice stays the same.
+  override componentDidCatch(error: unknown) {
+    reportError(error);
   }
   reset = () => this.setState({ failed: false, error: null });
   override render() {

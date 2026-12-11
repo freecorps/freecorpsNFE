@@ -132,6 +132,7 @@ Jornadas no navegador seguem [navegador.md](desenvolvimento/navegador.md).
 | Emissão NFS-e: restrita e fiscal           | [emissao-nfse.md](operacao/emissao-nfse.md)                                                                                     |
 | Captura fiscal no site: ligar e desligar   | [captura-fiscal.md](operacao/captura-fiscal.md)                                                                                 |
 | Backup e restauração                       | [backup.md](operacao/backup.md) e [restauracao.md](operacao/restauracao.md)                                                     |
+| Erro inesperado e site fora do ar          | [monitoramento.md](operacao/monitoramento.md)                                                                                   |
 | Provas periódicas: dono, prazo e recibo    | [recibos.md](operacao/recibos.md)                                                                                               |
 | Arquivo econômico e reativação             | [arquivo-economico.md](operacao/arquivo-economico.md)                                                                           |
 | Expurgo dos encerrados sob D01             | [expurgo-encerrados.md](operacao/expurgo-encerrados.md)                                                                         |

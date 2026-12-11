@@ -130,7 +130,8 @@ export async function importStates(ctx: QueryCtx, batch: Doc<"imports">) {
 }
 /**
  * The summary of a batch answered in the query itself: without `includeResults`, nothing in it
- * is a version's content. With it, REST reads the plan through `documentContentNode.importRead`.
+ * is a version's content. With it, REST renders it in the query when the content is inline and
+ * reads the plan through `documentContentNode.importRead` when a blob holds it (#640).
  */
 export async function importSummary(
   ctx: QueryCtx,

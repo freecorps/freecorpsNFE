@@ -1,0 +1,33 @@
+{
+  "label": "r5-depois",
+  "measuredAt": "2026-12-11T12:06:12.340Z",
+  "results": [
+    {
+      "route": "documentEvents",
+      "content": "inline",
+      "samples": 40,
+      "medianMs": 139.6,
+      "p90Ms": 169.1,
+      "minMs": 112,
+      "maxMs": 187
+    },
+    {
+      "route": "getDocument",
+      "content": "blob",
+      "samples": 40,
+      "medianMs": 121.3,
+      "p90Ms": 142.7,
+      "minMs": 102.3,
+      "maxMs": 154.4
+    },
+    {
+      "route": "getImport",
+      "content": "blob",
+      "samples": 40,
+      "medianMs": 118.2,
+      "p90Ms": 124.7,
+      "minMs": 101.2,
+      "maxMs": 132.9
+    }
+  ]
+}

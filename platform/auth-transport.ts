@@ -71,15 +71,22 @@ export async function digest(value: string | Uint8Array): Promise<string> {
   ).join("");
 }
 
-async function key(secret: string) {
+// One imported key per isolate. Keyed by the secret itself, so a rotated secret imports a new
+// key instead of reusing the old one. Only a resolved key is kept, never a pending promise: a
+// Worker must not await a promise born in another request, and a failed import is not cached.
+let cachedKey: { secret: string; key: CryptoKey } | undefined;
+async function key(secret: string): Promise<CryptoKey> {
   if (!/^[a-f0-9]{64}$/.test(secret)) throw new Error("Invalid proxy configuration");
-  return crypto.subtle.importKey(
+  if (cachedKey?.secret === secret) return cachedKey.key;
+  const imported = await crypto.subtle.importKey(
     "raw",
     encoder.encode(secret),
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign", "verify"],
   );
+  cachedKey = { secret, key: imported };
+  return imported;
 }
 async function payload(request: Request, body: Uint8Array, ip: string, time: string) {
   const url = new URL(request.url);

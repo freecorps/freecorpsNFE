@@ -164,6 +164,8 @@ export const retentionClass = {
   termsOfUseNoticeRuns: "control",
   importMaintenance: "control",
   operationRecovery: "control",
+  // Of no organization (#665): leaves 30 days after its last occurrence, by its own job.
+  platformErrors: "control",
   referenceVersions: "reference",
   referenceEntries: "reference",
   referenceActive: "reference",

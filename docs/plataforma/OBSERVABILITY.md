@@ -284,6 +284,19 @@ e-mail, API key ou PFX. Isso vale para o que o código escreve; os provedores
 acrescentam metadados próprios, como URL, IP do cliente e user agent nos logs
 de invocação do Worker, e erros não tratados do runtime podem trazer stack.
 
+Desde a [#665](../operacao/monitoramento.md#erro-inesperado), o backend
+escreve também `platform_error` (origem, tipo, lugar e o começo do
+fingerprint), `platform_error_delivery` e `platform_error_unavailable`. Os
+erros inesperados do console, do Worker de produção e da REST ficam na tabela
+`platformErrors` por até 30 dias depois da última ocorrência, e o primeiro de
+cada um vai por e-mail aos endereços de `FNFE_CAPTURE_ALERT_EMAIL`, a caixa
+de operação do Ember Mail, que guarda pela configuração dela (tabela abaixo).
+O relato passa pelo saneamento de `platform/error-report.ts` no navegador, no
+Worker e no Convex: rota-modelo, tipo, quadro do bundle, revisão e a
+mensagem só quando é uma frase conhecida do motor JavaScript sobre um nome do
+código, sem dígitos. A tabela e o e-mail são destinos novos desde
+o inventário de 09/12 e entram na próxima conferência.
+
 ### Destinos conferidos
 
 Conferência de 09/12/2026, com a `main` em `3c6593a`, feita pelo mantenedor
