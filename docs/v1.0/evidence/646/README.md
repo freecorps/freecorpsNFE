@@ -8,33 +8,35 @@ mesmo commit base; a "depois", com a correção.
 
 ## O que foi exercitado
 
-Em 1440 px e 375 px, nos temas Claro e Escuro, abrir `/account` direto pela
-URL, esperar o cartão "Excluir conta" e medir a distância entre a borda de
-baixo de cada cartão e a de cima do seguinte.
+Em 1440 px e 375 px, nos temas Claro e Escuro:
+
+1. Abrir `/account` direto pela URL, esperar o cartão "Excluir conta" e medir
+   a distância entre a borda de baixo de cada cartão e a de cima do seguinte.
+2. Abrir Configurações da organização (`settings/organization`) e medir o
+   mesmo entre os cartões filhos de `Page`, com o `row-gap` calculado de
+   `.ui-page`.
 
 ## Resultado
 
-| Combinação   | Antes (px) | Depois (px) |
-| ------------ | ---------- | ----------- |
-| Claro, 1440  | 0, 0, 0    | 32, 32, 32  |
-| Escuro, 1440 | 0, 0, 0    | 32, 32, 32  |
-| Claro, 375   | 0, 0, 0    | 32, 32, 32  |
-| Escuro, 375  | 0, 0, 0    | 32, 32, 32  |
+| Combinação   | Minha conta, antes (px) | Minha conta, depois (px) | Configurações (px) |
+| ------------ | ----------------------- | ------------------------ | ------------------ |
+| Claro, 1440  | 0, 0, 0                 | 32, 32, 32               | 32, 32             |
+| Escuro, 1440 | 0, 0, 0                 | 32, 32, 32               | 32, 32             |
+| Claro, 375   | 0, 0, 0                 | 24, 24, 24               | 24, 24             |
+| Escuro, 375  | 0, 0, 0                 | 24, 24, 24               | 24, 24             |
 
-São quatro cartões (Nome, E-mail de acesso, Verificação em duas etapas e
-Excluir conta), logo três intervalos. Os 32 px são `--space-8`, o mesmo `gap`
-que `Page` (`.ui-page`) dá aos cartões de Configurações da organização, que
-ficam direto dentro dele.
+São quatro cartões em Minha conta (Nome, E-mail de acesso, Verificação em
+duas etapas e Excluir conta), logo três intervalos. A coluna herda o `gap` de
+`.ui-page`: `--space-8` (32 px) e, até 640 px, `--space-6` (24 px), a regra
+de `organizations/organization-home.css`.
 
 ## Não visto
 
-- Configurações da organização não foi medida no navegador nesta rodada; a
-  paridade vem da leitura do CSS (`.ui-page { gap: var(--space-8) }`).
 - "E-mail atual" com rótulo ao lado do valor em 1440 px e "Salvar nome" ativo
-  sem alteração, os dois pontos menores da issue, ficaram fora desta mudança.
+  sem alteração, os dois pontos menores da issue, seguem na #730.
 
 ## Arquivos
 
 - `antes-<largura>-<tema>.png` e `depois-<largura>-<tema>.png`: as oito
-  capturas de página inteira.
+  capturas de página inteira de Minha conta.
 - `media.sha256`: hash das oito capturas.

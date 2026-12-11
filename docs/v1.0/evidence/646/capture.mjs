@@ -1,4 +1,6 @@
-// Captura /account em 1440 e 375 px, temas claro e escuro. Uso: node capture-account.mjs <raiz> <label>
+// Captura /account em 1440 e 375 px, temas claro e escuro, e mede o espaço entre os cartões dela e
+// o de Configurações da organização. Requer o dev do worktree e a conta de `verify-console`.
+// Uso: node docs/v1.0/evidence/646/capture.mjs <raiz do worktree> <antes|depois>
 import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -52,8 +54,25 @@ await withLocalBrowser(root, "capture-account", async () => {
               Math.round(c.getBoundingClientRect().top - cards[i].getBoundingClientRect().bottom),
             );
         });
-        console.log(`${label} ${width} ${theme} gaps=${JSON.stringify(gaps)}`);
         await p.screenshot({ path: join(out, `account-${width}-${theme}.png`), fullPage: true });
+        // Referência: o espaço entre os filhos de `Page` em Configurações da organização.
+        await p.goto(`${site}/app/${account.data.slug}/settings/organization`);
+        await p.waitForFunction(() => document.querySelectorAll(".ui-page > .ui-card").length >= 3);
+        const settings = await p.evaluate(() => {
+          const page = document.querySelector(".ui-page");
+          const cards = [...page.querySelectorAll(":scope > .ui-card")];
+          return {
+            pageGap: getComputedStyle(page).rowGap,
+            cards: cards
+              .slice(1)
+              .map((c, i) =>
+                Math.round(c.getBoundingClientRect().top - cards[i].getBoundingClientRect().bottom),
+              ),
+          };
+        });
+        console.log(
+          `${label} ${width} ${theme} conta=${JSON.stringify(gaps)} configuracoes=${JSON.stringify(settings)}`,
+        );
         await ctx.close();
       }
   } finally {
