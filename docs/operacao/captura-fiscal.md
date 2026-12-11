@@ -200,10 +200,10 @@ resumo do deployment: `halted` é a parada geral; `disabled` é o corte por vari
    volta, o console já diz à empresa que a Freecorps pausou a captura e que
    basta retomar (#601), no cartão e no Início; não é preciso explicar o
    corte a ela. O código continua o mesmo na lista e na API. Se a captura foi
-   ativada por integração, quem retoma é a integração, com
-   `POST /v1/connections/nfe` e a ação `resume`, e o console diz isso à
+   criada por um projeto, quem retoma é o sistema desse projeto, com
+   `POST /v1/connections/nfe` e a ação `resume`, e o painel diz isso à
    empresa no cartão e no Início (#607). A API não diz que foi o corte, então
-   avise a integração.
+   avise quem mantém o projeto.
 5. Rode a lista de novo. Esperado: `stream: "active"` e `code` vazio nas
    empresas retomadas. A primeira consulta pede o NSU do checkpoint, sem
    pular nem repetir nada; se a consulta em voo ficou incerta, ela confere
@@ -319,7 +319,7 @@ chega uma vez, por e-mail em `FNFE_CAPTURE_ALERT_EMAIL` (no site, a
 `capture_alert` no log do Convex do site. A situação de todas as empresas
 está na [lista](#listar-as-empresas-liberadas).
 
-O e-mail abre com o que aconteceu, nas palavras que a empresa lê no console
+O e-mail abre com o que aconteceu, nas palavras que a empresa lê no painel
 para o mesmo código, e diz se algum documento corre risco, quem age, o que
 fazer e a partir de quando, no horário de Brasília. O assunto traz o motivo e
 o código entre parênteses, como
@@ -336,7 +336,7 @@ cStat, NSU pedido, `ultNSU` e `maxNSU`). Sem CNPJ nem nome da empresa.
 | ------------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `attention`   | A captura parou com o código                                           | O e-mail diz quem age; veja [captura em atenção](#captura-em-atenção), o [589](#589-consulta-além-do-último-documento) e o [656](#656-e-esperas). Fale com a empresa se for dela |
 | `stalled`     | Stream ativo, mas a operação não avança: não deveria acontecer         | Investigue pela referência do stream em Operação e suporte da organização e abra uma issue com os ids; não edite o stream                                                        |
-| `quiet`       | 30 ou 50 dias sem consulta respondida, inclusive com a captura pausada | Avise a empresa: aos 60 dias a Receita pode suspender a geração de NSU do CNPJ. Ela retoma no console ou desliga a captura                                                       |
+| `quiet`       | 30 ou 50 dias sem consulta respondida, inclusive com a captura pausada | Avise a empresa: aos 60 dias a Receita pode suspender a geração de NSU do CNPJ. Ela retoma no painel ou desliga a captura                                                        |
 | `gap`         | Lacuna aberta perto dos 90 dias em que a Receita guarda o documento    | Confira a recuperação ([lacuna](#lacuna-na-captura-419)); o que passar dos 90 dias só volta com a decisão da empresa                                                             |
 | `certificate` | A1 a 30 ou 7 dias do vencimento; `0` é vencido ou sem A1 próprio       | Avise a empresa para enviar o A1 novo; a captura volta sozinha quando um A1 próprio for ativado                                                                                  |
 | `supervisor`  | A verificação da empresa falhou; ela continua agendada                 | Procure `capture_supervisor_error` no log do Convex pelo `companyId` e abra uma issue com a linha; não edite registros. Um alerta por sequência de falhas                        |

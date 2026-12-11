@@ -622,11 +622,11 @@ function brasilia(at: number) {
 /** Who acts on an attention, by what solves its cause (`CaptureAction`), for the on-call. */
 const whoActs: Record<CaptureAction, string> = {
   resume:
-    "a empresa. Um Proprietário, Administrador ou Operador retoma no console; numa captura ativada por integração, a integração retoma pela API.",
+    "a empresa. Um Proprietário, Administrador ou Operador retoma no painel; numa captura criada por um projeto, o sistema desse projeto retoma pela API.",
   certificate: "a empresa, enviando ou ativando o A1 próprio em Certificado.",
   usage: "a organização e a Freecorps: plano, cota ou inventário de capacidade.",
   transfer: "a empresa, com o código de transferência da organização que tem a captura.",
-  release: "a empresa. Um Proprietário ou Administrador, na captura fiscal do console.",
+  release: "a empresa. Um Proprietário ou Administrador, na captura fiscal do painel.",
   support: "a Freecorps. O plantão investiga antes de qualquer retomada.",
   environment: "ninguém: este ambiente não consulta a Receita.",
   wait: "ninguém: a captura continua sozinha.",
@@ -641,7 +641,7 @@ function kindGuide(alert: Infer<typeof mailAlert>) {
         what: `A captura está sem consulta respondida há ${alert.days} dias, inclusive se estiver pausada.`,
         risk: "Ainda não. Aos 60 dias sem consulta, a Receita pode suspender a geração de NSU do CNPJ.",
         who: "a empresa, avisada pela Freecorps.",
-        todo: "Avise a empresa: ela retoma a captura no console ou desliga a captura fiscal.",
+        todo: "Avise a empresa: ela retoma a captura no painel ou desliga a captura fiscal.",
       };
     case "gap":
       return {
@@ -678,7 +678,7 @@ function kindGuide(alert: Infer<typeof mailAlert>) {
       return {
         what: "Uma operação pausou porque o protocolo desistiu dela: esgotou as tentativas, o orçamento de recuperação, ou ficou com efeito incerto sem reconciliação. Ela só volta com uma pessoa.",
         risk: "Depende do tipo: uma emissão ou importação pausada não chega ao resultado até alguém retomar.",
-        who: "a Freecorps confere a causa; a retomada é de quem pode operar a empresa, no console ou pela API.",
+        who: "a Freecorps confere a causa; a retomada é de quem pode operar a empresa, no painel ou pela API.",
         todo: "Abra a operação pelo id em Operação e suporte da organização. Com efeito incerto, a retomada reconcilia antes de qualquer reenvio; não edite a operação.",
       };
     case "operation_stalled":
@@ -741,8 +741,8 @@ export function alertMail(alert: Infer<typeof mailAlert>) {
         : null) ?? message.todo;
     todo =
       message.action === "support" || !known
-        ? "Siga o runbook abaixo antes de qualquer retomada. No console, a empresa lê que deve falar com o suporte."
-        : `${shown ?? "Nada."} (É o que a empresa lê no console.)`;
+        ? "Siga o runbook abaixo antes de qualquer retomada. No painel, a empresa lê que deve falar com o suporte."
+        : `${shown ?? "Nada."} (É o que a empresa lê no painel.)`;
     when =
       opensAt === null
         ? null
@@ -786,7 +786,7 @@ export function alertMail(alert: Infer<typeof mailAlert>) {
     `Registrado em: ${brasilia(alert.createdAt)}`,
     ...(stream
       ? [
-          `No envio: modo ${stream.mode}, checkpoint ${stream.checkpoint}, maxNSU conhecido ${stream.sourceMaxNsu ?? "-"}, captura ativada ${stream.origin === "console" ? "pelo console" : "por integração"}`,
+          `No envio: modo ${stream.mode}, checkpoint ${stream.checkpoint}, maxNSU conhecido ${stream.sourceMaxNsu ?? "-"}, captura ativada ${stream.origin === "console" ? "pelo painel" : "por um projeto"}`,
           `Próxima consulta permitida: ${brasilia(stream.nextAllowedAt)}`,
           `Última consulta respondida: ${lastAnswer !== null ? brasilia(lastAnswer) : "-"}`,
           batch

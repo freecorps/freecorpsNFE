@@ -1025,7 +1025,7 @@ describe("e-mail operacional", () => {
     expect(body.text).toContain(
       "Último lote: distNSU, cStat 656, NSU pedido 000000000000000, ultNSU 000000000000007, maxNSU 000000000000009",
     );
-    expect(body.text).toContain("captura ativada por integração");
+    expect(body.text).toContain("captura ativada por um projeto");
     expect(body.text).not.toMatch(/\d{4}-\d{2}-\d{2}T/);
     expect(JSON.stringify(body)).not.toContain(CNPJ);
     expect(JSON.stringify(body)).not.toContain("Empresa sintética");
@@ -1546,8 +1546,8 @@ describe("texto do alerta (#274)", () => {
       "A Receita informou que não há documento depois do último que a captura recebeu (código 589). Nenhum documento foi perdido.",
       "",
       "Risco para documentos: Não: não havia documento depois do último recebido, e o ponto da captura foi mantido.",
-      "Quem age: a empresa. Um Proprietário, Administrador ou Operador retoma no console; numa captura ativada por integração, a integração retoma pela API.",
-      "O que fazer: Retome a captura depois do horário da próxima consulta; ela continua do ponto em que parou. (É o que a empresa lê no console.)",
+      "Quem age: a empresa. Um Proprietário, Administrador ou Operador retoma no painel; numa captura criada por um projeto, o sistema desse projeto retoma pela API.",
+      "O que fazer: Retome a captura depois do horário da próxima consulta; ela continua do ponto em que parou. (É o que a empresa lê no painel.)",
       "A partir de quando: pode retomar a partir de 17/11/2026 12:23 (horário de Brasília), quando termina a espera da Receita.",
     ]);
     expect(text).toContain("captura-fiscal.md#589-consulta-al%C3%A9m-do-%C3%BAltimo-documento");
