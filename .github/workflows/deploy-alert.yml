@@ -12,8 +12,6 @@ on:
   workflow_run:
     workflows: [Deploy production]
     types: [completed]
-  # PROVA DESCARTÁVEL da #682: revertida antes do merge.
-  pull_request:
 
 permissions:
   contents: read
@@ -25,7 +23,7 @@ concurrency:
 jobs:
   alert:
     name: Open or close the deploy alert
-    if: github.event_name == 'pull_request' || github.event.workflow_run.head_branch == 'main'
+    if: github.event.workflow_run.head_branch == 'main'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -40,25 +38,7 @@ jobs:
             scripts/lib/github-api.mjs
             scripts/triage/deploy-alert.mjs
           sparse-checkout-cone-mode: false
-      - name: Prova, caminho de falha (abre a issue)
-        if: github.event_name == 'pull_request'
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          CONCLUSION: failure
-          DEPLOY_RUN_ID: ${{ github.run_id }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          CHECK_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: node scripts/triage/deploy-alert.mjs
-      - name: Prova, caminho de sucesso (fecha a issue)
-        if: github.event_name == 'pull_request'
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          read -r id sha < <(gh run list -R "$GITHUB_REPOSITORY" --workflow deploy.yml --branch main -L 1 --status success --json databaseId,headSha -q '.[0] | "\(.databaseId) \(.headSha)"')
-          CONCLUSION=success DEPLOY_RUN_ID="$id" HEAD_SHA="$sha" node scripts/triage/deploy-alert.mjs
       - name: Open, comment on or close the alert
-        if: github.event_name == 'workflow_run'
         env:
           GITHUB_TOKEN: ${{ github.token }}
           CONCLUSION: ${{ github.event.workflow_run.conclusion }}
