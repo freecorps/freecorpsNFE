@@ -17,6 +17,7 @@ import {
   r2Client,
   readZip,
   signRequest,
+  snapshotDue,
   snapshotId,
   snapshotReserve,
   snapshotSummary,
@@ -715,6 +716,49 @@ describe("monitor", () => {
     expect(evaluateBackups(plan, ["2026-10-08T03-00-00Z"], null, now).problems).toEqual([
       "Nenhum backup externo íntegro encontrado",
     ]);
+  });
+  describe("hourly tick (#666)", () => {
+    const complete = { "manifest.json": true, "snapshot.zip.age": true };
+    const at = (iso: string) => Date.parse(iso);
+    it("snapshots once the newest complete copy is 11 h old, and not before", () => {
+      const listed: [string, Record<string, boolean>][] = [["2026-12-10T03-00-00Z", complete]];
+      expect(snapshotDue(plan, listed, at("2026-12-10T13:59:00Z"))).toMatchObject({
+        due: false,
+        latestComplete: "2026-12-10T03-00-00Z",
+      });
+      expect(snapshotDue(plan, listed, at("2026-12-10T14:00:00Z"))).toMatchObject({
+        due: true,
+        latestAgeHours: 11,
+      });
+    });
+    it("retries on the next tick when the last attempt left no manifest, or none exists", () => {
+      const listed: [string, Record<string, boolean>][] = [
+        ["2026-12-10T15-00-00Z", { "snapshot.zip.age": true }],
+        ["2026-12-10T03-00-00Z", complete],
+      ];
+      // The orphan upload of 15:00 does not count as a copy: the age stays from 03:00.
+      expect(snapshotDue(plan, listed, at("2026-12-10T16:00:00Z"))).toEqual({
+        due: true,
+        latestComplete: "2026-12-10T03-00-00Z",
+        latestAgeHours: 13,
+      });
+      expect(snapshotDue(plan, [], at("2026-12-10T16:00:00Z"))).toEqual({
+        due: true,
+        latestComplete: null,
+        latestAgeHours: null,
+      });
+    });
+    it("keeps copies at most one tick past the cadence, inside the 13 h alert", () => {
+      // Hourly ticks from a copy taken at 00:00: the first due tick starts the next copy.
+      const first = at("2026-12-10T00:00:00Z");
+      const listed: [string, Record<string, boolean>][] = [["2026-12-10T00-00-00Z", complete]];
+      const ticks = Array.from({ length: 13 }, (_, hour) => first + hour * 3_600_000 + 23 * 60_000);
+      const next = ticks.find((tick) => snapshotDue(plan, listed, tick).due)!;
+      const gapHours = (next - first) / 3_600_000;
+      expect(gapHours).toBeGreaterThanOrEqual(plan.cadenceHours - 1);
+      expect(gapHours).toBeLessThan(plan.cadenceHours);
+      expect(gapHours).toBeLessThan(plan.alertAfterHours);
+    });
   });
   describe("capacity", () => {
     const limit = 4 * 1024 ** 3,

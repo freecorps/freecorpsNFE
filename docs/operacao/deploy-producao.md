@@ -263,13 +263,14 @@ agent de navegador e `Accept: text/html`; o HTML não pode conter
 
 ## Backup externo
 
-O workflow `Offsite backup` lê a produção, mas não publica nada. A cada
-12 horas, uma VM do GitHub exporta `elated-possum-295` com uma chave de
-deploy própria, guardada no environment `offsite-backup`, e envia a cópia
-cifrada ao R2. Outra VM do GitHub confere a cópia 90 minutos depois. Ele
-usa o grupo de concorrência `offsite-backup-*`, nunca `production`, para não
-cancelar uma publicação pendente. Um snapshot que coincide com uma publicação
-falha e é repetido no ciclo seguinte. Configuração, alerta e recuperação estão
+O workflow `Offsite backup` lê a produção, mas não publica nada. Dispara de
+hora em hora e, quando a cópia mais nova tem 11 horas, uma VM do GitHub
+exporta `elated-possum-295` com uma chave de deploy própria, guardada no
+environment `offsite-backup`, e envia a cópia cifrada ao R2. Outra VM do
+GitHub confere a cópia logo depois. Ele usa o grupo de concorrência
+`offsite-backup`, nunca `production`, para não cancelar uma publicação
+pendente. Um snapshot que coincide com uma publicação falha e é repetido no
+disparo seguinte, uma hora depois. Configuração, alerta e recuperação estão
 em [Backup externo](backup.md).
 
 ## Primeira instalação e reexecução manual

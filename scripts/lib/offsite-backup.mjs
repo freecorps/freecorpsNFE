@@ -436,6 +436,28 @@ export function evaluateBackups(plan, ids, latest, now) {
   };
 }
 
+/**
+ * Whether a scheduled tick takes a snapshot (#666). GitHub delays scheduled runs by hours and
+ * drops some, so the workflow ticks every hour and decides by the age of the newest complete
+ * copy, not by which cron fired. Due one tick before the cadence, so copies stay about
+ * `cadenceHours` apart when the ticks run; a failed or skipped attempt is retried on the next
+ * tick. A copy counts once both objects are listed; the check verifies its hashes.
+ */
+export function snapshotDue(plan, snapshots, now) {
+  const latest =
+    snapshots
+      .filter(([, parts]) => parts["manifest.json"] && parts["snapshot.zip.age"])
+      .map(([id]) => id)
+      .sort(byCodeUnit)
+      .at(-1) ?? null;
+  const latestAgeHours = latest === null ? null : (now - snapshotTime(latest)) / HOUR;
+  return {
+    due: latestAgeHours === null || latestAgeHours >= plan.cadenceHours - 1,
+    latestComplete: latest,
+    latestAgeHours,
+  };
+}
+
 // SigV4 for the S3-compatible R2 endpoint (region "auto", path-style).
 const encode = (value) =>
   encodeURIComponent(value).replace(
@@ -543,7 +565,7 @@ export function backupFailure(error) {
     "BACKUP_LOCAL_CALL_FAILED: confira o backend local e as pré-condições do ensaio",
     "O destino precisa estar no SHA do snapshot",
     "Ensaio fora das metas de RPO/RTO",
-    "Use snapshot, check, fetch --out <dir> ou rehearse <worktree>, com --identity/--custody na recuperação",
+    "Use snapshot, due, check, fetch --out <dir> ou rehearse <worktree>, com --identity/--custody na recuperação",
     "Plano de backup: versão desconhecida",
     "Plano de backup: bucket inválido",
     "Plano de backup: prefixo difere do alvo",

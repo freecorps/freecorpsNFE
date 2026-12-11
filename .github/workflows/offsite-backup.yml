@@ -1,25 +1,30 @@
 name: Offsite backup
 
 # D04 (docs/operacao/backup.md): encrypted copy of production database and storage
-# to R2 every 12 hours, and a monitor that runs on another runner. Snapshot at
-# 00:00/12:00 BRT; check 90 minutes later. Manual dispatch runs either job.
+# to R2 every 12 hours, and a monitor that runs on another runner. GitHub delays scheduled
+# runs by hours and drops some (#666), so the cycle does not hang on one cron time: every
+# hourly tick lists the copies, snapshots once the newest complete one is 11 h old, and
+# checks after every snapshot attempt. A missed tick is retried by the next one. Manual
+# dispatch runs one tick (auto), a snapshot (followed by the check) or the check alone.
 on:
   schedule:
-    - cron: "0 3,15 * * *"
-    - cron: "30 4,16 * * *"
+    # Off the top and the half of the hour, when GitHub's scheduler is busiest.
+    - cron: "23 * * * *"
   workflow_dispatch:
     inputs:
       job:
-        description: Snapshot to R2, or check the latest copy
+        description: One scheduled tick, a snapshot and its check, or the check alone
         required: true
         type: choice
-        options: [snapshot, check]
+        options: [auto, snapshot, check]
 
 permissions:
   contents: read
 
+# One run at a time: a manual snapshot never races a scheduled one for the R2 lease. A newer
+# pending run replaces an older pending one, which the next tick covers.
 concurrency:
-  group: offsite-backup-${{ github.event.schedule || inputs.job }}
+  group: offsite-backup
   cancel-in-progress: false
 
 env:
@@ -27,9 +32,46 @@ env:
   AGE_SHA256: cbe24006683f8eb669266162894b9a522a1af52f2665fbc63a4bb032ed26ac10
 
 jobs:
+  due:
+    name: Decide the tick
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.job == 'auto')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: offsite-backup
+    outputs:
+      snapshot: ${{ steps.due.outputs.snapshot }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0
+        with:
+          version-file: package.json
+          node-version: "24.22.1"
+          run-install: false
+          cache: false
+      - run: vp install --frozen-lockfile
+      # Read-only token: one listing, no download. A failure here still runs the check.
+      - name: Age of the newest complete copy
+        id: due
+        env:
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_READ_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_READ_SECRET_ACCESS_KEY }}
+        run: |
+          node scripts/backup/backup-offsite.mjs due
+          node -e '
+            const r = require("./.ci-results/offsite-backup/due.json");
+            const latest = r.latestComplete ? `${r.latestComplete}, ${r.latestAgeHours.toFixed(1)} h` : "nenhuma";
+            console.log(`Cópia completa mais nova: ${latest}; snapshot: ${r.due ? "sim" : "não"}`);
+          ' >> "$GITHUB_STEP_SUMMARY"
+          node -e 'console.log(`snapshot=${require("./.ci-results/offsite-backup/due.json").due === true}`)' >> "$GITHUB_OUTPUT"
+
   snapshot:
     name: Encrypted snapshot
-    if: github.ref == 'refs/heads/main' && (github.event.schedule == '0 3,15 * * *' || inputs.job == 'snapshot')
+    needs: due
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      (inputs.job == 'snapshot' || needs.due.outputs.snapshot == 'true')
     # A fresh GitHub-hosted VM; production credentials stay in the protected environment.
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -71,8 +113,13 @@ jobs:
 
   check:
     name: Check latest copy
-    if: github.ref == 'refs/heads/main' && (github.event.schedule == '30 4,16 * * *' || inputs.job == 'check')
-    # A separate VM and schedule, without a dependency on the snapshot job.
+    needs: [due, snapshot]
+    # After every snapshot attempt, whatever its result (a timeout ends as cancelled), and
+    # whenever the tick could not decide. A separate VM with a read-only token.
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      (inputs.job == 'check' || needs.snapshot.result != 'skipped' ||
+      (inputs.job != 'snapshot' && needs.due.result != 'success'))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: offsite-backup
