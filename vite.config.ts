@@ -5,6 +5,7 @@ import { consoleReact } from "./apps/console/react-compiler";
 import { finishedAreas, validateSkip } from "./scripts/lib/ci-changes.mjs";
 import {
   areaCommand,
+  areaInputs,
   skippedAreas as areasIn,
   testProjects,
   vitestProjects,
@@ -147,8 +148,15 @@ export function runTasks(skipped: string[], finished: string[] | null = null) {
         {
           command: areaCommand(name),
           // O Vitest grava a ordem dos testes em node_modules/.vite/vitest.
+          // Os globs da área tornam um teste novo entrada (`areaInputs`).
           cache: {
-            input: [{ auto: true }, ...generated, ...concurrentBuilds, "!.ci-results/**"],
+            input: [
+              { auto: true },
+              ...areaInputs(name),
+              ...generated,
+              ...concurrentBuilds,
+              "!.ci-results/**",
+            ],
             output: [],
             untrackedEnv: ["VITEST_MAX_WORKERS", "VITEST_TEST_TIMEOUT"],
           },
@@ -275,7 +283,13 @@ export function runTasks(skipped: string[], finished: string[] | null = null) {
               command: `node scripts/ci/ci.mjs test-area ${name}`,
               dependsOn: ["ci:packages"],
               cache: {
-                input: [{ auto: true }, ...generated, ...concurrentBuilds, "!.ci-results/**"],
+                input: [
+                  { auto: true },
+                  ...areaInputs(name),
+                  ...generated,
+                  ...concurrentBuilds,
+                  "!.ci-results/**",
+                ],
                 output: [`.ci-results/tests/${name}.json`],
                 untrackedEnv: ["VITEST_MAX_WORKERS", "FNFE_VALIDATION_LOCK_TOKEN"],
               },
