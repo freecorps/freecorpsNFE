@@ -88,7 +88,7 @@ const planMessages: Record<string, string> = {
   ACCESS_DENIED:
     "Seu acesso mudou. Apenas o proprietário e administradores podem contratar planos.",
   UNAUTHENTICATED: "Sua sessão terminou. Entre novamente para continuar.",
-  RATE_LIMITED: "Muitas consultas seguidas. Aguarde um minuto.",
+  RATE_LIMITED: "Muitas tentativas. Aguarde um minuto e tente novamente.",
   PLANS_DISABLED: "A contratação de planos está indisponível no momento.",
   PLAN_UNAVAILABLE: "Este plano está indisponível. Confira as opções atualizadas.",
   FREE_PLAN_UNAVAILABLE:

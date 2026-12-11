@@ -16,7 +16,7 @@ export function connectionCopy(problem: ConnectionProblem) {
     ? {
         title: "Sem conexão com a internet.",
         description:
-          "Confira sua conexão com a internet. O console volta sozinho quando ela voltar.",
+          "Confira sua conexão com a internet. O painel volta sozinho quando ela voltar.",
       }
     : {
         title: "Não conseguimos falar com o servidor.",
@@ -101,7 +101,7 @@ export function ConnectionBanner() {
         !versionDismissed && (
           <Callout
             tone="info"
-            title="O console foi atualizado."
+            title="O painel foi atualizado."
             actions={
               <Button size="sm" onClick={() => window.location.reload()}>
                 Recarregar a página

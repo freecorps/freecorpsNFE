@@ -743,7 +743,7 @@ describe("situação e detalhe", () => {
       );
       // A new attempt asks for a new ticket and downloads.
       await act(async () => {
-        fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+        fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
       });
       expect(names).toEqual(["danfse-1-7.pdf", "danfse-1-7.pdf"]);
       expect(
@@ -877,7 +877,7 @@ describe("clareza do formulário", () => {
     state.queries["nfseProfiles:get"] = campinas;
     form("producao-restrita");
     const destination = screen.getByRole("region", { name: "Para onde a nota vai" });
-    expect(destination.textContent).toMatch(/Produção restrita do fisco \(homologação\)/);
+    expect(destination.textContent).toMatch(/Homologação do fisco \(produção restrita\)/);
     expect(destination.textContent).toMatch(
       /Campinas \(IMA, padrão nacional\), pela regra vigente em 08\/10\/2026/,
     );
@@ -1107,7 +1107,7 @@ describe("ação disponível e rejeição", () => {
     // Without the role to issue, no correction is offered.
     expect(screen.queryByRole("button", { name: "Corrigir e emitir de novo" })).toBeNull();
     expect(situation.textContent).toMatch(/Campinas \(IMA, padrão nacional\)/);
-    expect(situation.textContent).toMatch(/Produção restrita do fisco/);
+    expect(situation.textContent).toMatch(/Homologação do fisco/);
     expect(screen.queryByText("Autorizada")).toBeNull();
     expect(screen.getByText("Não emitida: a DPS foi rejeitada")).toBeTruthy();
     expect(screen.getByRole("navigation", { name: "Seções da emissão" })).toBeTruthy();
@@ -1135,7 +1135,7 @@ describe("fluxo do detalhe e do formulário", () => {
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("DPS 7");
     expect(screen.getByRole("heading", { level: 2, name: "Situação" })).toBeTruthy();
     expect(screen.queryByRole("heading", { level: 3 })).toBeNull();
-    expect(screen.getByText("Origem: Integração ERP sintético")).toBeTruthy();
+    expect(screen.getByText("Origem: Projeto ERP sintético")).toBeTruthy();
     const link = screen.getByRole("link", { name: "Abrir em Operação e suporte" });
     expect(link.getAttribute("href")).toBe("/app/$organizationSlug/operations?ref=op");
     expect(screen.getByRole("button", { name: "Copiar referência" })).toBeTruthy();

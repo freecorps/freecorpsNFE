@@ -60,7 +60,7 @@ describe("verificação em duas etapas na conta", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Concluir ativação" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "Código incorreto ou expirado. Confira e tente de novo.",
+      "Código incorreto ou expirado. Confira e tente novamente.",
     );
     fireEvent.click(screen.getByRole("button", { name: "Concluir ativação" }));
     expect(await screen.findByText("codigo-9")).toBeTruthy();

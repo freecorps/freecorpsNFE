@@ -35,7 +35,7 @@ describe("useAsyncAction", () => {
     expect(done).toHaveBeenCalledWith(7);
   });
 
-  it("rejeição libera o estado ocupado, mostra o motivo e permite tentar de novo", async () => {
+  it("rejeição libera o estado ocupado, mostra o motivo e permite tentar novamente", async () => {
     const { result } = renderHook(() => useAsyncAction(describeFailure));
     await act(async () => {
       expect(await result.current.run(() => Promise.reject(new Error("rede")))).toBe(

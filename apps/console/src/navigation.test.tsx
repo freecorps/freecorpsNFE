@@ -130,7 +130,7 @@ it("navegar entre páginas da organização mantém o shell, o seletor e o conte
   await router.load();
   render(<RouterProvider router={router} />);
   await screen.findByRole("heading", { level: 1, name: "Documentos fiscais" });
-  const sidebar = screen.getByRole("complementary", { name: "Menu do console" });
+  const sidebar = screen.getByRole("complementary", { name: "Menu do painel" });
   const switcher = within(sidebar).getByRole("button", { name: /Organização atual: Equipe Ipê/ });
   const nav = within(sidebar).getByRole("navigation", { name: "Navegação da organização" });
   expect(within(nav).getByRole("link", { name: "Documentos" }).getAttribute("aria-current")).toBe(
@@ -147,7 +147,7 @@ it("navegar entre páginas da organização mantém o shell, o seletor e o conte
     await go(path);
     await screen.findByRole("heading", { level: 1, name: heading });
     // The same nodes: the shell and the switcher were not remounted, and the menu follows.
-    expect(screen.getByRole("complementary", { name: "Menu do console" })).toBe(sidebar);
+    expect(screen.getByRole("complementary", { name: "Menu do painel" })).toBe(sidebar);
     expect(within(sidebar).getByRole("button", { name: /Organização atual: Equipe Ipê/ })).toBe(
       switcher,
     );
@@ -156,7 +156,7 @@ it("navegar entre páginas da organização mantém o shell, o seletor e o conte
         "page",
       ),
     );
-    expect(within(sidebar).queryByRole("navigation", { name: "Navegação do console" })).toBeNull();
+    expect(within(sidebar).queryByRole("navigation", { name: "Navegação do painel" })).toBeNull();
   }
   // One entry of the organization context for the whole visit: no new query key per page.
   expect(state.contexts).toBe(1);
@@ -197,8 +197,8 @@ it("navegar entre páginas da organização mantém o shell, o seletor e o conte
   expect(state.prewarmed.filter((entry) => entry.name !== "organizations:context")).toEqual([]);
   // The heading the M0 journey waits for when `/console` sends an account without a role here.
   await screen.findByRole("heading", { level: 1, name: homeDestination("none").heading });
-  expect(screen.getByRole("complementary", { name: "Menu do console" })).toBe(sidebar);
-  expect(within(sidebar).getByRole("navigation", { name: "Navegação do console" })).toBeTruthy();
+  expect(screen.getByRole("complementary", { name: "Menu do painel" })).toBe(sidebar);
+  expect(within(sidebar).getByRole("navigation", { name: "Navegação do painel" })).toBeTruthy();
   // The brand opens the organization remembered by this visit, straight.
   expect(
     within(sidebar).getByRole("link", { name: "Freecorps Fiscal, início" }).getAttribute("href"),
@@ -316,7 +316,7 @@ it("cada tela tem título próprio na aba do navegador (#657)", async () => {
     ["/app/equipe/settings/organization", "Configurações"],
     ["/app/equipe/settings/outra", "Página não encontrada"],
     ["/app/equipe/companies", "Empresas"],
-    ["/app/equipe/developer/projects", "Integrações"],
+    ["/app/equipe/developer/projects", "Projetos"],
     ["/app/equipe/developer/connect", "Conectar meu sistema"],
     ["/app/equipe/developer/connect/p1", "Conectar meu sistema"],
     ["/app/equipe/developer/keys/p1", "Chaves de API · Projeto"],

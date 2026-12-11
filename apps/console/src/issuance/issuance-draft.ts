@@ -32,7 +32,7 @@ type Input = FunctionArgs<typeof api.issuanceConsole.request>["input"];
 export type Transport = FunctionReturnType<typeof api.issuanceConsole.context>["transport"];
 export const transportLabels: Record<Transport, string> = {
   simulated: "Simulador do sandbox, sem validade fiscal",
-  "producao-restrita": "Produção restrita do fisco (homologação)",
+  "producao-restrita": "Homologação do fisco (produção restrita)",
   producao: "Produção",
 };
 /** What each transport does with the DPS, said before the request. */
@@ -40,7 +40,7 @@ export const transportNotes: Record<Transport, string> = {
   simulated:
     "Sandbox: o simulador responde no lugar do fisco. A NFS-e sai com chave sintética, sem validade fiscal, e nada é enviado à Receita ou à prefeitura.",
   "producao-restrita":
-    "A DPS vai ao fisco de verdade, no ambiente de produção restrita (homologação), assinada com o certificado A1 da empresa. A nota não tem validade fiscal, mas o número da DPS e a resposta ficam registrados no fisco.",
+    "A DPS vai ao fisco de verdade, na homologação (produção restrita), assinada com o certificado A1 da empresa. A nota não tem validade fiscal, mas o número da DPS e a resposta ficam registrados no fisco.",
   producao: "A DPS vai ao fisco em produção, assinada com o certificado A1 da empresa.",
 };
 
@@ -420,7 +420,7 @@ export function issuanceError(error: unknown): { message: string; field?: string
       error,
       serverMessages,
       "",
-      `O servidor recusou o pedido (${code}). Revise os dados e tente de novo.`,
+      `O servidor recusou o pedido (${code}). Revise os dados e tente novamente.`,
     );
   return { message: detail ? `${message} ${detail}` : message, ...(field ? { field } : {}) };
 }

@@ -74,7 +74,7 @@ type LinkTo = Destination & { label: string };
 
 const managers = "Proprietário ou Administrador";
 const writers = "Operador, Administrador ou Proprietário";
-const integrators = "Proprietário, Administrador ou Desenvolvedor cria a integração.";
+const integrators = "Proprietário, Administrador ou Desenvolvedor cria o projeto.";
 /** What each step is, in the words of its task. */
 function stepCopy(task: ConsoleTask, key: Step["key"]): StepCopy {
   const issue = task === "emitir";
@@ -139,15 +139,15 @@ function stepCopy(task: ConsoleTask, key: Step["key"]): StepCopy {
       };
     case "project":
       return {
-        title: "Criar o projeto de integração",
-        done: "Projeto de integração ativo.",
+        title: "Criar o projeto",
+        done: "Projeto ativo.",
         todo: "O projeto representa o seu sistema; as chaves de API pertencem a ele.",
         role: integrators,
       };
     case "key":
       return {
         title: "Criar uma chave de API",
-        done: "A integração tem uma chave válida.",
+        done: "O projeto tem uma chave válida.",
         todo: "Seu sistema chama a API com uma chave do projeto.",
         role: integrators,
       };
@@ -233,7 +233,7 @@ function TaskReadiness({
         choices.length > 1
           ? "O que você quer fazer? Cada tarefa mostra as etapas que faltam e quem pode fazer cada uma."
           : org.role === "developer"
-            ? "Seu papel trabalha pelas integrações: projetos, chaves de API e webhooks. Os documentos e as emissões ficam com os demais papéis."
+            ? "Seu papel trabalha pelos projetos: chaves de API e webhooks. Os documentos e as emissões ficam com os demais papéis."
             : undefined
       }
     >

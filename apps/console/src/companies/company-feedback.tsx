@@ -20,7 +20,7 @@ export const companyMessages: Record<string, string> = {
   COMPANY_HAS_HISTORY:
     "Esta empresa já tem histórico na plataforma e não pode ser excluída. Atualize a página para ver a situação atual.",
   CONFIRMATION_MISMATCH: "O CNPJ digitado não confere com o desta empresa.",
-  RATE_LIMITED: "Muitas tentativas. Aguarde um minuto antes de tentar novamente.",
+  RATE_LIMITED: "Muitas tentativas. Aguarde um minuto e tente novamente.",
   ACCESS_DENIED: "Seu acesso mudou ou esta ação não está disponível para seu papel.",
   UNAUTHENTICATED: "Sua sessão terminou. Entre novamente para continuar.",
 };

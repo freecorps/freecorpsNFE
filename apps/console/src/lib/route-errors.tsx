@@ -75,18 +75,18 @@ export function ErrorNotice({ error, onRetry }: { error: unknown; onRetry: () =>
     return (
       <Notice
         title="Registro não encontrado"
-        action={<Button onClick={onRetry}>Tentar de novo</Button>}
+        action={<Button onClick={onRetry}>Tentar novamente</Button>}
       >
-        Ele pode ter sido removido, ou você não tem mais acesso a ele. Você continua no console e
+        Ele pode ter sido removido, ou você não tem mais acesso a ele. Você continua no painel e
         nada foi alterado.
       </Notice>
     );
   return (
     <Notice
       title="Não foi possível carregar esta página."
-      action={<Button onClick={onRetry}>Tentar de novo</Button>}
+      action={<Button onClick={onRetry}>Tentar novamente</Button>}
     >
-      Confira sua conexão e tente de novo. Você continua no console e nada foi alterado.
+      Confira sua conexão e tente novamente. Você continua no painel e nada foi alterado.
     </Notice>
   );
 }

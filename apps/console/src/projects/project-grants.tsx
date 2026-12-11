@@ -109,7 +109,7 @@ export function CompanyGrants({
     project.state === "active" ? "" : "Reative o projeto para alterar o acesso das empresas.";
   const columns: Array<Column<Grant>> = [
     { key: "name", header: "Empresa", primary: true, cell: (g) => g.name },
-    { key: "scopes", header: "O que o aplicativo pode fazer", cell: (g) => scopeSummary(g.scopes) },
+    { key: "scopes", header: "O que o projeto pode fazer", cell: (g) => scopeSummary(g.scopes) },
     {
       key: "environments",
       header: "Ambientes",
@@ -131,7 +131,7 @@ export function CompanyGrants({
               <span className="ui-visually-hidden">a {g.name}</span>
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setRevoking(g)}>
-              {"Remover acesso "}
+              {"Revogar acesso "}
               <span className="ui-visually-hidden">a {g.name}</span>
             </Button>
           </div>
@@ -171,18 +171,18 @@ export function CompanyGrants({
         onOpenChange={(open) => {
           if (!open) setRevoking(null);
         }}
-        title={`Remover o acesso a ${revoking?.name ?? "esta empresa"}?`}
+        title={`Revogar o acesso a ${revoking?.name ?? "esta empresa"}?`}
         description={`As chaves e os webhooks deste projeto deixam de alcançar ${revoking?.name ?? "a empresa"}. Conceder de novo depois não reativa as chaves atuais.`}
-        confirmLabel="Confirmar remoção"
+        confirmLabel="Confirmar revogação"
         cancelLabel="Manter acesso"
-        busyLabel="Removendo…"
+        busyLabel="Revogando…"
         onConfirm={() => (revoking ? remove(revoking) : Promise.resolve(""))}
         returnFocusTo={() => listRef.current}
       />
       <div ref={formRef}>
         <Card
           title="Conceder ou alterar acesso"
-          description="Escolha a empresa e o que o aplicativo pode fazer com ela. Se a empresa já estiver concedida, o formulário abre com os escopos e ambientes salvos. As chaves herdam esse acesso."
+          description="Escolha a empresa e o que o projeto pode fazer com ela. Se a empresa já estiver concedida, o formulário abre com os escopos e ambientes salvos. As chaves herdam esse acesso."
         >
           <div className="ui-stack">
             {selection.saved && (
@@ -211,11 +211,11 @@ export function CompanyGrants({
 /** What a grant reaches in Produção, by the company's releases that opened it on the site. */
 function releasedProductionHelp(releases: { capture: boolean; issuance: boolean } | undefined) {
   if (releases?.capture && releases.issuance)
-    return "A empresa ativou a Captura fiscal e a emissão real (Produção): ali, o aplicativo lê os documentos capturados, acompanha a captura, emite e cancela NFS-e e gerencia webhooks. A importação continua só no Sandbox.";
+    return "A empresa ativou a Captura fiscal e a emissão real (Produção): ali, o projeto lê os documentos capturados, acompanha a captura, emite e cancela NFS-e e gerencia webhooks. A importação continua só no Sandbox.";
   if (releases?.capture)
-    return "A empresa ativou a Captura fiscal (Produção): ali, o aplicativo lê os documentos capturados, acompanha a captura e gerencia webhooks. A importação continua só no Sandbox, e a emissão real não está ativa.";
+    return "A empresa ativou a Captura fiscal (Produção): ali, o projeto lê os documentos capturados, acompanha a captura e gerencia webhooks. A importação continua só no Sandbox, e a emissão real não está ativa.";
   if (releases?.issuance)
-    return "A empresa ativou a emissão real (Produção): ali, o aplicativo emite e cancela NFS-e com validade fiscal, lê as notas emitidas e gerencia webhooks. A importação continua só no Sandbox, e a Captura fiscal não está ativa.";
+    return "A empresa ativou a emissão real (Produção): ali, o projeto emite e cancela NFS-e com validade fiscal, lê as notas emitidas e gerencia webhooks. A importação continua só no Sandbox, e a Captura fiscal não está ativa.";
   // Withdrawn between the two subscriptions: Produção leaves the offer next.
   if (releases)
     return "A empresa não tem agora liberação que abra Produção. A importação continua só no Sandbox.";
@@ -342,7 +342,7 @@ function GrantForm({
         </Callout>
       )}
       <ScopePicker
-        legend="O que o aplicativo pode fazer"
+        legend="O que o projeto pode fazer"
         allowed={project.grantableScopes}
         selected={scopes}
         onChange={setScopes}

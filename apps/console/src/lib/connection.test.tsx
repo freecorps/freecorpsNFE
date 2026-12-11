@@ -183,7 +183,7 @@ describe("navegação sem rede (#664)", () => {
       reset,
     } as unknown as ErrorComponentProps;
     render(<RouteError {...props} />);
-    expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeTruthy();
     expect(router.invalidate).not.toHaveBeenCalled();
     // A new Convex connection is the next proof that the network answers.
     act(() => connection.set({ connectionCount: 2 }));
@@ -208,7 +208,7 @@ describe("navegação sem rede (#664)", () => {
         name: "Esta página não carregou: sem conexão com a internet.",
       }),
     ).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeTruthy();
     expect(screen.getByRole("status").textContent).toBe("");
     expect(router.invalidate).not.toHaveBeenCalled();
 

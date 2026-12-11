@@ -80,7 +80,7 @@ Rotação só é oferecida quando há uma empresa na época/ambiente vigente e p
 menos um escopo que a chave antiga, o projeto e o ator ainda permitem. O
 formulário começa sem empresas ou escopos ocultos que o usuário perdeu.
 
-## Painel de integrações
+## Projetos no painel
 
 O projeto tem quatro abas próprias (`TabNav` "Seções do projeto"): Empresas e acesso,
 Chaves de API, Webhooks e Primeira chamada. Os escopos aparecem agrupados por
@@ -146,7 +146,7 @@ juntar nada no servidor: chama `projects.create`, `projects.grantCompany` e
 `keys.create`, com as mesmas validações, limites e erros das abas. A entrada
 fica no cabeçalho e na lista vazia de Projetos; no projeto ativo, "Continuar
 configuração guiada" retoma o percurso. Só `owner`, `admin` e `developer`
-chegam a ele, como nas demais seções de Integrações.
+chegam a ele, como nas demais seções de Projetos.
 
 As empresas vêm de `projects.grantCandidates`, uma consulta só de leitura e
 paginada que devolve, para cada empresa que a pessoa pode conceder (as mesmas

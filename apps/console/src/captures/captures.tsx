@@ -669,7 +669,7 @@ function Capture({
           open={accepting}
           onOpenChange={setAccepting}
           title={`Aceitar a perda de ${records(lost.count)}?`}
-          description={`A captura volta a ler do primeiro registro que a Receita ainda tem${controlled ? "" : `, na ${integrationName(stream.origin)}, com a chave dela`}. ${lossOutcome(production)}; a decisão não pode ser desfeita e fica registrada com o seu nome e o motivo.`}
+          description={`A captura volta a ler do primeiro registro que a Receita ainda tem${controlled ? "" : `, no ${integrationName(stream.origin)}, com a chave dele`}. ${lossOutcome(production)}; a decisão não pode ser desfeita e fica registrada com o seu nome e o motivo.`}
           confirmLabel="Aceitar a perda"
           busyLabel="Registrando…"
           settleMs={350}
@@ -907,9 +907,9 @@ function QueryHistory({
  * here (#442). Not `integrationManaged`, which says the console changes nothing of the record.
  */
 const integrationCapture = (origin: Stream["origin"]) =>
-  `${origin.integration ? `Criada pela integração ${origin.integration}` : "Criada por uma integração"}: sincronizar, pausar, retomar e transferir ficam com a integração. Aqui, só o Proprietário aceita perdas.`;
+  `${origin.integration ? `Criada pelo projeto ${origin.integration}` : "Criada por um projeto"}: sincronizar, pausar, retomar e transferir ficam com o sistema desse projeto. Aqui, só o Proprietário aceita perdas.`;
 const integrationName = (origin: Stream["origin"]) =>
-  origin.integration ? `integração “${origin.integration}”` : "integração que a ativou";
+  origin.integration ? `projeto “${origin.integration}”` : "projeto que a ativou";
 
 /**
  * What the badge does not say by itself, right below it (#432): the reason and "O que fazer" of
@@ -947,7 +947,7 @@ function SituationNotice({
             ? "Somente o Proprietário decide aceitar a perda e continuar."
             : controlled
               ? "Se não há outro jeito de receber essas notas, aceite a perda para a captura continuar."
-              : `Esta captura é da ${integrationName(stream.origin)}. Se não há outro jeito de receber essas notas, aceite a perda: a captura continua na integração, com a chave dela.`
+              : `Esta captura é do ${integrationName(stream.origin)}. Se não há outro jeito de receber essas notas, aceite a perda: a captura continua no projeto, com a chave dele.`
         }
       />
     );
@@ -1392,8 +1392,8 @@ export function Captures({
     return (
       <Card title="Captura de NF-e">
         <Callout tone="info">
-          A captura pelo console exige papel de Leitura, Operador, Administrador ou Proprietário.
-          Desenvolvedores acompanham as conexões pelas integrações.
+          A captura pelo painel exige papel de Leitura, Operador, Administrador ou Proprietário.
+          Desenvolvedores acompanham as conexões pelos projetos.
         </Callout>
       </Card>
     );
@@ -1427,7 +1427,7 @@ export function Captures({
         }
       >
         Este endereço acompanha uma recuperação pela chave{" "}
-        {followed.environment === "production" ? "em Produção" : "no Sandbox"}, e o console está{" "}
+        {followed.environment === "production" ? "em Produção" : "no Sandbox"}, e o painel está{" "}
         {inProduction ? "em Produção" : "no Sandbox"}.
       </Callout>
     ) : null;

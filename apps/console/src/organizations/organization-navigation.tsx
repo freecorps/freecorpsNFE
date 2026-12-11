@@ -107,7 +107,7 @@ export function organizationDestinations(org: Organization): Destination[] {
     ? {
         key: "developer",
         shortcut: "k",
-        label: "Integrações",
+        label: "Projetos",
         icon: "code",
         group: capabilities.readDocuments ? "Organização" : null,
         to: "/app/$organizationSlug/developer/$developerSection",

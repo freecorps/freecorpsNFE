@@ -126,7 +126,7 @@ export function EnvironmentBadge({
       <div
         className="app-env-toggle"
         role="radiogroup"
-        aria-label="Ambiente do console"
+        aria-label="Ambiente do painel"
         style={{ "--env-index": index } as CSSProperties}
         onKeyDown={(event) => {
           const step =
@@ -421,7 +421,7 @@ function GeneralNavigation({
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const current = (path: string) => (pathname === path ? "page" : undefined);
   return (
-    <nav className="app-nav" aria-label="Navegação do console">
+    <nav className="app-nav" aria-label="Navegação do painel">
       <div className="app-nav__group">
         <Link
           to="/app"
@@ -809,7 +809,7 @@ export function AppShell({
             ref={sidebar}
             id="app-sidebar"
             className="app-sidebar"
-            aria-label="Menu do console"
+            aria-label="Menu do painel"
             onKeyDown={(event) => {
               if (!drawer) return;
               if (event.key === "Escape") {

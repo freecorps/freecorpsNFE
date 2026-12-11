@@ -451,7 +451,7 @@ it.each([
   ["ANNUAL_TERM_SCHEDULED", "Há um plano anual agendado"],
   ["SUBSCRIPTION_REQUIRED", "A assinatura anual por cartão deste plano não está mais ativa"],
   ["PERIOD_CLOSING", "a mudança fecha 45 minutos antes do fim de cada mês do plano anual"],
-  ["RATE_LIMITED", "Muitas consultas seguidas. Aguarde um minuto."],
+  ["RATE_LIMITED", "Muitas tentativas. Aguarde um minuto e tente novamente."],
 ])("explains %s in Portuguese", async (refusal, text) => {
   clock();
   state.data = { ...annualOn(), terms: [term({ renews: true, upgrade: upgrade() })] };

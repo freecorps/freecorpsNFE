@@ -236,7 +236,7 @@ describe("Captura fiscal (Produção): a liberação", () => {
       );
     });
     expect(within(screen.getByRole("alertdialog")).getByRole("alert").textContent).toBe(
-      "Muitas tentativas seguidas. Aguarde um minuto.",
+      "Muitas tentativas. Aguarde um minuto e tente novamente.",
     );
   });
   it("avisa em destaque que ativar revoga as chaves de produção", () => {

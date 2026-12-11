@@ -198,7 +198,7 @@ await withLocalBrowser(root, "connection", async () => {
         exact: true,
       })
       .waitFor();
-    await page.getByRole("button", { name: "Tentar de novo" }).waitFor();
+    await page.getByRole("button", { name: "Tentar novamente" }).waitFor();
     assert.equal(new URL(page.url()).pathname, `/app/${slug}/settings/members`);
     await capture("5-navigation-offline");
     await context.setOffline(false);
@@ -242,7 +242,7 @@ await withLocalBrowser(root, "connection", async () => {
     report.step = "create project, server falls during the send";
     await page.goto(`${home}/developer/projects`);
     const projectName = page.getByLabel("Nome do projeto", { exact: true }),
-      projectReference = page.getByLabel("Referência do aplicativo", { exact: true });
+      projectReference = page.getByLabel("Referência do sistema", { exact: true });
     await projectName.fill("ERP da loja");
     await projectReference.fill("erp-loja");
     server.dropAfter = "projects:create";

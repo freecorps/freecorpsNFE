@@ -1005,7 +1005,7 @@ describe("e-mail operacional", () => {
     );
     // The integration activated it: what to do ends in its resume, as the console says (#607).
     expect(body.text).toContain(
-      "O que fazer: Espere uma hora. Se outro sistema, como o ERP ou o contador, também consulta a Receita por este CNPJ, aumente o intervalo mínimo da captura fiscal. A integração que ativou a captura precisa retomá-la, com a ação resume em POST /v1/connections/nfe.",
+      "O que fazer: Espere uma hora. Se outro sistema, como o ERP ou o contador, também consulta a Receita por este CNPJ, aumente o intervalo mínimo da captura fiscal. O projeto que ativou a captura precisa retomá-la, com a ação resume em POST /v1/connections/nfe.",
     );
     expect(body.text).toMatch(
       /^A partir de quando: pode retomar a partir de \d{2}\/\d{2}\/2026 \d{2}:\d{2} \(horário de Brasília\)/m,
@@ -1099,7 +1099,7 @@ describe("e-mail operacional", () => {
     expect(body.text).toContain("sem lacuna conhecida): sim");
     // The integration activated it: what to do is the integration's resume, as the console says.
     expect(body.text).toContain(
-      "O que fazer: Espere o horário da próxima consulta. A integração que ativou a captura precisa retomá-la",
+      "O que fazer: Espere o horário da próxima consulta. O projeto que ativou a captura precisa retomá-la",
     );
     // An alert naming a stream of another company reads nothing of it.
     const foreign = await f.stream({

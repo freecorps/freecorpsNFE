@@ -493,9 +493,9 @@ export function ConnectSystem({ org, contextKey, projectId }: Props & { projectI
   return (
     <Page>
       <PageHeader
-        eyebrow="Integrações"
+        eyebrow="Projetos"
         title="Conectar meu sistema"
-        description="Crie o projeto do aplicativo, conceda as empresas e gere a chave de API, até a primeira chamada. Você pode sair e voltar: o que já foi salvo continua aqui."
+        description="Crie o projeto do seu sistema, conceda as empresas e gere a chave de API, até a primeira chamada. Você pode sair e voltar: o que já foi salvo continua aqui."
       />
       <div className="gestao-stack">
         {projectId ? (
@@ -559,14 +559,14 @@ function ProjectStep({ org }: { org: Organization }) {
   return (
     <Card
       title="1. Projeto"
-      description="Um projeto por aplicativo que chama a API. As chaves pertencem a ele."
+      description="Um projeto por sistema que chama a API. As chaves pertencem a ele."
     >
       <form className="ui-form" onSubmit={submit} aria-busy={busy || waiting}>
         <ShortDraftNotices
           draft={draft}
           waiting={waiting ? "Aguardando o servidor confirmar a criação do projeto." : null}
         />
-        <FormField id="connect-name" label="Nome do aplicativo">
+        <FormField id="connect-name" label="Nome do projeto">
           <Input
             id="connect-name"
             name="name"
@@ -579,7 +579,7 @@ function ProjectStep({ org }: { org: Organization }) {
         </FormField>
         <FormField
           id="connect-reference"
-          label="Referência do aplicativo"
+          label="Referência do sistema"
           help="Sugerida pelo nome; ajuste antes de criar. Ela não muda depois. A mesma referência com o mesmo nome reabre o projeto existente, sem criar outro."
         >
           <Input
@@ -855,7 +855,7 @@ function ConnectSteps({
             ? `${companies(targets.length)} em ${environmentLabel[environment]}`
             : null,
           plan.keyDone && key ? `Chave ${key.name} ativa` : null,
-          "Ainda não confirmada pelo console: rode a primeira chamada com a chave.",
+          "Ainda não confirmada pelo painel: rode a primeira chamada com a chave.",
         ]}
       />
       <div role="status" className="ui-visually-hidden">
@@ -864,7 +864,7 @@ function ConnectSteps({
       <Card
         title="2. Empresas e permissões"
         titleRef={plan.current === 1 ? step.heading : undefined}
-        description="O que o aplicativo poderá fazer, com quais empresas e em qual ambiente. Uma concessão que já existe só muda depois da sua confirmação."
+        description="O que o projeto poderá fazer, com quais empresas e em qual ambiente. Uma concessão que já existe só muda depois da sua confirmação."
       >
         <form className="ui-form" onSubmit={save} aria-busy={apply.busy}>
           {secret.secret ? (
@@ -1059,7 +1059,7 @@ function ConnectSteps({
                 </SectionLink>
               }
             >
-              A chave existe, mas a integração só está pronta quando a primeira chamada der certo.
+              A chave existe, mas o sistema só está conectado quando a primeira chamada der certo.
               Importe o XML sintético da empresa de demonstração com o exemplo da aba Primeira
               chamada.
             </Callout>

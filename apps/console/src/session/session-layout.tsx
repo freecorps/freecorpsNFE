@@ -77,9 +77,9 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
       <Notice
         eyebrow="Conexão"
         title="Esta página não carregou: sem conexão com a internet."
-        action={<Button onClick={retry}>Tentar de novo</Button>}
+        action={<Button onClick={retry}>Tentar novamente</Button>}
       >
-        Ela abre sozinha quando a conexão voltar. Você continua no console e nada foi alterado.
+        Ela abre sozinha quando a conexão voltar. Você continua no painel e nada foi alterado.
       </Notice>
     );
   return <ErrorNotice error={error} onRetry={retry} />;

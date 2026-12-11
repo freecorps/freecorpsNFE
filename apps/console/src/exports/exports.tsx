@@ -63,8 +63,8 @@ export function exportError(
     error,
     { ...usageMessagesFor(audience), ...exportMessages, ...selectionMessages[selection] },
     // Sem resposta: a chave é preservada, e a retentativa devolve o pedido já aceito.
-    "Não foi possível confirmar o pedido. Confira sua conexão e tente de novo: a mesma solicitação não cria duas exportações.",
-    "O servidor recusou a exportação. Recarregue a página e tente de novo.",
+    "Não foi possível confirmar o pedido. Confira sua conexão e tente novamente: a mesma solicitação não cria duas exportações.",
+    "O servidor recusou a exportação. Recarregue a página e tente novamente.",
   );
 }
 
@@ -520,7 +520,7 @@ function ExportRow({
                   error,
                   { NOT_FOUND: "Esta exportação não está mais disponível. Recarregue a página." },
                   "Não foi possível revogar. Confira sua conexão e tente novamente.",
-                  "O servidor recusou a revogação. Recarregue a página e tente de novo.",
+                  "O servidor recusou a revogação. Recarregue a página e tente novamente.",
                 );
               }
             }}
@@ -587,7 +587,8 @@ function Parts({ exportId }: { exportId: Id<"documentExports"> }) {
                 {
                   NOT_FOUND:
                     "O prazo desta exportação terminou ou seu acesso mudou. Recarregue a página.",
-                  RATE_LIMITED: "Muitos downloads em sequência. Aguarde um minuto e tente de novo.",
+                  RATE_LIMITED:
+                    "Muitos downloads em sequência. Aguarde um minuto e tente novamente.",
                 },
                 "Download indisponível. O prazo ou seu acesso pode ter mudado. Tente novamente para obter um novo ticket.",
               ),

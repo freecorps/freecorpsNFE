@@ -165,7 +165,7 @@ export async function usageJourney({
     { organizationId: scope.organizationId, companyId: scope.companyId },
     true,
   );
-  const switcher = page.getByRole("radiogroup", { name: "Ambiente do console", exact: true });
+  const switcher = page.getByRole("radiogroup", { name: "Ambiente do painel", exact: true });
   const sandboxOption = switcher.getByRole("radio", { name: "Sandbox", exact: true });
   const productionOption = switcher.getByRole("radio", { name: "Produção", exact: true });
   await sandboxOption.focus();

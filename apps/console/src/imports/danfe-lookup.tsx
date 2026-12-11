@@ -223,7 +223,7 @@ export function DanfeLookup({ org }: { org: Organization }) {
         state: "refused",
         title: "Não consegui ler a imagem.",
         message:
-          "O leitor de código de barras não carregou ou parou no meio. Tente de novo, ou digite a chave no campo abaixo.",
+          "O leitor de código de barras não carregou ou parou no meio. Tente novamente, ou digite a chave no campo abaixo.",
       });
     }
     if (read.kind === "unreadable")
@@ -404,7 +404,7 @@ export function DanfeLookup({ org }: { org: Organization }) {
             .
           </>
         ) : (
-          "Para guardar o documento com os itens e o histórico, o XML precisa ser importado por quem tem papel de Operador, Administrador ou Proprietário, ou por uma integração."
+          "Para guardar o documento com os itens e o histórico, o XML precisa ser importado por quem tem papel de Operador, Administrador ou Proprietário, ou pela API, com a chave de um projeto."
         )}
       </Callout>
     </Page>
@@ -483,7 +483,7 @@ function Result({
               cole a chave copiada.
             </li>
             <li>
-              Você resolve o CAPTCHA lá, e o resultado fica no portal: nada volta para o console.
+              Você resolve o CAPTCHA lá, e o resultado fica no portal: nada volta para o painel.
             </li>
             <li>
               No resumo, dados do destinatário e dos produtos podem aparecer parcialmente ocultos.

@@ -78,7 +78,7 @@ const eventCodes: Record<string, string> = {
   CONNECTION_DISABLED: "A conexão estava desativada quando o evento chegou.",
   EVENT_MALFORMED: "O evento veio sem os campos esperados e não pôde ser lido.",
   NOT_FOUND:
-    "A conexão perdeu a autorização: a concessão do projeto para a empresa foi revogada ou alterada, ou o projeto foi desativado, depois que ela foi salva. Um proprietário ou administrador restabelece a concessão ou reativa o projeto e salva a conexão de novo; numa cobrança, use “Tentar de novo” em seguida.",
+    "A conexão perdeu a autorização: a concessão do projeto para a empresa foi revogada ou alterada, ou o projeto foi desativado, depois que ela foi salva. Um proprietário ou administrador restabelece a concessão ou reativa o projeto e salva a conexão de novo; numa cobrança, use “Tentar novamente” em seguida.",
   STRIPE_ACTIVITY_MISSING: "A conexão não tem atividade para o mercado deste cliente.",
   STRIPE_CURRENCY_UNSUPPORTED:
     "Moeda não suportada para o mercado: nacional em BRL; exterior em USD, CAD, EUR ou GBP.",
@@ -231,7 +231,7 @@ function EventRow({
               disabled={busy}
               onClick={() => (rejected ? setConfirm(true) : void runRetry())}
             >
-              Tentar de novo
+              Tentar novamente
             </Button>
           ) : null}
         </div>
@@ -276,8 +276,8 @@ function EventRow({
       ) : null}
       {rejected ? (
         <Callout tone="danger">
-          O fisco rejeitou a nota. Corrija o motivo e use “Tentar de novo”: sai um novo pedido, com
-          outro número de DPS.
+          O fisco rejeitou a nota. Corrija o motivo e use “Tentar novamente”: sai um novo pedido,
+          com outro número de DPS.
         </Callout>
       ) : null}
       <Feedback error={error} />

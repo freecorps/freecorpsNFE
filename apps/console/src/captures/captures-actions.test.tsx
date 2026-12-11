@@ -187,7 +187,7 @@ describe("pausar", () => {
       fireEvent.click(within(dialog).getByRole("button", { name: "Pausar captura" }));
     });
     expect(within(dialog).getByRole("alert").textContent).toBe(
-      "A captura mudou em outra sessão. Confira os dados atualizados e tente de novo.",
+      "A captura mudou em outra sessão. Confira os dados atualizados e tente novamente.",
     );
   });
 
@@ -469,7 +469,7 @@ describe("falhas de ação", () => {
     });
     const notice = focusedFailure();
     expect(notice.textContent).toBe(
-      "A captura mudou em outra sessão. Confira os dados atualizados e tente de novo.",
+      "A captura mudou em outra sessão. Confira os dados atualizados e tente novamente.",
     );
     // Right after the action row, not at the top of the panel.
     const actions = sync.parentElement!;

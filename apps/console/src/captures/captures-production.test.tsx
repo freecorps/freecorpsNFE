@@ -434,7 +434,7 @@ describe("captura em produção", () => {
       // An irreversible loss is not the highlighted path, and asking again changes nothing.
       const accept = screen.getByRole("button", { name: "Aceitar a perda e continuar" });
       expect(accept.className).toContain("ui-button--secondary");
-      expect(screen.queryByRole("button", { name: "Tentar de novo" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Tentar novamente" })).toBeNull();
       expect(screen.queryByRole("button", { name: "Retomar captura" })).toBeNull();
     });
 
@@ -443,8 +443,8 @@ describe("captura em produção", () => {
       show({ ...gapStream({ lost }), origin: integration });
       expect(screen.getByText("Parte do histórico não está mais na Receita")).toBeTruthy();
       expect(
-        screen.getByText(/a captura continua na integração, com a chave dela/).textContent,
-      ).toContain("Esta captura é da integração “ERP Serra”");
+        screen.getByText(/a captura continua no projeto, com a chave dele/).textContent,
+      ).toContain("Esta captura é do projeto “ERP Serra”");
       const accept = screen.getByRole("button", { name: "Aceitar a perda e continuar" });
       expect(accept.className).toContain("ui-button--secondary");
       // The decision does not hand the capture to the console: no other action, no "gerencie".
@@ -465,7 +465,7 @@ describe("captura em produção", () => {
       openWith();
       const dialog = screen.getByRole("alertdialog");
       expect(dialog.textContent).toContain(
-        "A captura volta a ler do primeiro registro que a Receita ainda tem, na integração “ERP Serra”, com a chave dela. Essas notas e eventos não entrarão em Produção; a decisão não pode ser desfeita e fica registrada com o seu nome e o motivo.",
+        "A captura volta a ler do primeiro registro que a Receita ainda tem, no projeto “ERP Serra”, com a chave dele. Essas notas e eventos não entrarão em Produção; a decisão não pode ser desfeita e fica registrada com o seu nome e o motivo.",
       );
       await act(async () => {
         fireEvent.click(screen.getByRole("button", { name: "Aceitar a perda" }));
@@ -651,7 +651,7 @@ describe("captura em produção", () => {
       });
       expect(
         screen.getByText(
-          "Criada pela integração ERP Serra: sincronizar, pausar, retomar e transferir ficam com a integração. Aqui, só o Proprietário aceita perdas.",
+          "Criada pelo projeto ERP Serra: sincronizar, pausar, retomar e transferir ficam com o sistema desse projeto. Aqui, só o Proprietário aceita perdas.",
         ),
       ).toBeTruthy();
       expect(screen.queryByText(/O console altera só o que foi criado nele/)).toBeNull();
@@ -1180,8 +1180,8 @@ describe("ação principal de uma captura em atenção, por código", () => {
     expect(within(production).queryByText(/A Freecorps pausou/)).toBeNull();
   });
   it.each([
-    ["ERP Serra", "A integração “ERP Serra” precisa retomar a captura"],
-    [null, "A integração que ativou a captura precisa retomá-la"],
+    ["ERP Serra", "O projeto “ERP Serra” precisa retomar a captura"],
+    [null, "O projeto que ativou a captura precisa retomá-la"],
   ])(
     "captura da integração %s parada pelo corte: diz que a integração retoma pela API (#607)",
     (integration, who) => {
@@ -1208,7 +1208,7 @@ describe("ação principal de uma captura em atenção, por código", () => {
       }),
     );
     expect(within(production).getByText(/O que fazer:/).parentElement!.textContent).toBe(
-      "O que fazer: A integração “ERP Serra” precisa retomar a captura, com a ação resume em POST /v1/connections/nfe. Se acontecer de novo, fale com o suporte da Freecorps com os detalhes técnicos abaixo.",
+      "O que fazer: O projeto “ERP Serra” precisa retomar a captura, com a ação resume em POST /v1/connections/nfe. Se acontecer de novo, fale com o suporte da Freecorps com os detalhes técnicos abaixo.",
     );
     expect(production.textContent).not.toMatch(/Retome/);
   });
@@ -1220,7 +1220,7 @@ describe("ação principal de uma captura em atenção, por código", () => {
       within(production).getByText("A captura parou e não consulta a fonte até alguém agir."),
     ).toBeTruthy();
     expect(within(production).getByText(/O que fazer:/).parentElement!.textContent).toBe(
-      "O que fazer: A integração que ativou a captura precisa retomá-la, com a ação resume em POST /v1/connections/nfe. Se acontecer de novo, fale com o suporte da Freecorps com os detalhes técnicos abaixo.",
+      "O que fazer: O projeto que ativou a captura precisa retomá-la, com a ação resume em POST /v1/connections/nfe. Se acontecer de novo, fale com o suporte da Freecorps com os detalhes técnicos abaixo.",
     );
     expect(production.textContent).not.toMatch(/Retome/);
   });
@@ -1233,7 +1233,7 @@ describe("ação principal de uma captura em atenção, por código", () => {
       }),
     );
     expect(within(production).getByText("Fila na fonte").nextElementSibling!.textContent).toBe(
-      "Ainda há documentos para receber. A integração “ERP Serra” precisa retomar a captura, com a ação resume em POST /v1/connections/nfe.",
+      "Ainda há documentos para receber. O projeto “ERP Serra” precisa retomar a captura, com a ação resume em POST /v1/connections/nfe.",
     );
     expect(production.textContent).not.toMatch(/Retome/);
   });

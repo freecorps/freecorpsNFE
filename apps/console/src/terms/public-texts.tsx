@@ -245,7 +245,7 @@ export function TermsOfUseVersion({ version, voltar }: { version: string; voltar
   return (
     <PublicText
       title="Termos de uso"
-      description={`Termos de uso de ${formatIsoDate(TERMS_OF_USE_ARCHIVE[version].since)}, com a cláusula de operadora, que um proprietário aceita no console para a organização.`}
+      description={`Termos de uso de ${formatIsoDate(TERMS_OF_USE_ARCHIVE[version].since)}, com a cláusula de operadora, que um proprietário aceita no painel para a organização.`}
       text={text}
       version={version}
       situationOf={(name) => termsOfUseSituation(name, today)}

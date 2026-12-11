@@ -86,7 +86,7 @@ const invalidRequest = {
   save: "Confira o nome, de até 100 caracteres, e escolha ao menos um evento.",
   rotate: "Escolha uma das janelas de coexistência da lista, de zero a 24 horas.",
   test: "Ative o destino antes de enviar um teste.",
-  retry: "Este reenvio não foi aceito. Recarregue a página e tente de novo.",
+  retry: "Este reenvio não foi aceito. Recarregue a página e tente novamente.",
 } as const;
 type WebhookAction = keyof typeof invalidRequest;
 export function webhookError(error: unknown, action: WebhookAction) {
@@ -99,7 +99,7 @@ export function webhookError(error: unknown, action: WebhookAction) {
       ENDPOINT_CHANGED: "O destino mudou. Confira os dados e tente novamente.",
       ENDPOINT_LIMIT: "Esta empresa atingiu o limite de 20 destinos por ambiente.",
       ROTATION_IN_PROGRESS: "Aguarde o fim da coexistência antes de uma nova rotação.",
-      RATE_LIMITED: "Muitas solicitações. Aguarde um minuto.",
+      RATE_LIMITED: "Muitas tentativas. Aguarde um minuto e tente novamente.",
       INVALID_REQUEST: invalidRequest[action],
       OPERATION_CONFLICT: "A entrega mudou ou atingiu o limite de reenvios. Confira o histórico.",
       NOT_FOUND: "Este destino ou entrega não está mais disponível. Recarregue a página.",
@@ -156,7 +156,7 @@ export function Webhooks({
     <>
       <Card
         title="Webhooks"
-        description="Receba mudanças no seu aplicativo por eventos assinados, com histórico e reenvio. Uma entrega repetida mantém o mesmo evento."
+        description="Receba mudanças no seu sistema por eventos assinados, com histórico e reenvio. Uma entrega repetida mantém o mesmo evento."
         actions={
           <StatusBadge tone={environment === "production" ? "info" : "warning"}>
             {environmentNames[environment]}
@@ -480,7 +480,7 @@ export function EndpointForm({
                 type="url"
                 required
                 maxLength={2048}
-                placeholder="https://seu-aplicativo.com.br/webhooks"
+                placeholder="https://seu-sistema.com.br/webhooks"
                 defaultValue={endpoint?.url}
                 disabled={busy}
               />

@@ -52,7 +52,7 @@ export function integrationRecordMessage(error: unknown) {
     return undefined;
   const name =
     "integration" in data && typeof data.integration === "string" ? data.integration : null;
-  return `${name ? `Criado pela integração ${name}` : "Criado por uma integração"}; gerencie pela integração. O console altera só o que foi criado nele.`;
+  return `${name ? `Criado pelo projeto ${name}` : "Criado por um projeto"}; gerencie pelo sistema desse projeto. O painel altera só o que foi criado nele.`;
 }
 
 const readerRoles = "Leitura, Operador, Administrador ou Proprietário";
@@ -291,7 +291,7 @@ function CompanyPicker({
           title={manager ? "Comece por uma empresa" : "Nenhuma empresa liberada para você"}
           description={
             manager
-              ? "O trabalho fiscal do console acontece em uma empresa da organização."
+              ? "O trabalho fiscal do painel acontece em uma empresa da organização."
               : "O acesso às empresas é dado por pessoa. Peça a um proprietário ou administrador para liberar uma empresa para você em Empresas."
           }
           actions={
@@ -315,8 +315,7 @@ function CompanyPicker({
         <Callout tone="warning" role="alert">
           <p>
             Seu papel nesta organização é {membershipRoleLabels[org.role]}. Esta área exige papel de{" "}
-            {readerRoles}; desenvolvedores acessam os dados fiscais pelas integrações (API e
-            webhooks).
+            {readerRoles}; desenvolvedores acessam os dados fiscais pelos projetos (API e webhooks).
           </p>
         </Callout>
       ) : open ? (

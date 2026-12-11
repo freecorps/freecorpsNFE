@@ -174,7 +174,7 @@ export function Registry({
 }
 /** Failure other than a quota or plan refusal, which `UsageErrorNotice` explains by role. */
 const registryMessages: Record<string, string> = {
-  RATE_LIMITED: "Limite atingido. Aguarde um minuto e tente novamente.",
+  RATE_LIMITED: "Muitas tentativas. Aguarde um minuto e tente novamente.",
   COMPANY_CHANGED: "Os dados mudaram. Confira a nova versão antes de confirmar.",
   REGISTRY_CHANGED: "Os dados mudaram. Confira a nova versão antes de confirmar.",
 };

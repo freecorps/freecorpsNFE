@@ -274,7 +274,7 @@ it("explica que a operação de uma integração é controlada pela API dela", a
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Pausar operação" }));
   });
-  expect(screen.getByRole("alert").textContent).toMatch(/Criado pela integração ERP Sintético/);
+  expect(screen.getByRole("alert").textContent).toMatch(/Criado pelo projeto ERP Sintético/);
   state.queries["observability:operation"] = undefined;
 });
 

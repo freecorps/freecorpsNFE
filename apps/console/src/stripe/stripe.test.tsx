@@ -416,7 +416,7 @@ describe("eventos recebidos", () => {
     expect(
       screen.getByText(/A plataforma recusou o pedido \(CERTIFICATE_UNAVAILABLE\)/),
     ).toBeTruthy();
-    expect(screen.getAllByRole("button", { name: "Tentar de novo" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Tentar novamente" })).toHaveLength(1);
   });
 
   it("explica a conexão sem a concessão em dia e mostra valores fora de duas casas (#397)", () => {
@@ -502,7 +502,7 @@ describe("eventos recebidos", () => {
         issuance,
       },
     ]);
-    expect(screen.queryByRole("button", { name: "Tentar de novo" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Tentar novamente" })).toBeNull();
     expect(screen.queryByText("Cancelamento falhou")).toBeNull();
     expect(screen.queryByText(/Corrija o motivo/)).toBeNull();
     expect(screen.getByText(/não há nota a cancelar/)).toBeTruthy();
