@@ -27,9 +27,11 @@ export const database = internalMutation({
 /**
  * The answer of `/health`. The installation profile is the only one that may open the real
  * issuance and capture (ADR 0007, ADR 0013): anonymously it says only that it is up and which
- * revision it serves, and the profile and switches are for whoever holds the deploy key
+ * revision it serves, and its profile and switches are for whoever holds the deploy key
  * (`operatorSummary:deployment`). Development and validation never open either
- * (`requirePlatformEnvironment` keeps both switches off there) and keep describing themselves.
+ * (`requirePlatformEnvironment` keeps both switches off there), so their anonymous `/health`
+ * answers that whole summary on purpose: the validation smoke reads it
+ * (`validation.test.ts`), and it has no organization data.
  *
  * Each failure answers `503` with its status alone, never the error: `misconfigured` for an
  * invalid profile, `unavailable` for a database that did not answer the read.
