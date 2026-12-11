@@ -703,7 +703,11 @@ as perde.
   assim na lista.
 - **De quem é.** A chave junta o membership (pessoa e organização) e sua
   versão, a organização, a empresa e sua `accessVersion`, e o formulário.
-  Papel ou concessão alterados deixam o rascunho anterior inalcançável.
+  Papel ou concessão alterados deixam o rascunho anterior inalcançável. Os
+  formulários da própria organização, fora de empresa, usam
+  `organizationDraftScope`: só o membership, e o id do registro quando há um
+  (o projeto renomeado), para que o rascunho de um projeto não apareça no de
+  outro.
 - **Quando volta.** Só quando o formulário monta de novo, e ele só monta
   depois de `organizations.context` e `companies.get` responderem autorizados
   com a chave nova. Durante a queda e a revalidação não há formulário nem
@@ -742,22 +746,53 @@ as perde.
   `NFSE_PROFILE_CHANGED`).
 
 Formulários cobertos: edição do cadastro da empresa (`companies.tsx`,
-`company-registration`) e perfil de emissão NFS-e (`nfse-profile.tsx`,
-`nfse-profile`). Os demais ficam de fora:
+`company-registration`), perfil de emissão NFS-e (`nfse-profile.tsx`,
+`nfse-profile`) e, desde a #673, os formulários curtos da organização: "Criar
+projeto" (`projects.tsx`, `project-create`), "Criar projeto e continuar" do
+percurso guiado (`connect-system.tsx`, `connect-project`), nome do projeto
+(`project-name`) e nome da organização (`organization-settings.tsx`,
+`organization-name`).
 
-| Formulário                                                | Por quê                                                                                                  |
-| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Certificado A1, API keys, webhooks, Stripe, login e conta | Carregam senha, PFX, chave ou segredo                                                                    |
-| Cadastro de empresa nova (`company-create.tsx`)           | A consulta CNPJ tem estado próprio no servidor; elegível, fica para uma mudança que religue a consulta   |
-| Pedido de emissão NFS-e (`issuance-form.tsx`)             | Pedido fiscal com confirmação de produção; recuperá-lo pede regra própria para não reenviar sem revisão  |
-| Nome da organização, convite, papel, projeto e concessões | Um ou dois campos ou uma escolha: refazer custa menos que guardar e-mail de terceiros e listas de acesso |
-| Número inicial da DPS (`dps-numbering.tsx`)               | Um número que trava na primeira emissão; o servidor confere a série e a versão                           |
+Nos formulários curtos valem as mesmas regras, com três particularidades:
+
+- **Criar não tem versão.** O rascunho parte do formulário vazio e nunca entra
+  em conflito. Reenviar não duplica: `projects.create` devolve o projeto
+  existente quando referência e nome coincidem (`reused`), e o cliente Convex
+  reenvia, depois da reconexão, a mutation que a queda interrompeu. Enquanto
+  esse envio não tem resposta, o formulário recuperado mostra "Aguardando o
+  servidor confirmar a criação do projeto." e não aceita outro envio. Com a
+  resposta, o projeto abre se a pessoa continua na mesma página; senão, ele
+  só aparece na lista.
+- **Nomes seguem o texto salvo.** O servidor não guarda versão do nome da
+  organização, e a do projeto também muda ao desativá-lo. A versão do
+  rascunho é o próprio nome salvo (`textVersion`): outra sessão que troque o
+  nome durante a edição gera o conflito descrito acima, e desativar o projeto
+  não. O nome do projeto continua salvo com `expectedVersion`.
+- **O sucesso espera a resposta.** "Nome da organização atualizado." e a
+  abertura do projeto só acontecem com a resposta do servidor; uma recusa
+  depois da reconexão devolve o rascunho com o aviso de recuperado e o motivo
+  ("O envio feito antes da queda foi recusado."), que some quando a pessoa
+  edita. A mensagem de sucesso da tela desmontada não reaparece: o campo já
+  mostra o nome salvo.
+
+Os demais ficam de fora:
+
+| Formulário                                                | Por quê                                                                                                 |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Certificado A1, API keys, webhooks, Stripe, login e conta | Carregam senha, PFX, chave ou segredo                                                                   |
+| Cadastro de empresa nova (`company-create.tsx`)           | A consulta CNPJ tem estado próprio no servidor; elegível, fica para uma mudança que religue a consulta  |
+| Pedido de emissão NFS-e (`issuance-form.tsx`)             | Pedido fiscal com confirmação de produção; recuperá-lo pede regra própria para não reenviar sem revisão |
+| Convite, papel e concessões                               | Uma escolha ou o e-mail de terceiros com listas de acesso; o convite é uma action, que a queda recusa   |
+| Número inicial da DPS (`dps-numbering.tsx`)               | Um número que trava na primeira emissão; o servidor confere a série e a versão                          |
 
 Uploads não entram no rascunho: a importação retoma pelo estado persistido do
 lote, e só quando a pessoa pede "Retomar esta importação"
 ([IMPORTS.md](../plataforma/IMPORTS.md)). Provas em `form-drafts.test.tsx`,
-`form-drafts-frame.test.tsx`, `companies.test.tsx`, `nfse-profile.test.tsx`,
-`session-guard.test.tsx` e `imports-review.test.tsx`.
+`form-drafts-frame.test.tsx`, `short-form-drafts-frame.test.tsx` (queda
+durante o envio de "Criar projeto" e do nome da organização),
+`companies.test.tsx`, `nfse-profile.test.tsx`, `session-guard.test.tsx`,
+`imports-review.test.tsx` e na jornada `apps/console/e2e/connection.mjs`
+([navegador.md](navegador.md#rede-e-servidor-fora)).
 
 ### Contexto de empresa
 

@@ -11,6 +11,13 @@ import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import { usePaginatedQuery, useQuery } from "../lib/convex-query";
 import { useAsyncAction, useSecretOnce } from "../lib/async-action";
+import {
+  organizationDraftScope,
+  sendDraft,
+  useFormDraft,
+  type DraftValues,
+} from "../lib/form-drafts";
+import { ShortDraftNotices } from "../lib/short-draft-notices";
 import { OneTimeSecret, ScopePicker, scopeLabels } from "./integration-controls";
 import {
   quickstartCompanies,
@@ -504,22 +511,38 @@ export function ConnectSystem({ org, contextKey, projectId }: Props & { projectI
   );
 }
 
+const noProject: DraftValues<"connect-project"> = {
+  name: "",
+  externalReference: "",
+  referenceEdited: 0,
+};
 function ProjectStep({ org }: { org: Organization }) {
   const create = useMutation(api.projects.create),
     navigate = useNavigate();
   const { busy, run, notice } = useStepAction(org);
-  const [name, setName] = useState(""),
-    [reference, setReference] = useState<string | null>(null);
+  // What the person typed survives a drop that unmounts the step (#673), only in this tab. The
+  // reference follows the suggestion from the name until the person edits it.
+  const draft = useFormDraft("connect-project", organizationDraftScope(org), {
+    version: 0,
+    values: noProject,
+  });
+  const { name } = draft.values,
+    reference = draft.values.referenceEdited ? draft.values.externalReference : suggestSlug(name);
+  // A send from before the drop, still without an answer: nothing to edit or resend until it comes.
+  const waiting = draft.saving && !busy;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    await run(async (current) => {
-      const result = await create({
-        organizationId: org.id,
-        name: text(form, "name"),
-        externalReference: text(form, "reference"),
-      });
-      if (!current()) return;
+    if (busy || draft.saving) return;
+    const page = window.location.pathname;
+    await run(async () => {
+      // The same reference and name reopen the existing project instead of a duplicate.
+      const result = await sendDraft(
+        draft,
+        () => create({ organizationId: org.id, name, externalReference: reference }),
+        errorText,
+      );
+      // Continues only if the person still is on this step, even after a remount.
+      if (window.location.pathname !== page) return;
       arrivals.set(result.projectId, result.reused);
       // The id goes in the address so a reload or a later visit resumes this project.
       await navigate({
@@ -538,7 +561,11 @@ function ProjectStep({ org }: { org: Organization }) {
       title="1. Projeto"
       description="Um projeto por aplicativo que chama a API. As chaves pertencem a ele."
     >
-      <form className="ui-form" onSubmit={submit} aria-busy={busy}>
+      <form className="ui-form" onSubmit={submit} aria-busy={busy || waiting}>
+        <ShortDraftNotices
+          draft={draft}
+          waiting={waiting ? "Aguardando o servidor confirmar a criação do projeto." : null}
+        />
         <FormField id="connect-name" label="Nome do aplicativo">
           <Input
             id="connect-name"
@@ -546,8 +573,8 @@ function ProjectStep({ org }: { org: Organization }) {
             required
             maxLength={100}
             value={name}
-            disabled={busy}
-            onChange={(e) => setName(e.target.value)}
+            disabled={busy || waiting}
+            onChange={(e) => draft.edit({ ...draft.values, name: e.target.value })}
           />
         </FormField>
         <FormField
@@ -560,14 +587,22 @@ function ProjectStep({ org }: { org: Organization }) {
             name="reference"
             required
             maxLength={80}
-            value={reference ?? suggestSlug(name)}
-            disabled={busy}
-            onChange={(e) => setReference(e.target.value)}
+            value={reference}
+            disabled={busy || waiting}
+            onChange={(e) =>
+              draft.edit({ ...draft.values, externalReference: e.target.value, referenceEdited: 1 })
+            }
           />
         </FormField>
         {notice}
         <div>
-          <Button type="submit" variant="primary" loading={busy} loadingLabel="Criando…">
+          <Button
+            type="submit"
+            variant="primary"
+            loading={busy}
+            loadingLabel="Criando…"
+            disabled={waiting}
+          >
             Criar projeto e continuar
           </Button>
         </div>

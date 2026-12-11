@@ -33,6 +33,8 @@ import {
 import { Feedback, RoleOptions, failure, textField, labels } from "./organization-forms";
 import type { Organization } from "./organizations";
 import { MEMBERS_PAGE_SIZE, membersArgs } from "../lib/page-queries";
+import { organizationDraftScope, sendDraft, textVersion, useFormDraft } from "../lib/form-drafts";
+import { ShortDraftNotices } from "../lib/short-draft-notices";
 /** `/app/$organizationSlug/settings/$section`: members and the organization's settings. */
 export function OrganizationSettingsRoute() {
   const { org, contextKey } = useOrganizationScope();
@@ -527,14 +529,22 @@ function Settings({ org, contextKey }: { org: Organization; contextKey: string }
     { organizationId: org.id, contextKey },
     { initialNumItems: 20 },
   );
+  // The new name survives a drop (#673); another session's rename meanwhile is a conflict. The
+  // server keeps no version of the name, so the draft follows the saved name itself.
+  const draft = useFormDraft("organization-name", organizationDraftScope(org), {
+    version: textVersion(org.name),
+    values: { name: org.name },
+  });
+  const waiting = draft.saving && !busy;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    if (busy || draft.saving || draft.conflict) return;
+    const { name } = draft.values;
     setBusy(true);
     setError("");
     setMessage("");
     try {
-      await update({ organizationId: org.id, name: textField(form, "name") });
+      await sendDraft(draft, () => update({ organizationId: org.id, name }), failure);
       setMessage("Nome da organização atualizado.");
     } catch (error) {
       setError(failure(error));
@@ -553,22 +563,37 @@ function Settings({ org, contextKey }: { org: Organization; contextKey: string }
         description="Aparece no menu, nos convites e nos e-mails da organização."
         className="ui-card--split"
       >
-        <form className="ui-form" onSubmit={submit} aria-busy={busy}>
+        <form className="ui-form" onSubmit={submit} aria-busy={busy || waiting}>
+          <ShortDraftNotices
+            draft={draft}
+            subject="o nome da organização"
+            field={{ key: "name", label: "Nome da organização" }}
+            waiting={waiting ? "Aguardando o servidor salvar o nome da organização." : null}
+          />
           <div className="gestao-inline-form">
             <FormField id="settings-name" label="Nome da organização">
               <Input
                 {...controlProps("settings-name", undefined, true)}
-                key={org.name}
                 name="name"
-                defaultValue={org.name}
+                value={draft.values.name}
+                onChange={(event) => {
+                  draft.edit({ name: event.target.value });
+                  setMessage("");
+                }}
                 minLength={2}
                 maxLength={80}
                 required
-                disabled={busy}
+                disabled={busy || waiting}
               />
             </FormField>
             <div className="ui-actions">
-              <Button type="submit" variant="primary" loading={busy} loadingLabel="Salvando…">
+              <Button
+                type="submit"
+                variant="primary"
+                loading={busy}
+                loadingLabel="Salvando…"
+                disabled={waiting || !!draft.conflict}
+              >
                 Salvar nome
               </Button>
             </div>
