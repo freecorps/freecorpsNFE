@@ -90,6 +90,7 @@ import type * as lib_authRequest from "../lib/authRequest.js";
 import type * as lib_billingCore from "../lib/billingCore.js";
 import type * as lib_billingSchema from "../lib/billingSchema.js";
 import type * as lib_billingStripe from "../lib/billingStripe.js";
+import type * as lib_boundCursor from "../lib/boundCursor.js";
 import type * as lib_capacityCore from "../lib/capacityCore.js";
 import type * as lib_capacitySchema from "../lib/capacitySchema.js";
 import type * as lib_captureAttention from "../lib/captureAttention.js";
@@ -376,6 +377,7 @@ declare const fullApi: ApiFromModules<{
   "lib/billingCore": typeof lib_billingCore;
   "lib/billingSchema": typeof lib_billingSchema;
   "lib/billingStripe": typeof lib_billingStripe;
+  "lib/boundCursor": typeof lib_boundCursor;
   "lib/capacityCore": typeof lib_capacityCore;
   "lib/capacitySchema": typeof lib_capacitySchema;
   "lib/captureAttention": typeof lib_captureAttention;

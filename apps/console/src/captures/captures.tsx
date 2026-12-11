@@ -38,6 +38,7 @@ import {
   formatDateRange,
   formatDateTime,
   formatDateTimeSeconds,
+  formatInteger,
   formatShortDateTime,
 } from "../lib/format";
 import {
@@ -604,9 +605,7 @@ function Capture({
             items={[
               {
                 term: "Documentos recebidos da fonte",
-                value: (
-                  <span className="capture-number">{stream.received.toLocaleString("pt-BR")}</span>
-                ),
+                value: <span className="capture-number">{formatInteger(stream.received)}</span>,
               },
               {
                 term: "Fila na fonte",
@@ -781,7 +780,7 @@ function DocumentLinks({
             params={{ organizationSlug: org.slug }}
             search={{ ...search, completeness: "summary" }}
           >
-            {`Ver notas só com resumo (${summaries.count.toLocaleString("pt-BR")}${summaries.more ? "+" : ""})`}
+            {`Ver notas só com resumo (${formatInteger(summaries.count)}${summaries.more ? "+" : ""})`}
           </Link>
         </li>
       ) : null}
@@ -876,7 +875,7 @@ function QueryHistory({
             align: "end",
             cell: (entry) => (
               <span className="capture-number">
-                {entry.documents === null ? "—" : entry.documents.toLocaleString("pt-BR")}
+                {entry.documents === null ? "—" : formatInteger(entry.documents)}
               </span>
             ),
           },
@@ -1171,7 +1170,7 @@ type LostGap = NonNullable<Stream["gap"]["lost"]>;
  * generated (NT 2014.002 v1.40, §3.6). So a range of NSU is "up to" that many notes or events.
  */
 const records = (count: number) =>
-  `até ${count.toLocaleString("pt-BR")} ${count === 1 ? "nota ou evento" : "notas ou eventos"}`;
+  `até ${formatInteger(count)} ${count === 1 ? "nota ou evento" : "notas ou eventos"}`;
 /** What happens to the lost records: the same words in the notice and the dialog. */
 const consequence = (production: boolean) =>
   production

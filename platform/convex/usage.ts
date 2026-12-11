@@ -310,7 +310,7 @@ async function countedKeys(ctx: QueryCtx, organizationId: Id<"organizations">) {
     const bound: string | null = below;
     const row: Doc<"usageTotals"> | null = await ctx.db
       .query("usageTotals")
-      .withIndex("by_organizationId_and_period_and_metric_and_environment", (q) =>
+      .withIndex("by_organizationId_and_period_and_metric_and_environment_and_lane", (q) =>
         bound === null
           ? q.eq("organizationId", organizationId)
           : q.eq("organizationId", organizationId).lt("period", bound),

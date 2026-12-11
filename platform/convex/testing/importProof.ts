@@ -17,7 +17,7 @@ export const ready = internalQuery({
       .take(1);
     await ctx.db
       .query("imports")
-      .withIndex("by_organizationId_and_companyId_and_projectId_and_environment")
+      .withIndex("by_organizationId_and_companyId_and_environment")
       .take(1);
     await ctx.db.query("documentVersions").withIndex("by_artifactId_and_publishedAt").take(1);
     return "imports-published-history/2" as const;

@@ -47,6 +47,8 @@ export const utilities = {
     "companyCnpj",
     "summary",
     "findCompany",
+    "reachableCompanies",
+    "reachableCompaniesPage",
     "companyAudit",
     "onboardingState",
     "companyByCnpj",

@@ -16,6 +16,7 @@ const domains: [name: string, modules: string[]][] = [
     [
       "environment",
       "buildInfo",
+      "lib/boundCursor",
       "lib/clock",
       "lib/convexDeployment",
       "lib/environmentAccess",

@@ -492,7 +492,7 @@ it("historico preserva versao publicada apos mais de dez reprocessamentos sem su
   const original = (await f.t.run((ctx) =>
     ctx.db
       .query("documentVersions")
-      .withIndex("by_operationId", (q) => q.eq("operationId", accepted.operationId))
+      .withIndex("by_operationId_entryIndex", (q) => q.eq("operationId", accepted.operationId))
       .unique(),
   ))!;
   for (let index = 0; index < 12; index++) {
@@ -613,7 +613,7 @@ it("revogacao entre resultado e checkpoint impede publicacao na mesma transacao"
   const version = (await f.t.run((ctx) =>
     ctx.db
       .query("documentVersions")
-      .withIndex("by_operationId", (q) => q.eq("operationId", op._id))
+      .withIndex("by_operationId_entryIndex", (q) => q.eq("operationId", op._id))
       .unique(),
   ))!;
   expect(version.state).toBe("staging");

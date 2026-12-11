@@ -93,7 +93,6 @@ export const documentTables = {
     expiresAt: v.number(),
   })
     .index("by_tokenHash", ["tokenHash"])
-    .index("by_expiresAt", ["expiresAt"])
     .index("by_organizationId", ["organizationId"]),
   /**
    * The DANFE PDF of an NF-e 55, derived from its preserved XML (#402). A cache: one row per

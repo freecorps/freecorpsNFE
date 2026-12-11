@@ -44,6 +44,7 @@ import { nfseProfileOf } from "./lib/nfseProfile";
 import { recordAudit } from "./lib/operationalAudit";
 import { scopeFields } from "./lib/operationValues";
 import { boundedPagination, deny } from "./lib/organizationAccess";
+import { decodeBoundCursor, nextBoundCursor } from "./lib/boundCursor";
 
 /**
  * Internal API of the NFS-e issuance (ADR 0004, phase 2). The REST routes (`issuanceRest.ts`)
@@ -385,16 +386,7 @@ export async function listIssuancePage(
     scope.environment,
     args.state ?? null,
   ]);
-  let cursor: string | null = null;
-  if (args.cursor) {
-    try {
-      const decoded = JSON.parse(atob(args.cursor)) as { binding: string; cursor: string };
-      if (decoded.binding !== binding || typeof decoded.cursor !== "string") throw new Error();
-      cursor = decoded.cursor;
-    } catch {
-      return deny("INVALID_CURSOR");
-    }
-  }
+  const cursor = decodeBoundCursor(args.cursor, binding);
   const state = args.state;
   const indexed = ctx.db
     .query("issuances")
@@ -413,9 +405,7 @@ export async function listIssuancePage(
     if (row.organizationId === scope.organizationId) page.push(await issuanceView(ctx, row));
   return {
     page,
-    nextCursor: batch.isDone
-      ? null
-      : btoa(JSON.stringify({ binding, cursor: batch.continueCursor })),
+    nextCursor: nextBoundCursor(binding, batch),
   };
 }
 
