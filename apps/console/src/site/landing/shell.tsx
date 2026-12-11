@@ -88,6 +88,19 @@ function Mark() {
   );
 }
 
+function PublicLinks() {
+  return (
+    <>
+      <a href="#demonstracao">Demonstração</a>
+      <a href="#cobertura">Cobertura</a>
+      <a href="#desenvolvedores">Desenvolvedores</a>
+      <a href="/docs/">Docs</a>
+    </>
+  );
+}
+
+// Under 960px the four links move into a menu (#705). details/summary opens it
+// without JavaScript; client.ts only closes it after a link or Escape.
 export function Header() {
   return (
     <>
@@ -97,11 +110,8 @@ export function Header() {
       <header className="top">
         <div className="top-inner">
           <Mark />
-          <nav aria-label="Navegação pública">
-            <a href="#demonstracao">Demonstração</a>
-            <a href="#cobertura">Cobertura</a>
-            <a href="#desenvolvedores">Desenvolvedores</a>
-            <a href="/docs/">Docs</a>
+          <nav className="top-nav" aria-label="Navegação pública">
+            <PublicLinks />
           </nav>
           <div className="top-actions">
             <a className="nav-login" href="/login">
@@ -111,6 +121,16 @@ export function Header() {
               Criar conta
             </a>
           </div>
+          <details className="top-menu">
+            <summary aria-label="Menu">
+              <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+                <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11" />
+              </svg>
+            </summary>
+            <nav className="top-menu-panel" aria-label="Navegação pública">
+              <PublicLinks />
+            </nav>
+          </details>
         </div>
       </header>
     </>

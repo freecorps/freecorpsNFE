@@ -16,6 +16,7 @@ const figureClients = import.meta.glob<FigureClient>("./figures/*.client.ts", { 
 
 if (root) {
   root.classList.add("js");
+  menu();
   tabs();
   replay();
   stripe();
@@ -65,6 +66,32 @@ function shadersWorthIt() {
   if (nav.deviceMemory !== undefined && nav.deviceMemory < 4) return false;
   if (nav.hardwareConcurrency && nav.hardwareConcurrency < 4) return false;
   return window.matchMedia("(min-width: 768px) and (pointer: fine)").matches;
+}
+
+// The phone menu opens with details/summary alone. Here it closes once a link
+// is chosen (the panel would cover the section it scrolled to), on Escape, on
+// a tap outside it and when the focus leaves it. pointerdown, not click: iOS
+// Safari does not send the document clicks on text.
+function menu() {
+  const details = root!.querySelector<HTMLDetailsElement>(".top-menu");
+  if (!details) return;
+  const close = (focus: boolean) => {
+    if (!details.open) return;
+    details.open = false;
+    if (focus) details.querySelector("summary")?.focus();
+  };
+  details.addEventListener("click", (event) => {
+    if ((event.target as Element).closest(".top-menu-panel a")) close(false);
+  });
+  details.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") close(true);
+  });
+  details.addEventListener("focusout", (event) => {
+    if (!details.contains(event.relatedTarget as Node | null)) close(false);
+  });
+  document.addEventListener("pointerdown", (event) => {
+    if (!details.contains(event.target as Node)) close(false);
+  });
 }
 
 // Without JavaScript every example stays visible, one under the other; with it
@@ -164,6 +191,8 @@ function stripe() {
 // up, marks the rail stops already reached, and makes each stop jump to its
 // station. The walk itself runs in CSS; this only flips classes when the
 // current station changes, reading the section's position once per frame.
+// Where the section is not pinned the track is swiped sideways instead, and
+// the same rail follows and drives the track's own scroll.
 function pipeline() {
   const section = root!.querySelector<HTMLElement>(".pipeline");
   if (!section) return;
@@ -175,23 +204,43 @@ function pipeline() {
     "(prefers-reduced-motion: no-preference) and (min-width: 821px)",
   );
   const walks = () => pinned.matches && CSS.supports("animation-timeline: view()");
-  // Where each move of the walk keyframes ends and the next hold begins.
-  const moves = [0.185, 0.435, 0.685];
+  // The middle of each move of the walk keyframes, where the next station takes over.
+  const moves = [0.19, 0.49, 0.79];
   // The middle of each hold, where a rail stop lands.
-  const holds = [0.06, 0.31, 0.56, 0.875];
+  const holds = [0.04, 0.34, 0.64, 0.95];
   const progress = () => {
     const box = section.getBoundingClientRect();
     return Math.min(1, Math.max(0, -box.top / (box.height - window.innerHeight)));
   };
+  // Not pinned (phones, or no scroll timelines), the track scrolls sideways and
+  // the current station is the one closest to its left edge.
+  const track = section.querySelector<HTMLElement>(".pipeline-track");
+  const swiped = () => {
+    if (!track) return 0;
+    const left = track.getBoundingClientRect().left;
+    let nearest = 0;
+    let distance = Infinity;
+    stations.forEach((station, i) => {
+      const gap = Math.abs(station.getBoundingClientRect().left - left);
+      if (gap < distance) {
+        distance = gap;
+        nearest = i;
+      }
+    });
+    // The last station cannot reach the left edge on a wide track.
+    const end = track.scrollLeft + track.clientWidth >= track.scrollWidth - 2;
+    return end ? stations.length - 1 : nearest;
+  };
   let current = -1;
   const update = () => {
-    let next = -1;
+    let next: number;
     if (walks()) {
       const at = progress();
       next = moves.filter((move) => at >= move).length;
-    }
+    } else next = swiped();
     if (next === current) return;
     current = next;
+    section.style.setProperty("--reached", String(current));
     stations.forEach((station, i) => {
       const on = i === current;
       if (on && !station.classList.contains("is-current")) {
@@ -225,11 +274,25 @@ function pipeline() {
     schedule();
   }).observe(section);
   window.addEventListener("scroll", () => near && schedule(), { passive: true });
+  track?.addEventListener("scroll", schedule, { passive: true });
   window.addEventListener("resize", schedule);
   pinned.addEventListener("change", schedule);
   update();
   for (const stop of stops)
     stop.addEventListener("click", () => {
+      if (!walks()) {
+        const station = stations[Number(stop.dataset.station)];
+        if (!track || !station) return;
+        const left = track.scrollLeft + station.getBoundingClientRect().left;
+        track.scrollTo({
+          left:
+            left -
+            track.getBoundingClientRect().left -
+            parseFloat(getComputedStyle(track).paddingLeft),
+          behavior: reducedMotion.matches ? "auto" : "smooth",
+        });
+        return;
+      }
       const box = section.getBoundingClientRect();
       const travel = box.height - window.innerHeight;
       const top = window.scrollY + box.top + holds[Number(stop.dataset.station)]! * travel;

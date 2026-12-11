@@ -29,9 +29,9 @@ Cada destino assina os eventos que escolher. Cada evento exige um escopo na conc
 | `connection.release_withdrawn`                          | A captura fiscal da empresa foi retirada            | `connections:read` |
 | `connection.history_limited`                            | O Proprietário aceitou a perda de um trecho da fila | `connections:read` |
 
-`connection.release_withdrawn` é o último evento de uma captura em Produção: sai quando a liberação fiscal da empresa é retirada, por ela no console ou pela Freecorps, e chega mesmo depois da retirada, que encerra os outros eventos de Produção. A captura fica pausada; os documentos já capturados continuam disponíveis para leitura.
+`connection.release_withdrawn` é o último evento de uma captura em Produção: sai quando a liberação fiscal da empresa é retirada, por ela no painel ou pela Freecorps, e chega mesmo depois da retirada, que encerra os outros eventos de Produção. A captura fica pausada; os documentos já capturados continuam disponíveis para leitura.
 
-`connection.history_limited` sai quando a captura que a sua integração ativou encontrou um trecho da fila que a Receita não guarda mais, e o Proprietário da organização aceitou a perda no console. A captura segue com a sua chave. É o único evento com `data`: os NSU que não vão chegar e o papel de quem decidiu, sem o motivo nem a pessoa.
+`connection.history_limited` sai quando a captura que a sua integração ativou encontrou um trecho da fila que a Receita não guarda mais, e o Proprietário da organização aceitou a perda no painel. A captura segue com a sua chave. É o único evento com `data`: os NSU que não vão chegar e o papel de quem decidiu, sem o motivo nem a pessoa.
 
 ```json title="data de connection.history_limited"
 {
@@ -363,3 +363,9 @@ Clique em <Ui>Reenviar entrega</Ui>. O receptor responde 204 de novo, mas não r
 | HTTP 503                                  | O receptor não conseguiu consultar o documento. Confira a chave, `documents:read`, empresa e ambiente. |
 
 Ao terminar, desative o destino de teste, encerre túnel e receptor com <kbd>Ctrl</kbd>+<kbd>C</kbd> e apague o arquivo de segredos.
+
+## Próximos passos [#proximos]
+
+- Erros, idempotência e limites das rotas de webhook estão no [contrato da API](/docs/contrato).
+- Faça o receptor e as chamadas em TypeScript com o [SDK](/docs/sdk).
+- Gere eventos de emissão no sandbox em [Emitir NFS-e](/docs/emitir-nfse).

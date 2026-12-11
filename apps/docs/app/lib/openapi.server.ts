@@ -1,6 +1,13 @@
 import { createOpenAPI } from "fumadocs-openapi/server";
 import openapi from "../../../../docs/v1.0/openapi.json";
-import { apiGroup, apiGroupOrder, apiOperations, apiSlug, type Spec } from "./openapi.ts";
+import {
+  apiDescription,
+  apiGroup,
+  apiGroupOrder,
+  apiOperations,
+  apiSlug,
+  type Spec,
+} from "./openapi.ts";
 import { operationTitles } from "./operation-titles.ts";
 
 // API reference generated from docs/v1.0/openapi.json at build time. Each
@@ -50,7 +57,13 @@ function operationDocument(path: string, method: string): Document {
           ...operation,
           // Page and sidebar title; the operationId shows under it on the page.
           summary: operationTitle(operation.operationId as string),
-          description: scope ? `Escopo da chave: ${scope}.` : "",
+          // What the operation does, from the contract, then the key's scope.
+          description: [
+            typeof operation.description === "string" ? operation.description : "",
+            scope ? `Escopo da chave: \`${scope}\`.` : "",
+          ]
+            .filter(Boolean)
+            .join("\n\n"),
         },
       },
     },
@@ -65,6 +78,20 @@ const operations = apiOperations(spec as unknown as Spec);
 
 // The operation of a reference page, by its slug (`api/<slug>`), for the search index.
 export const operationBySlug = new Map(operations.map((op) => [apiSlug(op.operationId), op]));
+
+// Plain description of each reference page, by slug: meta description, search
+// result and the previous/next cards. The page body keeps the full Markdown.
+const descriptions = new Map(
+  operations.map((op) => [
+    apiSlug(op.operationId),
+    apiDescription(spec.paths[op.path]![op.method] as { description?: string }, op.method, op.path),
+  ]),
+);
+export function apiPageDescription(slug: string) {
+  const description = descriptions.get(slug);
+  if (!description) throw new Error(`Página da referência sem operação: ${slug}`);
+  return description;
+}
 
 // Every operation of the contract has a Portuguese title, and every title an
 // operation (operation-titles.ts). Either gap stops the build.

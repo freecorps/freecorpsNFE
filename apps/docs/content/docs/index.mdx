@@ -1,6 +1,6 @@
 ---
 title: Freecorps Fiscal
-description: Importe XML de NF-e pelo painel ou pela API, consulte documentos normalizados e receba webhooks assinados, começando no ambiente de teste, sem certificado.
+description: Importe XML de NF-e pelo painel ou pela API, consulte documentos normalizados e receba webhooks assinados, começando pela empresa de demonstração no sandbox.
 ---
 
 ## Escolha o que quer fazer [#tarefa]
@@ -14,7 +14,7 @@ Você envia o XML de uma nota, ou a plataforma o recebe do fisco. O arquivo é v
   </Card>
   <Card title="Integrar pela API" href="/docs/primeira-chamada">
     Importe uma NF-e sintética com um script pronto ou chamada a chamada com curl, acompanhe o
-    processamento e consulte o documento em poucos minutos. Pede uma chave do ambiente de teste.
+    processamento e consulte o documento em poucos minutos. Pede uma chave do sandbox.
   </Card>
   <Card title="Capturar NF-e" href="/docs/captura-nfe">
     Receba as NF-e emitidas contra o CNPJ da sua empresa pela distribuição DF-e. Roda em produção,
@@ -22,8 +22,8 @@ Você envia o XML de uma nota, ou a plataforma o recebe do fisco. O arquivo é v
     e quem opera ou administra a inicia.
   </Card>
   <Card title="Emitir NFS-e" href="/docs/emitir-nfse">
-    Ensaie no ambiente de teste, com o fisco simulado, e emita em produção na Sefin Nacional depois
-    que a empresa ativa a emissão real, com o certificado A1 dela.
+    Ensaie no sandbox, com o fisco simulado, e emita em produção na Sefin Nacional depois que a
+    empresa ativa a emissão real, com o certificado A1 dela.
   </Card>
 </Cards>
 
@@ -31,29 +31,30 @@ Você envia o XML de uma nota, ou a plataforma o recebe do fisco. O arquivo é v
 de demonstração é criada em <Ui>Primeiros passos</Ui>, no painel. Todos os exemplos desta
 documentação usam dados fictícios.
 
-Quem pode usar, o que o ambiente de teste inclui e como pedir ajuda estão em [Ajuda e condições de acesso](/docs/ajuda).
+Quem pode usar, o que o sandbox inclui e como pedir ajuda estão em [Ajuda e condições de acesso](/docs/ajuda).
 
 ## Ambientes, sem misturar [#ambientes]
 
-No serviço hospedado, a importação roda no ambiente de teste, chamado `sandbox`, pelo painel ou pela API. A emissão de NFS-e é simulada no `sandbox` e vai à Sefin Nacional em `production`, para a empresa que ativa a [emissão real](/docs/emitir-nfse#producao) no painel. A [captura de NF-e](/docs/captura-nfe) é o outro caminho em produção, para a empresa que a ativa. O que vale em cada um está em [Conceitos](/docs/conceitos#ambientes).
+No serviço hospedado, a importação roda no sandbox, o ambiente de teste, pelo painel ou pela API. A emissão de NFS-e é simulada no `sandbox` e vai à Sefin Nacional em `production`, para a empresa que ativa a [emissão real](/docs/emitir-nfse#producao) no painel. A [captura de NF-e](/docs/captura-nfe) é o outro caminho em produção, para a empresa que a ativa. O que vale em cada um está em [Conceitos](/docs/conceitos#ambientes).
 
 ## O que a plataforma faz [#o-que-faz]
 
 | Capacidade                                                           | Estado                                                                    |
 | -------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| Importação de NF-e modelo 55                                         | Disponível, pelo painel e pela API                                        |
+| Importação de NF-e 55, NFC-e 65, CT-e 57 e CT-e OS 67                | Disponível, pelo painel e pela API                                        |
 | Importação de lotes NFS-e no leiaute ABRASF                          | Retirada; notas já importadas só para leitura                             |
 | Consulta de documentos, itens, JSON e XML original                   | Disponível                                                                |
 | Webhooks assinados com retentativas                                  | Disponível                                                                |
 | Exportação privada de documentos                                     | Disponível                                                                |
 | Consulta de CNPJ, municípios do IBGE, NCM, CFOP e tabelas do IBS/CBS | Disponível, sem indicar regularidade fiscal                               |
 | Emissão e cancelamento de NFS-e                                      | Em produção, para a empresa que ativa a emissão real; simulada no sandbox |
-| Captura de NF-e destinadas pela distribuição DF-e                    | Em produção, para a empresa que a ativa no console, sem manifestação      |
+| Captura de NF-e destinadas pela distribuição DF-e                    | Em produção, para a empresa que a ativa no painel, sem manifestação       |
 | Emissão automática a partir de cobranças do Stripe                   | Em construção                                                             |
 
 <Callout type="warn" title="Fora da 1.0">
-  Geração de NF-e ou NFC-e, cálculo tributário, captura de NFS-e, NFS-e na importação (nacional,
-  ABRASF ou outros leiautes municipais), emissão e captura de CT-e, DACTE, MDF-e e SLA.
+  Geração de NF-e ou NFC-e, cálculo tributário, captura de NFS-e ou NFC-e, NFS-e na importação
+  (nacional, ABRASF ou outros leiautes municipais), emissão e captura de CT-e, DANFE NFC-e, DACTE,
+  MDF-e e SLA.
 </Callout>
 
 ## Três regras que valem em toda a API [#regras]

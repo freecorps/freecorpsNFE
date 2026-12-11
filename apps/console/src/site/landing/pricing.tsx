@@ -1,9 +1,11 @@
 import { PLATFORM_PLANS } from "../../../../../platform/convex/lib/planCatalog";
+import { Arrow, sandboxEntry } from "./shell.tsx";
 
 // Plans, read from the catalog the server enforces (planCatalog.ts), so the
-// page never shows a price or quota the platform does not have. The catalog is
-// still switched off (docs/plataforma/PLATFORM-PLAN-PROPOSAL.md): the copy says
-// so, and support response times stay out until they are measured.
+// page never shows a price or quota the platform does not have. The catalog and
+// the annual term are on in production since 09/12/2026 (docs/plataforma/BILLING.md):
+// the owner or an admin buys in the console's Uso e plano, so the call leads to the
+// signup. Support response times stay out until they are measured.
 
 const integer = new Intl.NumberFormat("pt-BR");
 /**
@@ -41,9 +43,9 @@ const columns: Column[] = [
     price: reais(free.monthlyCents),
     cadence: "para sempre",
     annual: "Sem cartão e sem vencimento",
-    // In Production the free plan caps new notes, imports and captures together
-    // (ADR 0010, decision 10), so its imports are that cap with captures counted in.
-    volume: `${integer.format(free.limits.notes)}, somando as capturas da empresa`,
+    // The hosted import runs only in the sandbox (docs/ajuda), so the row names it; in Production
+    // the free plan caps the capture's new notes instead (ADR 0010, decision 10), said below.
+    volume: integer.format(free.limits.imports),
     companies: free.capacity.companies,
     members: free.capacity.members,
     projects: free.capacity.projects,
@@ -82,7 +84,7 @@ const rows: { label: string; value: (column: Column) => string }[] = [
   { label: "Empresas", value: (c) => integer.format(c.companies) },
   { label: "Membros", value: (c) => integer.format(c.members) },
   { label: "Projetos de integração", value: (c) => integer.format(c.projects) },
-  { label: "Importações por mês", value: (c) => c.volume },
+  { label: "Importações por mês no sandbox", value: (c) => c.volume },
   { label: "Operações simultâneas", value: (c) => integer.format(c.concurrency) },
   { label: "Suporte", value: (c) => c.support },
 ];
@@ -93,9 +95,13 @@ export function Pricing() {
       <div className="section-head">
         <h2 id="pricing-title">Preço fechado. Sem taxa de implantação.</h2>
         <p>
-          Os planos estão aprovados, mas a contratação ainda não abriu. Até lá, toda conta usa o
-          sandbox sem custo.
+          A contratação é pelo painel, em Uso e plano, por quem é proprietário ou administrador da
+          organização. Toda conta começa no sandbox, o ambiente de teste, sem custo.
         </p>
+        <a className="btn btn-primary" href={sandboxEntry}>
+          Criar conta e escolher o plano
+          <Arrow />
+        </a>
       </div>
       <div className="price-board">
         {columns.map((column) => (
@@ -136,6 +142,10 @@ export function Pricing() {
           <li>Anual: 12 meses pelo preço de 10</li>
           <li>Cancelamento sem multa, vale até o fim do período pago</li>
           <li>Rescindir o anual devolve o pago menos os meses usados, a preço mensal</li>
+          <li>
+            No Gratuito, a captura da empresa em produção conta {integer.format(free.limits.notes)}{" "}
+            notas novas por mês e, no limite, pausa até o mês seguinte
+          </li>
           <li>Emissão com validade fiscal fora dos planos</li>
         </ul>
       </div>

@@ -24,6 +24,17 @@ let ApiPageLoaded: ApiPageComponent | null = null;
 const loadApiPage = () =>
   import("../components/api-page.tsx").then((module) => (ApiPageLoaded = module.OpenAPIPage));
 const ApiPageLazy = lazy(() => loadApiPage().then((component) => ({ default: component })));
+
+// A reference page opened directly hydrates with the chunk already here.
+// Through the lazy component, an update reaching the boundary while it still
+// hydrated made React drop the prerendered page and show the empty fallback
+// for a moment: on a phone the previous/next links rose into view and fell
+// back (CLS 0.41). The prerendered HTML marks the page with .api-page, so the
+// route module waits for the chunk only on those pages; guides never load it.
+// The chunk must not import from this route's chunk, or the await would wait
+// on itself: keep api-page.tsx free of modules only this route uses.
+if (typeof document !== "undefined" && document.querySelector("#conteudo.api-page"))
+  await loadApiPage();
 function OpenAPIPage(props: Parameters<ApiPageComponent>[0]) {
   return ApiPageLoaded ? <ApiPageLoaded {...props} /> : <ApiPageLazy {...props} />;
 }
@@ -136,8 +147,10 @@ export default function Page({ loaderData }: { loaderData: LoaderData }) {
           footer={{ component: end }}
         >
           <DocsTitle>{data.title}</DocsTitle>
+          {/* The contract's name for the operation, labelled as data: the SDK
+              and the OpenAPI call it by this name. */}
           <p className="operation-id">
-            <code>{data.operationId}</code>
+            Operação: <code>{data.operationId}</code>
           </p>
           <DocsBody>
             <Suspense>

@@ -783,12 +783,131 @@ figure.shiki button:hover {
 .api-page .prose :where(h3) {
   font-size: 16px;
 }
-.api-page > .operation-id {
+#conteudo.api-page > .operation-id {
   margin-top: -6px;
+  color: var(--muted);
+  font-size: 13.5px;
 }
 .api-page > .operation-id code {
-  color: var(--muted);
+  color: var(--text);
   font: 400 13.5px/1.4 var(--font-mono);
+}
+
+/* The route under the title (EndpointBar of fumadocs-openapi) wraps at its
+   segments instead of scrolling sideways: a long path on a phone would be a
+   scroll strip with nothing to focus, out of reach of the keyboard. */
+.api-page .min-h-11 > .overflow-x-auto {
+  flex-wrap: wrap;
+  overflow-x: visible;
+  white-space: normal;
+}
+
+/* Touch targets of at least 24px (WCAG 2.5.8): the "Copiar link" buttons of
+   headings and schema properties (p-1 around a 14px icon), the property
+   filter and the schema type toggles of the reference. */
+#conteudo button[aria-live="polite"].p-1,
+#conteudo button.underline.decoration-dotted {
+  min-width: 24px;
+  min-height: 24px;
+}
+#conteudo input[aria-label="Filtrar propriedades"] {
+  min-height: 24px;
+}
+
+/* Example column of the API reference (components/api-page.tsx): a request
+   card and a response card, each a title bar with native selects over a code
+   block. */
+.api-example {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 16px;
+}
+.api-example-card {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--night-2);
+}
+.api-example-head {
+  display: flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+#conteudo .api-example-title {
+  margin: 0 auto 0 0;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+}
+.api-example-fixed,
+.api-example-select {
+  color: var(--muted);
+  font: 500 13px/1.4 var(--font-mono);
+}
+.api-example-fixed {
+  padding: 0 8px;
+}
+.api-example-select {
+  min-height: 28px;
+  max-width: 11rem;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--night-2);
+  cursor: pointer;
+}
+.api-example-select:hover {
+  color: var(--text);
+  border-color: var(--line);
+}
+.api-example-select:focus-visible {
+  outline: 2px solid var(--glow);
+  outline-offset: 1px;
+}
+.api-example-copy {
+  display: inline-flex;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  color: var(--muted);
+}
+.api-example-copy:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.api-example-copy:focus-visible {
+  outline: 2px solid var(--glow);
+  outline-offset: 1px;
+}
+.api-example-copy svg {
+  width: 16px;
+  height: 16px;
+}
+.api-example-variants {
+  padding: 8px 8px 0;
+}
+.api-example-card .api-example-code {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.api-example-empty {
+  margin: 0;
+  padding: 12px 16px;
+  color: var(--muted);
+  font-size: 13px;
 }
 
 /* Breadcrumb (the API reference folder) as the landing's mono eyebrow. */
