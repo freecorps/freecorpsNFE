@@ -150,7 +150,10 @@ const errorMeaning: { [K in Code]: [(typeof External.publicErrorStatus)[K], stri
   CANCEL_REASON_INVALID: [400, "Motivo do cancelamento com menos de 15 ou mais de 255 caracteres."],
   ISSUANCE_NOT_CANCELLABLE: [409, "Só uma NFS-e autorizada pode ser cancelada."],
   ISSUANCE_TRANSPORT_CHANGED: [409, "O cancelamento precisa do transporte que autorizou a nota."],
-  METHOD_NOT_ALLOWED: [405, "Método HTTP que a API não roteia, como DELETE ou PUT."],
+  METHOD_NOT_ALLOWED: [
+    405,
+    "Método que o endereço público da API não encaminha, como DELETE ou PUT; sai com o cabeçalho Allow.",
+  ],
 };
 
 // Each cause (`error.reason`, #660) needs a sentence too; the mapped type fails type checking

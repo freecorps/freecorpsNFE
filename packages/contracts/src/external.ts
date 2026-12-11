@@ -719,7 +719,8 @@ export const publicErrorStatus = {
   CANCEL_REASON_INVALID: 400,
   ISSUANCE_NOT_CANCELLABLE: 409,
   ISSUANCE_TRANSPORT_CHANGED: 409,
-  // #660: a method the public address does not route (`DELETE`, `PUT`).
+  // #660: a method the public address (the Worker) does not forward (`DELETE`, `PUT`). The backend
+  // answers any other unrouted method as `NOT_FOUND` with `UNKNOWN_ROUTE`, as its 404 did before.
   METHOD_NOT_ALLOWED: 405,
   UNAVAILABLE: 503,
 } as const;
