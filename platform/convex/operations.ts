@@ -585,13 +585,16 @@ export const sweep = internalMutation({
         }),
       );
     }
+    // A monitor chain keeps the sweep too (#679): its inspection is the only way back for a
+    // monitor whose next evaluation is gone, and a monitor has no request that would re-arm it.
     const pending =
       recovered === null ||
       recovered === RECOVERY_BATCH ||
       (await ctx.db
         .query("operations")
         .withIndex("by_recoveryAt", (q) => q.gt("recoveryAt", 0))
-        .first()) !== null;
+        .first()) !== null ||
+      (await ctx.db.query("operationalMonitorRuns").first()) !== null;
     const failingSince = recovered === null ? (row.failingSince ?? generation) : undefined;
     const scheduledId = pending
       ? await ctx.scheduler.runAfter(

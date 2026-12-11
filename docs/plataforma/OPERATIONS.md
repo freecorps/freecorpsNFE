@@ -220,10 +220,11 @@ como a [supervisão da captura](CAPTURE.md#supervisão-e-alertas-422):
 `schedule` arma a cadeia sempre que não há execução pendente ou em andamento,
 e cada execução consome a sua geração (`operationRecovery.generation`), de
 modo que uma execução atrasada ou duplicada não faz nada. Enquanto alguma
-operação tiver `recoveryAt`, a execução agenda a seguinte para dali a 5
-minutos, ou para 1 segundo depois quando leu um lote cheio. Sem operação com
-data de recuperação, a cadeia para, e a próxima operação agendada a arma de
-novo. `crons.ts` continua vazio e `FNFE_CRONS=off` continua em todos os
+operação tiver `recoveryAt` ou existir cadeia de monitor operacional
+(`operationalMonitorRuns`, #679), a execução agenda a seguinte para dali a 5
+minutos, ou para 1 segundo depois quando leu um lote cheio. Sem nenhum dos
+dois, a cadeia para, e a próxima operação agendada ou o próximo monitor ativado
+a arma de novo. `crons.ts` continua vazio e `FNFE_CRONS=off` continua em todos os
 perfis, mas a variável não controla a varredura, assim como não controla o
 watchdog de cada operação nem a supervisão da captura: a varredura roda em
 todo deployment com operação viva, inclusive no sandbox hospedado, porque sem
@@ -235,8 +236,8 @@ Diferente da supervisão da captura, que é por empresa, a varredura é uma
 agenda do deployment inteiro. A [ADR 0007](../adr/0007-captura-fiscal-no-site.md)
 (§4) deixa "os crons gerais do site" desligados até decisão própria e não
 trata desse caso. Esta é a exceção registrada: uma cadeia interna, fora de
-`crons.ts`, que existe só enquanto há operação com `recoveryAt` e não liga
-nenhuma rotina nova. Ligar crons gerais continua dependendo daquela decisão.
+`crons.ts`, que existe só enquanto há operação com `recoveryAt` ou cadeia de
+monitor e não liga nenhuma rotina nova. Ligar crons gerais continua dependendo daquela decisão.
 
 **O que cada execução faz.** `recoverBatch` lê o índice `by_recoveryAt` até a
 hora atual, com no máximo 20 operações (`RECOVERY_BATCH`); não lê operações
@@ -300,8 +301,11 @@ numa subtransação própria (`chainInspection.inspect`) cuja falha só gera
 `chain_rearmed` (prova: `platform/convex/chainInspection.test.ts` › "cadeia
 parada sem execução à vista é armada de novo pela inspeção da varredura; a
 viva fica" e "pedido seguinte arma de novo a limpeza e a retenção paradas, sem
-esperar a varredura"). A inspeção só roda enquanto a varredura roda, isto é,
-enquanto há operação com `recoveryAt`.
+esperar a varredura"). O monitor não tem pedido que o rearme, por isso a
+varredura continua viva enquanto houver cadeia de monitor. O trabalho de cada
+uma das três cadeias tem limites próprios (`CHAIN_LIMITS`, metade dos de uma
+mutation): uma execução que os estoura é desfeita sozinha e ainda deixa folga
+para agendar a seguinte.
 
 **Alertas para a Freecorps.** Dois casos viram alerta da Freecorps, na mesma
 tabela `captureAlerts` e no mesmo e-mail operacional da
@@ -348,7 +352,9 @@ alertas da captura e de operação contadas por estado de entrega, com a data do
 mais antigo não entregue. Só números, estados, nomes de tarefa, códigos e
 datas, sem organização, empresa, pedido ou resposta. Cada leitura tem teto
 (50 operações por estado, 1.000 organizações, 200 entregas por estado, 200
-lotes); uma contagem no teto vem com `capped: true` e quer dizer "pelo menos".
+lotes); uma contagem no teto vem com `capped: true` e quer dizer "pelo menos",
+e então a data mais antiga, as tarefas e os códigos valem só para o que foi
+lido (as operações vêm das primeiras organizações lidas).
 A idade é a hora atual menos a data devolvida: a query não lê o relógio
 (prova: `platform/convex/operatorSummary.test.ts` › "conta operações pausadas
 e com falha de todas as organizações, só com números, estados e datas").

@@ -28,7 +28,8 @@ import { humanAccess, keyInForce } from "./lib/operationAccess";
 import { operationSummary } from "./lib/operationValues";
 import { summary } from "./lib/operationCore";
 import { armRetention } from "./lib/operationalRetention";
-import { logChainError } from "./lib/chainGuard";
+import { CHAIN_LIMITS, logChainError } from "./lib/chainGuard";
+import { armRecoverySweep } from "./lib/operationRecovery";
 import { internal } from "./_generated/api";
 import {
   cancelPending,
@@ -374,13 +375,16 @@ export const configure = mutation({
         scheduledId: undefined,
         stopped: undefined,
       });
-    if (a.enabled)
+    if (a.enabled) {
       await scheduleEvaluation(
         ctx,
         { _id: id, organizationId: a.organizationId, generation },
         0,
         null,
       );
+      // The recovery sweep inspects the monitor chains while any exists (#679).
+      await armRecoverySweep(ctx);
+    }
     await recordAudit(ctx, {
       organizationId: a.organizationId,
       projectId: a.projectId,
@@ -449,11 +453,11 @@ export const evaluate = internalMutation({
     // next evaluation is still scheduled below, so a failing minute never ends the chain.
     let outcome: "stopped" | "evaluated" | "failed";
     try {
-      outcome = await ctx.runMutation(internal.observability.evaluateMonitor, {
-        monitorId: monitor._id,
-        generation: monitor.generation,
-        now,
-      });
+      outcome = await ctx.runMutation(
+        internal.observability.evaluateMonitor,
+        { monitorId: monitor._id, generation: monitor.generation, now },
+        { transactionLimits: CHAIN_LIMITS },
+      );
     } catch (thrown) {
       outcome = "failed";
       logChainError("monitor", monitor._id, thrown);

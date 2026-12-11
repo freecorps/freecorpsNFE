@@ -51,6 +51,17 @@ export function redactedError(thrown: unknown) {
     .slice(0, 200);
 }
 
+/**
+ * What one run's work may consume: half of a mutation's limits, so a run that hits them rolls back
+ * alone and leaves its caller the room to schedule the next run.
+ */
+export const CHAIN_LIMITS = {
+  documentsRead: 16_000,
+  bytesRead: 8 * 1024 * 1024,
+  documentsWritten: 8_000,
+  bytesWritten: 8 * 1024 * 1024,
+};
+
 export type Chain = "monitor" | "upload_cleanup" | "telemetry_retention";
 
 /** One `chain_error` line: the chain, the row it runs for and the error, never data. */

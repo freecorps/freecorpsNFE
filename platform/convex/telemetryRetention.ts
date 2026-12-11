@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { internalMutation } from "./_generated/server";
 import { armRetention, retentionJob } from "./lib/operationalRetention";
-import { logChainError } from "./lib/chainGuard";
+import { CHAIN_LIMITS, logChainError } from "./lib/chainGuard";
 import { apiUsageExpiresAt, compactApiUsage } from "./lib/apiUsageRetention";
 import { internal } from "./_generated/api";
 
@@ -36,9 +36,11 @@ export const sweep = internalMutation({
     if (!job || job.generation !== a.generation || job.nextAt > Date.now()) return 0;
     let result: { removed: number; nextAt: number | null };
     try {
-      result = await ctx.runMutation(internal.telemetryRetention.compact, {
-        organizationId: a.organizationId,
-      });
+      result = await ctx.runMutation(
+        internal.telemetryRetention.compact,
+        { organizationId: a.organizationId },
+        { transactionLimits: CHAIN_LIMITS },
+      );
     } catch (thrown) {
       logChainError("telemetry_retention", job._id, thrown);
       result = { removed: 0, nextAt: Date.now() + RETENTION_RETRY };

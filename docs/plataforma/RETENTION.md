@@ -485,7 +485,8 @@ Depois de um restore, antes de liberar o acesso:
 
 A limpeza de uploads órfãos e os monitores não entram nessa recuperação. Uma
 cadeia deles que o restore deixar com a data vencida e sem execução agendada é
-armada de novo pela varredura de recuperação ou pelo próximo pedido
+armada de novo pela varredura de recuperação; a limpeza e a retenção, também
+pelo próximo pedido
 ([OPERATIONS.md](OPERATIONS.md#varredura-e-alertas-de-operação)).
 
 ### Guarda implementada, D01

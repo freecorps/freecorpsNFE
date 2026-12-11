@@ -215,6 +215,11 @@ it("cadeia parada sem execução à vista é armada de novo pela inspeção da v
     f.t.mutation(internal.operations.sweep, { generation: (await sweepRow())!.generation });
   await sweep();
   expect(warn).not.toHaveBeenCalled();
+  // No operation has a recovery date, but the monitor chain keeps the sweep going.
+  expect(await f.job((await sweepRow())!.scheduledId)).toMatchObject({
+    name: "operations:sweep",
+    state: { kind: "pending" },
+  });
   // Their runs vanish (a run that failed outside its `try`, before #679) and the dates pass.
   await f.t.run(async (ctx) => {
     for (const id of [
@@ -225,7 +230,6 @@ it("cadeia parada sem execução à vista é armada de novo pela inspeção da v
       await ctx.scheduler.cancel(id);
   });
   vi.setSystemTime(before.cleanup.nextAt! + CHAIN_STALL_GRACE + 1);
-  await f.t.run((ctx) => armRecoverySweep(ctx, 0));
   const stoppedAt = Date.now();
   await sweep();
   const run = (await monitorRun(f, monitorId))!;

@@ -20,7 +20,7 @@ import { publicError } from "./lib/publicErrors";
 import { DOCUMENT_CONTENT_MIME } from "./lib/documentValues";
 import { requirePlatformEnvironment } from "./environment";
 import { cleanupState } from "./lib/importCore";
-import { logChainError } from "./lib/chainGuard";
+import { CHAIN_LIMITS, logChainError } from "./lib/chainGuard";
 
 async function tokenFile(ctx: MutationCtx, tokenHash: string) {
   const file = await ctx.db
@@ -200,7 +200,11 @@ export const cleanup = internalMutation({
     if (!state?.nextAt || state.nextAt > Date.now()) return null;
     let nextAt: number | null;
     try {
-      nextAt = await ctx.runMutation(internal.importUpload.cleanupPage, {});
+      nextAt = await ctx.runMutation(
+        internal.importUpload.cleanupPage,
+        {},
+        { transactionLimits: CHAIN_LIMITS },
+      );
     } catch (thrown) {
       logChainError("upload_cleanup", state._id, thrown);
       nextAt = Date.now() + UPLOAD_TTL;

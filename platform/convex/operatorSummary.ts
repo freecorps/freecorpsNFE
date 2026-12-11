@@ -244,7 +244,8 @@ function oldest(values: number[]) {
  * deliveries waiting or paused, the import batches still open and the delivery of the capture
  * alerts. Numbers, states, task names and dates only: no organization, company, request or
  * response, so a script around it cannot print a customer's data. Each read is bounded
- * (`STOPPED_CAP`); a count at the cap says `capped`. Ages are now minus `oldestAt`: a query does
+ * (`STOPPED_CAP`); a count at the cap says `capped`, and then the oldest date, tasks and codes
+ * cover only the rows read (the operations of the first organizations read). Ages are now minus `oldestAt`: a query does
  * not read the clock.
  */
 export const stopped = internalQuery({
