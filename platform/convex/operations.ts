@@ -502,7 +502,8 @@ export const recoverBatch = internalMutation({
       .withIndex("by_recoveryAt", (q) => q.gt("recoveryAt", 0).lte("recoveryAt", now))
       .take(RECOVERY_BATCH);
     for (const op of batch) {
-      if (op.recoveryAt! < now - OPERATION_STALL_GRACE) {
+      const stalled = op.recoveryAt! < now - OPERATION_STALL_GRACE;
+      if (stalled)
         console.warn(
           JSON.stringify({
             type: "operation_stalled",
@@ -513,10 +514,11 @@ export const recoverBatch = internalMutation({
             lateMs: now - op.recoveryAt!,
           }),
         );
-        await raiseOperationAlert(ctx, op, "operation_stalled", op.code);
-      }
+      // One alert per incident: the stall once its recovery went through, or the failure, which
+      // already says the operation is stuck.
       try {
         await ctx.runMutation(internal.operations.recoverOne, { operationId: op._id });
+        if (stalled) await raiseOperationAlert(ctx, op, "operation_stalled", op.code);
       } catch (thrown) {
         await ctx.db.patch("operations", op._id, { recoveryAt: now + RECOVERY_SWEEP_INTERVAL });
         console.error(
@@ -533,12 +535,21 @@ export const recoverBatch = internalMutation({
     return batch.length;
   },
 });
-/** The error of a failed recovery for the log: one bounded line, CNPJ-shaped digits masked. */
+/**
+ * The error of a failed recovery for the log: its name and the start of its message, cut before
+ * any quoted or structured value a validator may echo from the record, with CNPJ-shaped digits and
+ * any run of 11 or more digits (CPF, access key) masked. One bounded line.
+ */
 function redactedError(thrown: unknown) {
-  return (thrown instanceof Error ? `${thrown.name}: ${thrown.message}` : String(thrown))
+  const name = thrown instanceof Error ? thrown.name : "Error";
+  const message = thrown instanceof Error ? thrown.message : String(thrown);
+  const cut = message.search(/["'`{[]/);
+  return `${name}: ${cut < 0 ? message : message.slice(0, cut)}`
     .replace(/\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}/g, "[cnpj]")
+    .replace(/\d{11,}/g, "[digits]")
     .replace(/\s+/g, " ")
-    .slice(0, 300);
+    .trim()
+    .slice(0, 200);
 }
 /**
  * One run of the recovery sweep (#667, `lib/operationRecovery.ts`). The batch runs as a

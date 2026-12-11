@@ -278,7 +278,9 @@ it("lote cheio continua logo; uma operação cuja recuperação lança é pulada
     }),
   );
   const errors = vi.spyOn(console, "error").mockImplementation(() => {});
-  vi.setSystemTime(broken.recoveryAt! + 2);
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  // Both are stalled too: the broken one gets one alert for the incident, the failure.
+  vi.setSystemTime(broken.recoveryAt! + OPERATION_STALL_GRACE + 2);
   const swept = await g.sweep();
   // The batch itself did not fail: the sound operation was recovered.
   expect(swept.failingSince).toBeUndefined();
@@ -291,7 +293,9 @@ it("lote cheio continua logo; uma operação cuja recuperação lança é pulada
     generation: 1,
     recoveryAt: Date.now() + RECOVERY_SWEEP_INTERVAL,
   });
-  expect(await g.alerts()).toEqual([
+  const brokenAlerts = async () =>
+    (await g.alerts()).filter((alert) => alert.operationId === g.operationId);
+  expect(await brokenAlerts()).toEqual([
     {
       kind: "operation_stalled",
       code: "RECOVERY_FAILED",
@@ -299,6 +303,7 @@ it("lote cheio continua logo; uma operação cuja recuperação lança é pulada
       companyId: g.scope.companyId,
     },
   ]);
+  expect((await g.alerts()).map((alert) => alert.operationId)).toContain(soundId);
   expect(errors.mock.calls.map(([line]) => JSON.parse(String(line)))).toEqual([
     expect.objectContaining({
       type: "operation_recovery_error",
@@ -309,7 +314,7 @@ it("lote cheio continua logo; uma operação cuja recuperação lança é pulada
   // Failing again at the next sweep is the same alert; repaired, it is recovered.
   vi.setSystemTime(Date.now() + RECOVERY_SWEEP_INTERVAL);
   await g.sweep();
-  expect((await g.alerts()).length).toBe(1);
+  expect((await brokenAlerts()).length).toBe(1);
   await g.t.run(async (ctx) => {
     const rows = (await ctx.db.query("operationAttempts").collect()).filter(
       (a) => a.operationId === g.operationId && a._id !== attemptId,

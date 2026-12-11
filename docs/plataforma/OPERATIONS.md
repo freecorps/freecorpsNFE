@@ -212,8 +212,11 @@ modo que uma execução atrasada ou duplicada não faz nada. Enquanto alguma
 operação tiver `recoveryAt`, a execução agenda a seguinte para dali a 5
 minutos, ou para 1 segundo depois quando leu um lote cheio. Sem operação com
 data de recuperação, a cadeia para, e a próxima operação agendada a arma de
-novo. `crons.ts` continua vazio e `FNFE_CRONS=off` vale em todos os perfis,
-inclusive no sandbox hospedado. Ela não consulta fonte externa, não antecipa
+novo. `crons.ts` continua vazio e `FNFE_CRONS=off` continua em todos os
+perfis, mas a variável não controla a varredura, assim como não controla o
+watchdog de cada operação nem a supervisão da captura: a varredura roda em
+todo deployment com operação viva, inclusive no sandbox hospedado, porque sem
+ela uma operação cujo watchdog se perdeu fica parada para sempre. Ela não consulta fonte externa, não antecipa
 `nextAttemptAt` nem janela da fonte e não reinicia orçamento: só faz o que o
 watchdog de cada operação já faria.
 
@@ -240,9 +243,11 @@ agendamento").
 recuperada na sua própria subtransação (`recoverOne`). Se ela lançar, por um
 registro inesperado, só ela é desfeita: o `recoveryAt` dela avança um
 intervalo da varredura, para não ocupar a frente do índice, sai uma linha
-`operation_recovery_error` com o id e a mensagem do erro, dígitos em forma de
-CNPJ mascarados, e um alerta `operation_stalled` com o código
-`RECOVERY_FAILED`, um por geração. As outras seguem (prova:
+`operation_recovery_error` com o id, o nome do erro e o começo da mensagem,
+cortada antes de qualquer valor entre aspas ou estruturado e com dígitos em
+forma de CNPJ ou sequências de 11 dígitos ou mais mascarados, e um alerta `operation_stalled` com o código
+`RECOVERY_FAILED`, um por geração, que substitui o de parada no mesmo
+incidente. As outras seguem (prova:
 `platform/convex/operationRecovery.test.ts` › "lote cheio continua logo; uma
 operação cuja recuperação lança é pulada sem travar as outras").
 

@@ -12,8 +12,8 @@ import { closureOf } from "./organizationClosure";
  * `by_recoveryAt` index with `recoverBatch`, recovers what is due as the watchdog would, and
  * raises a Freecorps alert for each operation it found far past its recovery date.
  *
- * It is a scheduler chain, never a cron (`FNFE_CRONS` stays `off`, as for the watchdog and the
- * capture supervision): scheduling any operation arms it when no run is pending, each run
+ * It is a scheduler chain, never a cron: `FNFE_CRONS` stays `off` and does not control it, as it
+ * does not control the watchdog nor the capture supervision. Scheduling any operation arms it when no run is pending, each run
  * schedules the next one even when its batch fails, and it stops by itself once no operation has
  * a recovery date. A deployment without live operations has nothing scheduled.
  */
