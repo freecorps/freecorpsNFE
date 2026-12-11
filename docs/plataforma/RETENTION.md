@@ -602,7 +602,7 @@ guarda mais do que essa versão promete, nunca menos.
   dela e não dependem do ambiente: `usagePlans`, `usagePlanAudit`,
   `termsOfUseAcceptances`, `platformPlanTerms`,
   `platformPlanReceipts`, `platformPlanAllocations`, `platformFreeClaims`,
-  `billingAccounts`, `billingCheckouts`, `billingGrants`, `billingEvents`,
+  `billingAccounts`, `billingConferences`, `billingCheckouts`, `billingGrants`, `billingEvents`,
   `capacityAccounts`, `capacityEvents` e `capacityTotals`. Os rastreadores
   por linha e por arquivo (`capacityRecords`, `capacityFiles`) saem com a
   linha ou o arquivo que acompanham. A contagem soma em `expired`, como no

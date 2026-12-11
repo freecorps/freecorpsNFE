@@ -51,6 +51,7 @@ export const retentionClass = {
   platformPlanReceipts: "commercial",
   platformPlanTerms: "commercial",
   billingAccounts: "commercial",
+  billingConferences: "commercial",
   billingCheckouts: "commercial",
   billingGrants: "commercial",
   billingEvents: "commercial",

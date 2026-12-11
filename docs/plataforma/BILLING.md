@@ -53,20 +53,20 @@ Esta cobrança é da própria Freecorps, com conta, chave e endpoint próprios.
 
 ## Peças
 
-| Peça                                                                             | Onde                                                                    |
-| -------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Tabelas `billingAccounts`, `billingCheckouts`, `billingGrants` e `billingEvents` | `platform/convex/lib/billingSchema.ts`                                  |
-| Cliente da API, leitura de fatura e assinatura, regra de concessão (puro)        | `platform/convex/lib/billingStripe.ts`                                  |
-| Aplicação de fatura paga ao plano ou ao termo anual                              | `platform/convex/lib/billingCore.ts`                                    |
-| Console, reconciliação e eventos                                                 | `platform/convex/billing.ts`                                            |
-| Endpoint `POST /v1/billing/stripe/events`                                        | `platform/convex/billingRest.ts`                                        |
-| Tela                                                                             | Uso e plano, `apps/console/src/billing/plans.tsx` e `plans-billing.tsx` |
-| Checkout mensal e anual por cartão                                               | `platform/convex/billing.ts` (`checkout`, `prepareCheckout`)            |
-| Início do anual, na hora ou agendado                                             | `platform/convex/lib/planCore.ts` (`startTerm`)                         |
-| Início do anual agendado                                                         | `platform/convex/plans.ts` (`activateScheduledTerm`)                    |
-| Prazo, reembolso e upgrade do anual (puro)                                       | `platform/convex/lib/annualTerms.ts`                                    |
-| Termo anual: gravação e consulta do termo em vigor                               | `platform/convex/lib/planTerms.ts`                                      |
-| Upgrade do anual: termo a elevar, preço e concessão                              | `platform/convex/lib/planTerms.ts`, `lib/planCore.ts`                   |
+| Peça                                                                                                   | Onde                                                                    |
+| ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
+| Tabelas `billingAccounts`, `billingConferences`, `billingCheckouts`, `billingGrants` e `billingEvents` | `platform/convex/lib/billingSchema.ts`                                  |
+| Cliente da API, leitura de fatura e assinatura, regra de concessão (puro)                              | `platform/convex/lib/billingStripe.ts`                                  |
+| Aplicação de fatura paga ao plano ou ao termo anual                                                    | `platform/convex/lib/billingCore.ts`                                    |
+| Console, reconciliação e eventos                                                                       | `platform/convex/billing.ts`                                            |
+| Endpoint `POST /v1/billing/stripe/events`                                                              | `platform/convex/billingRest.ts`                                        |
+| Tela                                                                                                   | Uso e plano, `apps/console/src/billing/plans.tsx` e `plans-billing.tsx` |
+| Checkout mensal e anual por cartão                                                                     | `platform/convex/billing.ts` (`checkout`, `prepareCheckout`)            |
+| Início do anual, na hora ou agendado                                                                   | `platform/convex/lib/planCore.ts` (`startTerm`)                         |
+| Início do anual agendado                                                                               | `platform/convex/plans.ts` (`activateScheduledTerm`)                    |
+| Prazo, reembolso e upgrade do anual (puro)                                                             | `platform/convex/lib/annualTerms.ts`                                    |
+| Termo anual: gravação e consulta do termo em vigor                                                     | `platform/convex/lib/planTerms.ts`                                      |
+| Upgrade do anual: termo a elevar, preço e concessão                                                    | `platform/convex/lib/planTerms.ts`, `lib/planCore.ts`                   |
 
 ## O servidor manda
 
@@ -1174,10 +1174,21 @@ faturas e sessões abertas do Customer pela API (versão fixada
   encurta um plano mais novo.
 - **Simultâneo:** os eventos do fim de um Checkout chegam juntos e as
   conferências correm em paralelo. Cada uma anota quando começou a ler o
-  Stripe (`billingAccounts.readAt`); a que começou antes da já gravada ainda
+  Stripe (`billingConferences.readAt`); a que começou antes da já gravada ainda
   pesa as faturas pagas e fecha as sessões, mas não grava assinatura, fatura
   em aberto nem troca de preço, e não zera `syncRetry`. Assim uma leitura
   `incomplete` que termina depois não apaga a `active` (#401).
+- **Sem disputa pela conta:** o registro do evento só insere em
+  `billingEvents`, sem ler a conta; quem acha a organização é o
+  processamento. A conferência grava suas marcas (`readAt` e `syncedAt`, a
+  "Última conferência com o Stripe" do console) em `billingConferences`, e
+  só regrava `billingAccounts` quando o que o Stripe diz mudou. Assim o
+  registro de eventos, o Checkout e as retentativas não colidem com uma
+  conferência que só confirmou o estado; conferências da mesma conta
+  continuam serializadas pela linha de marcas, como a guarda acima exige
+  (#600; prova: `platform/convex/billingAccountContention.test.ts`). Contas
+  gravadas antes disso guardam as marcas em `billingAccounts.readAt` e
+  `syncedAt`, lidas como piso até a próxima mudança da conta.
 - **Timeout ou falha do Stripe:** o evento fica `received` e tenta de novo com
   espera crescente (1 min, 4 min, 16 min… até 6 h), até 8 tentativas, e então
   `failed`, com o motivo em `error`: `STRIPE_<status>_<código>`, em que o
