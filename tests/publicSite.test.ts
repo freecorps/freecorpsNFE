@@ -425,6 +425,8 @@ describe("distribuição pública estática", () => {
     const entry = pricing?.querySelector(".price-essencial")?.textContent ?? "";
     expect(entry).toContain("Importações por mês no sandbox100");
     expect(entry).toMatch(/Essencial\s*R\$ 50\s*por mês/);
+    // Its annual, 12 months for the price of 10, is the catalog's (#720).
+    expect(entry).toMatch(/ou R\$ 500 por ano/);
     expect(pricing?.querySelector(".price-gratuito")).toBeNull();
     expect(pricing?.textContent).toMatch(/plano Sandbox, o ambiente de teste, não tem custo/);
     expect(pricing?.querySelector(".price-terms")?.textContent).toMatch(

@@ -805,3 +805,23 @@ continua valendo.
 - Plano gravado antes da mudança mantém os limites gravados na linha
   (`usagePlans`). O custo do Essencial a R$ 50 está em
   [PLATFORM-COSTS.md](../plataforma/PLATFORM-COSTS.md#resultado-condicional-com-um-bucket).
+
+## Emenda de 11/12/2026 (#720)
+
+Pedida pelo dono do projeto na #720. A emenda anterior deixou o anual do
+Essencial decidido e fora de venda; esta o põe à venda e amplia o upgrade da
+decisão 9, que o texto acima descreve só do Intermediário para o Grande.
+
+- **O Essencial anual é vendido a R$ 500** (12 meses pelo preço de 10), pelo
+  preço anual `fnfe_plan_essential_annual_brl`. Sem esse preço no Stripe, o
+  anual do Essencial é recusado antes da cobrança.
+- **O upgrade do anual vai a qualquer tier acima do que o termo tem no mês**:
+  do Essencial ao Intermediário ou ao Grande, e do Intermediário ao Grande. O
+  preço é a regra da decisão 9 com o preço anual do tier de partida:
+  (anual do destino − anual do tier do mês) / 12 por mês restante, com o
+  corrente inteiro.
+- **Um termo pode subir mais de uma vez.** Cada upgrade é uma cobrança
+  própria, com os 7 dias de arrependimento dela; "Desfazer upgrade" volta o
+  último, e uma rescisão fora dos 7 dias da cobrança anual devolve inteiros
+  os upgrades ainda nos 7 dias, do último ao primeiro. Os meses usados
+  continuam pesados pelo preço mensal cheio do tier de cada mês.

@@ -10,6 +10,7 @@ export const CATALOG_PRICES = {
   fnfe_plan_essential_monthly_brl: { interval: "month", cents: 5000 },
   fnfe_plan_intermediate_monthly_brl: { interval: "month", cents: 14900 },
   fnfe_plan_large_monthly_brl: { interval: "month", cents: 49900 },
+  fnfe_plan_essential_annual_brl: { interval: "year", cents: 50000 },
   fnfe_plan_intermediate_annual_brl: { interval: "year", cents: 149000 },
   fnfe_plan_large_annual_brl: { interval: "year", cents: 499000 },
 };
@@ -67,7 +68,7 @@ export function readKey(text) {
 const items = (body) => (Array.isArray(body?.data) ? body.data : []);
 const result = (name, problems) => ({ name, ok: problems.length === 0, problems });
 
-/** Os quatro preços com as lookup keys, ativos, em BRL, licenciados e no valor do catálogo. */
+/** Os preços do catálogo com as lookup keys, ativos, em BRL, licenciados e no valor do catálogo. */
 export function checkPrices(body, livemode) {
   const problems = [];
   for (const [key, expected] of Object.entries(CATALOG_PRICES)) {
