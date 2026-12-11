@@ -81,13 +81,19 @@ const minuteOf = (now: number) => now - (now % MINUTE);
  */
 export function useMinute() {
   const [minute, setMinute] = useState(() => minuteOf(Date.now()));
+  // Each firing re-arms, even in the same minute: a clock set back (NTP) lands the timer before
+  // the turn, React drops the equal `minute`, and an effect keyed on it alone never ran again (#628).
+  const [tick, setTick] = useState(0);
   useEffect(() => {
     const timer = setTimeout(
-      () => setMinute(minuteOf(Date.now())),
+      () => {
+        setMinute(minuteOf(Date.now()));
+        setTick((count) => count + 1);
+      },
       Math.max(minute + MINUTE - Date.now(), 0) + 50,
     );
     return () => clearTimeout(timer);
-  }, [minute]);
+  }, [minute, tick]);
   return minute;
 }
 /** The longest wait `setTimeout` keeps; a later instant re-arms when this one fires. */

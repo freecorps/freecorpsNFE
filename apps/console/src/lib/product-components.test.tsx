@@ -5,9 +5,49 @@ import {
   DOWNLOAD_TICKET_TIMEOUT,
   DownloadFeedback,
   originLabel,
+  useMinute,
   useSettled,
   useTicketDownload,
 } from "./product-components";
+
+function MinuteHarness() {
+  return <output>{new Date(useMinute()).toISOString()}</output>;
+}
+
+const MINUTE_START = Date.UTC(2026, 11, 10, 10, 0);
+const advance = (ms: number) =>
+  act(async () => {
+    vi.advanceTimersByTime(ms);
+  });
+
+it("keeps turning the minute after the clock is set back before the timer fires (#628)", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  vi.setSystemTime(MINUTE_START + 30_000);
+  render(<MinuteHarness />);
+  expect(screen.getByRole("status").textContent).toBe("2026-12-10T10:00:00.000Z");
+  // NTP sets the clock back 10 s: the timer armed for the turn fires at 10:00:50, same minute.
+  vi.setSystemTime(MINUTE_START + 20_000);
+  await advance(30_050);
+  expect(screen.getByRole("status").textContent).toBe("2026-12-10T10:00:00.000Z");
+  await advance(10_000);
+  expect(screen.getByRole("status").textContent).toBe("2026-12-10T10:01:00.000Z");
+  await advance(60_000);
+  expect(screen.getByRole("status").textContent).toBe("2026-12-10T10:02:00.000Z");
+});
+
+it("turns the minute on time and follows a clock set forward", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  vi.setSystemTime(MINUTE_START + 30_000);
+  render(<MinuteHarness />);
+  await advance(29_000);
+  expect(screen.getByRole("status").textContent).toBe("2026-12-10T10:00:00.000Z");
+  await advance(1_050);
+  expect(screen.getByRole("status").textContent).toBe("2026-12-10T10:01:00.000Z");
+  // The clock jumps 3 min ahead: the next firing shows the minute it lands in.
+  vi.setSystemTime(MINUTE_START + 4 * 60_000 + 10_000);
+  await advance(60_000);
+  expect(screen.getByRole("status").textContent).toBe("2026-12-10T10:05:00.000Z");
+});
 
 afterEach(() => {
   cleanup();
