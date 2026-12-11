@@ -3,6 +3,14 @@ import { taskEntryHref } from "../../console-task.ts";
 import { Reform } from "./reform.tsx";
 import { Arrow, GitHubMark, Iso, repository, sandboxEntry } from "./shell.tsx";
 
+/**
+ * A signature header in the shape `signWebhook` writes (packages/contracts/src/webhooks.ts):
+ * the time in milliseconds, then the secret version and the HMAC. The MAC is illustrative; the
+ * shape passes `verifyWebhook`, which tests/publicSite.test.ts checks.
+ */
+export const signatureExample =
+  "t=1791763200000;k=1,v1=d6709cd49ed879665227b65df1241d46d318b5f29e2ed08835652c9b407ca30b";
+
 // A tiny build-time highlighter: comments, strings and a handful of keywords.
 // The page ships the highlighted HTML; no highlighter runs in the browser.
 const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -228,7 +236,7 @@ export function Developers() {
               <span className="when">webhook</span>
               <span className="what">import.completed</span>
               <span className="meta verified">assinatura ok</span>
-              <span className="sub">x-fnfe-signature: t=1791763200;v1,…</span>
+              <span className="sub">{`x-fnfe-signature: ${signatureExample}`}</span>
             </li>
           </ol>
           <dl className="replay-tally">
@@ -375,7 +383,7 @@ const guarantees = [
   {
     title: "Todo webhook é assinado.",
     body: "HMAC-SHA256 sobre os bytes, tolerância de 5 minutos e rotação de segredo com o antigo e o novo valendo juntos por até 24 horas.",
-    proof: "x-fnfe-signature: t=1791763200;v1,…",
+    proof: `x-fnfe-signature: ${signatureExample}`,
   },
 ];
 
@@ -405,7 +413,8 @@ export function Closing() {
       <div className="closing-inner">
         <h2 id="closing-title">Importe o primeiro XML hoje.</h2>
         <p>
-          Com dados fictícios e sem certificado. A emissão com validade fiscal está em construção.
+          Com dados fictícios e sem certificado. A NFS-e com validade fiscal sai para a empresa que
+          ativa a emissão real no painel.
         </p>
         <a className="btn btn-primary btn-lg" href={sandboxEntry}>
           Experimentar com dados fictícios
@@ -433,8 +442,10 @@ export function Later() {
         <p className="eyebrow">Fora da primeira tarefa</p>
         <h2 id="later-title">Em construção e outros caminhos.</h2>
         <p>
-          A conexão Stripe ainda não recebeu um evento real. A Reforma Tributária ainda não é
-          calculada. A instalação própria roda fora da nuvem da Freecorps e foi ensaiada com Docker.
+          A transmissão às SEFAZ e aos sistemas próprios das prefeituras está em construção, e o
+          MDF-e está previsto, sem data. A conexão Stripe ainda não recebeu um evento real. A
+          Reforma Tributária ainda não é calculada. A instalação própria roda fora da nuvem da
+          Freecorps e foi ensaiada com Docker.
         </p>
         <nav className="later-nav" aria-label="Em construção e outros caminhos">
           <a href="#stripe">Stripe</a>

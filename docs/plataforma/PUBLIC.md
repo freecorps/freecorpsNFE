@@ -323,8 +323,10 @@ linguagem comum, sem contrato de API; uma demonstração curta em três passos,
 com os rótulos do console, dados fictícios e sem certificado, e o XML de
 exemplo para baixar; como funciona; cobertura com o que cada caminho pede e o
 estado ao lado de cada capacidade (disponível, simulada, prevista, só
-consulta), incluindo que a captura depende da oferta da Freecorps no ambiente
-e de um plano atribuído e que parte das NF-e capturadas chega só como resumo; e os
+consulta), incluindo que a captura depende de um plano ativo, escolhido no
+painel em Uso e plano, e que parte das NF-e capturadas chega só como resumo,
+com a captura e a emissão ligadas aos guias `/docs/captura-nfe` e
+`/docs/emitir-nfse`; e os
 dois caminhos de começar, painel ou API. Stripe, Reforma Tributária e
 instalação própria ficam depois, num grupo "Em construção e outros caminhos"
 (`#em-construcao`) em escala menor, com as ilustrações preservadas e acesso
@@ -342,7 +344,8 @@ da [tabela de promessas](#promessas-e-evidências) (decisão do responsável em
 pela qual a página descrevia o produto completo, incluindo capacidades ainda em
 construção; a versão das PRs #236 e #237 seguia a decisão anterior. O teste em
 `tests/publicSite.test.ts` recusa na landing renderizada as promessas
-retiradas: outros modelos fora da célula marcada como prevista, contagens de
+retiradas: o MDF-e fora da célula marcada como prevista ou de uma frase que o
+diz previsto, contagens de
 cobertura nacional, nota autorizada, ambiente `production` e emissão nos
 exemplos, captura anunciada a todos, backup e SLA, entre outras.
 
@@ -381,10 +384,23 @@ Em 08/12/2026, depois da primeira NFS-e de produção (#6), o mantenedor
 aprovou anunciar a emissão real: landing e guias dizem que a plataforma emite
 NFS-e nacional na Sefin Nacional, por empresa que ativa a emissão real no
 console, e que o sandbox simula o fisco ([ISSUANCE.md](ISSUANCE.md)). A
-landing cita a nota de teste de 08/12/2026 como única prova em produção. Os
+landing cita as duas notas de teste de produção, a de 08/12/2026, pedida pelo
+painel, e a de 09/12/2026, pela API ([ACCEPTANCE.md](../v1.0/ACCEPTANCE.md)). Os
 dois testes recusam a emissão de NF-e, NFC-e ou CT-e, a emissão aberta a
 todos, a emissão pelos sistemas próprios das prefeituras e as frases antigas
 de emissão só no sandbox ou desligada.
+
+Em 11/12/2026 (#702) a landing passou a seguir o que vale na produção: a
+importação de NF-e 55, NFC-e 65, CT-e 57 e CT-e OS 67 ([IMPORTS.md](IMPORTS.md)),
+com o MDF-e como único modelo previsto; a contratação dos planos pelo painel,
+em Uso e plano, com o catálogo e o anual ligados desde 09/12/2026
+([BILLING.md](BILLING.md)) e uma chamada para criar a conta; no Gratuito, a
+importação conta no sandbox e a produção, pelas 100 notas novas do mês
+([USAGE.md](USAGE.md#cota-de-notas-do-gratuito)); e o exemplo de
+`x-fnfe-signature` no formato de `signWebhook`, que o teste passa por
+`verifyWebhook`. A página usa "painel", como os guias, explica o sandbox na
+primeira ocorrência e descreve as quatro estações sem identificadores de
+código, que ficam na seção de desenvolvedores.
 
 A página tem tema escuro único e figuras isométricas no estilo iso-glow (MIT, `LICENSES/iso-glow-MIT.txt`),
 uma por módulo em `landing/figures/`, cada uma com o próprio CSS e, quando
@@ -638,16 +654,16 @@ O plano de publicação permanece em [release.md](../operacao/release.md).
 
 ## Promessas e evidências
 
-| Mensagem                                             | Evidência ou condição                                                                                                                                                                            |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Importação NF-e 55 sem certificado, XML → itens/JSON | Importação, consulta e quickstart.                                                                                                                                                               |
-| SDK e receptor independente                          | Contrato e SDK; no npm desde 01/11/2026 (recibo), na 0.2.0 desde 08/12/2026 (#149), com tag e release de 09/12/2026. A 0.2.0 embute o contrato 8.0.0; a API já serve o 9.0.0.                    |
-| Webhooks assinados com retentativas                  | Entrega e negativos e ativação hospedada de 07/10; envio depende da instalação, sem garantia de ordem ou efeito exatamente uma vez.                                                              |
-| Emissão de NFS-e na Sefin Nacional                   | Com validade fiscal só para a empresa que ativa a emissão real (ADR 0013); duas notas de teste em produção, autorizadas e canceladas: 08/12/2026 pelo console (#6) e 09/12/2026 pela API (#388). |
-| Captura fiscal de NF-e por empresa, sem manifestação | Rodada de produção da #50 com avanço real do NSU e primeira captura no site, de uma empresa piloto, com recibo de lotes e hashes lido do deployment. Formulação aprovada em 26/10/2026.          |
-| Instalação própria                                   | Ensaio Docker, integrado pela #115; #82 encerrada em 05/10/2026 no escopo técnico local, sem backup fora do host nem custódia (#51). O repositório é público desde 03/11/2026.                   |
-| Licenças distintas                                   | [Matriz vigente](../../LICENSING.md), integrada pela #116; #83 conserva bloqueios de distribuição.                                                                                               |
-| Contas novas e mesmo endereço                        | Corte concluído. Não há migração dos documentos descartados nem das sessões Clerk.                                                                                                               |
+| Mensagem                                                                                                     | Evidência ou condição                                                                                                                                                                            |
+| ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Importação NF-e 55, NFC-e 65, CT-e 57 e CT-e OS 67 sem certificado, XML → JSON, com itens na NF-e e na NFC-e | Importação, consulta e quickstart; NFC-e desde a #540 e CT-e desde a #560, provados só com XML sintético ([ACCEPTANCE.md](../v1.0/ACCEPTANCE.md)).                                               |
+| SDK e receptor independente                                                                                  | Contrato e SDK; no npm desde 01/11/2026 (recibo), na 0.2.0 desde 08/12/2026 (#149), com tag e release de 09/12/2026. A 0.2.0 embute o contrato 8.0.0; a API já serve o 9.0.0.                    |
+| Webhooks assinados com retentativas                                                                          | Entrega e negativos e ativação hospedada de 07/10; envio depende da instalação, sem garantia de ordem ou efeito exatamente uma vez.                                                              |
+| Emissão de NFS-e na Sefin Nacional                                                                           | Com validade fiscal só para a empresa que ativa a emissão real (ADR 0013); duas notas de teste em produção, autorizadas e canceladas: 08/12/2026 pelo console (#6) e 09/12/2026 pela API (#388). |
+| Captura fiscal de NF-e por empresa, sem manifestação                                                         | Rodada de produção da #50 com avanço real do NSU e primeira captura no site, de uma empresa piloto, com recibo de lotes e hashes lido do deployment. Formulação aprovada em 26/10/2026.          |
+| Instalação própria                                                                                           | Ensaio Docker, integrado pela #115; #82 encerrada em 05/10/2026 no escopo técnico local, sem backup fora do host nem custódia (#51). O repositório é público desde 03/11/2026.                   |
+| Licenças distintas                                                                                           | [Matriz vigente](../../LICENSING.md), integrada pela #116; #83 conserva bloqueios de distribuição.                                                                                               |
+| Contas novas e mesmo endereço                                                                                | Corte concluído. Não há migração dos documentos descartados nem das sessões Clerk.                                                                                                               |
 
 Anunciar a emissão de NFS-e com validade fiscal só por empresa que ativa a
 emissão real, com o sandbox simulado ao lado. Não anunciar emissão de NF-e ou
@@ -655,7 +671,7 @@ NFC-e, cálculo tributário,
 captura de NFS-e, importação de lotes NFS-e ABRASF (retirada em 02/11/2026,
 [IMPORTS.md](IMPORTS.md#lotes-nfs-e-abrasf-retirados)), importação de NFS-e
 nacional ou outros leiautes municipais,
-outros modelos, XML garantido, histórico ilimitado, SLA, toda a stack como
+MDF-e e outros modelos fora desses, XML garantido, histórico ilimitado, SLA, toda a stack como
 FOSS, backup como garantia ou tempo de integração medido por piloto externo.
 A conexão Stripe, sem evento real do Stripe, aparece só como em construção.
 A captura de NF-e segue a formulação da seção [Captura fiscal no
