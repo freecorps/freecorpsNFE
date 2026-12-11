@@ -277,3 +277,22 @@ it("pedido seguinte arma de novo a limpeza e a retenção paradas, sem esperar a
   });
   expect(await f.job(rearmedRetention.scheduledId)).toMatchObject({ state: { kind: "pending" } });
 });
+
+it("run de monitor desligado por patch é apagado pela inspeção e não prende a varredura", async () => {
+  const f = await fixture();
+  const monitorId = await enabledMonitor(f);
+  await f.t.mutation(internal.observability.evaluate, { monitorId, generation: 1 });
+  await f.t.run(async (ctx) => {
+    await ctx.db.patch("operationalMonitors", monitorId, { enabled: false });
+    await armRecoverySweep(ctx);
+  });
+  const row = (await f.t.run((ctx) => ctx.db.query("operationRecovery").unique()))!;
+  await f.t.mutation(internal.operations.sweep, { generation: row.generation });
+  expect(await monitorRun(f, monitorId)).toBeNull();
+  // The next sweep finds no operation and no monitor chain: it stops.
+  const after = (await f.t.run((ctx) => ctx.db.query("operationRecovery").unique()))!;
+  await f.t.mutation(internal.operations.sweep, { generation: after.generation });
+  expect((await f.t.run((ctx) => ctx.db.query("operationRecovery").unique()))!.scheduledId).toBe(
+    undefined,
+  );
+});

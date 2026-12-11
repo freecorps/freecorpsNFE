@@ -50,11 +50,15 @@ async function inspectMonitors(ctx: MutationCtx, after: number) {
     .take(PAGE);
   let rearmed = 0;
   for (const run of runs) {
+    const monitor = await ctx.db.get("operationalMonitors", run.monitorId);
+    // A monitor turned off by a patch keeps its run, inert, and that run would keep the sweep
+    // going for good. Deleting it is safe: an evaluation still scheduled finds no tick.
+    if (!monitor?.enabled) {
+      await ctx.db.delete("operationalMonitorRuns", run._id);
+      continue;
+    }
     const due = (run.checkedAt ?? run._creationTime) + MONITOR_INTERVAL;
     if (!(await chainStopped(ctx, due, run.scheduledId))) continue;
-    const monitor = await ctx.db.get("operationalMonitors", run.monitorId);
-    // A monitor turned off keeps its run, inert (`operationalMonitorRuns`): nothing to re-arm.
-    if (!monitor?.enabled) continue;
     await scheduleEvaluation(ctx, monitor, 0, run);
     console.warn(JSON.stringify({ type: "chain_rearmed", chain: "monitor", target: monitor._id }));
     rearmed++;

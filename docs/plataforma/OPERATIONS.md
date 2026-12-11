@@ -302,7 +302,11 @@ numa subtransação própria (`chainInspection.inspect`) cuja falha só gera
 parada sem execução à vista é armada de novo pela inspeção da varredura; a
 viva fica" e "pedido seguinte arma de novo a limpeza e a retenção paradas, sem
 esperar a varredura"). O monitor não tem pedido que o rearme, por isso a
-varredura continua viva enquanto houver cadeia de monitor. O trabalho de cada
+varredura continua viva enquanto houver cadeia de monitor; a inspeção apaga o
+run de um monitor desligado por patch (scripts de limpeza do hospedado), que
+de outro modo a manteria viva para sempre. Depois do deploy da #679, uma cadeia
+de monitor que já estava parada só volta quando a varredura rodar pela primeira
+vez, armada pela próxima operação agendada ou pelo próximo monitor ativado. O trabalho de cada
 uma das três cadeias tem limites próprios (`CHAIN_LIMITS`, metade dos de uma
 mutation): uma execução que os estoura é desfeita sozinha e ainda deixa folga
 para agendar a seguinte.
