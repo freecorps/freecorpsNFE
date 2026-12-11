@@ -235,6 +235,38 @@ it("revogar uma exportação que já não existe pede para recarregar, e a falha
   }
 });
 
+it.each([
+  [
+    "a cota do plano na resposta",
+    () =>
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () =>
+          Response.json({ error: { code: "RATE_LIMITED", retryable: false } }, { status: 429 }),
+        ),
+      ),
+    "Esta operação atingiu o limite do plano.",
+  ],
+  [
+    "o prazo vencido no ticket",
+    () => state.mutate.mockRejectedValueOnce(new ConvexError({ code: "NOT_FOUND" })),
+    "O prazo desta exportação terminou ou seu acesso mudou. Recarregue a página.",
+  ],
+])("baixar uma parte recusada por %s diz a causa", async (_case, refuse, text) => {
+  // The mocked paginated query answers the job rows for the parts list too; a part needs only
+  // id, sequence, size and sha256.
+  state.results = [job({ state: "succeeded", parts: 1, sequence: 0, size: 1, sha256: "00" })];
+  state.mutate.mockResolvedValue({ token: "t".repeat(72) });
+  refuse();
+  render(<Exports org={org(true)} />);
+  fireEvent.click(screen.getByRole("button", { name: "Ver arquivos para download" }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Baixar parte 1" }));
+  });
+  expect(screen.getByRole("alert").textContent).toContain(text);
+  vi.unstubAllGlobals();
+});
+
 it("quem não pode exportar a organização vê a explicação de quem pode", () => {
   render(<Exports org={org(false)} />);
   expect(screen.queryByRole("button", { name: "Exportar organização" })).toBeNull();

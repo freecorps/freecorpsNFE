@@ -155,7 +155,7 @@ it.each([
 it("sem o XML original guardado, aponta o suporte e não oferece repetir", async () => {
   const alert = await downloadDanfe(refusedDownload(404, "ORIGINAL_UNAVAILABLE"));
   expect(alert.textContent).toContain(
-    "Um XML original deste documento (a nota ou um cancelamento) não está mais guardado, e o arquivo não pode ser entregue. Fale com o suporte",
+    "O DANFE não pode ser entregue: um arquivo original deste documento não está mais guardado. Fale com o suporte",
   );
   expect(screen.queryByRole("button", { name: "Tentar de novo" })).toBeNull();
 });

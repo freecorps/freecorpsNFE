@@ -242,7 +242,7 @@ function refusal(code: string, label: string, conflict?: string) {
         "Não há DANFE para este documento: ele só existe para a NF-e modelo 55 com o XML completo preservado. O XML original continua disponível."
       );
     case "ORIGINAL_UNAVAILABLE":
-      return "Um XML original deste documento (a nota ou um cancelamento) não está mais guardado, e o arquivo não pode ser entregue. Fale com o suporte informando a chave do documento.";
+      return `O ${label} não pode ser entregue: um arquivo original deste documento não está mais guardado. Fale com o suporte informando a chave do documento.`;
     case "UNAVAILABLE":
       return `O servidor não conseguiu entregar o ${label} agora. Tente de novo em alguns minutos.`;
   }
@@ -293,15 +293,19 @@ function planRefusal(error: Awaited<ReturnType<typeof responseError>>) {
     return error.message;
   return null;
 }
-class Refused extends Error {
+/** A download the route refused, with the message the screen shows. */
+export class Refused extends Error {
   readonly final: boolean;
   constructor(message: string, final: boolean) {
     super(message);
     this.final = final;
   }
 }
-/** Recusa do download pela resposta: o código do corpo e, sem ele, o status HTTP. */
-async function downloadFailure(response: Response, label: string, conflict?: string) {
+/**
+ * Recusa do download pela resposta: o código do corpo e, sem ele, o status HTTP. Exportado para
+ * os downloads que não passam por `useTicketDownload`, como as partes de uma exportação.
+ */
+export async function downloadFailure(response: Response, label: string, conflict?: string) {
   const error = await responseError(response);
   const { code } = error;
   const plan = planRefusal(error);
@@ -382,7 +386,8 @@ export function useTicketDownload() {
       if (live())
         setState({
           phase: "failed",
-          final: error instanceof Refused && error.final,
+          // A timeout while reading the refusal is still a transfer that may answer next time.
+          final: !abort.signal.aborted && error instanceof Refused && error.final,
           message: abort.signal.aborted
             ? `O ${options.label} não chegou a tempo. Confira sua conexão e tente de novo.`
             : error instanceof Error && error.message

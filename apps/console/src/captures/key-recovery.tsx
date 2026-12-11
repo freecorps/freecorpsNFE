@@ -267,6 +267,8 @@ function requestFailure(error: unknown, production: boolean): string {
   const code = errorCode(error);
   if (code === "ACCESS_DENIED" || code === "SCOPE_DENIED")
     return "Somente Operador, Administrador ou Proprietário recupera uma NF-e pela chave. Nada foi enviado.";
+  if (code === "INVALID_REQUEST")
+    return "Confira a chave de acesso: 44 dígitos, com dígito verificador válido. Nada foi enviado.";
   if (code === "NOT_FOUND")
     return "A captura desta empresa não foi encontrada neste ambiente. Recarregue a página; nada foi enviado.";
   if (code === "CAPTURE_PLAN_REQUIRED" || code === "PLAN_REQUIRED")

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import { usePaginatedQuery, useQuery } from "../lib/convex-query";
 import { environmentNames, type ProductEnvironment } from "../lib/deployment";
-import { useNow } from "../lib/product-components";
+import { Refused, downloadFailure, useNow } from "../lib/product-components";
 import { useProductEnvironment } from "../lib/product-environment";
 import { Link, useParams } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
@@ -41,12 +41,13 @@ const exportMessages: Record<string, string> = {
   SCOPE_DENIED: "Seu acesso a esta empresa mudou. Recarregue a página para ver o acesso atual.",
   ENVIRONMENT_DENIED:
     "Este ambiente não tem dados para exportar nesta organização. Escolha outro ambiente no topo da página.",
-  ORGANIZATION_CLOSED: "O prazo para exportar os dados desta organização encerrada terminou.",
 };
 /** Só a exportação da organização inteira é de gestores; a de um documento, de quem o lê. */
 const selectionMessages: Record<"organization" | "document", Record<string, string>> = {
   organization: {
     ACCESS_DENIED: "Só proprietários e administradores exportam a organização inteira.",
+    // Only this selection admits a closed organization while its export window is open.
+    ORGANIZATION_CLOSED: "O prazo para exportar os dados desta organização encerrada terminou.",
   },
   document: {
     NOT_FOUND: "Documento indisponível ou seu acesso a ele mudou. Recarregue a página.",
@@ -564,7 +565,8 @@ function Parts({ exportId }: { exportId: Id<"documentExports"> }) {
         signal: controller.current.signal,
         cache: "no-store",
       });
-      if (!response.ok) throw new Error();
+      // The route charges the download quota and answers in the public vocabulary.
+      if (!response.ok) throw await downloadFailure(response, "arquivo");
       const bytes = await response.arrayBuffer();
       const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (b) =>
         b.toString(16).padStart(2, "0"),
@@ -578,18 +580,21 @@ function Parts({ exportId }: { exportId: Id<"documentExports"> }) {
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (failure) {
-      // The ticket answers with a code; a refused or corrupted transfer has none.
+      // The ticket answers with a code, the route with its JSON body; a corrupted transfer has
+      // neither.
       if (active.current)
         setError(
-          messageForError(
-            failure,
-            {
-              NOT_FOUND:
-                "O prazo desta exportação terminou ou seu acesso mudou. Recarregue a página.",
-              RATE_LIMITED: "Muitos downloads em sequência. Aguarde um minuto e tente de novo.",
-            },
-            "Download indisponível. O prazo ou seu acesso pode ter mudado. Tente novamente para obter um novo ticket.",
-          ),
+          failure instanceof Refused
+            ? failure.message
+            : messageForError(
+                failure,
+                {
+                  NOT_FOUND:
+                    "O prazo desta exportação terminou ou seu acesso mudou. Recarregue a página.",
+                  RATE_LIMITED: "Muitos downloads em sequência. Aguarde um minuto e tente de novo.",
+                },
+                "Download indisponível. O prazo ou seu acesso pode ter mudado. Tente novamente para obter um novo ticket.",
+              ),
         );
     } finally {
       if (active.current) setBusy(null);
