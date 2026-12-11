@@ -2,7 +2,7 @@
 
 > **Publicada em 01/11/2026 (#428), como parte dos termos de uso 1.0.** O
 > texto em vigor, com o anexo técnico, está no fim do arquivo dos termos em
-> vigor, [`termos-de-uso-2026-12-11.md`](../termos/arquivo/termos-de-uso-2026-12-11.md),
+> vigor, [`termos-de-uso-2026-12-12.md`](../termos/arquivo/termos-de-uso-2026-12-12.md),
 > aceito no console por um Proprietário de cada organização, com versão e
 > SHA-256 registrados ([Termos](../termos/README.md#termos-de-uso)). Até a
 > versão 1.4, a [guarda D01](../plataforma/RETENTION.md#guarda-após-o-encerramento-d01)
@@ -12,7 +12,8 @@
 > 11/12/2026, põe a emissão e o cancelamento de NFS-e nos itens 2 e 3, a DPS
 > e o DANFSe no item 4, a conexão Stripe nos itens 3 e 4, os modelos 65, 57 e 67 no item 2, e a emissão na
 > auditoria do item 12 e no anexo (#703;
-> [decisão](TERMS-DRAFT.md#versão-16-de-11122026)). Este documento guarda a
+> [decisão](TERMS-DRAFT.md#versão-16-de-11122026)). A 1.7, de 12/12/2026, não
+> muda a cláusula ([versão 1.7](TERMS-DRAFT.md#versão-17-de-12122026)). Este documento guarda a
 > origem de cada afirmação e as decisões.
 
 ## Conferência do anexo técnico

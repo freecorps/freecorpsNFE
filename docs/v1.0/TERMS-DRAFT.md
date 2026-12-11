@@ -1,8 +1,11 @@
-> **Versão 1.6 publicada em 11/12/2026.** O texto atual é o arquivo
+> **Versão 1.7 publicada em 12/12/2026.** O texto atual é o arquivo
+> [`termos-de-uso-2026-12-12.md`](../termos/arquivo/termos-de-uso-2026-12-12.md),
+> com a [cláusula de operadora](OPERADORA-DRAFT.md) no fim. Ela troca o plano
+> Gratuito pelo plano Sandbox, só de teste, e leva a Produção aos planos pagos,
+> a partir do Essencial ([versão 1.7](#versão-17-de-12122026)). A 1.6,
 > [`termos-de-uso-2026-12-11.md`](../termos/arquivo/termos-de-uso-2026-12-11.md),
-> com a [cláusula de operadora](OPERADORA-DRAFT.md) no fim. Ela descreve o
-> serviço de hoje: a emissão real de NFS-e e os modelos novos da importação
-> ([versão 1.6](#versão-16-de-11122026)). A 1.5,
+> foi publicada em 11/12/2026 e descreve a emissão real de NFS-e e os modelos
+> novos da importação ([versão 1.6](#versão-16-de-11122026)). A 1.5,
 > [`termos-de-uso-2026-12-09.md`](../termos/arquivo/termos-de-uso-2026-12-09.md),
 > foi publicada em 09/12/2026 e traz a guarda só com a conta ativa
 > ([decisão](#decisão-de-09122026)). A 1.4,
@@ -223,3 +226,39 @@ por e-mail sai na publicação, e as organizações que já existiam têm até
 tinham aceitado a 1.5. Os prazos que a 1.5 trouxe continuam contados de
 08/01/2027 (`DELINQUENCY_EFFECTIVE_AT` e `FREE_IDLE_FROM`): a 1.6 repete
 essas regras sem mudá-las.
+
+## Versão 1.7, de 12/12/2026
+
+A [#708](https://github.com/freecorps/freecorpsNFE/issues/708) trocou o plano
+de entrada: o dono decidiu em 11/12/2026 que o antigo Gratuito vira o plano
+Sandbox, a R$ 0 e só para teste, e que a Produção passa a pedir um plano pago,
+a partir do Essencial, de R$ 50 por mês no cartão (PR
+[#721](https://github.com/freecorps/freecorpsNFE/pull/721)). A 1.6 ainda
+falava do Gratuito nas seções 5 e 9. A 1.7 muda só isso; o texto segue para
+aprovação do dono na PR, sem revisão jurídica
+([#719](https://github.com/freecorps/freecorpsNFE/issues/719)). Cada mudança
+e a fonte que a sustenta:
+
+| Onde                           | Mudança                                                                                                                                          | Fonte                                                                                                                                                           |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Seção 5, primeiro parágrafo    | O plano Sandbox no lugar do Gratuito; os planos pagos começam no Essencial; o mês civil UTC vale para o Sandbox                                  | `PLATFORM_PLANS` em `platform/convex/lib/planCatalog.ts` (`free` com o nome Sandbox, `essential` pago) e [ADR 0012](../adr/0012-periodo-por-aniversario.md)     |
+| Seção 5, parágrafo novo        | O Sandbox não tem custo e não admite importação, captura nem emissão novas em Produção; para isso, plano pago ou atribuído que inclua a Produção | `notes: 0` do Sandbox, `requireNotes`, `capturePlanMissing` e `requireProductionPlan` em `platform/convex/lib/usageCore.ts`; [USAGE.md](../plataforma/USAGE.md) |
+| Seção 5, medição               | A captura sem plano pede plano com cotas que incluam a Produção, não mais "inclusive o Gratuito"                                                 | `capturePlanMissing`, que recusa também o Sandbox                                                                                                               |
+| Seção 5, prazo e multiplicação | "Sem prazo de teste" e a proibição de multiplicar o plano gratuito passam ao Sandbox                                                             | Decisão da #708: o Sandbox fica sem custo e sem vencimento                                                                                                      |
+| Seção 9, guarda                | A guarda com a conta ativa cita o plano Sandbox no lugar do Gratuito                                                                             | [ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md), §1                                                                                                      |
+| Seção 9, inatividade           | O encerramento por 12 meses sem atividade vale para a organização com dados de Produção no plano Sandbox ou sem plano                            | `refusal` do tipo `free_idle` em `platform/convex/sandboxClosure.ts` e [Gratuito parado](../plataforma/ORGANIZATIONS.md#gratuito-parado)                        |
+
+O preço do Essencial fica fora do texto, como o dos outros planos: vale o que
+o console mostra na contratação (seção 5). A seção 5A não muda: o Essencial
+segue as regras dos planos pagos, e o anual dele ainda não está à venda
+([BILLING.md](../plataforma/BILLING.md)). Uma linha de plano gravada antes da #708 mantém os
+limites da ativação ([USAGE.md](../plataforma/USAGE.md)); a única
+organização no antigo Gratuito com Produção é a da própria Freecorps.
+
+A 1.7 descreve o catálogo da #721: a PR dos termos só é mergeada depois dela,
+no dia em que entra no console, porque `since` conta os 30 dias. A publicação
+segue a seção 11: o aviso por e-mail sai na publicação, e as organizações que
+já existiam têm até 11/01/2027, meia-noite de Brasília, para aceitar,
+inclusive as que ainda não tinham aceitado a 1.6. Os prazos que a 1.5 trouxe
+continuam contados de 08/01/2027 (`DELINQUENCY_EFFECTIVE_AT` e
+`FREE_IDLE_FROM`).
