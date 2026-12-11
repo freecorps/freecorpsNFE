@@ -200,10 +200,10 @@ resumo do deployment: `halted` é a parada geral; `disabled` é o corte por vari
    volta, o console já diz à empresa que a Freecorps pausou a captura e que
    basta retomar (#601), no cartão e no Início; não é preciso explicar o
    corte a ela. O código continua o mesmo na lista e na API. Se a captura foi
-   ativada por integração, quem retoma é a integração, com
-   `POST /v1/connections/nfe` e a ação `resume`, e o console diz isso à
+   criada por um projeto, quem retoma é o sistema desse projeto, com
+   `POST /v1/connections/nfe` e a ação `resume`, e o painel diz isso à
    empresa no cartão e no Início (#607). A API não diz que foi o corte, então
-   avise a integração.
+   avise quem mantém o projeto.
 5. Rode a lista de novo. Esperado: `stream: "active"` e `code` vazio nas
    empresas retomadas. A primeira consulta pede o NSU do checkpoint, sem
    pular nem repetir nada; se a consulta em voo ficou incerta, ela confere
@@ -319,7 +319,7 @@ chega uma vez, por e-mail em `FNFE_CAPTURE_ALERT_EMAIL` (no site, a
 `capture_alert` no log do Convex do site. A situação de todas as empresas
 está na [lista](#listar-as-empresas-liberadas).
 
-O e-mail abre com o que aconteceu, nas palavras que a empresa lê no console
+O e-mail abre com o que aconteceu, nas palavras que a empresa lê no painel
 para o mesmo código, e diz se algum documento corre risco, quem age, o que
 fazer e a partir de quando, no horário de Brasília. O assunto traz o motivo e
 o código entre parênteses, como
