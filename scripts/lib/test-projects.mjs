@@ -13,6 +13,7 @@ const tooling = [
   "apps/console/e2e/**/*.test.ts",
   ".agents/skills/*/scripts/*.test.ts",
   "apps/docs/scripts/**/*.test.ts",
+  "apps/docs/app/**/*.test.ts",
   "tests/{worktree,validation,ci.,fixtureCorpus}*.test.ts",
 ];
 const benchmarks = ["platform/**/*.benchmark.test.ts", "tests/**/*.benchmark.test.ts"];

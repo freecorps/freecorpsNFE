@@ -51,11 +51,24 @@ estáticos sem servidor, usa o mesmo Vite+ do repositório e mantém as URLs
 referência da API é gerada de `docs/v1.0/openapi.json` por `fumadocs-openapi`,
 uma página por operação em `/docs/api/<operationId>`, sem playground. Cada
 página recebe só o trecho do OpenAPI que a operação usa. Título e item da
-navegação vêm de `app/lib/operation-titles.ts`, em português, com o
-`operationId` em fonte mono sob o título; operação do contrato sem título, ou
+navegação vêm de `app/lib/operation-titles.ts`, em português, com
+"Operação: `operationId`" sob o título; operação do contrato sem título, ou
 título de operação que saiu do contrato, falha a checagem de tipos e o build.
+O corpo mostra a descrição da operação no contrato e o escopo da chave; a
+descrição da página (busca e prévia de link) é a primeira frase dessa
+descrição, distinta em cada operação (#706). A coluna de exemplo
+(`app/components/api-page.tsx`) troca a da biblioteca: seletores nativos com
+nome para leitor de tela, rótulos em português e o código colorido por
+`app/lib/example-highlight.ts`, um tokenizador de curl, fetch e JSON que roda
+igual no prerender e no navegador, sem baixar o Shiki (cerca de 65 KB
+comprimidos em sete requisições). Os guias seguem com Shiki no build. O
+interruptor "Schema" do cartão de resposta saiu, porque o schema já está no
+corpo da página, e a linguagem escolhida vale para as páginas seguintes da
+mesma visita, não mais entre visitas.
 A interface da referência é um chunk à parte, que as páginas de guia não
-baixam. A busca é estática:
+baixam; numa página de referência aberta direto, o módulo da rota espera esse
+chunk antes de hidratar, para o React não trocar a página pré-renderizada por
+um vazio no meio da carga. A busca é estática:
 o build grava `/docs/search.json` e o navegador busca localmente, sem servidor.
 
 Os guias seguem cinco grupos na navegação: Começar (visão geral, primeira
