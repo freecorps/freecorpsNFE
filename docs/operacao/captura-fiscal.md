@@ -493,7 +493,7 @@ false`, um A1 ativo de outro CNPJ. Avise a empresa no primeiro alerta.
 **O que a empresa faz no console.** Proprietário ou Administrador:
 
 1. Abre a empresa, aba **Certificado**, cartão **Enviar certificado A1**.
-2. Escolhe o arquivo `.pfx` ou `.p12`, de até 256 KiB, digita a senha e
+2. Escolhe o arquivo `.pfx` ou `.p12`, de até 256 KB, digita a senha e
    clica em **Enviar para validação**.
 3. Espera a lista de versões. Esperado: a versão nova passa de "Em
    validação" a "Validado para uso no serviço", e a anterior fica

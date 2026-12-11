@@ -11,7 +11,7 @@ import type { Organization } from "../organizations/organizations";
 import { useQuery } from "../lib/convex-query";
 import { useAsyncAction } from "../lib/async-action";
 import { ErrorBoundary } from "../lib/route-errors";
-import { formatUtcInstant } from "../lib/format";
+import { formatBrasiliaInstant } from "../lib/format";
 import { annualMessages, price, refusalOf, tierNames } from "./plans";
 import { Button, buttonClass } from "../ui/button";
 import { ConfirmDialog } from "../ui/dialog";
@@ -73,7 +73,7 @@ const ended = ["canceled", "incomplete_expired"];
  * anniversary of its signing (ADR 0012).
  */
 const planUntil = (plan: { tier: string; endsAt: number | null }) =>
-  `${tierNames[plan.tier] ?? plan.tier}${plan.endsAt ? `, até ${formatUtcInstant(plan.endsAt)}` : ", sem vencimento"}`;
+  `${tierNames[plan.tier] ?? plan.tier}${plan.endsAt ? `, até ${formatBrasiliaInstant(plan.endsAt)}` : ", sem vencimento"}`;
 
 function failure(error: unknown) {
   // A sale that waits for the plan in force ends with the date it becomes available (ADR 0012).
@@ -292,7 +292,7 @@ export function Billing({ org, data }: { org: Organization; data: BillingOvervie
   return (
     <Card
       title="Cobrança"
-      description={`Cartão com renovação automática todo ${live?.annual ? "ano" : "mês"}, no dia e horário da contratação, em UTC.`}
+      description={`Cartão com renovação automática todo ${live?.annual ? "ano" : "mês"}, no dia e horário da contratação.`}
       actions={
         live ? (
           <StatusBadge tone={live.status === "active" ? "success" : "warning"}>
@@ -324,16 +324,16 @@ export function Billing({ org, data }: { org: Organization; data: BillingOvervie
               ? "Nenhuma enquanto a cobrança anual está em confirmação ou em análise pela equipe: ela não concedeu um plano anual."
               : renewing && live?.periodEnd && renewal
                 ? live.annual
-                  ? `${price(annual[renewal])} em ${formatUtcInstant(live.periodEnd)} (${tierNames[renewal]} anual, 12 meses)`
-                  : `${price(monthly[renewal])} em ${formatUtcInstant(live.periodEnd)} (${tierNames[renewal]})`
+                  ? `${price(annual[renewal])} em ${formatBrasiliaInstant(live.periodEnd)} (${tierNames[renewal]} anual, 12 meses)`
+                  : `${price(monthly[renewal])} em ${formatBrasiliaInstant(live.periodEnd)} (${tierNames[renewal]})`
                 : live?.cancelAtPeriodEnd && live.periodEnd
-                  ? `Nenhuma. O plano termina em ${formatUtcInstant(live.periodEnd)}`
+                  ? `Nenhuma. O plano termina em ${formatBrasiliaInstant(live.periodEnd)}`
                   : "Nenhuma",
           },
           {
             term: "Última conferência com o Stripe",
             value: data.account?.syncedAt
-              ? formatUtcInstant(data.account.syncedAt)
+              ? formatBrasiliaInstant(data.account.syncedAt)
               : "Ainda não conferido",
           },
         ]}
@@ -396,7 +396,7 @@ export function Billing({ org, data }: { org: Organization; data: BillingOvervie
                     ? `, depois ${price(monthly[data.checkout.tier])} por mês, no dia e horário do pagamento`
                     : " pela diferença do mês do plano"
                 }`}
-          . O link vale até {formatUtcInstant(data.checkout.expiresAt)}.
+          . O link vale até {formatBrasiliaInstant(data.checkout.expiresAt)}.
         </Callout>
       ) : null}
       {canManage && data.annualEnabled && renewing && !live.annual ? (
@@ -528,11 +528,11 @@ export function Billing({ org, data }: { org: Organization; data: BillingOvervie
         }
         description={
           pending?.kind === "checkout" && pending.cycle === "annual"
-            ? `Você será levado ao Stripe. ${price(annual[pending.tier])} são cobrados no pagamento, e os 12 meses vão até o mesmo dia e horário do ano seguinte, em UTC.${replaces(pending.tier) ? ` O ${tierNames[current!]} mensal em vigor é substituído na hora, sem desconto dos dias restantes.` : ""} Depois, a renovação é anual, nesse dia e horário.`
+            ? `Você será levado ao Stripe. ${price(annual[pending.tier])} são cobrados no pagamento, e os 12 meses vão até o mesmo dia e horário do ano seguinte.${replaces(pending.tier) ? ` O ${tierNames[current!]} mensal em vigor é substituído na hora, sem desconto dos dias restantes.` : ""} Depois, a renovação é anual, nesse dia e horário.`
             : pending?.kind === "checkout"
               ? live
-                ? `Você será levado ao Stripe para pagar a diferença integral do mês do plano${data.plan?.endsAt ? `, que termina em ${formatUtcInstant(data.plan.endsAt)}` : ""}. O plano muda quando o Stripe confirmar o pagamento, até essa mesma data, e a renovação passa a ser pelo novo plano.`
-                : `Você será levado ao Stripe. ${price(monthly[pending.tier])} são cobrados no pagamento, integrais e sem pró-rata, e o mês vai até o mesmo dia e horário do mês seguinte, em UTC. Depois, ${price(monthly[pending.tier])} por mês, cobrados nesse dia e horário.`
+                ? `Você será levado ao Stripe para pagar a diferença integral do mês do plano${data.plan?.endsAt ? `, que termina em ${formatBrasiliaInstant(data.plan.endsAt)}` : ""}. O plano muda quando o Stripe confirmar o pagamento, até essa mesma data, e a renovação passa a ser pelo novo plano.`
+                : `Você será levado ao Stripe. ${price(monthly[pending.tier])} são cobrados no pagamento, integrais e sem pró-rata, e o mês vai até o mesmo dia e horário do mês seguinte. Depois, ${price(monthly[pending.tier])} por mês, cobrados nesse dia e horário.`
               : pending?.kind === "abandon"
                 ? "O link de pagamento deixa de valer. Se o pagamento já tiver sido feito, ele continua valendo."
                 : pending?.kind === "renewal" && pending.change === "cancel"

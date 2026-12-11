@@ -251,7 +251,7 @@ describe("mensal no cartão por aniversário (ADR 0012, fatia 2a)", () => {
       .at(-1)!
       .params.get("line_items[0][price_data][product_data][name]");
     expect(name).toBe(
-      "Mudança para Grande, diferença do mês do plano iniciado em 10/10/2026 às 12:00 UTC",
+      "Mudança para Grande, diferença do mês do plano iniciado em 10/10/2026 às 09:00 (horário de Brasília)",
     );
     f.fake.invoice({
       customer,

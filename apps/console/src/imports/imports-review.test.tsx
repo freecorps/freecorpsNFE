@@ -275,9 +275,9 @@ it("preserves selected originals when switching to a new import fails", async ()
     }),
   );
   const selected = () => screen.getByText("original.xml").closest("li")!.textContent;
-  expect(selected()).toMatch(/original\.xml.*1 KiB/);
+  expect(selected()).toMatch(/original\.xml.*1 KB/);
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Nova importação" })));
-  expect(selected()).toMatch(/original\.xml.*1 KiB/);
+  expect(selected()).toMatch(/original\.xml.*1 KB/);
 });
 
 it("resumes an uploaded original after refresh without reserving or uploading again", async () => {
@@ -783,7 +783,7 @@ it("never starts the second file after cancelling during the first, even with a 
   expect(document.activeElement?.querySelector("[role]")).toBeNull();
 });
 
-const limits = "Até 20 arquivos · 2 MiB por XML";
+const limits = "Até 20 arquivos · 2 MB por XML";
 const dropInput = () =>
   screen.getByLabelText("Arraste os XMLs aqui ou escolha os arquivos") as HTMLInputElement;
 /** What the drop area shows under its label, and what the input is described by. */
@@ -1212,7 +1212,7 @@ it("waits for the answer longer than the idle limit once every byte was handed o
     await act(async () => request.handOver());
     await act(async () => vi.advanceTimersByTime(60_000));
     expect(request.aborted).toBe(false);
-    // A 6-byte XML: one minute for the server plus one second per 8 KiB started.
+    // A 6-byte XML: one minute for the server plus one second per 8 KB started.
     await act(async () => vi.advanceTimersByTime(999));
     expect(request.aborted).toBe(false);
     await act(async () => vi.advanceTimersByTime(1));
@@ -1600,7 +1600,7 @@ describe("importar o XML de exemplo (#510)", () => {
       .mockRejectedValueOnce(new DOMException("The operation timed out.", "TimeoutError"))
       // A valid file behind an error status: the status alone refuses it.
       .mockResolvedValueOnce(answer(example, { ok: false, status: 503 }))
-      // A 200 that is not the file (an HTML page), one past 2 MiB, one declaring more than 2 MiB.
+      // A 200 that is not the file (an HTML page), one past 2 MB, one declaring more than 2 MB.
       .mockResolvedValueOnce(answer("<!doctype html><html></html>"))
       .mockResolvedValueOnce(answer(`<?xml version="1.0"?>${" ".repeat(2 * 1024 * 1024)}`))
       .mockResolvedValueOnce(answer(example, { headers: { "Content-Length": "3000000" } }))
@@ -1773,4 +1773,20 @@ describe("importar o XML de exemplo (#510)", () => {
       "second",
     ]);
   });
+});
+
+it("explica as recusas de segurança e de padrão do XML sem jargão (#732)", () => {
+  state.result.files = [
+    { id: "a", name: "inseguro.xml", state: "succeeded", code: "XML_UNSAFE" },
+    { id: "b", name: "estranho.xml", state: "succeeded", code: "XML_NAMESPACE_UNSUPPORTED" },
+    { id: "c", name: "grande.xml", state: "succeeded", code: "XML_TOO_LARGE" },
+  ];
+  render(<ImportFlow scope={scope} writable organizationSlug="organization" />);
+  const text = (name: string) => screen.getByText(name).closest("li")!.textContent;
+  expect(text("inseguro.xml")).toMatch(
+    /O XML traz declarações que não aceitamos por segurança\. Envie o XML como o fisco o entregou/,
+  );
+  expect(text("estranho.xml")).toMatch(/O XML não segue o padrão da NF-e, NFC-e, CT-e ou CT-e OS/);
+  expect(text("grande.xml")).toMatch(/O XML passa do limite de 2 MB/);
+  expect(document.body.textContent).not.toMatch(/DTD|namespace|MiB/);
 });

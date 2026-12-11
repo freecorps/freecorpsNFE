@@ -128,6 +128,8 @@ it("compares real prices, companies and quotas without requiring consulting", ()
     ).toBeTruthy();
   }
   expect(screen.getByText("Só Sandbox, sem vencimento")).toBeTruthy();
+  expect(screen.getByText(/As cotas de uso renovam a cada mês do plano\./)).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(/UTC/);
   expect(screen.getByText(/Consultoria opcional por R\$\s180,00\/hora/)).toBeTruthy();
   expect(screen.getByText(/Solicite um orçamento pelo canal de atendimento/)).toBeTruthy();
   expect(document.body.textContent).not.toMatch(/Convex|custódia|checkout|emissão real|Pix/);
@@ -175,7 +177,13 @@ it("owner activates free only after confirmation and reflects the subscription",
   const view = show();
   await click("Ativar Sandbox");
   expect(state.claim).not.toHaveBeenCalled();
-  expect(screen.getByRole("alertdialog").textContent).toContain("sem vencimento, para 1 empresa");
+  const dialog = screen.getByRole("alertdialog").textContent;
+  expect(dialog).toContain("sem vencimento, para 1 empresa");
+  // O mês civil do Sandbox começa às 00:00 UTC, que é 21:00 do último dia em Brasília (#732).
+  expect(dialog).toContain(
+    "As cotas de uso renovam todo mês, às 21:00 do último dia, no horário de Brasília.",
+  );
+  expect(dialog).not.toContain("UTC");
   await click("Confirmar ativação");
   expect(state.claim).toHaveBeenCalledWith({ organizationId: "org-one" });
   expect(screen.getByRole("status").textContent).toContain("Plano Sandbox ativado");
@@ -343,8 +351,8 @@ it("shows the term in force with its payment method, start, end and the support 
   expect(within(card).getByText("Em vigor")).toBeTruthy();
   expect(within(card).getByText("Intermediário anual")).toBeTruthy();
   expect(within(card).getByText("Cartão, pelo Stripe")).toBeTruthy();
-  expect(within(card).getByText("01/10/2026 às 00:00 UTC")).toBeTruthy();
-  expect(within(card).getByText("01/10/2027 às 00:00 UTC")).toBeTruthy();
+  expect(within(card).getByText("30/09/2026 às 21:00")).toBeTruthy();
+  expect(within(card).getByText("30/09/2027 às 21:00")).toBeTruthy();
   // Its subscription no longer renews it.
   expect(within(card).getByText("Fim")).toBeTruthy();
   expect(within(card).queryByText("Fim e renovação")).toBeNull();
@@ -374,7 +382,7 @@ it("shows upgrades, scheduled, blocked and rescinded terms", () => {
   };
   const view = show();
   const active = screen.getByRole("region", { name: "Plano anual em vigor" });
-  expect(within(active).getByText("Grande anual a partir de 01/02/2027 às 00:00 UTC")).toBeTruthy();
+  expect(within(active).getByText("Grande anual a partir de 31/01/2027 às 21:00")).toBeTruthy();
   expect(within(active).getByText("Cartão, pelo Stripe")).toBeTruthy();
   expect(active.textContent).toContain("pelo Grande anual, são cobrados nessa data");
   const scheduled = screen.getByRole("region", { name: "Plano anual agendado" });
@@ -392,7 +400,7 @@ it("shows upgrades, scheduled, blocked and rescinded terms", () => {
   const rescinded = screen.getByRole("region", { name: "Plano anual rescindido" });
   expect(within(rescinded).getByText("Rescindido")).toBeTruthy();
   expect(within(rescinded).getByText("Acesso até")).toBeTruthy();
-  expect(rescinded.textContent).toContain("01/02/2027 às 00:00 UTC");
+  expect(rescinded.textContent).toContain("31/01/2027 às 21:00");
   expect(rescinded.textContent).not.toContain("Rescindir, com reembolso");
 });
 
@@ -414,7 +422,7 @@ it("upgrades a card term in the Stripe Checkout, and closes it in the last 72 ho
   await click("Mudar para Grande anual");
   expect(screen.getByRole("alertdialog").textContent).toContain("Você será levado ao Stripe");
   expect(screen.getByRole("alertdialog").textContent).toContain(
-    "A data de renovação continua 01/10/2027 às 00:00 UTC, e a renovação passa a ser do Grande anual",
+    "A data de renovação continua 30/09/2027 às 21:00, e a renovação passa a ser do Grande anual",
   );
   state.checkout.mockRejectedValueOnce(new ConvexError({ code: "PERIOD_CLOSING" }));
   await click("Ir para o Stripe");
@@ -473,7 +481,7 @@ it("a sale that waits for the plan in force says when it becomes available", asy
   await click("Mudar para Grande anual");
   await click("Ir para o Stripe");
   expect(screen.getByRole("alert").textContent).toContain(
-    "Este plano está indisponível. Confira as opções atualizadas. Disponível a partir de 01/11/2026 às 00:00 UTC.",
+    "Este plano está indisponível. Confira as opções atualizadas. Disponível a partir de 31/10/2026 às 21:00.",
   );
 });
 
@@ -490,9 +498,7 @@ it("a card term that no longer renews says so, and its upgrade does not promise 
   expect(card.textContent).not.toContain("são cobrados nessa data");
   await click("Mudar para Grande anual");
   const dialog = screen.getByRole("alertdialog");
-  expect(dialog.textContent).toContain(
-    "continua terminando em 01/10/2027 às 00:00 UTC, sem renovação",
-  );
+  expect(dialog.textContent).toContain("continua terminando em 30/09/2027 às 21:00, sem renovação");
   expect(dialog.textContent).not.toContain("a renovação passa a ser");
 });
 

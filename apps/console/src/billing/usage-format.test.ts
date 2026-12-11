@@ -6,23 +6,23 @@ describe("formatBytes", () => {
     [0, "0 bytes"],
     [1, "1 byte"],
     [1023, "1.023 bytes"],
-    [1024, "1 KiB"],
-    [9805, "9,6 KiB"],
-    [3945, "3,9 KiB"],
-    [524288, "512 KiB"],
-    [1048575, "1 MiB"],
-    [1048576, "1 MiB"],
-    [1153434, "1,1 MiB"],
-    [18 * 1024 * 1024, "18 MiB"],
-    [1e12, "931,3 GiB"],
+    [1024, "1 KB"],
+    [9805, "9,6 KB"],
+    [3945, "3,9 KB"],
+    [524288, "512 KB"],
+    [1048575, "1 MB"],
+    [1048576, "1 MB"],
+    [1153434, "1,1 MB"],
+    [18 * 1024 * 1024, "18 MB"],
+    [1e12, "931,3 GB"],
   ])("%d bytes reads %s", (bytes, text) => {
     expect(formatBytes(bytes)).toBe(text);
   });
   it("rounds half up with integers only, at the exact boundary", () => {
-    // 1.126,4 bytes is 1,1 KiB; 1.177,6 (1,15 KiB) is the first to read 1,2.
-    expect(formatBytes(1126)).toBe("1,1 KiB");
-    expect(formatBytes(1177)).toBe("1,1 KiB");
-    expect(formatBytes(1178)).toBe("1,2 KiB");
+    // 1.126,4 bytes is 1,1 KB; 1.177,6 (1,15 KB) is the first to read 1,2.
+    expect(formatBytes(1126)).toBe("1,1 KB");
+    expect(formatBytes(1177)).toBe("1,1 KB");
+    expect(formatBytes(1178)).toBe("1,2 KB");
   });
   it("refuses what is not a whole number of bytes", () => {
     expect(formatBytes(-1)).toBe("");

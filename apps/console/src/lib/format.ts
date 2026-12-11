@@ -185,8 +185,8 @@ export function formatDateRange(from: number, to: number, start = false): string
   return start ? range[0]!.toUpperCase() + range.slice(1) : range;
 }
 
-const utcParts = new Intl.DateTimeFormat("pt-BR", {
-  timeZone: "UTC",
+const brasiliaParts = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "America/Sao_Paulo",
   day: "2-digit",
   month: "2-digit",
   year: "numeric",
@@ -196,16 +196,19 @@ const utcParts = new Intl.DateTimeFormat("pt-BR", {
   hourCycle: "h23",
 });
 /**
- * Epoch em milissegundos → "01/12/2026 às 00:00 UTC", com os segundos só quando não são zero
- * ("27/11/2026 às 11:59:29 UTC"). Para inícios e fins de período: o fim é o instante em que o
- * período seguinte começa, e a frase diz isso ("renova em", "termina em"), sem "até".
+ * Epoch em milissegundos → "30/11/2026 às 21:00", no horário de Brasília, com os segundos só
+ * quando não são zero ("27/11/2026 às 08:59:29"). Para prazos contratados, que o servidor
+ * calcula em UTC (vigência do plano, período de cota, ADR 0012): a tela mostra o mesmo instante
+ * no horário de Brasília, igual em qualquer fuso do navegador, e diz uma vez que é esse o
+ * horário. O fim é o instante em que o período seguinte começa, e a frase diz isso ("renova
+ * em", "termina em"), sem "até".
  */
-export function formatUtcInstant(ms: number): string {
-  const parts = utcParts.formatToParts(ms);
+export function formatBrasiliaInstant(ms: number): string {
+  const parts = brasiliaParts.formatToParts(ms);
   const part = (type: Intl.DateTimeFormatPartTypes) =>
     parts.find((p) => p.type === type)?.value ?? "";
   const seconds = part("second") === "00" ? "" : `:${part("second")}`;
-  return `${part("day")}/${part("month")}/${part("year")} às ${part("hour")}:${part("minute")}${seconds} UTC`;
+  return `${part("day")}/${part("month")}/${part("year")} às ${part("hour")}:${part("minute")}${seconds}`;
 }
 
 /**

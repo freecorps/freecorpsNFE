@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
   search: {} as Record<string, unknown>,
   queries: {} as Record<string, unknown>,
   calls: [] as { name: string; args: unknown }[],
+  paginated: [] as { name: string; args: unknown }[],
   mutate: vi.fn(),
 }));
 vi.mock("@tanstack/react-router", () => ({
@@ -27,11 +28,14 @@ vi.mock("convex/react", () => ({
     state.calls.push({ name, args });
     return args === "skip" ? undefined : state.queries[name];
   },
-  usePaginatedQuery: (fn: Parameters<typeof getFunctionName>[0]) => ({
-    results: getFunctionName(fn) === "observability:audit" ? auditRows : [],
-    status: "Exhausted",
-    loadMore: vi.fn(),
-  }),
+  usePaginatedQuery: (fn: Parameters<typeof getFunctionName>[0], args: unknown) => {
+    state.paginated.push({ name: getFunctionName(fn), args });
+    return {
+      results: getFunctionName(fn) === "observability:audit" ? auditRows : [],
+      status: "Exhausted",
+      loadMore: vi.fn(),
+    };
+  },
 }));
 const org = { id: "org", slug: "equipe", name: "Equipe" } as unknown as Parameters<
   typeof Operations
@@ -74,6 +78,7 @@ const auditRows = [
 beforeEach(() => {
   state.search = {};
   state.calls = [];
+  state.paginated = [];
   state.queries = {
     "observability:overview": {
       monitors: [
@@ -307,4 +312,49 @@ it.each([
   expect(alert).toMatch(message);
   expect(alert).not.toContain("Confira os dados e a ação permitida");
   state.queries["observability:operation"] = undefined;
+});
+
+it("nomeia as métricas do monitor sem jargão e explica o alerta (#732)", () => {
+  const overview = state.queries["observability:overview"] as {
+    monitors: { metrics: unknown[] }[];
+  };
+  state.queries["observability:overview"] = {
+    ...overview,
+    monitors: [
+      {
+        ...overview.monitors[0],
+        metrics: [
+          { kind: "lease", value: 2, capped: false, target: "op1" },
+          { kind: "cursor", value: 5 * 60_000, capped: false, target: "s1" },
+        ],
+      },
+    ],
+    alerts: [{ _id: "al1", monitorId: "mon1", kind: "source", openedAt: 0, target: "op1" }],
+  };
+  render(<Operations org={org} contextKey="ctx" />);
+  expect(screen.getByText("Execuções interrompidas")).toBeTruthy();
+  expect(screen.getByText("Tempo desde a última captura")).toBeTruthy();
+  expect(
+    screen.getByText(
+      /Com a fonte indisponível, espere o intervalo entre tentativas que ela pede\./,
+    ),
+  ).toBeTruthy();
+  expect(screen.queryByText(/Leases|cursor|backoff/)).toBeNull();
+});
+
+it("filtra a auditoria por dias no horário de Brasília (#732)", () => {
+  render(<Operations org={org} contextKey="ctx" />);
+  fireEvent.change(screen.getByLabelText("De, no horário de Brasília"), {
+    target: { value: "2026-10-09" },
+  });
+  fireEvent.change(screen.getByLabelText("Até, no horário de Brasília"), {
+    target: { value: "2026-10-10" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Filtrar auditoria" }));
+  const last = state.paginated.filter((call) => call.name === "observability:audit").at(-1);
+  // 09/10 às 00:00 em Brasília é 03:00 UTC; o fim é o último milissegundo de 10/10 em Brasília.
+  expect(last?.args).toMatchObject({
+    from: Date.UTC(2026, 9, 9, 3),
+    until: Date.UTC(2026, 9, 11, 3) - 1,
+  });
 });

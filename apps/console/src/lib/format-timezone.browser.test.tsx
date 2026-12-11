@@ -1,6 +1,6 @@
 // Datas no Chromium com o fuso emulado longe de Brasília (#577). Pacific/Kiritimati é UTC+14: a
 // meia-noite UTC de 01/12 já é 14:00 lá, e 21:00 de 30/11 em Brasília, então qualquer conversão
-// pelo fuso do navegador muda o dia. Data fiscal e prazo contratado em UTC não podem mudar;
+// pelo fuso do navegador muda o dia. Data fiscal e prazo contratado não podem mudar: o prazo sai no horário de Brasília;
 // instante do sistema segue o fuso de quem lê, como frontend.md define.
 import { afterAll, beforeAll, expect, it, vi } from "vite-plus/test";
 import { cdp } from "vite-plus/test/browser";
@@ -47,8 +47,8 @@ it("data fiscal do XML e competência não mudam com o fuso", () => {
   expect(format.formatCompetenceLong("2026-11")).toBe("novembro de 2026");
 });
 
-it("vigência e período contratados em UTC não mudam com o fuso", () => {
-  expect(format.formatUtcInstant(midnightUtc)).toBe("01/12/2026 às 00:00 UTC");
+it("vigência e período contratados saem no horário de Brasília, em qualquer fuso", () => {
+  expect(format.formatBrasiliaInstant(midnightUtc)).toBe("30/11/2026 às 21:00");
 });
 
 it("o dia civil de Brasília não muda com o fuso", () => {
@@ -73,7 +73,7 @@ const owner = {
   role: "owner",
 } as unknown as Organization;
 
-it("o arquivamento programado em Planos sai em UTC, como o resto da tela", async () => {
+it("o arquivamento programado em Planos sai no horário de Brasília, como o resto da tela", async () => {
   const convex = new FakeConvex();
   convex.answer(api.plans.overview, {
     enabled: true,
@@ -89,11 +89,11 @@ it("o arquivamento programado em Planos sai em UTC, como o resto da tela", async
   await using screen = await render(<Plans org={owner} contextKey="test" />, { convex });
   // No fuso do navegador seria 01/12 às 14:00; em Brasília, ainda 30/11.
   await expect
-    .element(screen.getByText(/Arquivamento previsto a partir de 01\/12\/2026 às 00:00 UTC\./))
+    .element(screen.getByText(/Arquivamento previsto a partir de 30\/11\/2026 às 21:00\./))
     .toBeVisible();
 });
 
-it("a cobrança mostra a conferência com o Stripe e a validade do link em UTC", async () => {
+it("a cobrança mostra a conferência com o Stripe e a validade do link no horário de Brasília", async () => {
   await using screen = await render(
     <Billing
       org={owner}
@@ -126,10 +126,8 @@ it("a cobrança mostra a conferência com o Stripe e a validade do link em UTC",
     />,
   );
   const synced = screen.getByText("Última conferência com o Stripe").element().parentElement!;
-  expect(synced.textContent).toContain("01/12/2026 às 00:00 UTC");
-  await expect
-    .element(screen.getByText(/O link vale até 01\/12\/2026 às 01:00 UTC\./))
-    .toBeVisible();
+  expect(synced.textContent).toContain("30/11/2026 às 21:00");
+  await expect.element(screen.getByText(/O link vale até 30\/11\/2026 às 22:00\./)).toBeVisible();
 });
 
 it("a validade do certificado na empresa segue o mesmo formato da aba Certificados", () => {
@@ -147,7 +145,7 @@ it("a validade do certificado na empresa segue o mesmo formato da aba Certificad
   expect(status.text).toBe("Versão 2 ativa, válida até 01/12/2026, 14:00");
 });
 
-it("a tela de Uso mostra a vigência em UTC e a última agregação no fuso de quem lê", async () => {
+it("a tela de Uso mostra a vigência no horário de Brasília e a última agregação no fuso de quem lê", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(Date.UTC(2026, 10, 20, 9, 40));
   const period = { key: "2026-11", startsAt: Date.UTC(2026, 10, 1), endsAt: Date.UTC(2026, 11, 1) };
@@ -193,7 +191,7 @@ it("a tela de Uso mostra a vigência em UTC e a última agregação no fuso de q
     );
     // Em Kiritimati, a meia-noite UTC de 01/01/2026 já é 14:00; em Brasília, ainda 31/12/2025.
     await expect
-      .element(screen.getByText("01/01/2026 às 00:00 UTC até 01/01/2027 às 00:00 UTC"))
+      .element(screen.getByText("31/12/2025 às 21:00 até 31/12/2026 às 21:00"))
       .toBeVisible();
     // 30/11 às 00:00 UTC, lido em Kiritimati: o mesmo formato de todo instante do sistema.
     const aggregation = screen.getByText("Última agregação").element().parentElement!;

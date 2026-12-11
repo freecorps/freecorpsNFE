@@ -8,7 +8,7 @@ import { api } from "../../../../platform/convex/_generated/api";
 import type { Doc, Id } from "../../../../platform/convex/_generated/dataModel";
 import type { Organization } from "../organizations/organizations";
 import { integrationRecordMessage } from "../companies/company-context";
-import { formatDateTime } from "../lib/format";
+import { formatDateTime, todayInBrasilia } from "../lib/format";
 import { useMinute } from "../lib/product-components";
 import { sampleValue } from "./metric-value";
 import { actionLabel, actorLabel, codeLabel } from "./operation-labels";
@@ -39,8 +39,8 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const labels = {
   queue: "Atraso da fila",
-  lease: "Leases vencidas",
-  cursor: "Idade do cursor",
+  lease: "Execuções interrompidas",
+  cursor: "Tempo desde a última captura",
   source: "Falhas na última hora",
   webhook: "Webhook pendente",
   certificate: "Validade do certificado",
@@ -52,7 +52,7 @@ const guidance = {
   cursor:
     "Confira a captura, o certificado e a próxima consulta permitida. Retomar preserva a janela da fonte.",
   source:
-    "Confira o código de falha e a origem da operação. Indisponibilidade da fonte deve respeitar o backoff.",
+    "Confira o código de falha e a origem da operação. Com a fonte indisponível, espere o intervalo entre tentativas que ela pede.",
   webhook:
     "Confira o destino e o histórico. Reenvie pela tela de webhooks preservando o evento original.",
   certificate:
@@ -761,8 +761,8 @@ function Audit({
             const next = {
               actor: field(data, "actor").trim(),
               action: field(data, "action").trim(),
-              from: Date.parse(`${field(data, "from")}T00:00:00Z`),
-              until: Date.parse(`${field(data, "until")}T23:59:59.999Z`),
+              from: Date.parse(`${field(data, "from")}T00:00:00-03:00`),
+              until: Date.parse(`${field(data, "until")}T23:59:59.999-03:00`),
             };
             if (
               !Number.isFinite(next.from) ||
@@ -805,24 +805,24 @@ function Audit({
             ))}
           </datalist>
           <div className="gestao-narrow">
-            <FormField id="audit-from" label="De, em UTC">
+            <FormField id="audit-from" label="De, no horário de Brasília">
               <Input
                 id="audit-from"
                 name="from"
                 type="date"
                 required
-                defaultValue={new Date(filters.from).toISOString().slice(0, 10)}
+                defaultValue={todayInBrasilia(filters.from)}
               />
             </FormField>
           </div>
           <div className="gestao-narrow">
-            <FormField id="audit-until" label="Até, em UTC">
+            <FormField id="audit-until" label="Até, no horário de Brasília">
               <Input
                 id="audit-until"
                 name="until"
                 type="date"
                 required
-                defaultValue={new Date(filters.until).toISOString().slice(0, 10)}
+                defaultValue={todayInBrasilia(filters.until)}
               />
             </FormField>
           </div>

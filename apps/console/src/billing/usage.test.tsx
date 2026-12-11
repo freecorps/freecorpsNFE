@@ -120,8 +120,8 @@ it("plurals agree and nothing reads (s)", () => {
 it("bytes read in binary units, with the exact number in Como conta", () => {
   overview({ bytes: [9805, 3945] }, {});
   const volume = card("Volume recebido");
-  expect(volume.querySelector(".gestao-metric__value")?.textContent).toBe("13,4 KiBde 1 MiB");
-  expect(within(volume).getByText("9,6 KiB confirmados e 3,9 KiB reservados")).toBeTruthy();
+  expect(volume.querySelector(".gestao-metric__value")?.textContent).toBe("13,4 KBde 1 MB");
+  expect(within(volume).getByText("9,6 KB confirmados e 3,9 KB reservados")).toBeTruthy();
   expect(within(volume).getByText("1% usado")).toBeTruthy();
   expect(volume.querySelector(".gestao-metric__about")?.textContent).toContain(
     "Valor exato: 9.805 bytes confirmados e 3.945 reservados, de um limite de 1.048.576 bytes.",
@@ -203,7 +203,7 @@ it("a plan without the capture or byte quota says production capture stays stopp
     ),
   ).toBeTruthy();
   expect(within(card("Volume recebido")).queryByText(/ficam paradas/)).toBeNull();
-  expect(within(card("Volume recebido")).getByText("de 1 MiB")).toBeTruthy();
+  expect(within(card("Volume recebido")).getByText("de 1 MB")).toBeTruthy();
 });
 
 // ADR 0010: the free tier limits Production by new notes; the sandbox keeps files and queries.
@@ -256,18 +256,27 @@ it("a plan without an end reads Sem vencimento and stays in force", () => {
   overview({}, {}, { plan: { ...plan, endsAt: null } });
   expect(
     screen.getByText(
-      "Sem vencimento, a partir de 01/01/2026 às 00:00 UTC. As cotas renovam a cada mês, em UTC.",
+      "Sem vencimento, a partir de 31/12/2025 às 21:00. As cotas renovam todo mês, às 21:00 do último dia, no horário de Brasília.",
     ),
   ).toBeTruthy();
   expect(screen.getByText("Plano vigente")).toBeTruthy();
   expect(screen.queryByText("Plano fora da vigência.")).toBeNull();
 });
 
-// A vigência é contratada em UTC, como em Planos: o mesmo plano não muda de dia com o fuso de quem
-// abre a tela (a meia-noite UTC de 01/01 é 31/12 em Brasília).
-it("a plan in force reads its start and end in UTC, as Planos does", () => {
+it("a plan without an end but with an anchor renews on its own month, not on the 1st (#732)", () => {
+  overview({}, {}, { plan: { ...plan, endsAt: null, periodAnchor: Date.UTC(2026, 2, 15, 14) } });
+  expect(
+    screen.getByText(
+      "Sem vencimento, a partir de 31/12/2025 às 21:00. As cotas renovam a cada mês do plano.",
+    ),
+  ).toBeTruthy();
+});
+
+// A vigência é contratada em UTC e sai no horário de Brasília, como em Planos: o mesmo plano não muda
+// de dia com o fuso de quem abre a tela (a meia-noite UTC de 01/01 é 31/12 às 21:00 em Brasília).
+it("a plan in force reads its start and end in Brasília, as Planos does", () => {
   overview({}, {}, {});
-  expect(screen.getByText("01/01/2026 às 00:00 UTC até 01/01/2027 às 00:00 UTC")).toBeTruthy();
+  expect(screen.getByText("31/12/2025 às 21:00 até 31/12/2026 às 21:00")).toBeTruthy();
 });
 
 describe("período de consumo", () => {
@@ -294,12 +303,17 @@ describe("período de consumo", () => {
       endsAt: null,
     };
     overview({}, {}, { period: anchored, recent: [anchored, october, replaced] });
-    const select = screen.getByLabelText<HTMLSelectElement>("Período de consumo, em UTC");
+    const select = screen.getByLabelText<HTMLSelectElement>(
+      "Período de consumo, no horário de Brasília",
+    );
     expect(select.value).toBe(anchored.key);
+    // O fuso é dito uma vez, no cabeçalho, e a tela não fala em UTC (#732).
+    expect(screen.getByText(/Vigência e períodos no horário de Brasília\./)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/UTC/);
     expect([...select.options].map((option) => option.textContent)).toEqual([
-      "Desde 15/11/2026 às 14:30 UTC, renova em 15/12/2026 às 14:30 UTC",
-      "Desde 01/10/2026 às 00:00 UTC, renova em 01/11/2026 às 00:00 UTC",
-      "Desde 20/08/2026 às 09:00:29 UTC",
+      "Desde 15/11/2026 às 11:30, renova em 15/12/2026 às 11:30",
+      "Desde 30/09/2026 às 21:00, renova em 31/10/2026 às 21:00",
+      "Desde 20/08/2026 às 06:00:29",
     ]);
     // The page opened on the period holding `asOf`, the hour, without a key of its own.
     expect(state.args).toEqual([
@@ -312,7 +326,9 @@ describe("período de consumo", () => {
   it("choosing the current period by its key follows the clock again, wherever it is listed", () => {
     // The current period is not the first one listed: a newer key exists.
     overview({}, {}, { period: october, current: anchored, recent: [november, anchored, october] });
-    const select = screen.getByLabelText<HTMLSelectElement>("Período de consumo, em UTC");
+    const select = screen.getByLabelText<HTMLSelectElement>(
+      "Período de consumo, no horário de Brasília",
+    );
     fireEvent.change(select, { target: { value: november.key } });
     expect(state.args.at(-1)).toMatchObject({ period: november.key });
     fireEvent.change(select, { target: { value: anchored.key } });

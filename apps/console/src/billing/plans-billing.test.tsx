@@ -101,7 +101,7 @@ it("mostra carregamento, erro e o plano quando o cartão está desligado", () =>
   show();
   expect(screen.getByText("Contratação indisponível no momento.")).toBeTruthy();
   expect(screen.queryByText("Forma de pagamento")).toBeNull();
-  expect(screen.getByText("Grande, até 01/11/2026 às 00:00 UTC")).toBeTruthy();
+  expect(screen.getByText("Grande, até 31/10/2026 às 21:00")).toBeTruthy();
   expect(screen.getByText("O pagamento por cartão está indisponível no momento.")).toBeTruthy();
   expect(document.body.textContent).not.toContain("Pix");
   expect(screen.queryByRole("button")).toBeNull();
@@ -116,7 +116,7 @@ it("leva ao Checkout do servidor e reusa a mesma intenção depois de uma respos
   // Charged at the signing, renewed on its anniversary (ADR 0012, slice 2a).
   const dialog = screen.getByRole("alertdialog").textContent;
   expect(dialog).toMatch(/R\$\s149,00 são cobrados no pagamento, integrais e sem pró-rata/);
-  expect(dialog).toContain("até o mesmo dia e horário do mês seguinte, em UTC");
+  expect(dialog).toContain("até o mesmo dia e horário do mês seguinte.");
   expect(dialog).not.toContain("dia 1");
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Ir para o Stripe" }));
@@ -133,22 +133,20 @@ it("leva ao Checkout do servidor e reusa a mesma intenção depois de uma respos
   expect(assign).toHaveBeenCalledWith("https://checkout.stripe.com/c/pay/cs_1");
 });
 
-it("mostra meio, período, próxima cobrança em UTC e as ações da assinatura", async () => {
+it("mostra meio, período, próxima cobrança no horário de Brasília e as ações da assinatura", async () => {
   state.data = subscribed();
   show();
   expect(screen.getByText("Cartão, pelo Stripe")).toBeTruthy();
   expect(screen.getByText("Assinatura ativa")).toBeTruthy();
   // The card renews on the anniversary of the signing, an instant in UTC, never "day 1".
-  expect(
-    screen.getByText(/R\$\s149,00 em 10\/11\/2026 às 12:00 UTC \(Intermediário\)/),
-  ).toBeTruthy();
-  expect(screen.getByText("Intermediário, até 10/11/2026 às 12:00 UTC")).toBeTruthy();
+  expect(screen.getByText(/R\$\s149,00 em 10\/11\/2026 às 09:00 \(Intermediário\)/)).toBeTruthy();
+  expect(screen.getByText("Intermediário, até 10/11/2026 às 09:00")).toBeTruthy();
   expect(screen.queryByText(/dia 1/)).toBeNull();
   expect(screen.getByRole("button", { name: "Mudar para Grande" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Assinar/ })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Mudar para Grande" }));
   expect(screen.getByRole("alertdialog").textContent).toContain(
-    "a diferença integral do mês do plano, que termina em 10/11/2026 às 12:00 UTC",
+    "a diferença integral do mês do plano, que termina em 10/11/2026 às 09:00",
   );
   fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
   fireEvent.click(screen.getByRole("button", { name: "Cancelar renovação" }));
@@ -168,9 +166,7 @@ it("desfaz a troca para um plano menor agendada na renovação, sem cobrança", 
     plan: { tier: "large", endsAt: NOV_10 },
   };
   show();
-  expect(
-    screen.getByText(/R\$\s149,00 em 10\/11\/2026 às 12:00 UTC \(Intermediário\)/),
-  ).toBeTruthy();
+  expect(screen.getByText(/R\$\s149,00 em 10\/11\/2026 às 09:00 \(Intermediário\)/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Mudar para/ })).toBeNull();
   expect(screen.queryByRole("button", { name: "Renovar como Intermediário" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Renovar como Grande" }));
@@ -188,7 +184,7 @@ it("desfaz a troca para um plano menor agendada na renovação, sem cobrança", 
   ).toBeTruthy();
 });
 
-it("uma recusa que espera o plano em vigor termina com a data em UTC", async () => {
+it("uma recusa que espera o plano em vigor termina com a data no horário de Brasília", async () => {
   state.data = subscribed();
   state.results["billing:checkout"] = () =>
     Promise.reject(new ConvexError({ code: "PERIOD_CLOSING", availableAt: NOV_10 }));
@@ -199,7 +195,7 @@ it("uma recusa que espera o plano em vigor termina com a data em UTC", async () 
   });
   expect(
     screen.getByText(
-      /a mudança de plano fecha 45 minutos antes da renovação.*Disponível a partir de 10\/11\/2026 às 12:00 UTC\./,
+      /a mudança de plano fecha 45 minutos antes da renovação.*Disponível a partir de 10\/11\/2026 às 09:00\./,
     ),
   ).toBeTruthy();
   expect(screen.queryByText(/dia 1/)).toBeNull();
@@ -302,9 +298,7 @@ it("a assinatura anual mostra a cobrança no aniversário da contratação e nã
   };
   show();
   expect(
-    screen.getByText(
-      /R\$\s1\.490,00 em 10\/10\/2027 às 12:00 UTC \(Intermediário anual, 12 meses\)/,
-    ),
+    screen.getByText(/R\$\s1\.490,00 em 10\/10\/2027 às 09:00 \(Intermediário anual, 12 meses\)/),
   ).toBeTruthy();
   expect(screen.queryByText(/R\$\s149,00/)).toBeNull();
   expect(screen.queryByRole("button", { name: /Mudar para|Renovar como/ })).toBeNull();
@@ -338,7 +332,7 @@ it("sells the annual card only with the switch on: charged at the payment, renew
   fireEvent.click(screen.getByRole("button", { name: "Assinar Grande anual no cartão" }));
   const dialog = screen.getByRole("alertdialog").textContent;
   expect(dialog).toMatch(/R\$\s4\.990,00 são cobrados no pagamento/);
-  expect(dialog).toContain("até o mesmo dia e horário do ano seguinte, em UTC");
+  expect(dialog).toContain("até o mesmo dia e horário do ano seguinte.");
   expect(dialog).not.toMatch(/Nada é cobrado agora|dia 1|Pix/);
   state.results["billing:checkout"] = () =>
     Promise.resolve({ url: "https://checkout.stripe.com/c/pay/cs_annual" });
@@ -397,7 +391,7 @@ it("a monthly card that still renews holds the annual until “Cancelar renovaç
     fireEvent.click(screen.getByRole("button", { name: "Ir para o Stripe" }));
   });
   expect(screen.getByRole("alert").textContent).toContain(
-    "Disponível a partir de 10/11/2026 às 12:00 UTC.",
+    "Disponível a partir de 10/11/2026 às 09:00.",
   );
 });
 
@@ -476,7 +470,7 @@ it("an annual subscription keeps the paid months when its renewal is cancelled a
   expect(screen.getByText("Renovação cancelada. O período pago continua até o fim.")).toBeTruthy();
   state.data = { ...annualSubscription(true), subscriptionTerm: true };
   view.rerender(<PlanBilling org={{ ...owner }} contextKey="test" />);
-  expect(screen.getByText("Nenhuma. O plano termina em 10/10/2027 às 12:00 UTC")).toBeTruthy();
+  expect(screen.getByText("Nenhuma. O plano termina em 10/10/2027 às 09:00")).toBeTruthy();
   // A rescinded term's subscription is not resumed.
   state.results["billing:changeRenewal"] = () =>
     Promise.reject(new ConvexError({ code: "ANNUAL_TERM_RESCINDED" }));
@@ -554,7 +548,7 @@ it("a sale that waits for the plan in force says when it becomes available", asy
   });
   expect(
     screen.getByText(
-      "Esta mudança de plano está indisponível. Confira a situação atual. Disponível a partir de 10/02/2027 às 12:00 UTC.",
+      "Esta mudança de plano está indisponível. Confira a situação atual. Disponível a partir de 10/02/2027 às 09:00.",
     ),
   ).toBeTruthy();
 });
@@ -601,9 +595,7 @@ it("a cobrança fala só do cartão", () => {
   state.data = overview({ annualEnabled: true });
   show();
   expect(
-    screen.getByText(
-      "Cartão com renovação automática todo mês, no dia e horário da contratação, em UTC.",
-    ),
+    screen.getByText("Cartão com renovação automática todo mês, no dia e horário da contratação."),
   ).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Assinar Grande anual no cartão" }));
   expect(screen.getByRole("alertdialog").textContent).not.toContain("Pix");
@@ -635,7 +627,7 @@ it("segue a concessão paga dentro da hora consultada, sem “Sem plano em vigor
   expect(asked).toContain(hour);
   expect(asked.at(-1)).toBe(granted);
   expect(screen.queryByText("Sem plano em vigor")).toBeNull();
-  expect(screen.getByText("Intermediário, até 10/11/2026 às 12:00 UTC")).toBeTruthy();
+  expect(screen.getByText("Intermediário, até 10/11/2026 às 09:00")).toBeTruthy();
 });
 
 it("um início ainda no futuro pelo relógio do navegador é seguido quando chega", async () => {
@@ -665,7 +657,7 @@ it("um início ainda no futuro pelo relógio do navegador é seguido quando cheg
     vi.advanceTimersByTime(1_000);
   });
   expect(asked.at(-1)).toBe(granted);
-  expect(screen.getByText("Intermediário, até 10/11/2026 às 12:00 UTC")).toBeTruthy();
+  expect(screen.getByText("Intermediário, até 10/11/2026 às 09:00")).toBeTruthy();
 });
 
 it("o subtítulo descreve a renovação do ciclo da assinatura", () => {
@@ -706,7 +698,7 @@ it("a mensal substituída pelo anual rescindido não aparece como renovável", a
   show();
   expect(screen.queryByText(/O plano termina em/)).toBeNull();
   expect(screen.queryByRole("button", { name: "Retomar renovação" })).toBeNull();
-  expect(screen.getByText("Intermediário, até 20/11/2026 às 12:00 UTC")).toBeTruthy();
+  expect(screen.getByText("Intermediário, até 20/11/2026 às 09:00")).toBeTruthy();
   cleanup();
   // An unpaid renewal ended the plan: the subscription and its invoice stay, with no new one.
   state.data = {
@@ -750,6 +742,6 @@ it("a mensal substituída pelo anual rescindido não aparece como renovável", a
   // With its own month in force, the cancelled monthly still ends that month and can resume.
   state.data = subscribed({ subscription: cancelled });
   show();
-  expect(screen.getByText("Nenhuma. O plano termina em 10/11/2026 às 12:00 UTC")).toBeTruthy();
+  expect(screen.getByText("Nenhuma. O plano termina em 10/11/2026 às 09:00")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Retomar renovação" })).toBeTruthy();
 });
