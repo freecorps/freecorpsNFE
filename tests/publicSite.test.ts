@@ -912,6 +912,38 @@ describe("distribuição pública estática", () => {
     );
   });
 
+  it("mantém no trilho o nome de cada estação e acende a estação pela rolagem lateral no celular", () => {
+    const doc = parse(landing());
+    const stations = Array.from(doc.querySelectorAll(".station .station-name"), (name) =>
+      name.textContent!.replace(/^\d+/, "").trim(),
+    );
+    expect(stations).toHaveLength(4);
+    // O celular esconde o nome à vista; ele continua no botão para o leitor de tela.
+    expect(
+      Array.from(doc.querySelectorAll(".pipeline-rail button"), (button) => ({
+        station: button.getAttribute("data-station"),
+        name: button.querySelector(".rail-name")?.textContent,
+      })),
+    ).toEqual(stations.map((name, i) => ({ station: String(i), name })));
+    const css = readFileSync("apps/console/src/site/landing/below.css", "utf8");
+    const phones = css.slice(css.indexOf("@media (max-width: 820px) {\n  /* The rail closes"));
+    const hidden = phones.match(/\.rail-name \{([^}]*)\}/)?.[1];
+    expect(hidden).toMatch(/clip-path: inset\(50%\)/);
+    expect(hidden).not.toMatch(/display: none|visibility: hidden/);
+    expect(phones).toMatch(/\.pipeline-rail button \{[^}]*width: 44px;\s*height: 44px;/);
+    // Sem fixar a seção, a estação acende pela entrada e saída no próprio carrossel.
+    expect(phones).toMatch(
+      /@supports \(animation-timeline: view\(\)\) \{\s*@media \(prefers-reduced-motion: no-preference\) and \(max-width: 820px\)/,
+    );
+    expect(phones).toMatch(
+      /\.station \{\s*animation: station-swipe linear both;\s*animation-timeline: view\(inline\);/,
+    );
+    for (const name of ["station-swipe", "station-swipe-figure"]) {
+      const body = css.match(new RegExp(`@keyframes ${name} \\{([\\s\\S]*?)\\n\\}`))?.[1];
+      expect(body, name).toMatch(/entry 0% \{[\s\S]*entry 100%,\s*exit 0% \{[\s\S]*exit 100% \{/);
+    }
+  });
+
   it("deriva todas as operações e escopos do contrato versionado", () => {
     const rows = Array.from(
       contract(Operations).querySelectorAll('[aria-label="Operações REST"] tbody tr'),

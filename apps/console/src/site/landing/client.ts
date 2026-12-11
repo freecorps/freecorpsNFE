@@ -206,7 +206,11 @@ function pipeline() {
   };
   let current = -1;
   const update = () => {
-    const next = walks() ? moves.filter((move) => progress() >= move).length : swiped();
+    let next: number;
+    if (walks()) {
+      const at = progress();
+      next = moves.filter((move) => at >= move).length;
+    } else next = swiped();
     if (next === current) return;
     current = next;
     section.style.setProperty("--reached", String(current));
