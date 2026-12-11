@@ -30,25 +30,37 @@ import { messageForError } from "../lib/errors";
 import { usageAudience, usageMessagesFor, type UsageAudience } from "../billing/usage-messages";
 
 /**
- * Recusas do pedido de exportação (`createExport` em `platform/convex/exports.ts`). Duas
- * exportações em preparo ou dois pedidos no mesmo minuto respondem `RATE_LIMITED`: esperar um
- * minuto só resolve o segundo caso, e a mensagem aponta a lista. Sem papel conhecido, o texto do
- * plano é o neutro.
+ * Recusas do pedido de exportação (`createExport` em `platform/convex/exports.ts`). Dois pedidos
+ * no mesmo minuto ou duas exportações em preparo respondem `RATE_LIMITED`: esperar um minuto
+ * resolve o primeiro caso, e o segundo pede o fim de uma delas, na lista. Uma organização
+ * encerrada só exporta enquanto a janela de exportação está aberta, e é ela que recusa aqui.
  */
 const exportMessages: Record<string, string> = {
   RATE_LIMITED:
-    "Há exportações demais em preparo nesta organização. Aguarde uma delas terminar, na lista de Exportações, e solicite de novo.",
-  ACCESS_DENIED: "Só proprietários e administradores exportam a organização inteira.",
+    "A organização chegou ao limite de exportações: duas por minuto e duas em preparo ao mesmo tempo. Aguarde um minuto, ou o fim de uma exportação em preparo na lista, e solicite de novo.",
   SCOPE_DENIED: "Seu acesso a esta empresa mudou. Recarregue a página para ver o acesso atual.",
-  NOT_FOUND: "Documento indisponível ou seu acesso a ele mudou. Recarregue a página.",
   ENVIRONMENT_DENIED:
     "Este ambiente não tem dados para exportar nesta organização. Escolha outro ambiente no topo da página.",
+  ORGANIZATION_CLOSED: "O prazo para exportar os dados desta organização encerrada terminou.",
+};
+/** Só a exportação da organização inteira é de gestores; a de um documento, de quem o lê. */
+const selectionMessages: Record<"organization" | "document", Record<string, string>> = {
+  organization: {
+    ACCESS_DENIED: "Só proprietários e administradores exportam a organização inteira.",
+  },
+  document: {
+    NOT_FOUND: "Documento indisponível ou seu acesso a ele mudou. Recarregue a página.",
+  },
 };
 /** Mensagem da recusa de um pedido de exportação, com a orientação de plano pelo papel. */
-export function exportError(error: unknown, audience?: UsageAudience) {
+export function exportError(
+  error: unknown,
+  selection: "organization" | "document",
+  audience?: UsageAudience,
+) {
   return messageForError(
     error,
-    { ...usageMessagesFor(audience), ...exportMessages },
+    { ...usageMessagesFor(audience), ...exportMessages, ...selectionMessages[selection] },
     // Sem resposta: a chave é preservada, e a retentativa devolve o pedido já aceito.
     "Não foi possível confirmar o pedido. Confira sua conexão e tente de novo: a mesma solicitação não cria duas exportações.",
     "O servidor recusou a exportação. Recarregue a página e tente de novo.",
@@ -106,7 +118,7 @@ export function ExportDocument({
       return "";
     } catch (error) {
       // The key is kept: a retry after a lost answer returns the request already accepted.
-      return exportError(error);
+      return exportError(error, "document");
     }
   }
   return (
@@ -248,7 +260,7 @@ export function Exports({ org }: { org: Organization }) {
       return "";
     } catch (error) {
       // A chave é preservada: a retentativa devolve o mesmo pedido se o servidor já o aceitou.
-      return exportError(error, usageAudience(org));
+      return exportError(error, "organization", usageAudience(org));
     }
   }
   return (
@@ -565,10 +577,19 @@ function Parts({ exportId }: { exportId: Id<"documentExports"> }) {
       link.download = `export-${exportId}-${part.sequence}.jsonl.gz`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch {
+    } catch (failure) {
+      // The ticket answers with a code; a refused or corrupted transfer has none.
       if (active.current)
         setError(
-          "Download indisponível. O prazo ou seu acesso pode ter mudado. Tente novamente para obter um novo ticket.",
+          messageForError(
+            failure,
+            {
+              NOT_FOUND:
+                "O prazo desta exportação terminou ou seu acesso mudou. Recarregue a página.",
+              RATE_LIMITED: "Muitos downloads em sequência. Aguarde um minuto e tente de novo.",
+            },
+            "Download indisponível. O prazo ou seu acesso pode ter mudado. Tente novamente para obter um novo ticket.",
+          ),
         );
     } finally {
       if (active.current) setBusy(null);

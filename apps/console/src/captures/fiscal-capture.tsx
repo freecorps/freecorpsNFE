@@ -1,6 +1,6 @@
+import { errorCode, messageForError } from "../lib/errors";
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useMutation } from "convex/react";
-import { ConvexError } from "convex/values";
 import type { FunctionReturnType } from "convex/server";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import { api } from "../../../../platform/convex/_generated/api";
@@ -21,8 +21,18 @@ import {
 } from "../ui";
 
 export type ReleaseStatus = FunctionReturnType<typeof api.captureRelease.status>;
-const errorMessage = (e: unknown) =>
-  releaseFailureText(e instanceof ConvexError ? String(e.data?.code) : "");
+/** Sem texto da captura para o código, sessão e plano vêm da tabela comum. */
+const errorMessage = (e: unknown) => {
+  const text = releaseFailureText(errorCode(e));
+  return text !== releaseFailureText("")
+    ? text
+    : messageForError(
+        e,
+        {},
+        "Não foi possível concluir a ação. Confira sua conexão e tente novamente.",
+        text,
+      );
+};
 const intervals = [1, 2, 4, 6, 12, 24];
 const hoursLabel = (hours: number) => (hours === 1 ? "1 hora" : `${hours} horas`);
 /** What the minimum interval means, in the words of the issue (#432). */

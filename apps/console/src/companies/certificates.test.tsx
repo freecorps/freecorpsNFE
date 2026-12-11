@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import { ConvexError } from "convex/values";
-import { Certificates, uploadErrors } from "./certificates";
+import { Certificates, certificateError, uploadErrors } from "./certificates";
 
 const state = vi.hoisted(() => ({ upload: vi.fn(), revoke: vi.fn() }));
 vi.mock("convex/react", () => ({
@@ -116,14 +116,22 @@ it.each([
   ],
   ["UNAUTHENTICATED", "Sua sessão terminou. Entre novamente para continuar."],
   ["OUTRO_CODIGO", "Não foi possível concluir a ação. Confira seu acesso e tente novamente."],
-])("desativar recusado com %s mostra a causa no diálogo", async (code, text) => {
-  state.revoke.mockRejectedValue(new ConvexError({ code }));
+])("o envio do A1 recusado com %s mostra a causa", (code, text) => {
+  // The upload form reads the file through FormData, which jsdom leaves empty: the refusal is
+  // checked on the message the form shows, the same one the deactivation below renders.
+  expect(certificateError(new ConvexError({ code }))).toBe(text);
+});
+
+it("desativar recusado mostra a causa no diálogo", async () => {
+  state.revoke.mockRejectedValue(new ConvexError({ code: "UNAUTHENTICATED" }));
   render(<Certificates org={org} company={company} certificates={page([active])} />);
   fireEvent.click(screen.getByRole("button", { name: "Desativar versão 1" }));
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirmar desativação" }));
   });
-  expect(screen.getByRole("alertdialog").textContent).toContain(text);
+  expect(screen.getByRole("alertdialog").textContent).toContain(
+    "Sua sessão terminou. Entre novamente para continuar.",
+  );
 });
 
 it("desativar sem resposta fala da conexão, não do acesso", async () => {

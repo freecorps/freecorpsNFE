@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { commonMessages, errorCode } from "./errors";
+import { usageMessages } from "../billing/usage-messages";
 import { Button } from "../ui/button";
 import { Callout, StatusBadge } from "../ui/layout";
 import { todayInBrasilia } from "./format";
@@ -241,7 +242,7 @@ function refusal(code: string, label: string, conflict?: string) {
         "Não há DANFE para este documento: ele só existe para a NF-e modelo 55 com o XML completo preservado. O XML original continua disponível."
       );
     case "ORIGINAL_UNAVAILABLE":
-      return "O XML original deste documento não está mais guardado, e o arquivo não pode ser entregue. Fale com o suporte informando a chave do documento.";
+      return "Um XML original deste documento (a nota ou um cancelamento) não está mais guardado, e o arquivo não pode ser entregue. Fale com o suporte informando a chave do documento.";
     case "UNAVAILABLE":
       return `O servidor não conseguiu entregar o ${label} agora. Tente de novo em alguns minutos.`;
   }
@@ -264,17 +265,33 @@ function ticketFailure(error: unknown, label: string, conflict?: string) {
     final: finalCodes.has(code),
   };
 }
-/** `error.code` do corpo JSON de uma resposta recusada, ou "" se o corpo não o tem. */
-async function responseCode(response: Response) {
+/** O `error` do corpo JSON de uma resposta recusada, ou vazio se o corpo não o tem. */
+async function responseError(response: Response) {
   try {
     const body: unknown = await response.json();
     const error = body && typeof body === "object" && "error" in body ? body.error : null;
-    return error && typeof error === "object" && "code" in error && typeof error.code === "string"
-      ? error.code
-      : "";
+    if (!error || typeof error !== "object") return { code: "" };
+    return {
+      code: "code" in error && typeof error.code === "string" ? error.code : "",
+      message: "message" in error && typeof error.message === "string" ? error.message : "",
+      retryable: "retryable" in error ? error.retryable : undefined,
+    };
   } catch {
-    return "";
+    return { code: "" };
   }
+}
+/**
+ * A rota REST devolve o vocabulário público (`platform/convex/lib/publicErrors.ts`): a cota do
+ * plano chega como `RATE_LIMITED` sem retentativa, e plano fora da vigência ou termos pendentes
+ * como `SCOPE_DENIED` com o próprio texto em pt-BR. Esperar não resolve nenhum dos dois.
+ */
+function planRefusal(error: Awaited<ReturnType<typeof responseError>>) {
+  if (error.code === "RATE_LIMITED" && error.retryable === false)
+    return usageMessages.QUOTA_EXCEEDED!;
+  // The key wording ("A chave ...") never reaches a console session; any other text is the plan's.
+  if (error.code === "SCOPE_DENIED" && error.message && !error.message.startsWith("A chave"))
+    return error.message;
+  return null;
 }
 class Refused extends Error {
   readonly final: boolean;
@@ -285,7 +302,10 @@ class Refused extends Error {
 }
 /** Recusa do download pela resposta: o código do corpo e, sem ele, o status HTTP. */
 async function downloadFailure(response: Response, label: string, conflict?: string) {
-  const code = await responseCode(response);
+  const error = await responseError(response);
+  const { code } = error;
+  const plan = planRefusal(error);
+  if (plan) return new Refused(plan, true);
   const message =
     refusal(code, label, conflict) ??
     (response.status === 404

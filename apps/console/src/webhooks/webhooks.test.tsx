@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ConvexError } from "convex/values";
 import { afterEach, expect, it, vi } from "vite-plus/test";
-import { EndpointForm, Rotation, urlRefused } from "./webhooks";
+import { EndpointForm, Rotation, urlRefused, webhookError } from "./webhooks";
 
 const server = vi.hoisted(() => ({ refusal: {} as Record<string, string> }));
 vi.mock("convex/react", () => ({
@@ -98,4 +98,13 @@ it("no cadastro, a sessão vencida pede para entrar de novo", async () => {
   server.refusal = { code: "UNAUTHENTICATED" };
   await submit("https://receiver.example.com/webhook");
   expect(screen.getByRole("alert").textContent).toContain("Sua sessão terminou.");
+});
+
+it("INVALID_REQUEST diz o que cada ação recusou", () => {
+  const invalid = new ConvexError({ code: "INVALID_REQUEST" });
+  expect(webhookError(invalid, "test")).toBe("Ative o destino antes de enviar um teste.");
+  expect(webhookError(invalid, "retry")).toBe(
+    "Este reenvio não foi aceito. Recarregue a página e tente de novo.",
+  );
+  expect(webhookError(new Error("rede"), "retry")).toContain("Confira sua conexão");
 });

@@ -1,3 +1,4 @@
+import { errorCode, messageForError } from "../lib/errors";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
@@ -263,7 +264,7 @@ function stopped(op: Operation, production: boolean): RecoveryStatus {
 
 /** Refusal of the request itself, before any operation. */
 function requestFailure(error: unknown, production: boolean): string {
-  const code = error instanceof ConvexError ? String(error.data?.code) : "";
+  const code = errorCode(error);
   if (code === "ACCESS_DENIED" || code === "SCOPE_DENIED")
     return "Somente Operador, Administrador ou Proprietário recupera uma NF-e pela chave. Nada foi enviado.";
   if (code === "NOT_FOUND")
@@ -273,7 +274,12 @@ function requestFailure(error: unknown, production: boolean): string {
   return (
     integrationRecordMessage(error) ??
     captureFailureText(code, production) ??
-    "Não foi possível pedir a recuperação. Confira sua conexão e tente de novo: a mesma chave reaproveita o pedido, sem duplicar."
+    messageForError(
+      error,
+      {},
+      "Não foi possível pedir a recuperação. Confira sua conexão e tente de novo: a mesma chave reaproveita o pedido, sem duplicar.",
+      "O servidor recusou a recuperação. Recarregue a página e tente de novo; nada foi enviado.",
+    )
   );
 }
 

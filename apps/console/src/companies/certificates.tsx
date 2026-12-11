@@ -61,7 +61,7 @@ const messages: Record<string, string> = {
   DEMONSTRATION_READ_ONLY:
     "A empresa de demonstração não recebe certificado. Cadastre a sua empresa para enviar o A1.",
 };
-function errorMessage(error: unknown) {
+export function certificateError(error: unknown) {
   return messageForError(
     error,
     messages,
@@ -88,7 +88,7 @@ function Upload({ org, company }: { org: Organization; company: Company }) {
   const upload = useAction(api.certificateWorker.upload);
   const { guard, dialog } = useRecentLogin();
   const formRef = useRef<HTMLFormElement>(null);
-  const { busy, error, run, clearError } = useAsyncAction(errorMessage);
+  const { busy, error, run, clearError } = useAsyncAction(certificateError);
   const [fileName, setFileName] = useState(""),
     [errors, setErrors] = useState<{ pfx?: string; password?: string }>({});
   useEffect(() => {
@@ -269,7 +269,7 @@ function CertificateRow({
       await revoke({ organizationId: org.id, companyId: company.id, id: cert.id });
       return "";
     } catch (error) {
-      return errorMessage(error);
+      return certificateError(error);
     }
   }
   const canDeactivate =

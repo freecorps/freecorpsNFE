@@ -285,7 +285,7 @@ it.each([
     /já usou as 12 retomadas.*Fale com o suporte informando a referência/,
   ],
   ["RECONCILIATION_REQUIRED", /resultado externo é incerto.*Não faça um novo pedido/],
-  ["ATTEMPTS_EXHAUSTED", /esgotou as tentativas.*Corrija a causa indicada em Situação/],
+  ["ATTEMPTS_EXHAUSTED", /esgotou as tentativas.*Corrija a causa da última falha/],
   ["OPERATION_CONFLICT", /mudou de estado enquanto a página estava aberta/],
   ["UNAUTHENTICATED", /Sua sessão terminou. Entre novamente/],
   ["OUTRO_CODIGO", /O servidor recusou a ação. Recarregue a página/],

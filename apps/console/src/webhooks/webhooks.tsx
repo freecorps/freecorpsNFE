@@ -89,7 +89,7 @@ const invalidRequest = {
   retry: "Este reenvio não foi aceito. Recarregue a página e tente de novo.",
 } as const;
 type WebhookAction = keyof typeof invalidRequest;
-function message(error: unknown, action: WebhookAction) {
+export function webhookError(error: unknown, action: WebhookAction) {
   if (errorCode(error) === "INVALID_REQUEST" && refusedField(error) === "url") return urlRefused;
   // Quota and plan never come from these mutations: they pause the delivery, whose row explains
   // them by role.
@@ -402,7 +402,7 @@ export function EndpointForm({
   const { busy, error, run } = useAsyncAction((failure) => {
     refusedNow.current = refusedField(failure);
     setRefused(refusedNow.current);
-    return message(failure, "save");
+    return webhookError(failure, "save");
   });
   const formId = endpoint ? "webhook-edit" : "webhook-create";
   const urlError = error && refused === "url" ? error : "";
@@ -544,7 +544,7 @@ function EndpointDetail({
   // The refusal is read for the action that ran: the test and the switch refuse different fields.
   const acting = useRef<WebhookAction>("test");
   const { busy, error, run, clearError } = useAsyncAction((failure) =>
-    message(failure, acting.current),
+    webhookError(failure, acting.current),
   );
   const area = useRef<HTMLDivElement>(null);
   function act(kind: "test" | "toggle") {
@@ -660,7 +660,7 @@ function EndpointDetail({
 export function Rotation({ endpoint, close }: { endpoint: Endpoint; close: () => void }) {
   const rotate = useMutation(api.webhooks.rotate);
   const { secret, discard, receive } = useSecretOnce();
-  const { busy, error, run } = useAsyncAction((failure) => message(failure, "rotate"));
+  const { busy, error, run } = useAsyncAction((failure) => webhookError(failure, "rotate"));
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -773,7 +773,7 @@ function DeliveryRow({ org, delivery: d }: { org: Organization; delivery: Delive
       await retry({ deliveryId: d.id, expectedGeneration: d.generation, key: crypto.randomUUID() });
       return "";
     } catch (e) {
-      return message(e, "retry");
+      return webhookError(e, "retry");
     }
   }
   const [tone, state] = states[d.state];
