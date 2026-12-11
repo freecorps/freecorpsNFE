@@ -1267,11 +1267,14 @@ DANFE. A alíquota sai por `formatRate`, como no DANFE e no DANFSe (`2.5000`
 vira `2,50%`); o console não completa casas em quantidade, e `formatBRL`
 arredonda totais para centavos de propósito. `formatDateTime` e as demais
 funções de epoch são para instantes do sistema, no fuso do navegador; prazo
-contratado em UTC (vigência do plano, período de cota) sai por
-`formatUtcInstant`, igual em qualquer fuso. A forma da palavra para uma
-contagem sai de `plural`, com 0 no plural ("0 arquivos"), e o número
-inteiro de uma contagem ou limite sai de `formatInteger` ("3.945"). Mensagens
-de erro por código do servidor passam por `messageForError` (`errors.ts`), com
+contratado, que o servidor calcula em UTC (vigência do plano, período de
+cota), sai por `formatBrasiliaInstant` no horário de Brasília, igual em
+qualquer fuso; a tela diz uma vez que é esse o horário e não fala em UTC.
+Tamanho de arquivo sai em KB e MB, múltiplos de 1.024 (`formatBytes`), sem
+KiB nem MiB. A forma da palavra para uma contagem sai de `plural`, com 0 no
+plural ("0 arquivos"), e o número inteiro de uma contagem ou limite sai de
+`formatInteger` ("3.945"). Mensagens de erro por código do servidor passam
+por `messageForError` (`errors.ts`), com
 a tabela de cada área. Sessão, situação da organização, limite por minuto e
 plano vêm da tabela comum (`commonMessages`), que a da área substitui quando
 a tela tem uma ação mais precisa. Um código que nenhuma tabela conhece é uma

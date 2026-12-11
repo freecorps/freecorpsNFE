@@ -3,7 +3,9 @@
 
 import { formatInteger } from "../lib/format";
 
-const units = ["KiB", "MiB", "GiB", "TiB"] as const;
+// Multiples of 1.024, named as people read them on their computer ("KB", "MB"), the same
+// units as the import and certificate limits (#732).
+const units = ["KB", "MB", "GB", "TB"] as const;
 
 /**
  * `count` and the noun in the right number: "1 reservado", "0 reservados", "3.945 reservados".
@@ -15,9 +17,9 @@ export function counted(count: number, one: string, other: string) {
 }
 
 /**
- * Bytes in binary units with one decimal, rounded half up: 9.805 is "9,6 KiB", 1.048.576 is
- * "1 MiB". Below 1 KiB it stays in bytes. The unit only goes up when the rounded value reaches
- * 1.024 of the one below, so 1.048.575 bytes reads "1 MiB", never "1.024 KiB".
+ * Bytes in binary units with one decimal, rounded half up: 9.805 is "9,6 KB", 1.048.576 is
+ * "1 MB". Below 1 KB it stays in bytes. The unit only goes up when the rounded value reaches
+ * 1.024 of the one below, so 1.048.575 bytes reads "1 MB", never "1.024 KB".
  */
 export function formatBytes(bytes: number) {
   if (!Number.isSafeInteger(bytes) || bytes < 0) return "";

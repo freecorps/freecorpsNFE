@@ -1139,8 +1139,9 @@ em vigor no `asOf`.
   aparece como data de renovação; senão, o termo diz que não renova. Um
   termo agendado com a ativação recusada aparece como
   "Início pendente". O reembolso calculado não aparece. Início, fim,
-  segmentos e fim do acesso aparecem como instantes UTC
-  (`formatUtcInstant`, `apps/console/src/lib/format.ts`).
+  segmentos e fim do acesso aparecem no horário de Brasília, o mesmo
+  instante calculado em UTC (`formatBrasiliaInstant`,
+  `apps/console/src/lib/format.ts`).
 - **Upgrade.** Com o anual à venda e sem termo agendado, o termo `active`
   que cobre o instante traz `upgrade`: o preço de `termUpgradeCents`, os
   meses restantes, `from`, o início do mês corrente do termo, e `closesAt`,
@@ -1453,7 +1454,7 @@ simulados, em `apps/console/src/billing/plans.test.tsx` e
 `apps/console/src/billing/plans-billing.test.tsx`: o anual escondido com o
 interruptor desligado, o preço e a economia, os planos pagos apontando para
 Cobrança, o anual no cartão cobrado no pagamento, sem "dia 1", o Checkout
-anual aberto, a próxima cobrança anual e o fim do plano como instantes UTC,
+anual aberto, a próxima cobrança anual e o fim do plano no horário de Brasília,
 o aviso de substituição do mensal e a recusa com a data, o termo em vigor,
 agendado, pendente e rescindido, o upgrade pelo Checkout, fechado nas
 últimas 72 horas, as pendências e as mensagens de cada código; a leitura do
@@ -1485,7 +1486,7 @@ pelo termo anual (`platform/convex/billingMonthly.test.ts` e
 renovação parada e, no anual no cartão, pelo mensal maior em vigor
 (`platform/convex/billingAnnualCheckout.test.ts`).
 A tela, em `apps/console/src/billing/plans-billing.test.tsx`, mostra a próxima
-cobrança e o fim do plano como instantes UTC, sem "dia 1".
+cobrança e o fim do plano no horário de Brasília, sem "dia 1".
 
 ### Prova do mensal no Stripe de teste (#668)
 

@@ -45,7 +45,7 @@ it("valida arquivo e senha antes de enviar, com mensagens em pt-BR", () => {
   expect(uploadErrors(file("a.txt", 10), "").pfx).toMatch(/\.pfx ou \.p12/);
   expect(uploadErrors(file("a.pfx", 0), "").pfx).toMatch(/vazio/);
   expect(uploadErrors(file("a.p12", 300 * 1024), "").pfx).toBe(
-    "O arquivo tem 300 KiB; o limite é 256 KiB.",
+    "O arquivo tem 300 KB; o limite é 256 KB.",
   );
   expect(uploadErrors(file("a.PFX", 10), "x".repeat(1025)).password).toMatch(/1024 bytes/);
   expect(uploadErrors(file("a.PFX", 10), "")).toEqual({});
@@ -54,6 +54,8 @@ it("valida arquivo e senha antes de enviar, com mensagens em pt-BR", () => {
 it("sem arquivo, o erro aparece junto ao seletor em pt-BR e nada sai", async () => {
   render(<Certificates org={org} company={company} certificates={page([])} />);
   const input = screen.getByLabelText("Arquivo A1/PFX");
+  // O limite sai em KB, a unidade que a pessoa lê no computador (#732).
+  expect(screen.getByText("Arquivo .pfx ou .p12 de até 256 KB.")).toBeTruthy();
   expect(screen.getByText("Escolher arquivo")).toBeTruthy();
   expect(screen.getByText("Nenhum arquivo escolhido")).toBeTruthy();
   const form = input.closest("form")!;
