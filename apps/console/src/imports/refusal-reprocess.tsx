@@ -7,7 +7,7 @@ import { api } from "../../../../platform/convex/_generated/api";
 import { Button } from "../ui/button";
 import { Callout } from "../ui/layout";
 import { usageFailure, type UsageOrg } from "../billing/usage-errors";
-import { codeLabel } from "../operations/operation-labels";
+import { codeLabel } from "../operations/operation-codes";
 
 /** The children `status` counts: `STATUS_LIMIT` in `platform/convex/refusalReprocess.ts`. */
 const STATUS_LIMIT = 200;
