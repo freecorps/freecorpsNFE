@@ -11,6 +11,7 @@ on:
   schedule:
     - cron: "*/5 * * * *"
   workflow_dispatch:
+  pull_request:
 
 permissions:
   contents: read
@@ -42,3 +43,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           ALERT_ASSIGNEE: wolf-stievano
         run: node scripts/triage/uptime-monitor.mjs
+      - name: Failure path (throwaway proof, revert before merge)
+        run: |
+          node -e 'const f="deploy/platform-release.json";const fs=require("fs");const p=JSON.parse(fs.readFileSync(f,"utf8"));p.target.frontend="https://uptime-proof.invalid";fs.writeFileSync(f,JSON.stringify(p))'
+          node scripts/triage/uptime-monitor.mjs --dry-run
