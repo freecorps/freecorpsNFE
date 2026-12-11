@@ -137,10 +137,11 @@ it("publica uma só geração concorrente, fixa páginas e comprova rollback", a
   await f.publish(first, 2);
   expect((await f.read()).manifest.version).toBe("v1");
   const audit = await f.t.run((ctx) =>
+    // A auditoria não tem mais índice por dataset (#630): nenhuma função a lê por ele.
     ctx.db
       .query("referenceAudit")
-      .withIndex("by_dataset", (q) => q.eq("dataset", "ncm"))
-      .take(10),
+      .take(10)
+      .then((rows) => rows.filter((row) => row.dataset === "ncm")),
   );
   expect(audit).toHaveLength(3);
   expect(audit[2]?.previousVersionId).not.toBe(first);

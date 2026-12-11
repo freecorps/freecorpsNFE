@@ -63,3 +63,38 @@ problema, mas o código atual não publica sobre essas linhas. Antes de
 atualizar o deployment restaurado, publique nele um commit entre a #516, que
 trouxe `dropCustody`, e o merge da #511, rode o runner como acima e só então
 publique o código atual.
+
+## Remover um índice
+
+Remover um índice do schema não regrava linhas: o push do Convex apaga o
+índice ao publicar, e cada escrita na tabela passa a atualizar um índice a
+menos. É mudança de deploy, e o merge na `main` a publica. Antes de remover:
+
+1. Prove que nenhuma função o lê: retire o índice do schema e rode
+   `bun run platform:check`. O `withIndex` é tipado pelo schema, então cada
+   leitor em `platform/convex/` (funções, `testing/` e testes) vira erro de
+   tipo.
+2. Procure o nome do índice no que o tipo não vê: `git grep` em `scripts/`,
+   `apps/console/e2e/` e nas consultas montadas como texto
+   (`scripts/lib/hosted-proof.mjs` recebe tabela e índice por argumento).
+3. Leitor de um índice que é prefixo de outro pode passar para o maior só
+   quando lê um conjunto (`take`, `collect`, drenagem) sem depender da ordem
+   dos empates; paginação com cursor guardado ou lista mostrada em ordem de
+   criação ficam no índice atual, porque o cursor e a ordem mudam.
+
+Voltar atrás é publicar o índice de novo: o Convex o reconstrói antes de
+ativar o deploy, e uma tabela grande pode precisar de `staged: true`.
+
+A #630 removeu assim, com a prova dos passos 1 e 2 na PR: `imports` por
+organização, empresa, projeto e ambiente; `coldArchiveEntries.by_originalId`;
+`coldArchiveRuns.by_key` e `by_noticeMail_state_and_noticeAt`; `by_expiresAt`
+de `operationalAudit`, `operationalNotifications`, `adConversions` e
+`documentDownloads`; `organizationClosures.by_state`;
+`referenceAudit.by_dataset`; `stripeConnections.by_organizationId`; e os
+prefixos `documentVersions.by_operationId` e o de `usageTotals` sem a faixa.
+Ficaram, pelo passo 3, `documentVersions.by_documentId` (indexação do
+histórico pagina com cursor guardado), `documentVersions.by_artifactId`
+(provas hospedadas leem os mais novos por criação),
+`memberships.by_organizationId_and_state` (o acesso dos membros a uma empresa
+pagina em ordem de entrada) e `documentFiscalEvidence.by_documentId_ruleVersion` (projeção
+pagina com cursor).

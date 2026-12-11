@@ -4,7 +4,7 @@ import { useQuery } from "../lib/convex-query";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Organization } from "../organizations/organizations";
 import { usageArgs, usageAsOf } from "../lib/page-queries";
-import { formatDateTime, formatUtcInstant } from "../lib/format";
+import { formatDateTime, formatInteger, formatUtcInstant } from "../lib/format";
 import { environmentNames, type ProductEnvironment } from "../lib/deployment";
 import { useProductEnvironment } from "../lib/product-environment";
 import { FormField, Select } from "../ui/form";
@@ -67,7 +67,6 @@ const notesDescription: [string, string, string] = [
   "Cada nota que entrou em Produção neste mês, por importação ou captura, conta uma vez por empresa. Resumo, XML completo e eventos da mesma nota contam uma vez só. Ao chegar ao limite, novas importações e consultas de captura são recusadas; o que já foi aceito entra inteiro.",
   "Uma nota nova por empresa, publicada pela primeira vez na medição: a NF-e pela chave de acesso, a NFS-e pelo número. Reprocessamento, resumo, XML completo e eventos da mesma nota não somam; a mesma nota em outra empresa soma. Os reservados são arquivos de importação aguardando processamento: cada um ocupa uma nota até ser processado ou expirar.",
 ];
-const integer = new Intl.NumberFormat("pt-BR");
 type Overview = FunctionReturnType<typeof api.usage.overview>;
 type Row = Overview["environments"]["sandbox"][number];
 type Period = Overview["period"];
@@ -260,7 +259,7 @@ function PlanSummary({
             ? `Sem vencimento, a partir de ${formatUtcInstant(plan.startsAt)}. As cotas renovam a cada mês, em UTC.`
             : `${formatUtcInstant(plan.startsAt)} até ${formatUtcInstant(plan.endsAt)}`,
       },
-      { term: "Concorrência", value: integer.format(plan.concurrency) },
+      { term: "Concorrência", value: formatInteger(plan.concurrency) },
     );
   facts.push(
     updated
@@ -360,7 +359,7 @@ function Metric({
   const full = limit !== null && used >= limit;
   const share = limit === null ? 0 : usedPercent(used, limit);
   const bytes = row.metric === "bytes";
-  const amount = (value: number) => (bytes ? formatBytes(value) : integer.format(value));
+  const amount = (value: number) => (bytes ? formatBytes(value) : formatInteger(value));
   const [title, plain, technical] =
     row.metric === "documents" && byNotes(plan, environment)
       ? notesDescription

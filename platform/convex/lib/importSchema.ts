@@ -28,12 +28,6 @@ export const importTables = {
     createdAt: v.number(),
   })
     .index("by_organizationId_and_projectId_and_key", ["organizationId", "projectId", "key"])
-    .index("by_organizationId_and_companyId_and_projectId_and_environment", [
-      "organizationId",
-      "companyId",
-      "projectId",
-      "environment",
-    ])
     .index("by_organizationId_and_companyId_and_environment", [
       "organizationId",
       "companyId",
@@ -232,7 +226,6 @@ export const importTables = {
     completedAt: v.optional(v.number()),
     publishedAt: v.optional(v.number()),
   })
-    .index("by_operationId", ["operationId"])
     .index("by_parentVersionId", ["parentVersionId"])
     .index("by_operationId_entryIndex", ["operationId", "entryIndex"])
     .index("by_documentId", ["documentId"])

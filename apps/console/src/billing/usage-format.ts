@@ -1,7 +1,8 @@
 // Quantities of the Uso e plano screen, in pt-BR. Bytes go through BigInt and integer rounding,
 // so a limit shows the same unit and decimal on every machine; no step uses floating point.
 
-const integer = new Intl.NumberFormat("pt-BR");
+import { formatInteger } from "../lib/format";
+
 const units = ["KiB", "MiB", "GiB", "TiB"] as const;
 
 /**
@@ -10,7 +11,7 @@ const units = ["KiB", "MiB", "GiB", "TiB"] as const;
  * which is not how the console writes. Counts here are whole numbers, so only 1 is singular.
  */
 export function counted(count: number, one: string, other: string) {
-  return `${integer.format(count)} ${count === 1 ? one : other}`;
+  return `${formatInteger(count)} ${count === 1 ? one : other}`;
 }
 
 /**
@@ -37,7 +38,7 @@ export function formatBytes(bytes: number) {
   }
   const whole = tenths / 10n;
   const decimal = tenths % 10n;
-  return `${integer.format(whole)}${decimal ? `,${decimal}` : ""} ${units[index]}`;
+  return `${formatInteger(whole)}${decimal ? `,${decimal}` : ""} ${units[index]}`;
 }
 
 /**

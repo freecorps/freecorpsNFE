@@ -92,8 +92,7 @@ export const observabilityTables = {
     .index("by_organizationId_and_operationId", ["organizationId", "operationId"])
     .index("by_organizationId_and_eventId", ["organizationId", "eventId"])
     .index("by_organizationId_and_target", ["organizationId", "target"])
-    .index("by_organizationId_and_expiresAt", ["organizationId", "expiresAt"])
-    .index("by_expiresAt", ["expiresAt"]),
+    .index("by_organizationId_and_expiresAt", ["organizationId", "expiresAt"]),
   operationalMonitors: defineTable({
     ...scopeFields,
     ownerMembershipId: v.id("memberships"),
@@ -169,8 +168,7 @@ export const observabilityTables = {
     expiresAt: v.number(),
   })
     .index("by_organizationId", ["organizationId"])
-    .index("by_organizationId_and_expiresAt", ["organizationId", "expiresAt"])
-    .index("by_expiresAt", ["expiresAt"]),
+    .index("by_organizationId_and_expiresAt", ["organizationId", "expiresAt"]),
   /**
    * Unexpected errors of the console, the Worker and the backend (#665), one row per fingerprint
    * (`platformErrors.ts`). Saneado por `platform/error-report.ts`: no organization, company,

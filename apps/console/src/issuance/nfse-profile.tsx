@@ -48,7 +48,7 @@ import {
   referenceLabels,
   roundingLabels,
 } from "./exchange-rule";
-import { formatRate, todayInBrasilia } from "../lib/format";
+import { formatDateTime, formatRate, todayInBrasilia } from "../lib/format";
 import { draftDifferences, hasDraft, useFormDraft, type DraftScope } from "../lib/form-drafts";
 import { DraftConflictNotice, DraftRecovered } from "../companies/draft-notices";
 import {
@@ -947,7 +947,7 @@ function ProfileContent({
           editing
             ? "Os campos só mudam no servidor quando você salvar. O servidor confere as mesmas regras de novo."
             : profile
-              ? `Versão ${profile.version}, atualizada em ${new Date(profile.updatedAt).toLocaleString("pt-BR")}.`
+              ? `Versão ${profile.version}, atualizada em ${formatDateTime(profile.updatedAt)}.`
               : manage
                 ? "Nenhum perfil configurado. Crie o perfil para liberar a emissão desta empresa."
                 : "Nenhum perfil configurado. Um proprietário ou administrador pode criá-lo."
