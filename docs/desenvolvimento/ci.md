@@ -1319,9 +1319,9 @@ Ele lê o `/health` da API e o `/build.json` do console e abre ou fecha a issue
 O workflow `Deploy alert` (`.github/workflows/deploy-alert.yml`) roda por
 `workflow_run` quando um run de `Deploy production` da `main` termina. Roda o
 código da `main`, com `actions: read` e `issues: write`, sem segredo e sem
-checkout do código do run. Falha (`failure`, `timed_out` ou `startup_failure`)
-abre a issue `deploy-alert`, atribuída ao dono, ou comenta na aberta; um run
-que publicou comenta e fecha a issue (`scripts/triage/deploy-alert.mjs`). O
+checkout do código do run. Falha (`failure` ou `timed_out`) abre a issue
+`deploy-alert`, atribuída ao dono, ou comenta na aberta; o run verde do topo
+da `main` comenta e fecha a issue (`scripts/triage/deploy-alert.mjs`). O
 roteiro está em
 [monitoramento.md](../operacao/monitoramento.md#deploy-vermelho).
 

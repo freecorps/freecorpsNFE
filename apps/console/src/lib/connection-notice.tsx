@@ -101,7 +101,7 @@ export function ConnectionBanner() {
         !versionDismissed && (
           <Callout
             tone="info"
-            title="Uma versão nova do console foi publicada."
+            title="O console foi atualizado."
             actions={
               <Button size="sm" onClick={() => window.location.reload()}>
                 Recarregar a página
@@ -111,8 +111,8 @@ export function ConnectionBanner() {
             dismissLabel="Fechar o aviso de versão nova"
           >
             <p>
-              Esta aba ainda usa a versão anterior. Termine o que está fazendo e recarregue para
-              usar a versão atual.
+              Esta aba usa uma versão que não é mais a publicada. Termine o que está fazendo e
+              recarregue para usar a atual.
             </p>
           </Callout>
         )

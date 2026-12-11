@@ -1,12 +1,13 @@
 name: Deploy alert
 
 # Opens an issue with the `deploy-alert` label, assigned to the owner, when a run of Deploy
-# production on main ends in failure, and comments on it and closes it when a later run publishes
-# (#682, scripts/triage/deploy-alert.mjs, docs/operacao/monitoramento.md). Without it a red deploy
+# production on main ends in failure, and comments on it and closes it when the run of main's tip
+# ends green (#682, scripts/triage/deploy-alert.mjs, docs/operacao/monitoramento.md). Without it a
+# red deploy
 # reaches only GitHub's default e-mail to whoever pushed. workflow_run runs main's code with the
 # base repository's token; it checks out no code of the run it reads, has no secret, only reads
-# the run's jobs and writes issues. A run that did not start at all is covered by the Startup
-# failure alert.
+# the run's jobs and main's tip and writes issues. A run that did not start (startup_failure) is
+# left to the Startup failure alert.
 on:
   workflow_run:
     workflows: [Deploy production]
@@ -43,6 +44,6 @@ jobs:
           CONCLUSION: ${{ github.event.workflow_run.conclusion }}
           DEPLOY_RUN_ID: ${{ github.event.workflow_run.id }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          CHECK_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           ALERT_ASSIGNEE: wolf-stievano
         run: node scripts/triage/deploy-alert.mjs

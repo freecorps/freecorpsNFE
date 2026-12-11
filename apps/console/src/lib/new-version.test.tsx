@@ -126,7 +126,7 @@ describe("aviso de versão nova", () => {
     expect(screen.getByRole("status").textContent).toBe("");
     vi.advanceTimersByTime(CHECK_EVERY_MS);
     await settle();
-    expect(screen.getByText("Uma versão nova do console foi publicada.")).toBeTruthy();
+    expect(screen.getByText("O console foi atualizado.")).toBeTruthy();
     const reload = vi.fn();
     vi.stubGlobal("location", { reload });
     fireEvent.click(screen.getByRole("button", { name: "Recarregar a página" }));
@@ -137,10 +137,10 @@ describe("aviso de versão nova", () => {
     rerender(<ConnectionBanner />);
     act(() => void vi.advanceTimersByTime(10_000));
     expect(screen.getByText("Não conseguimos falar com o servidor.")).toBeTruthy();
-    expect(screen.queryByText("Uma versão nova do console foi publicada.")).toBeNull();
+    expect(screen.queryByText("O console foi atualizado.")).toBeNull();
     connection.isWebSocketConnected = true;
     rerender(<ConnectionBanner />);
-    expect(screen.getByText("Uma versão nova do console foi publicada.")).toBeTruthy();
+    expect(screen.getByText("O console foi atualizado.")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Fechar o aviso de versão nova" }));
     expect(screen.getByRole("status").textContent).toBe("");

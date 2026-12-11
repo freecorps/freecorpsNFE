@@ -20,7 +20,11 @@ type Issue = {
 };
 
 /** As issues e os jobs do run na API do GitHub. */
-function fakeRepository(issues: Issue[] = [], jobs: { conclusion: string | null }[] = []) {
+function fakeRepository(
+  issues: Issue[] = [],
+  jobs: { conclusion: string | null }[] = [],
+  tip = sha,
+) {
   const calls: string[] = [];
   const request = async (input: string, init?: GithubRequestInit) => {
     const url = new URL(input);
@@ -29,6 +33,8 @@ function fakeRepository(issues: Issue[] = [], jobs: { conclusion: string | null 
     calls.push(`${method} ${path}`);
     const body = init?.body ? (JSON.parse(init.body) as Record<string, unknown>) : {};
     if (method === "GET" && path === "/actions/runs/42/jobs") return Response.json({ jobs });
+    if (method === "GET" && path === "/branches/main")
+      return Response.json({ commit: { sha: tip } });
     if (method === "GET" && path === "/issues")
       return Response.json(
         issues
@@ -95,7 +101,7 @@ const openAlert = (): Issue => ({
 });
 
 describe("alerta de deploy vermelho", () => {
-  it.each(["failure", "timed_out", "startup_failure"])(
+  it.each(["failure", "timed_out"])(
     "deploy em %s abre uma issue atribuída ao dono com o run e o commit",
     async (conclusion) => {
       const repository = fakeRepository();
@@ -125,7 +131,7 @@ describe("alerta de deploy vermelho", () => {
     expect(await run(repository, "success")).toEqual({ action: "closed" });
     expect(repository.issues[0]!.state).toBe("closed");
     expect(repository.issues[0]!.comments).toEqual([
-      `${CLOSING_PREFIX}: o run ${runUrl} publicou \`${sha.slice(0, 7)}\` em 2026-12-11T12:05Z.`,
+      `${CLOSING_PREFIX}: o run ${runUrl} do topo da \`main\` (\`${sha.slice(0, 7)}\`) terminou verde em 2026-12-11T12:05Z.`,
     ]);
   });
 
@@ -141,7 +147,14 @@ describe("alerta de deploy vermelho", () => {
     expect(repository.issues[0]!.state).toBe("open");
   });
 
-  it.each(["cancelled", "skipped", "neutral"])(
+  it("um run antigo reexecutado que passa não fecha o alerta: a produção ficou atrás da main", async () => {
+    const repository = fakeRepository([openAlert()], [{ conclusion: "success" }], "e".repeat(40));
+    expect(await run(repository, "success")).toEqual({ action: "none" });
+    expect(repository.issues[0]!.state).toBe("open");
+    expect(repository.issues[0]!.comments).toEqual([]);
+  });
+
+  it.each(["cancelled", "skipped", "neutral", "startup_failure"])(
     "um run %s não abre nem fecha o alerta",
     async (conclusion) => {
       const repository = fakeRepository([openAlert()]);

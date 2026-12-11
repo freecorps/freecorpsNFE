@@ -1,7 +1,7 @@
 // Alerta de deploy vermelho (.github/workflows/deploy-alert.yml, #682). Quando um run de
 // `Deploy production` da `main` termina em falha, abre uma issue com a label `deploy-alert`
-// atribuída ao dono, ou comenta na que já está aberta; quando um run publica de novo, comenta e
-// fecha a issue aberta. A issue diz o SHA, o run e o roteiro, nunca o log do run: o log é lido no
+// atribuída ao dono, ou comenta na que já está aberta; quando o run do topo da `main` termina
+// verde, comenta e fecha a issue aberta. A issue diz o SHA, o run e o roteiro, nunca o log do run: o log é lido no
 // próprio GitHub, por quem tem acesso a ele.
 //   GITHUB_TOKEN=… GITHUB_REPOSITORY=dono/repo CONCLUSION=failure DEPLOY_RUN_ID=123 HEAD_SHA=… \
 //     node scripts/triage/deploy-alert.mjs [--dry-run]
@@ -13,8 +13,11 @@ export const ALERT_LABEL = "deploy-alert";
 export const ALERT_TITLE = "Alerta: deploy de produção falhou";
 export const CLOSING_PREFIX = "Deploy de volta ao verde";
 const GUIDE = "docs/operacao/monitoramento.md#deploy-vermelho";
-/** Conclusões de um run que são falha do deploy. `cancelled` e `skipped` não são. */
-export const FAILED = new Set(["failure", "timed_out", "startup_failure"]);
+/**
+ * Conclusões de um run que são falha do deploy. `cancelled` e `skipped` não são, e
+ * `startup_failure` fica com o Startup failure alert, para não abrir duas issues do mesmo run.
+ */
+export const FAILED = new Set(["failure", "timed_out"]);
 const SHA = /^[a-f0-9]{40}$/;
 const RUN_ID = /^\d+$/;
 
@@ -29,7 +32,7 @@ export function alertBody({ conclusion, headSha, runUrl, now, checkUrl }) {
     `- Commit: \`${headSha}\``,
     "",
     "A produção pode ter ficado parcial: o recibo do run (artefato `platform-release-…`) diz o que foi publicado. Revert, reexecução ou correção são decisão do dono.",
-    "A issue fecha sozinha no próximo deploy que publicar.",
+    "A issue fecha sozinha quando o deploy do topo da `main` terminar verde.",
     `Roteiro: ${GUIDE}`,
     ...(checkUrl ? [`Verificação: ${checkUrl}`] : []),
   ].join("\n");
@@ -83,11 +86,19 @@ export async function checkDeploy({
       log(`run ${runId}: nenhum job publicou, o alerta fica como está`);
       return { action: "none" };
     }
+    // Um run antigo reexecutado deixa a produção num commit anterior ao topo da `main`: não prova
+    // que o deploy voltou.
+    /** @type {{ commit: { sha: string } }} */
+    const main = await client.get("/branches/main");
+    if (main.commit.sha !== headSha) {
+      log(`run ${runId}: ${headSha} não é o topo da main, o alerta fica como está`);
+      return { action: "none" };
+    }
     for (const { number } of open) {
       log(`#${number}: fecha${suffix}`);
       if (dryRun) continue;
       await client.post(`/issues/${number}/comments`, {
-        body: `${CLOSING_PREFIX}: o run ${runUrl} publicou \`${headSha.slice(0, 7)}\` em ${now.toISOString().slice(0, 16)}Z.`,
+        body: `${CLOSING_PREFIX}: o run ${runUrl} do topo da \`main\` (\`${headSha.slice(0, 7)}\`) terminou verde em ${now.toISOString().slice(0, 16)}Z.`,
       });
       await client.patch(`/issues/${number}`, { state: "closed", state_reason: "completed" });
     }
@@ -131,7 +142,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
     CONCLUSION = "",
     DEPLOY_RUN_ID = "",
     HEAD_SHA = "",
-    RUN_URL,
+    CHECK_URL,
     ALERT_ASSIGNEE,
   } = process.env;
   await checkDeploy({
@@ -142,7 +153,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
     runUrl: `${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${DEPLOY_RUN_ID}`,
     now: new Date(),
     dryRun: process.argv.includes("--dry-run"),
-    checkUrl: RUN_URL || undefined,
+    checkUrl: CHECK_URL || undefined,
     assignee: ALERT_ASSIGNEE || undefined,
   });
 }

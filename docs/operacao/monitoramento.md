@@ -140,14 +140,16 @@ O workflow `Deploy alert` (`.github/workflows/deploy-alert.yml`) roda quando
 um run de `Deploy production` da `main` termina
 (`scripts/triage/deploy-alert.mjs`).
 
-- Run em `failure`, `timed_out` ou `startup_failure`: abre a issue
+- Run em `failure` ou `timed_out`: abre a issue
   `Alerta: deploy de produção falhou` com a label `deploy-alert`, atribuída
   ao dono, com o commit e o link do run. Com a issue já aberta, comenta nela:
   cada deploy vermelho é um commit diferente.
-- Run verde com o job de publicação concluído: comenta e fecha a issue
-  aberta. Um run verde cujo job foi pulado (dispatch com SHA diferente do
-  aprovado) não publicou e não fecha nada.
-- Run cancelado não abre nem fecha.
+- Run verde do topo da `main`, com o job de publicação concluído: comenta e
+  fecha a issue aberta. Não fecham: o run verde cujo job foi pulado (dispatch
+  com SHA diferente do aprovado) e o run antigo reexecutado, que deixa a
+  produção atrás da `main`.
+- Run cancelado não abre nem fecha. O run que nem iniciou (`startup_failure`)
+  fica com o [alerta de workflow que não inicia](../desenvolvimento/ci.md#workflow-que-não-inicia).
 
 A issue não traz o log: ele fica no run, para quem tem acesso ao repositório.
 
@@ -158,7 +160,7 @@ A issue não traz o log: ele fica no run, para quem tem acesso ao repositório.
    ficado parcial, com o Convex de um commit e o console de outro.
 2. Siga [deploy-producao.md](deploy-producao.md) para reexecutar, reverter ou
    corrigir; a decisão é do dono.
-3. A issue fecha sozinha no próximo deploy que publicar.
+3. A issue fecha sozinha quando o deploy do topo da `main` terminar verde.
 
 ## Aba antiga
 
@@ -167,10 +169,10 @@ novo. O console compara a própria revisão (`VITE_APP_SHA`) com a do
 `/build.json` do site ao voltar à aba (`visibilitychange` e `focus`) e a cada
 15 minutos com a aba visível, no máximo uma leitura por minuto
 (`apps/console/src/lib/new-version.ts`). Revisão diferente mostra no rodapé
-"Uma versão nova do console foi publicada.", com o botão de recarregar; quem
+"O console foi atualizado.", com o botão de recarregar; quem
 fecha o aviso não o vê de novo até recarregar. Um problema de conexão tem
-prioridade sobre ele no mesmo lugar. Build sem revisão publicada (local ou
-com alteração não commitada) não lê nada.
+prioridade sobre ele no mesmo lugar. O build local (`bun run dev`), sem
+revisão, não lê nada.
 
 ## Limites
 
@@ -181,10 +183,9 @@ com alteração não commitada) não lê nada.
   garantido: é uma decisão de conta e custo do dono.
 - **`/health` lê o banco, não as filas.** Ele prova que o Worker, o Convex e
   uma transação no banco respondem; funções agendadas e filas paradas
-  aparecem em `bunx convex run operatorSummary:stopped`, não no monitor.
-- **Alerta de deploy só da `main`.** O `workflow_run` roda o workflow da
-  `main`; um deploy que nem iniciou é coberto pelo
-  [alerta de workflow que não inicia](../desenvolvimento/ci.md#workflow-que-não-inicia).
+  aparecem em `bunx convex run operatorSummary:stopped`, não no monitor. Cada
+  chamada anônima ao `/health` roda essa mutation; o monitor chama a cada 5
+  minutos, e não há limite de taxa próprio da rota.
 - **Funções agendadas e filas.** Uma exceção numa mutation ou action agendada
   (importação, captura, webhooks) não passa pela REST nem pelo navegador e não
   é relatada; aparece no painel do Convex e no estado da operação. O Log
