@@ -27,7 +27,11 @@ salvo 0,003 em `/forgot-password` no desktop.
 
 ## Resultado
 
-Maior CLS das três rodadas (as três deram o mesmo valor em cada linha):
+Maior CLS das três rodadas, com três casas. As rodadas repetiram o valor,
+salvo no detalhe da empresa no desktop (0,004, 0,004 e 0,0002, antes e
+depois) e em `/forgot-password` no celular depois (0,0005, 0,0001 e 0,0001).
+Os "0,000" são valores menores que 0,001; os de cada rodada estão em
+`antes.json` e `depois.json`.
 
 | Tela                                 | Perfil  | CLS antes | CLS depois |
 | ------------------------------------ | ------- | --------: | ---------: |
