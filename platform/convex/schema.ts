@@ -168,6 +168,11 @@ export default defineSchema({
     sweptAt: v.optional(v.number()),
     /** The generation whose sweep first failed, while the following ones keep failing. */
     failingSince: v.optional(v.number()),
+    /**
+     * Where the inspection of the other chains goes on (#679, `chainInspection.ts`): the
+     * creation time of the last monitor run and retention row it read; 0 starts over.
+     */
+    chainCursor: v.optional(v.object({ monitors: v.number(), retention: v.number() })),
   }).index("by_key", ["key"]),
   idempotencyRecords: defineTable({
     organizationId: v.id("organizations"),

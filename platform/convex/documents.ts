@@ -16,6 +16,7 @@ import { contentNeed, ITEMS_PAGE_BYTES, type ContentPlan } from "./lib/documentC
 import type { DetailData, ItemsData, VersionsData } from "./lib/documentRender";
 import { originalId } from "./lib/coldArchiveOrigin";
 import { denialCode, deny } from "./lib/organizationAccess";
+import { decodeBoundCursor, nextBoundCursor } from "./lib/boundCursor";
 import { ensureConsoleProject } from "./lib/projectAccess";
 import { requestProjection } from "./documentProjection";
 import { mutation } from "./_generated/server";
@@ -114,16 +115,7 @@ async function listDocumentRows(
     args.key ?? null,
     args.completeness ?? null,
   ]);
-  let cursor: string | null = null;
-  if (args.cursor) {
-    try {
-      const decoded = JSON.parse(atob(args.cursor)) as { binding: string; cursor: string };
-      if (decoded.binding !== binding || typeof decoded.cursor !== "string") throw new Error();
-      cursor = decoded.cursor;
-    } catch {
-      return deny("INVALID_CURSOR");
-    }
-  }
+  const cursor = decodeBoundCursor(args.cursor, binding);
   if (args.key) {
     if (cursor) return deny("INVALID_CURSOR");
     const doc = await ctx.db
@@ -189,9 +181,7 @@ async function listDocumentRows(
     }
     return {
       page: rows,
-      nextCursor: batch.isDone
-        ? null
-        : btoa(JSON.stringify({ binding, cursor: batch.continueCursor })),
+      nextCursor: nextBoundCursor(binding, batch),
       indexing: unindexed.length > 0,
       position: null,
     };
@@ -261,9 +251,7 @@ async function listDocumentRows(
   );
   return {
     page: rows,
-    nextCursor: batch.isDone
-      ? null
-      : btoa(JSON.stringify({ binding, cursor: batch.continueCursor })),
+    nextCursor: nextBoundCursor(binding, batch),
     indexing: unindexed.length > 0,
     position: null,
   };
@@ -379,18 +367,14 @@ export async function documentItems(
   if (!Number.isSafeInteger(args.limit) || args.limit < 1 || args.limit > 25)
     return deny("INVALID_PAGINATION");
   const binding = `${args.documentId}:${version._id}`;
-  let from = 0;
-  if (args.cursor) {
-    try {
-      const decoded = JSON.parse(atob(args.cursor)) as { binding: string; cursor: string };
-      if (decoded.binding !== binding || !/^(0|[1-9][0-9]{0,8})$/.test(decoded.cursor))
-        throw new Error();
-      from = Number(decoded.cursor);
-      if (from >= version.itemCount) throw new Error();
-    } catch {
-      return deny("INVALID_CURSOR");
-    }
-  }
+  // A posição do próximo item, que `itemsCursor` emitiu; fora da nota, o cursor é recusado.
+  const from = Number(
+    decodeBoundCursor(
+      args.cursor,
+      binding,
+      (cursor) => /^(0|[1-9][0-9]{0,8})$/.test(cursor) && Number(cursor) < version.itemCount,
+    ) ?? 0,
+  );
   return {
     renderer: "items",
     data: { binding, versionId: String(version._id), from, itemCount: version.itemCount },
@@ -423,16 +407,7 @@ export async function documentVersions(
       ? "transport-event"
       : args.kind;
   const binding = `${doc._id}:${args.kind ?? "*"}`;
-  let cursor: string | null = null;
-  if (args.cursor) {
-    try {
-      const decoded = JSON.parse(atob(args.cursor)) as { binding: string; cursor: string };
-      if (decoded.binding !== binding || typeof decoded.cursor !== "string") throw new Error();
-      cursor = decoded.cursor;
-    } catch {
-      return deny("INVALID_CURSOR");
-    }
-  }
+  const cursor = decodeBoundCursor(args.cursor, binding);
   const query = kind
     ? ctx.db
         .query("documentVersions")
@@ -451,9 +426,7 @@ export async function documentVersions(
     renderer: "versions",
     data: {
       page: await Promise.all(batch.page.map((version) => versionInfo(ctx, version))),
-      nextCursor: batch.isDone
-        ? null
-        : btoa(JSON.stringify({ binding, cursor: batch.continueCursor })),
+      nextCursor: nextBoundCursor(binding, batch),
     },
     needs: await Promise.all(
       batch.page.map((version, index) => contentNeed(ctx, `v${index}`, version, { result: true })),
@@ -563,16 +536,7 @@ export async function documentFiles(
   if (!Number.isSafeInteger(args.limit) || args.limit < 1 || args.limit > 20)
     return deny("INVALID_PAGINATION");
   const binding = `${args.organizationId}:${args.companyId}:${args.projectId}:${args.environment}:${doc._id}:files`;
-  let cursor: string | null = null;
-  if (args.cursor) {
-    try {
-      const decoded = JSON.parse(atob(args.cursor)) as { binding: string; cursor: string };
-      if (decoded.binding !== binding || typeof decoded.cursor !== "string") throw new Error();
-      cursor = decoded.cursor;
-    } catch {
-      return deny("INVALID_CURSOR");
-    }
-  }
+  const cursor = decodeBoundCursor(args.cursor, binding);
   const batch = await ctx.db
     .query("documentArtifacts")
     .withIndex("by_companyId_environment_documentId_importedAt", (q) =>
@@ -603,9 +567,7 @@ export async function documentFiles(
         };
       }),
     ),
-    nextCursor: batch.isDone
-      ? null
-      : btoa(JSON.stringify({ binding, cursor: batch.continueCursor })),
+    nextCursor: nextBoundCursor(binding, batch),
   };
 }
 export const files = query({
@@ -628,16 +590,7 @@ export async function unclassifiedArtifacts(
     return deny("INVALID_PAGINATION");
   // `nfseBatch`: a cursor of the index read before #44 is refused, never resumed on this one.
   const binding = `${args.companyId}:${args.environment}:unclassified:nfseBatch`;
-  let cursor: string | null = null;
-  if (args.cursor) {
-    try {
-      const decoded = JSON.parse(atob(args.cursor)) as { binding: string; cursor: string };
-      if (decoded.binding !== binding || typeof decoded.cursor !== "string") throw new Error();
-      cursor = decoded.cursor;
-    } catch {
-      return deny("INVALID_CURSOR");
-    }
-  }
+  const cursor = decodeBoundCursor(args.cursor, binding);
   const batch = await ctx.db
     .query("documentArtifacts")
     .withIndex("by_companyId_environment_documentId_nfseBatch_importedAt", (q) =>
@@ -671,9 +624,7 @@ export async function unclassifiedArtifacts(
   );
   return {
     page: page.filter((entry) => entry !== null),
-    nextCursor: batch.isDone
-      ? null
-      : btoa(JSON.stringify({ binding, cursor: batch.continueCursor })),
+    nextCursor: nextBoundCursor(binding, batch),
   };
 }
 /** At most this many files without a document are counted; above it the console says "20+". */

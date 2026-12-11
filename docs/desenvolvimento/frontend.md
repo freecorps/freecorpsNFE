@@ -241,7 +241,8 @@ Voltar reabrir a página protegida.
 O console autenticado vive num shell único (`app-shell.tsx`): lateral com o
 seletor de organização (nome e papel; troca e "Todas as organizações"; a lista
 `organizations.listMine` só é assinada com o menu aberto ou com o ponteiro ou o
-foco no botão, e o nome atual vem do contexto), a busca
+foco no botão, e por mais um minuto depois, para que reabrir logo em seguida
+mostre as páginas já carregadas; o nome atual vem do contexto), a busca
 "Buscar ou ir para…" (⌘K / Ctrl+K), a navegação, o indicador único do ambiente
 (com o perfil do build, quando há um, e a versão no título) e, no rodapé,
 o menu da conta: tema, "Todas as organizações", "Aceitar convite" e "Sair".
@@ -1220,7 +1221,8 @@ arredonda totais para centavos de propósito. `formatDateTime` e as demais
 funções de epoch são para instantes do sistema, no fuso do navegador; prazo
 contratado em UTC (vigência do plano, período de cota) sai por
 `formatUtcInstant`, igual em qualquer fuso. A forma da palavra para uma
-contagem sai de `plural`, com 0 no plural ("0 arquivos"). Mensagens
+contagem sai de `plural`, com 0 no plural ("0 arquivos"), e o número
+inteiro de uma contagem ou limite sai de `formatInteger` ("3.945"). Mensagens
 de erro por código do servidor passam por `messageForError` (`errors.ts`), com
 a tabela de cada área. Sessão, situação da organização, limite por minuto e
 plano vêm da tabela comum (`commonMessages`), que a da área substitui quando

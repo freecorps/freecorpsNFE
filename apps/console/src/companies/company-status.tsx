@@ -7,6 +7,7 @@ import { api } from "../../../../platform/convex/_generated/api";
 import type { Organization } from "../organizations/organizations";
 import { registryLabels } from "./registry";
 import { ErrorBoundary } from "../lib/route-errors";
+import { formatDateTime } from "../lib/format";
 import { Card, DescriptionList, StatusBadge, buttonClass, type Tone } from "../ui";
 import { tabSearch, type CompanyTab } from "./company-tabs";
 
@@ -42,9 +43,7 @@ export function certificateStatus(
   if (active)
     return {
       text: `Versão ${active.version} ativa${
-        active.metadata
-          ? `, válida até ${new Date(active.metadata.notAfter).toLocaleDateString("pt-BR")}`
-          : ""
+        active.metadata ? `, válida até ${formatDateTime(active.metadata.notAfter)}` : ""
       }${pending ? ` · versão ${latest.version} em validação` : ""}`,
       tone: "success",
     };

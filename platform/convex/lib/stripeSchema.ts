@@ -39,8 +39,7 @@ export const stripeTables = {
     updatedAt: v.number(),
   })
     .index("by_projectId_and_companyId_and_environment", ["projectId", "companyId", "environment"])
-    .index("by_companyId_and_environment", ["companyId", "environment"])
-    .index("by_organizationId", ["organizationId"]),
+    .index("by_companyId_and_environment", ["companyId", "environment"]),
   /**
    * One row per Stripe event received with a valid signature, deduplicated by the Stripe event id.
    * Holds what Stripe said about the customer (personal data: retention `closure`).

@@ -6,7 +6,7 @@ import {
 } from "libxml2-wasm";
 import type { CheckResult } from "@freecorps/fiscal-core";
 import schemas from "./schemas.json" with { type: "json" };
-import { child, dom, parseOptions, required, serialize } from "./xml.js";
+import { child, dom, NFE_NS, NfeError, parseOptions, required, serialize } from "./xml.js";
 import type { ParsedNfe } from "./types.js";
 import { eventSchemaPackage } from "./parser.js";
 
@@ -77,6 +77,30 @@ export function validateSchema(xml: string, parsed: ParsedNfe): CheckResult {
     return { status: "passed", code: "XSD_VALID" };
   } catch {
     return { status: "failed", code: "XSD_INVALID" };
+  }
+}
+
+const MANIFESTATION_SCHEMAS = {
+  envEvento: "manifestation-1.01/envConfRecebto_v1.00.xsd",
+  retEnvEvento: "manifestation-1.01/retEnvConfRecebto_v1.00.xsd",
+  procEventoNFe: "manifestation-1.01/procConfRecebtoNFe_v1.00.xsd",
+} as const;
+/**
+ * Leiaute da manifestação do destinatário (pacote 1.01). No pedido e no processo, o `detEvento`
+ * também passa pelo XSD próprio da Ciência da Operação (`e210210`), mais estrito que o genérico.
+ */
+export function validateManifestationSchema(xml: string, root: keyof typeof MANIFESTATION_SCHEMAS) {
+  try {
+    const path = MANIFESTATION_SCHEMAS[root];
+    validate(xml, catalog[path]!, path);
+    if (root !== "retEnvEvento") {
+      const detail = dom(xml).getElementsByTagNameNS(NFE_NS, "detEvento");
+      if (detail.length !== 1) throw new Error();
+      const detailPath = "manifestation-1.01/e210210_v1.00.xsd";
+      validate(serialize(detail[0]!), catalog[detailPath]!, detailPath);
+    }
+  } catch {
+    throw new NfeError("MANIFESTATION_SCHEMA_INVALID");
   }
 }
 

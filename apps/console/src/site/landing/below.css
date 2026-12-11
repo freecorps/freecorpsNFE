@@ -354,15 +354,18 @@
   color: var(--faint);
   font-size: 12.5px;
 }
-/* While pinned, scroll walks a single --step from station 0 to 3: the track
-   slides the current station to the centre in a quick move, then holds, and
-   each station lights up as it is reached. Stations already passed stay lit
-   but quieter; the ones ahead wait dimmed. */
-@property --step {
-  syntax: "<number>";
-  inherits: true;
-  initial-value: 0;
-}
+/* While pinned, scroll walks the track from station 0 to 3: it slides the
+   current station to the centre in a quick move, then holds, and each station
+   lights up as it is reached. Stations already passed stay lit but quieter;
+   the ones ahead wait dimmed.
+   Every part of the walk is its own animation on the section's scroll
+   timeline, and each one animates only transform, opacity or filter, which the
+   compositor runs without restyling or repainting the page on every frame
+   (#608). The glow, the lit border and the dim numbers are layers painted once
+   and faded in or out. The walk spends 12% of the scroll on each of the first
+   three stations, 13% on each move and the last quarter on the fourth station:
+   station i arrives during contain (25i - 13)% to 25i% and leaves during
+   (25i + 12)% to (25i + 25)%. */
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) and (min-width: 821px) {
     .pipeline {
@@ -380,34 +383,73 @@
       align-content: center;
       height: 100dvh;
       overflow: hidden;
-      animation: walk linear both;
-      animation-timeline: --pipe;
-      animation-range: contain 0% contain 100%;
     }
     .pipeline-track {
+      /* Station 0 centred, then one column and gap per station. */
+      --x0: calc(50vw - var(--pad) - var(--col) / 2);
+      --shift: calc(var(--col) + var(--gap));
       width: max-content;
       grid-auto-columns: var(--col);
       gap: var(--gap);
       justify-self: start;
       overflow: visible;
-      transform: translateX(
-        calc(50vw - var(--pad) - var(--col) / 2 - var(--step) * (var(--col) + var(--gap)))
-      );
+      transform: translateX(var(--x0));
+      animation: walk linear both;
+      animation-timeline: --pipe;
+      animation-range: contain 0% contain 100%;
     }
     .station {
-      /* reached: 0 ahead, 1 once the walk gets here. focus: 1 only while here. */
-      --reached: clamp(0, var(--step) - var(--i) + 1, 1);
-      --focus: clamp(0, 1 - max(var(--step) - var(--i), var(--i) - var(--step)), 1);
-      opacity: calc(0.35 + 0.65 * var(--reached) - 0.2 * var(--reached) * (1 - var(--focus)));
-      scale: calc(0.94 + 0.06 * var(--focus));
-      border-color: color-mix(
-        in srgb,
-        var(--glow) calc(var(--focus) * 45%),
-        color-mix(in srgb, var(--glow) calc(var(--reached) * 15%), var(--line))
-      );
-      box-shadow: 0 0 80px -30px
-        color-mix(in srgb, var(--glow) calc(var(--focus) * 70%), transparent);
+      position: relative;
+      opacity: 0.35;
+      scale: 0.94;
       transition: none;
+      animation: station-visit linear both;
+      animation-timeline: --pipe;
+      /* Middle stations: arrive, hold, leave (see the timings above). */
+      animation-range: contain calc(var(--i) * 25% - 13%) contain calc(var(--i) * 25% + 25%);
+    }
+    /* The first station starts lit and only leaves; the last only arrives. */
+    .station:first-child {
+      animation-name: station-leave;
+      animation-range: contain 12% contain 25%;
+    }
+    .station:last-child {
+      animation-name: station-arrive;
+      animation-range: contain 62% contain 75%;
+    }
+    /* Lit border (15% glow, kept once reached) and focus layer (border up to
+       45% glow and the halo, only while here), stacked on the station border. */
+    .station::before,
+    .station::after {
+      content: "";
+      position: absolute;
+      inset: -1px;
+      border: 1px solid rgba(212, 243, 110, 0.15);
+      border-radius: inherit;
+      opacity: 0;
+      pointer-events: none;
+      animation: pipe-in linear both;
+      animation-timeline: --pipe;
+      animation-range: contain calc(var(--i) * 25% - 13%) contain calc(var(--i) * 25%);
+    }
+    .station::after {
+      /* Over the 15% layer, 35% more glow sums to the 45% of the focus. */
+      border-color: rgba(212, 243, 110, 0.35);
+      box-shadow: 0 0 80px -30px rgba(212, 243, 110, 0.7);
+      animation-name: station-glow;
+      animation-range: contain calc(var(--i) * 25% - 13%) contain calc(var(--i) * 25% + 25%);
+    }
+    .station:first-child::before {
+      opacity: 1;
+      animation: none;
+    }
+    .station:first-child::after {
+      animation-name: pipe-out;
+      animation-range: contain 12% contain 25%;
+    }
+    .station:last-child::after {
+      animation-name: pipe-in;
+      animation-range: contain 62% contain 75%;
     }
     .station:first-child,
     .pipeline-rail li:first-child {
@@ -425,19 +467,43 @@
     .pipeline-rail li:nth-child(4) {
       --i: 3;
     }
+    /* Stations ahead wait grey and dim, and colour in as they are reached. */
     .station-figure {
-      filter: grayscale(calc(1 - var(--reached))) brightness(calc(0.7 + 0.3 * var(--reached)));
+      animation: station-develop linear both;
+      animation-timeline: --pipe;
+      animation-range: contain calc(var(--i) * 25% - 13%) contain calc(var(--i) * 25%);
     }
+    .station:first-child .station-figure {
+      animation: none;
+    }
+    /* The lit number sits under a dim copy (story.tsx, data-n) that fades out. */
     .station-n {
-      background: color-mix(in srgb, var(--glow) calc(var(--reached) * 100%), var(--line-2));
-      color: color-mix(in srgb, var(--glow-ink) calc(var(--reached) * 100%), var(--muted));
+      position: relative;
+    }
+    .station-n::after {
+      content: attr(data-n);
+      content: attr(data-n) / "";
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      border-radius: inherit;
+      background: var(--line-2);
+      color: var(--muted);
+      animation: pipe-out linear both;
+      animation-timeline: --pipe;
+      animation-range: contain calc(var(--i) * 25% - 13%) contain calc(var(--i) * 25%);
+    }
+    .station:first-child .station-n::after {
+      content: none;
     }
     /* Figures play only on the current station (client.ts sets .is-current),
        so each one starts its loop as it lights up. */
     .js .station:not(.is-current) svg.iso * {
       animation-play-state: paused !important;
     }
-    /* The rail: one stop per station on a track that fills as the walk goes. */
+    /* The rail: one stop per station on a track that fills as the walk goes.
+       client.ts marks the stops already reached (.is-reached). */
     .js .pipeline-rail {
       position: relative;
       display: grid;
@@ -459,12 +525,15 @@
       background: var(--line);
     }
     .pipeline-rail::after {
-      width: calc(var(--step) / 3 * 75%);
       background: var(--glow);
       box-shadow: 0 0 12px rgba(212, 243, 110, 0.6);
+      transform-origin: left;
+      transform: scaleX(0);
+      animation: rail-fill linear both;
+      animation-timeline: --pipe;
+      animation-range: contain 0% contain 100%;
     }
     .pipeline-rail li {
-      --reached: clamp(0, var(--step) - var(--i) + 1, 1);
       position: relative;
       z-index: 1;
       display: grid;
@@ -477,9 +546,10 @@
       padding: 0 4px;
       border: 0;
       background: none;
-      color: color-mix(in srgb, var(--glow) calc(var(--reached) * 100%), var(--faint));
+      color: var(--faint);
       font: 500 12px var(--font-mono);
       cursor: pointer;
+      transition: color 300ms;
     }
     .pipeline-rail button:hover .rail-n {
       border-color: var(--glow);
@@ -489,12 +559,23 @@
       place-items: center;
       width: 32px;
       height: 32px;
-      border: 1px solid color-mix(in srgb, var(--glow) calc(var(--reached) * 100%), var(--line-2));
+      border: 1px solid var(--line-2);
       border-radius: 999px;
-      background: color-mix(in srgb, var(--glow) calc(var(--reached) * 100%), var(--night-2));
-      color: color-mix(in srgb, var(--glow-ink) calc(var(--reached) * 100%), var(--muted));
+      background: var(--night-2);
+      color: var(--muted);
       font-weight: 600;
-      transition: border-color 200ms;
+      transition:
+        border-color 200ms,
+        background-color 300ms,
+        color 300ms;
+    }
+    .pipeline-rail .is-reached button {
+      color: var(--glow);
+    }
+    .pipeline-rail .is-reached .rail-n {
+      border-color: var(--glow);
+      background: var(--glow);
+      color: var(--glow-ink);
     }
     .pipeline-rail [aria-current] .rail-n {
       box-shadow:
@@ -519,22 +600,125 @@
 @keyframes walk {
   0%,
   12% {
-    --step: 0;
+    transform: translateX(var(--x0));
     animation-timing-function: ease-in-out;
   }
   25%,
   37% {
-    --step: 1;
+    transform: translateX(calc(var(--x0) - var(--shift)));
     animation-timing-function: ease-in-out;
   }
   50%,
   62% {
-    --step: 2;
+    transform: translateX(calc(var(--x0) - 2 * var(--shift)));
     animation-timing-function: ease-in-out;
   }
   75%,
   100% {
-    --step: 3;
+    transform: translateX(calc(var(--x0) - 3 * var(--shift)));
+  }
+}
+/* The rail fills with the same holds and moves as the walk. */
+@keyframes rail-fill {
+  0%,
+  12% {
+    transform: scaleX(0);
+    animation-timing-function: ease-in-out;
+  }
+  25%,
+  37% {
+    transform: scaleX(0.3333);
+    animation-timing-function: ease-in-out;
+  }
+  50%,
+  62% {
+    transform: scaleX(0.6667);
+    animation-timing-function: ease-in-out;
+  }
+  75%,
+  100% {
+    transform: scaleX(1);
+  }
+}
+/* A middle station over its 38%: 13% arriving, 12% held, 13% leaving. */
+@keyframes station-visit {
+  0% {
+    opacity: 0.35;
+    scale: 0.94;
+    animation-timing-function: ease-in-out;
+  }
+  34.21%,
+  65.79% {
+    opacity: 1;
+    scale: 1;
+    animation-timing-function: ease-in-out;
+  }
+  100% {
+    opacity: 0.8;
+    scale: 0.94;
+  }
+}
+@keyframes station-leave {
+  from {
+    opacity: 1;
+    scale: 1;
+    animation-timing-function: ease-in-out;
+  }
+  to {
+    opacity: 0.8;
+    scale: 0.94;
+  }
+}
+@keyframes station-arrive {
+  from {
+    opacity: 0.35;
+    scale: 0.94;
+    animation-timing-function: ease-in-out;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+@keyframes station-glow {
+  0% {
+    opacity: 0;
+    animation-timing-function: ease-in-out;
+  }
+  34.21%,
+  65.79% {
+    opacity: 1;
+    animation-timing-function: ease-in-out;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes pipe-in {
+  from {
+    opacity: 0;
+    animation-timing-function: ease-in-out;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes pipe-out {
+  from {
+    opacity: 1;
+    animation-timing-function: ease-in-out;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes station-develop {
+  from {
+    filter: grayscale(1) brightness(0.7);
+    animation-timing-function: ease-in-out;
+  }
+  to {
+    filter: grayscale(0) brightness(1);
   }
 }
 

@@ -10,7 +10,7 @@ import type { Organization } from "../organizations/organizations";
 import { useQuery } from "../lib/convex-query";
 import { useAsyncAction } from "../lib/async-action";
 import { ErrorBoundary } from "../lib/route-errors";
-import { formatBRL, formatUtcInstant } from "../lib/format";
+import { formatBRL, formatInteger, formatUtcInstant } from "../lib/format";
 import { formatBytes } from "./usage-format";
 import { Button } from "../ui/button";
 import { RadioCard } from "../ui/choice";
@@ -24,7 +24,6 @@ const plansApi = api.plans;
 export type PlansOverview = FunctionReturnType<typeof plansApi.overview>;
 type Offer = PlansOverview["offers"][number];
 type Term = PlansOverview["terms"][number];
-const integer = new Intl.NumberFormat("pt-BR");
 export const tierNames: Record<string, string> = {
   free: "Gratuito",
   intermediate: "Intermediário",
@@ -36,9 +35,6 @@ export function price(cents: number) {
   const digits = String(cents).padStart(3, "0");
   return formatBRL(`${digits.slice(0, -2)}.${digits.slice(-2)}`);
 }
-/** An instant in UTC, never in the browser's time zone. */
-export const utcDateTime = (ms: number) =>
-  `${new Date(ms).toLocaleString("pt-BR", { timeZone: "UTC" })} UTC`;
 /** The tier a term has in its last month, the one it renews at. */
 const lastTier = (term: Term) => term.segments.at(-1)?.tier ?? term.tier;
 const monthsLeft = (months: number) =>
@@ -211,7 +207,7 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
         >
           {archived
             ? "O acesso operacional está bloqueado. Consulte a Freecorps sobre a recuperação dos dados."
-            : `Arquivamento previsto a partir de ${new Date(data.archive.eligibleAt).toLocaleDateString("pt-BR")}. Procure o atendimento para manter a operação ativa.`}
+            : `Arquivamento previsto a partir de ${formatUtcInstant(data.archive.eligibleAt)}. Procure o atendimento para manter a operação ativa.`}
         </Callout>
       ) : null}
       {data.stock ? (
@@ -365,7 +361,7 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
             {
               key: "companies",
               header: "Empresas",
-              cell: (item) => integer.format(item.capacity.companies),
+              cell: (item) => formatInteger(item.capacity.companies),
             },
             { key: "limits", header: "O que inclui", cell: (item) => <OfferLimits offer={item} /> },
             {
@@ -556,30 +552,30 @@ function OfferLimits({ offer }: { offer: Offer }) {
             ? [
                 {
                   term: "Notas novas em Produção por mês",
-                  value: `${integer.format(limits.notes)}, somando importação e captura`,
+                  value: `${formatInteger(limits.notes)}, somando importação e captura`,
                 },
-                { term: "Importações por mês no Sandbox", value: integer.format(limits.imports) },
+                { term: "Importações por mês no Sandbox", value: formatInteger(limits.imports) },
                 {
                   term: "Consultas de captura por mês no Sandbox",
-                  value: integer.format(limits.captures),
+                  value: formatInteger(limits.captures),
                 },
               ]
             : [
-                { term: "Importações por mês", value: integer.format(limits.imports) },
-                { term: "Consultas de captura por mês", value: integer.format(limits.captures) },
+                { term: "Importações por mês", value: formatInteger(limits.imports) },
+                { term: "Consultas de captura por mês", value: formatInteger(limits.captures) },
               ]),
-          { term: "Consultas de CNPJ por mês", value: integer.format(limits.registry) },
+          { term: "Consultas de CNPJ por mês", value: formatInteger(limits.registry) },
           { term: "Volume recebido por mês", value: formatBytes(limits.bytes) },
-          { term: "Avisos por webhook por mês", value: integer.format(limits.deliveries) },
-          { term: "Operações simultâneas", value: integer.format(offer.concurrency) },
+          { term: "Avisos por webhook por mês", value: formatInteger(limits.deliveries) },
+          { term: "Operações simultâneas", value: formatInteger(offer.concurrency) },
           { term: "Arquivos armazenados", value: formatBytes(capacity.filesBytes) },
           { term: "Dados dos documentos armazenados", value: formatBytes(capacity.databaseBytes) },
-          { term: "Membros", value: integer.format(capacity.members) },
-          { term: "Projetos", value: integer.format(capacity.projects) },
+          { term: "Membros", value: formatInteger(capacity.members) },
+          { term: "Projetos", value: formatInteger(capacity.projects) },
           { term: "Downloads por mês", value: formatBytes(capacity.downloadsBytes) },
-          { term: "Exportações por mês", value: integer.format(capacity.exportsCount) },
+          { term: "Exportações por mês", value: formatInteger(capacity.exportsCount) },
           { term: "Volume exportado por mês", value: formatBytes(capacity.exportsBytes) },
-          { term: "Leituras pela API por mês", value: integer.format(capacity.restReads) },
+          { term: "Leituras pela API por mês", value: formatInteger(capacity.restReads) },
         ]}
       />
     </details>

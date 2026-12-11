@@ -92,8 +92,7 @@ export const observabilityTables = {
     .index("by_organizationId_and_operationId", ["organizationId", "operationId"])
     .index("by_organizationId_and_eventId", ["organizationId", "eventId"])
     .index("by_organizationId_and_target", ["organizationId", "target"])
-    .index("by_organizationId_and_expiresAt", ["organizationId", "expiresAt"])
-    .index("by_expiresAt", ["expiresAt"]),
+    .index("by_organizationId_and_expiresAt", ["organizationId", "expiresAt"]),
   operationalMonitors: defineTable({
     ...scopeFields,
     ownerMembershipId: v.id("memberships"),
@@ -128,8 +127,8 @@ export const observabilityTables = {
    * subscribes to: each evaluation consumes `tick` and schedules the next with `tick + 1`, so a
    * duplicate or stale scheduled evaluation is a no-op, and writing it every minute runs no
    * query of the panel again. `checkedAt` is the last evaluation. Pausing, removing or losing access deletes it;
-   * a monitor turned off by a patch (hosted cleanup scripts) keeps it until the organization's
-   * closure, inert, as its next evaluation finds the generation moved.
+   * a monitor turned off by a patch (hosted cleanup scripts) keeps it, inert, as its next evaluation
+   * finds the generation moved, until the recovery sweep's inspection deletes it (#679).
    */
   operationalMonitorRuns: defineTable({
     monitorId: v.id("operationalMonitors"),
@@ -169,8 +168,7 @@ export const observabilityTables = {
     expiresAt: v.number(),
   })
     .index("by_organizationId", ["organizationId"])
-    .index("by_organizationId_and_expiresAt", ["organizationId", "expiresAt"])
-    .index("by_expiresAt", ["expiresAt"]),
+    .index("by_organizationId_and_expiresAt", ["organizationId", "expiresAt"]),
   /**
    * Unexpected errors of the console, the Worker and the backend (#665), one row per fingerprint
    * (`platformErrors.ts`). Saneado por `platform/error-report.ts`: no organization, company,

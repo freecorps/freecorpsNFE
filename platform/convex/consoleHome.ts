@@ -13,7 +13,7 @@ import {
 import { stoppedByCut } from "./lib/captureAttention";
 import { currentBatch, sourceEnd } from "./lib/captureCore";
 import { certificateHead } from "./lib/certificateAccess";
-import { findCompany } from "./lib/companyAccess";
+import { reachableCompanies } from "./lib/companyAccess";
 import { consoleTasks, tasksValue, type DeclaredFacts } from "./lib/consoleTasks";
 import { importFileState } from "./lib/importCore";
 import { importFileOutcome, needsAttention } from "./lib/importOutcome";
@@ -119,32 +119,6 @@ const summaryValue = v.object({
 
 const urgent = (kind: PendingKind) => kind.startsWith("certificate") || kind.startsWith("capture");
 
-async function reachableCompanies(ctx: QueryCtx, membership: Doc<"memberships">) {
-  if (companyCapabilities(membership.role).manage) {
-    const rows = await ctx.db
-      .query("companies")
-      .withIndex("by_organizationId", (q) => q.eq("organizationId", membership.organizationId))
-      .take(MAX_COMPANIES + 1);
-    return { companies: rows.slice(0, MAX_COMPANIES), truncated: rows.length > MAX_COMPANIES };
-  }
-  const grants = await ctx.db
-    .query("companyGrants")
-    .withIndex("by_membershipId_and_membershipEpoch_and_active", (q) =>
-      q
-        .eq("membershipId", membership._id)
-        .eq("membershipEpoch", membership.companyAccessEpoch ?? 0)
-        .eq("active", true),
-    )
-    .take(MAX_COMPANIES + 1);
-  const companies: Doc<"companies">[] = [];
-  for (const grant of grants.slice(0, MAX_COMPANIES)) {
-    // The same rule every console function applies, so the Início never shows more.
-    const access = await findCompany(ctx, membership, grant.companyId);
-    if (access) companies.push(access.company);
-  }
-  return { companies, truncated: grants.length > MAX_COMPANIES };
-}
-
 /**
  * Whether an active integration this member manages exists, and whether one has a key that still
  * works; `null` for a role that does not manage integrations.
@@ -191,7 +165,7 @@ export const summary = query({
     const { membership } = await requireMembership(ctx, organizationId);
     if (!validClock(monthStart, asOf)) return deny("INVALID_REQUEST");
     const environment = baseEnvironment();
-    const { companies, truncated } = await reachableCompanies(ctx, membership);
+    const { companies, truncated } = await reachableCompanies(ctx, membership, MAX_COMPANIES);
     const integrationFacts = await integrationState(ctx, membership, asOf);
     const base = {
       environment: environment as "sandbox" | "production",
@@ -556,7 +530,7 @@ export const alerts = query({
     if (!READ_ROLES.includes(membership.role))
       return { pending: [], total: 0, failedImports: 0, partial: false };
     const environment = baseEnvironment() as BaseEnvironment;
-    const { companies, truncated } = await reachableCompanies(ctx, membership);
+    const { companies, truncated } = await reachableCompanies(ctx, membership, MAX_COMPANIES);
     let partial = truncated,
       failedImports = 0;
     const pending: PendingItem[] = [];

@@ -16,6 +16,7 @@ const domains: [name: string, modules: string[]][] = [
     [
       "environment",
       "buildInfo",
+      "lib/boundCursor",
       "lib/clock",
       "lib/convexDeployment",
       "lib/environmentAccess",
@@ -35,6 +36,7 @@ const domains: [name: string, modules: string[]][] = [
       "telemetryRetention",
       "lib/accessSchema",
       "lib/apiUsageRetention",
+      "lib/chainGuard",
       "lib/observabilitySchema",
       "lib/operationSources",
       "lib/operationalAudit",
@@ -97,6 +99,7 @@ const domains: [name: string, modules: string[]][] = [
   [
     "operations",
     [
+      "chainInspection",
       "operationRest",
       "operationWorker",
       "operations",

@@ -27,6 +27,10 @@
       "types": "./dist/distribution.d.ts",
       "default": "./dist/distribution.js"
     },
+    "./manifestation": {
+      "types": "./dist/manifestation.d.ts",
+      "default": "./dist/manifestation.js"
+    },
     "./cte": {
       "types": "./dist/cte.d.ts",
       "default": "./dist/cte.js"
