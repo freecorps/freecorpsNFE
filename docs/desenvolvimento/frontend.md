@@ -222,7 +222,7 @@ segue para o console. A primeira página de uma tabela espera com
 `DataTable loading`, que mantém o cabeçalho e desenha linhas de esqueleto com
 o `placeholder` de cada coluna, nas classes da célula de verdade. A Geist Mono
 tem um fallback com as métricas dela (`Geist Mono Fallback` em
-`ui/fonts.css`): no Windows a pilha cai na Consolas, mais estreita, e o CNPJ
+`ui/tokens.css`): no Windows a pilha cai na Consolas, mais estreita, e o CNPJ
 mudava a quebra de linha quando a fonte chegava.
 
 ### Casa e redirecionamento

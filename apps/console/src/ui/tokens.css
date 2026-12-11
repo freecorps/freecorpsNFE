@@ -208,3 +208,20 @@
     --color-border: var(--color-border-strong);
   }
 }
+
+/* The Geist Mono fallback on Windows, where the stack lands on Consolas: its digits are 0.55em
+   wide against Geist Mono's 0.6em, so a CNPJ drawn before the font arrives was narrower and the
+   badge beside it changed lines when the swap came (#645). Scaled to the same advance and with
+   Geist Mono's ascent and descent (1005/295 of 1000), divided by the scale; values from the
+   font files (fontTools: advance 1126/2048 in Consolas, 600/1000 in Geist Mono). Without
+   Consolas the face does not exist and the stack goes on to Menlo, DejaVu or Courier, already
+   0.6em wide. Only the panel's `--font-mono` names it, so it stays out of `fonts.css`, which
+   the landing and the guides share. */
+@font-face {
+  font-family: "Geist Mono Fallback";
+  src: local("Consolas");
+  size-adjust: 109.13%;
+  ascent-override: 92.09%;
+  descent-override: 27.03%;
+  line-gap-override: 0%;
+}
