@@ -94,6 +94,7 @@ export async function checkDeploy({
       log(`run ${runId}: ${headSha} não é o topo da main, o alerta fica como está`);
       return { action: "none" };
     }
+    if (open.length === 0) log(`run ${runId}: verde, nenhum alerta aberto`);
     for (const { number } of open) {
       log(`#${number}: fecha${suffix}`);
       if (dryRun) continue;
