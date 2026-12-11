@@ -104,7 +104,7 @@ it("says the download is being prepared and gives up with a retry when the ticke
     false,
   );
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
   });
   expect(ticket).toHaveBeenCalledTimes(2);
 });
@@ -148,7 +148,7 @@ it.each([
     const alert = await downloadDanfe(ticket());
     expect(alert.textContent).toContain("Não há DANFE para este documento");
     expect(alert.textContent).toContain("O XML original continua disponível.");
-    expect(screen.queryByRole("button", { name: "Tentar de novo" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Tentar novamente" })).toBeNull();
   },
 );
 
@@ -157,7 +157,7 @@ it("sem o XML original guardado, aponta o suporte e não oferece repetir", async
   expect(alert.textContent).toContain(
     "O DANFE não pode ser entregue: um arquivo original deste documento não está mais guardado. Fale com o suporte",
   );
-  expect(screen.queryByRole("button", { name: "Tentar de novo" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Tentar novamente" })).toBeNull();
 });
 
 it.each([
@@ -168,18 +168,21 @@ it.each([
   async (status, code) => {
     const alert = await downloadDanfe(refusedDownload(status, code));
     expect(alert.textContent).toContain(
-      "O servidor não conseguiu entregar o DANFE agora. Tente de novo em alguns minutos.",
+      "O servidor não conseguiu entregar o DANFE agora. Tente novamente em alguns minutos.",
     );
     expect(alert.textContent).not.toContain("HTTP");
-    expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeTruthy();
   },
 );
 
 it.each([
-  ["RATE_LIMITED", "Muitos downloads em sequência. Aguarde um minuto e tente o DANFE de novo."],
+  [
+    "RATE_LIMITED",
+    "Muitos downloads em sequência. Aguarde um minuto e tente baixar o DANFE novamente.",
+  ],
   ["NOT_FOUND", "DANFE indisponível ou seu acesso mudou."],
   ["UNAUTHENTICATED", "Sua sessão terminou. Entre novamente para continuar."],
-  ["OUTRO_CODIGO", "O servidor recusou o DANFE. Recarregue a página e tente de novo."],
+  ["OUTRO_CODIGO", "O servidor recusou o DANFE. Recarregue a página e tente novamente."],
 ])("o ticket recusado com %s diz a causa", async (code, text) => {
   expect((await downloadDanfe(refusedTicket(code))).textContent).toContain(text);
 });
@@ -193,14 +196,14 @@ it("o limite por minuto na resposta (HTTP 429, retentável) pede para aguardar",
   );
   const alert = await downloadDanfe(() => Promise.resolve({ token: "t".repeat(72) }));
   expect(alert.textContent).toContain("Aguarde um minuto");
-  expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeTruthy();
 });
 
 it("a cota do plano na resposta (HTTP 429, sem retentativa) fala do plano e não oferece repetir", async () => {
   const alert = await downloadDanfe(refusedDownload(429, "RATE_LIMITED"));
   expect(alert.textContent).toContain("Esta operação atingiu o limite do plano.");
   expect(alert.textContent).not.toContain("Aguarde um minuto");
-  expect(screen.queryByRole("button", { name: "Tentar de novo" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Tentar novamente" })).toBeNull();
 });
 
 it("plano fora da vigência na resposta (HTTP 403) mostra o texto do servidor", async () => {
@@ -222,7 +225,7 @@ it("plano fora da vigência na resposta (HTTP 403) mostra o texto do servidor", 
 it("sem o XML original no ticket, também não oferece repetir", async () => {
   const alert = await downloadDanfe(refusedTicket("ORIGINAL_UNAVAILABLE"));
   expect(alert.textContent).toContain("não está mais guardado");
-  expect(screen.queryByRole("button", { name: "Tentar de novo" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Tentar novamente" })).toBeNull();
 });
 
 it("keeps the last answer while a new one loads, only for the same key", () => {
@@ -243,7 +246,7 @@ it("keeps the last answer while a new one loads, only for the same key", () => {
 });
 
 it("names the origin of a record", () => {
-  expect(originLabel({ kind: "console", integration: null })).toBe("Console");
-  expect(originLabel({ kind: "integration", integration: "ERP" })).toBe("Integração ERP");
-  expect(originLabel({ kind: "integration", integration: null })).toBe("Integração");
+  expect(originLabel({ kind: "console", integration: null })).toBe("Painel");
+  expect(originLabel({ kind: "integration", integration: "ERP" })).toBe("Projeto ERP");
+  expect(originLabel({ kind: "integration", integration: null })).toBe("Projeto");
 });

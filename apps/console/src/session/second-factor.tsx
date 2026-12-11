@@ -5,9 +5,9 @@ import { FormField, Input } from "../ui/form";
 /** What a refused second-factor code means to the person. */
 export function secondFactorMessage(status: number | undefined) {
   if (status === 429)
-    return "Muitas tentativas. A verificação fica bloqueada por alguns minutos; aguarde e tente de novo.";
+    return "Muitas tentativas. A verificação fica bloqueada por alguns minutos; aguarde e tente novamente.";
   if (status === 400 || status === 401)
-    return "Código incorreto ou expirado. Confira e tente de novo.";
+    return "Código incorreto ou expirado. Confira e tente novamente.";
   return "Não foi possível confirmar agora. Tente novamente em instantes.";
 }
 

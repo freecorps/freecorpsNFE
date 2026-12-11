@@ -55,7 +55,7 @@ const messages: Record<string, string> = {
   CERTIFICATE_SIZE: "Use um arquivo PFX de até 256 KiB e uma senha de até 1024 bytes.",
   ACCESS_REVOKED:
     "O acesso de quem enviou o certificado foi alterado. Faça um novo envio autorizado.",
-  RATE_LIMITED: "Muitos envios. Aguarde um minuto antes de tentar novamente.",
+  RATE_LIMITED: "Muitas tentativas. Aguarde um minuto e tente novamente.",
   CERTIFICATE_CHANGED:
     "Este envio mudou em outra sessão ou seu acesso foi alterado. Selecione o arquivo e envie de novo.",
   DEMONSTRATION_READ_ONLY:

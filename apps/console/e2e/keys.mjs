@@ -146,11 +146,11 @@ await withLocalBrowser(root, "keys", async () => {
   async function capture(user, name) {
     const page = user.page;
     if (name === "projects-empty-desktop")
-      await page.getByRole("heading", { name: "Projetos e integrações", exact: true }).waitFor();
+      await page.getByRole("heading", { name: "Projetos", exact: true }).waitFor();
     if (["project-granted-desktop", "project-mobile"].includes(name)) {
       await page.getByRole("heading", { name: "Configuração do projeto", exact: true }).waitFor();
       await page
-        .getByRole("button", { name: "Remover acesso a Empresa Ipê Integrações", exact: true })
+        .getByRole("button", { name: "Revogar acesso a Empresa Ipê Integrações", exact: true })
         .waitFor();
     }
     if (["keys-created-desktop", "keys-mobile"].includes(name))
@@ -278,17 +278,17 @@ await withLocalBrowser(root, "keys", async () => {
       },
     });
     await page.getByRole("link", { name: "Projetos e chaves", exact: true }).click();
-    await page.getByRole("heading", { name: "Projetos e integrações" }).waitFor();
+    await page.getByRole("heading", { name: "Projetos", exact: true }).waitFor();
     await capture(owner, "projects-empty-desktop");
     await page.getByLabel("Nome do projeto", { exact: true }).fill("Integração Exemplo");
-    await page.getByLabel("Referência do aplicativo").fill("exemplo");
+    await page.getByLabel("Referência do sistema").fill("exemplo");
     await page.getByRole("button", { name: "Criar projeto", exact: true }).click();
     await page.getByRole("heading", { name: "Integração Exemplo", exact: true }).waitFor();
     const projectId = new URL(page.url()).pathname.split("/").at(-1);
     const scope = { organizationId: org.id, projectId };
     await page.getByLabel("Empresa", { exact: true }).selectOption(company.companyId);
     await page.getByRole("button", { name: "Salvar concessão", exact: true }).click();
-    await page.getByRole("button", { name: "Remover acesso a Empresa Ipê Integrações" }).waitFor();
+    await page.getByRole("button", { name: "Revogar acesso a Empresa Ipê Integrações" }).waitFor();
     await capture(owner, "project-granted-desktop");
     passed("UI creates project and explicit company/scope/environment grant");
     await projectTab(page, "Chaves de API").click();
@@ -424,16 +424,16 @@ await withLocalBrowser(root, "keys", async () => {
     await dialog.waitFor({ state: "detached" });
     assert.equal(await focused(disable), true);
     passed("project deactivation asks for an accessible confirmation and returns focus");
-    await page.getByRole("button", { name: "Remover acesso a Empresa Ipê Integrações" }).click();
+    await page.getByRole("button", { name: "Revogar acesso a Empresa Ipê Integrações" }).click();
     await page
-      .getByRole("alertdialog", { name: "Remover o acesso a Empresa Ipê Integrações?" })
-      .getByRole("button", { name: "Confirmar remoção", exact: true })
+      .getByRole("alertdialog", { name: "Revogar o acesso a Empresa Ipê Integrações?" })
+      .getByRole("button", { name: "Confirmar revogação", exact: true })
       .click();
     await page.getByText("O projeto ainda não tem acesso a empresas.", { exact: true }).waitFor();
     assert.equal((await call(secret, `/v1/companies/${company.companyId}`)).status, 404);
     await page.getByLabel("Empresa", { exact: true }).selectOption(company.companyId);
     await page.getByRole("button", { name: "Salvar concessão", exact: true }).click();
-    await page.getByRole("button", { name: "Remover acesso a Empresa Ipê Integrações" }).waitFor();
+    await page.getByRole("button", { name: "Revogar acesso a Empresa Ipê Integrações" }).waitFor();
     assert.equal((await call(secret, `/v1/companies/${company.companyId}`)).status, 404);
     passed("revoking/regranting a company through the UI never revives old keys");
     await page.setViewportSize({ width: 1440, height: 1000 });

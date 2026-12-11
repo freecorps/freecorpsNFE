@@ -104,7 +104,7 @@ it("INVALID_REQUEST diz o que cada ação recusou", () => {
   const invalid = new ConvexError({ code: "INVALID_REQUEST" });
   expect(webhookError(invalid, "test")).toBe("Ative o destino antes de enviar um teste.");
   expect(webhookError(invalid, "retry")).toBe(
-    "Este reenvio não foi aceito. Recarregue a página e tente de novo.",
+    "Este reenvio não foi aceito. Recarregue a página e tente novamente.",
   );
   expect(webhookError(new Error("rede"), "retry")).toContain("Confira sua conexão");
 });

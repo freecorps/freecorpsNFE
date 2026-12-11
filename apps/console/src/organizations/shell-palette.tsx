@@ -61,7 +61,7 @@ export function ShellPalette({
   );
   // As outras organizações entram antes das preferências, depois do que é desta.
   const all = useMemo(() => {
-    const at = commands.findIndex((command) => command.group === "Console");
+    const at = commands.findIndex((command) => command.group === "Painel");
     return at < 0
       ? [...commands, ...switching]
       : [...commands.slice(0, at), ...switching, ...commands.slice(at)];
@@ -130,7 +130,7 @@ function useCommands(
       {
         id: "go:organizations",
         label: "Todas as organizações",
-        group: "Console",
+        group: "Painel",
         icon: "layers",
         keywords: "trocar organização lista",
         run: () => {
@@ -143,7 +143,7 @@ function useCommands(
             {
               id: "go:invitation",
               label: "Aceitar convite",
-              group: "Console",
+              group: "Painel",
               icon: "users",
               keywords: "código entrar organização",
               run: () => void navigate({ to: "/accept-invitation" }),

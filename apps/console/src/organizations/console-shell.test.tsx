@@ -312,7 +312,7 @@ describe("menu da organização por papel", () => {
     expect(items()).toEqual([
       "Início",
       "Empresas",
-      "Integrações",
+      "Projetos",
       "Consultar DANFE",
       "Tabelas de referência",
     ]);
@@ -340,7 +340,7 @@ describe("menu da organização por papel", () => {
       "Empresas",
       "Consultar DANFE",
       "Tabelas de referência",
-      "Integrações",
+      "Projetos",
       "Membros",
       "Uso e plano",
       "Exportações",
@@ -567,16 +567,16 @@ describe("Início", () => {
     });
     render(<OrganizationStart org={org("viewer")} contextKey="k" />);
     expect(screen.getByText(/Ipê Roxo · /).textContent).toBe(
-      "Ipê Roxo · a captura parou e não consulta a Receita até alguém agir. A integração que ativou a captura precisa retomá-la, com a ação resume em POST /v1/connections/nfe. Confira o que fazer na captura.",
+      "Ipê Roxo · a captura parou e não consulta a Receita até alguém agir. O projeto que ativou a captura precisa retomá-la, com a ação resume em POST /v1/connections/nfe. Confira o que fazer na captura.",
     );
     expect(screen.getByText(/Ipê Serviços · A Freecorps pausou/).textContent).toMatch(
-      /A integração “ERP Serra” precisa retomar a captura, com a ação resume em POST \/v1\/connections\/nfe\. Confira o que fazer na captura\.$/,
+      /O projeto “ERP Serra” precisa retomar a captura, com a ação resume em POST \/v1\/connections\/nfe\. Confira o que fazer na captura\.$/,
     );
     expect(screen.getByText(/Jatobá Comércio · A Freecorps pausou/).textContent).toMatch(
-      /A integração que ativou a captura precisa retomá-la, com a ação resume em POST \/v1\/connections\/nfe\. Confira o que fazer na captura\.$/,
+      /O projeto que ativou a captura precisa retomá-la, com a ação resume em POST \/v1\/connections\/nfe\. Confira o que fazer na captura\.$/,
     );
     expect(screen.getByText(/Angico Agro · /).textContent).toMatch(
-      /Espere uma hora\. .* A integração “ERP Serra” precisa retomar a captura, com a ação resume em POST \/v1\/connections\/nfe\. Confira o que fazer na captura\.$/,
+      /Espere uma hora\. .* O projeto “ERP Serra” precisa retomar a captura, com a ação resume em POST \/v1\/connections\/nfe\. Confira o que fazer na captura\.$/,
     );
     expect(screen.getByText(/Cedro Indústria · A Freecorps pausou/).textContent).toMatch(
       /Confira o que fazer na captura\.$/,
@@ -732,11 +732,11 @@ describe("Início", () => {
     expect(screen.queryByRole("link", { name: /Documentos/ })).toBeNull();
     // Only its task: no chooser, the integration steps.
     expect(screen.queryByRole("radiogroup")).toBeNull();
-    expect(screen.getByText(/Seu papel trabalha pelas integrações/)).toBeTruthy();
+    expect(screen.getByText(/Seu papel trabalha pelos projetos/)).toBeTruthy();
     expect(screen.getByRole("link", { name: /Criar o projeto/ }).getAttribute("href")).toBe(
       "/app/equipe/developer/projects",
     );
-    expect(stepState("Criar o projeto de integração")).toBe("Próxima etapa");
+    expect(stepState("Criar o projeto")).toBe("Próxima etapa");
     expect(stepState("Criar uma chave de API")).toBe("Aguardando");
   });
 });
@@ -782,11 +782,13 @@ function homeTasks(overrides: Record<string, unknown> = {}) {
   };
 }
 /** The badge of a step, found by its title: beside the title, outside its element. */
+// The step's own title, not the action link that may repeat it ("Criar o projeto").
+const stepTitle = (title: string) => screen.getByText(title, { ignore: "script, style, a, a *" });
 function stepState(title: string) {
-  return screen.getByText(title).parentElement?.querySelector(".ui-badge")?.textContent;
+  return stepTitle(title).parentElement?.querySelector(".ui-badge")?.textContent;
 }
 function stepItem(title: string) {
-  return screen.getByText(title).closest("li")!;
+  return stepTitle(title).closest("li")!;
 }
 const storedTask = () => localStorage.getItem("fnfe:console-task:equipe");
 
@@ -817,7 +819,7 @@ describe("Início por tarefa (#510)", () => {
     expect(checked()).toBe("importar");
     // No certificate, profile or project on the way to the first import.
     expect(screen.queryByText("Enviar o certificado A1")).toBeNull();
-    expect(screen.queryByText("Criar o projeto de integração")).toBeNull();
+    expect(screen.queryByText("Criar o projeto")).toBeNull();
     expect(stepState("Escolher a empresa")).toBe("Concluída");
     expect(stepState("Importar o primeiro XML")).toBe("Próxima etapa");
     expect(stepItem("Importar o primeiro XML").getAttribute("aria-current")).toBe("step");
@@ -1250,8 +1252,8 @@ describe("Início por tarefa (#510)", () => {
     });
     render(<OrganizationStart org={org("operator")} contextKey="k" />);
     expect(screen.queryByRole("link", { name: /Criar o projeto/ })).toBeNull();
-    expect(stepItem("Criar o projeto de integração").textContent).toContain(
-      "Proprietário, Administrador ou Desenvolvedor cria a integração.",
+    expect(stepItem("Criar o projeto").textContent).toContain(
+      "Proprietário, Administrador ou Desenvolvedor cria o projeto.",
     );
   });
 });

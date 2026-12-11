@@ -158,7 +158,7 @@ function OrganizationContext({
 }
 /** What leaves after the window: D01 keeps the fiscal documents; without guard, they go too. */
 const guardedPurge =
-  "Depois desse prazo, cadastro, membros, certificados, chaves e integrações são excluídos em até 7 dias. Documentos fiscais, operações e registros de cobrança continuam guardados pelos prazos legais.";
+  "Depois desse prazo, cadastro, membros, certificados, projetos e chaves são excluídos em até 7 dias. Documentos fiscais, operações e registros de cobrança continuam guardados pelos prazos legais.";
 const unguardedPurge =
   "Depois desse prazo, a organização e os dados dela, inclusive os documentos fiscais, são excluídos em até 7 dias. A guarda das notas exigida em lei é obrigação do emitente e do destinatário. A Freecorps conserva os registros comerciais, de cobrança e de acesso pelos prazos da política de privacidade.";
 /** D01: after closing, only the export stays open until the window ends. */

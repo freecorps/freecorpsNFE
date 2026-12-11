@@ -565,7 +565,7 @@ export function ImportFlow({
       : files.length && conflicted
         ? "Esta tentativa já foi registrada com outros arquivos. Use “Nova importação” para importar o exemplo."
         : files.length && exampleChosen
-          ? "O exemplo já está escolhido. Use “Importar arquivos” para tentar o exemplo de novo."
+          ? "O exemplo já está escolhido. Use “Importar arquivos” para tentar o exemplo novamente."
           : files.length
             ? "Há arquivos escolhidos. Importe-os ou use “Nova importação” para importar o exemplo."
             : selectBlocked
@@ -1195,7 +1195,7 @@ export function ImportFlow({
       ) : null}
       <Card
         title="Importações recentes"
-        description="As 10 últimas da empresa, do console e das integrações. Abra uma para ver o resultado por arquivo ou retomar envios pendentes."
+        description="As 10 últimas da empresa, do painel e da API. Abra uma para ver o resultado por arquivo ou retomar envios pendentes."
         flush
       >
         {recent === undefined ? (
@@ -1207,7 +1207,7 @@ export function ImportFlow({
             icon="upload"
             headingLevel={3}
             title="Nenhuma importação nesta empresa ainda."
-            description="As importações enviadas pelo console ou pelas integrações aparecem aqui."
+            description="As importações enviadas pelo painel ou pela API aparecem aqui."
           />
         ) : (
           <ul className="fiscal-recent-imports">

@@ -133,8 +133,11 @@ do dev: preserve processos, servidores, setup do editor e alterações locais.
 - **Você** é o agente; **o dev** são os mantenedores da Freecorps.
 - **Organização** é o cliente contratante; membros têm papéis `owner`, `admin`,
   `developer`, `operator` ou `viewer`. **Usuário** é quem opera o console.
+- **Painel** é o nome que o usuário lê para o console, como em
+  [/docs/conceitos](apps/docs/content/docs/conceitos.mdx); "console" fica no
+  código e nos documentos internos.
 - **Projeto** é a aplicação integradora, dona das API keys; **app consumidor**
-  é o sistema que chama a API. **Empresa** é a pessoa jurídica administrada.
+  é o sistema que chama a API (na tela, "seu sistema"). **Empresa** é a pessoa jurídica administrada.
 - **Documento fiscal** é o registro normalizado de uma NF-e ou NFS-e, com XML
   original, itens, eventos e histórico; **operação** é o trabalho assíncrono
   aceito; **outbox** é a fila persistida de webhooks.

@@ -53,7 +53,7 @@ export const issuanceReleaseMessages: Record<string, string> = {
   ISSUANCE_DEMONSTRATION_DENIED: "A empresa de demonstração não emite NFS-e.",
   NFSE_PROFILE_REQUIRED: "Configure o perfil de emissão NFS-e da empresa antes de ativar.",
   ORGANIZATION_CLOSED: "A organização está encerrada.",
-  RATE_LIMITED: "Muitas tentativas seguidas. Espere um pouco e tente de novo.",
+  RATE_LIMITED: "Muitas tentativas. Aguarde um minuto e tente novamente.",
   [RECENT_LOGIN_REQUIRED]: RECENT_LOGIN_MESSAGE,
 };
 export const issuanceReleaseText = (code: string) =>
@@ -61,13 +61,13 @@ export const issuanceReleaseText = (code: string) =>
     ? issuanceReleaseMessages[code]!
     : Object.hasOwn(commonMessages, code)
       ? commonMessages[code]!
-      : "Não foi possível concluir. Tente de novo.";
+      : "Não foi possível concluir. Tente novamente.";
 const errorMessage = (e: unknown) =>
   messageForError(
     e,
     issuanceReleaseMessages,
-    "Não foi possível concluir. Confira sua conexão e tente de novo.",
-    "Não foi possível concluir. Tente de novo.",
+    "Não foi possível concluir. Confira sua conexão e tente novamente.",
+    "Não foi possível concluir. Tente novamente.",
   );
 
 /** What stays after the issuance is turned off, in every notice that says so. */

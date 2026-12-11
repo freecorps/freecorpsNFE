@@ -505,9 +505,9 @@ it("reads an integration's batch without offering the writes the server refuses"
   const resume = screen.getByRole("button", { name: "Retomar esta importação" });
   expect((resume as HTMLButtonElement).disabled).toBe(true);
   expect(document.getElementById(resume.getAttribute("aria-describedby")!)!.textContent).toMatch(
-    /Criado pela integração ERP sintético; gerencie pela integração/,
+    /Criado pelo projeto ERP sintético; gerencie pelo sistema desse projeto/,
   );
-  expect(screen.getAllByText(/Integração ERP sintético/).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/Projeto ERP sintético/).length).toBeGreaterThan(0);
 });
 
 it("says why resuming is unavailable and mentions cancel only when the button exists", () => {
@@ -566,7 +566,7 @@ it("lists recent imports with date, files, result and origin", () => {
   expect(rows[0]!.textContent).toMatch(/Concluída/);
   expect(rows[1]!.textContent).toMatch(/2 arquivos · 1 importado · 1 recusado/);
   expect(rows[1]!.textContent).toMatch(/Parcial/);
-  expect(rows[1]!.textContent).toMatch(/Integração ERP sintético/);
+  expect(rows[1]!.textContent).toMatch(/Projeto ERP sintético/);
 });
 
 it("never reads a paused, refused or unsent batch as concluded (#507)", () => {
@@ -1626,11 +1626,11 @@ describe("importar o XML de exemplo (#510)", () => {
       );
       expect(again).not.toBe(alert);
       alert = again;
-      // The same button, still focused: no second "Tentar de novo" appears and vanishes.
+      // The same button, still focused: no second "Tentar novamente" appears and vanishes.
       expect(button()).toBe(action);
       expect(document.activeElement).toBe(action);
     }
-    expect(screen.queryByRole("button", { name: "Tentar de novo" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Tentar novamente" })).toBeNull();
     expect(reserves()).toEqual([]);
     await act(async () => fireEvent.click(action));
     await waitFor(() => expect(reserves()).toHaveLength(1));
@@ -1679,7 +1679,7 @@ describe("importar o XML de exemplo (#510)", () => {
     // The example is the chosen file now, not something the person picked.
     await waitFor(() =>
       expect(reason(button()!)).toBe(
-        "O exemplo já está escolhido. Use “Importar arquivos” para tentar o exemplo de novo.",
+        "O exemplo já está escolhido. Use “Importar arquivos” para tentar o exemplo novamente.",
       ),
     );
   });

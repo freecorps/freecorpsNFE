@@ -163,14 +163,14 @@ function ProjectList({ org, contextKey, section }: Props & { section: string }) 
   return (
     <Page>
       <PageHeader
-        eyebrow={`Integrações · ${projectSections.find(([target]) => target === section)?.[1] ?? "Projetos"}`}
-        title={section === "projects" ? "Projetos e integrações" : "Escolha um projeto"}
-        description="Um projeto representa um aplicativo integrador. As chaves de API e os webhooks dele só alcançam as empresas, os escopos e os ambientes concedidos ao projeto."
+        eyebrow={`Projetos · ${projectSections.find(([target]) => target === section)?.[1] ?? "Projetos"}`}
+        title={section === "projects" ? "Projetos" : "Escolha um projeto"}
+        description="Um projeto representa um sistema que chama a API. As chaves de API e os webhooks dele só alcançam as empresas, os escopos e os ambientes concedidos ao projeto."
         actions={<ConnectLink org={org} />}
       />
       <div className="gestao-grid">
         <Card
-          title="Projetos"
+          title="Projetos da organização"
           description="Abra um projeto para conceder empresas, criar chaves e cadastrar webhooks."
           flush
         >
@@ -199,7 +199,7 @@ function ProjectList({ org, contextKey, section }: Props & { section: string }) 
             <More status={status} loadMore={loadMore} />
           </div>
         </Card>
-        <Card title="Criar projeto" description="Um projeto por aplicativo que chama a API.">
+        <Card title="Criar projeto" description="Um projeto por sistema que chama a API.">
           <form className="ui-form" onSubmit={submit} aria-busy={busy || waiting}>
             <ShortDraftNotices
               draft={draft}
@@ -219,7 +219,7 @@ function ProjectList({ org, contextKey, section }: Props & { section: string }) 
             {/* The server takes free text (trimmed, up to 80 characters, no control characters). */}
             <FormField
               id="project-reference"
-              label="Referência do aplicativo"
+              label="Referência do sistema"
               help="Texto livre de até 80 caracteres, único nesta organização, como erp-loja ou Portal de compras. Não muda depois de criada; criar de novo com a mesma referência e o mesmo nome reaproveita o projeto."
             >
               <Input
@@ -362,7 +362,7 @@ function ProjectDetail({
       <PageHeader
         eyebrow={
           <>
-            Integração · Referência <span className="ui-mono">{project.externalReference}</span>
+            Projeto · Referência <span className="ui-mono">{project.externalReference}</span>
           </>
         }
         title={project.name}
@@ -543,7 +543,7 @@ function ProjectSettings({ org, project }: { org: Organization; project: Project
         open={confirming}
         onOpenChange={setConfirming}
         title={`Desativar ${project.name}?`}
-        description="Todas as chaves de API deste projeto deixam de funcionar imediatamente. Reativar o projeto não as recupera; os aplicativos precisarão de chaves novas."
+        description="Todas as chaves de API deste projeto deixam de funcionar imediatamente. Reativar o projeto não as recupera; os sistemas precisarão de chaves novas."
         confirmLabel="Desativar projeto"
         cancelLabel="Manter ativo"
         busyLabel="Desativando…"

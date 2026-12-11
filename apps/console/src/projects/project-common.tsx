@@ -26,7 +26,7 @@ const projectMessages: Record<string, string> = {
   KEY_UNAVAILABLE: "Esta chave expirou, foi revogada ou já foi rotacionada.",
   ROTATION_ESCALATION: "A rotação deve preservar ou reduzir o acesso e a validade originais.",
   INVALID_OVERLAP: "A coexistência deve ficar entre zero e 24 horas.",
-  RATE_LIMITED: "Muitas tentativas. Aguarde um minuto antes de tentar novamente.",
+  RATE_LIMITED: "Muitas tentativas. Aguarde um minuto e tente novamente.",
   [RECENT_LOGIN_REQUIRED]: RECENT_LOGIN_MESSAGE,
 };
 export const errorText = (error: unknown) =>
@@ -35,7 +35,7 @@ export const errorText = (error: unknown) =>
     projectMessages,
     "Não foi possível concluir. Confira seu acesso e tente novamente.",
   );
-export function Loading({ label = "Confirmando o acesso à integração…" }: { label?: string }) {
+export function Loading({ label = "Confirmando o acesso ao projeto…" }: { label?: string }) {
   return <SkeletonBlock label={label} />;
 }
 export function text(form: FormData, name: string) {

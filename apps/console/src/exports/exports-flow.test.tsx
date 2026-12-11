@@ -150,14 +150,14 @@ it.each([
   ["UNAUTHENTICATED", "Sua sessão terminou. Entre novamente para continuar."],
   ["EMAIL_UNVERIFIED", "Verifique seu e-mail antes de continuar."],
   ["ORGANIZATION_CLOSED", "O prazo para exportar os dados desta organização encerrada terminou."],
-  ["OUTRO_CODIGO", "O servidor recusou a exportação. Recarregue a página e tente de novo."],
+  ["OUTRO_CODIGO", "O servidor recusou a exportação. Recarregue a página e tente novamente."],
 ])("a recusa %s da exportação da organização diz a causa e a ação", async (code, message) => {
   expect(await refuseOrganizationExport(new ConvexError({ code }))).toContain(message);
 });
 
 it("sem resposta do servidor, a exportação fala da conexão e da retentativa segura", async () => {
   const text = await refuseOrganizationExport(new Error("rede"));
-  expect(text).toContain("Confira sua conexão e tente de novo");
+  expect(text).toContain("Confira sua conexão e tente novamente");
   expect(text).not.toContain("acesso");
 });
 

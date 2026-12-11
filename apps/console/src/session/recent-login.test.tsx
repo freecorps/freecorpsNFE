@@ -150,7 +150,7 @@ describe("ação que pede login recente", () => {
     fireEvent.change(field, { target: { value: "000000" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirmar e continuar" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "Código incorreto ou expirado. Confira e tente de novo.",
+      "Código incorreto ou expirado. Confira e tente novamente.",
     );
     expect(action).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Confirmar e continuar" }));

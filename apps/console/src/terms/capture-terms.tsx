@@ -192,7 +192,7 @@ export function CaptureTermsPage() {
     <Page>
       <PageHeader
         title="Termos da captura fiscal"
-        description={`Termos de ${termsDate(version)}, como o console os mostra a quem ativa a captura fiscal de uma empresa.`}
+        description={`Termos de ${termsDate(version)}, como o painel os mostra a quem ativa a captura fiscal de uma empresa.`}
         actions={<BackLink href={voltar} />}
       />
       <div className="gestao-narrow-page ui-stack">

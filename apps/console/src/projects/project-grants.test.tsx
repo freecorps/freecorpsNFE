@@ -125,15 +125,15 @@ it("confirma a remoção de acesso em diálogo antes de chamar o servidor", () =
       selection={selection}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Remover acesso a Empresa sintética" }));
+  fireEvent.click(screen.getByRole("button", { name: "Revogar acesso a Empresa sintética" }));
   expect(
-    screen.getByRole("alertdialog", { name: "Remover o acesso a Empresa sintética?" }),
+    screen.getByRole("alertdialog", { name: "Revogar o acesso a Empresa sintética?" }),
   ).toBeTruthy();
   expect(state.mutate).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Manter acesso" }));
   expect(screen.queryByRole("alertdialog")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Remover acesso a Empresa sintética" }));
-  fireEvent.click(screen.getByRole("button", { name: "Confirmar remoção" }));
+  fireEvent.click(screen.getByRole("button", { name: "Revogar acesso a Empresa sintética" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar revogação" }));
   expect(state.mutate).toHaveBeenCalledWith(
     "projects:revokeCompany",
     expect.objectContaining({ companyId: "c1" }),

@@ -98,7 +98,7 @@ function failure(error: unknown) {
     SUBSCRIPTION_REPLACED:
       "Esta assinatura mensal foi substituída por um plano anual. A renovação dela não pode ser retomada.",
     QUOTA_EXCEEDED: "O uso atual não cabe neste plano. Nada foi alterado.",
-    RATE_LIMITED: "Muitas consultas seguidas. Aguarde um minuto.",
+    RATE_LIMITED: "Muitas tentativas. Aguarde um minuto e tente novamente.",
     ORGANIZATION_CLOSED: "Esta organização foi encerrada.",
   };
   return code && Object.hasOwn(messages, code)

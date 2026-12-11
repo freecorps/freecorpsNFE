@@ -257,7 +257,7 @@ function DocumentEnvironments(props: {
     return (
       <Callout tone="info" title={`Endereço de ${environmentNames[search.env]}`} headingLevel={3}>
         <p>
-          Este endereço abre documentos de {environmentNames[search.env]}, e o console está em{" "}
+          Este endereço abre documentos de {environmentNames[search.env]}, e o painel está em{" "}
           {environmentNames[environment]}.
         </p>
         {offered?.includes(search.env) ? (
@@ -1051,7 +1051,7 @@ function PublicJson({ detail }: { detail: Detail }) {
       title="JSON da API"
       description={
         <>
-          O mesmo conteúdo que uma integração recebe em{" "}
+          O mesmo conteúdo que um sistema integrado recebe em{" "}
           <code className="ui-mono">GET /v1/documents/{"{id}"}/json</code>: o contrato público{" "}
           <code className="ui-mono">{detail.contractVersion}</code>, com valores decimais como texto
           exato. Não inclui dados internos de processamento nem o XML; o original fica em “Arquivos

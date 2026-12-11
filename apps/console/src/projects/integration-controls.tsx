@@ -202,7 +202,7 @@ export function OneTimeSecret({
       <Callout tone="warning">
         <p id={`${id}-warning`}>
           Uso único: este segredo aparece só agora. Copie e guarde no cofre ou nas variáveis de
-          ambiente do aplicativo. Depois de fechar, ele não pode ser recuperado.
+          ambiente do seu sistema. Depois de fechar, ele não pode ser recuperado.
         </p>
       </Callout>
       <div className="ui-field">

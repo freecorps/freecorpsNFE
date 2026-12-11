@@ -235,11 +235,11 @@ describe("shell do console", () => {
   it("sem organização: marca, destinos gerais, ambiente e o menu da conta com tema e saída", () => {
     const signOut = renderShell();
     expect(screen.getByRole("link", { name: "Freecorps Fiscal, início" })).toBeTruthy();
-    const nav = screen.getByRole("navigation", { name: "Navegação do console" });
+    const nav = screen.getByRole("navigation", { name: "Navegação do painel" });
     expect(
       within(nav).getByRole("link", { name: "Organizações" }).getAttribute("aria-current"),
     ).toBe("page");
-    const sidebar = screen.getByRole("complementary", { name: "Menu do console" });
+    const sidebar = screen.getByRole("complementary", { name: "Menu do painel" });
     expect(within(sidebar).getByText("Sandbox")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /menu da conta/ }));
     const themes = screen.getAllByRole("menuitemradio").map((item) => item.textContent);
@@ -254,7 +254,7 @@ describe("shell do console", () => {
 
   describe("Aceitar convite segue o e-mail de convites (#538)", () => {
     async function offered() {
-      const nav = screen.getByRole("navigation", { name: "Navegação do console" });
+      const nav = screen.getByRole("navigation", { name: "Navegação do painel" });
       const link = within(nav).queryByRole("link", { name: "Aceitar convite" });
       fireEvent.click(screen.getByRole("button", { name: /menu da conta/ }));
       const item = screen.queryByRole("menuitem", { name: "Aceitar convite" });
@@ -624,7 +624,7 @@ describe("shell do console", () => {
     expect(document.getElementById("main")?.hasAttribute("inert")).toBe(true);
     // A página atrás da gaveta não rola (#576).
     expect(document.documentElement.hasAttribute("data-scroll-lock")).toBe(true);
-    const sidebar = screen.getByRole("complementary", { name: "Menu do console" });
+    const sidebar = screen.getByRole("complementary", { name: "Menu do painel" });
     expect(sidebar.contains(document.activeElement)).toBe(true);
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     expect(document.querySelector(".app-shell")?.getAttribute("data-drawer")).toBe("closed");
@@ -661,8 +661,8 @@ describe("shell do console", () => {
   it("sem Produção oferecida, não há seletor: só o selo do Sandbox", () => {
     onOrganizationPage("/app/equipe/documents", "documents");
     renderShell(<h1>Página</h1>);
-    expect(screen.queryByRole("radiogroup", { name: "Ambiente do console" })).toBeNull();
-    const sidebar = screen.getByRole("complementary", { name: "Menu do console" });
+    expect(screen.queryByRole("radiogroup", { name: "Ambiente do painel" })).toBeNull();
+    const sidebar = screen.getByRole("complementary", { name: "Menu do painel" });
     expect(within(sidebar).getByText("Sandbox")).toBeTruthy();
     expect(document.querySelector(".app-shell")?.getAttribute("data-environment")).toBe("sandbox");
   });
@@ -683,7 +683,7 @@ describe("shell do console", () => {
     state.environments = ["sandbox", "production"];
     onOrganizationPage("/app/equipe/companies/abc", "companies");
     renderShell(<h1>Página</h1>);
-    const group = screen.getByRole("radiogroup", { name: "Ambiente do console" });
+    const group = screen.getByRole("radiogroup", { name: "Ambiente do painel" });
     const sandbox = within(group).getByRole("radio", { name: "Sandbox" });
     const production = within(group).getByRole("radio", { name: "Produção" });
     // Opens in the Sandbox: nobody lands in Produção without choosing it.
@@ -717,7 +717,7 @@ describe("shell do console", () => {
     onOrganizationPage("/app/equipe/documents", "documents");
     renderShell(<h1>Página</h1>);
     expect(screen.queryByRole("dialog")).toBeNull();
-    const group = screen.getByRole("radiogroup", { name: "Ambiente do console" });
+    const group = screen.getByRole("radiogroup", { name: "Ambiente do painel" });
     const radio = within(group).getByRole("radio", { name: "Produção" });
     radio.focus();
     fireEvent.click(radio);

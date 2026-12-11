@@ -207,7 +207,7 @@ export function Keys({
                   icon="code"
                   headingLevel={3}
                   title="Nenhuma chave criada neste projeto."
-                  description="Crie a primeira chave para o aplicativo chamar a API."
+                  description="Crie a primeira chave para o seu sistema chamar a API."
                 />
               }
             />
@@ -490,7 +490,7 @@ export function KeyForm({
               <FormField
                 id="key-overlap"
                 label="Coexistência da chave anterior"
-                help="O prazo respeita a expiração anterior. Atualize a chave no aplicativo consumidor antes do fim da janela."
+                help="O prazo respeita a expiração anterior. Atualize a chave no seu sistema antes do fim da janela."
               >
                 <Select
                   {...controlProps("key-overlap", undefined, true)}

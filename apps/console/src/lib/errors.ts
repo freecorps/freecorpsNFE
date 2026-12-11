@@ -29,7 +29,7 @@ export const commonMessages: Readonly<Record<string, string>> = {
 
 /** Texto de uma recusa com código que nenhuma tabela conhece: não é falha de conexão. */
 export const REFUSED_FALLBACK =
-  "O servidor recusou a ação. Recarregue a página para ver a situação atual e tente de novo.";
+  "O servidor recusou a ação. Recarregue a página para ver a situação atual e tente novamente.";
 
 /**
  * Mensagem para o código da falha: a tabela da área, depois a comum e, sem código conhecido, a

@@ -9,7 +9,7 @@ const access = "Acesso indisponível. Confira organização, empresa e projeto."
 export const operationMessages: Record<"control" | "monitor" | "remove", Record<string, string>> = {
   control: {
     OPERATION_CONFLICT:
-      "A operação mudou de estado enquanto a página estava aberta. Confira o estado atual e tente de novo.",
+      "A operação mudou de estado enquanto a página estava aberta. Confira o estado atual e tente novamente.",
     ACCESS_REVOKED:
       "O acesso que originou esta operação mudou desde o pedido (papel, concessão da empresa ou certificado A1), e ela não pode ser retomada. Faça um novo pedido com o acesso atual.",
     RECOVERY_BUDGET_EXHAUSTED:
@@ -35,7 +35,7 @@ export const operationMessages: Record<"control" | "monitor" | "remove", Record<
   },
   remove: {
     OPERATION_CONFLICT:
-      "O monitor mudou enquanto a página estava aberta. Confira o estado atual e tente de novo.",
+      "O monitor mudou enquanto a página estava aberta. Confira o estado atual e tente novamente.",
     NOT_FOUND: "Este monitor não existe mais. Recarregue a página.",
     ACCESS_DENIED: "Só proprietários e administradores removem monitores.",
   },
@@ -45,6 +45,6 @@ export function operationFailure(error: unknown, action: keyof typeof operationM
     error,
     operationMessages[action],
     "Não foi possível concluir. Confira sua conexão e tente novamente.",
-    "O servidor recusou a ação. Recarregue a página para ver o estado atual e tente de novo.",
+    "O servidor recusou a ação. Recarregue a página para ver o estado atual e tente novamente.",
   );
 }

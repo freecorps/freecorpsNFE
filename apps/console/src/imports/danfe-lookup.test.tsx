@@ -198,7 +198,7 @@ describe("consulta pelo DANFE", () => {
       "/app/equipe/documents",
     );
     expect(main.textContent).toContain(
-      "o XML precisa ser importado por quem tem papel de Operador, Administrador ou Proprietário, ou por uma integração",
+      "o XML precisa ser importado por quem tem papel de Operador, Administrador ou Proprietário, ou pela API, com a chave de um projeto",
     );
   });
 

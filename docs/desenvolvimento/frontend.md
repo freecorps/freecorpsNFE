@@ -164,7 +164,7 @@ a sessão e desenha o shell uma vez; navegar troca apenas a página dentro dele.
 | `…/references`                                                              | Tabelas de referência (municípios, NCM, CFOP e IBS/CBS)                 |
 | `…/usage`                                                                   | Uso e plano                                                             |
 | `…/operations`                                                              | Operação e suporte, investigação por `?ref=`                            |
-| `…/developer/:secao` e `…/developer/:secao/:projectId`                      | Integrações: `projects`, `keys`, `webhooks`, `stripe` e `quickstart`    |
+| `…/developer/:secao` e `…/developer/:secao/:projectId`                      | Projetos: `projects`, `keys`, `webhooks`, `stripe` e `quickstart`       |
 | `…/developer/connect` e `…/developer/connect/:projectId`                    | Conectar meu sistema: projeto, concessões e chave em um percurso        |
 
 Prefixo organizacional `/app/:organizationSlug`: o slug serve à navegação; o
@@ -430,11 +430,11 @@ diário. Primeiro o trabalho, sem rótulo: Início, Documentos, Importar XML
 (para quem opera documentos), Emissões NFS-e e Empresas, que sobe porque
 certificado vencido ou captura parada travam o resto. Depois Consultas, para
 qualquer membro: Consultar DANFE e Tabelas de referência. Por fim Organização, o que
-se ajusta de vez em quando: Integrações, Membros, Uso e plano, Exportações
+se ajusta de vez em quando: Projetos, Membros, Uso e plano, Exportações
 (para quem lê documentos; a exportação de uma nota fica no próprio documento),
 Operação e suporte e Configurações, conforme as capacidades. O developer não vê
-o trabalho fiscal, que lê só pelas integrações
-([ADR 0005](../adr/0005-console-sem-projeto.md)); para ele, Integrações sobe
+o trabalho fiscal, que lê só pela API dos projetos
+([ADR 0005](../adr/0005-console-sem-projeto.md)); para ele, Projetos sobe
 para o grupo do trabalho.
 Esconder o item é orientação: a rota direta mostra a mensagem de papel e o
 servidor continua negando. Até 960 px, a lateral vira uma gaveta aberta por
@@ -451,7 +451,7 @@ mostram "Não foi possível confirmar o acesso" com "Verificar sessão
 novamente"; `NOT_FOUND` (registro removido ou fora das organizações da
 pessoa, que o servidor não distingue) mostra "Registro não encontrado"; os
 demais mostram "Não foi possível carregar esta página.". Os dois últimos têm
-"Tentar de novo", que refaz a página sem sair dela. Mudar de endereço ou de
+"Tentar novamente", que refaz a página sem sair dela. Mudar de endereço ou de
 sessão esquece o erro (`route-errors.tsx`).
 
 ### Sem conexão ou servidor fora
@@ -491,7 +491,7 @@ reconexão mais curta não mostra nada.
   offline ou nos 10 s depois do evento `online` (`RECONNECT_GRACE_MS`; o
   evento costuma vir antes de o DNS responder), troca essa falha por
   `PageOfflineError`: a rota mostra "Esta página não carregou: sem conexão
-  com a internet." com "Tentar de novo" e baixa o código sozinha no evento
+  com a internet." com "Tentar novamente" e baixa o código sozinha no evento
   `online` e a cada nova conexão do Convex. Fora disso, a recarga do deploy
   continua.
 - **Ação.** Sem rede, a ação é conferir a conexão, e não há botão de
@@ -835,8 +835,8 @@ primeiros passos; os demais, que o acesso é dado por pessoa em Empresas),
 empresa da URL sem acesso ("Empresa indisponível") ou papel sem permissão, com
 o papel necessário (leitura: Leitura, Operador, Administrador ou Proprietário;
 escrita: Operador, Administrador ou Proprietário). Desenvolvedores são
-orientados às integrações. Registros criados por uma integração mostram a
-origem ("Origem: Console" ou "Integração X", de `recordOrigin`), e a tela não
+orientados aos projetos. Registros criados pela API de um projeto mostram a
+origem ("Origem: Painel" ou "Projeto X", de `recordOrigin`), e a tela não
 oferece as escritas que o servidor recusaria (`INTEGRATION_RECORD`);
 cancelar NFS-e vale para qualquer origem, e aceitar a perda de uma lacuna da
 captura também (#442), só para o Proprietário e com motivo. Mensagens de cota seguem o papel
@@ -1176,9 +1176,9 @@ foco vai ao link. Os dados
 consultados ficam só no estado do componente, fora da URL e do armazenamento
 do navegador. Uma região `role="status"` anuncia cada estado.
 
-**Integrações.** O projeto tem abas próprias (Empresas e acesso, Chaves de API,
+**Projetos.** O projeto tem abas próprias (Empresas e acesso, Chaves de API,
 Webhooks, Primeira chamada), escopos agrupados por intenção e confirmação modal
-para ações destrutivas ([PROJECTS.md](../plataforma/PROJECTS.md#painel-de-integrações)).
+para ações destrutivas ([PROJECTS.md](../plataforma/PROJECTS.md#projetos-no-painel)).
 "Salvar concessão" indica por que está indisponível, a única empresa vem
 pré-selecionada e "Editar acesso" abre a concessão existente. Webhooks ficam
 em `…/developer/webhooks/:projeto` ([WEBHOOKS.md](../plataforma/WEBHOOKS.md)).
@@ -1278,7 +1278,7 @@ a tela tem uma ação mais precisa. Um código que nenhuma tabela conhece é uma
 recusa do servidor, não falha de conexão: a tela diz isso (`refused`) e
 reserva "confira sua conexão" para a falha sem resposta. Recusa que outra
 tentativa não muda (documento sem DANFE, XML original indisponível) não
-oferece "Tentar de novo". CNPJ alfanumérico aceita letras e não usa teclado
+oferece "Tentar novamente". CNPJ alfanumérico aceita letras e não usa teclado
 exclusivamente numérico.
 
 ### Ações assíncronas

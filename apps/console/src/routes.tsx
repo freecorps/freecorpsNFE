@@ -171,9 +171,9 @@ const settingsTitles = { members: "Membros", organization: "Configurações" };
 // Without a project, a project section asks to choose one, inside the integrations.
 const developerTitles = {
   ...Object.fromEntries(
-    projectSections.map(([section, label]) => [section, `${label} · Integrações`]),
+    projectSections.map(([section, label]) => [section, `${label} · Projetos`]),
   ),
-  projects: "Integrações",
+  projects: "Projetos",
   connect: "Conectar meu sistema",
 };
 const projectTitles = {
@@ -307,7 +307,7 @@ function PrototypeRoute() {
           </a>
         }
       >
-        Use o guia de integração com dados sintéticos.
+        Use o guia da primeira chamada com dados sintéticos.
       </Notice>
     );
   return (

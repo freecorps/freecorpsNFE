@@ -172,12 +172,12 @@ describe("captura", () => {
       origin: { kind: "integration", integration: "ERP sintético" },
     });
     render(<Captures org={org} companyId={"company" as never} />);
-    expect(screen.getByText("Origem: Integração ERP sintético")).toBeTruthy();
+    expect(screen.getByText("Origem: Projeto ERP sintético")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Sincronizar" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Pausar captura" })).toBeNull();
     expect(
       screen.getByText(
-        "Criada pela integração ERP sintético: sincronizar, pausar, retomar e transferir ficam com a integração. Aqui, só o Proprietário aceita perdas.",
+        "Criada pelo projeto ERP sintético: sincronizar, pausar, retomar e transferir ficam com o sistema desse projeto. Aqui, só o Proprietário aceita perdas.",
       ),
     ).toBeTruthy();
   });
@@ -225,7 +225,7 @@ describe("captura", () => {
     });
     const notice = document.activeElement as HTMLElement;
     expect(notice.textContent).toBe(
-      "A empresa não tem um certificado A1 válido e ativo. Envie ou ative o certificado A1 da empresa em Certificado e tente de novo.",
+      "A empresa não tem um certificado A1 válido e ativo. Envie ou ative o certificado A1 da empresa em Certificado e tente novamente.",
     );
     expect(notice.querySelector("a")).toBeNull();
   });
@@ -316,7 +316,7 @@ describe("consulta CNPJ", () => {
       fireEvent.click(screen.getByRole("button", { name: "Atualizar consulta" }));
     });
     const alert = screen.getByRole("alert");
-    expect(alert.textContent).toBe("Limite atingido. Aguarde um minuto e tente novamente.");
+    expect(alert.textContent).toBe("Muitas tentativas. Aguarde um minuto e tente novamente.");
     expect(alert.querySelector("a")).toBeNull();
   });
 });

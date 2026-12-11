@@ -213,7 +213,7 @@ export function recoveryStatus(op: Operation, production: boolean, now: number):
       return {
         tone: "warning",
         label: "Indisponível",
-        text: `${s.Of} recusou a consulta${result.status ? ` (código ${result.status})` : ""}. Tente de novo mais tarde; se a recusa se repetir, fale com o suporte da Freecorps e informe o id da operação.`,
+        text: `${s.Of} recusou a consulta${result.status ? ` (código ${result.status})` : ""}. Tente novamente mais tarde; se a recusa se repetir, fale com o suporte da Freecorps e informe o id da operação.`,
         accessKey,
         pending: false,
       };
@@ -279,8 +279,8 @@ function requestFailure(error: unknown, production: boolean): string {
     messageForError(
       error,
       {},
-      "Não foi possível pedir a recuperação. Confira sua conexão e tente de novo: a mesma chave reaproveita o pedido, sem duplicar.",
-      "O servidor recusou a recuperação. Recarregue a página e tente de novo; nada foi enviado.",
+      "Não foi possível pedir a recuperação. Confira sua conexão e tente novamente: a mesma chave reaproveita o pedido, sem duplicar.",
+      "O servidor recusou a recuperação. Recarregue a página e tente novamente; nada foi enviado.",
     )
   );
 }

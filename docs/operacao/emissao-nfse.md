@@ -81,8 +81,8 @@ bunx convex env set FNFE_NFSE_SANDBOX_TRANSPORT producao-restrita
 ```
 
 A lista primeiro: com a variável de transporte sozinha, nenhuma empresa sai do
-simulador. A tela de emissão da empresa passa a mostrar "Produção restrita do
-fisco (homologação)"; as demais continuam no simulador.
+simulador. A tela de emissão da empresa passa a mostrar "Homologação do
+fisco (produção restrita)"; as demais continuam no simulador.
 
 ### 4. Verificar mTLS e adesão, sem emitir
 
@@ -333,7 +333,7 @@ registrado na #197 antes da janela. Hoje (23/10/2026) estão todos pendentes:
 3. Exportação pelo console, como no passo 5: competência 2026-11, mercado
    exportação, USD `1.00`, descrição "TESTE DE INTEGRAÇÃO - SEM VALOR
    FISCAL", sem alíquota nem retenção. Antes de enviar, "Para onde a nota
-   vai" precisa mostrar "Produção restrita do fisco (homologação)" e "Sefin
+   vai" precisa mostrar "Homologação do fisco (produção restrita)" e "Sefin
    Nacional (ADN)"; com "Campinas (IMA, padrão nacional)", a data ainda é
    31/10 em Brasília: não envie. Uma nota por vez.
 4. No detalhe da emissão, confira o mesmo destino e transporte gravados.

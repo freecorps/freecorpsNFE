@@ -294,7 +294,7 @@ describe("a organização no shell", () => {
     world.set({ ...route("/app/equipe", "overview"), contexts: { equipe: undefined } });
     openConsole();
     expect(shown()).toEqual({ organization: null, topbar: "Freecorps Fiscal" });
-    expect(screen.getByRole("navigation", { name: "Navegação do console" })).toBeTruthy();
+    expect(screen.getByRole("navigation", { name: "Navegação do painel" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Página da organização" })).toBeNull();
     serve({ contexts: { equipe } });
     expect(shown().organization).toBe("Equipe Ipê");
@@ -340,7 +340,7 @@ describe("a organização no shell", () => {
     go("/app");
     expect(shown()).toEqual({ organization: null, topbar: "Freecorps Fiscal" });
     expect(screen.getByRole("link", { name: "Freecorps Fiscal, início" })).toBeTruthy();
-    const nav = screen.getByRole("navigation", { name: "Navegação do console" });
+    const nav = screen.getByRole("navigation", { name: "Navegação do painel" });
     expect(within(nav).getByRole("link", { name: "Organizações" })).toBeTruthy();
     expect(screen.queryByRole("navigation", { name: "Navegação da organização" })).toBeNull();
   });

@@ -6,7 +6,7 @@ contract: true
 
 ## Antes de começar [#antes]
 
-Um destino de webhook pertence a um projeto, numa empresa e num ambiente. Para cadastrá-lo, a concessão do projeto para a empresa precisa do grupo <Ui>Webhooks</Ui> (`webhooks:manage`), além do escopo de cada evento escolhido, na tabela abaixo. No percurso <Ui>Conectar meu sistema</Ui> da [primeira chamada](/docs/primeira-chamada#chave), escolha as permissões <Ui>Importar, consultar e receber webhooks</Ui>; a opção <Ui>Importar XML e consultar documentos</Ui> não inclui webhooks. Num projeto que já existe, acrescente o grupo <Ui>Webhooks</Ui> em <Ui>Integrações</Ui> → o projeto → aba <Ui>Empresas e acesso</Ui>.
+Um destino de webhook pertence a um projeto, numa empresa e num ambiente. Para cadastrá-lo, a concessão do projeto para a empresa precisa do grupo <Ui>Webhooks</Ui> (`webhooks:manage`), além do escopo de cada evento escolhido, na tabela abaixo. No percurso <Ui>Conectar meu sistema</Ui> da [primeira chamada](/docs/primeira-chamada#chave), escolha as permissões <Ui>Importar, consultar e receber webhooks</Ui>; a opção <Ui>Importar XML e consultar documentos</Ui> não inclui webhooks. Num projeto que já existe, acrescente o grupo <Ui>Webhooks</Ui> em <Ui>Projetos</Ui> → o projeto → aba <Ui>Empresas e acesso</Ui>.
 
 - **Pelo painel**, a aba <Ui>Webhooks</Ui> do mesmo projeto lista e cadastra os destinos de cada empresa concedida e ambiente. Uma empresa sem `webhooks:manage` no ambiente aparece marcada como <Ui>sem permissão de webhooks</Ui>, com o link para editar o acesso.
 - **Pela API**, a chave também precisa de `webhooks:manage`. Uma chave gerada antes de ampliar a concessão não ganha o escopo: gere outra em <Ui>Chaves de API</Ui>. As chamadas estão em [Pela API](#api).
@@ -294,7 +294,7 @@ Espere a URL `https://….trycloudflare.com` e deixe o terminal aberto. A URL mu
 
 ### Cadastre o destino [#destino]
 
-Confira primeiro se a concessão tem o grupo <Ui>Webhooks</Ui>, como em [Antes de começar](#antes). No painel, abra <Ui>Integrações</Ui> → o projeto da primeira chamada → aba <Ui>Webhooks</Ui>, escolha a empresa de demonstração em sandbox e clique em <Ui>Novo destino</Ui>. Em <Ui>URL HTTPS</Ui>, cole a URL do túnel seguida de `/webhook`. Selecione os eventos `document.received`, `document.updated`, `document.event_received` e `import.completed` e clique em <Ui>Criar destino</Ui>.
+Confira primeiro se a concessão tem o grupo <Ui>Webhooks</Ui>, como em [Antes de começar](#antes). No painel, abra <Ui>Projetos</Ui> → o projeto da primeira chamada → aba <Ui>Webhooks</Ui>, escolha a empresa de demonstração em sandbox e clique em <Ui>Novo destino</Ui>. Em <Ui>URL HTTPS</Ui>, cole a URL do túnel seguida de `/webhook`. Selecione os eventos `document.received`, `document.updated`, `document.event_received` e `import.completed` e clique em <Ui>Criar destino</Ui>.
 
 O segredo exibido é o do webhook, diferente da chave de API, e aparece uma vez só. Antes de fechar a tela, salve-o em `segredos-locais.json`, em UTF-8 sem BOM:
 

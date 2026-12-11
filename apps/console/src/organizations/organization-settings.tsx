@@ -680,7 +680,7 @@ function CloseOrganization({ org }: { org: Organization }) {
           os convites. Durante 30 dias, proprietários e administradores podem exportar os dados.{" "}
           {unguarded
             ? "Em seguida, a organização e os dados dela, inclusive os documentos fiscais, são excluídos em até 7 dias: exporte antes os XMLs que precisar guardar. A guarda das notas exigida em lei é obrigação do emitente e do destinatário. A Freecorps conserva os registros comerciais, de cobrança e de acesso pelos prazos da política de privacidade."
-            : "Em seguida, cadastro, membros, certificados, chaves e integrações são excluídos em até 7 dias. Documentos fiscais, operações e registros de cobrança continuam guardados pelos prazos legais."}
+            : "Em seguida, cadastro, membros, certificados, projetos e chaves são excluídos em até 7 dias. Documentos fiscais, operações e registros de cobrança continuam guardados pelos prazos legais."}
         </p>
         <FormField
           id="close-confirmation"

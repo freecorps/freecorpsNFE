@@ -19,7 +19,7 @@ liberada ou já desativada ([liberação fiscal](CAPTURE.md#liberação-fiscal-n
 desativar a captura mantém a leitura e a exportação do que foi capturado. A
 chave de produção exporta documentos dessas empresas; ela só é criada depois
 da liberação, que revoga as chaves de `production` anteriores da empresa
-([PROJECTS.md](PROJECTS.md#painel-de-integrações)). A exportação da
+([PROJECTS.md](PROJECTS.md#projetos-no-painel)). A exportação da
 organização em `production` lê só essas empresas e é recusada com
 `ENVIRONMENT_DENIED` quando nenhuma empresa da organização está nesse estado.
 `exports.environments` devolve ao console os ambientes que o gestor pode

@@ -227,7 +227,7 @@ const targetShort: Record<string, string> = {
 };
 const transportShort: Record<Transport, string> = {
   simulated: "Simulada",
-  "producao-restrita": "Produção restrita",
+  "producao-restrita": "Homologação",
   producao: "Produção",
 };
 
@@ -537,9 +537,9 @@ export function IssuanceWork({
         <div role="note">
           <Callout tone="warning">
             <p>
-              <strong>Produção restrita.</strong> As DPS desta empresa vão ao fisco de verdade, no
-              ambiente de homologação, assinadas com o certificado A1 da empresa. As notas não têm
-              validade fiscal, mas números e respostas ficam registrados no fisco.
+              <strong>Homologação.</strong> As DPS desta empresa vão ao fisco de verdade, na
+              homologação (produção restrita), assinadas com o certificado A1 da empresa. As notas
+              não têm validade fiscal, mas números e respostas ficam registrados no fisco.
             </p>
           </Callout>
         </div>
@@ -708,7 +708,7 @@ function ProfileMissing({ org, companyId }: { org: Organization; companyId: stri
 
 const integrationNote = (origin: Row["origin"]) =>
   origin.kind === "integration"
-    ? `Integração${origin.integration ? ` ${origin.integration}` : ""}`
+    ? `Projeto${origin.integration ? ` ${origin.integration}` : ""}`
     : null;
 function rejectionCode(row: Row) {
   if (row.state !== "rejected") return null;

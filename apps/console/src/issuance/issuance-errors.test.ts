@@ -41,6 +41,6 @@ it.each([
 
 it("na emissão, um código desconhecido aparece para o suporte", () => {
   expect(issuanceError(new ConvexError({ code: "NOVO_CODIGO" })).message).toBe(
-    "O servidor recusou o pedido (NOVO_CODIGO). Revise os dados e tente de novo.",
+    "O servidor recusou o pedido (NOVO_CODIGO). Revise os dados e tente novamente.",
   );
 });

@@ -1271,7 +1271,7 @@ numa empresa nunca liberada esbarra no acesso (`NOT_FOUND`).
   filtros ficam recolhidos enquanto não estão em uso.
 - **Downloads no console.** "Baixar XML/PDF" mostra "Preparando…" e
   "Baixando…", desiste com mensagem depois de 20 s sem ticket ou 45 s sem os
-  bytes e oferece "Tentar de novo", com um ticket novo. O link temporário fica
+  bytes e oferece "Tentar novamente", com um ticket novo. O link temporário fica
   na página e a URL do blob dura 60 s, para o navegador não perder o download.
 
 Prova no navegador: `node --experimental-strip-types

@@ -169,7 +169,7 @@ novo. O console compara a própria revisão (`VITE_APP_SHA`) com a do
 `/build.json` do site ao voltar à aba (`visibilitychange` e `focus`) e a cada
 15 minutos com a aba visível, no máximo uma leitura por minuto
 (`apps/console/src/lib/new-version.ts`). Revisão diferente mostra no rodapé
-"O console foi atualizado.", com o botão de recarregar; quem
+"O painel foi atualizado.", com o botão de recarregar; quem
 fecha o aviso não o vê de novo até recarregar. Um problema de conexão tem
 prioridade sobre ele no mesmo lugar. O build local (`bun run dev`), sem
 revisão, não lê nada.

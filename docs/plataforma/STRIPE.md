@@ -229,7 +229,7 @@ Customer existente), ou o evento fica pendente. Mudar os gatilhos entre a
 chegada do checkout e a da fatura pode deixar o pagamento sem nota ou com duas.
 
 A chave de idempotência da emissão é `stripe:{in_…|cs_…}`, no namespace do
-projeto. Depois de uma rejeição do fisco, "Tentar de novo" usa
+projeto. Depois de uma rejeição do fisco, "Tentar novamente" usa
 `stripe:{id}:{n}`, porque o número rejeitado já foi gasto. O cancelamento usa
 `stripe-cancel:{ch_…|dp_…}` com motivo 9.
 

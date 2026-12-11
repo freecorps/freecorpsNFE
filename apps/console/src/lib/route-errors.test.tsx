@@ -84,7 +84,7 @@ describe("erros de página", () => {
     expect(screen.queryByText("Não foi possível confirmar o acesso")).toBeNull();
     expect(screen.queryByRole("link", { name: /sessão/ })).toBeNull();
     failing = false;
-    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
     expect(screen.getByRole("heading", { name: "Documentos" })).toBeTruthy();
     spy.mockRestore();
   });
@@ -102,7 +102,7 @@ describe("erros de página", () => {
         <Counted />
       </ErrorBoundary>,
     );
-    expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeTruthy();
     failing = false;
     view.rerender(
       <ErrorBoundary resetKey="/app/equipe/issuances">

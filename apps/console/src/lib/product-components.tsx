@@ -176,13 +176,13 @@ export function ActionFailure({ failure, children }: { failure: unknown; childre
 export type RecordOrigin = { kind: "console" | "integration"; integration: string | null };
 export const originLabel = (origin: RecordOrigin) =>
   origin.kind === "console"
-    ? "Console"
+    ? "Painel"
     : origin.integration
-      ? `Integração ${origin.integration}`
-      : "Integração";
+      ? `Projeto ${origin.integration}`
+      : "Projeto";
 /** Why the console offers no change on an integration's record; the server refuses it too. */
 export const integrationManaged = (origin: RecordOrigin) =>
-  `${origin.integration ? `Criado pela integração ${origin.integration}` : "Criado por uma integração"}; gerencie pela integração. O console altera só o que foi criado nele.`;
+  `${origin.integration ? `Criado pelo projeto ${origin.integration}` : "Criado por um projeto"}; gerencie pelo sistema desse projeto. O painel altera só o que foi criado nele.`;
 export function OriginLabel({ origin }: { origin: RecordOrigin }) {
   return <StatusBadge tone="neutral">Origem: {originLabel(origin)}</StatusBadge>;
 }
@@ -225,13 +225,13 @@ function within<T>(promise: Promise<T>, ms: number) {
 const capital = (label: string) => `${label[0]!.toUpperCase()}${label.slice(1)}`;
 /**
  * Recusa do arquivo pelo código, no ticket (`ConvexError`) ou no download (`error.code` da
- * resposta JSON). Sem DANFE e sem XML guardado, tentar de novo não muda nada: a mensagem diz
+ * resposta JSON). Sem DANFE e sem XML guardado, tentar novamente não muda nada: a mensagem diz
  * o que resta. `conflict` é o texto da tela para o documento sem DANFE.
  */
 function refusal(code: string, label: string, conflict?: string) {
   switch (code) {
     case "RATE_LIMITED":
-      return `Muitos downloads em sequência. Aguarde um minuto e tente o ${label} de novo.`;
+      return `Muitos downloads em sequência. Aguarde um minuto e tente baixar o ${label} novamente.`;
     case "NOT_FOUND":
     case "SCOPE_DENIED":
       return `${capital(label)} indisponível ou seu acesso mudou.`;
@@ -244,7 +244,7 @@ function refusal(code: string, label: string, conflict?: string) {
     case "ORIGINAL_UNAVAILABLE":
       return `O ${label} não pode ser entregue: um arquivo original deste documento não está mais guardado. Fale com o suporte informando a chave do documento.`;
     case "UNAVAILABLE":
-      return `O servidor não conseguiu entregar o ${label} agora. Tente de novo em alguns minutos.`;
+      return `O servidor não conseguiu entregar o ${label} agora. Tente novamente em alguns minutos.`;
   }
   return Object.hasOwn(commonMessages, code) ? commonMessages[code]! : null;
 }
@@ -253,15 +253,15 @@ const finalCodes = new Set(["DANFE_UNAVAILABLE", "DANFE_EVIDENCE_LIMIT", "ORIGIN
 function ticketFailure(error: unknown, label: string, conflict?: string) {
   if (error instanceof Timeout)
     return {
-      message: `A preparação do ${label} não respondeu. Confira sua conexão e tente de novo.`,
+      message: `A preparação do ${label} não respondeu. Confira sua conexão e tente novamente.`,
     };
   const code = errorCode(error);
   return {
     message:
       refusal(code, label, conflict) ??
       (code
-        ? `O servidor recusou o ${label}. Recarregue a página e tente de novo.`
-        : `Não foi possível preparar o ${label}. Confira sua conexão e tente de novo.`),
+        ? `O servidor recusou o ${label}. Recarregue a página e tente novamente.`
+        : `Não foi possível preparar o ${label}. Confira sua conexão e tente novamente.`),
     final: finalCodes.has(code),
   };
 }
@@ -320,7 +320,7 @@ export async function downloadFailure(response: Response, label: string, conflic
           ? refusal("RATE_LIMITED", label)!
           : response.status >= 500
             ? refusal("UNAVAILABLE", label)!
-            : `O servidor recusou o ${label}. Recarregue a página e tente de novo.`);
+            : `O servidor recusou o ${label}. Recarregue a página e tente novamente.`);
   return new Refused(
     message,
     finalCodes.has(code) || (!code && response.status === 409 && !!conflict),
@@ -389,10 +389,10 @@ export function useTicketDownload() {
           // A timeout while reading the refusal is still a transfer that may answer next time.
           final: !abort.signal.aborted && error instanceof Refused && error.final,
           message: abort.signal.aborted
-            ? `O ${options.label} não chegou a tempo. Confira sua conexão e tente de novo.`
+            ? `O ${options.label} não chegou a tempo. Confira sua conexão e tente novamente.`
             : error instanceof Error && error.message
               ? error.message
-              : `Falha de conexão ao baixar o ${options.label}. Tente de novo.`,
+              : `Falha de conexão ao baixar o ${options.label}. Tente novamente.`,
         });
       return null;
     } finally {
@@ -431,7 +431,7 @@ export function DownloadFeedback({
         actions={
           state.final ? undefined : (
             <Button size="sm" onClick={onRetry}>
-              Tentar de novo
+              Tentar novamente
             </Button>
           )
         }
