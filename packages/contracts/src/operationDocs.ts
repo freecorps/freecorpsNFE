@@ -83,10 +83,12 @@ const hash = {
   content: "c6399f24e5f109e2755fbd9ac8482515e68c96da9524b3bf2930429401af51be",
 };
 const minute = 60_000;
-/** Tickets are two UUIDs, 72 characters, as the server issues them. */
-const downloadToken =
-  "0d6f1c2a-3b4e-4f50-8a61-7b8c9d0e1f20" + "1e7a2b3c-4d5e-4f60-9a71-8b9cad0e1f31";
-const uploadToken = "2f8b3c4d-5e6f-4a70-8b81-9cadbe0f1a42" + "3a9c4d5e-6f7a-4b80-9c91-adbecf1a2b53";
+/**
+ * Tickets are two UUIDs, 72 characters, as the server issues them. The examples are visibly
+ * fictitious, with low entropy, so the public scan does not take them for a leaked key.
+ */
+const downloadToken = "00000000-0000-4000-8000-000000000001".repeat(2);
+const uploadToken = "00000000-0000-4000-8000-000000000002".repeat(2);
 const ok = <T>(data: T) => ({ data, requestId: v.requestId });
 const none = {};
 const company = { companyId: v.companyId };

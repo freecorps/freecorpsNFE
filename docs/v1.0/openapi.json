@@ -29,7 +29,7 @@
               "minLength": 72,
               "maxLength": 72
             },
-            "example": "0d6f1c2a-3b4e-4f50-8a61-7b8c9d0e1f201e7a2b3c-4d5e-4f60-9a71-8b9cad0e1f31"
+            "example": "00000000-0000-4000-8000-00000000000100000000-0000-4000-8000-000000000001"
           }
         ],
         "responses": {
@@ -104,7 +104,7 @@
               "minLength": 72,
               "maxLength": 72
             },
-            "example": "2f8b3c4d-5e6f-4a70-8b81-9cadbe0f1a423a9c4d5e-6f7a-4b80-9c91-adbecf1a2b53"
+            "example": "00000000-0000-4000-8000-00000000000200000000-0000-4000-8000-000000000002"
           }
         ],
         "responses": {
@@ -868,7 +868,7 @@
                 },
                 "example": {
                   "data": {
-                    "token": "0d6f1c2a-3b4e-4f50-8a61-7b8c9d0e1f201e7a2b3c-4d5e-4f60-9a71-8b9cad0e1f31",
+                    "token": "00000000-0000-4000-8000-00000000000100000000-0000-4000-8000-000000000001",
                     "expiresAt": 1796904060000
                   },
                   "requestId": "req_7f3a9c2e1b5d4068"
@@ -4272,7 +4272,7 @@
                 "example": {
                   "data": {
                     "url": "https://api.nfe.freecorps.com.br/v1/import-upload",
-                    "token": "2f8b3c4d-5e6f-4a70-8b81-9cadbe0f1a423a9c4d5e-6f7a-4b80-9c91-adbecf1a2b53",
+                    "token": "00000000-0000-4000-8000-00000000000200000000-0000-4000-8000-000000000002",
                     "expiresAt": 1796904900000
                   },
                   "requestId": "req_7f3a9c2e1b5d4068"
