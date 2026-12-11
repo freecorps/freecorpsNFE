@@ -2,6 +2,7 @@ import { ConvexError } from "convex/values";
 import {
   publicErrorReasons,
   publicErrorStatus,
+  retryablePublicErrors,
   type PublicErrorReason,
 } from "@freecorps/contracts/external";
 
@@ -240,7 +241,7 @@ export function publicError(error: unknown, notFound = "Recurso não encontrado.
         : code === "NOT_FOUND"
           ? notFound
           : (messages[code] ?? fallback),
-      retryable: code === "UNAVAILABLE" || code === "RATE_LIMITED" || code === "SOURCE_COOLDOWN",
+      retryable: (retryablePublicErrors as readonly string[]).includes(code),
       ...(reason ? { reason } : {}),
       ...(field ? { field } : {}),
       ...(missing ? { missing } : {}),

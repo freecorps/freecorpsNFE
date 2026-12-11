@@ -312,11 +312,7 @@ operação só por `call`:
 const companies = await client.companies.list({ limit: 20 });
 const document = await client.documents.get(documentId, { companyId });
 const xml = await client.documents.downloadOriginal(artifactId, { companyId });
-await client.webhooks.rotateSecret(
-  endpointId,
-  { expectedVersion: 3, overlapMs: 3_600_000 },
-  { idempotencyKey: "rotacao-42" },
-);
+await client.webhooks.rotateSecret(endpointId, { expectedVersion: 3, overlapMs: 3_600_000 });
 ```
 
 A coluna "Método do SDK" da [referência gerada](API-REFERENCE.md) liga cada
@@ -622,7 +618,8 @@ exigem sua própria outbox/idempotência; o exemplo não promete exatamente uma 
 
 ## Passo a passo no Windows PowerShell
 
-Use Node 22.23.4+ ou 24.22.1+ e mantenha os arquivos do exemplo numa pasta exclusiva.
+Use Node 22.13 ou mais recente, exigido pelo `node:sqlite` do receptor; o ensaio usou
+Node 22.23.4. Mantenha os arquivos do exemplo numa pasta exclusiva.
 O ensaio usou três terminais nessa pasta: túnel, receptor e importação.
 O SDK já deve estar instalado para executar o receptor ou o exemplo TypeScript.
 

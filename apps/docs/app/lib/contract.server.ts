@@ -1,6 +1,7 @@
 import type * as External from "@freecorps/contracts/external";
 import { webhookEvents, webhookToleranceMs } from "@freecorps/contracts/webhooks";
 import openapi from "../../../../docs/v1.0/openapi.json";
+import { methodOf, resourceOf, skippedTransfers } from "../../../../scripts/lib/sdk-resources.mjs";
 
 // The guides name real operations. Reading them from the versioned OpenAPI
 // keeps the copy honest: a renamed operation fails the build instead of
@@ -27,11 +28,21 @@ const api = openapi as unknown as OpenApi;
 
 export const contractVersion = api.info.version;
 
+// The SDK method of each operation, by the same rules that generate packages/sdk/src/resources.ts.
+// `uploadImport` is the client's own `upload`; `downloadExportPart` has no method.
+function sdkMethod(operationId: string, path: string) {
+  if (operationId === "uploadImport") return "client.upload";
+  if (skippedTransfers.has(operationId)) return null;
+  const resource = resourceOf(path);
+  return `client.${resource}.${methodOf(operationId, resource)}`;
+}
+
 export const operations = Object.entries(api.paths).flatMap(([path, methods]) =>
   Object.entries(methods).map(([method, op]) => ({
     method: method.toUpperCase(),
     path,
     operationId: op.operationId,
+    sdkMethod: sdkMethod(op.operationId, path),
     scope: op["x-scope"] ?? "-",
     retry: op["x-retry-policy"] ?? "-",
     pageLimit: op.parameters?.find((p) => p.in === "query" && p.name === "limit")?.schema?.maximum,
@@ -73,7 +84,10 @@ const errorMeaning: { [K in Code]: [(typeof External.publicErrorStatus)[K], stri
   INVALID_CURSOR: [400, "Cursor alterado, expirado ou de outra consulta. Recomece a paginação."],
   INVALID_PAGINATION: [400, "Limite de página fora do intervalo aceito pela rota."],
   IDEMPOTENCY_CONFLICT: [409, "A mesma Idempotency-Key já foi usada com outro conteúdo."],
-  RATE_LIMITED: [429, "Limite de chamadas atingido. Respeite Retry-After antes de repetir."],
+  RATE_LIMITED: [
+    429,
+    "Limite de chamadas, limite por ação ou cota do plano. Respeite Retry-After quando vier; com retryable falso, repetir não adianta.",
+  ],
   UNAVAILABLE: [
     503,
     "Indisponibilidade temporária. Repita com backoff; o pedido pode ter sido aceito.",
@@ -180,11 +194,19 @@ const reasonMeaning: { [K in External.PublicErrorReason]: string } = {
   UNKNOWN_ROUTE: "Caminho ou método que não é rota da API.",
 };
 
+// The codes the API answers with `retryable: true`. Typed against the contract's list, so a code
+// added there or removed from here fails type checking instead of mislabeling the table.
+const retryable: Record<External.RetryablePublicError, true> = {
+  UNAVAILABLE: true,
+  RATE_LIMITED: true,
+  SOURCE_COOLDOWN: true,
+};
+
 const declaredCodes = api.components.schemas.Error.properties.error.properties.code.enum;
 export const errors = declaredCodes.map((code) => {
   if (!(code in errorMeaning)) throw new Error(`Código de erro sem descrição: ${code}`);
   const [status, meaning] = errorMeaning[code as Code];
-  return { code, status, meaning };
+  return { code, status, meaning, retryable: code in retryable };
 });
 
 const declaredReasons = api.components.schemas.Error.properties.error.properties.reason.enum;

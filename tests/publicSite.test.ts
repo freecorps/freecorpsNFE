@@ -28,7 +28,7 @@ import {
 import { contractData } from "../apps/docs/app/lib/contract.server.ts";
 import { baseOptions } from "../apps/docs/app/lib/layout.tsx";
 import { apiSlug } from "../apps/docs/app/lib/openapi.ts";
-import { publicErrorStatus } from "../packages/contracts/src/external.ts";
+import { publicErrorStatus, retryablePublicErrors } from "../packages/contracts/src/external.ts";
 import { validateAccessKey } from "../packages/fiscal-core/src/accessKey.ts";
 import { webhookEvents } from "../packages/contracts/src/webhooks.ts";
 import { normalizeNfe, parseNfeModel } from "../packages/fiscal-nfe/src/index.ts";
@@ -828,8 +828,12 @@ describe("distribuição pública estática", () => {
       (row) => Array.from(row.querySelectorAll("td"), (cell) => cell.textContent ?? ""),
     );
     expect(rows.map(([code]) => code)).toEqual(codes);
-    for (const [code, status, meaning] of rows) {
+    for (const [code, status, retryable, meaning] of rows) {
       expect(status, code).toBe(String(publicErrorStatus[code as keyof typeof publicErrorStatus]));
+      // The "Repetível" column is what the API answers in `retryable` (lib/publicErrors.ts).
+      expect(retryable, code).toBe(
+        (retryablePublicErrors as readonly string[]).includes(code!) ? "sim" : "não",
+      );
       expect(meaning?.length, code).toBeGreaterThan(10);
     }
     const reasons = Array.from(

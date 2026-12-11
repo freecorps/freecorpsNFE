@@ -5,11 +5,17 @@ const now = 1_000_000_000_000;
 const url = "https://backend.example.invalid/v1/companies";
 
 afterEach(() => vi.restoreAllMocks());
+const secretOnlyHere = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) =>
+    b.toString(16).padStart(2, "0"),
+  ).join("");
 
 it("imports the HMAC key once per secret and a rotated secret never reuses the old key", async () => {
   const importKey = vi.spyOn(crypto.subtle, "importKey");
-  const first = "c".repeat(64);
-  const second = "d".repeat(64);
+  // Secrets no other file uses: the platform area shares workers between files, and the key
+  // cached by another file's signing would otherwise skip the first import here.
+  const first = secretOnlyHere();
+  const second = secretOnlyHere();
   const signed = new Headers(
     await signApiRequest({ method: "GET", url }, "203.0.113.7", first, now),
   );

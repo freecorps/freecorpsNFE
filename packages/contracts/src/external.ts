@@ -750,6 +750,12 @@ export const publicErrorReasons = [
   "UNKNOWN_ROUTE",
 ] as const;
 export type PublicErrorReason = (typeof publicErrorReasons)[number];
+/**
+ * Codes the API answers with `retryable: true`. A plan quota keeps the public `RATE_LIMITED`
+ * code with `retryable: false`: waiting a minute does not refill it.
+ */
+export const retryablePublicErrors = ["UNAVAILABLE", "RATE_LIMITED", "SOURCE_COOLDOWN"] as const;
+export type RetryablePublicError = (typeof retryablePublicErrors)[number];
 export const errorResponse = object({
   error: object({
     code: z.enum(

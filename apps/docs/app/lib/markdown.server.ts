@@ -52,8 +52,13 @@ const renderers: Record<string, (data: PlaceholderData) => string> = {
   Environments: () => list(environments),
   ErrorCodes: () =>
     table(
-      ["Código", "HTTP", "Significado"],
-      errors.map((error) => [`\`${error.code}\``, String(error.status), error.meaning]),
+      ["Código", "HTTP", "Repetível", "Significado"],
+      errors.map((error) => [
+        `\`${error.code}\``,
+        String(error.status),
+        error.retryable ? "sim" : "não",
+        error.meaning,
+      ]),
     ),
   ErrorReasons: () =>
     table(
@@ -69,10 +74,11 @@ const renderers: Record<string, (data: PlaceholderData) => string> = {
   },
   Operations: () =>
     table(
-      ["Rota", "Operação SDK", "Escopo", "Retry automático", "Página máxima"],
+      ["Rota", "operationId", "Método do SDK", "Escopo", "Retry automático", "Página máxima"],
       operations.map((op) => [
         `\`${op.method} ${op.path}\``,
         op.operationId,
+        op.sdkMethod ? `\`${op.sdkMethod}\`` : "-",
         op.scope,
         op.retry,
         op.pageLimit ? String(op.pageLimit) : "-",

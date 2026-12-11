@@ -10,7 +10,7 @@ contract: true
 npm install @freecorps/freecorpsnfe-sdk
 ```
 
-O pacote é ESM, com tipos TypeScript e Zod como única dependência. Roda em Node 22 e 24. O verificador de webhooks em `@freecorps/freecorpsnfe-sdk/webhooks` usa só Web Crypto e pode ser importado sozinho.
+O pacote é ESM, com tipos TypeScript e Zod como única dependência, e declara Node 22 ou mais recente; os testes rodam em Node 22 e 24. O verificador de webhooks em `@freecorps/freecorpsnfe-sdk/webhooks` usa só Web Crypto e pode ser importado sozinho.
 
 <Callout type="warn" title="A 0.2.0 do npm não lê documentos da API atual">
   O npm instala a 0.2.0, que embute o contrato 8.0.0. A API responde pelo <ContractVersion />, e a
@@ -56,7 +56,7 @@ Escritas idempotentes recebem a chave nas opções, depois dos campos:
 await client.imports.reserve({ companyId, files }, { idempotencyKey: "pedido-42" });
 ```
 
-O recurso é o primeiro segmento do path, e o método é o `operationId` da [tabela de operações](/docs/contrato#operacoes) sem o nome do recurso: `listCompanies` é `client.companies.list`, e `rotateWebhookSecret`, em `/v1/webhook-endpoints`, é `client.webhooks.rotateSecret`. Uma operação sem campos não recebe o objeto: `client.imports.confirm(importId, fileId)`.
+A coluna <Ui>Método do SDK</Ui> da [tabela de operações](/docs/contrato#operacoes) dá o método de cada rota. A regra é mecânica: o recurso é o primeiro segmento do path, agrupado pelo substantivo inicial (`/v1/webhook-endpoints` e `/v1/webhook-deliveries` são `client.webhooks`), e o método é o `operationId` sem o nome do recurso: `listCompanies` é `client.companies.list`, e `rotateWebhookSecret` é `client.webhooks.rotateSecret`. Quando o `operationId` não traz o nome do recurso, o método fica com ele inteiro: `controlCapture` é `client.connections.controlCapture`, e `listNcm`, `client.references.listNcm`. O envio de bytes é `client.upload`, e o download de uma parte de exportação não tem método. Uma operação sem campos não recebe o objeto: `client.imports.confirm(importId, fileId)`.
 
 Os métodos chamam `call`, a forma de baixo nível, que recebe o `operationId` e `path`, `query` e `body` separados, com a mesma validação, as mesmas retentativas e o mesmo prazo:
 
@@ -72,7 +72,7 @@ O cliente também tem `upload`, para enviar os bytes de uma importação. Os dow
 
 ## Erros, timeout e retentativas [#erros]
 
-Falhas da API viram `FreecorpsError`, com `status`, `code`, `requestId` e `retryable`. Erros de validação da emissão trazem também `field` e, quando falta algo no perfil, `missing`. `nextAllowedAt` traz, em epoch ms, o instante a partir do qual a chamada recusada pode ser feita de novo, quando a API informa; nos outros casos, é `null`.
+Falhas da API viram `FreecorpsError`, com `status`, `code`, `requestId` e `retryable`, a mensagem da API em `detail` (repetida em `message`) e, quando a API diz qual verificação recusou o pedido, a causa em `reason`, com o campo em `field` ([causas](/docs/contrato#erros)). Erros de validação da emissão trazem também `field` e, quando falta algo no perfil, `missing`. `nextAllowedAt` traz, em epoch ms, o instante a partir do qual a chamada recusada pode ser feita de novo, quando a API informa; nos outros casos, é `null`.
 
 `retryable` indica se o SDK pode repetir a chamada sozinho com segurança, e não copia o campo da resposta. Por isso, `SOURCE_COOLDOWN` (409), recebido ao retomar uma [captura NF-e](/docs/captura-nfe#codigos) bloqueada pela Receita antes da hora, chega com `retryable` falso, embora a API mande `retryable: true`. Nesse caso, espere até `nextAllowedAt` e repita a retomada.
 
@@ -91,7 +91,17 @@ try {
 }
 ```
 
-O timeout padrão é de 30 segundos para o conjunto de tentativas (`timeoutMs`). Leituras e escritas idempotentes são repetidas até duas vezes (`maxRetries`), respeitando `Retry-After` e o `signal` de cancelamento. Escritas sem idempotência, envios de arquivo e downloads binários fazem uma tentativa só.
+O timeout padrão é de 30 segundos para o conjunto de tentativas (`timeoutMs`, inteiro de 1 a 2.147.483.647 ms). Leituras e escritas idempotentes são repetidas até duas vezes por padrão (`maxRetries`, inteiro de 0 a 5), respeitando `Retry-After` e o `signal` de cancelamento; um valor fora dessas faixas é recusado ao criar o cliente. Escritas sem idempotência, envios de arquivo e downloads binários fazem uma tentativa só. Escritas idempotentes exigem `idempotencyKey` nas opções.
+
+Além dos códigos da API, o SDK cria os seus, com `status` 0 quando nenhuma resposta chegou:
+
+| Código                  | Quando                                                                                                              |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `TIMEOUT`               | O prazo de `timeoutMs` acabou antes de uma resposta.                                                                |
+| `ABORTED`               | O `signal` que você passou foi cancelado.                                                                           |
+| `NETWORK_ERROR`         | A conexão falhou. Numa escrita, o pedido pode ter chegado: consulte o recurso antes de repetir.                     |
+| `INVALID_RESPONSE`      | A resposta não segue o schema do contrato que o SDK embute, mesmo com HTTP 200. Veja [Versão do contrato](#versao). |
+| `UPLOAD_ORIGIN_INVALID` | A `url` do ticket de envio não é `/v1/import-upload` na origem de `baseUrl`. O SDK não envia os bytes.              |
 
 ## Versão do contrato [#versao]
 
@@ -127,6 +137,6 @@ A 0.2.0 também recusa antes do envio, com `INVALID_REQUEST`, a data da fatura (
   </li>
 </ul>
 
-`quickstart.ts` faz a [primeira chamada](/docs/primeira-chamada) com o SDK, usando as mesmas variáveis. Execute com `node --experimental-strip-types quickstart.ts`. Os exemplos usam `call` e os downloads do próprio cliente, formas que a 0.1.0 e a 0.2.0 também têm, mas leem o documento e os itens: com a 0.2.0 do npm, `quickstart.ts` importa a nota e para com `INVALID_RESPONSE` ao ler o JSON do documento, e o receptor de webhooks responde com erro aos eventos de documento. A 0.3.0 lê essas respostas. O receptor está explicado em [Receber webhooks](/docs/webhooks) e a emissão, em [Emitir NFS-e](/docs/emitir-nfse).
+`quickstart.ts` faz a [primeira chamada](/docs/primeira-chamada) com o SDK, usando as mesmas variáveis. Os exemplos chamam cada operação por `call`, a forma de baixo nível, para rodar igual com qualquer versão publicada do SDK; no seu código, prefira os métodos por recurso: `client.call("reserveImport", { path: {}, query: {}, body }, { idempotencyKey })` é o mesmo que `client.imports.reserve(body, { idempotencyKey })`. Execute com `node --experimental-strip-types quickstart.ts`. O receptor usa `node:sqlite` e pede Node 22.13 ou mais recente. Os exemplos leem o documento e os itens: com a 0.2.0 do npm, `quickstart.ts` importa a nota e para com `INVALID_RESPONSE` ao ler o JSON do documento, e o receptor de webhooks responde com erro aos eventos de documento. A 0.3.0 lê essas respostas. O receptor está explicado em [Receber webhooks](/docs/webhooks) e a emissão, em [Emitir NFS-e](/docs/emitir-nfse).
 
 O <a href="/developer/SDK.md">guia completo do SDK</a> cobre rotação de segredos, diagnóstico e os limites do pacote.
