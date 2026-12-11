@@ -176,6 +176,7 @@ import type * as lib_operationalMetrics from "../lib/operationalMetrics.js";
 import type * as lib_operationalRetention from "../lib/operationalRetention.js";
 import type * as lib_organizationAccess from "../lib/organizationAccess.js";
 import type * as lib_organizationClosure from "../lib/organizationClosure.js";
+import type * as lib_organizationNotices from "../lib/organizationNotices.js";
 import type * as lib_organizationValues from "../lib/organizationValues.js";
 import type * as lib_originalStore from "../lib/originalStore.js";
 import type * as lib_planCatalog from "../lib/planCatalog.js";
@@ -466,6 +467,7 @@ declare const fullApi: ApiFromModules<{
   "lib/operationalRetention": typeof lib_operationalRetention;
   "lib/organizationAccess": typeof lib_organizationAccess;
   "lib/organizationClosure": typeof lib_organizationClosure;
+  "lib/organizationNotices": typeof lib_organizationNotices;
   "lib/organizationValues": typeof lib_organizationValues;
   "lib/originalStore": typeof lib_originalStore;
   "lib/planCatalog": typeof lib_planCatalog;

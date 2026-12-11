@@ -41,7 +41,8 @@ Saíram o aviso de arquivamento de organização aberta, o e-mail dele
 (`archiveNotice.deliver`, `mailStatus` e `resumePending`) e o "Manter ativa"
 do arquivo. Ficam, sem caminho novo que os alcance, as regras de custódia da
 ADR 0009, §2, a reidratação com IDs novos e o aviso do console de uma
-organização aberta em custódia (`archiveNotice.status`), porque
+organização aberta em custódia (`archiveNotice.status`, que o console lê
+pelo campo `custody` de `organizations.context`), porque
 `FNFE_COLD_ARCHIVE` nunca foi ligado no hospedado e nenhum run aberto existe;
 a remoção desse código fica para uma PR própria. A organização encerrada sob
 o D01 continua elegível; a que foi encerrada sem guarda (`withoutGuard`) não

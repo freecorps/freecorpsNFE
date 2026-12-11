@@ -1,14 +1,14 @@
 import { useState } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import { ConvexError } from "convex/values";
-import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import { formatIsoDate, todayInBrasilia } from "../lib/format";
 import { Button } from "../ui/button";
 import { Callout } from "../ui/layout";
+import type { Organization } from "./organizations";
 
-type Standing = NonNullable<FunctionReturnType<typeof api.archiveNotice.status>>;
+type Standing = NonNullable<Organization["custody"]>;
 
 /** The day the organization may be frozen, in Brasília, whatever the browser's time zone. */
 export const archiveDate = (eligibleAt: number) => formatIsoDate(todayInBrasilia(eligibleAt));
@@ -26,19 +26,11 @@ function failure(error: unknown) {
 }
 
 /**
- * An open organization in cold custody (ADR 0009, §3), for every member. No open organization
- * gets a notice or a run any more (ADR 0014, §3); this stays for one archived before.
- */
-export function ArchiveNotice({ organizationId }: { organizationId: Id<"organizations"> }) {
-  const standing = useQuery(api.archiveNotice.status, { organizationId });
-  if (!standing) return null;
-  return <ArchivedCallout standing={standing} />;
-}
-
-/**
  * The organization in cold custody (ADR 0009, §3), from the freeze to the end of the
  * rehydration: since when, why, what stops and the way back, without suggesting it resumes now.
  * Reactivation and the assisted export go through support until the console offers them.
+ * No open organization gets a notice or a run any more (ADR 0014, §3); this stays for one archived
+ * before. The standing comes with `organizations.context` (#621).
  */
 export function ArchivedCallout({ standing }: { standing: Standing }) {
   const archived = standing.state === "archived";
@@ -74,7 +66,7 @@ export function ArchivedCallout({ standing }: { standing: Standing }) {
   );
 }
 
-type SandboxStanding = NonNullable<FunctionReturnType<typeof api.sandboxClosure.status>>;
+type SandboxStanding = NonNullable<Organization["idleClosure"]>;
 
 function sandboxFailure(error: unknown) {
   const data: unknown = error instanceof ConvexError ? error.data : null;
@@ -93,14 +85,9 @@ function sandboxFailure(error: unknown) {
  * The notice before Freecorps closes an idle open organization, for every member while it is
  * pending: one that only ever had Sandbox, idle for 90 days (ADR 0009, decision 2 of 29/10/2026),
  * or one on Free idle for 12 months, which has these 60 days to export (ADR 0014, §3). Owners and
- * admins keep it active here; the server decides who can.
+ * admins keep it active here; the server decides who can. The standing comes with
+ * `organizations.context` (#621).
  */
-export function SandboxClosureNotice({ organizationId }: { organizationId: Id<"organizations"> }) {
-  const standing = useQuery(api.sandboxClosure.status, { organizationId });
-  if (!standing) return null;
-  return <SandboxClosureCallout organizationId={organizationId} standing={standing} />;
-}
-
 export function SandboxClosureCallout({
   organizationId,
   standing,

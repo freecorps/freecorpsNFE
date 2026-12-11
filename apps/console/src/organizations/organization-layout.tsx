@@ -23,7 +23,7 @@ import {
   type OrganizationEntry,
 } from "./organization-entry";
 import { useNow } from "../lib/product-components";
-import { ArchiveNotice, SandboxClosureNotice } from "./archive-notice";
+import { ArchivedCallout, SandboxClosureCallout } from "./archive-notice";
 import { claimDrafts, discardDrafts, useHasDrafts } from "../lib/form-drafts";
 import { Pending } from "./organization-forms";
 import type { Organization } from "./organizations";
@@ -148,8 +148,12 @@ function OrganizationContext({
           <TermsOfUseNotice organizationId={org.id} role={org.role} pending={org.termsOfUse} />
         </Suspense>
       )}
-      {!org.closure && <ArchiveNotice organizationId={org.id} />}
-      {!org.closure && <SandboxClosureNotice organizationId={org.id} />}
+      {/* Both notices come with the context, so they draw with the layout and never push the page
+          down after it (#621). */}
+      {!org.closure && org.custody && <ArchivedCallout standing={org.custody} />}
+      {!org.closure && org.idleClosure && (
+        <SandboxClosureCallout organizationId={org.id} standing={org.idleClosure} />
+      )}
       <OrganizationQueryCache>
         <OrganizationScopeProvider value={scope}>{children}</OrganizationScopeProvider>
       </OrganizationQueryCache>

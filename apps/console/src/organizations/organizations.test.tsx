@@ -106,6 +106,8 @@ describe("seções de configurações", () => {
     membershipVersion: 1,
     closure: null,
     termsOfUse: null,
+    custody: null,
+    idleClosure: null,
     capabilities: {
       manageMembers: manage,
       manageOrganization: manage,
@@ -166,6 +168,8 @@ describe("convidar uma pessoa segue o e-mail de convites (#538)", () => {
       ownerCount: 1,
       closure: null,
       termsOfUse: null,
+      custody: null,
+      idleClosure: null,
       capabilities: {
         manageMembers: true,
         manageOrganization: true,
@@ -314,6 +318,8 @@ describe("organização encerrada", () => {
         withoutGuard: false,
       },
       termsOfUse: null,
+      custody: null,
+      idleClosure: null,
       capabilities: {
         manageMembers: true,
         manageOrganization: true,
@@ -352,6 +358,8 @@ describe("organização encerrada", () => {
         withoutGuard,
       },
       termsOfUse: null,
+      custody: null,
+      idleClosure: null,
       capabilities: { manageMembers: true, manageOrganization: true, readDocuments: true },
     });
     const notice = (withoutGuard: boolean) => {
@@ -391,6 +399,8 @@ describe("encerrar organização (#499)", () => {
       membershipVersion: 1,
       closure: null,
       termsOfUse: null,
+      custody: null,
+      idleClosure: null,
       capabilities: { manageMembers: true, manageOrganization: true, manageIntegrations: true },
     };
     render(

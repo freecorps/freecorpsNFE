@@ -75,10 +75,6 @@ vi.mock("convex/react", async () => {
     useAction: () => vi.fn(),
   };
 });
-vi.mock("../organizations/archive-notice", () => ({
-  ArchiveNotice: () => null,
-  SandboxClosureNotice: () => null,
-}));
 vi.mock("../companies/registry", () => ({
   registryLabels: { "not-consulted": "Ainda não consultada" },
   Registry: () => null,
@@ -93,6 +89,8 @@ const context = (slug: string, membershipId: string, membershipVersion = 1) => (
   membershipVersion,
   closure: null,
   termsOfUse: null,
+  custody: null,
+  idleClosure: null,
   capabilities: { manageMembers: true, manageOrganization: true, operateDocuments: true },
 });
 const company = {
