@@ -418,6 +418,15 @@ describe("Checkout anual por cartão (ADR 0012, fatia 2b)", () => {
     expect(await f.t.run((ctx) => ctx.db.query("billingCheckouts").collect())).toEqual([]);
   });
 
+  it("sem o preço mensal do Essencial no Stripe, só o Essencial fica sem venda (#708)", async () => {
+    const f = await fixture();
+    f.fake.state.prices.splice(0, 1);
+    expect(await code(startCard(f, "essential"))).toBe("BILLING_UNAVAILABLE");
+    expect(sessions(f)).toEqual([]);
+    expect(await code(startCard(f))).toBe("OK");
+    expect(sentParams(f)).toMatchObject({ "line_items[0][price]": "price_int" });
+  });
+
   it("recusa com Checkout aberto", async () => {
     const f = await fixture();
     await annualOn(f);

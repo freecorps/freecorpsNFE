@@ -82,7 +82,10 @@ de Checkout com o preço que ele escolheu. O retorno do navegador
 - **Preços.** Os três preços recorrentes são criados no Stripe com as
   lookup keys `fnfe_plan_essential_monthly_brl` (R$ 50),
   `fnfe_plan_intermediate_monthly_brl` e `fnfe_plan_large_monthly_brl`. Sem
-  qualquer um deles, `readCatalogPrices` recusa e nenhum Checkout é vendido.
+  o do Intermediário ou o do Grande, `readCatalogPrices` recusa e nenhum
+  Checkout é vendido. O do Essencial é opcional na leitura: sem ele, só o
+  Essencial fica sem venda (`BILLING_UNAVAILABLE`) e a troca da renovação para
+  ele espera, enquanto as faturas dos outros planos continuam conferidas.
   O Essencial (#708) segue o mesmo caminho dos outros dois: Checkout, período
   por aniversário, upgrade pela diferença, downgrade e cancelamento na
   renovação, inadimplência e encerramento no 70º dia. Antes de cada uso o servidor confere que estão
@@ -1290,8 +1293,7 @@ No painel do Stripe, antes de ligar:
 1. Criar os produtos e os preços recorrentes mensais em BRL com as lookup keys
    acima e os valores do catálogo, inclusive o do Essencial
    (`fnfe_plan_essential_monthly_brl`, R$ 50,00, mensal, licenciado), no Stripe
-   de teste e no `live` antes do deploy da #708: sem ele, nenhum Checkout por
-   cartão é vendido.
+   de teste e no `live`: sem ele, o Essencial não é vendido.
 2. Antes do anual por cartão, criar nos mesmos produtos os preços
    recorrentes anuais em BRL (`fnfe_plan_intermediate_annual_brl` a
    R$ 1.490 e `fnfe_plan_large_annual_brl` a R$ 4.990, cobrança anual,
@@ -1735,9 +1737,9 @@ da matriz continuam valendo: 3DS, disputas, Smart Retries e e-mails não foram d
 #### Ativação em produção em 09/12/2026
 
 Registro datado: descreve os quatro preços de então. A #708 acrescenta o preço
-mensal do Essencial, que precisa existir no Stripe de teste e no `live` antes
-do deploy dela (item 1 da [Configuração](#configuração)); a conferência
-passa a exigir cinco preços.
+mensal do Essencial, que precisa existir no Stripe de teste e no `live` para o
+Essencial ser vendido (item 1 da [Configuração](#configuração)); a
+conferência passa a exigir cinco preços.
 
 Feita pelo mantenedor e registrada na
 [#35](https://github.com/freecorps/freecorpsNFE/issues/35), na ordem acima:

@@ -238,8 +238,12 @@ describe("leitura do Stripe", () => {
       price("price_int", "fnfe_plan_intermediate_monthly_brl", 14900),
       price("price_large", "fnfe_plan_large_monthly_brl", 49900),
     ];
-    // Without the Essencial's monthly price (#708), no monthly is read: nothing is sold.
-    expect(readCatalogPrices({ data: monthly.slice(1) }, false)).toBeNull();
+    // Without the Essencial's monthly price (#708), the other paid plans are still read.
+    expect(readCatalogPrices({ data: monthly.slice(1) }, false)).toEqual({
+      intermediate: PRICES.intermediate,
+      large: PRICES.large,
+    });
+    expect(readCatalogPrices({ data: monthly.slice(0, 2) }, false)).toBeNull();
     const read = (yearly: Json[]) => ({
       monthly: readCatalogPrices({ data: [...monthly, ...yearly] }, false),
       annual: readAnnualPrices({ data: [...monthly, ...yearly] }, false),

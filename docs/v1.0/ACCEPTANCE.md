@@ -233,11 +233,11 @@ Em 11/12/2026, a #708 trocou a entrada do catálogo: o antigo Gratuito é o
 **Essencial**, de R$ 50,00 por mês no cartão, com as cotas do antigo Gratuito
 (100 notas novas por mês em Produção, ADR 0010, decisão 10) e a guarda quente
 de 12 meses. Existe, no código: o plano `essential` em `planCatalog.ts`, o
-preço `fnfe_plan_essential_monthly_brl` obrigatório em `readCatalogPrices`, a
+preço `fnfe_plan_essential_monthly_brl` lido por `readCatalogPrices`, a
 recusa `PLAN_REQUIRED` do Sandbox na importação, na captura e na emissão NFS-e
 em Produção, e a landing com Essencial, Intermediário e Grande. Limites: o preço
-do Essencial precisa existir no Stripe de teste e no `live` antes do deploy,
-sem o que nenhum Checkout por cartão é vendido; o anual dele (R$ 500) está
+do Essencial precisa existir no Stripe de teste e no `live`, sem o que só o
+Essencial fica sem venda; o anual dele (R$ 500) está
 decidido e não está à venda (`PLAN_UNAVAILABLE`); o plano gravado antes da
 mudança mantém os limites da linha; os termos de uso (versão 1.7) ficam para
 uma PR seguinte, e os textos de 1.6 ainda falam em Gratuito. A conta de custo

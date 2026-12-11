@@ -151,7 +151,11 @@ export function readPortalSession(body: Json, customerId: string, livemode: bool
 }
 
 export type Price = { priceId: string; productId: string };
-export type CatalogPrices = Record<PaidTier, Price>;
+/**
+ * The monthly prices. The Intermediário and the Grande are required; the Essencial's is optional
+ * (#708): without it only the Essencial is not sold, and the paid plans in force keep being read.
+ */
+export type CatalogPrices = Record<Exclude<PaidTier, "essential">, Price> & { essential?: Price };
 /** Per tier: a missing or wrong yearly price stops only the annual grants of that tier. */
 export type AnnualPrices = Partial<Record<PaidTier, Price>>;
 export type Cycle = "monthly" | "annual";
@@ -193,7 +197,7 @@ function readPrices(body: Json, livemode: boolean, cycle: Cycle) {
  */
 export function readCatalogPrices(body: Json, livemode: boolean): CatalogPrices | null {
   const found = readPrices(body, livemode, "monthly");
-  return PAID_TIERS.every((tier) => found[tier]) ? (found as CatalogPrices) : null;
+  return found.intermediate && found.large ? (found as CatalogPrices) : null;
 }
 /**
  * The yearly prices (`ANNUAL_PRICE_LOOKUP_KEYS`), checked like the monthly ones but yearly and
@@ -203,7 +207,7 @@ export function readCatalogPrices(body: Json, livemode: boolean): CatalogPrices 
 export const readAnnualPrices = (body: Json, livemode: boolean): AnnualPrices =>
   readPrices(body, livemode, "annual");
 export const tierOfPrice = (prices: CatalogPrices, priceId: string | null): PaidTier | null =>
-  PAID_TIERS.find((tier) => priceId !== null && prices[tier].priceId === priceId) ?? null;
+  PAID_TIERS.find((tier) => priceId !== null && prices[tier]?.priceId === priceId) ?? null;
 /** Tier and cycle of a verified price, monthly or yearly; `null` for any other price. */
 export function pricedTier(
   prices: CatalogPrices,
@@ -513,7 +517,7 @@ export function invoiceGrant(
       // The first month: the recurring line at the monthly price of the tier bought, charged at
       // the signing and running to the same day and time next month.
       const tier = marks.tier;
-      const line = invoice.lines.find((item) => item.priceId === prices[tier].priceId);
+      const line = invoice.lines.find((item) => item.priceId === prices[tier]?.priceId);
       return line ? month(tier, line) : { kind: "review", code: "INVOICE_UNEXPECTED" };
     }
     if (!annual[marks.tier]) return { kind: "review", code: "PRICE_UNKNOWN" };

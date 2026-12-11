@@ -1086,7 +1086,7 @@ describe("retomada da conferência (#398)", () => {
     f.fake.invoice(cycleInvoice(customer, sub.id, NOV_10));
     (sub.items.data[0] as Json).current_period_end = s(DEC_10);
     // Someone edits the price in the Stripe dashboard: every conference reads PRICE_MISMATCH.
-    const edited = f.fake.state.prices[0]!;
+    const edited = f.fake.state.prices.find((price) => price.id === "price_int")!;
     const amount = edited.unit_amount;
     edited.unit_amount = 15900;
     await f.t.action(internal.billing.sync, { organizationId: f.organizationId });

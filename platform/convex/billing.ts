@@ -679,8 +679,9 @@ export const checkout = action({
       const { monthly: prices, annual: annualPrices } = await catalogPrices(cfg);
       const yearly = annualPrices[args.tier];
       // Without its yearly price the annual is not sold, nor the upgrade that renews at it; the
-      // monthly is unaffected.
-      if (prepared.annual && !yearly) throw new StripeApiError(0, "PRICE_MISMATCH");
+      // monthly is unaffected. Without the Essencial's monthly price, only the Essencial (#708).
+      const monthlyPrice = prices[args.tier];
+      if (prepared.annual ? !yearly : !monthlyPrice) throw new StripeApiError(0, "PRICE_MISMATCH");
       let customerId = prepared.customerId;
       if (!customerId) {
         const customer = await stripeApi(
@@ -746,7 +747,7 @@ export const checkout = action({
           : {
               ...common,
               mode: "subscription",
-              "line_items[0][price]": (prepared.annual ? yearly! : prices[args.tier]).priceId,
+              "line_items[0][price]": (prepared.annual ? yearly! : monthlyPrice!).priceId,
               "line_items[0][quantity]": 1,
               // Neither cycle has an anchor, one-off item, trial, coupon or proration (ADR 0012,
               // slices 2a and 2b): Stripe charges the whole month or year at the signing, anchors
@@ -1042,7 +1043,7 @@ function sameValue(a: unknown, b: unknown): boolean {
 
 const priceValue = v.object({ priceId: v.string(), productId: v.string() });
 const pricesValue = v.object({
-  essential: priceValue,
+  essential: v.optional(priceValue),
   intermediate: priceValue,
   large: priceValue,
 });
@@ -1221,7 +1222,10 @@ export const reconcile = internalMutation({
         annual: true,
       };
     }
-    const priceId = args.prices[renewalTier].priceId;
+    // A renewal to the Essencial waits while its price is missing (#708); the subscription keeps
+    // its price until a later conference finds it.
+    const priceId = args.prices[renewalTier]?.priceId;
+    if (!priceId) return null;
     return {
       subscriptionId: sub.id,
       itemId: sub.itemId,
