@@ -52,7 +52,7 @@ const messages: Record<string, string> = {
   CERTIFICATE_KEY_UNAVAILABLE: "O cofre está indisponível. Avise a equipe responsável.",
   CERTIFICATE_UPLOAD_FAILED:
     "Não foi possível concluir o envio. Confira seu acesso e tente novamente.",
-  CERTIFICATE_SIZE: "Use um arquivo PFX de até 256 KiB e uma senha de até 1024 bytes.",
+  CERTIFICATE_SIZE: "Use um arquivo PFX de até 256 KB e uma senha de até 1024 bytes.",
   ACCESS_REVOKED:
     "O acesso de quem enviou o certificado foi alterado. Faça um novo envio autorizado.",
   RATE_LIMITED: "Muitas tentativas. Aguarde um minuto e tente novamente.",
@@ -79,7 +79,7 @@ export function uploadErrors(file: File | null, password: string) {
     errors.pfx = "Use o arquivo A1 com extensão .pfx ou .p12.";
   else if (!file.size) errors.pfx = "O arquivo está vazio. Selecione o arquivo A1 novamente.";
   else if (file.size > MAX_PFX)
-    errors.pfx = `O arquivo tem ${Math.ceil(file.size / 1024)} KiB; o limite é 256 KiB.`;
+    errors.pfx = `O arquivo tem ${Math.ceil(file.size / 1024)} KB; o limite é 256 KB.`;
   if (new TextEncoder().encode(password).length > 1024)
     errors.password = "A senha pode ter até 1024 bytes.";
   return errors;
@@ -180,7 +180,7 @@ function Upload({ org, company }: { org: Organization; company: Company }) {
                 </span>
               </div>
               <p id="certificate-pfx-help" className="ui-help">
-                Arquivo .pfx ou .p12 de até 256 KiB.
+                Arquivo .pfx ou .p12 de até 256 KB.
               </p>
               {errors.pfx && (
                 <p id="certificate-pfx-error" className="ui-error-text">

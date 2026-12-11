@@ -4,7 +4,7 @@ import { useQuery } from "../lib/convex-query";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Organization } from "../organizations/organizations";
 import { usageArgs, usageAsOf } from "../lib/page-queries";
-import { formatDateTime, formatInteger, formatUtcInstant } from "../lib/format";
+import { formatDateTime, formatInteger, formatBrasiliaInstant } from "../lib/format";
 import { environmentNames, type ProductEnvironment } from "../lib/deployment";
 import { useProductEnvironment } from "../lib/product-environment";
 import { FormField, Select } from "../ui/form";
@@ -76,8 +76,8 @@ type Period = Overview["period"];
  */
 const periodLabel = (period: Period) =>
   period.endsAt === null
-    ? `Desde ${formatUtcInstant(period.startsAt)}`
-    : `Desde ${formatUtcInstant(period.startsAt)}, renova em ${formatUtcInstant(period.endsAt)}`;
+    ? `Desde ${formatBrasiliaInstant(period.startsAt)}`
+    : `Desde ${formatBrasiliaInstant(period.startsAt)}, renova em ${formatBrasiliaInstant(period.endsAt)}`;
 /**
  * Where `asOf` moves so the current period follows the plan: the latest instant between `asOf`
  * and `now` that changes it, the current period's end or the plan's anchor or start (a plan
@@ -137,10 +137,10 @@ export function Usage({ org, contextKey }: { org: Organization; contextKey: stri
   const header = (
     <PageHeader
       title="Uso e plano"
-      description="Quanto a organização usou no período, o que está reservado e o plano que a limita."
+      description="Quanto a organização usou no período, o que está reservado e o plano que a limita. Vigência e períodos no horário de Brasília."
       actions={
         <div className="gestao-period">
-          <FormField id="usage-period" label="Período de consumo, em UTC">
+          <FormField id="usage-period" label="Período de consumo, no horário de Brasília">
             <Select
               id="usage-period"
               disabled={!data}
@@ -256,8 +256,14 @@ function PlanSummary({
         term: "Vigência",
         value:
           plan.endsAt === null
-            ? `Sem vencimento, a partir de ${formatUtcInstant(plan.startsAt)}. As cotas renovam a cada mês, em UTC.`
-            : `${formatUtcInstant(plan.startsAt)} até ${formatUtcInstant(plan.endsAt)}`,
+            ? `Sem vencimento, a partir de ${formatBrasiliaInstant(plan.startsAt)}. ${
+                // Without an anchor the quotas follow the civil UTC month (ADR 0012): its start,
+                // 00:00 UTC on the 1st, is 21:00 of the last day in Brasília.
+                plan.periodAnchor === undefined
+                  ? "As cotas renovam todo mês, às 21:00 do último dia, no horário de Brasília."
+                  : "As cotas renovam a cada mês do plano."
+              }`
+            : `${formatBrasiliaInstant(plan.startsAt)} até ${formatBrasiliaInstant(plan.endsAt)}`,
       },
       { term: "Concorrência", value: formatInteger(plan.concurrency) },
     );
@@ -448,7 +454,7 @@ function Metric({
     </article>
   );
 }
-/** The bytes as stored, for whoever needs the number behind "9,6 KiB". */
+/** The bytes as stored, for whoever needs the number behind "9,6 KB". */
 function exactBytes(row: Row, limit: number | null) {
   const committed = counted(row.committed, "byte confirmado", "bytes confirmados");
   const reserved = counted(row.reserved, "reservado", "reservados");

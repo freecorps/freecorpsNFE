@@ -642,12 +642,16 @@ export const dropCheckout = internalMutation({
   },
 });
 
-/** An instant as the console writes it (`formatUtcInstant`): "10/11/2026 às 12:00 UTC". */
-function utcText(at: number) {
-  const date = new Date(at);
+/**
+ * An instant as the console writes it (`formatBrasiliaInstant`), with the zone the Stripe page has
+ * nowhere else: "10/11/2026 às 09:00 (horário de Brasília)". Brasília has no daylight saving since
+ * 2019, so the fixed UTC−3 is exact for every period a checkout can name.
+ */
+function brasiliaText(at: number) {
+  const date = new Date(at - 3 * 3_600_000);
   const two = (value: number) => String(value).padStart(2, "0");
   const seconds = date.getUTCSeconds() ? `:${two(date.getUTCSeconds())}` : "";
-  return `${two(date.getUTCDate())}/${two(date.getUTCMonth() + 1)}/${date.getUTCFullYear()} às ${two(date.getUTCHours())}:${two(date.getUTCMinutes())}${seconds} UTC`;
+  return `${two(date.getUTCDate())}/${two(date.getUTCMonth() + 1)}/${date.getUTCFullYear()} às ${two(date.getUTCHours())}:${two(date.getUTCMinutes())}${seconds} (horário de Brasília)`;
 }
 
 const metadata = (prefix: string, fields: Record<string, string | number>): Params =>
@@ -738,8 +742,8 @@ export const checkout = action({
               ...oneOff(
                 0,
                 prepared.annual
-                  ? `Mudança para ${offer.name} anual, do mês do plano anual iniciado em ${utcText(periodStart(prepared.period))} ao fim do plano anual`
-                  : `Mudança para ${offer.name}, diferença do mês do plano iniciado em ${utcText(periodStart(prepared.period))}`,
+                  ? `Mudança para ${offer.name} anual, do mês do plano anual iniciado em ${brasiliaText(periodStart(prepared.period))} ao fim do plano anual`
+                  : `Mudança para ${offer.name}, diferença do mês do plano iniciado em ${brasiliaText(periodStart(prepared.period))}`,
               ),
               "invoice_creation[enabled]": true,
               ...metadata("invoice_creation[invoice_data][metadata]", marks),

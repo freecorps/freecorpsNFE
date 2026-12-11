@@ -69,10 +69,18 @@ gestor e a organização. Buscar pelo formulário grava o `ref` na URL, e
 tem "Investigar esta referência".
 
 Ações e códigos aparecem em pt-BR pelo mapa central de
-`apps/console/src/operations/operation-labels.ts`; uma ação sem tradução aparece pelo
-código, sem sumir. O código bruto, o ator e a referência continuam em
-"Detalhes técnicos" de cada registro. Registros iguais seguidos da mesma
-operação ou alvo (mesma ação, ator, código e status) aparecem agrupados, com a
+`apps/console/src/operations/operation-labels.ts`. O título de cada registro é
+sempre uma frase, nunca o código: as chamadas REST (`http.<rota>`) dizem o que
+o seu sistema fez ("Importação confirmada pelo seu sistema"), e uma ação ainda
+sem título aparece como "Ação sem título no painel", com o código ao lado, sem
+sumir. O teste `operation-labels.test.ts` lê as ações nas chamadas das funções
+que gravam a trilha em `platform/convex`, as rotas do contrato e os eventos de
+webhook, e falha quando alguma fica sem título; sufixos que chegam por
+constante ficam numa lista no próprio teste. A trilha gravada não muda: o
+código bruto, o ator e a referência continuam em "Detalhes técnicos" de cada
+registro e no filtro por ação.
+
+Registros iguais seguidos da mesma operação ou alvo (mesma ação, ator, código e status) aparecem agrupados, com a
 contagem e o intervalo; eventos de outras operações no meio não separam o
 grupo, e uma etapa diferente da mesma operação separa.
 

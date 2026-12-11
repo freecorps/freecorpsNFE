@@ -10,7 +10,7 @@ import type { Organization } from "../organizations/organizations";
 import { useQuery } from "../lib/convex-query";
 import { useAsyncAction } from "../lib/async-action";
 import { ErrorBoundary } from "../lib/route-errors";
-import { formatBRL, formatInteger, formatUtcInstant } from "../lib/format";
+import { formatBRL, formatInteger, formatBrasiliaInstant } from "../lib/format";
 import { formatBytes } from "./usage-format";
 import { Button } from "../ui/button";
 import { RadioCard } from "../ui/choice";
@@ -63,7 +63,7 @@ export const annualMessages: Record<string, string> = {
  */
 const availableFrom = (availableAt: unknown) =>
   typeof availableAt === "number"
-    ? ` Disponível a partir de ${formatUtcInstant(availableAt)}.`
+    ? ` Disponível a partir de ${formatBrasiliaInstant(availableAt)}.`
     : "";
 /** The code of a refusal and the date it ends with, shared with the billing card. */
 export function refusalOf(error: unknown) {
@@ -209,13 +209,13 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
         >
           {archived
             ? "O acesso operacional está bloqueado. Consulte a Freecorps sobre a recuperação dos dados."
-            : `Arquivamento previsto a partir de ${formatUtcInstant(data.archive.eligibleAt)}. Procure o atendimento para manter a operação ativa.`}
+            : `Arquivamento previsto a partir de ${formatBrasiliaInstant(data.archive.eligibleAt)}. Procure o atendimento para manter a operação ativa.`}
         </Callout>
       ) : null}
       {data.stock ? (
         <Card
           title="Estoque e transferências"
-          description="O estoque soma Sandbox e Produção. Os limites mensais de transferência renovam em UTC."
+          description="O estoque soma Sandbox e Produção. Os limites mensais de transferência renovam a cada mês do plano, com as cotas de uso."
         >
           {!data.stock.ready ? (
             <p>Inventário pendente. Novas entradas aguardam conferência.</p>
@@ -285,7 +285,7 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
       ))}
       <Card
         title="Escolha seu plano"
-        description="Comece sem taxa de configuração. As cotas de uso renovam a cada mês do plano, em UTC."
+        description="Comece sem taxa de configuração. As cotas de uso renovam a cada mês do plano."
         flush
       >
         {!canManage || data.annualEnabled ? (
@@ -426,12 +426,12 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
         }
         description={
           selection === "free"
-            ? "R$ 0,00, sem vencimento, para 1 empresa, só no Sandbox: a Produção exige um plano pago. As cotas de uso renovam mensalmente, em UTC."
+            ? "R$ 0,00, sem vencimento, para 1 empresa, só no Sandbox: a Produção exige um plano pago. As cotas de uso renovam todo mês, às 21:00 do último dia, no horário de Brasília."
             : upgradable?.upgrade
-              ? `${price(upgradable.upgrade.amountCents)} ${monthsLeft(upgradable.upgrade.months)} do plano anual, de ${formatUtcInstant(upgradable.upgrade.from)} a ${formatUtcInstant(upgradable.endsAt)}, com o mês corrente inteiro. ${
+              ? `${price(upgradable.upgrade.amountCents)} ${monthsLeft(upgradable.upgrade.months)} do plano anual, de ${formatBrasiliaInstant(upgradable.upgrade.from)} a ${formatBrasiliaInstant(upgradable.endsAt)}, com o mês corrente inteiro. ${
                   upgradable.renews
-                    ? `A data de renovação continua ${formatUtcInstant(upgradable.endsAt)}, e a renovação passa a ser do ${tierNames[upgradable.upgrade.tier]} anual.`
-                    : `O plano anual continua terminando em ${formatUtcInstant(upgradable.endsAt)}, sem renovação.`
+                    ? `A data de renovação continua ${formatBrasiliaInstant(upgradable.endsAt)}, e a renovação passa a ser do ${tierNames[upgradable.upgrade.tier]} anual.`
+                    : `O plano anual continua terminando em ${formatBrasiliaInstant(upgradable.endsAt)}, sem renovação.`
                 }`
               : "Esta mudança não está mais disponível. Confira o plano anual atualizado."
         }
@@ -488,22 +488,22 @@ function AnnualTerm({ term, actions }: { term: Term; actions: ReactNode }) {
                   value: term.segments
                     .map(
                       (segment) =>
-                        `${tierNames[segment.tier]} anual a partir de ${formatUtcInstant(segment.fromPeriod)}`,
+                        `${tierNames[segment.tier]} anual a partir de ${formatBrasiliaInstant(segment.fromPeriod)}`,
                     )
                     .join("; "),
                 },
               ]
             : []),
           { term: "Forma de pagamento", value: "Cartão, pelo Stripe" },
-          { term: "Início", value: formatUtcInstant(term.firstPeriod) },
+          { term: "Início", value: formatBrasiliaInstant(term.firstPeriod) },
           rescinded
             ? {
                 term: "Acesso até",
-                value: formatUtcInstant(term.accessEndsAt ?? term.endsAt),
+                value: formatBrasiliaInstant(term.accessEndsAt ?? term.endsAt),
               }
             : {
                 term: term.renews ? "Fim e renovação" : "Fim",
-                value: formatUtcInstant(term.endsAt),
+                value: formatBrasiliaInstant(term.endsAt),
               },
         ]}
       />

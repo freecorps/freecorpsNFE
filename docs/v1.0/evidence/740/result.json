@@ -1,0 +1,452 @@
+[
+  {
+    "label": "antes",
+    "scale": 1,
+    "width": 1280,
+    "scrollWidth": 235,
+    "clientWidth": 232,
+    "itemWidth": 223.5,
+    "horizontalOverflow": true
+  },
+  {
+    "label": "antes",
+    "scale": 1,
+    "width": 1366,
+    "scrollWidth": 235,
+    "clientWidth": 232,
+    "itemWidth": 223.5,
+    "horizontalOverflow": true
+  },
+  {
+    "label": "antes",
+    "scale": 1,
+    "width": 1440,
+    "scrollWidth": 235,
+    "clientWidth": 232,
+    "itemWidth": 223.5,
+    "horizontalOverflow": true
+  },
+  {
+    "label": "antes",
+    "scale": 1,
+    "width": 1536,
+    "scrollWidth": 235,
+    "clientWidth": 232,
+    "itemWidth": 223.5,
+    "horizontalOverflow": true
+  },
+  {
+    "label": "antes",
+    "scale": 1,
+    "width": 1920,
+    "scrollWidth": 235,
+    "clientWidth": 232,
+    "itemWidth": 223.5,
+    "horizontalOverflow": true
+  },
+  {
+    "label": "antes",
+    "scale": 1.1,
+    "width": 1280,
+    "scrollWidth": 235,
+    "clientWidth": 232,
+    "itemWidth": 223.5,
+    "horizontalOverflow": true
+  },
+  {
+    "label": "antes",
+    "scale": 1.1,
+    "width": 1366,
+    "scrollWidth": 235,
+    "clientWidth": 232,
+    "itemWidth": 223.5,
+    "horizontalOverflow": true
+  },
+  {
+    "label": "antes",
+    "scale": 1.1,
+    "width": 1440,
+    "scrollWidth": 235,
+    "clientWidth": 232,
+    "itemWidth": 223.5,
+    "horizontalOverflow": true
+  },
+  {
+    "label": "antes",
+    "scale": 1.1,
+    "width": 1536,
+    "scrollWidth": 235,
+    "clientWidth": 232,
+    "itemWidth": 223.5,
+    "horizontalOverflow": true
+  },
+  {
+    "label": "antes",
+    "scale": 1.1,
+    "width": 1920,
+    "scrollWidth": 235,
+    "clientWidth": 232,
+    "itemWidth": 223.5,
+    "horizontalOverflow": true
+  },
+  {
+    "label": "antes",
+    "scale": 1.25,
+    "width": 1280,
+    "scrollWidth": 235,
+    "clientWidth": 232,
+    "itemWidth": 223.5,
+    "horizontalOverflow": true
+  },
+  {
+    "label": "antes",
+    "scale": 1.25,
+    "width": 1366,
+    "scrollWidth": 235,
+    "clientWidth": 232,
+    "itemWidth": 223.5,
+    "horizontalOverflow": true
+  },
+  {
+    "label": "antes",
+    "scale": 1.25,
+    "width": 1440,
+    "scrollWidth": 235,
+    "clientWidth": 232,
+    "itemWidth": 223.5,
+    "horizontalOverflow": true
+  },
+  {
+    "label": "antes",
+    "scale": 1.25,
+    "width": 1536,
+    "scrollWidth": 235,
+    "clientWidth": 232,
+    "itemWidth": 223.5,
+    "horizontalOverflow": true
+  },
+  {
+    "label": "antes",
+    "scale": 1.25,
+    "width": 1920,
+    "scrollWidth": 235,
+    "clientWidth": 232,
+    "itemWidth": 223.5,
+    "horizontalOverflow": true
+  },
+  {
+    "label": "antes",
+    "scale": 1.5,
+    "width": 1280,
+    "scrollWidth": 235,
+    "clientWidth": 232,
+    "itemWidth": 223.5,
+    "horizontalOverflow": true
+  },
+  {
+    "label": "antes",
+    "scale": 1.5,
+    "width": 1366,
+    "scrollWidth": 235,
+    "clientWidth": 232,
+    "itemWidth": 223.5,
+    "horizontalOverflow": true
+  },
+  {
+    "label": "antes",
+    "scale": 1.5,
+    "width": 1440,
+    "scrollWidth": 235,
+    "clientWidth": 232,
+    "itemWidth": 223.5,
+    "horizontalOverflow": true
+  },
+  {
+    "label": "antes",
+    "scale": 1.5,
+    "width": 1536,
+    "scrollWidth": 235,
+    "clientWidth": 232,
+    "itemWidth": 223.5,
+    "horizontalOverflow": true
+  },
+  {
+    "label": "antes",
+    "scale": 1.5,
+    "width": 1920,
+    "scrollWidth": 235,
+    "clientWidth": 232,
+    "itemWidth": 223.5,
+    "horizontalOverflow": true
+  },
+  {
+    "label": "antes",
+    "scale": 1.75,
+    "width": 1280,
+    "scrollWidth": 235,
+    "clientWidth": 232,
+    "itemWidth": 223.5,
+    "horizontalOverflow": true
+  },
+  {
+    "label": "antes",
+    "scale": 1.75,
+    "width": 1366,
+    "scrollWidth": 235,
+    "clientWidth": 232,
+    "itemWidth": 223.5,
+    "horizontalOverflow": true
+  },
+  {
+    "label": "antes",
+    "scale": 1.75,
+    "width": 1440,
+    "scrollWidth": 235,
+    "clientWidth": 232,
+    "itemWidth": 223.5,
+    "horizontalOverflow": true
+  },
+  {
+    "label": "antes",
+    "scale": 1.75,
+    "width": 1536,
+    "scrollWidth": 235,
+    "clientWidth": 232,
+    "itemWidth": 223.5,
+    "horizontalOverflow": true
+  },
+  {
+    "label": "antes",
+    "scale": 1.75,
+    "width": 1920,
+    "scrollWidth": 235,
+    "clientWidth": 232,
+    "itemWidth": 223.5,
+    "horizontalOverflow": true
+  },
+  {
+    "label": "depois",
+    "scale": 1,
+    "width": 1280,
+    "scrollWidth": 232,
+    "clientWidth": 232,
+    "itemWidth": 208,
+    "horizontalOverflow": false
+  },
+  {
+    "label": "depois",
+    "scale": 1,
+    "width": 1366,
+    "scrollWidth": 232,
+    "clientWidth": 232,
+    "itemWidth": 208,
+    "horizontalOverflow": false
+  },
+  {
+    "label": "depois",
+    "scale": 1,
+    "width": 1440,
+    "scrollWidth": 232,
+    "clientWidth": 232,
+    "itemWidth": 208,
+    "horizontalOverflow": false
+  },
+  {
+    "label": "depois",
+    "scale": 1,
+    "width": 1536,
+    "scrollWidth": 232,
+    "clientWidth": 232,
+    "itemWidth": 208,
+    "horizontalOverflow": false
+  },
+  {
+    "label": "depois",
+    "scale": 1,
+    "width": 1920,
+    "scrollWidth": 232,
+    "clientWidth": 232,
+    "itemWidth": 208,
+    "horizontalOverflow": false
+  },
+  {
+    "label": "depois",
+    "scale": 1.1,
+    "width": 1280,
+    "scrollWidth": 232,
+    "clientWidth": 232,
+    "itemWidth": 208,
+    "horizontalOverflow": false
+  },
+  {
+    "label": "depois",
+    "scale": 1.1,
+    "width": 1366,
+    "scrollWidth": 232,
+    "clientWidth": 232,
+    "itemWidth": 208,
+    "horizontalOverflow": false
+  },
+  {
+    "label": "depois",
+    "scale": 1.1,
+    "width": 1440,
+    "scrollWidth": 232,
+    "clientWidth": 232,
+    "itemWidth": 208,
+    "horizontalOverflow": false
+  },
+  {
+    "label": "depois",
+    "scale": 1.1,
+    "width": 1536,
+    "scrollWidth": 232,
+    "clientWidth": 232,
+    "itemWidth": 208,
+    "horizontalOverflow": false
+  },
+  {
+    "label": "depois",
+    "scale": 1.1,
+    "width": 1920,
+    "scrollWidth": 232,
+    "clientWidth": 232,
+    "itemWidth": 208,
+    "horizontalOverflow": false
+  },
+  {
+    "label": "depois",
+    "scale": 1.25,
+    "width": 1280,
+    "scrollWidth": 232,
+    "clientWidth": 232,
+    "itemWidth": 208,
+    "horizontalOverflow": false
+  },
+  {
+    "label": "depois",
+    "scale": 1.25,
+    "width": 1366,
+    "scrollWidth": 232,
+    "clientWidth": 232,
+    "itemWidth": 208,
+    "horizontalOverflow": false
+  },
+  {
+    "label": "depois",
+    "scale": 1.25,
+    "width": 1440,
+    "scrollWidth": 232,
+    "clientWidth": 232,
+    "itemWidth": 208,
+    "horizontalOverflow": false
+  },
+  {
+    "label": "depois",
+    "scale": 1.25,
+    "width": 1536,
+    "scrollWidth": 232,
+    "clientWidth": 232,
+    "itemWidth": 208,
+    "horizontalOverflow": false
+  },
+  {
+    "label": "depois",
+    "scale": 1.25,
+    "width": 1920,
+    "scrollWidth": 232,
+    "clientWidth": 232,
+    "itemWidth": 208,
+    "horizontalOverflow": false
+  },
+  {
+    "label": "depois",
+    "scale": 1.5,
+    "width": 1280,
+    "scrollWidth": 232,
+    "clientWidth": 232,
+    "itemWidth": 208,
+    "horizontalOverflow": false
+  },
+  {
+    "label": "depois",
+    "scale": 1.5,
+    "width": 1366,
+    "scrollWidth": 232,
+    "clientWidth": 232,
+    "itemWidth": 208,
+    "horizontalOverflow": false
+  },
+  {
+    "label": "depois",
+    "scale": 1.5,
+    "width": 1440,
+    "scrollWidth": 232,
+    "clientWidth": 232,
+    "itemWidth": 208,
+    "horizontalOverflow": false
+  },
+  {
+    "label": "depois",
+    "scale": 1.5,
+    "width": 1536,
+    "scrollWidth": 232,
+    "clientWidth": 232,
+    "itemWidth": 208,
+    "horizontalOverflow": false
+  },
+  {
+    "label": "depois",
+    "scale": 1.5,
+    "width": 1920,
+    "scrollWidth": 232,
+    "clientWidth": 232,
+    "itemWidth": 208,
+    "horizontalOverflow": false
+  },
+  {
+    "label": "depois",
+    "scale": 1.75,
+    "width": 1280,
+    "scrollWidth": 232,
+    "clientWidth": 232,
+    "itemWidth": 208,
+    "horizontalOverflow": false
+  },
+  {
+    "label": "depois",
+    "scale": 1.75,
+    "width": 1366,
+    "scrollWidth": 232,
+    "clientWidth": 232,
+    "itemWidth": 208,
+    "horizontalOverflow": false
+  },
+  {
+    "label": "depois",
+    "scale": 1.75,
+    "width": 1440,
+    "scrollWidth": 232,
+    "clientWidth": 232,
+    "itemWidth": 208,
+    "horizontalOverflow": false
+  },
+  {
+    "label": "depois",
+    "scale": 1.75,
+    "width": 1536,
+    "scrollWidth": 232,
+    "clientWidth": 232,
+    "itemWidth": 208,
+    "horizontalOverflow": false
+  },
+  {
+    "label": "depois",
+    "scale": 1.75,
+    "width": 1920,
+    "scrollWidth": 232,
+    "clientWidth": 232,
+    "itemWidth": 208,
+    "horizontalOverflow": false
+  }
+]

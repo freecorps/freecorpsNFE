@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
   search: {} as Record<string, unknown>,
   queries: {} as Record<string, unknown>,
   calls: [] as { name: string; args: unknown }[],
+  paginated: [] as { name: string; args: unknown }[],
   mutate: vi.fn(),
 }));
 vi.mock("@tanstack/react-router", () => ({
@@ -27,11 +28,14 @@ vi.mock("convex/react", () => ({
     state.calls.push({ name, args });
     return args === "skip" ? undefined : state.queries[name];
   },
-  usePaginatedQuery: (fn: Parameters<typeof getFunctionName>[0]) => ({
-    results: getFunctionName(fn) === "observability:audit" ? auditRows : [],
-    status: "Exhausted",
-    loadMore: vi.fn(),
-  }),
+  usePaginatedQuery: (fn: Parameters<typeof getFunctionName>[0], args: unknown) => {
+    state.paginated.push({ name: getFunctionName(fn), args });
+    return {
+      results: getFunctionName(fn) === "observability:audit" ? auditRows : [],
+      status: "Exhausted",
+      loadMore: vi.fn(),
+    };
+  },
 }));
 const org = { id: "org", slug: "equipe", name: "Equipe" } as unknown as Parameters<
   typeof Operations
@@ -70,10 +74,28 @@ const auditRows = [
     operationId: undefined,
     createdAt: Date.UTC(2026, 9, 9, 13),
   },
+  // Uma importação pela API (#648): chamadas do seu sistema e eventos do sistema.
+  ...(
+    [
+      ["h1", "key:k1", "http.reserveImport", "req-1"],
+      ["h2", "key:k1", "http.confirmImport", "req-2"],
+      ["d1", "system", "document.received", "evt-1"],
+      ["i1", "system", "import.completed", "evt-2"],
+    ] as const
+  ).map(([_id, actor, action, target], i) => ({
+    ...base,
+    _id,
+    actor,
+    action,
+    target,
+    operationId: undefined,
+    createdAt: Date.UTC(2026, 9, 9, 14, i),
+  })),
 ];
 beforeEach(() => {
   state.search = {};
   state.calls = [];
+  state.paginated = [];
   state.queries = {
     "observability:overview": {
       monitors: [
@@ -96,6 +118,7 @@ beforeEach(() => {
       actors: [
         { ref: "membership:m1", name: "Maria Gestora" },
         { ref: "m1", name: "Maria Gestora" },
+        { ref: "key:k1", name: "ERP Sintético" },
       ],
       companies: [{ ref: "c1", name: "Padaria Sintética" }],
       projects: [{ ref: "p1", name: "ERP Sintético" }],
@@ -122,8 +145,13 @@ it("traduz ações e códigos com fallback para o código bruto", () => {
   expect(actionLabel("capture.interval_postponed")).toBe(
     "Próxima consulta adiada pelo novo intervalo",
   );
-  expect(actionLabel("operation.ALGO_NOVO")).toBe("operation.ALGO_NOVO");
-  expect(actionLabel("custom.unknown_action")).toBe("custom.unknown_action");
+  expect(actionLabel("http.confirmImport")).toBe("Importação confirmada pelo seu sistema");
+  expect(actionLabel("document.received")).toBe("Documento recebido");
+  // Código ainda sem tradução: título da família, e o código aparece ao lado como motivo.
+  expect(actionLabel("operation.ALGO_NOVO")).toBe("Operação mudou de estado");
+  expect(actionLabel("capture.CODIGO_NOVO")).toBe("Captura precisa de atenção");
+  expect(actionLabel("custom.unknown_action")).toBe("Ação sem título no painel");
+  expect(actionLabel("http.rotaNova")).toBe("Ação sem título no painel");
   expect(codeLabel("CODIGO_DESCONHECIDO")).toBe("CODIGO_DESCONHECIDO");
   expect(actorLabel("key:k1", "ERP")).toBe("Chave de API “ERP”");
   expect(actorLabel("key:k1", undefined)).toBe("Chave de API");
@@ -139,6 +167,10 @@ it("agrupa repetições da mesma operação, mesmo intercaladas com outras", () 
     ["a1", 1],
     ["t1", 3],
     ["x1", 1],
+    ["h1", 1],
+    ["h2", 1],
+    ["d1", 1],
+    ["i1", 1],
   ]);
   const row = (id: string, action: string, operationId: string) => ({
     ...base,
@@ -217,11 +249,40 @@ it("mostra nomes, ações legíveis, eventos agrupados e referência clicável",
     }),
   ).toHaveLength(1);
   expect(within(audit).getByText(/^3 vezes, de /)).toBeTruthy();
-  // Ação desconhecida aparece pelo código; ator fora da resolução usa rótulo genérico.
-  expect(within(audit).getByText("custom.unknown_action", { selector: "strong" })).toBeTruthy();
+  // Ação desconhecida ganha o rótulo genérico com o código ao lado; ator fora da resolução usa
+  // rótulo genérico.
+  const untitled = within(audit).getByText("Ação sem título no painel", {
+    selector: "strong",
+    exact: false,
+  });
+  expect(within(untitled).getByText("custom.unknown_action", { selector: "code" })).toBeTruthy();
   expect(within(audit).getByText(/Por Membro da organização/)).toBeTruthy();
+  // A importação pela API lê de cima a baixo em português; o código fica nos detalhes (#648).
+  const titles = within(audit)
+    .getAllByRole("listitem")
+    .map((item) => item.querySelector("strong")?.firstChild?.textContent);
+  expect(titles).toEqual([
+    "Operação aceita",
+    "Resultado do envio incerto; será reconciliado",
+    "Ação sem título no painel",
+    "Importação reservada pelo seu sistema",
+    "Importação confirmada pelo seu sistema",
+    "Documento recebido",
+    "Importação concluída",
+  ]);
+  expect(within(audit).getAllByText(/Por Chave de API “ERP Sintético”/)).toHaveLength(2);
+  for (const code of ["http.confirmImport", "document.received", "import.completed"])
+    expect(within(audit).getByText(code, { selector: "code" })).toBeTruthy();
   const links = within(audit).getAllByRole("link", { name: "Investigar esta referência" });
-  expect(links.map((l) => l.getAttribute("href"))).toEqual(["?ref=op1", "?ref=op1", "?ref=alvo"]);
+  expect(links.map((l) => l.getAttribute("href"))).toEqual([
+    "?ref=op1",
+    "?ref=op1",
+    "?ref=alvo",
+    "?ref=req-1",
+    "?ref=req-2",
+    "?ref=evt-1",
+    "?ref=evt-2",
+  ]);
   // Código bruto continua disponível para o suporte.
   expect(
     within(audit).getAllByText("operation.TRANSPORT_UNCERTAIN", { selector: "code" }).length,
@@ -307,4 +368,49 @@ it.each([
   expect(alert).toMatch(message);
   expect(alert).not.toContain("Confira os dados e a ação permitida");
   state.queries["observability:operation"] = undefined;
+});
+
+it("nomeia as métricas do monitor sem jargão e explica o alerta (#732)", () => {
+  const overview = state.queries["observability:overview"] as {
+    monitors: { metrics: unknown[] }[];
+  };
+  state.queries["observability:overview"] = {
+    ...overview,
+    monitors: [
+      {
+        ...overview.monitors[0],
+        metrics: [
+          { kind: "lease", value: 2, capped: false, target: "op1" },
+          { kind: "cursor", value: 5 * 60_000, capped: false, target: "s1" },
+        ],
+      },
+    ],
+    alerts: [{ _id: "al1", monitorId: "mon1", kind: "source", openedAt: 0, target: "op1" }],
+  };
+  render(<Operations org={org} contextKey="ctx" />);
+  expect(screen.getByText("Execuções interrompidas")).toBeTruthy();
+  expect(screen.getByText("Tempo desde a última captura")).toBeTruthy();
+  expect(
+    screen.getByText(
+      /Com a fonte indisponível, espere o intervalo entre tentativas que ela pede\./,
+    ),
+  ).toBeTruthy();
+  expect(screen.queryByText(/Leases|cursor|backoff/)).toBeNull();
+});
+
+it("filtra a auditoria por dias no horário de Brasília (#732)", () => {
+  render(<Operations org={org} contextKey="ctx" />);
+  fireEvent.change(screen.getByLabelText("De, no horário de Brasília"), {
+    target: { value: "2026-10-09" },
+  });
+  fireEvent.change(screen.getByLabelText("Até, no horário de Brasília"), {
+    target: { value: "2026-10-10" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Filtrar auditoria" }));
+  const last = state.paginated.filter((call) => call.name === "observability:audit").at(-1);
+  // 09/10 às 00:00 em Brasília é 03:00 UTC; o fim é o último milissegundo de 10/10 em Brasília.
+  expect(last?.args).toMatchObject({
+    from: Date.UTC(2026, 9, 9, 3),
+    until: Date.UTC(2026, 9, 11, 3) - 1,
+  });
 });

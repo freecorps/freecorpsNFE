@@ -29,6 +29,11 @@ import {
   sandboxClosureCancel,
   sandboxClosureState,
 } from "./lib/sandboxClosureSchema";
+import {
+  idleClosureKindOf,
+  idleClosureStanding,
+  idleClosureStandingOf,
+} from "./lib/organizationNotices";
 import { planFor } from "./lib/usageCore";
 import { brasiliaDate } from "./termsOfUseNotice";
 
@@ -67,7 +72,7 @@ export const FREE_IDLE_CLOSURE_REQUESTER = "freecorps:free-inactive";
 export const FREE_IDLE_FROM = Date.parse("2027-01-08T00:00:00-03:00");
 
 type Kind = "sandbox" | "free_idle";
-const kindOf = (notice: Doc<"sandboxClosureNotices">): Kind => notice.kind ?? "sandbox";
+const kindOf = (notice: Doc<"sandboxClosureNotices">): Kind => idleClosureKindOf(notice);
 const terms = {
   sandbox: { idleDays: SANDBOX_IDLE_DAYS, noticeDays: SANDBOX_NOTICE_DAYS },
   free_idle: { idleDays: FREE_IDLE_DAYS, noticeDays: FREE_IDLE_EXPORT_DAYS },
@@ -284,33 +289,15 @@ export const due = internalQuery({
 
 /**
  * The idle closure notice of an organization, for any active member: `null` without a pending
- * one. `canAct` tells owners and admins, who keep it active.
+ * one. `canAct` tells owners and admins, who keep it active. The console reads it in
+ * `organizations.context` (#621); this stays for the tabs opened before that.
  */
 export const status = query({
   args: { organizationId: v.id("organizations") },
-  returns: v.union(
-    v.null(),
-    v.object({
-      noticeId: v.id("sandboxClosureNotices"),
-      kind: idleClosureKind,
-      closeAt: v.number(),
-      canAct: v.boolean(),
-    }),
-  ),
+  returns: v.union(v.null(), idleClosureStanding),
   handler: async (ctx, { organizationId }) => {
     const { membership } = await requireMembership(ctx, organizationId, { archived: "allowed" });
-    const notice = await ctx.db
-      .query("sandboxClosureNotices")
-      .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
-      .order("desc")
-      .first();
-    if (notice?.state !== "notice") return null;
-    return {
-      noticeId: notice._id,
-      kind: kindOf(notice),
-      closeAt: notice.closeAt,
-      canAct: membership.role === "owner" || membership.role === "admin",
-    };
+    return idleClosureStandingOf(ctx, organizationId, membership.role);
   },
 });
 

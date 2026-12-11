@@ -640,11 +640,12 @@ describe("E-mails da inadimplência", () => {
     expect(due.text).toContain("continuam até 12/04/2027");
     expect(due.text).toContain("apaga os documentos fiscais");
     expect(due.text).toContain("obrigação do emitente e do destinatário");
-    expect(due.text).toContain("http://localhost:5198/app/devedora");
+    expect(due.text).toContain("em Cobrança, no painel: http://localhost:5198/app/devedora");
     const reminder = delinquencyMail({ ...notice, mail: "reminder" });
     expect(reminder.subject).toBe("A organização Devedora será encerrada em 12/04/2027");
     // By then Stripe stopped retrying: only a new plan reopens.
     expect(reminder.text).not.toContain("fatura em aberto");
-    expect(reminder.text).toContain("contrate um plano");
+    expect(reminder.text).toContain("contrate um plano em Cobrança, no painel:");
+    expect(`${due.text}${reminder.text}`).not.toContain("console");
   });
 });

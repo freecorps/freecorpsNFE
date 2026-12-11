@@ -94,6 +94,8 @@ const organization = {
   ownerCount: 1,
   closure: null,
   termsOfUse: null,
+  custody: null,
+  idleClosure: null,
   capabilities: {
     manageOrganization: true,
     manageMembers: true,

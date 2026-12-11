@@ -374,7 +374,7 @@ export function Imports({ org, contextKey }: { org: Organization; contextKey: st
       <PageHeader
         eyebrow={`Documentos / ${environmentNames[environment]}`}
         title="Importar XML"
-        description="Envie até 20 XMLs de NF-e (modelo 55), NFC-e (65), CT-e (57) ou CT-e OS (67), e eventos deles, com até 2 MiB cada."
+        description="Envie até 20 XMLs de NF-e (modelo 55), NFC-e (65), CT-e (57) ou CT-e OS (67), e eventos deles, com até 2 MB cada."
         actions={
           <Link
             to="/app/$organizationSlug/imports/danfe"
@@ -591,7 +591,7 @@ export function ImportFlow({
         (file) => !/\.xml$/i.test(file.name) || file.size < 1 || file.size > 2 * 1024 * 1024,
       )
     ) {
-      setError("Escolha de 1 a 20 arquivos XML, com até 2 MiB cada. ZIP não é aceito.");
+      setError("Escolha de 1 a 20 arquivos XML, com até 2 MB cada. ZIP não é aceito.");
       return;
     }
     setBusy(true);
@@ -998,7 +998,7 @@ export function ImportFlow({
                 </label>
                 {!selectReason ? (
                   <p id="import-files-limits" className="ui-help">
-                    Até 20 arquivos · 2 MiB por XML
+                    Até 20 arquivos · 2 MB por XML
                   </p>
                 ) : selectReasonOwn ? (
                   <DisabledReason id="import-files-reason">{selectReason}</DisabledReason>
@@ -1012,7 +1012,7 @@ export function ImportFlow({
                     <li key={`${item.sha256}:${index}`}>
                       <Icon name="document" />
                       <span className="fiscal-file-list__name">{item.file.name}</span>
-                      <span className="fiscal-num">{Math.ceil(item.file.size / 1024)} KiB</span>
+                      <span className="fiscal-num">{Math.ceil(item.file.size / 1024)} KB</span>
                     </li>
                   ))}
                 </ul>

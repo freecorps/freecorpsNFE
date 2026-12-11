@@ -1,8 +1,14 @@
 /**
  * Rótulos em pt-BR para a trilha de `operationalAudit`. O servidor grava códigos estáveis
- * (`operation.TRANSPORT_UNCERTAIN`, `export.requested`); a tela mostra o rótulo e mantém o
- * código bruto em detalhe técnico. Um código desconhecido aparece como está, nunca some.
+ * (`operation.TRANSPORT_UNCERTAIN`, `export.requested`); a tela mostra o título e mantém o
+ * código bruto em "Detalhes técnicos" e no filtro por ação. O título nunca é o código: uma ação
+ * sem título conhecido aparece como "Ação sem título no painel", com o código ao lado, para a
+ * lacuna ficar visível. `operation-labels.test.ts` confere que toda ação gravada pelo backend
+ * tem título.
  */
+import { codeLabel, codes } from "./operation-codes";
+
+export { codeLabel };
 const actions: Record<string, string> = {
   "organization.created": "Organização criada",
   "organization.updated": "Organização atualizada",
@@ -32,6 +38,10 @@ const actions: Record<string, string> = {
   "key.created": "Chave de API criada",
   "key.revoked": "Chave de API revogada",
   "key.rotated": "Chave de API rotacionada",
+  "stripe.connection_created": "Conexão com o Stripe criada",
+  "stripe.connection_updated": "Conexão com o Stripe atualizada",
+  "stripe.connection_disabled": "Conexão com o Stripe desativada",
+  "stripe.secret_set": "Segredo do Stripe configurado",
   "webhook.created": "Webhook criado",
   "webhook.updated": "Webhook atualizado",
   "webhook.rotated": "Segredo do webhook rotacionado",
@@ -44,6 +54,7 @@ const actions: Record<string, string> = {
   "alert.open": "Alerta aberto",
   "alert.recovered": "Alerta recuperado",
   "export.requested": "Exportação solicitada",
+  "export.assisted_requested": "Exportação assistida solicitada",
   "export.succeeded": "Exportação pronta",
   "export.failed": "Exportação falhou",
   "export.revoked": "Exportação revogada",
@@ -54,21 +65,54 @@ const actions: Record<string, string> = {
   "issuance.cancel_requested": "Cancelamento de NFS-e solicitado",
   "issuance.cancelled": "NFS-e cancelada",
   "issuance.cancel_rejected": "Cancelamento de NFS-e recusado",
+  "issuance.cancellation_rejected": "Cancelamento de NFS-e recusado",
+  "issuance.fiscal_released": "Emissão em produção liberada",
+  "issuance.fiscal_withdrawn": "Emissão em produção retirada",
+  "issuance.fiscal_unblocked": "Emissão em produção desbloqueada pela Freecorps",
+  // Nomes anteriores à #300; registros antigos continuam na trilha.
   "issuance.production_enabled": "Emissão em produção liberada",
   "issuance.production_disabled": "Emissão em produção bloqueada",
+  "document.received": "Documento recebido",
+  "document.updated": "Documento atualizado",
+  "document.event_received": "Evento do documento recebido",
+  "import.completed": "Importação concluída",
+  "connection.attention_required": "Captura precisa de atenção",
+  "connection.release_withdrawn": "Liberação da captura fiscal retirada",
+  "connection.history_limited": "Perda de um trecho da captura confirmada",
   "proof.sealed": "Prova operacional registrada",
-  "http.rateLimited": "Chamada à API recusada pelo limite de requisições",
-  "http.importUpload": "Envio de arquivo para importação",
-  "http.documentDownload": "Download de documento",
-  "http.danfeDownload": "Download de DANFE",
+  "http.rateLimited": "Chamada do seu sistema recusada pelo limite por minuto",
+  "http.importUpload": "Arquivo de importação enviado pelo seu sistema",
+  "http.documentDownload": "Download de documento pelo seu sistema",
+  "http.danfeDownload": "Download de DANFE pelo seu sistema",
   "certificate.validation": "Validação do certificado",
   "certificate.rotation": "Certificado substituído",
   "certificate.expiration": "Certificado expirado",
   "certificate.revocation": "Certificado revogado",
+  "certificate.upload": "Certificado enviado",
+  "certificate.key_rotation": "Proteção do certificado renovada",
+  "certificate.nfse-transport": "Certificado usado na emissão NFS-e em homologação",
+  "certificate.nfse-production": "Certificado usado na emissão NFS-e em produção",
+  "certificate.transport": "Certificado usado na consulta da captura",
+  "certificate.capture-production": "Certificado usado na captura em produção",
+  "certificate.nfse-probe": "Certificado testado na homologação da NFS-e",
+  "certificate.nfse-probe-production": "Certificado testado na produção da NFS-e",
   "capture.activated": "Captura ativada",
   "capture.sync": "Consulta de captura solicitada",
   "capture.pause": "Captura pausada",
   "capture.resume": "Captura retomada",
+  "capture.resumed": "Captura retomada",
+  "capture.query_started": "Consulta da captura iniciada",
+  "capture.reconciliation_started": "Reconciliação da captura iniciada",
+  "capture.query_refused": "Consulta da captura recusada",
+  "capture.query_deferred": "Consulta da captura adiada",
+  "capture.budget_deferred": "Consulta adiada pelo limite por hora",
+  "capture.fiscal_halt_deferred": "Consulta adiada pela parada geral da Freecorps",
+  "capture.blocked_cursor_cleared": "Ponto de leitura bloqueado liberado",
+  "capture.key_query_started": "Recuperação por chave de acesso iniciada",
+  "capture.recovery_deferred": "Recuperação da captura adiada pelo limite por hora",
+  "capture.recovery_backoff": "Limite de recuperação da captura reduzido por um dia",
+  "capture.release_withdrawn": "Liberação da captura fiscal retirada",
+  "capture.history_limited": "Perda de um trecho da captura confirmada",
   "capture.checkpoint_committed": "Captura avançou o ponto de leitura",
   "capture.source_retry": "Captura vai repetir a consulta depois de um erro da fonte (código 999)",
   "capture.transfer_authorized": "Transferência da captura autorizada",
@@ -89,65 +133,94 @@ const operationSteps: Record<string, string> = {
   continued: "Operação continuada em nova etapa",
   succeeded: "Operação concluída",
   retry_requested: "Retomada solicitada",
+  certificate_current: "Operação passou a usar o certificado atual",
 };
-const codes: Record<string, string> = {
-  PAUSED_BY_USER: "Pausada por uma pessoa",
-  MANUAL_RETRY: "Nova tentativa após retomada manual",
-  MANUAL_RECONCILE: "Reconciliação após retomada manual",
-  CAPTURE_DOCUMENT_RESUMED: "Processamento do documento recebido retomado",
-  TRANSPORT_UNCERTAIN: "Resultado do envio incerto; será reconciliado",
-  DELIVERY_UNCERTAIN: "Entrega incerta; será reconciliada",
-  SOURCE_RESULT_UNCERTAIN: "Resultado da fonte incerto; será reconciliado",
-  REGISTRY_RESULT_UNKNOWN: "Resultado da consulta cadastral incerto",
-  RECONCILIATION_REQUIRED: "Pausada: precisa de reconciliação",
-  RECONCILIATION_UNAVAILABLE: "Reconciliação indisponível no momento",
-  RECONCILIATION_INCOMPLETE: "Reconciliação incompleta",
-  ATTEMPTS_EXHAUSTED: "Pausada: tentativas esgotadas",
-  RECOVERY_BUDGET_EXHAUSTED: "Pausada: recuperações esgotadas",
-  EXECUTION_LOST: "Execução interrompida; será recuperada",
-  ACCESS_REVOKED: "Interrompida por perda de acesso",
-  FISCAL_TRANSPORT_DISABLED: "Transporte fiscal desligado neste ambiente",
-  ISSUANCE_TRANSPORT_DISABLED: "Transporte de emissão desligado neste ambiente",
-  CERTIFICATE_UNAVAILABLE: "Certificado indisponível",
-  CERTIFICATE_CHANGED: "Certificado renovado; nova tentativa em instantes",
-  CERTIFICATE_TIMEOUT: "Certificado sem resposta a tempo",
-  SOURCE_HTTP_ERROR: "A fonte respondeu com erro",
-  SOURCE_RESPONSE_INVALID: "A fonte respondeu em formato inválido",
-  SOURCE_COOLDOWN: "Aguardando a janela da fonte",
-  CAPTURE_FISCAL_HALTED: "Captura fiscal parada pela Freecorps",
-  CAPTURE_TERMS_PENDING: "Captura fiscal aguardando o aceite dos novos termos",
-  QUOTA_EXCEEDED: "Limite do plano atingido",
-  PLAN_INACTIVE: "Plano fora da vigência",
-  PLAN_REQUIRED: "Operação sem plano com cotas atribuídas",
-  TERMS_OF_USE_REQUIRED: "Termos de uso em vigor ainda não aceitos",
-  CAPACITY_INVENTORY_REQUIRED: "Inventário de capacidade pendente",
-  ORGANIZATION_ARCHIVED: "Organização em arquivo econômico",
-  TASK_FAILED: "Falha definitiva da tarefa",
-  INVALID_FILE: "Arquivo inválido",
-  DUPLICATE: "Documento já importado",
-  NO_DOCUMENTS: "Nenhum documento no arquivo",
-  CORRELATION_INCOMPLETE: "Evento sem operação vinculada",
-  SWEEP_CONTINUES: "Aguardando o início dos reprocessamentos da página para ler a próxima",
+/**
+ * Cada chamada do seu sistema à REST fica como `http.<rota>`, com a rota de
+ * `@freecorps/contracts`. `unmatched` é a chamada autenticada a um caminho sem rota.
+ */
+const restRoutes: Record<string, string> = {
+  createExport: "Exportação solicitada pelo seu sistema",
+  getExport: "Consulta de exportação pelo seu sistema",
+  exportParts: "Consulta das partes da exportação pelo seu sistema",
+  revokeExport: "Exportação revogada pelo seu sistema",
+  exportTicket: "Link de download da exportação pedido pelo seu sistema",
+  controlCapture: "Captura controlada pelo seu sistema",
+  recoverCapture: "Recuperação por chave de acesso pedida pelo seu sistema",
+  getCapture: "Consulta da captura pelo seu sistema",
+  getRegistry: "Consulta cadastral da empresa pelo seu sistema",
+  refreshRegistry: "Atualização cadastral da empresa pedida pelo seu sistema",
+  listMunicipalities: "Consulta de municípios pelo seu sistema",
+  getMunicipality: "Consulta de município pelo seu sistema",
+  listNcm: "Consulta de NCM pelo seu sistema",
+  getNcm: "Consulta de NCM pelo seu sistema",
+  listCfop: "Consulta de CFOP pelo seu sistema",
+  getCfop: "Consulta de CFOP pelo seu sistema",
+  listCstIbsCbs: "Consulta de CST do IBS e da CBS pelo seu sistema",
+  getCstIbsCbs: "Consulta de CST do IBS e da CBS pelo seu sistema",
+  listCstIbsCbsClassifications: "Consulta de classificações do IBS e da CBS pelo seu sistema",
+  listCClassTrib: "Consulta de classificação tributária pelo seu sistema",
+  getCClassTrib: "Consulta de classificação tributária pelo seu sistema",
+  listCCredPres: "Consulta de crédito presumido pelo seu sistema",
+  getCCredPres: "Consulta de crédito presumido pelo seu sistema",
+  listCompanies: "Consulta de empresas pelo seu sistema",
+  getCompany: "Consulta de empresa pelo seu sistema",
+  reserveImport: "Importação reservada pelo seu sistema",
+  getImport: "Consulta de importação pelo seu sistema",
+  createUpload: "Envio de arquivo autorizado ao seu sistema",
+  confirmImport: "Importação confirmada pelo seu sistema",
+  reprocessImport: "Reprocessamento de importação pedido pelo seu sistema",
+  importHistory: "Consulta do histórico de importações pelo seu sistema",
+  getOperation: "Consulta de operação pelo seu sistema",
+  pauseOperation: "Operação pausada pelo seu sistema",
+  retryOperation: "Operação retomada pelo seu sistema",
+  listDocuments: "Consulta de documentos pelo seu sistema",
+  getDocument: "Consulta de documento pelo seu sistema",
+  documentJson: "Consulta do documento em JSON pelo seu sistema",
+  documentItems: "Consulta dos itens do documento pelo seu sistema",
+  documentEvents: "Consulta dos eventos do documento pelo seu sistema",
+  documentVersions: "Consulta das versões do documento pelo seu sistema",
+  documentFiles: "Consulta dos arquivos do documento pelo seu sistema",
+  listArtifacts: "Consulta de arquivos sem classificação pelo seu sistema",
+  reprocessDocument: "Reprocessamento de documento pedido pelo seu sistema",
+  createIssuance: "Emissão NFS-e pedida pelo seu sistema",
+  listIssuances: "Consulta de emissões NFS-e pelo seu sistema",
+  getIssuance: "Consulta de emissão NFS-e pelo seu sistema",
+  cancelIssuance: "Cancelamento de NFS-e pedido pelo seu sistema",
+  listWebhookEndpoints: "Consulta de webhooks pelo seu sistema",
+  getWebhookEndpoint: "Consulta de webhook pelo seu sistema",
+  createWebhookEndpoint: "Webhook criado pelo seu sistema",
+  editWebhookEndpoint: "Webhook alterado pelo seu sistema",
+  rotateWebhookSecret: "Segredo do webhook rotacionado pelo seu sistema",
+  testWebhookEndpoint: "Teste de webhook pedido pelo seu sistema",
+  listWebhookDeliveries: "Consulta de entregas de webhook pelo seu sistema",
+  retryWebhookDelivery: "Entrega de webhook reenviada pelo seu sistema",
+  getCapabilities: "Consulta de recursos disponíveis pelo seu sistema",
+  unmatched: "Chamada do seu sistema a um endereço sem rota",
 };
-const families: Record<string, string> = {
-  operation: "Operação",
-  capture: "Captura",
-  certificate: "Certificado",
-  http: "Chamada à API",
-};
-/** Rótulo de um código de erro/estado, ou o próprio código quando não há tradução. */
-export function codeLabel(code: string) {
-  return codes[code] ?? code;
-}
-export function actionLabel(action: string) {
+/** Título de quem gravou um código em maiúsculas: `operation.<código>` e `capture.<código>`. */
+const isCode = (value: string) => /^[A-Z0-9_]+$/.test(value);
+/** O título da ação, ou `undefined` quando o painel ainda não conhece a ação. */
+export function actionTitle(action: string): string | undefined {
   const known = actions[action];
   if (known) return known;
   const dot = action.indexOf(".");
-  const family = dot < 0 ? "" : action.slice(0, dot),
-    rest = dot < 0 ? action : action.slice(dot + 1);
-  if (family === "operation") return operationSteps[rest] ?? codes[rest] ?? action;
-  if (families[family] && codes[rest]) return `${families[family]}: ${codes[rest]}`;
-  return action;
+  if (dot < 0) return undefined;
+  const family = action.slice(0, dot),
+    rest = action.slice(dot + 1);
+  if (family === "http") return restRoutes[rest];
+  // O código da operação e o da atenção da captura vêm também no campo `code`: a linha mostra
+  // o motivo ao lado, e um código ainda sem tradução aparece como está.
+  if (family === "operation")
+    return (
+      operationSteps[rest] ?? codes[rest] ?? (isCode(rest) ? "Operação mudou de estado" : undefined)
+    );
+  if (family === "capture" && isCode(rest)) return "Captura precisa de atenção";
+  return undefined;
+}
+export const UNTITLED_ACTION = "Ação sem título no painel";
+export function actionLabel(action: string) {
+  return actionTitle(action) ?? UNTITLED_ACTION;
 }
 /** Rótulo genérico do ator quando o servidor não resolve o nome nesta organização. */
 export function actorFallback(actor: string) {

@@ -83,6 +83,8 @@ function makeOrganization() {
     ownerCount: 1,
     closure: null,
     termsOfUse: null,
+    custody: null,
+    idleClosure: null,
     capabilities: {
       manageOrganization: manager,
       manageMembers: manager,

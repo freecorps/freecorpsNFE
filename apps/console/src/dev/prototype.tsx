@@ -261,7 +261,7 @@ export function Prototype({
                   <>
                     <p>
                       A importação está disponível dentro da sua organização. Aceita até 20 XMLs por
-                      lote, com até 2 MiB por arquivo e resultado individual.
+                      lote, com até 2 MB por arquivo e resultado individual.
                     </p>
                     <DescriptionList
                       items={[

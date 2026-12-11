@@ -150,6 +150,8 @@ const org = {
   ownerCount: 1,
   closure: null,
   termsOfUse: null,
+  custody: null,
+  idleClosure: null,
   capabilities: {
     manageOrganization: false,
     manageMembers: false,

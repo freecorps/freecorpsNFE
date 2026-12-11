@@ -423,7 +423,10 @@ describe("continuidade da captura em Produção", () => {
     );
     expect(publicError(new ConvexError({ code: "PLAN_REQUIRED" }))).toMatchObject({
       status: 403,
-      error: { code: "SCOPE_DENIED", message: expect.stringContaining("exige um plano") },
+      error: {
+        code: "SCOPE_DENIED",
+        message: expect.stringMatching(/exige um plano.*Contrate o plano no painel\.$/),
+      },
     });
   });
 
