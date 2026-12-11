@@ -427,7 +427,7 @@ await withLocalBrowser(root, "keys", async () => {
     await page.getByRole("button", { name: "Revogar acesso a Empresa Ipê Integrações" }).click();
     await page
       .getByRole("alertdialog", { name: "Revogar o acesso a Empresa Ipê Integrações?" })
-      .getByRole("button", { name: "Confirmar remoção", exact: true })
+      .getByRole("button", { name: "Confirmar revogação", exact: true })
       .click();
     await page.getByText("O projeto ainda não tem acesso a empresas.", { exact: true }).waitFor();
     assert.equal((await call(secret, `/v1/companies/${company.companyId}`)).status, 404);
