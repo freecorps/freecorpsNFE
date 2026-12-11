@@ -8,7 +8,12 @@ vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => vi.fn(),
   Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
 }));
-vi.mock("./auth", () => ({ authClient: { signOut: vi.fn() } }));
+vi.mock("./auth", () => ({
+  authClient: {
+    signOut: vi.fn(),
+    useSession: () => ({ data: { user: { twoFactorEnabled: false } } }),
+  },
+}));
 vi.mock("convex/react", () => ({
   useConvex: () => ({ clearAuth: vi.fn() }),
   useMutation: () => vi.fn(),

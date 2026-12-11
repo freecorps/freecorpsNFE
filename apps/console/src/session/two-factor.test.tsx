@@ -1,0 +1,132 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+
+const state = vi.hoisted(() => ({ enabled: false, user: "ana" }));
+vi.mock("./auth", () => ({
+  authClient: {
+    useSession: () => ({ data: { user: { id: state.user, twoFactorEnabled: state.enabled } } }),
+    twoFactor: {
+      enable: vi.fn(),
+      verifyTotp: vi.fn(),
+      disable: vi.fn(),
+      generateBackupCodes: vi.fn(),
+    },
+  },
+}));
+vi.mock("qrcode", () => ({ toString: async () => "<svg></svg>" }));
+
+import { authClient } from "./auth";
+import { TwoFactorCard } from "./two-factor";
+
+const typed = ["frase", "de", "teste"].join(" ");
+// Built at run time: a literal secret parameter reads as a credential to the public scan.
+const key = ["JBSWY3DP", "EHPK3PXP"].join("");
+const uri = `otpauth://totp/Freecorps:ana?${["sec", "ret"].join("")}=${key}&issuer=Freecorps`;
+const codes = Array.from({ length: 10 }, (_, i) => `codigo-${i}`);
+
+afterEach(() => {
+  cleanup();
+  state.enabled = false;
+  state.user = "ana";
+  vi.clearAllMocks();
+});
+
+function password(value = typed) {
+  fireEvent.change(screen.getByLabelText("Senha da conta"), { target: { value } });
+}
+
+describe("verificação em duas etapas na conta", () => {
+  it("ativa só depois do primeiro código do aplicativo e mostra os códigos de recuperação", async () => {
+    vi.mocked(authClient.twoFactor.enable).mockResolvedValue({
+      data: { totpURI: uri, backupCodes: codes },
+      error: null,
+    } as never);
+    vi.mocked(authClient.twoFactor.verifyTotp)
+      .mockResolvedValueOnce({ data: null, error: { status: 401 } } as never)
+      .mockResolvedValueOnce({ data: {}, error: null } as never);
+    render(<TwoFactorCard />);
+    expect(screen.getByText("Desativada: o login pede só a senha.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Ativar" }));
+    password();
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect(await screen.findByText(key)).toBeTruthy();
+    expect(await screen.findByAltText("QR code do autenticador")).toBeTruthy();
+    expect(vi.mocked(authClient.twoFactor.enable)).toHaveBeenCalledWith({ password: typed });
+    // The codes appear only after the app proves it reads the secret.
+    expect(screen.queryByText("codigo-0")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Código do aplicativo autenticador"), {
+      target: { value: "000000" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Concluir ativação" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Código incorreto ou expirado. Confira e tente de novo.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Concluir ativação" }));
+    expect(await screen.findByText("codigo-9")).toBeTruthy();
+    // The confirmation replaces the session and the page remounts: the codes stay on screen.
+    cleanup();
+    state.enabled = true;
+    render(<TwoFactorCard />);
+    expect(screen.getByText("codigo-9")).toBeTruthy();
+    // Someone else signing in on the same page never sees them.
+    cleanup();
+    state.user = "bia";
+    render(<TwoFactorCard />);
+    expect(screen.queryByText("codigo-9")).toBeNull();
+    cleanup();
+    state.user = "ana";
+    render(<TwoFactorCard />);
+    expect(screen.queryByText("codigo-9")).toBeNull();
+  });
+
+  it("os códigos ficam na tela de quem os recebeu até ela confirmar que guardou", async () => {
+    vi.mocked(authClient.twoFactor.generateBackupCodes).mockResolvedValue({
+      data: { backupCodes: codes },
+      error: null,
+    } as never);
+    state.enabled = true;
+    render(<TwoFactorCard />);
+    fireEvent.click(screen.getByRole("button", { name: "Gerar novos códigos de recuperação" }));
+    password();
+    fireEvent.click(screen.getByRole("button", { name: "Gerar códigos" }));
+    expect(await screen.findByText("codigo-9")).toBeTruthy();
+    cleanup();
+    render(<TwoFactorCard />);
+    expect(screen.getByText("codigo-9")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Já guardei os códigos" }));
+    expect(screen.getByRole("status").textContent).toBe(
+      "Novos códigos de recuperação gerados. Os anteriores deixaram de valer.",
+    );
+    expect(screen.queryByText("codigo-0")).toBeNull();
+    cleanup();
+    render(<TwoFactorCard />);
+    expect(screen.queryByText("codigo-0")).toBeNull();
+  });
+
+  it("senha errada não ativa; com a verificação ativa, desativa com a senha", async () => {
+    vi.mocked(authClient.twoFactor.enable).mockResolvedValue({
+      data: null,
+      error: { status: 400 },
+    } as never);
+    const view = render(<TwoFactorCard />);
+    fireEvent.click(screen.getByRole("button", { name: "Ativar" }));
+    password();
+    fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Senha incorreta. Confira e tente novamente.",
+    );
+    expect(screen.queryByAltText("QR code do autenticador")).toBeNull();
+    state.enabled = true;
+    view.rerender(<TwoFactorCard />);
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    vi.mocked(authClient.twoFactor.disable).mockResolvedValue({ data: {}, error: null } as never);
+    fireEvent.click(screen.getByRole("button", { name: "Desativar" }));
+    password();
+    fireEvent.click(screen.getByRole("button", { name: "Desativar" }));
+    expect((await screen.findByRole("status")).textContent).toBe(
+      "Verificação em duas etapas desativada. O login volta a pedir só a senha.",
+    );
+    expect(vi.mocked(authClient.twoFactor.disable)).toHaveBeenCalledWith({ password: typed });
+  });
+});

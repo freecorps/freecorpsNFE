@@ -3,6 +3,7 @@ import { convex, crossDomain } from "@convex-dev/better-auth/plugins";
 import { betterAuth } from "better-auth/minimal";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { emailOTP } from "better-auth/plugins/email-otp";
+import { twoFactor } from "better-auth/plugins/two-factor";
 import { components, internal } from "./_generated/api";
 import type { DataModel } from "./_generated/dataModel";
 import authConfig from "./auth.config";
@@ -68,7 +69,18 @@ export function createAuth(ctx: GenericCtx<DataModel>, provision = false) {
     secret,
     trustedOrigins: [siteUrl],
     hooks: {
-      before: createAuthMiddleware(async ({ request, body, query }) => {
+      before: createAuthMiddleware(async ({ request, body, query, path }) => {
+        // The second factor is an authenticator app (TOTP) or a backup code; codes by e-mail
+        // would make the mailbox, already the recovery path, the second factor too.
+        if (
+          path === "/two-factor/send-otp" ||
+          path === "/two-factor/verify-otp" ||
+          (path === "/two-factor/enable" && body?.method === "otp")
+        )
+          throw new APIError("FORBIDDEN", {
+            code: "TWO_FACTOR_METHOD_UNAVAILABLE",
+            message: "Two-factor method unavailable",
+          });
         for (const values of [body, query]) {
           for (const field of [
             "callbackURL",
@@ -196,6 +208,9 @@ export function createAuth(ctx: GenericCtx<DataModel>, provision = false) {
             }),
           ]
         : []),
+      // Optional for each person: an authenticator app (TOTP) and ten single-use backup codes,
+      // stored encrypted. Ten wrong codes lock the second factor for 15 minutes (plugin default).
+      twoFactor({ issuer: senderName, backupCodeOptions: { amount: 10 } }),
       crossDomain({ siteUrl }),
       // Every console function rechecks the session in the database (`sessionUser`), so logout and
       // revocation deny at once. A query does not read the clock (#43): past `expiresAt` it

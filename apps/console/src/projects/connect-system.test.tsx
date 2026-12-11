@@ -706,7 +706,8 @@ describe("Conectar meu sistema no console", () => {
       "keys:create",
       expect.objectContaining({ scopes: importScopes, environment: "sandbox", companyIds: ["c1"] }),
     );
-    expect(stored).not.toHaveBeenCalled();
+    // The session client may write its own keys while the test runs; the secret goes nowhere.
+    expect(JSON.stringify(stored.mock.calls)).not.toContain("segredo");
     expect(window.location.href).not.toContain("segredo");
     stored.mockRestore();
     // Once saved, the person's own action leads to the next step's heading.

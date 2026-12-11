@@ -52,6 +52,7 @@
         "better-auth": "1.7.30",
         "convex": "1.49.0",
         "convex-helpers": "0.1.129",
+        "qrcode": "1.5.4",
         "react": "19.2.9",
         "react-dom": "19.2.9",
         "shaders": "4.0.5",

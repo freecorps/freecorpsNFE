@@ -9,6 +9,7 @@ const auth = vi.hoisted(() => {
   const listeners = new Set<() => void>();
   return {
     signIn: vi.fn(),
+    verifyTotp: vi.fn(),
     switchSession(id: string) {
       session = { id };
       for (const listener of listeners) listener();
@@ -30,6 +31,7 @@ vi.mock("./auth", () => ({
       return { data: { session, user: { email: "ana@exemplo.invalid" } } };
     },
     signIn: { email: auth.signIn },
+    twoFactor: { verifyTotp: auth.verifyTotp, verifyBackupCode: vi.fn() },
   },
 }));
 
@@ -64,6 +66,7 @@ function Harness({ action }: { action: () => Promise<string> }) {
 afterEach(() => {
   cleanup();
   auth.signIn.mockReset();
+  auth.verifyTotp.mockReset();
   auth.reset();
 });
 
@@ -125,6 +128,34 @@ describe("ação que pede login recente", () => {
       "Não foi possível confirmar agora. Tente novamente em instantes.",
     );
     expect(action).toHaveBeenCalledTimes(1);
+  });
+
+  it("com verificação em duas etapas, pede o código depois da senha e só então repete", async () => {
+    const action = vi.fn().mockRejectedValueOnce(stale()).mockResolvedValueOnce("liberada");
+    auth.signIn.mockResolvedValue({ data: { twoFactorRedirect: true }, error: null });
+    auth.verifyTotp
+      .mockResolvedValueOnce({ data: null, error: { status: 401 } })
+      .mockImplementationOnce(async () => {
+        auth.switchSession("s3");
+        return { data: {}, error: null };
+      });
+    render(<Harness action={action} />);
+    fireEvent.click(screen.getByText("Agir"));
+    fireEvent.change(await screen.findByLabelText("Senha da conta"), {
+      target: { value: typed },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar e continuar" }));
+    const field = await screen.findByLabelText("Código do aplicativo autenticador");
+    expect(action).toHaveBeenCalledTimes(1);
+    fireEvent.change(field, { target: { value: "000000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar e continuar" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Código incorreto ou expirado. Confira e tente de novo.",
+    );
+    expect(action).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar e continuar" }));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("ok:liberada"));
+    expect(action).toHaveBeenCalledTimes(2);
   });
 
   it("outra recusa passa direto, sem pedir senha", async () => {

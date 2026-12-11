@@ -146,4 +146,22 @@
       padding-top: var(--space-6);
     }
   }
+
+  /* Verificação em duas etapas, em "Minha conta". O SVG do QR traz o próprio fundo claro. */
+  .two-factor__qr {
+    width: 192px;
+    height: 192px;
+    border-radius: var(--radius-sm);
+  }
+  .two-factor__secret {
+    word-break: break-all;
+  }
+  .two-factor__codes {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
 }

@@ -10,6 +10,7 @@ import { Button } from "../ui/button";
 import { FormField, Input, controlProps } from "../ui/form";
 import { Callout, Card, DescriptionList, Page, PageHeader, SkeletonBlock } from "../ui/layout";
 import { discardDrafts } from "../lib/form-drafts";
+import { TwoFactorCard } from "./two-factor";
 
 const messages: Record<string, string> = {
   INVALID_NAME: "Informe um nome entre 2 e 100 caracteres.",
@@ -69,13 +70,14 @@ export function AccountSettings() {
     <Page>
       <PageHeader
         title="Minha conta"
-        description="Seu nome, o e-mail de acesso e a exclusão da conta."
+        description="Seu nome, o e-mail de acesso, a verificação em duas etapas e a exclusão da conta."
       />
       <div className="gestao-narrow-page">
         {session ? (
           <>
             <NameCard name={session.name} />
             <EmailCard email={session.email} />
+            <TwoFactorCard />
             <DeleteCard email={session.email} />
           </>
         ) : (

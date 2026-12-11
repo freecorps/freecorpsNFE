@@ -13,6 +13,7 @@ import {
   SIGN_IN_PER_ACCOUNT_IP,
 } from "./lib/authRequest";
 import { platformTest, type PlatformTest } from "../../tests/helpers/platform";
+import { totpCode, totpSecret } from "../../tests/helpers/totp";
 import { transactionLedger } from "../../tests/helpers/transactionLedger";
 import { capSessionRenewal, SESSION_MAX_AGE } from "./auth";
 
@@ -398,6 +399,132 @@ it("ends a session daily in use 30 days after its login", async () => {
   );
   // A new login starts a new ceiling.
   expect((await request(t, "/sign-in/email", { email, password }, "203.0.113.9")).status).toBe(200);
+});
+
+/** The Better Auth cookies a response sets, as the console's cross-domain client keeps them. */
+function cookiesOf(response: Response, previous = "") {
+  const jar = new Map(
+    previous
+      .split("; ")
+      .filter(Boolean)
+      .map((pair) => [pair.slice(0, pair.indexOf("=")), pair] as const),
+  );
+  for (const [, name, value] of (response.headers.get("set-better-auth-cookie") ?? "").matchAll(
+    /(__Secure-better-auth\.[a-z_]+)=([^;,\s]*)/g,
+  ))
+    if (value) jar.set(name!, `${name}=${value}`);
+    else jar.delete(name!);
+  return [...jar.values()].join("; ");
+}
+
+it("asks an enrolled person for the authenticator code or a single-use backup code", async () => {
+  vi.stubEnv("APP_ENV", "installation");
+  vi.stubEnv("API_URL", "https://api.example.invalid");
+  const t = platformTest();
+  const otp = await signup(t);
+  expect((await request(t, "/email-otp/verify-email", { email, otp })).status).toBe(200);
+  const first = await request(t, "/sign-in/email", { email, password });
+  const cookie = cookiesOf(first);
+  // Codes by e-mail are not a second factor here.
+  expect(
+    (await request(t, "/two-factor/enable", { password, method: "otp" }, undefined, cookie)).status,
+  ).toBe(403);
+  expect((await request(t, "/two-factor/send-otp", {}, undefined, cookie)).status).toBe(403);
+  const enabled = await request(t, "/two-factor/enable", { password }, undefined, cookie);
+  expect(enabled.status).toBe(200);
+  const { totpURI, backupCodes } = (await enabled.json()) as {
+    totpURI: string;
+    backupCodes: string[];
+  };
+  expect(backupCodes).toHaveLength(10);
+  const secretKey = totpSecret(totpURI);
+  // Until the first code confirms the app, the password alone still signs in.
+  expect(
+    (await (await request(t, "/sign-in/email", { email, password }, "203.0.113.2")).json()).token,
+  ).toBeTruthy();
+  vi.setSystemTime(Date.now() + 61_000);
+  expect(
+    (await request(t, "/two-factor/verify-totp", { code: totpCode(secretKey) }, undefined, cookie))
+      .status,
+  ).toBe(200);
+
+  // From now on the password opens only the second step: no session, no Convex token.
+  vi.setSystemTime(Date.now() + 61_000);
+  const pending = await request(t, "/sign-in/email", { email, password }, "203.0.113.3");
+  expect(await pending.json()).toMatchObject({ twoFactorRedirect: true });
+  const step = cookiesOf(pending);
+  expect(step).not.toContain("session_token");
+  expect(
+    await (await request(t, "/get-session", undefined, "203.0.113.3", step)).json(),
+  ).toBeNull();
+  expect(
+    (await request(t, "/two-factor/verify-totp", { code: "000000" }, "203.0.113.3", step)).status,
+  ).toBe(401);
+  const verified = await request(
+    t,
+    "/two-factor/verify-totp",
+    { code: totpCode(secretKey) },
+    "203.0.113.3",
+    step,
+  );
+  expect(verified.status).toBe(200);
+  const session = await (
+    await request(t, "/get-session", undefined, "203.0.113.3", cookiesOf(verified, step))
+  ).json();
+  expect(session?.user.email).toBe(email);
+
+  // A backup code works once.
+  vi.setSystemTime(Date.now() + 61_000);
+  const backup = async (ip: string) => {
+    const again = await request(t, "/sign-in/email", { email, password }, ip);
+    return request(
+      t,
+      "/two-factor/verify-backup-code",
+      { code: backupCodes[0] },
+      ip,
+      cookiesOf(again),
+    );
+  };
+  expect((await backup("203.0.113.4")).status).toBe(200);
+  expect((await backup("203.0.113.5")).status).toBe(401);
+
+  // New backup codes and disabling ask the password; the new codes replace the old ones.
+  const signedIn = cookiesOf(verified, step);
+  const own = (path: string, body: Record<string, unknown>) =>
+    request(t, path, body, "203.0.113.3", signedIn);
+  expect((await own("/two-factor/generate-backup-codes", {})).status).toBe(400);
+  expect(
+    (await own("/two-factor/generate-backup-codes", { password: `${password}x` })).status,
+  ).toBe(400);
+  const renewed = await own("/two-factor/generate-backup-codes", { password });
+  expect(renewed.status).toBe(200);
+  const fresh = ((await renewed.json()) as { backupCodes: string[] }).backupCodes;
+  expect(fresh).toHaveLength(10);
+  const withCode = async (code: string, ip: string) => {
+    const again = await request(t, "/sign-in/email", { email, password }, ip);
+    return request(t, "/two-factor/verify-backup-code", { code }, ip, cookiesOf(again));
+  };
+  expect((await withCode(backupCodes[1]!, "203.0.113.6")).status).toBe(401);
+  expect((await withCode(fresh[0]!, "203.0.113.7")).status).toBe(200);
+
+  // Guessing codes meets the credential limit: five tries a minute per address.
+  vi.setSystemTime(Date.now() + 61_000);
+  const guess = await request(t, "/sign-in/email", { email, password }, "203.0.113.8");
+  const guessStep = cookiesOf(guess);
+  const tries = [];
+  for (let i = 0; i < 6; i++)
+    tries.push(
+      (await request(t, "/two-factor/verify-totp", { code: "000000" }, "203.0.113.8", guessStep))
+        .status,
+    );
+  expect(tries).toEqual([401, 401, 401, 401, 401, 429]);
+
+  expect((await own("/two-factor/disable", {})).status).toBe(400);
+  expect((await own("/two-factor/disable", { password: `${password}x` })).status).toBe(400);
+  expect((await own("/two-factor/disable", { password })).status).toBe(200);
+  // Disabled, the password alone signs in again.
+  const plain = await request(t, "/sign-in/email", { email, password }, "203.0.113.9");
+  expect(((await plain.json()) as { token?: string }).token).toBeTruthy();
 });
 
 it("verifies, recovers without account enumeration, and revokes the old password and session", async () => {
