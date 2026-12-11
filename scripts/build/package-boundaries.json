@@ -42,6 +42,11 @@
           "kind": "node",
           "workspaces": ["@freecorps/fiscal-core"],
           "external": ["@xmldom/xmldom", "libxml2-wasm", "xml-crypto"]
+        },
+        "./cte-distribution": {
+          "kind": "node",
+          "workspaces": ["@freecorps/fiscal-core"],
+          "external": ["@xmldom/xmldom", "libxml2-wasm"]
         }
       }
     },

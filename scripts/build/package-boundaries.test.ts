@@ -81,11 +81,11 @@ it.each([
 
 it("checks the real workspaces and connects the blocking command before CI approval", () => {
   // entryPoints: the `./pure` subset of packages/fiscal-nfse and the `./distribution`,
-  // `./manifestation` and `./cte` subsets of packages/fiscal-nfe.
+  // `./manifestation`, `./cte` and `./cte-distribution` subsets of packages/fiscal-nfe.
   expect(checkPackageBoundaries(resolve("."))).toEqual({
     workspaces: 9,
     independent: 5,
-    entryPoints: 4,
+    entryPoints: 5,
   });
   const workflow = parse(readFileSync(".github/workflows/ci.yml", "utf8")) as {
     jobs: Record<string, { steps?: Array<{ run?: string; if?: string }> }>;
