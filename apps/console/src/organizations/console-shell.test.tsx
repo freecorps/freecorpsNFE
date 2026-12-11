@@ -1456,6 +1456,21 @@ describe("tarefa pelo cadastro (#510)", () => {
     expect(create).toHaveBeenCalledWith({ name: "Padaria", slug: "padaria" });
   });
 
+  it("na lista, organizações de mesmo nome se distinguem pelo endereço (#649)", () => {
+    state.paginated["organizations:listMine"] = [
+      { id: "o1", name: "Equipe Ipê", slug: "equipe", role: "owner" },
+      { id: "o2", name: "Equipe Ipê", slug: "equipe-sul", role: "viewer" },
+    ];
+    render(<OrganizationHome />);
+    const items = within(screen.getByRole("list", { name: "Organizações disponíveis" }))
+      .getAllByRole("link")
+      .map((link) => link.textContent);
+    expect(items).toEqual([
+      "Equipe IpêProprietário · endereço equipe",
+      "Equipe IpêLeitura · endereço equipe-sul",
+    ]);
+  });
+
   it("na lista, cada organização abre com a tarefa; uma desconhecida não segue", () => {
     state.paginated["organizations:listMine"] = [
       { id: "o1", name: "Equipe Ipê", slug: "equipe", role: "owner" },

@@ -1136,6 +1136,11 @@
     flex: 1;
     overflow-wrap: anywhere;
   }
+  .ui-menu__item-detail {
+    display: block;
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+  }
   .ui-menu__item-meta {
     margin-left: auto;
     padding-left: var(--space-2);

@@ -13,6 +13,11 @@ import { AcceptInvitation } from "./accept-invitation";
 
 const state = vi.hoisted(() => ({
   companies: [] as Array<{ id: string; name: string; cnpj: string }>,
+  /** The answer of `companies.search`; undefined while it loads. */
+  found: undefined as Array<{ id: string; name: string; cnpj: string }> | undefined,
+  /** The arguments of each `companies.search` render, `"skip"` without text. */
+  searches: [] as unknown[],
+  status: "Exhausted",
   pending: "",
   preview: vi.fn(),
   accept: vi.fn(),
@@ -28,9 +33,13 @@ vi.mock("../lib/convex-query", async (original) => ({
   ...(await original<typeof import("../lib/convex-query")>()),
   usePaginatedQuery: (_fn: unknown, args: unknown) => ({
     results: args === "skip" ? [] : state.companies,
-    status: "Exhausted",
+    status: state.status,
     loadMore: vi.fn(),
   }),
+  useQuery: (_fn: unknown, args: unknown) => {
+    state.searches.push(args);
+    return args === "skip" ? undefined : state.found;
+  },
 }));
 vi.mock("convex/react", () => ({
   useConvexConnectionState: () => ({ isWebSocketConnected: true, connectionCount: 1 }),
@@ -47,6 +56,9 @@ vi.mock("../session/session-handoff", async (original) => ({
 afterEach(() => {
   cleanup();
   state.companies = [];
+  state.found = undefined;
+  state.searches = [];
+  state.status = "Exhausted";
   state.pending = "";
   state.preview.mockReset();
   state.accept.mockReset();
@@ -124,6 +136,84 @@ describe("escolha das empresas no convite", () => {
     expect((screen.getAllByRole("checkbox")[20] as HTMLInputElement).disabled).toBe(true);
     expect((screen.getAllByRole("checkbox")[0] as HTMLInputElement).disabled).toBe(false);
     expect(screen.getByText(/Limite de 20 empresas por convite/)).toBeTruthy();
+  });
+
+  it("até dez empresas, mostra a grade, sem busca", () => {
+    state.companies = Array.from({ length: 10 }, (_, i) => ({
+      id: `c${i}`,
+      name: `Empresa ${i}`,
+      cnpj: "00000000000191",
+    }));
+    render(
+      <InvitationCompanyPicker
+        organizationId={org}
+        contextKey="k"
+        role="operator"
+        selected={[]}
+        onChange={vi.fn()}
+        disabled={false}
+      />,
+    );
+    expect(screen.getAllByRole("checkbox")).toHaveLength(10);
+    expect(screen.queryByRole("searchbox")).toBeNull();
+  });
+
+  it("com muitas empresas, busca no servidor e mantém as marcadas no topo (#649)", () => {
+    state.companies = Array.from({ length: 11 }, (_, i) => ({
+      id: `c${i}`,
+      name: `Empresa ${i}`,
+      cnpj: "00000000000191",
+    }));
+    state.status = "CanLoadMore";
+    const onChange = vi.fn();
+    const props = {
+      organizationId: org,
+      contextKey: "k",
+      role: "operator" as const,
+      onChange,
+      disabled: false,
+    };
+    const { rerender } = render(<InvitationCompanyPicker {...props} selected={[]} />);
+    expect(state.searches.at(-1)).toBe("skip");
+    expect(document.querySelector(".gestao-choices--scroll")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText(/Empresa 3/));
+    expect(onChange).toHaveBeenLastCalledWith([id("c3")]);
+    state.found = [{ id: "z", name: "Zeta Filial", cnpj: "11222333000181" }];
+    rerender(<InvitationCompanyPicker {...props} selected={[id("c3")]} />);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar empresa" }), {
+      target: { value: "  zeta " },
+    });
+    expect(state.searches.at(-1)).toEqual({ organizationId: org, contextKey: "k", text: "zeta" });
+    const boxes = screen.getAllByRole("checkbox") as HTMLInputElement[];
+    expect(boxes.map((box) => box.closest("label")?.textContent)).toEqual([
+      "Empresa 300.000.000/0001-91",
+      "Zeta Filial11.222.333/0001-81",
+    ]);
+    expect(boxes[0]!.checked).toBe(true);
+    expect(screen.getByText("1 empresa encontrada.")).toBeTruthy();
+    // Marked from the search only, it stays on top after the search is cleared.
+    fireEvent.click(screen.getByLabelText(/Zeta Filial/));
+    expect(onChange).toHaveBeenLastCalledWith([id("c3"), id("z")]);
+    rerender(<InvitationCompanyPicker {...props} selected={[id("c3"), id("z")]} />);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar empresa" }), {
+      target: { value: "" },
+    });
+    const top = (screen.getAllByRole("checkbox") as HTMLInputElement[]).slice(0, 2);
+    expect(top.map((box) => [box.closest("label")?.textContent, box.checked])).toEqual([
+      ["Empresa 300.000.000/0001-91", true],
+      ["Zeta Filial11.222.333/0001-81", true],
+    ]);
+    // A search that finds only marked companies points to them, on top.
+    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar empresa" }), {
+      target: { value: "zeta" },
+    });
+    expect(screen.getByText("As empresas desta lista já estão marcadas, no topo.")).toBeTruthy();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Buscar empresa" }), {
+      target: { value: "nada" },
+    });
+    state.found = [];
+    rerender(<InvitationCompanyPicker {...props} selected={[id("c3"), id("z")]} />);
+    expect(screen.getByText("Nenhuma empresa encontrada com esse nome ou CNPJ.")).toBeTruthy();
   });
 
   it("avisa no envio o que o aceite vai conceder", () => {

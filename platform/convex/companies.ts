@@ -1,6 +1,11 @@
 import { paginationOptsValidator, paginationResultValidator } from "convex/server";
 import { v } from "convex/values";
-import { companyCapabilities, normalizeCnpj } from "@freecorps/contracts";
+import {
+  companyCapabilities,
+  companySearchLimit,
+  companySearchMaxLength,
+  normalizeCnpj,
+} from "@freecorps/contracts";
 import { query, mutation } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { purger } from "./lib/purge";
@@ -70,6 +75,55 @@ export const list = query({
     });
     const result = await reachableCompaniesPage(ctx, membership, paginationOpts);
     return { ...result, page: await Promise.all(result.page.map(listed)) };
+  },
+});
+/**
+ * Companies of the organization by name or by the start of the CNPJ, for the invitation's choice
+ * (#649). Only an owner or admin chooses the companies of an invitation, and they reach every
+ * company, so the search reads the whole organization. The answer stops at `companySearchLimit`.
+ */
+export const search = query({
+  args: { organizationId: v.id("organizations"), contextKey: v.string(), text: v.string() },
+  returns: v.array(companySummary.pick("id", "cnpj", "name")),
+  handler: async (ctx, { organizationId, text }) => {
+    const { membership } = await requireMembership(ctx, organizationId, { archived: "allowed" });
+    requireManager(membership);
+    if (text.length > companySearchMaxLength) deny("INVALID_SEARCH");
+    // The full text search reads at most 16 terms, split like its tokenizer (letters and digits);
+    // the rest of a long text would only refuse.
+    const typed = text
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter(Boolean)
+      .slice(0, 16)
+      .join(" ");
+    if (!typed) return [];
+    // Letters and digits with a digit, after the CNPJ punctuation: maybe the start of a CNPJ,
+    // numeric or alphanumeric. A name like "3M" fits too, so the name is searched as well.
+    const cnpj = text
+      .trim()
+      .replace(/[.\-/]/g, "")
+      .toUpperCase();
+    const byCnpj =
+      /^[0-9A-Z]{2,14}$/.test(cnpj) && /\d/.test(cnpj)
+        ? await ctx.db
+            .query("companies")
+            .withIndex("by_organizationId_and_cnpj", (q) =>
+              // "~" sorts after every digit and capital letter: the range is the prefix. A short
+              // prefix may fill the answer alone; the screen asks to refine the search.
+              q.eq("organizationId", organizationId).gte("cnpj", cnpj).lt("cnpj", `${cnpj}~`),
+            )
+            .take(companySearchLimit)
+        : [];
+    const byName = await ctx.db
+      .query("companies")
+      .withSearchIndex("search_name", (q) =>
+        q.search("name", typed).eq("organizationId", organizationId),
+      )
+      .take(companySearchLimit);
+    const seen = new Set(byCnpj.map((company) => company._id));
+    return [...byCnpj, ...byName.filter((company) => !seen.has(company._id))]
+      .slice(0, companySearchLimit)
+      .map(({ _id, cnpj, name }) => ({ id: _id, cnpj, name }));
   },
 });
 export const get = query({

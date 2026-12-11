@@ -1155,3 +1155,53 @@ it("cache vencido aparece como expired e o cadastro recusa consulta vencida, de 
     }),
   ).rejects.toThrow(/INVALID_COMPANY/);
 });
+it("busca empresas do convite por nome ou CNPJ, só para quem gere e cortada no servidor", async () => {
+  const { t, owner, scope } = await fixture();
+  const other = await owner.client.mutation(api.organizations.create, {
+    name: "Outra equipe",
+    slug: `org-${crypto.randomUUID()}`,
+  });
+  // Cópias da empresa criada pela mutation, com nome e CNPJ sintéticos (só a busca os lê).
+  await t.run(async (ctx) => {
+    const { _id, _creationTime, ...base } = (await ctx.db.get("companies", scope.companyId))!;
+    for (let i = 0; i < 25; i += 1)
+      await ctx.db.insert("companies", {
+        ...base,
+        name: `Filial Norte ${i}`,
+        cnpj: `2233344400${String(i).padStart(2, "0")}00`,
+      });
+    await ctx.db.insert("companies", { ...base, name: "Loja 2", cnpj: "12ABC34501DE35" });
+    await ctx.db.insert("companies", {
+      ...base,
+      organizationId: other.organizationId,
+      name: "Filial Norte de fora",
+      cnpj: "22333444009900",
+    });
+  });
+  const search = (text: string, client = owner.client) =>
+    client.query(api.companies.search, { organizationId: scope.organizationId, contextKey, text });
+  const byName = await search("filial norte");
+  expect(byName).toHaveLength(20);
+  expect(byName.map((company) => company.name)).not.toContain("Filial Norte de fora");
+  // The CNPJ prefix answers first; its digits also search the names ("Filial Norte 22").
+  expect((await search("22.333.444/0001")).map((company) => company.name)[0]).toBe(
+    "Filial Norte 1",
+  );
+  expect(await search("223334440099")).toEqual([]);
+  // Alphanumeric CNPJ, typed in lower case with its punctuation.
+  expect((await search("12.abc.345")).map((company) => company.name)[0]).toBe("Loja 2");
+  // A name with a digit also looks like the start of a CNPJ: the name is searched as well.
+  expect((await search("Loja 2")).map((company) => company.name)).toContain("Loja 2");
+  expect((await search("Filial Norte 1")).map((company) => company.name)).toContain(
+    "Filial Norte 1",
+  );
+  expect(await search(Array.from({ length: 30 }, (_, i) => `t${i}`).join(" "))).toEqual([]);
+  expect(await search("   ")).toEqual([]);
+  await expect(search("x".repeat(161))).rejects.toThrow("INVALID_SEARCH");
+  for (const role of ["developer", "operator", "viewer"] as const) {
+    const person = await member(t, scope.organizationId, role);
+    await expect(search("filial", person.client)).rejects.toThrow("ACCESS_DENIED");
+  }
+  const outsider = await signedIn(t);
+  await expect(search("filial", outsider.client)).rejects.toThrow();
+});

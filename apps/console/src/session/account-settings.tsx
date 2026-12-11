@@ -328,7 +328,7 @@ function DeleteCard({ email }: { email: string }) {
                     </Link>
                     <span className="gestao-meta">
                       {membershipRoleLabels[item.role]}
-                      {item.onlyOwner ? " · único proprietário" : ""}
+                      {item.onlyOwner ? " · único proprietário" : ""} · endereço {item.slug}
                     </span>
                   </p>
                 </div>

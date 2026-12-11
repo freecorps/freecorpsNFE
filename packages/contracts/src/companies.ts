@@ -42,6 +42,13 @@ export function needsCompanyGrants(role: MembershipRole) {
 }
 /** The most companies one invitation can carry (#32), above the largest plan. */
 export const invitationCompanyLimit = 20;
+/**
+ * The most companies one search answers (#649): the server cuts the answer here, so an
+ * organization with hundreds of companies never sends them all to the invitation's choice.
+ */
+export const companySearchLimit = 20;
+/** The longest search text the server accepts, the length of a company name. */
+export const companySearchMaxLength = 160;
 /** Synthetic demo identity, based on the RFB's published DV example, never a fiscal authorization. */
 export const demonstrationCompany = {
   cnpj: "12ABC34501DE35",

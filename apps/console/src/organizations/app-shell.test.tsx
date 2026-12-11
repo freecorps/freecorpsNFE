@@ -352,6 +352,12 @@ describe("shell do console", () => {
       for (const listener of state.listeners) listener();
     });
     expect(screen.getByRole("menuitemradio", { name: /Jatobá Serviços/ })).toBeTruthy();
+    // The address, a second line, tells organizations of the same name apart (#649).
+    expect(
+      screen
+        .getAllByRole("menuitemradio")
+        .map((item) => item.querySelector(".ui-menu__item-detail")?.textContent),
+    ).toEqual(["endereço equipe", "endereço jatoba"]);
     expect(document.activeElement).toBe(current);
     expect(subscribed()).toBe(true);
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });

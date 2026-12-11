@@ -129,6 +129,10 @@
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
+  /* Valor curto numa coluna estreita (#649): quebra entre palavras, nunca dentro de uma. */
+  .gestao-whole-words {
+    overflow-wrap: normal;
+  }
   .ui-card--flush > .gestao-body {
     display: grid;
     gap: var(--space-4);
