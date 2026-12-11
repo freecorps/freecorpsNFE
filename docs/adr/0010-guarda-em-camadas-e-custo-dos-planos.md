@@ -460,6 +460,18 @@ versões novas podem divergir, e a resposta é o lote como a primeira seleção 
 viu. A segunda query continua conferindo o acesso, e uma recusa ali vence o
 retrato. Os demais leitores mantêm o plano igual.
 
+Nota de 11/12/2026 (#640): na REST de documentos e de importação, o passo 2
+só existe quando o plano pede um blob. Sem blob, a própria query monta a
+resposta com as partes que leu em linha, na mesma transação que conferiu o
+acesso (`selection` em `lib/documentRender.ts`), e a rota responde sem
+chamar a action Node. Com blob, a rota paga uma seleção a mais antes da
+action, que ainda seleciona, lê, monta e confirma com a segunda seleção como
+antes. A seleção da rota não vai à action como argumento: num plano misto,
+as partes em linha podem passar do limite de argumentos. Página sem
+conteúdo, como os eventos de uma nota sem eventos, e versão sem blob deixam
+de pagar a action. Conteúdo em linha acima de `QUERY_RENDER_CHARS` vai à
+action, como antes.
+
 A listagem e o número das notas de um lote vêm do `card`. O DANFE sabe pelo
 `card.cancellation` quais eventos são cancelamentos com resposta da SEFAZ.
 Um card sem esse campo, gravado antes da B5, é lido de novo em linha. O
