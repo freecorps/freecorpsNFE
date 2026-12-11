@@ -176,15 +176,23 @@ mostra a organização autorizada uma vez por endereço e por conexão e entrega
 `org` e `contextKey` à página abaixo. Cada página tem seu chunk, carregado pelo router
 (`lazyRouteComponent`) junto com o layout, sem esperar
 `organizations.context`. Passar o mouse ou o foco num link baixa o chunk
-(`defaultPreload: "intent"`); os dados continuam nas assinaturas Convex. Os
-módulos pequenos usados por mais de uma página (controles de `ui/`,
+(`defaultPreload: "intent"`); os dados continuam nas assinaturas Convex. No
+toque não há hover: com a organização aberta, o shell baixa o código das
+páginas do menu do papel com o navegador ocioso, uma por vez e na ordem do
+menu (`menu-preload.ts`), sem rodar os `loader`s, que pedem consultas (#605).
+Os módulos pequenos usados por mais de uma página (controles de `ui/`,
 formatação, seletor de empresa, componentes de produto) saem num chunk só,
 `console-shared`, definido em `apps/console/vite.config.ts`. Enquanto o código
 chega, a página anterior fica por 150 ms e depois dá lugar a "Carregando a
-página…" dentro do shell, por pelo menos 300 ms (`defaultPendingMs` e
-`defaultPendingMinMs`). "Verificando sua sessão…" aparece só enquanto a sessão
-é conferida. As esperas da sessão, da organização e do código da página usam o
-mesmo `PageSkeleton` (`ui/layout.tsx`), com a geometria de `PageHeader` e de um
+página…" dentro do shell, até a página ficar pronta, sem tempo mínimo
+(`defaultPendingMs` e `defaultPendingMinMs: 0`). Na carga a frio, o aviso
+"Carregando o painel…" do `console.html` continua até o router mostrar a
+primeira rota (`session/boot-notice.tsx`), sem quadro vazio entre os dois.
+As fontes não têm `preload`: medido em 4G lento, ele atrasou a primeira
+pintura sem tirar deslocamento ([evidência](../v1.0/evidence/605/README.md)).
+"Verificando sua sessão…" aparece só enquanto a sessão é conferida. As
+esperas da sessão, da organização e do código da página usam o mesmo
+`PageSkeleton` (`ui/layout.tsx`), com a geometria de `PageHeader` e de um
 `Card`, e os esqueletos pulsam numa fase comum: a carga passa de uma etapa à
 outra sem mudar nada na tela, e o Início chega com o cabeçalho e o cartão no
 mesmo lugar (#565). Voltar e avançar restauram a rolagem.

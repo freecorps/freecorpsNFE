@@ -15,6 +15,16 @@ import {
 
 const state = vi.hoisted(() => ({
   navigate: vi.fn(),
+  /**
+   * A route for any address; `loadRouteChunk` records which page's code was asked. That each menu
+   * address finds its page in the real tree is `navigation.test.tsx`'s.
+   */
+  router: {
+    routesByPath: new Proxy({} as Record<string, { fullPath: string }>, {
+      get: (_, fullPath) => (typeof fullPath === "string" ? { fullPath } : undefined),
+    }),
+    loadRouteChunk: vi.fn((_route: { fullPath: string }) => Promise.resolve()),
+  },
   pathname: "/app/equipe",
   organizations: [] as Array<{ id: string; slug: string; name: string; role: string }>,
   /** The arguments of each `organizations.listMine` render, `"skip"` while not subscribed. */
@@ -77,6 +87,7 @@ vi.mock("@tanstack/react-router", () => ({
     );
   },
   useNavigate: () => state.navigate,
+  useRouter: () => state.router,
   useRouterState: ({ select }: { select: (s: { location: { pathname: string } }) => unknown }) =>
     select({ location: { pathname: state.pathname } }),
   useParams: () => {
@@ -112,7 +123,7 @@ vi.mock("convex/react", () => ({
   },
 }));
 
-import { AppShell, sectionRoot } from "./app-shell";
+import { AppShell, menuPreloadDelayMs, sectionRoot } from "./app-shell";
 import { forgetOrganization, rememberOrganization } from "../session/session-handoff";
 import type { Organization } from "./organizations";
 
@@ -352,6 +363,34 @@ describe("shell do console", () => {
       to: "/app/$organizationSlug",
       params: { organizationSlug: "jatoba" },
     });
+  });
+
+  it("com organização, o navegador ocioso baixa o código das páginas do menu do papel (#605)", async () => {
+    vi.useFakeTimers();
+    // As in Safari: no idle callbacks.
+    vi.stubGlobal("requestIdleCallback", undefined);
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    });
+    state.router.loadRouteChunk.mockClear();
+    renderShell(<h1>Organizações</h1>);
+    // Outside an organization there is no menu of its pages to download.
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(state.router.loadRouteChunk).not.toHaveBeenCalled();
+    cleanup();
+    onOrganizationPage("/app/equipe/documents");
+    renderShell(<h1>Documentos</h1>);
+    // Not while the page on screen arrives; then the menu's pages in its order, one at a time
+    // (`when-idle.test.ts`).
+    await act(() => vi.advanceTimersByTimeAsync(menuPreloadDelayMs - 1));
+    expect(state.router.loadRouteChunk).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    const nav = screen.getByRole("navigation", { name: "Navegação da organização" });
+    const menu = within(nav)
+      .getAllByRole("link")
+      .map((link) => link.getAttribute("href")!.replace("/app/equipe", "/app/$organizationSlug"));
+    expect(state.router.loadRouteChunk.mock.calls.map(([route]) => route.fullPath)).toEqual(menu);
   });
 
   it("⌘K abre a paleta com as ações do papel; Enter navega", async () => {

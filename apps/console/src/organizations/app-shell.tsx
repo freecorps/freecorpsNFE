@@ -9,7 +9,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { Link, useNavigate, useParams, useRouterState } from "@tanstack/react-router";
+import { Link, useNavigate, useParams, useRouter, useRouterState } from "@tanstack/react-router";
 import { usePaginatedQuery, useQuery } from "convex/react";
 import { membershipRoleLabels } from "@freecorps/contracts/organizations";
 import { api } from "../../../../platform/convex/_generated/api";
@@ -40,7 +40,8 @@ import { themeLabels, useTheme } from "../ui/theme";
 import { focusableIn, lockDocumentScroll, trapTab } from "../ui/focus";
 import { HomeLink } from "./home-link";
 import { themeIcon } from "../ui/theme-icons";
-import { preloadWhenIdle } from "../lib/when-idle";
+import { preloadInTurn, preloadWhenIdle } from "../lib/when-idle";
+import { menuPageChunks } from "./menu-preload";
 
 /**
  * A organização aberta no shell: a entrada que o próprio shell abre para o endereço do router
@@ -486,6 +487,11 @@ export type ShellActions = {
  * idle after the shell appears, or at the first use, never before the page.
  */
 const loadPalette = () => import("./shell-palette");
+/**
+ * How long the organization's first page has the network to itself before the menu's pages start
+ * downloading: on a slow 4G, the Início's code and data arrive within it (#605).
+ */
+export const menuPreloadDelayMs = 2000;
 const ShellPalette = lazy(() => loadPalette().then((m) => ({ default: m.ShellPalette })));
 const loadShortcutsHelp = () => import("./shortcuts-help");
 const ShortcutsHelp = lazy(() => loadShortcutsHelp().then((m) => ({ default: m.ShortcutsHelp })));
@@ -649,6 +655,18 @@ export function AppShell({
     () => (organization ? organizationDestinations(organization.org) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `organization` is rebuilt each render; the org object is what matters.
     [organization?.org],
+  );
+  // The menu's pages download while the browser is idle, one at a time and in the menu's order,
+  // so the first tap on each opens it without its chunk on the way (#605). They start after the
+  // page on screen had its time to arrive, and only their code: their queries wait for the
+  // navigation.
+  const router = useRouter();
+  useEffect(
+    () =>
+      destinations.length
+        ? preloadInTurn(menuPageChunks(router, destinations), menuPreloadDelayMs)
+        : undefined,
+    [router, destinations],
   );
   useKeyBindings(
     {

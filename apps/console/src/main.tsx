@@ -5,6 +5,7 @@ import { RouterProvider } from "@tanstack/react-router";
 import { authClient } from "./session/auth";
 import { convex } from "./lib/convex-client";
 import { settledEarlyToken } from "./session/session-boot";
+import { BootNotice } from "./session/boot-notice";
 import { captureInvitationLink } from "./session/session-handoff";
 import { router } from "./routes";
 import { installErrorReporting } from "./lib/error-report";
@@ -47,19 +48,23 @@ applyTheme();
 // The invitation link carries its code in the fragment: keep it in memory, out of the address.
 if (typeof window !== "undefined") captureInvitationLink(window.location, window.history);
 
+const root = document.getElementById("root")!;
+// The notice of console.html, the first paint while this code downloads (boot-notice.tsx).
+const bootNotice = root.textContent;
 // With a session in this browser, its Convex token was asked while this code downloaded
 // (session-boot.ts): the provider starts authenticated by it and confirms the session meanwhile.
 // Any failure of that head start renders without the token, never leaves the page blank.
 void settledEarlyToken()
   .catch(() => null)
   .then((initialToken) => {
-    createRoot(document.getElementById("root")!).render(
+    createRoot(root).render(
       <StrictMode>
         <ConvexBetterAuthProvider
           client={convex}
           authClient={authClient}
           initialToken={initialToken}
         >
+          <BootNotice router={router} notice={bootNotice} />
           <RouterProvider router={router} />
         </ConvexBetterAuthProvider>
       </StrictMode>,

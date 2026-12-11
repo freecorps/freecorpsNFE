@@ -637,10 +637,13 @@ export const router = createRouter({
   // ...and reaches the operator when it is a defect, not a domain answer (#665).
   defaultOnCatch: (error) => reportError(error),
   // A page whose code is still arriving: the previous page stays for a moment, then a skeleton
-  // in its place (never the whole screen), shown long enough not to flash.
+  // in its place (never the whole screen). The shell downloads the menu's pages while idle
+  // (#605), so this is the exception; the skeleton leaves as soon as the page is ready, with no
+  // minimum: on the cold load it continues the session's identical skeleton, and holding it
+  // 300 ms only delayed the page.
   defaultPendingComponent: PagePending,
   defaultPendingMs: 150,
-  defaultPendingMinMs: 300,
+  defaultPendingMinMs: 0,
   // Hover or focus on a link downloads the page's code; the data stays in Convex subscriptions.
   defaultPreload: "intent",
   defaultPreloadStaleTime: 0,
