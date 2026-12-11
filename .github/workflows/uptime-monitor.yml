@@ -44,6 +44,8 @@ jobs:
           ALERT_ASSIGNEE: wolf-stievano
         run: node scripts/triage/uptime-monitor.mjs
       - name: Failure path (throwaway proof, revert before merge)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           node -e 'const f="deploy/platform-release.json";const fs=require("fs");const p=JSON.parse(fs.readFileSync(f,"utf8"));p.target.frontend="https://uptime-proof.invalid";fs.writeFileSync(f,JSON.stringify(p))'
           node scripts/triage/uptime-monitor.mjs --dry-run
