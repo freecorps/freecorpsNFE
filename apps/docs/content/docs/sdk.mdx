@@ -12,6 +12,15 @@ npm install @freecorps/freecorpsnfe-sdk
 
 O pacote é ESM, com tipos TypeScript e Zod como única dependência. Roda em Node 22 e 24. O verificador de webhooks em `@freecorps/freecorpsnfe-sdk/webhooks` usa só Web Crypto e pode ser importado sozinho.
 
+<Callout type="warn" title="A 0.2.0 do npm não lê documentos da API atual">
+  O npm instala a 0.2.0, que embute o contrato 8.0.0. A API responde pelo <ContractVersion />, e a
+  0.2.0 recusa com `INVALID_RESPONSE`, mesmo com HTTP 200, a consulta de capacidades, o documento, o
+  JSON e as versões de uma NF-e e os itens dela. Listar empresas e documentos de NF-e, consultar
+  eventos de NF-e e verificar webhooks continuam funcionando; NFC-e e CT-e também falham. A 0.3.0,
+  que lê a API atual, ainda não foi publicada. Até lá, leia os documentos pela API REST, como na
+  [primeira chamada](/docs/primeira-chamada). Detalhes em [Versão do contrato](#versao).
+</Callout>
+
 ## Criar o cliente [#cliente]
 
 ```ts title="Cliente"
@@ -88,7 +97,15 @@ O timeout padrão é de 30 segundos para o conjunto de tentativas (`timeoutMs`).
 
 O SDK confere cada resposta contra os schemas da versão do contrato com que foi gerado, e os objetos são estritos: um campo que ele não conhece faz a chamada falhar com `FreecorpsError` de código `INVALID_RESPONSE`, mesmo quando a API responde com sucesso. Por isso, uma versão major nova do contrato exige atualizar o SDK.
 
-A versão atual é a <ContractVersion />. Ela acrescentou à emissão NFS-e a data da fatura (`invoiceDate`), para a exportação que converte pela PTAX dessa data, e a regra de câmbio congelada no aceite (`exchangeRule`), presente só em moeda estrangeira ([câmbio da exportação](/docs/emitir-nfse#cambio)). A 0.2.0 do npm embute o contrato anterior: recusa com `INVALID_RESPONSE` toda emissão em moeda estrangeira, inclusive as antigas, e a página da lista de emissões que traz uma delas, e não envia `invoiceDate`. A emissão em reais continua legível. A 0.3.0, ainda não publicada, embute a versão atual. Nenhuma rota nem campo antigo mudou de significado; quem não emite exportação não muda nada no código.
+A versão atual é a <ContractVersion />. A 0.2.0 do npm embute a 8.0.0 e, contra a API atual, recusa com `INVALID_RESPONSE`:
+
+- `capabilities.get`, sempre, porque a resposta traz a versão do contrato;
+- `documents.get`, `documents.json` e as versões de toda NF-e, que ganharam as informações de pagamento (`payment`, `null` nas versões processadas antes delas);
+- toda página de `documents.items` de NF-e, porque cada item ganhou o GTIN (`gtin`);
+- o documento, as versões, os eventos e a página da lista que trazem uma NFC-e (modelo `65`) ou um CT-e (modelos `57` e `67`), modelos novos;
+- toda emissão em moeda estrangeira, inclusive as antigas, que passam a trazer a regra de câmbio (`exchangeRule`), e a página da lista de emissões que traz uma delas.
+
+A 0.2.0 também recusa antes do envio, com `INVALID_REQUEST`, a data da fatura (`invoiceDate`) e o complemento do endereço do tomador na emissão, e não tem os métodos das tabelas novas de CFOP e do IBS/CBS. Nenhuma rota nem campo antigo mudou de significado: a 0.3.0, ainda não publicada, embute a versão atual e lê todas essas respostas. O <a href="/developer/SDK.md">guia completo do SDK</a> detalha cada mudança.
 
 ## Exemplos [#exemplos]
 
@@ -110,6 +127,6 @@ A versão atual é a <ContractVersion />. Ela acrescentou à emissão NFS-e a da
   </li>
 </ul>
 
-`quickstart.ts` faz a [primeira chamada](/docs/primeira-chamada) com o SDK, usando as mesmas variáveis. Execute com `node --experimental-strip-types quickstart.ts`. Os exemplos usam `call` e os downloads do próprio cliente, então rodam com a 0.2.0 do npm e também com a 0.1.0. O receptor está explicado em [Receber webhooks](/docs/webhooks) e a emissão, em [Emitir NFS-e](/docs/emitir-nfse).
+`quickstart.ts` faz a [primeira chamada](/docs/primeira-chamada) com o SDK, usando as mesmas variáveis. Execute com `node --experimental-strip-types quickstart.ts`. Os exemplos usam `call` e os downloads do próprio cliente, formas que a 0.1.0 e a 0.2.0 também têm, mas leem o documento e os itens: com a 0.2.0 do npm, `quickstart.ts` importa a nota e para com `INVALID_RESPONSE` ao ler o JSON do documento, e o receptor de webhooks responde com erro aos eventos de documento. A 0.3.0 lê essas respostas. O receptor está explicado em [Receber webhooks](/docs/webhooks) e a emissão, em [Emitir NFS-e](/docs/emitir-nfse).
 
 O <a href="/developer/SDK.md">guia completo do SDK</a> cobre rotação de segredos, diagnóstico e os limites do pacote.

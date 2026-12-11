@@ -124,6 +124,13 @@ O receptor de exemplo verifica a assinatura, consulta o documento e deduplica em
 npm install @freecorps/freecorpsnfe-sdk
 ```
 
+<Callout type="warn" title="Com a 0.2.0 do npm, o receptor não aplica eventos de documento">
+  O npm instala a 0.2.0, que [não lê documentos da API atual](/docs/sdk#versao). O receptor verifica
+  a assinatura de todo evento, mas, ao consultar o documento de um evento `document.*`, recebe
+  `INVALID_RESPONSE` e responde com erro, e a entrega é repetida. Eventos de conexão e de importação
+  chegam ao `204`. A 0.3.0, ainda não publicada, lê o documento.
+</Callout>
+
 </Step>
 <Step>
 

@@ -71,8 +71,11 @@ complemento do endereço do tomador ([SDK.md](SDK.md)). O SDK 0.2.0 embute o
 8.0.0. Como a API passa a devolver `exchangeRule` em toda emissão em moeda
 estrangeira, inclusive nas anteriores ao 9.0.0, e os objetos de resposta são
 estritos, a 0.2.0 recusa com `INVALID_RESPONSE` essas emissões e a página da
-lista de emissões que traz uma delas. A emissão em reais e as demais
-rotas continuam legíveis. O 9.0.0 também traz a tabela de CFOP em
+lista de emissões que traz uma delas. A emissão em reais continua legível. A
+0.2.0 também recusa toda resposta de `getCapabilities`, que traz a versão do
+contrato, e todo documento, JSON e versão de NF-e, que ganharam `payment`
+(#13); com ela, quem segue a documentação não chega ao documento importado
+(#659). O 9.0.0 também traz a tabela de CFOP em
 `/v1/references/cfop` (#545) e as tabelas do IBS/CBS em
 `/v1/references/cst-ibs-cbs`, `/v1/references/cclasstrib` e
 `/v1/references/ccredpres` (#546), sem mudar as respostas de municípios, NCM e

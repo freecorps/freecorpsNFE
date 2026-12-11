@@ -389,12 +389,12 @@ com downloads, PowerShell, Bash e diagnósticos. A geração abaixo é para
 quem tem acesso ao código-fonte e quer testar um tarball local.
 
 Com Bun 1.4.0 e dependências instaladas, `bun run sdk:build` produz
-`.ci-results/74/freecorps-freecorpsnfe-sdk-0.2.0.tgz`. Copie esse arquivo para um consumidor
+`.ci-results/74/freecorps-freecorpsnfe-sdk-0.3.0.tgz`. Copie esse arquivo para um consumidor
 limpo, junto dos três exemplos em `examples/`. Não copie `node_modules`.
 
 ```sh
 npm init -y
-npm install ./freecorps-freecorpsnfe-sdk-0.2.0.tgz
+npm install ./freecorps-freecorpsnfe-sdk-0.3.0.tgz
 ```
 
 O artefato contém JS ESM e declarações TypeScript, com Zod como dependência.
