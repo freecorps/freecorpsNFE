@@ -178,12 +178,13 @@ const domains: [name: string, modules: string[]][] = [
       "lib/unguardedClosure",
     ],
   ],
-  // Monitores da organização e os erros inesperados da plataforma (#665).
+  // Monitores da organização, os erros inesperados da plataforma (#665) e o /health (#682).
   [
     "monitoring",
     [
       "observability",
       "platformErrors",
+      "health",
       "lib/operationalMetrics",
       "lib/monitorChain",
       "lib/platformErrorReport",
