@@ -12,6 +12,7 @@ export {
   PageHeader,
   Skeleton,
   SkeletonBlock,
+  SkeletonText,
   StatusBadge,
   type Tone,
 } from "./layout";

@@ -293,6 +293,10 @@ export function Skeleton({
     />
   );
 }
+/** Uma linha de texto que ainda não chegou, na altura da linha do texto em volta. */
+export function SkeletonText({ width }: { width: number | string }) {
+  return <Skeleton className="ui-skeleton--text" width={width} height="0.75em" />;
+}
 export function SkeletonBlock({ label, lines = 3 }: { label: string; lines?: number }) {
   return (
     <div className="ui-stack" role="status" aria-live="polite">

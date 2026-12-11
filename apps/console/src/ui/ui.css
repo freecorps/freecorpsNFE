@@ -1572,6 +1572,10 @@
     animation: ui-pulse 1.6s ease-in-out infinite;
   }
   /* Na linha de um texto (o título e a descrição de `PageSkeleton`): a linha mantém a altura do texto. */
+  /* Text that keeps its place, unseen, until the server confirms it (#645). */
+  .ui-reserve {
+    visibility: hidden;
+  }
   .ui-skeleton.ui-skeleton--text {
     display: inline-block;
     vertical-align: middle;

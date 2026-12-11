@@ -5,6 +5,7 @@ import { api } from "../../../../platform/convex/_generated/api";
 import { authClient } from "./auth";
 import { checkFields, fieldProps, focusFirstError, type FieldErrors } from "./account-validation";
 import { afterLoginHref, rememberEmail, rememberedEmail, safeRedirect } from "./session-handoff";
+import { browserSessionHint } from "./session-hint";
 import { adClickId } from "../../../../platform/ad-click";
 import { AuthLayout } from "./auth-layout";
 import { local } from "../lib/environment";
@@ -135,6 +136,7 @@ export function AccountForm({ mode }: { mode: Mode }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (waiting) return;
     const element = event.currentTarget;
     const form = new FormData(element);
     const field = (name: string) => {
@@ -209,7 +211,12 @@ export function AccountForm({ mode }: { mode: Mode }) {
       setBusy(false);
     }
   }
-  if (capabilities === undefined || signedIn || (beforeSignup && isLoading))
+  // The form is drawn at once, in its final size, and only the submit waits for the answers
+  // (#645): a short skeleton in its place made the whole card jump when they arrived. The
+  // skeleton stays for who is leaving to the console: already signed in, or probably so while
+  // the session check runs (`browserSessionHint`).
+  const waiting = capabilities === undefined || (beforeSignup && isLoading);
+  if (signedIn || (beforeSignup && isLoading && browserSessionHint()))
     return (
       <AuthLayout>
         <section className="auth-card" aria-label="Opções de acesso">
@@ -217,7 +224,7 @@ export function AccountForm({ mode }: { mode: Mode }) {
         </section>
       </AuthLayout>
     );
-  if (!capabilities.registration)
+  if (capabilities?.registration === false)
     return (
       <AuthLayout>
         <section className="auth-card" aria-labelledby="account-title">
@@ -362,7 +369,14 @@ export function AccountForm({ mode }: { mode: Mode }) {
                   <p>{message}</p>
                 </Callout>
               )}
-              <Button type="submit" variant="primary" block loading={busy} loadingLabel="Aguarde…">
+              <Button
+                type="submit"
+                variant="primary"
+                block
+                loading={busy}
+                loadingLabel="Aguarde…"
+                disabled={waiting}
+              >
                 {step === "verify-email" ? "Verificar e-mail" : text.submit}
               </Button>
               {step === "verify-email" && (

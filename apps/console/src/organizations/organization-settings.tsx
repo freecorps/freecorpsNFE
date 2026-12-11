@@ -19,6 +19,7 @@ import {
   Page,
   PageHeader,
   SkeletonBlock,
+  SkeletonText,
   StatusBadge,
   type Tone,
 } from "../ui/layout";
@@ -159,6 +160,19 @@ function Members({ org, contextKey }: { org: Organization; contextKey: string })
       key: "person",
       header: "Pessoa",
       primary: true,
+      placeholder: (
+        <span className="gestao-person">
+          <span className="gestao-person__avatar" />
+          <span className="gestao-cell">
+            <span>
+              <SkeletonText width="9em" />
+            </span>
+            <span className="gestao-meta">
+              <SkeletonText width="12em" />
+            </span>
+          </span>
+        </span>
+      ),
       cell: (member) => (
         <span className="gestao-person">
           <span className="gestao-person__avatar" aria-hidden="true">
@@ -177,6 +191,17 @@ function Members({ org, contextKey }: { org: Organization; contextKey: string })
     {
       key: "role",
       header: "Papel",
+      // The usual first page: the owner alone, with the badge and the last-owner note.
+      placeholder: (
+        <span className="gestao-cell">
+          <StatusBadge>
+            <SkeletonText width="5em" />
+          </StatusBadge>
+          <span className="gestao-meta">
+            <SkeletonText width="8em" />
+          </span>
+        </span>
+      ),
       cell: (member) => (
         <span className="gestao-cell">
           <StatusBadge tone={member.role === "owner" ? "info" : "neutral"}>
@@ -191,6 +216,17 @@ function Members({ org, contextKey }: { org: Organization; contextKey: string })
     {
       key: "actions",
       header: "Ações",
+      // The owner's note, which takes two lines on the phone.
+      placeholder: (
+        <span className="gestao-cell">
+          <span className="gestao-meta">
+            <SkeletonText width="12em" />
+          </span>
+          <span className="gestao-meta">
+            <SkeletonText width="8em" />
+          </span>
+        </span>
+      ),
       cell: (member) => {
         const lastOwner = member.role === "owner" && org.ownerCount === 1;
         return canManageRole(org.role, member.role) && !lastOwner ? (
@@ -218,18 +254,15 @@ function Members({ org, contextKey }: { org: Organization; contextKey: string })
       />
       <div ref={list} tabIndex={-1}>
         <Card title="Pessoas com acesso" flush>
-          {status === "LoadingFirstPage" ? (
-            <div className="gestao-body">
-              <SkeletonBlock label="Carregando os membros…" />
-            </div>
-          ) : (
-            <DataTable
-              label="Membros"
-              columns={columns}
-              rows={results}
-              rowKey={(member) => `${member.id}:${member.version}`}
-            />
-          )}
+          <DataTable
+            label="Membros"
+            columns={columns}
+            rows={results}
+            rowKey={(member) => `${member.id}:${member.version}`}
+            loading={
+              status === "LoadingFirstPage" ? { label: "Carregando os membros…" } : undefined
+            }
+          />
           <div className="gestao-footer">
             <More status={status} loadMore={loadMore} />
           </div>
@@ -269,6 +302,7 @@ function InvitationForm({
     [companyIds, setCompanyIds] = useState<Id<"companies">[]>([]);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!invitationEmail) return;
     const element = event.currentTarget,
       form = new FormData(element);
     setBusy(true);
@@ -298,13 +332,9 @@ function InvitationForm({
       setBusy(false);
     }
   }
-  if (invitationEmail === undefined)
-    return (
-      <Card title="Convidar uma pessoa">
-        <SkeletonBlock label="Carregando as opções de convite…" lines={2} />
-      </Card>
-    );
-  if (!invitationEmail)
+  // Drawn at once, in its final size, while the answer on account e-mail is on its way: only the
+  // submit waits (#645). The panel that sends no e-mail swaps it for the notice below.
+  if (invitationEmail === false)
     return (
       <Card title="Convidar uma pessoa">
         <Callout title="Este painel não envia convites.">
@@ -318,7 +348,16 @@ function InvitationForm({
     <Card
       title="Convidar uma pessoa"
       className="ui-card--split"
-      description="O convite vale por 72 horas. O e-mail só será enviado quando você confirmar abaixo. Ele traz um link que abre o convite no painel e o código, para quem preferir colar."
+      description={
+        // Until the answer arrives the promise of an e-mail only keeps its place, unseen.
+        <span
+          className={invitationEmail ? undefined : "ui-reserve"}
+          aria-hidden={invitationEmail ? undefined : true}
+        >
+          O convite vale por 72 horas. O e-mail só será enviado quando você confirmar abaixo. Ele
+          traz um link que abre o convite no painel e o código, para quem preferir colar.
+        </span>
+      }
     >
       <form className="ui-form" onSubmit={submit} aria-busy={busy}>
         <div className="gestao-inline-form">
@@ -364,6 +403,7 @@ function InvitationForm({
               icon="plus"
               loading={busy}
               loadingLabel="Enviando…"
+              disabled={invitationEmail === undefined}
             >
               Enviar convite
             </Button>

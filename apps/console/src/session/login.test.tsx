@@ -221,6 +221,28 @@ describe("cadastro com e sem allowlist (#517)", () => {
   }
 });
 
+describe("telas de conta enquanto account.capabilities não responde (#645)", () => {
+  for (const mode of ["signup", "verify-email", "forgot-password", "reset-password"] as const)
+    it(`${mode}: desenha o formulário inteiro e só o envio espera`, async () => {
+      delete state.queries["account:capabilities"];
+      vi.resetModules();
+      vi.stubEnv("VITE_APP_ENV", "installation");
+      const { AccountForm } = await import("./account-forms");
+      const { authClient } = await import("./auth");
+      const signUp = vi.spyOn(authClient.signUp, "email");
+      render(createElement(AccountForm, { mode }));
+      // O cartão já tem o tamanho final: título, campos e botão, sem esqueleto no lugar.
+      expect(screen.getByRole("heading", { level: 1 })).toBeTruthy();
+      expect(screen.getByLabelText("E-mail")).toBeTruthy();
+      expect(screen.queryByRole("status", { name: /Carregando/ })).toBeNull();
+      const form = document.querySelector("form")!;
+      const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+      expect(submit.disabled).toBe(true);
+      fireEvent.submit(form);
+      expect(signUp).not.toHaveBeenCalled();
+    });
+});
+
 describe("cartão das telas de conta sem cadastro", () => {
   for (const mode of ["signup", "verify-email", "forgot-password", "reset-password"] as const)
     it(`${mode}: diz o que o painel não faz e volta ao login`, async () => {

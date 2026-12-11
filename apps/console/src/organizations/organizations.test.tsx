@@ -253,10 +253,14 @@ describe("convidar uma pessoa segue o e-mail de convites (#538)", () => {
   it("enquanto o servidor não respondeu, não afirma nem o envio nem a falta dele", () => {
     renderMembers(undefined);
     expect(screen.getByRole("heading", { name: "Convidar uma pessoa" })).toBeTruthy();
-    expect(screen.getByText("Carregando as opções de convite…")).toBeTruthy();
-    expect(screen.queryByText(promise)).toBeNull();
+    // The form is drawn in its final size (#645): the promise keeps its place hidden from
+    // everyone, and the submit waits for the answer.
+    expect(screen.getByText(promise).closest('[aria-hidden="true"]')?.className).toBe("ui-reserve");
     expect(screen.queryByText(explanation)).toBeNull();
-    expect(screen.queryByRole("button", { name: "Enviar convite" })).toBeNull();
+    expect(screen.getByLabelText("E-mail da pessoa")).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: "Enviar convite" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
     // Only an explicit `false` drops the hint to send another invitation.
     expect(revocationText()).toBe(
       "O link e o código deixam de valer na hora. Para convidar de novo, envie outro convite.",
