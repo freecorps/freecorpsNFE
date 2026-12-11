@@ -226,14 +226,14 @@ export function Pipeline() {
             </li>
           ))}
         </ol>
-        {/* Shown only while the section is pinned and client.ts is running:
-            each stop scrolls the walk to its station. */}
+        {/* Shown only while client.ts is running: each stop brings its station into view,
+            scrolling the walk while the section is pinned and the track otherwise. */}
         <ol className="pipeline-rail" aria-label="Estações">
           {stations.map((station, i) => (
             <li key={station.name}>
               <button type="button" data-station={i}>
                 <span className="rail-n">{i + 1}</span>
-                {station.name}
+                <span className="rail-name">{station.name}</span>
               </button>
             </li>
           ))}
