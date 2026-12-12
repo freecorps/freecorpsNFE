@@ -128,6 +128,13 @@ transporte não mudam.
 - O endereço do Stripe tem uma linha só; a plataforma separa rua e número por
   heurística e usa `S/N` quando não encontra o número. O bairro vem da linha 2
   ou fica "Não informado" no nacional e `N/A` na exportação.
+
+  > Nota de 12/12/2026: na exportação, o código diverge desta consequência
+  > desde a #744. A linha 2 do exterior é unidade, sala ou andar, e ia parar
+  > no bairro da DPS; agora vai para o complemento (`xCpl`) e o bairro fica
+  > `N/A`. O nacional segue como acima. Regra vigente em
+  > [STRIPE.md](../plataforma/STRIPE.md).
+
 - A plataforma passa a guardar nome, e-mail, endereço e tax id do cliente final
   em `stripeEvents`, com retenção `closure`, como os demais dados da
   organização.

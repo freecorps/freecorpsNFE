@@ -113,6 +113,19 @@ export function takerDraftOf(
     district: kind === "national" ? line2 : "",
   };
 }
+/**
+ * Switches the draft between national and abroad. Line 2 of Stripe is the district in Brazil and
+ * the complement abroad (#744): while it sits untouched where the other kind put it, it moves.
+ */
+export function withKind(d: TakerDraft, kind: TakerDraft["kind"], line2: string): TakerDraft {
+  if (kind === d.kind) return d;
+  const moved = line2 !== "";
+  if (kind === "foreign" && moved && d.district === line2 && d.complement === "")
+    return { ...d, kind, complement: line2, district: "" };
+  if (kind === "national" && moved && d.complement === line2 && d.district === "")
+    return { ...d, kind, complement: "", district: line2 };
+  return { ...d, kind };
+}
 const clean = (value: string) => value.replace(/\s+/g, " ").trim();
 export function takerOf(d: TakerDraft): Taker {
   const email = d.email.trim() ? { email: d.email.trim() } : {};
@@ -210,7 +223,15 @@ export function TakerForm({
             <Checkbox
               label="Tomador no exterior"
               checked={!national}
-              onChange={(e) => set("kind", e.target.checked ? "foreign" : "national")}
+              onChange={(e) =>
+                setDraft((current) =>
+                  withKind(
+                    current,
+                    e.target.checked ? "foreign" : "national",
+                    event.charge?.customer.line2 ?? "",
+                  ),
+                )
+              }
             />
           </div>
           <div className="gestao-grid gestao-grid--even">

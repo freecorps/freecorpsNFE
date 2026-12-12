@@ -401,7 +401,9 @@ describe("eventos recebidos", () => {
           state: "SP",
           street: "Rua das Flores",
           number: "120",
-          district: "Centro",
+          // Line 2 abroad is the complement (#744); the district takes the default.
+          complement: "Centro",
+          district: "N/A",
         },
       },
     });
@@ -506,6 +508,40 @@ describe("eventos recebidos", () => {
         }),
       }),
     );
+  });
+
+  it("sem país no Stripe, marcar o exterior leva a linha 2 do bairro ao complemento (#744)", async () => {
+    state.mutate.mockResolvedValue(null);
+    const noCountry = {
+      ...abroad,
+      missing: ["country"],
+      charge: {
+        ...abroad.charge!,
+        customer: { ...abroad.charge!.customer, country: undefined },
+      },
+    } as unknown as StripeEvent;
+    page([noCountry], org, exporting);
+    fireEvent.click(screen.getByRole("button", { name: "Completar dados" }));
+    // Without a country, the form opens as national: line 2 is the district.
+    expect((screen.getByLabelText("Bairro") as HTMLInputElement).value).toBe("Unit 42");
+    fireEvent.click(screen.getByLabelText("Tomador no exterior"));
+    expect((screen.getByLabelText("Complemento") as HTMLInputElement).value).toBe("Unit 42");
+    expect((screen.getByLabelText("Bairro ou região") as HTMLInputElement).value).toBe("");
+    // Back to national, it returns to the district; an edited field stays where it is.
+    fireEvent.click(screen.getByLabelText("Tomador no exterior"));
+    expect((screen.getByLabelText("Bairro") as HTMLInputElement).value).toBe("Unit 42");
+    expect((screen.getByLabelText("Complemento") as HTMLInputElement).value).toBe("");
+    fireEvent.change(screen.getByLabelText("Bairro"), { target: { value: "Downtown" } });
+    fireEvent.click(screen.getByLabelText("Tomador no exterior"));
+    expect((screen.getByLabelText("Bairro ou região") as HTMLInputElement).value).toBe("Downtown");
+    expect((screen.getByLabelText("Complemento") as HTMLInputElement).value).toBe("");
+  });
+
+  it("explica a linha 2 longa demais para o complemento (#744)", () => {
+    page([{ ...abroad, missing: ["complement"] }], org, exporting);
+    expect(
+      screen.getByText(/Faltou do Stripe: complemento \(a linha 2 passa de 156 caracteres\)/),
+    ).toBeTruthy();
   });
 
   it("no Brasil, a linha 2 segue como bairro e o complemento é opcional", async () => {

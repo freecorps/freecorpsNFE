@@ -104,7 +104,7 @@ const missingLabels: Record<string, string> = {
   document: "CPF ou CNPJ",
   municipality: "município (cidade e UF)",
   street: "endereço (linha 1)",
-  complement: "complemento (linha 2) de até 156 caracteres",
+  complement: "complemento (a linha 2 passa de 156 caracteres)",
   postalCode: "CEP ou postal code",
   country: "país",
   city: "cidade",
