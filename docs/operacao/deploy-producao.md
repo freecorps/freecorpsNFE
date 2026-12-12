@@ -262,6 +262,16 @@ agent de navegador e `Accept: text/html`; o HTML não pode conter
 `cloudflareinsights`. O token OAuth do Wrangler não tem acesso à API
 `rum/site_info`, que exige `Account Settings`; a mudança é feita no painel.
 
+### Versão mínima de TLS
+
+Desde 12/12/2026 a zona `freecorps.com.br` aceita só TLS 1.2 e 1.3, inclusive
+em `nfe.freecorps.com.br`. A configuração fica no painel da Cloudflare, em
+SSL/TLS, **Edge Certificates**, **Minimum TLS Version** = **TLS 1.2**, e vale
+para a zona inteira. Para conferir,
+`curl --tlsv1.1 --tls-max 1.1 https://nfe.freecorps.com.br/` deve falhar na
+negociação, e `curl --tlsv1.2 --tls-max 1.2 https://nfe.freecorps.com.br/`
+deve responder 200.
+
 ## Backup externo
 
 O workflow `Offsite backup` lê a produção, mas não publica nada. Dispara de
