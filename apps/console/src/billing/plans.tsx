@@ -18,6 +18,16 @@ import { DataTable } from "../ui/data-table";
 import { ConfirmDialog } from "../ui/dialog";
 import { Icon } from "../ui/icons";
 import { Callout, Card, DescriptionList, StatusBadge } from "../ui/layout";
+import { SUPPORT_EMAIL, SUPPORT_MAILTO } from "../lib/support";
+
+/** The help channel, named and one click away (#760). */
+function SupportLink() {
+  return (
+    <a className="ui-link" href={SUPPORT_MAILTO}>
+      {SUPPORT_EMAIL}
+    </a>
+  );
+}
 
 type Cycle = "monthly" | "annual";
 const plansApi = api.plans;
@@ -233,9 +243,17 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
           tone="warning"
           title={archived ? "Organização em arquivo econômico" : "Arquivamento programado"}
         >
-          {archived
-            ? "O acesso operacional está bloqueado. Consulte a Freecorps sobre a recuperação dos dados."
-            : `Arquivamento previsto a partir de ${formatBrasiliaInstant(data.archive.eligibleAt)}. Procure o atendimento para manter a operação ativa.`}
+          {archived ? (
+            <>
+              O acesso operacional está bloqueado. Para recuperar os dados, escreva para{" "}
+              <SupportLink />.
+            </>
+          ) : (
+            <>
+              Arquivamento previsto a partir de {formatBrasiliaInstant(data.archive.eligibleAt)}.
+              Para manter a operação ativa, escreva para <SupportLink />.
+            </>
+          )}
         </Callout>
       ) : null}
       {data.stock ? (
@@ -347,7 +365,7 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
           rowKey={(item) => item.tier}
           empty={
             <Callout>
-              Nenhum plano disponível para contratação no momento. Consulte o canal de atendimento.
+              Nenhum plano disponível para contratação no momento. Escreva para <SupportLink />.
             </Callout>
           }
           columns={[
@@ -415,9 +433,14 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
                     </Button>
                     {!data.availability.canClaimFree ? (
                       <p className="gestao-help">
-                        {activeTier === "free"
-                          ? "O plano Sandbox já está ativo."
-                          : "Sandbox indisponível para esta organização. Consulte o plano atual ou o atendimento."}
+                        {activeTier === "free" ? (
+                          "O plano Sandbox já está ativo."
+                        ) : (
+                          <>
+                            Sandbox indisponível para esta organização. Consulte o plano atual ou
+                            escreva para <SupportLink />.
+                          </>
+                        )}
                       </p>
                     ) : null}
                   </>
@@ -429,7 +452,12 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
       </Card>
       <Card
         title="Personalizado"
-        description="Precisa de outras cotas ou de mais empresas? Solicite um orçamento pelo canal de atendimento."
+        description={
+          <>
+            Precisa de outras cotas ou de mais empresas? Peça um orçamento por e-mail a{" "}
+            <SupportLink />.
+          </>
+        }
       >
         <p>
           Informe a quantidade de empresas e o volume mensal esperado para receber uma proposta.
@@ -555,9 +583,9 @@ function AnnualTerm({ term, actions }: { term: Term; actions: ReactNode }) {
               : "No cartão, este plano anual não renova: termina nessa data, e os meses pagos continuam até lá."}
           </p>
           <p className="gestao-help">
-            Rescindir, com reembolso, é pelo suporte da Freecorps: até 7 dias da cobrança, o
-            reembolso é integral; depois, é o total pago menos os meses usados, pelo preço mensal
-            cheio.
+            Rescindir, com reembolso, é pelo suporte da Freecorps, em <SupportLink />: até 7 dias da
+            cobrança, o reembolso é integral; depois, é o total pago menos os meses usados, pelo
+            preço mensal cheio.
           </p>
         </>
       )}

@@ -779,6 +779,11 @@ describe("distribuição pública estática", () => {
     );
     for (const guide of ["contrato", "primeira-chamada", "importar-pelo-painel"])
       expect(guides[guide], guide).toContain("](/docs/ajuda#pedir-ajuda)");
+    // The Personalizado card names the same channel and opens it in one click (#760).
+    expect(
+      parse(landing()).querySelector(".price-custom a[href='mailto:suporte@nfe.freecorps.com.br']")
+        ?.textContent,
+    ).toBe("suporte@nfe.freecorps.com.br");
     // Only the help page names the support address; the other guides link to it.
     for (const [name, source] of Object.entries(guides))
       if (name !== "ajuda") expect(source, name).not.toContain("suporte@");

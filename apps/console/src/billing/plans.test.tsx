@@ -131,7 +131,14 @@ it("compares real prices, companies and quotas without requiring consulting", ()
   expect(screen.getByText(/As cotas de uso renovam a cada mês do plano\./)).toBeTruthy();
   expect(document.body.textContent).not.toMatch(/UTC/);
   expect(screen.getByText(/Consultoria opcional por R\$\s180,00\/hora/)).toBeTruthy();
-  expect(screen.getByText(/Solicite um orçamento pelo canal de atendimento/)).toBeTruthy();
+  // The Personalizado card names the help channel and opens it in one click (#760).
+  expect(screen.getByText(/Peça um orçamento por e-mail a/)).toBeTruthy();
+  expect(
+    screen
+      .getAllByRole("link", { name: "suporte@nfe.freecorps.com.br" })
+      .map((link) => link.getAttribute("href")),
+  ).toContain("mailto:suporte@nfe.freecorps.com.br");
+  expect(document.body.textContent).not.toMatch(/canal de atendimento/);
   expect(document.body.textContent).not.toMatch(/Convex|custódia|checkout|emissão real|Pix/);
 });
 
