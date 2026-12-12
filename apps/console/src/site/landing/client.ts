@@ -52,6 +52,7 @@ function figures() {
       const svg = entry.target as SVGSVGElement;
       const { width, height } = entry.contentRect;
       const box = svg.viewBox.baseVal;
+      if (!box || box.width <= 0 || box.height <= 0) continue;
       // The viewBox meets the box: the tighter side sets the scale.
       const scale = Math.min(width / box.width, height / box.height);
       if (scale > 0) svg.style.setProperty("--hair", (1 / scale).toFixed(4));

@@ -932,6 +932,7 @@ describe("distribuição pública estática", () => {
     const scale = leg?.getAttribute("transform")?.match(/scale\(([\d.]+)\)/)?.[1];
     const css = readFileSync("apps/console/src/site/landing/figures/transmitter.css", "utf8");
     const divisor = css.match(/\.lane-dash \{[^}]*calc\(var\(--hair\) \* 1\.4 \/ ([\d.]+)\)/)?.[1];
+    expect(scale).toBeTruthy();
     expect(divisor).toBeTruthy();
     expect(Number(scale)).toBeCloseTo(Number(divisor), 3);
   });
