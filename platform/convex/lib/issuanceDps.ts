@@ -77,7 +77,7 @@ export function dpsInputOf(snapshot: FrozenSnapshot, brlAmount: string | null): 
   const cTribMun =
     campinas || snapshot.activity.cTribMunAtSefin ? snapshot.activity.cTribMun : undefined;
   // `IBSCBS` closes `infDPS` when the decision frozen at acceptance says so (`ibsCbsGroup`: the
-  // Ato Conjunto RFB/CGIBS 4/2026 on any target, or the Campinas validator), with `indDest` 0
+  // Ato Conjunto RFB/CGIBS 4/2026, as amended by the 7/2026, on any target, or the Campinas validator), with `indDest` 0
   // (the taker is the recipient), so no `dest` group (E0910). A snapshot frozen without the
   // decision keeps the rule of its time, the group only on the Campinas channel: a DPS not yet
   // built after a retry comes out as it would have then.

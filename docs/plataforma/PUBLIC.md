@@ -910,7 +910,7 @@ Decisões de 09/12/2026:
   nacional" buscam a emissão doméstica da própria nota, o caminho sem prova
   em produção. Entram quando uma nota doméstica for autorizada em produção. A
   única rota provada, a exportação do Simples, recebe
-  `NFSE_ROUTE_UNSUPPORTED` com competência a partir de 01/01/2027.
+  `NFSE_ROUTE_UNSUPPORTED` no 01.05 com competência a partir de 03/2027.
 - **Volumes antes do orçamento.** Quem tem acesso à conta do Google Ads
   confere no Planejador de palavras-chave o volume mensal e a faixa de lance
   de cada palavra e registra aqui a faixa e a data da consulta. O orçamento

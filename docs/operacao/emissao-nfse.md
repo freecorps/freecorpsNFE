@@ -301,8 +301,9 @@ registrado na #197 antes da janela. Hoje (23/10/2026) estão todos pendentes:
    à Sefin, salvo o `cTribMun` da atividade marcada para enviá-lo também à
    Sefin Nacional, se o contador o informa. O CST e o tipo de retenção do
    PIS/COFINS da atividade vão à Sefin quando preenchidos; confira-os com o
-   contador. O IBS/CBS do Simples só passa a ir em fatos geradores desde
-   01/01/2027, e a exportação com ele é recusada
+   contador. O IBS/CBS do Simples no 01.05 só passa a ir em fatos geradores
+   desde 01/03/2027 (Ato Conjunto RFB/CGIBS 7/2026), e a exportação com ele é
+   recusada
    ([Grupo IBSCBS](../plataforma/ISSUANCE.md#grupo-ibscbs)).
 4. Série da Sefin: a série principal do perfil (`dpsSeries`, não a de
    Campinas), entre 1 e 49999 (E0010). Em "Número inicial da DPS", ambiente

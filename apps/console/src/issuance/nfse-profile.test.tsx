@@ -543,14 +543,14 @@ it("envia o PIS/COFINS só com o CST, oferece só retenções sem retenção e o
 it("a nota do IBS/CBS sai da tabela do servidor, por regime e data", () => {
   expect(ibsCbsNote(1, "2026-10-23")).toEqual({
     requirement:
-      "Para não optante, a emissão exige a classificação IBS/CBS a partir da competência 10/2026, ou a partir da competência 12/2026 nos subitens 1.03, 1.05, 1.09 e 16.01. No canal de Campinas, ela é sempre exigida.",
+      "Para não optante, a emissão exige a classificação IBS/CBS a partir da competência 10/2026, ou a partir da competência 03/2027 nos subitens 1.03, 1.05, 1.09 e 16.01. No canal de Campinas, ela é sempre exigida.",
     export: "Exportação que já exige a classificação ainda não é emitida.",
   });
   // MEI and ME/EPP are the Simples: 2027, and no export refused before it.
   for (const opSimpNac of [2, 3] as const) {
     expect(ibsCbsNote(opSimpNac, "2026-12-31")).toEqual({
       requirement:
-        "Para optante do Simples Nacional, a emissão exige a classificação IBS/CBS a partir da competência 01/2027. No canal de Campinas, ela é sempre exigida.",
+        "Para optante do Simples Nacional, a emissão exige a classificação IBS/CBS a partir da competência 01/2027, ou a partir da competência 03/2027 nos subitens 1.03, 1.05, 1.09 e 16.01. No canal de Campinas, ela é sempre exigida.",
       export: null,
     });
     expect(ibsCbsNote(opSimpNac, "2027-01-01").export).not.toBeNull();
