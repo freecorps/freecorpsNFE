@@ -3,6 +3,7 @@ import { components } from "../_generated/api";
 import type { Doc, Id, TableNames } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { ProductEnvironment } from "./environmentAccess";
+import { countSummary } from "./summaryCount";
 
 /**
  * Count and position of the document list (#39), kept by `@convex-dev/aggregate` beside
@@ -78,21 +79,34 @@ export async function countListing(
   if (before) await listings.deleteIfExists(ctx, item(before));
   if (after) await listings.insertIfDoesNotExist(ctx, item(after));
 }
-/** `countListing` for the writers that take any table: other tables pass through untouched. */
+/**
+ * The counts for the writers that take any table: `countListing` for a listing, `countSummary`
+ * (`lib/summaryCount.ts`, the capture panel's summaries) for a document; other tables pass
+ * through untouched.
+ */
 export async function countRowWrite(
   ctx: MutationCtx,
   table: TableNames,
   before: unknown,
   after: unknown,
 ) {
-  if (table !== "documentListings") return;
-  await countListing(ctx, before as Listing | null, after as Listing | null);
+  if (table === "documentListings")
+    await countListing(ctx, before as Listing | null, after as Listing | null);
+  else if (table === "fiscalDocuments")
+    await countSummary(
+      ctx,
+      before as Doc<"fiscalDocuments"> | null,
+      after as Doc<"fiscalDocuments"> | null,
+    );
 }
-/** The row a generic writer is about to change, when it is a listing; null for other tables. */
+/**
+ * The row a generic writer is about to change, when a count follows its table (a listing or a
+ * document); null for other tables.
+ */
 export async function listingBefore(ctx: MutationCtx, table: TableNames, id: string) {
-  if (table !== "documentListings") return null;
-  const normalized = ctx.db.normalizeId("documentListings", id);
-  return normalized ? await ctx.db.get("documentListings", normalized) : null;
+  if (table !== "documentListings" && table !== "fiscalDocuments") return null;
+  const normalized = ctx.db.normalizeId(table, id);
+  return normalized ? await ctx.db.get(table, normalized) : null;
 }
 
 /**

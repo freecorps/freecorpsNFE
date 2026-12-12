@@ -75,7 +75,9 @@
     },
     "consoleSubscriptions": {
       "overviewSteadyReexecutionsPerMinute": 0,
-      "historyAuditRowsRead": 30
+      "historyAuditRowsRead": 30,
+      "summaryCountDocumentRowsRead": 0,
+      "summaryCountRowsRead": 27
     }
   }
 }

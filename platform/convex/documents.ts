@@ -29,6 +29,12 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { originalAvailable } from "./lib/documentOriginalRead";
 import { syncNfseBatch, unclassifiedOrigin } from "./lib/unclassifiedArtifacts";
 import { listingCountReady, listingNamespace, listingPage } from "./lib/listingCount";
+import {
+  SUMMARY_COMPLETENESS,
+  summaryCountReady,
+  summaryNamespace,
+  summaryTotal,
+} from "./lib/summaryCount";
 
 export type ListFilters = {
   status?: "unknown" | "authorized" | "cancelled" | "denied" | "conflict";
@@ -39,8 +45,6 @@ export type ListFilters = {
   /** Console only (#433): NF-e that arrived only as the summary, without items. */
   completeness?: "summary";
 };
-/** `fiscalDocuments.completeness` of a document whose best version is the summary (`resNFe`). */
-const SUMMARY_COMPLETENESS = 1;
 type ListArgs = DocumentScope &
   ListFilters & {
     cursor: string | null;
@@ -292,20 +296,27 @@ export const list = query({
 
 /** At most this many summaries are counted; above it the console shows "100+". */
 const SUMMARY_COUNTED = 100;
-/** Rows of the index read at most: past it the count says there may be others. */
+/** Rows of the index the scan reads at most: past it the count says there may be others. */
 const SUMMARY_SCANNED = 1_000;
 /**
  * Console (#433): how many documents of the company and environment arrived only as the summary
  * (`resNFe`), without items, for the link of the capture panel. Counted up to `SUMMARY_COUNTED`;
- * `more` says there are others. Rows the list hides (not published yet, emitted) are skipped and
- * do not take the place of the ones it shows, up to `SUMMARY_SCANNED` rows read. The same access
- * as the list.
+ * `more` says there are others. Rows the list hides (not published yet, emitted) do not count.
+ * The same access as the list.
+ *
+ * The total comes from the aggregate of `lib/summaryCount.ts` (#618), a fixed number of reads
+ * however many summaries the company has. Until its backfill ends on the deployment, the query
+ * scans the index as before, skipping hidden rows up to `SUMMARY_SCANNED` rows read.
  */
 export const summaryCount = query({
   args: companyScopeFields,
   returns: v.object({ count: v.number(), more: v.boolean() }),
   handler: async (ctx, args) => {
     await documentAccess(ctx, args);
+    if (await summaryCountReady(ctx)) {
+      const total = await summaryTotal(ctx, summaryNamespace(args));
+      return { count: Math.min(total, SUMMARY_COUNTED), more: total > SUMMARY_COUNTED };
+    }
     const rows = ctx.db
       .query("fiscalDocuments")
       .withIndex("by_organizationId_and_companyId_and_environment_and_completeness", (q) =>

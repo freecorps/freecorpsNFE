@@ -77,9 +77,20 @@ const domains: [name: string, modules: string[]][] = [
       "lib/termsOfUse*",
     ],
   ],
-  // Estoque dos registros fiscais e a contagem da lista de documentos (#39), que todo escritor
-  // de `documentListings`, inclusive os genéricos (purga, arquivo frio), mantém na mesma mutation.
-  ["capacity", ["capacity", "capacityLanes", "lib/capacity*", "lib/listingCount", "lib/purge"]],
+  // Estoque dos registros fiscais, a contagem da lista de documentos (#39) e a dos resumos da
+  // captura (#618), que todo escritor de `documentListings` e `fiscalDocuments`, inclusive os
+  // genéricos (purga, arquivo frio), mantém na mesma mutation.
+  [
+    "capacity",
+    [
+      "capacity",
+      "capacityLanes",
+      "lib/capacity*",
+      "lib/listingCount",
+      "lib/purge",
+      "lib/summaryCount",
+    ],
+  ],
   [
     "usage",
     [
@@ -120,6 +131,7 @@ const domains: [name: string, modules: string[]][] = [
       "document*",
       "import*",
       "refusalReprocess",
+      "summaryCountBackfill",
       "unclassifiedMigration",
       "lib/danfeValues",
       "lib/document*",
