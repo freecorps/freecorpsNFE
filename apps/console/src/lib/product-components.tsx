@@ -175,7 +175,7 @@ export function ActionFailure({ failure, children }: { failure: unknown; childre
 /** Who created a record, from the server (`recordOrigin`). */
 export type RecordOrigin = { kind: "console" | "integration"; integration: string | null };
 /** A project's name after the word "projeto", unless the name already starts with it (#647). */
-const projectName = (prefix: string, name: string) =>
+export const projectName = (prefix: string, name: string) =>
   /^projeto(\s|$)/i.test(name) ? name : `${prefix} ${name}`;
 export const originLabel = (origin: RecordOrigin) =>
   origin.kind === "console"

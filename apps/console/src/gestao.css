@@ -44,6 +44,8 @@
     overflow-y: auto;
     /* URLs and long names break instead of widening the text past the box at 320 px. */
     overflow-wrap: anywhere;
+    /* From the text color, so the edge reads in both themes; black vanished on the dark surface. */
+    --terms-scroll-shadow: color-mix(in srgb, var(--color-text) 22%, transparent);
     padding: var(--space-3) var(--space-4);
     border-radius: var(--radius-sm);
     box-shadow: inset 0 0 0 1px var(--color-border-subtle);
@@ -56,10 +58,10 @@
         local,
       linear-gradient(transparent, var(--color-surface-2) 70%) bottom / 100% var(--space-8)
         no-repeat local,
-      radial-gradient(farthest-side at 50% 0, rgb(var(--shadow-color) / 0.18), transparent) top /
+      radial-gradient(farthest-side at 50% 0, var(--terms-scroll-shadow), transparent) top / 100%
+        var(--space-3) no-repeat scroll,
+      radial-gradient(farthest-side at 50% 100%, var(--terms-scroll-shadow), transparent) bottom /
         100% var(--space-3) no-repeat scroll,
-      radial-gradient(farthest-side at 50% 100%, rgb(var(--shadow-color) / 0.18), transparent)
-        bottom / 100% var(--space-3) no-repeat scroll,
       var(--color-surface-2);
   }
   .gestao-period {

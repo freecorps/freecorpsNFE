@@ -8,6 +8,7 @@ import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import type { Organization } from "../organizations/organizations";
 import { useDeployment, type ProductEnvironment } from "../lib/deployment";
+import { projectName } from "../lib/product-components";
 import { Button, buttonClass } from "../ui/button";
 import { FormField, Select } from "../ui/form";
 import { Callout, EmptyState, SkeletonBlock } from "../ui/layout";
@@ -52,7 +53,7 @@ export function integrationRecordMessage(error: unknown) {
     return undefined;
   const name =
     "integration" in data && typeof data.integration === "string" ? data.integration : null;
-  return `${name ? `Criado pelo projeto ${name}` : "Criado por um projeto"}; gerencie pelo sistema desse projeto. O painel altera só o que foi criado nele.`;
+  return `${name ? `Criado pelo ${projectName("projeto", name)}` : "Criado por um projeto"}; gerencie pelo sistema desse projeto. O painel altera só o que foi criado nele.`;
 }
 
 const readerRoles = "Leitura, Operador, Administrador ou Proprietário";

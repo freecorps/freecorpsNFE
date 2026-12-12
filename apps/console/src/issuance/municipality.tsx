@@ -22,10 +22,10 @@ const referenceScope = (scope: IssuanceScope, date: string) => ({
   date,
 });
 
-/** Name and UF of the typed IBGE code, so a wrong code shows before the request. */
 /** A table not yet published comes as a value; the boundaries say the same for a failed query. */
 const TABLE_UNAVAILABLE = "A tabela de municípios está indisponível agora. Digite o código IBGE.";
 
+/** Name and UF of the typed IBGE code, so a wrong code shows before the request. */
 export function MunicipalityName({ scope, code }: { scope: IssuanceScope; code: string }) {
   if (!/^\d{7}$/.test(code.trim()))
     return <>Use a busca pelo nome ou digite o código com 7 dígitos.</>;
