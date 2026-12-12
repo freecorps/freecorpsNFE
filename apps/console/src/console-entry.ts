@@ -1,5 +1,7 @@
 // The panel's entry (console.html, which the Worker serves to every page other than / and the
 // docs). Auth, Convex and the SPA load from here; the landing stays in index.html and entry.ts.
+import { showBootFailure } from "./session/boot-failure";
+
 const root = document.getElementById("root");
 // The session's Convex token travels while the (much larger) console code downloads; `main`
 // waits for it before the first render (session-boot.ts). Its failure is the usual flow.
@@ -22,11 +24,4 @@ else if (consoleHome || /^\/app\/[^/]+/.test(path)) {
     early.push(() => import("./organizations/organization-home"));
 }
 for (const load of early) void load().catch(() => undefined);
-void import("./main").catch(() => {
-  const failure = "Não foi possível carregar o painel. Recarregue a página para tentar novamente.";
-  // In the middle of the screen, where the loading notice was, without its spinner.
-  const label = root?.querySelector(".boot-loading__label");
-  root?.querySelector(".boot-loading__spinner")?.remove();
-  if (label) label.textContent = failure;
-  else if (root) root.textContent = failure;
-});
+void import("./main").catch(() => showBootFailure(root));
