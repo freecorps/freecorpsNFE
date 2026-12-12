@@ -1,4 +1,6 @@
-// Capturas da #647: node capture647.mjs <raiz do worktree> <antes|depois>
+// Capturas da #647: node capture.mjs <raiz do worktree> <antes|depois>
+// ONLY=<id>,<id> refaz só essas telas: mantém as demais capturas da pasta e troca no
+// report.json só as entradas refeitas, para pasta e relatório continuarem da mesma rodada.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -24,7 +26,16 @@ await withLocalBrowser(root, "capture-647", async () => {
   const site = currentLocalSiteUrl(worktreePaths(root));
   if (!keep) rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
-  const report = { label, captures: [] };
+  const previous = keep
+    ? (() => {
+        try {
+          return JSON.parse(readFileSync(join(out, "report.json"), "utf8")).captures;
+        } catch {
+          return [];
+        }
+      })()
+    : [];
+  const report = { label, captures: previous };
   const browser = await chromium.launch({ headless: true });
   try {
     const pace = localAuthPacer(report);
@@ -130,6 +141,7 @@ await withLocalBrowser(root, "capture-647", async () => {
             const axe = await new AxeBuilder({ page: p })
               .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
               .analyze();
+            report.captures = report.captures.filter((c) => c.name !== name);
             report.captures.push({
               name,
               overflow,
@@ -146,6 +158,7 @@ await withLocalBrowser(root, "capture-647", async () => {
               errors.length,
             );
           } catch (error) {
+            report.captures = report.captures.filter((c) => c.name !== name);
             report.captures.push({ name, failed: String(error.message).slice(0, 300) });
             console.log(name, "FALHOU", String(error.message).slice(0, 200));
             await p.screenshot({ path: join(out, `${name}-falha.png`) }).catch(() => {});

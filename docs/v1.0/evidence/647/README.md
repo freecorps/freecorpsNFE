@@ -44,8 +44,10 @@ embaixo):
 ![Termos de uso, Claro, 320 px](termos-light-320.png)
 ![Termos de uso, Escuro, 320 px](termos-dark-320.png)
 
-O conjunto completo (52 recortes) ficou fora do Git; [media.sha256](media.sha256)
-tem o hash de cada um.
+Os nove pares acima estão versionados nesta pasta, montados a partir dos
+recortes. Os 52 recortes individuais (26 por rodada) ficaram fora do Git, em
+`.ci-results/647/`; [media.sha256](media.sha256) tem o hash de cada um. O
+[result.json](result.json) desta pasta junta os `report.json` das duas rodadas.
 
 ## Não comprovado
 
