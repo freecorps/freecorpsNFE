@@ -148,11 +148,13 @@ não autorizado, conta ausente ou falha do provedor. Endereços não autorizados
 não criam contas nem enviam e-mail. Respostas de erro na validação de OTP usam
 400 genérico, preservando 429 por excesso de tentativas.
 
-A tela não afirma criação da conta nem envio, e diz o que acontece em cada
-caso sem dizer qual é: "Se ainda não houver uma conta com este e-mail e ele
-estiver autorizado neste painel, enviamos um código de verificação para ele.
-Se você já tem conta, entre ou recupere a senha." Nos perfis locais, que
-aceitam qualquer e-mail, a frase omite a autorização. O reenvio e a
+A tela não afirma criação da conta nem envio, e mostra o mesmo texto em todos
+os casos, sem dizer qual é. Primeiro fala com quem acabou de se cadastrar:
+"Procure o código de verificação de oito dígitos na caixa de entrada de
+<e-mail>. Ele vale por dez minutos." Depois, em texto secundário: "O código só
+chega a e-mail autorizado neste painel. Já tem conta com este e-mail? Entre ou
+recupere a senha.", com os links para o login e a recuperação. Nos perfis
+locais, que aceitam qualquer e-mail, a frase omite a autorização. O reenvio e a
 recuperação seguem o mesmo cuidado ("Se houver uma conta com este e-mail,
 enviamos um código…"). O cadastro continua no mesmo cartão com o campo do
 código e, verificado o e-mail, entra com a senha recém-digitada, mantida só na
