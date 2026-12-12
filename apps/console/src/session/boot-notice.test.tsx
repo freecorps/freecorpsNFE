@@ -10,7 +10,7 @@ import {
   Outlet,
   RouterProvider,
 } from "@tanstack/react-router";
-import { BootNotice } from "./boot-notice";
+import { BootNotice, readBootNotice } from "./boot-notice";
 
 afterEach(cleanup);
 
@@ -56,4 +56,17 @@ it("o aviso do console.html fica até o router mostrar a primeira rota, sem quad
   observer.disconnect();
   expect(shown.at(-1)).toBe("Painel");
   expect(shown.filter((text) => text === "")).toEqual([]);
+});
+
+it("o aviso do console.html volta pelo React no meio da tela, com o indicador; um texto estático segue como texto", () => {
+  const root = document.body.appendChild(document.createElement("div"));
+  root.innerHTML =
+    '<div class="boot-loading" role="status"><span class="boot-loading__spinner" aria-hidden="true"></span><p class="boot-loading__label">Carregando o painel…</p></div>';
+  render(<>{readBootNotice(root)}</>, { container: root });
+  expect(screen.getByRole("status").textContent).toBe("Carregando o painel…");
+  expect(root.querySelector(".boot-loading .boot-loading__spinner")).not.toBeNull();
+  cleanup();
+  root.textContent = "Termos de uso";
+  expect(readBootNotice(root)).toBe("Termos de uso");
+  root.remove();
 });

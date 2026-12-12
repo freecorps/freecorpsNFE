@@ -180,7 +180,10 @@ export function guideStructuredData(html: string, origin: string, path: string) 
 // legal-pages.ts (`indexable`); here, an indexable page gets the landing's treatment
 // (pageMetadata), and the others keep the `noindex` of console.html and of `/*`.
 const archiveDir = new URL("../../docs/termos/arquivo/", import.meta.url);
-const consoleLoading = '<div id="root">Carregando o painel…</div>';
+// The `#root` of console.html with its loading notice (session/boot-loading.css), as the formatter
+// lays it out over several lines.
+const consoleLoading =
+  /<div id="root">\s*<div class="boot-loading"[^>]*>\s*<span class="boot-loading__spinner"[^>]*><\/span>\s*<p class="boot-loading__label">Carregando o painel…<\/p>\s*<\/div>\s*<\/div>/;
 const consoleTitle = /<title>[^<]*<\/title>/;
 const escapeHtml = (value: string) =>
   value
@@ -192,7 +195,7 @@ const escapeHtml = (value: string) =>
 export const legalPageFile = (path: string) => `${path.slice(1)}.html`;
 
 export function legalPageHtml(consoleHtml: string, page: LegalPage, origin: string | null) {
-  if (!consoleHtml.includes(consoleLoading) || !consoleTitle.test(consoleHtml))
+  if (!consoleLoading.test(consoleHtml) || !consoleTitle.test(consoleHtml))
     throw new Error(
       "console.html sem o título ou o aviso de carregamento que a página legal troca",
     );

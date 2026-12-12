@@ -23,7 +23,10 @@ else if (consoleHome || /^\/app\/[^/]+/.test(path)) {
 }
 for (const load of early) void load().catch(() => undefined);
 void import("./main").catch(() => {
-  if (root)
-    root.textContent =
-      "Não foi possível carregar o painel. Recarregue a página para tentar novamente.";
+  const failure = "Não foi possível carregar o painel. Recarregue a página para tentar novamente.";
+  // In the middle of the screen, where the loading notice was, without its spinner.
+  const label = root?.querySelector(".boot-loading__label");
+  root?.querySelector(".boot-loading__spinner")?.remove();
+  if (label) label.textContent = failure;
+  else if (root) root.textContent = failure;
 });

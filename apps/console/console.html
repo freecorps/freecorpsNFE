@@ -15,13 +15,21 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="apple-mobile-web-app-title" content="Freecorps" />
     <title>Freecorps Fiscal · Painel</title>
+    <!-- Só o aviso de carregamento, pequeno: o CSS do painel chega depois (console-preload.ts). -->
+    <link rel="stylesheet" href="/src/session/boot-loading.css" />
   </head>
   <body>
     <!--
       O aviso é a primeira pintura enquanto o código do painel baixa (a única, numa rede lenta);
       depois vem a moldura com o esqueleto da página, que segue igual até o dado chegar (#565).
+      O React o redesenha igual (BootLoading, em src/session/boot-notice.tsx).
     -->
-    <div id="root">Carregando o painel…</div>
+    <div id="root">
+      <div class="boot-loading" role="status" aria-live="polite">
+        <span class="boot-loading__spinner" aria-hidden="true"></span>
+        <p class="boot-loading__label">Carregando o painel…</p>
+      </div>
+    </div>
     <script type="module" src="/src/console-entry.ts"></script>
   </body>
 </html>
