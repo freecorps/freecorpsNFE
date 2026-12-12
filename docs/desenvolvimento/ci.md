@@ -1332,9 +1332,9 @@ O workflow `CI alert` (`.github/workflows/ci-alert.yml`) roda por
 `workflow_run` quando o CI de um push na `main` termina: o deploy não espera
 esse CI ([Produção sem nova validação](#produção-sem-nova-validação)). Roda o
 código da `main`, com `issues: write`, sem segredo e sem checkout do código do
-run. Falha (`failure` ou `timed_out`) abre a issue `ci-alert`, atribuída ao
-dono, ou comenta na aberta; o CI verde do topo da `main` comenta e fecha a
-issue (`scripts/triage/ci-alert.mjs`). O roteiro está em
+run. Só o run do topo da `main` conta: falha (`failure` ou `timed_out`) abre
+a issue `ci-alert`, atribuída ao dono, ou comenta na aberta; verde comenta e
+fecha a issue (`scripts/triage/ci-alert.mjs`). O roteiro está em
 [monitoramento.md](../operacao/monitoramento.md#ci-vermelho-na-main).
 
 ### Reenvio por falha de infraestrutura

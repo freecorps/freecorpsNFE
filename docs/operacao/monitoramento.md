@@ -175,8 +175,10 @@ termina (`scripts/triage/ci-alert.mjs`).
   com a label `ci-alert`, atribuída ao dono, com o commit e o link do run.
   Com a issue já aberta, comenta nela: cada push vermelho é um commit
   diferente.
-- CI verde do topo da `main`: comenta e fecha a issue aberta. O run antigo
-  reexecutado que passa não fecha.
+- CI verde do topo da `main`: comenta e fecha a issue aberta.
+- Só conta o run do topo da `main`: o de um commit já superado, atrasado ou
+  reexecutado, não abre, não comenta nem fecha. Numa sequência de pushes
+  vermelhos, avisa o que for o topo quando o CI dele terminar.
 - Run cancelado não abre nem fecha. O run que nem iniciou fica com o
   [alerta de workflow que não inicia](../desenvolvimento/ci.md#workflow-que-não-inicia).
 - Uma falha de infraestrutura na primeira tentativa abre a issue e o

@@ -143,6 +143,16 @@ describe("alerta de CI vermelho na main", () => {
     expect(repository.issues[0]!.comments).toEqual([]);
   });
 
+  it("um run vermelho de um commit já superado não abre nem comenta: o topo diz o estado da main", async () => {
+    const fresh = fakeRepository([], "e".repeat(40));
+    expect(await run(fresh, "failure")).toEqual({ action: "none" });
+    expect(fresh.issues).toEqual([]);
+    const open = fakeRepository([openAlert()], "e".repeat(40));
+    expect(await run(open, "failure")).toEqual({ action: "none" });
+    expect(open.issues[0]!.comments).toEqual([]);
+    expect([...fresh.calls, ...open.calls].every((call) => call.startsWith("GET "))).toBe(true);
+  });
+
   it.each(["cancelled", "skipped", "neutral", "startup_failure"])(
     "um run %s não abre nem fecha o alerta",
     async (conclusion) => {

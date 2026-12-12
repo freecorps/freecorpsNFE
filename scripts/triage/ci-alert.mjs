@@ -77,15 +77,16 @@ export async function checkCi({
     await client.list(`/issues?state=open&labels=${encodeURIComponent(ALERT_LABEL)}&per_page=100`)
   ).filter((/** @type {{ pull_request?: unknown }} */ issue) => !issue.pull_request);
 
+  // Só o topo da `main` diz o estado dela: um run de um commit já superado (atrasado ou
+  // reexecutado) não abre, não comenta e não fecha. Num burst de pushes vermelhos, o do topo avisa.
+  /** @type {{ commit: { sha: string } }} */
+  const main = await client.get("/branches/main");
+  if (main.commit.sha !== headSha) {
+    log(`run ${runId}: ${headSha} não é o topo da main, o alerta fica como está`);
+    return { action: "none" };
+  }
+
   if (!failed) {
-    // Só o topo da `main` prova que ela voltou: um run antigo reexecutado que passa não diz nada
-    // do commit que está publicado.
-    /** @type {{ commit: { sha: string } }} */
-    const main = await client.get("/branches/main");
-    if (main.commit.sha !== headSha) {
-      log(`run ${runId}: ${headSha} não é o topo da main, o alerta fica como está`);
-      return { action: "none" };
-    }
     if (open.length === 0) log(`run ${runId}: verde, nenhum alerta aberto`);
     for (const { number } of open) {
       log(`#${number}: fecha${suffix}`);
