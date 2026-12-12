@@ -104,10 +104,13 @@ function OrganizationList() {
     const first = Object.keys(refused)[0];
     // Without the text of the version, the box stays disabled: what is missing is a reload.
     const box = document.getElementById(TERMS_FIELD);
-    if (first === TERMS_FIELD && box instanceof HTMLInputElement && box.disabled) {
+    if (first === TERMS_FIELD && !(box instanceof HTMLInputElement && !box.disabled)) {
       setErrors({});
       setError(
-        "Esta página não tem o texto dos termos de uso em vigor. Recarregue a página para ler os termos antes de aceitar.",
+        box
+          ? "Esta página não tem o texto dos termos de uso em vigor. Recarregue a página para ler os termos antes de aceitar."
+          : // The acceptance is a lazy chunk: sent before it arrived, there is no box to point at yet.
+            "Os termos de uso ainda estão carregando. Leia-os e marque o aceite para criar a organização.",
       );
       return;
     }
