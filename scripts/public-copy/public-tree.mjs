@@ -741,6 +741,11 @@ export const findingAllowlist = [
       1,
       "Pessoa a quem o alerta de deploy vermelho é atribuído",
     ],
+    [
+      ".github/workflows/ci-alert.yml",
+      1,
+      "Pessoa a quem o alerta de CI vermelho na main é atribuído",
+    ],
     // A LGPD (art. 41, §1º) exige divulgar a identidade do encarregado.
     [
       "docs/termos/arquivo/politica-de-privacidade-2026-11-01.md",

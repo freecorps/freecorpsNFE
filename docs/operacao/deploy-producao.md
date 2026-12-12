@@ -19,7 +19,9 @@ de e-mail ficam no [Ember Mail](email.md), fora deste repositório. A
 
 O workflow `Deploy production` publica uma atualização a cada push na `main`.
 A validação é o `Validate` da PR; o push não roda o CI de novo
-([CI](../desenvolvimento/ci.md#produção-sem-nova-validação)). Backend e
+([CI](../desenvolvimento/ci.md#produção-sem-nova-validação)). O CI do push
+na `main` não segura o deploy; quando ele termina vermelho, o
+[alerta de CI](monitoramento.md#ci-vermelho-na-main) abre uma issue. Backend e
 frontend recebem o mesmo SHA.
 A limpeza inicial não faz parte do deploy e nunca se repete em um retry.
 
