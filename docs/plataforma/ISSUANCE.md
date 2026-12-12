@@ -1108,6 +1108,14 @@ pedido em vez de consultar.
 | `issuanceConsole.cancel`         | mutation | `owner`, `admin`, `operator` | `requestCancellation` com motivo                                                                                                                                |
 | `issuanceConsole.artifactTicket` | mutation | leitura                      | Ticket de um minuto para baixar um XML ou o DANFSe da emissão                                                                                                   |
 
+Na lista, "Exportar XMLs da competência" pede o lote dos XMLs das NFS-e da
+empresa e do ambiente numa competência (`AAAA-MM`), para o fechamento contábil
+(#746). Qualquer papel de leitura da empresa o pede; o pedido é uma exportação
+(`exports.create` com `selection.kind: "nfse-competence"`), gerada em segundo
+plano e baixada em Exportações, com ZIP dos XMLs preservados e relatório de
+conferência. Formato, acesso e limites em
+[EXPORTS.md](EXPORTS.md#lote-de-xmls-das-nfs-e-por-competência).
+
 Permissões: as de membro em [Acesso e escopos](#acesso-e-escopos), conferidas
 pelo `issuanceAccess`, sem projeto ([ADR 0005](../adr/0005-console-sem-projeto.md)).
 A tela escolhe só a empresa (`company-context.tsx`); leitura exige acesso a ela

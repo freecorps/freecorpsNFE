@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import { ConvexError } from "convex/values";
 import { ExportDocument, Exports } from "./exports";
+import { CompetenceExport, previousCompetence } from "../issuance/competence-export";
 import { UsageErrorNotice, usageErrorMessage } from "../billing/usage-errors";
 
 const state = vi.hoisted(() => ({
@@ -367,4 +368,108 @@ it("o aviso da exportação de um documento diz que ela expirou quando o prazo p
   await waitFor(() =>
     expect(screen.getByRole("alert").textContent).toMatch(/A exportação expirada/),
   );
+});
+
+it("lote de NFS-e: pede a competência escolhida e propõe o mês anterior em Brasília", async () => {
+  // 09/10/2026 em Brasília: o fechamento padrão é setembro.
+  expect(previousCompetence("2026-10-09")).toBe("2026-09");
+  expect(previousCompetence("2027-01-02")).toBe("2026-12");
+  state.mutate.mockResolvedValue(job({ selection: { kind: "nfse-competence" } }));
+  render(
+    <CompetenceExport
+      scope={{
+        organizationId: "org" as never,
+        companyId: "empresa" as never,
+        environment: "sandbox",
+      }}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Exportar XMLs da competência" }));
+  const month = screen.getByLabelText("Competência") as HTMLInputElement;
+  expect(month.value).toBe("2026-09");
+  // O campo recebe o foco; vazio, a confirmação fica indisponível.
+  expect(document.activeElement).toBe(month);
+  fireEvent.change(month, { target: { value: "" } });
+  expect(
+    (screen.getByRole("button", { name: "Confirmar exportação" }) as HTMLButtonElement).disabled,
+  ).toBe(true);
+  fireEvent.change(month, { target: { value: "2026-10" } });
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar exportação" }));
+  });
+  expect(state.mutate).toHaveBeenCalledWith("exports:create", {
+    organizationId: "org",
+    environment: "sandbox",
+    key: expect.any(String),
+    selection: { kind: "nfse-competence", companyId: "empresa", competence: "2026-10" },
+  });
+  expect(screen.getByRole("status").textContent).toContain(
+    "Exportação de outubro de 2026 solicitada",
+  );
+});
+
+it("lote de NFS-e pronto mostra a conferência, avisa o lote incompleto e oferece o relatório", () => {
+  state.results = [
+    job({
+      state: "succeeded",
+      parts: 1,
+      selection: { kind: "nfse-competence", companyId: "empresa", competence: "2026-09" },
+      description: { companyName: "Prestadora Sintética", cnpj: "11222333000181" },
+      conference: {
+        notes: 3,
+        authorized: 2,
+        cancelled: 0,
+        processing: 1,
+        rejected: 0,
+        cancellationPending: 0,
+        unavailable: 0,
+        complete: false,
+        totals: [
+          { situation: "authorized", currency: "BRL", count: 1, amount: "10.00", brl: "10.00" },
+          { situation: "authorized", currency: "USD", count: 1, amount: "2.00", brl: "10.40" },
+        ],
+      },
+      // The mocked paginated query answers the job rows for the parts list too.
+      format: "csv",
+      sequence: 0,
+      size: 1,
+      sha256: "00",
+    }),
+  ];
+  render(<Exports org={org(true)} />);
+  expect(screen.getByText("XMLs das NFS-e de setembro de 2026")).toBeTruthy();
+  expect(screen.getByText(/Prestadora Sintética, CNPJ 11\.222\.333\/0001-81/)).toBeTruthy();
+  expect(screen.getByText(/Lote incompleto: 1 nota aguarda o fisco/)).toBeTruthy();
+  expect(screen.getByText("USD 2,00 (R$ 10,40)")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Ver arquivos para download" }));
+  expect(
+    screen.getByRole("button", { name: "Baixar relatório de conferência (.csv)" }),
+  ).toBeTruthy();
+  expect(screen.getByText(/Nenhum XML nesta competência/)).toBeTruthy();
+});
+
+it("lote de NFS-e de competência sem notas diz isso no próprio cartão", () => {
+  state.results = [
+    job({
+      state: "succeeded",
+      parts: 1,
+      selection: { kind: "nfse-competence", companyId: "empresa", competence: "2025-01" },
+      description: { companyName: "Prestadora Sintética", cnpj: "11222333000181" },
+      conference: {
+        notes: 0,
+        authorized: 0,
+        cancelled: 0,
+        processing: 0,
+        rejected: 0,
+        cancellationPending: 0,
+        unavailable: 0,
+        complete: true,
+        totals: [],
+      },
+    }),
+  ];
+  render(<Exports org={org(true)} />);
+  expect(
+    screen.getByText("Nenhuma NFS-e com competência em janeiro de 2025 nesta empresa e ambiente."),
+  ).toBeTruthy();
 });

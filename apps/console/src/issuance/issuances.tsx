@@ -31,6 +31,7 @@ import {
   nfseProfileArgs,
 } from "../lib/page-queries";
 import { IssuanceForm, SimulatorTip } from "./issuance-form";
+import { CompetenceExport } from "./competence-export";
 import {
   ProductionNote,
   ProductionSummary,
@@ -865,6 +866,10 @@ function IssuanceList({
           Somente leitura: proprietários, administradores e operadores pedem emissões e
           cancelamentos.
         </p>
+      )}
+      {/* A chave descarta o retorno de um pedido anterior ao trocar de empresa ou ambiente. */}
+      {profileMissing ? null : (
+        <CompetenceExport key={`${scope.companyId}:${scope.environment}`} scope={scope} />
       )}
       <Card label="Filtros de emissões">
         <FilterFrame narrow={narrow} filtered={filtered}>

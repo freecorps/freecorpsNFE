@@ -101,6 +101,8 @@ Acompanhe por <Op id="getIssuance" />, com `companyId` na query, ou pelos webhoo
 
 Com a emissão autorizada, `issuance.artifacts` lista os arquivos, cada um com `kind`, `sha256` e `size`. Baixe por <Op id="downloadIssuanceArtifact" />: `nfse` é o XML da nota e `danfse` é o PDF.
 
+Para o fechamento contábil, o painel exporta de uma vez os XMLs das notas de uma competência: em Emissões NFS-e, escolha a empresa e o ambiente e use "Exportar XMLs da competência". O mês é o da competência da nota, não o da emissão nem o do pagamento. O pacote fica em Exportações por 24 horas, com um ZIP dos XMLs originais, sem alteração (as autorizadas em `autorizadas/`; as canceladas e seus eventos em `canceladas/`), e um relatório `.csv` de conferência: cada nota com situação, valores em reais e, na exportação, moeda e valor de origem, as somas por moeda e as pendências. O lote só sai pelo painel; a API não tem essa rota.
+
 ## Cancelar [#cancelar]
 
 <Op id="cancelIssuance" />, com `Idempotency-Key` e o corpo `{ companyId, reasonCode, reason }`. `reasonCode` é `"1"` para erro na emissão, `"2"` para serviço não prestado ou `"9"` para outros. `reason` tem de 15 a 255 caracteres. Só uma nota `authorized` pode ser cancelada. O resultado chega por `issuance.cancelled` ou `issuance.cancellation_rejected`.

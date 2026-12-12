@@ -10,7 +10,42 @@ export const exportSelection = v.union(
     companyId: v.id("companies"),
     projectId: v.id("projects"),
   }),
+  /**
+   * The XMLs of the NFS-e a company issued in one competence (`AAAA-MM`), for the accounting
+   * close (#746): console only, under the member's company access.
+   */
+  v.object({
+    kind: v.literal("nfse-competence"),
+    companyId: v.id("companies"),
+    competence: v.string(),
+  }),
 );
+/** Format of a part: the JSON Lines package, or the ZIP of XMLs and the CSV report of NFS-e. */
+export const partFormat = v.union(v.literal("jsonl"), v.literal("zip"), v.literal("csv"));
+/** Persisted counts of an NFS-e export (#746): the report's summary, read by the console. */
+export const nfseConference = v.object({
+  notes: v.number(),
+  authorized: v.number(),
+  cancelled: v.number(),
+  processing: v.number(),
+  rejected: v.number(),
+  /** Authorized notes with a cancellation still waiting for the tax authority. */
+  cancellationPending: v.number(),
+  /** Notes whose preserved XML was missing or failed its size or SHA-256. */
+  unavailable: v.number(),
+  /** No pending note, pending cancellation nor unavailable file. */
+  complete: v.boolean(),
+  /** Exact decimal sums per situation and currency of the service: original and in reais. */
+  totals: v.array(
+    v.object({
+      situation: v.union(v.literal("authorized"), v.literal("cancelled")),
+      currency: v.string(),
+      count: v.number(),
+      amount: v.string(),
+      brl: v.string(),
+    }),
+  ),
+});
 export const exportState = v.union(
   v.literal("running"),
   v.literal("succeeded"),
@@ -95,6 +130,8 @@ export const exportTables = {
     // The pending expiry job, so a restore can tell which deadlines lost their job.
     expireJobId: v.optional(v.id("_scheduled_functions")),
     code: v.optional(v.string()),
+    // Summary of an NFS-e export, written by the commit that ends it.
+    conference: v.optional(nfseConference),
     // Origin side of an assisted export (ADR 0009, §7): the request it delivers. The operator
     // attaches the parts generated in the isolated destination; no worker runs here.
     assistedRequestId: v.optional(v.id("assistedExports")),
@@ -111,6 +148,9 @@ export const exportTables = {
     storageId: v.id("_storage"),
     sha256: v.string(),
     size: v.number(),
+    // Absent: the `.jsonl.gz` part. An NFS-e export writes a ZIP of XMLs and a CSV fragment of
+    // the report, both with the step's sequence.
+    format: v.optional(v.union(v.literal("zip"), v.literal("csv"))),
   })
     .index("by_exportId_and_sequence", ["exportId", "sequence"])
     .index("by_storageId", ["storageId"]),
