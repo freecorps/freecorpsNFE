@@ -26,12 +26,14 @@ await withLocalBrowser(root, "capture-647", async () => {
   const site = currentLocalSiteUrl(worktreePaths(root));
   if (!keep) rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
+  // A partial rerun needs the full run's report: without it the other captures would stay in the
+  // folder but leave the report, so the run stops instead of writing a partial report.
   const previous = keep
     ? (() => {
         try {
           return JSON.parse(readFileSync(join(out, "report.json"), "utf8")).captures;
         } catch {
-          return [];
+          throw new Error(`ONLY pede ${join(out, "report.json")} de uma rodada completa.`);
         }
       })()
     : [];
