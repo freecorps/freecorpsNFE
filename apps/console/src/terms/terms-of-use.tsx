@@ -12,6 +12,7 @@ import { Button } from "../ui/button";
 import { ConfirmDialog } from "../ui/dialog";
 import { Checkbox } from "../ui/form";
 import { Callout } from "../ui/layout";
+import { Icon } from "../ui/icons";
 
 /**
  * The terms of use as archived (#586), operator clause included: `docs/termos/arquivo/<version>.md`
@@ -57,7 +58,8 @@ export function TermsOfUseText({ version }: { version: string }) {
         role="region"
         aria-label={`Texto dos termos de uso de ${termsOfUseDate(version)}`}
       >
-        <TermsText text={text} />
+        {/* Inside "Criar organização" or the notice's dialog, below their level-2 title. */}
+        <TermsText text={text} headingLevel={3} />
       </div>
       <p className="ui-help">Termos de uso de {termsOfUseDate(version)}.</p>
     </div>
@@ -89,23 +91,37 @@ export function TermsOfUseAcceptance({
   accepted,
   onChange,
   disabled,
+  id,
+  error,
 }: {
   version: string;
   accepted: boolean;
   onChange: (accepted: boolean) => void;
   disabled?: boolean;
+  /** The box's id, for a form that points at it when it is left unchecked. */
+  id?: string;
+  error?: string;
 }) {
   const shown = archivedTermsOfUse[version] !== undefined;
   return (
     <div className="ui-stack">
       <TermsOfUseText version={version} />
       <Checkbox
+        id={id}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error && id ? `${id}-error` : undefined}
         checked={accepted && shown}
         disabled={disabled || !shown}
         required
         onChange={(event) => onChange(event.target.checked)}
         label="Li e aceito os termos de uso, com a cláusula de operadora, e declaro que posso representar a organização"
       />
+      {error ? (
+        <p id={id ? `${id}-error` : undefined} className="ui-error-text">
+          <Icon name="danger" />
+          <span>{error}</span>
+        </p>
+      ) : null}
     </div>
   );
 }

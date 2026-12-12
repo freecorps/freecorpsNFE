@@ -222,6 +222,14 @@
   .app-nav .app-nav__item[aria-current="page"] > .ui-icon {
     color: var(--color-primary-text);
   }
+  /* Sem fundo nem sombra em cores forçadas: o item atual leva a cor de seleção do sistema (#658). */
+  @media (forced-colors: active) {
+    .app-nav .app-nav__item[aria-current="page"],
+    .app-nav .app-nav__item[aria-current="page"] > .ui-icon {
+      color: HighlightText;
+      background: Highlight;
+    }
+  }
   .app-nav__text {
     flex: 1;
     min-width: 0;

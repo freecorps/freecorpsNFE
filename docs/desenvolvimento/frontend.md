@@ -1338,6 +1338,22 @@ esquecer a falha, um `resetKey`.
   `Frame`, devolve o foco ao controle quando ele volta a ficar ativo e o foco
   ainda está no `body`; um clique ou o foco em outro lugar no meio do caminho
   cancela a devolução. A paginação de Documentos ainda não devolve o foco.
+- Página atual (#658): o `Link` do TanStack Router põe `aria-current="page"`
+  em todo link cujo destino é prefixo da rota aberta, e o valor passado à mão
+  não vence. Link para uma rota acima da tela (voltar à lista, "Importar XML"
+  dentro de Consultar DANFE, "Voltar à organização") leva
+  `activeOptions={{ exact: true }}`; a lateral decide pelo `current` de cada
+  destino. `navigation.test.tsx` confere que cada tela marca só o próprio
+  destino.
+- Nomes repetidos (#658): ação que se repete por linha leva a linha no nome
+  acessível, começando pelo texto visível ("Revogar <chave>", "Detalhes
+  técnicos: <ação>, <hora>", "Como conta: <unidade>").
+- Formulário envia e aponta o que falta, sem botão desabilitado sem motivo:
+  "Criar organização" leva o foco ao primeiro campo pendente, inclusive o
+  aceite dos termos (#658).
+- Cores forçadas (alto contraste do Windows) apagam `box-shadow` e fundos: o
+  botão ganha borda `ButtonText`, e o item atual da lateral e a aba atual
+  ganham `Highlight`/`HighlightText` (`ui.css` e `app-shell.css`).
 - XML, JSON e texto de terceiros são renderizados como texto (`CodeBlock`),
   nunca como HTML executável.
 - Redirecionamentos internos passam por `safeRedirect`; a CSP não aceita script

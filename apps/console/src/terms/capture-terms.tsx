@@ -86,15 +86,20 @@ export function termsBlocks(text: string): Block[] {
     });
 }
 
-/** The text of the terms; a paragraph that opens a list stays with it, as one lead. */
-export function TermsText({ text }: { text: string }) {
+/**
+ * The text of the terms; a paragraph that opens a list stays with it, as one lead. Its headings
+ * are level 2 on a page of their own; inside a section (the creation form), one level below it,
+ * so the text does not join the page's own outline (#658).
+ */
+export function TermsText({ text, headingLevel = 2 }: { text: string; headingLevel?: 2 | 3 }) {
   const blocks = termsBlocks(text);
   const shown: ReactNode[] = [];
+  const Title = `h${headingLevel}` as const;
   const render = (block: Block, key: number) =>
     block.kind === "heading" ? (
-      <h2 key={key} className="capture-terms__heading">
+      <Title key={key} className="capture-terms__heading">
         {block.text}
-      </h2>
+      </Title>
     ) : block.kind === "paragraph" ? (
       <p key={key}>{block.text}</p>
     ) : (

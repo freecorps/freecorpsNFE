@@ -145,6 +145,7 @@ export function HomeRecent({
           <Card
             flush
             title="Últimos documentos"
+            headingLevel={3}
             actions={
               company ? (
                 <Link
@@ -196,6 +197,7 @@ export function HomeRecent({
             <Card
               flush
               title="Últimas importações"
+              headingLevel={3}
               actions={
                 company ? (
                   <Link

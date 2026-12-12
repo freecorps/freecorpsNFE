@@ -51,6 +51,7 @@ export function OrganizationSettingsRoute() {
             className={buttonClass()}
             to="/app/$organizationSlug"
             params={{ organizationSlug: org.slug }}
+            activeOptions={{ exact: true }}
           >
             Voltar à organização
           </Link>

@@ -630,6 +630,7 @@ function ConnectProject({ org, contextKey, projectId }: Props & { projectId: str
             className="ui-link"
             to="/app/$organizationSlug/developer/$developerSection"
             params={{ organizationSlug: org.slug, developerSection: "connect" }}
+            activeOptions={{ exact: true }}
           >
             Começar com um projeto novo
           </Link>

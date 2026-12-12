@@ -1,0 +1,112 @@
+{
+  "appHeadings": [
+    "H1:Organizações",
+    "H2:Suas organizações",
+    "H2:Criar organização"
+  ],
+  "createEnabled": true,
+  "focusAfterEmpty": "organization-name",
+  "focusAfterName": "organization-terms",
+  "termsError": "Marque o aceite dos termos de uso para criar a organização.",
+  "axeApp": [
+    "label-content-name-mismatch: .app-brand"
+  ],
+  "forced": {
+    "forcedMatches": true,
+    "navCurrent": {
+      "border": "0px none rgb(0, 0, 0)",
+      "bg": "rgb(26, 235, 255)",
+      "color": "rgb(0, 0, 0)"
+    },
+    "navOther": {
+      "border": "0px none rgb(255, 255, 0)",
+      "bg": "rgba(0, 0, 0, 0)",
+      "color": "rgb(255, 255, 0)"
+    },
+    "tabCurrent": {
+      "border": "0px none rgb(0, 0, 0)",
+      "bg": "rgb(26, 235, 255)",
+      "color": "rgb(0, 0, 0)"
+    },
+    "tabOther": {
+      "border": "0px none rgb(255, 255, 0)",
+      "bg": "rgba(0, 0, 0, 0)",
+      "color": "rgb(255, 255, 0)"
+    },
+    "rotate": {
+      "border": "1px solid rgb(255, 255, 255)",
+      "bg": "rgb(0, 0, 0)",
+      "color": "rgb(255, 255, 255)"
+    },
+    "revoke": {
+      "border": "1px solid rgb(255, 255, 255)",
+      "bg": "rgba(0, 0, 0, 0)",
+      "color": "rgb(255, 255, 255)"
+    },
+    "create": {
+      "border": "1px solid rgb(255, 255, 255)",
+      "bg": "rgb(0, 0, 0)",
+      "color": "rgb(255, 255, 255)"
+    }
+  },
+  "axeKeys": [],
+  "current companies/pn7008rtszddz5kvxwq80zvms58kzgh1": [
+    "EmpresasGC"
+  ],
+  "axe companies/pn7008rtszddz5kvxwq80zvms58kzgh1": [],
+  "current imports/danfe": [
+    "Consultar DANFEGF"
+  ],
+  "axe imports/danfe": [],
+  "homeHeadings": [
+    "H1:Início",
+    "H2:Tudo em dia",
+    "H2:Sua tarefa",
+    "H3:Importar XML",
+    "H2:Neste mês",
+    "H3:Documentos",
+    "H3:Emissões NFS-e",
+    "H3:Importações",
+    "H2:Recentes",
+    "H3:Últimos documentos",
+    "H3:Últimas importações"
+  ],
+  "usageNames": [
+    "Como conta: Arquivos importados",
+    "Como conta: Documentos únicos",
+    "Como conta: Capturas admitidas",
+    "Como conta: Consultas de CNPJ",
+    "Como conta: Volume recebido",
+    "Como conta: Avisos por webhook",
+    "Como conta: Tentativas técnicas",
+    "Como conta: NFS-e emitidas"
+  ],
+  "axeUsage": [],
+  "operationsNames": [
+    "Investigar esta referência: Chave de API criada, 12/12/2026, 08:42",
+    "Detalhes técnicos: Chave de API criada, 12/12/2026, 08:42",
+    "Investigar esta referência: Empresa concedida ao projeto, 12/12/2026, 08:42",
+    "Detalhes técnicos: Empresa concedida ao projeto, 12/12/2026, 08:42",
+    "Investigar esta referência: Projeto criado, 12/12/2026, 08:42",
+    "Detalhes técnicos: Projeto criado, 12/12/2026, 08:42",
+    "Investigar esta referência: Empresa cadastrada, 12/12/2026, 08:42",
+    "Detalhes técnicos: Empresa cadastrada, 12/12/2026, 08:42",
+    "Investigar esta referência: Termos de uso aceitos, 12/12/2026, 08:42",
+    "Detalhes técnicos: Termos de uso aceitos, 12/12/2026, 08:42",
+    "Investigar esta referência: Organização criada, 12/12/2026, 08:42",
+    "Detalhes técnicos: Organização criada, 12/12/2026, 08:42"
+  ],
+  "axeOperations": [],
+  "reformClipped 320": [],
+  "reformClipped 360": [],
+  "reformClipped 375": [],
+  "reformClipped 600": [],
+  "reformClipped 640": [],
+  "reformClipped 700": [],
+  "reformClipped 820": [],
+  "reformClipped 821": [],
+  "reformClipped 900": [],
+  "reformClipped 1024": [],
+  "reformClipped 1280": [],
+  "reformClipped 1440": []
+}

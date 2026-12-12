@@ -24,13 +24,15 @@ export function HomeLink({
     <Link
       to="/app/$organizationSlug"
       params={{ organizationSlug: slug }}
+      // "Voltar ao painel" numa página da organização não é a página atual (#658).
+      activeOptions={{ exact: true }}
       className={className}
       {...rest}
     >
       {children}
     </Link>
   ) : (
-    <Link to="/console" className={className} {...rest}>
+    <Link to="/console" activeOptions={{ exact: true }} className={className} {...rest}>
       {children}
     </Link>
   );

@@ -721,6 +721,10 @@ describe("Início", () => {
     const recent = screen.getByRole("region", { name: "Recentes" });
     expect(within(recent).getByText("Nenhum documento recebido nesta empresa ainda.")).toBeTruthy();
     expect(within(recent).queryByRole("region", { name: "Últimas importações" })).toBeNull();
+    // A subsection of "Recentes", one level below it (#658).
+    expect(
+      within(recent).getByRole("heading", { level: 3, name: "Últimos documentos" }),
+    ).toBeTruthy();
   });
   it("leva o developer às integrações, sem dados fiscais", () => {
     setHome({
