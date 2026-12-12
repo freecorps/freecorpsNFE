@@ -7,6 +7,7 @@ import { proxyAuthentication } from "../../apps/console/auth-proxy";
 import { proxyApi } from "../../apps/console/api-proxy";
 import { ERROR_PATH, relayClientError, reportWorkerError } from "../../apps/console/error-relay";
 import { withSecurityHeaders } from "../../apps/console/security-headers";
+import { dispatchUptimeMonitor, type UptimeDispatchEnv } from "../../apps/console/uptime-dispatch";
 
 export default {
   async fetch(request, env, ctx) {
@@ -20,7 +21,11 @@ export default {
       return withSecurityHeaders(Response.json({ code: "WORKER_ERROR" }, { status: 500 }));
     }
   },
-} satisfies ExportedHandler<InstallationWorkerEnv>;
+  // The Cron Trigger asks GitHub for a run of `Uptime monitor` (apps/console/uptime-dispatch.ts).
+  async scheduled(_controller, env, ctx) {
+    ctx.waitUntil(dispatchUptimeMonitor(env));
+  },
+} satisfies ExportedHandler<InstallationWorkerEnv & UptimeDispatchEnv>;
 
 const relayTarget = (env: InstallationWorkerEnv) => ({
   site: env.BACKEND_SITE_URL,

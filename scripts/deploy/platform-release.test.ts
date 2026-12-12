@@ -149,6 +149,13 @@ it("publica a API REST no mesmo Worker, em host próprio e com o IP assinado", (
   ]);
   expect(worker.secrets.required).toEqual(["AUTH_PROXY_SECRET"]);
 });
+it("dispara o Uptime monitor do repositório do projeto a cada 5 minutos, sem exigir o token no deploy", () => {
+  const worker = releaseWorker(releaseTarget(plan), "/repo");
+  expect(worker.triggers).toEqual({ crons: ["*/5 * * * *"] });
+  expect(worker.vars.UPTIME_REPOSITORY).toBe("freecorps/freecorpsNFE");
+  // The owner sets the token after the deploy; requiring it would fail every release until then.
+  expect(worker.secrets.required).not.toContain("UPTIME_DISPATCH_TOKEN");
+});
 it.each(["push", "workflow_dispatch"])(
   "exige SHA aprovado, plano e credencial do alvo aprovado em %s",
   (event) => {

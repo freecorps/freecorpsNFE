@@ -102,8 +102,12 @@ depois da última ocorrência.
 
 ## Site fora do ar
 
-O workflow `Uptime monitor` (`.github/workflows/uptime-monitor.yml`) roda a
-cada 5 minutos e por `workflow_dispatch`. Ele lê
+O workflow `Uptime monitor` (`.github/workflows/uptime-monitor.yml`) roda por
+`workflow_dispatch` a cada 5 minutos, disparado pelo Cron Trigger do Worker de
+produção, e pelo próprio `schedule` de 5 minutos, que fica de reserva. O
+agendador do GitHub descarta disparos: em dezembro de 2026, o `schedule`
+sozinho rodou 2 vezes em cerca de 34 horas. O `workflow_dispatch` não passa
+por esse agendador. Ele lê
 `https://api.nfe.freecorps.com.br/health` (espera `status: "ok"` e um SHA) e
 `https://nfe.freecorps.com.br/build.json` (espera um SHA), os endereços de
 `deploy/platform-release.json`, com três tentativas de 15 segundos, 20
@@ -124,6 +128,32 @@ não query, porque o resultado de uma query pode vir do cache enquanto a tabela
 não muda. Com o banco sem responder, o `/health` devolve `503` com
 `{"status":"unavailable"}`; com a configuração inválida,
 `{"status":"misconfigured"}`. Nenhum dos dois diz o erro.
+
+### Disparo pelo Worker
+
+O Worker de produção tem o Cron Trigger `*/5 * * * *`
+(`releaseWorker` em `scripts/lib/platform-release.mjs`). A cada disparo, ele
+pede um run do `Uptime monitor` na `main` do repositório de
+`UPTIME_REPOSITORY` (`apps/console/uptime-dispatch.ts`). A sonda continua no
+GitHub, de fora da Cloudflare e do Convex; o Worker só agenda.
+
+- O token fica no segredo `UPTIME_DISPATCH_TOKEN` do Worker: um token
+  fine-grained com dono do recurso na organização `freecorps` (que pode
+  pedir a aprovação do token), só para este repositório, com a permissão
+  `Actions: Read and write` e nada mais, criado por quem tem escrita no
+  repositório. Um token com dono pessoal recebe `404`. Um token com validade
+  vence sem aviso e devolve o monitor ao `schedule`: anote a data de troca. O deploy não o exige nem o apaga.
+  Sem ele, o cron não faz nada e só o `schedule` do GitHub roda.
+- Para pôr ou trocar o token:
+  `bunx wrangler secret put UPTIME_DISPATCH_TOKEN --name <worker de deploy/platform-release.json>`,
+  com a conta da Cloudflare da produção.
+- Recusa do GitHub aparece no log do Worker (`bunx wrangler tail` ou Real-time
+  Logs no painel da Cloudflare; o Worker não grava logs) como
+  `uptime_dispatch refused status=<código>` (401: token vencido ou revogado;
+  403 ou 404: token sem a permissão); GitHub fora do ar, como
+  `uptime_dispatch unreachable`. O log nunca traz o token nem a resposta.
+- Com a Cloudflare fora, o cron também para; o `schedule` do GitHub é a
+  reserva, no melhor esforço.
 
 ### Ao receber a issue
 
@@ -177,10 +207,10 @@ revisão, não lê nada.
 ## Limites
 
 - **Atraso do agendador.** O GitHub atrasa ou pula execuções agendadas sob
-  carga; o aviso de site fora do ar é o melhor esforço, não uma garantia de 5
-  minutos. Uma sonda de outro provedor (Cloudflare Health Checks, que pede o
-  plano Pro na zona, ou um serviço externo de uptime) daria um prazo
-  garantido: é uma decisão de conta e custo do dono.
+  carga. Com o token no Worker, o prazo de 5 minutos vem do Cron Trigger da
+  Cloudflare; sem ele, ou com a Cloudflare fora, o aviso depende do
+  `schedule` do GitHub e é o melhor esforço. Um `workflow_dispatch` ainda
+  espera um runner livre.
 - **`/health` lê o banco, não as filas.** Ele prova que o Worker, o Convex e
   uma transação no banco respondem; funções agendadas e filas paradas
   aparecem em `bunx convex run operatorSummary:stopped`, não no monitor. Cada

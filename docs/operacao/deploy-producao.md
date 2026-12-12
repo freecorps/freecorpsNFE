@@ -81,6 +81,11 @@ As credenciais existentes podem ser reutilizadas. A variável
 e o build do console a recusa (`consoleEnvironment`). Better Auth, proxy assinado e e-mail são
 configurados no backend e no Worker conforme [instalacao-propria.md](instalacao-propria.md).
 O segredo `AUTH_PROXY_SECRET` precisa ser igual nos dois serviços.
+O Worker de produção também tem o Cron Trigger de 5 minutos que dispara o
+`Uptime monitor`, com a variável `UPTIME_REPOSITORY` e o segredo opcional
+`UPTIME_DISPATCH_TOKEN`, que o deploy não exige nem apaga
+([monitoramento.md](monitoramento.md#disparo-pelo-worker)). Os "crons
+desligados" abaixo são os do Convex.
 O workflow não cria contas humanas nem configura secrets. A operação
 `bootstrap` cria somente a sonda sintética de persistência, de forma idempotente,
 e, como o `release`, chama o aviso dos termos de uso descrito abaixo.
