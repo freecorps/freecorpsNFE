@@ -11,12 +11,12 @@ import { Button, buttonClass } from "../ui/button";
 import { FormField, Input, controlProps, focusField, type FieldErrors } from "../ui/form";
 import { Icon } from "../ui/icons";
 import { Callout, Card, EmptyState, Page, PageHeader, SkeletonBlock } from "../ui/layout";
+import { Pending, Feedback, failure, textField, labels } from "./organization-forms";
+import { preloadWhenIdle } from "../lib/when-idle";
 
 /** "Essencial mensal": the paid plan chosen in the signup, by the catalog's name. */
 const chosenPlanName = ({ plano, ciclo }: EntrySearch) =>
   plano ? `${PLATFORM_PLANS[entryPlans[plano]].name} ${ciclo ?? "mensal"}` : "";
-import { Pending, Feedback, failure, textField, labels } from "./organization-forms";
-import { preloadWhenIdle } from "../lib/when-idle";
 /**
  * The acceptance of the terms of use, with the archived text of every version (#566): downloaded
  * only while the server has a version in effect for a new organization to accept.

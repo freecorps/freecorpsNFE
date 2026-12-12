@@ -156,6 +156,7 @@ it("de volta do Stripe, confere uma vez, espera a confirmação e então abre Us
   expect(state.navigate).toHaveBeenCalledWith({
     to: "/app/$organizationSlug/usage",
     params: { organizationSlug: "loja" },
+    search: {},
     replace: true,
   });
   expect(state.calls.filter((call) => call.name === "billing:refresh")).toHaveLength(1);

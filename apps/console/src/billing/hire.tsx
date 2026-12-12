@@ -45,7 +45,8 @@ export function HirePage({ org, contextKey }: { org: Organization; contextKey: s
   const params = { organizationSlug: org.slug };
   // Without a known plan there is nothing to contract here: Uso e plano offers every plan.
   useEffect(() => {
-    if (!plano) void navigate({ to: "/app/$organizationSlug/usage", params, replace: true });
+    if (!plano)
+      void navigate({ to: "/app/$organizationSlug/usage", params, search: {}, replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `params` is rebuilt from the slug on every render.
   }, [plano, navigate, org.slug]);
   if (!plano) return null;
@@ -137,7 +138,8 @@ export function Hire({
   // The paid plan confirmed by Stripe: Uso e plano shows it, with the subscription in Cobrança.
   const confirmed = waiting && !!current;
   useEffect(() => {
-    if (confirmed) void navigate({ to: "/app/$organizationSlug/usage", params, replace: true });
+    if (confirmed)
+      void navigate({ to: "/app/$organizationSlug/usage", params, search: {}, replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `params` is rebuilt from the slug on every render.
   }, [confirmed, navigate, org.slug]);
 
