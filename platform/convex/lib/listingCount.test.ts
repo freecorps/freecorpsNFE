@@ -4,7 +4,8 @@ import { describe, expect, it } from "vite-plus/test";
 
 /**
  * The count of the document list (#39) stays right only if every write of `documentListings`
- * reaches `countListing` or `countRowWrite` in the same mutation. A writer that forgets it
+ * reaches `countListing` or `countRowWrite` in the same mutation; the summary count of the
+ * capture panel (#618) likewise for `fiscalDocuments`, through the same `countRowWrite`. A writer that forgets it
  * corrupts the totals without failing anything else, so the writers are listed here, each with
  * how it keeps the count; a new one, or one that stopped writing, fails until the list changes.
  *
@@ -47,7 +48,33 @@ const genericWriters: Record<string, { kind: "counts" | "other"; reason: string 
 };
 
 const LITERAL = /\bdb\s*\.\s*(?:insert|patch|replace|delete)\(\s*["'`]documentListings["'`]/g;
+/**
+ * Modules that write `fiscalDocuments` by name, bypassing `insertFiscal`, `patchFiscal` and
+ * `deleteFiscal`, so the summary count of the capture panel (#618, `lib/summaryCount.ts`) does
+ * not follow them. Only local proofs: on a worktree deployment whose count was backfilled they
+ * can leave the panel's count off the table, which `summaryCountBackfill.rebuild` repairs.
+ */
+const documentWriters: Record<string, string> = {
+  "testing/closureProof": "local proof of the closure",
+  "testing/coldArchiveProof": "local proof of the cold archive",
+  "testing/coldTierProof": "local proof of the cold tier",
+  "testing/documentContentProof": "local proof of the document content",
+  "testing/exportProof": "local proof of the export",
+  "testing/homeProof": "local proof of the Início",
+  "testing/usageProof": "local proof of the usage",
+};
+const DOCUMENT_LITERAL =
+  /\bdb\s*\.\s*(?:insert|patch|replace|delete)\(\s*["'`]fiscalDocuments["'`]/g;
 const GENERIC = /\bdb\s*\.\s*(?:insert|patch|replace|delete)\(\s*(?!["'`])/g;
+
+describe("writers of fiscalDocuments", () => {
+  it("writes the table by name only in local proofs, outside the summary count", () => {
+    const found = sources
+      .filter(({ text }) => text.match(DOCUMENT_LITERAL))
+      .map(({ module }) => module);
+    expect(found.sort()).toEqual(Object.keys(documentWriters).sort());
+  });
+});
 
 describe("writers of documentListings", () => {
   it("writes the table by name only where the count follows", () => {

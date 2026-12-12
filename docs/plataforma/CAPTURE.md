@@ -597,7 +597,9 @@ recebeu: "Ver documentos em Produção" (ou "no Sandbox"), que abre
 `/documents?company=…&env=…`, e, quando há, "Ver notas só com resumo (N)",
 que abre a mesma lista com `completeness=summary`. A contagem vem de
 `documents.summaryCount`, com o acesso da lista, contada até 100 ("100+"
-acima disso). Abaixo dos três grupos, "Últimas consultas" mostra até 10
+acima disso) por um agregado que cada escrita do documento mantém, sem reler
+as notas a cada resumo capturado (#618,
+[DOCUMENTS.md](DOCUMENTS.md)). Abaixo dos três grupos, "Últimas consultas" mostra até 10
 consultas, da mais recente para a mais antiga, com hora, resultado e
 documentos recebidos, e lembra que cada consulta enviada conta no limite de
 consultas do plano (com link para Uso e plano para quem administra). No

@@ -5,7 +5,10 @@ import type { Id } from "./_generated/dataModel";
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import { defaultThresholds } from "./lib/operationalMetrics";
 import { person, platformTest, signedIn, stubBuildSha } from "../../tests/helpers/platform";
-import { fixture as captureFixture } from "../../tests/helpers/captures";
+import { claim, fixture as captureFixture, persist } from "../../tests/helpers/captures";
+import { distributionXml } from "../../tests/helpers/distribution";
+import { fixture as corpus } from "../../tests/helpers/nfe-corpus";
+import { insertFiscal } from "./lib/capacityCore";
 import {
   transactionLedger,
   type LedgerTransaction,
@@ -26,12 +29,22 @@ import { benchmarkLimits } from "../../scripts/lib/budget.mjs";
  * Captura: `captures.history` shows the last 10 queries; this counts the `captureAudit` rows it
  * reads in a stream with many more queries, each with a few rows of its own.
  *
+ * Captura (#618): `documents.summaryCount` runs again at each summary captured; this counts the
+ * rows it reads in two companies, one with few summaries and one with many, before the backfill
+ * of its count (the scan) and after it (the aggregate). After it no `fiscalDocuments` row is read,
+ * and the reads have a ceiling that holds for any number of summaries: the access check, the
+ * backfill marker (its tree and root), and the company's tree, its root and the root's children,
+ * at most 17 with the component's 16-item nodes (the root is lazy: it keeps no total, so the
+ * count adds its children's).
+ *
  * With FNFE_CONSOLE_SUBSCRIPTIONS_OUT=<file> each run appends its report as a JSON line.
  */
 // Tetos em budget.json: aumentar um pede a label budget-increase na PR.
 const LIMITS = benchmarkLimits("consoleSubscriptions", [
   "overviewSteadyReexecutionsPerMinute",
   "historyAuditRowsRead",
+  "summaryCountDocumentRowsRead",
+  "summaryCountRowsRead",
 ] as const);
 const MONITORS = 20;
 const ROUNDS = 10;
@@ -261,4 +274,98 @@ it("Captura lê só as linhas das consultas que mostra (#571)", async () => {
   const out = process.env.FNFE_CONSOLE_SUBSCRIPTIONS_OUT;
   if (out) appendFileSync(out, `${JSON.stringify({ history: result })}\n`);
   expect(result.historyAuditRowsRead).toBeLessThanOrEqual(LIMITS.historyAuditRowsRead);
+}, 120_000);
+
+it("o resumo da Captura lê linhas com teto, com poucos ou muitos resumos (#618)", async () => {
+  const SMALL = 10;
+  const LARGE = 400;
+  const f = await captureFixture();
+  await f.command("activate");
+  const token = await claim(f);
+  await persist(
+    f,
+    token,
+    distributionXml({ envelopes: [{ nsu: 1, xml: corpus("summary-authorized") }] }),
+  );
+  await f.t.mutation(internal.operations.checkpoint, token);
+  await f.t.mutation(internal.operations.publish, token);
+  for (const e of await f.t.run((ctx) => ctx.db.query("captureEnvelopes").collect()))
+    if (e.operationId)
+      await f.t.action(internal.operationWorker.run, { operationId: e.operationId, generation: 1 });
+  const other = await captureFixture(f.t);
+  const companies = [
+    { f, size: SMALL },
+    { f: other, size: LARGE },
+  ];
+  // Summaries from before the count (written outside the writers), as on a deployment at the
+  // rollout: SMALL in the first company (counting the captured one), LARGE in the second.
+  await f.t.run(async (ctx) => {
+    const doc = (await ctx.db.query("fiscalDocuments").first())!;
+    const { _id, _creationTime, ...fields } = doc;
+    void [_id, _creationTime];
+    for (let n = 1; n < SMALL; n++) await ctx.db.insert("fiscalDocuments", fields);
+    for (let n = 0; n < LARGE; n++)
+      await ctx.db.insert("fiscalDocuments", {
+        ...fields,
+        organizationId: other.scope.organizationId,
+        companyId: other.scope.companyId,
+      });
+  });
+  const documentIds = new Set(
+    await f.t.run(async (ctx) =>
+      (await ctx.db.query("fiscalDocuments").collect()).map((doc) => String(doc._id)),
+    ),
+  );
+  const measure = async (c: (typeof companies)[number]) => {
+    const scope = {
+      organizationId: c.f.scope.organizationId,
+      companyId: c.f.scope.companyId,
+      environment: "sandbox" as const,
+    };
+    const viewer = await person(f.t, scope.organizationId, "viewer", {
+      companyId: scope.companyId,
+    });
+    const ledger = transactionLedger();
+    let answer, transactions: LedgerTransaction[];
+    try {
+      answer = await viewer.query(api.documents.summaryCount, scope);
+      transactions = await ledger.finish(f.t);
+    } finally {
+      ledger.stop();
+    }
+    const read = transactions.find((tx) => tx.functions[0] === "documents:summaryCount")!;
+    return {
+      summaries: c.size,
+      answer,
+      reads: read.reads.length,
+      documentRowsRead: read.reads.filter((id) => documentIds.has(id)).length,
+    };
+  };
+  const before = [await measure(companies[0]!), await measure(companies[1]!)];
+  let cursor: string | null = null;
+  do cursor = (await f.t.mutation(internal.summaryCountBackfill.run, { cursor })).cursor;
+  while (cursor);
+  const after = [await measure(companies[0]!), await measure(companies[1]!)];
+  // One more summary through the writers: the count follows it without a new backfill.
+  await f.t.run(async (ctx) => {
+    const { _id, _creationTime, ...fields } = (await ctx.db.query("fiscalDocuments").first())!;
+    void [_id, _creationTime];
+    await insertFiscal(ctx, "fiscalDocuments", fields, false);
+  });
+  expect((await measure(companies[0]!)).answer).toEqual({ count: SMALL + 1, more: false });
+  for (const i of companies.keys()) expect(after[i]!.answer).toEqual(before[i]!.answer);
+  expect(after[0]!.answer).toEqual({ count: SMALL, more: false });
+  expect(after[1]!.answer).toEqual({ count: 100, more: true });
+  const result = {
+    before,
+    after,
+    summaryCountDocumentRowsRead: Math.max(...after.map((m) => m.documentRowsRead)),
+    summaryCountRowsRead: Math.max(...after.map((m) => m.reads)),
+  };
+  const out = process.env.FNFE_CONSOLE_SUBSCRIPTIONS_OUT;
+  if (out) appendFileSync(out, `${JSON.stringify({ summaryCount: result })}\n`);
+  expect(result.summaryCountDocumentRowsRead).toBeLessThanOrEqual(
+    LIMITS.summaryCountDocumentRowsRead,
+  );
+  expect(result.summaryCountRowsRead).toBeLessThanOrEqual(LIMITS.summaryCountRowsRead);
 }, 120_000);

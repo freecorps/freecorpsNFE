@@ -816,6 +816,21 @@ Uma importação que traga só as tabelas do app deixa a contagem incoerente com
 a tabela; nesse caso refaça a contagem de cada empresa com
 `documentListingBackfill:rebuild`
 ([Total e página por posição](#total-e-página-por-posição-39)).
+A contagem dos resumos da captura (#618) segue o mesmo rito: depois da
+publicação, rode `summaryCountBackfill:run` com `{"cursor":null}` uma vez em
+cada deployment com dados, conferindo o alvo; ela percorre `fiscalDocuments`
+100 linhas por página, o log mostra `summary_count_backfill` até
+`isDone: true`, e só a última página marca a contagem como pronta. Até lá,
+`documents.summaryCount` lê o índice como antes. Repetir é seguro, e um
+deployment novo também precisa da execução. Se a contagem de uma empresa
+divergir da tabela (uma escrita fora dos escritores, uma importação só das
+tabelas do app), refaça-a com `summaryCountBackfill:rebuild` e
+`{"organizationId":…,"companyId":…,"environment":…,"cursor":null}` (log
+`summary_count_rebuild`). As provas locais de `platform/convex/testing/`
+escrevem `fiscalDocuments` por nome, fora da contagem: num deployment do
+worktree já com backfill, elas podem deixar a contagem diferente da tabela,
+e o `rebuild` repara; a lista delas está em
+`platform/convex/lib/listingCount.test.ts`.
 Num ambiente que a página de importação não lê (Produção da captura liberada), a seção fica
 na aba Captura da empresa, e o aviso de Documentos aponta para lá; quem tem papel
 de desenvolvedor, sem essa aba, a vê no fim da própria lista. Abas consultam itens,
@@ -835,9 +850,22 @@ console): o servidor lê o índice de completude do documento, do mais recente
 para o mais antigo, e aplica os outros filtros a cada linha lida, então uma
 página pode vir menor que o limite e ainda ter a seguinte.
 `documents.summaryCount` conta essas notas até 100 para o painel da captura,
-pulando as que a lista esconde (ainda não publicadas, emitidas) sem que elas
-ocupem o lugar das outras; lê no máximo 1.000 linhas do índice e, passando
-disso, diz que pode haver mais.
+sem as que a lista esconde (ainda não publicadas, emitidas). O total vem de
+uma árvore do `@convex-dev/aggregate` por organização, empresa e ambiente
+(`lib/summaryCount.ts`, #618), no mesmo componente da contagem da lista, que
+guarda cada documento que é resumo, está publicado e não foi emitido. Toda
+escrita de `fiscalDocuments` passa por `insertFiscal`, `patchFiscal`,
+`deleteFiscal` ou `countRowWrite`, que movem o documento para dentro ou para
+fora da árvore na mesma mutation: a publicação, a chegada do XML completo, a
+remoção pela purga e a passagem pelo arquivo frio. A entrada é o id do documento e a
+escrita é idempotente, então a retentativa de um worker ou uma segunda entrega
+da mesma nota não contam duas vezes. A query lê no máximo 27 linhas, qualquer
+que seja o número de resumos (prova:
+`platform/convex/consoleSubscriptions.benchmark.test.ts` › "o resumo da Captura lê
+linhas com teto, com poucos ou muitos resumos (#618)"). Enquanto o
+backfill não termina no deployment, ela lê o índice como antes: pula as notas
+escondidas sem que ocupem o lugar das outras, lê no máximo 1.000 linhas e,
+passando disso, diz que pode haver mais.
 A API REST não muda.
 
 Provas de backend, navegador e critérios de aceite: evidence/72.
