@@ -32,10 +32,11 @@ marca perde a palavra "fiscal" para os dois e o menu caberem, e abaixo de
 um item "Entrar" no menu lateral
 (antes e depois).
 
-Abaixo de 960 px, os links do cabeçalho (Demonstração, Cobertura,
-Desenvolvedores, Planos e Docs; "Planos" leva à seção de preços, #757) vão para um menu `details`/`summary`, que abre sem
-JavaScript; o script da landing só o fecha depois de um link, no Escape ou num
-toque fora (#705). No telefone, os links do rodapé têm 44 px de altura.
+O cabeçalho leva a Demonstração, Cobertura, Desenvolvedores, Planos (a seção
+de preços, #757) e Docs. Abaixo de 960 px, esses links vão para um menu
+`details`/`summary`, que abre sem JavaScript; o script da landing só o fecha
+depois de um link, no Escape ou num toque fora (#705). No telefone, os links do
+rodapé têm 44 px de altura.
 
 "Criar conta", "Experimentar com dados fictícios" e "Começar pelo painel" levam a
 `/signup?redirect=%2Fconsole%3Ftarefa%3Dimportar` (#510), montado por
