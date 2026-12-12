@@ -46,7 +46,9 @@ tarefa "Importar XML". "Começar pela API" leva a `taskEntryHref("integrar")`,
 que abre o Início em "Integrar meu sistema" (#33). "Criar conta e escolher o
 plano", da seção de preços, leva a `destinationEntryHref("plano")`
 (`/signup?redirect=%2Fconsole%3Fdestino%3Dplano`, #758), que termina o
-cadastro em Uso e plano da organização. O endereço de entrada de cada tarefa
+cadastro em Uso e plano da organização. O próprio cadastro oferece os planos:
+o pago escolhido abre a etapa de contratação, com o caminho para o Stripe, logo
+depois da criação da primeira organização. O endereço de entrada de cada tarefa
 (`importar`, `emitir`, `capturar`, `integrar`) e de cada destino (`plano`) é
 permanente depois de publicado e usa só o `?redirect=` que o login já tinha; nunca leva id de
 organização ou empresa. `scripts/console/prove-public-site.mjs` aceita as telas do

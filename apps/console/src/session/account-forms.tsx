@@ -12,6 +12,8 @@ import { local } from "../lib/environment";
 import { Button, buttonClass } from "../ui/button";
 import { Callout, SkeletonBlock } from "../ui/layout";
 import { FormField, Input } from "../ui/form";
+import { planSearch } from "../console-task";
+import { SignupPlan, plansAtSignup, redirectWithPlan } from "./signup-plan";
 
 type Mode = "signup" | "verify-email" | "forgot-password" | "reset-password";
 const content: Record<Mode, { title: string; description: string; submit: string; busy: string }> =
@@ -91,7 +93,16 @@ export function AccountForm({ mode }: { mode: Mode }) {
     redirect?: unknown;
     gclid?: unknown;
   };
-  const redirect = safeRedirect(search.redirect);
+  const asked = safeRedirect(search.redirect);
+  // The plan is chosen on the signup form and travels in the redirect, like the task (#510), to
+  // the organization the account creates; an invitation's redirect carries none.
+  const offerPlans = mode === "signup" && plansAtSignup(asked);
+  const [chosen, setChosen] = useState(() =>
+    planSearch(Object.fromEntries(new URLSearchParams(asked?.split("?")[1] ?? ""))),
+  );
+  const redirect = offerPlans
+    ? redirectWithPlan(asked, chosen.plano, chosen.ciclo ?? "mensal")
+    : asked;
   // #425: the ad click goes along to the login and with the sign-in that ends the signup.
   const gclid = adClickId(search.gclid);
   const forward = { ...(redirect ? { redirect } : {}), ...(gclid ? { gclid } : {}) };
@@ -268,9 +279,14 @@ export function AccountForm({ mode }: { mode: Mode }) {
     </Link>
   );
   const finished = (mode !== "signup" && done) || verified;
+  const columns = step === "signup" && offerPlans;
   return (
     <AuthLayout>
-      <section className="auth-card" aria-labelledby="account-title">
+      <section
+        // With the plans, the account fields and the plans sit side by side on a wide screen.
+        className={columns ? "auth-card auth-card--plans" : "auth-card"}
+        aria-labelledby="account-title"
+      >
         <p className="auth-card__eyebrow">
           Sua conta · {mode === "signup" ? "Primeiro acesso" : "Segurança"}
         </p>
@@ -324,7 +340,12 @@ export function AccountForm({ mode }: { mode: Mode }) {
                 <span {...reserve}>{text.description}</span>
               </p>
             )}
-            <form className="ui-form" onSubmit={submit} aria-busy={busy} noValidate>
+            <form
+              className={columns ? "ui-form signup-form" : "ui-form"}
+              onSubmit={submit}
+              aria-busy={busy}
+              noValidate
+            >
               {step === "signup" && (
                 <FormField id="name" label="Seu nome" error={errors.name}>
                   <Input
@@ -383,6 +404,14 @@ export function AccountForm({ mode }: { mode: Mode }) {
                     {...fieldProps("password", errors, "password", "password-help")}
                   />
                 </FormField>
+              )}
+              {step === "signup" && offerPlans && (
+                <SignupPlan
+                  plan={chosen.plano}
+                  cycle={chosen.ciclo ?? "mensal"}
+                  disabled={busy}
+                  onChange={(plano, ciclo) => setChosen(plano ? { plano, ciclo } : {})}
+                />
               )}
               {error && (
                 <div id="account-error">

@@ -102,6 +102,16 @@ de Checkout com o preço que ele escolheu. O retorno do navegador
 
 ## Contratação e ciclo
 
+A pessoa pode escolher o plano pago já no cadastro. Como a assinatura é da
+organização, nada é cobrado antes de ela existir: depois de criar a primeira
+organização, quem a administra cai na etapa de contratação
+(`/app/<slug>/contratar`), que mostra o plano e o preço e leva ao Checkout,
+ou segue no Sandbox. Com `back: "contratar"`, `billing.checkout` monta o
+retorno do Stripe para essa etapa, com o plano e o ciclo pagos; o valor é de
+lista fechada e o endereço sai do servidor. Lá, como em Uso e plano, a volta
+só pede uma conferência, e o plano muda com a fatura paga
+([frontend.md](../desenvolvimento/frontend.md)).
+
 Desde a fatia 2a da [ADR 0012](../adr/0012-periodo-por-aniversario.md), o
 mensal no cartão é cobrado na contratação e vai do instante do pagamento até o
 mesmo dia e horário do mês seguinte, em UTC. O Stripe ancora a assinatura

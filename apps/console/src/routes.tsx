@@ -14,7 +14,7 @@ import { membershipRoles, type MembershipRole } from "@freecorps/contracts/organ
 import { convex } from "./lib/convex-client";
 import { safeRedirect } from "./session/session-handoff";
 import { adClickId } from "../../../platform/ad-click";
-import { parseTask, taskOnTheWay, type ConsoleTask } from "./console-task";
+import { parseTask, planSearch, taskOnTheWay, type ConsoleTask } from "./console-task";
 import {
   Unavailable,
   shownOrganizationScope,
@@ -527,6 +527,38 @@ const usageRoute = createRoute({
     prewarm(api.billing.overview, billingOverviewArgs(scope, asOf));
   }),
 });
+/**
+ * The contracting step after an organization created with a paid plan chosen in the signup
+ * (`organizationEntry`): the plan, its price and the way to the Stripe Checkout, which comes back
+ * here (`billing.checkout`, `back: "contratar"`). The menu keeps Uso e plano marked.
+ */
+const hireRoute = createRoute({
+  getParentRoute: () => organizationRoute,
+  path: "contratar",
+  ...view("usage", "Contratar plano"),
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): ReturnType<typeof planSearch> & { cobranca?: "retorno" | "cancelado" } => ({
+    ...planSearch(search),
+    ...(search.cobranca === "retorno" || search.cobranca === "cancelado"
+      ? { cobranca: search.cobranca }
+      : {}),
+  }),
+  component: organizationPage(
+    () => import("./billing/hire"),
+    (m, scope) =>
+      managersOnly(
+        scope,
+        "Contratar plano",
+        "Contratação disponível ao proprietário e aos administradores da organização.",
+        <m.HirePage org={scope.org} contextKey={scope.contextKey} />,
+      ),
+  ),
+  loader: organizationLoader((scope) => {
+    if (!scope.org.capabilities.manageOrganization) return;
+    prewarm(api.billing.overview, billingOverviewArgs(scope, usageAsOf()));
+  }),
+});
 const exportsRoute = createRoute({
   getParentRoute: () => organizationRoute,
   path: "exports",
@@ -729,6 +761,7 @@ export const router = createRouter({
           onboardingRoute,
           operationsRoute,
           usageRoute,
+          hireRoute,
           exportsRoute,
           referencesRoute,
           developerRoute,

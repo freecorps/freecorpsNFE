@@ -268,6 +268,21 @@ id de organização ou empresa: a organização é autorizada pelo
 servidor quando o Início carrega. O convite (`?redirect=/accept-invitation`)
 continua com prioridade, e os endereços diretos `/app/<endereço>/…` não mudam.
 
+O cadastro também oferece os planos (`session/signup-plan.tsx`). O plano pago
+escolhido entra no retorno pelo mesmo caminho, com `redirectWithPlan` (no
+mesmo módulo, fora do bundle principal): `plano` (`essencial`, `intermediario`, `grande`) e `ciclo` (`mensal`,
+`anual`), de lista fechada (`planSearch`). O Sandbox não tem valor, porque é
+onde toda organização começa, e o retorno a caminho de um convite não oferece
+planos (`plansAtSignup`). Com plano pago, `organizationEntry` abre a etapa de
+contratação (`/app/<slug>/contratar?plano=&ciclo=`, `billing/hire.tsx`): o
+plano, o preço de hoje e o da renovação, "Pagar com cartão no Stripe" e
+"Continuar no Sandbox por enquanto". Ela chama `billing.checkout` com
+`back: "contratar"`, e o Stripe volta para ela com `cobranca=retorno` ou
+`cancelado`; na volta, a etapa pede uma conferência, espera a confirmação pela
+assinatura de `billing.overview` e abre Uso e plano quando o plano pago entra
+em vigor. A escolha não compra nada; `billing.checkout` confere papel,
+catálogo, admissão e preço.
+
 Quando o transporte ainda tem um token que o servidor não reconhece
 (`access.session` nulo), a tela oferece "Sair e entrar novamente" em vez de
 mandar ao login, que devolveria a pessoa ao mesmo ponto; esse botão encerra o
@@ -1107,8 +1122,8 @@ entram por `main.tsx` só sob `import.meta.env.DEV` e ficam fora do `main.css` p
 
 Arranjos próprios ficam na camada `ui`, só com tokens: a moldura da organização
 (lateral, busca, seletor de ambiente, gaveta) em `app-shell.css`, o início da
-organização em `organization-home.css`, conta e textos públicos em
-`auth-layout.css`, os arranjos que várias telas compõem (pilha, texto de apoio, lista em cartão,
+organização em `organization-home.css`, conta, textos públicos e o seletor de
+plano do cadastro em `auth-layout.css`, os arranjos que várias telas compõem (pilha, texto de apoio, lista em cartão,
 linha com título e metadados, rodapé de cartão, grupo de campos, grade de opções,
 referência copiável, nota secundária, motivo de recusa focável, lista dentro de um `Callout`
 e a liberação e o texto dos termos da captura; os nomes mantêm o prefixo de origem,

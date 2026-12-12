@@ -50,11 +50,59 @@ export function parseDestination(value: unknown): ConsoleDestination | undefined
   return consoleDestinations.find((destination) => destination === value);
 }
 
-/** What the entry carries from the signup to the organization: a known task or destination. */
-export type EntrySearch = { tarefa?: ConsoleTask; destino?: ConsoleDestination };
-export function entrySearch(search: { tarefa?: unknown; destino?: unknown }): EntrySearch {
+/**
+ * The paid plan chosen in the signup, a closed list with the URL value in Portuguese, and its
+ * payment cycle. The Sandbox, free, carries no value: it is where every organization starts. Like
+ * the task, a preference, never a purchase: the organization's owner confirms the charge in
+ * the contracting step, and the server prices and admits it (`billing.checkout`).
+ */
+export const entryPlans = {
+  essencial: "essential",
+  intermediario: "intermediate",
+  grande: "large",
+} as const;
+export type EntryPlan = keyof typeof entryPlans;
+export const entryCycles = { mensal: "monthly", anual: "annual" } as const;
+export type EntryCycle = keyof typeof entryCycles;
+export function parseEntryPlan(value: unknown): EntryPlan | undefined {
+  return typeof value === "string" && Object.hasOwn(entryPlans, value)
+    ? (value as EntryPlan)
+    : undefined;
+}
+export function parseEntryCycle(value: unknown): EntryCycle | undefined {
+  return typeof value === "string" && Object.hasOwn(entryCycles, value)
+    ? (value as EntryCycle)
+    : undefined;
+}
+/** A known plan and its cycle (monthly when absent or unknown), or none. */
+export function planSearch(search: { plano?: unknown; ciclo?: unknown }): {
+  plano?: EntryPlan;
+  ciclo?: EntryCycle;
+} {
+  const plano = parseEntryPlan(search.plano);
+  if (!plano) return {};
+  return { plano, ciclo: parseEntryCycle(search.ciclo) ?? "mensal" };
+}
+
+/** What the entry carries from the signup to the organization: a known task, destination or plan. */
+export type EntrySearch = {
+  tarefa?: ConsoleTask;
+  destino?: ConsoleDestination;
+  plano?: EntryPlan;
+  ciclo?: EntryCycle;
+};
+export function entrySearch(search: {
+  tarefa?: unknown;
+  destino?: unknown;
+  plano?: unknown;
+  ciclo?: unknown;
+}): EntrySearch {
   const destino = parseDestination(search.destino);
-  return { ...taskSearch(search.tarefa), ...(destino ? { destino } : {}) };
+  return {
+    ...taskSearch(search.tarefa),
+    ...(destino ? { destino } : {}),
+    ...planSearch(search),
+  };
 }
 
 /**
@@ -66,21 +114,31 @@ export const taskOnTheWay = (search: Record<string, unknown>): EntrySearch => en
 
 type OrganizationParams = { organizationSlug: string };
 /**
- * The first address of the organization the entry opened or created: the destination's page, or
- * the Início with the task. The destination wins and the task is dropped, but only for who can
- * use the page: Uso e plano is for who manages the organization (owner, admin), so any other role
- * opens the Início. The page checks the role again on the server.
+ * The first address of the organization the entry opened or created: the contracting step of the
+ * paid plan chosen in the signup, the destination's page, or the Início with the task. The plan and
+ * the destination win and the task is dropped, but only for who can use the page: contracting and
+ * Uso e plano are for who manages the organization (owner, admin), so any other role opens the
+ * Início. The page checks the role again on the server.
  */
 export function organizationEntry(
   organizationSlug: string,
   entry: EntrySearch,
   manageOrganization: boolean,
 ):
+  | {
+      to: "/app/$organizationSlug/contratar";
+      params: OrganizationParams;
+      search: { plano?: EntryPlan; ciclo?: EntryCycle };
+    }
   | { to: "/app/$organizationSlug/usage"; params: OrganizationParams }
   | { to: "/app/$organizationSlug"; params: OrganizationParams; search: { tarefa?: ConsoleTask } } {
   const params = { organizationSlug };
-  if (entry.destino === "plano" && manageOrganization)
-    return { to: "/app/$organizationSlug/usage", params };
+  if (!manageOrganization)
+    return { to: "/app/$organizationSlug", params, search: taskSearch(entry.tarefa) };
+  // A paid plan chosen in the signup goes on to its contracting step, which leads to Stripe.
+  if (entry.plano)
+    return { to: "/app/$organizationSlug/contratar", params, search: planSearch(entry) };
+  if (entry.destino === "plano") return { to: "/app/$organizationSlug/usage", params };
   return { to: "/app/$organizationSlug", params, search: taskSearch(entry.tarefa) };
 }
 

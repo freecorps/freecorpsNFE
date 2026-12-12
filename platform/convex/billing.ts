@@ -667,6 +667,13 @@ function brasiliaText(at: number) {
   return `${two(date.getUTCDate())}/${two(date.getUTCMonth() + 1)}/${date.getUTCFullYear()} às ${two(date.getUTCHours())}:${two(date.getUTCMinutes())}${seconds} (horário de Brasília)`;
 }
 
+/** The plan as the console's contracting step names it in its address (`entryPlans`). */
+const entryNames = {
+  essential: "essencial",
+  intermediate: "intermediario",
+  large: "grande",
+} as const;
+
 const metadata = (prefix: string, fields: Record<string, string | number>): Params =>
   Object.fromEntries(
     Object.entries(fields).map(([name, value]) => [`${prefix}[${name}]`, String(value)]),
@@ -683,12 +690,17 @@ export const checkout = action({
     key: v.string(),
     cycle: v.optional(v.union(v.literal("monthly"), v.literal("annual"))),
     start: v.optional(v.literal("upgrade")),
+    // The page Stripe returns to: Uso e plano, or the contracting step that follows the
+    // organization created with a plan chosen in the signup. A closed value: the server builds the
+    // address, never the caller.
+    back: v.optional(v.literal("contratar")),
   },
   returns: v.object({ url: v.string() }),
   handler: async (ctx, args): Promise<{ url: string }> => {
     const cfg = await managerConfig(ctx, args.organizationId);
+    const { back: _back, ...intention } = args;
     const prepared = await ctx.runMutation(internal.billing.prepareCheckout, {
-      ...args,
+      ...intention,
       livemode: cfg.livemode,
     });
     if (prepared.url) return { url: prepared.url };
@@ -719,7 +731,11 @@ export const checkout = action({
         });
       }
       const { siteUrl } = requirePlatformEnvironment();
-      const back = `${siteUrl}/app/${encodeURIComponent(prepared.slug)}/usage?cobranca=`;
+      const page = `${siteUrl}/app/${encodeURIComponent(prepared.slug)}`;
+      const back =
+        args.back === "contratar"
+          ? `${page}/contratar?plano=${entryNames[args.tier]}&ciclo=${prepared.annual ? "anual" : "mensal"}&cobranca=`
+          : `${page}/usage?cobranca=`;
       const offer = PLATFORM_PLANS[args.tier];
       const marks = {
         organizationId: args.organizationId,

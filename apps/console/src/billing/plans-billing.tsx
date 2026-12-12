@@ -17,16 +17,16 @@ import { Button, buttonClass } from "../ui/button";
 import { ConfirmDialog } from "../ui/dialog";
 import { Callout, Card, DescriptionList, StatusBadge } from "../ui/layout";
 
-type PaidTier = "essential" | "intermediate" | "large";
+export type PaidTier = "essential" | "intermediate" | "large";
 export type BillingOverview = FunctionReturnType<typeof api.billing.overview>;
 const tiers: PaidTier[] = ["essential", "intermediate", "large"];
 // The catalog the server prices with; the server still charges what it computes.
-const monthly: Record<PaidTier, number> = {
+export const monthly: Record<PaidTier, number> = {
   essential: PLATFORM_PLANS.essential.monthlyCents,
   intermediate: PLATFORM_PLANS.intermediate.monthlyCents,
   large: PLATFORM_PLANS.large.monthlyCents,
 };
-const annual: Record<PaidTier, number> = {
+export const annual: Record<PaidTier, number> = {
   essential: PLATFORM_PLANS.essential.annualCents,
   intermediate: PLATFORM_PLANS.intermediate.annualCents,
   large: PLATFORM_PLANS.large.annualCents,
@@ -85,7 +85,7 @@ const cardUnavailable = (
 const planUntil = (plan: { tier: string; endsAt: number | null }) =>
   `${tierNames[plan.tier] ?? plan.tier}${plan.endsAt ? `, até ${formatBrasiliaInstant(plan.endsAt)}` : ", sem vencimento"}`;
 
-function failure(error: unknown) {
+export function failure(error: unknown) {
   // A sale that waits for the plan in force ends with the date it becomes available (ADR 0012).
   const { code, availability } = refusalOf(error);
   const messages: Record<string, string> = {
@@ -180,7 +180,7 @@ type Pending =
 export type CardRequest = { tier: PaidTier; cycle: "monthly" | "annual" };
 
 /** The card subscription as billing reads it: what renews and the paid tier in force. */
-function cardState(data: BillingOverview) {
+export function cardState(data: BillingOverview) {
   const sub = data.account?.subscription ?? null;
   // A paid, cancelled monthly that pays for no plan in force: an annual replaced its month (ADR
   // 0012), and the rescission of that annual ended the plan or left the access of its month
@@ -216,7 +216,7 @@ function cardState(data: BillingOverview) {
  * The card action billing offers for one tier and cycle, shared by the Cobrança card and the plan
  * rows (#759), or null when there is none. `held` says why it waits.
  */
-function cardAction(data: BillingOverview, tier: PaidTier, cycle: "monthly" | "annual") {
+export function cardAction(data: BillingOverview, tier: PaidTier, cycle: "monthly" | "annual") {
   // The catalog off refuses every change of tier (`PLANS_DISABLED`), and its notice says so once
   // (#761): no button leads to that refusal.
   if (!data.catalog) return null;
