@@ -38,6 +38,8 @@ export function initialNfseCheckpoint(): NfseCheckpoint {
  * First instant of the competence month in Brasília (UTC−3, no daylight saving since 2019). The
  * DPS competence is never after its issue date, which is never after the request (E0015,
  * `buildSnapshot`): no issuance of the competence was requested before this instant.
+ * The offset must match `hojeBrasilia` in `packages/fiscal-nfse/src/dps.ts`, which dates the
+ * request; `exportNfse.test.ts` checks both sides of midnight.
  */
 export function competenceStart(competence: string) {
   const [year, month] = competence.split("-").map(Number) as [number, number];
@@ -106,7 +108,7 @@ export function nfsePath(
 const situations: Record<NfseEntry["state"], string> = {
   authorized: "Autorizada",
   cancelled: "Cancelada",
-  processing: "Em processamento",
+  processing: "Aguardando o fisco",
   rejected: "Rejeitada",
 };
 /** Decimal text with a comma, as spreadsheets in pt-BR read it; never through a float. */
@@ -229,7 +231,7 @@ export function reportSummary(conference: NfseConference) {
     line(["Notas na competência", String(conference.notes), "", "", ""]),
     line(["Autorizadas", String(conference.authorized), "", "", ""]),
     line(["Canceladas", String(conference.cancelled), "", "", ""]),
-    line(["Em processamento", String(conference.processing), "", "", ""]),
+    line(["Aguardando o fisco", String(conference.processing), "", "", ""]),
     line(["Rejeitadas", String(conference.rejected), "", "", ""]),
     line(["Cancelamentos aguardando o fisco", String(conference.cancellationPending), "", "", ""]),
     line(["XML indisponível", String(conference.unavailable), "", "", ""]),

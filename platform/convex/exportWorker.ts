@@ -67,8 +67,12 @@ async function storePart(ctx: ActionCtx, bytes: Uint8Array, type: string) {
   const storageId = await ctx.storage.store(new Blob([Uint8Array.from(bytes)], { type }));
   return { storageId, sha256: sha256Of(bytes), size: bytes.length };
 }
+/** XML a step carries at most, below the 20 MiB part limit, as declared by each note's files. */
+const NFSE_STEP_BYTES = 16 * 1024 * 1024;
 /**
- * One step of an NFS-e export (#746): up to 40 pages of issuances or 4 MiB of XML. Each XML is
+ * One step of an NFS-e export (#746): up to 40 pages of issuances or 4 MiB of XML. A page whose
+ * declared XML would pass `NFSE_STEP_BYTES` waits for the next step, which reads it one issuance
+ * at a time if needed: the cursor resumes between pages, never inside one. Each XML is
  * the stored file, checked against its size and SHA-256 and put in the ZIP unchanged; a note
  * whose XML is missing or differs stays out of the ZIP and is flagged in the report, so the
  * accountant receives what exists and sees what is missing. Retrying the step reads the same
@@ -85,11 +89,12 @@ async function runNfseExport(
   let bytes = 0,
     done = false;
   for (let n = 0; n < 40 && bytes < 4 * 1024 * 1024 && !done; n++) {
-    const page = await ctx.runQuery(internal.exportNfse.read, {
-      ...args,
-      now: Date.now(),
-      cursor: state.cursor,
-    });
+    const step = { ...args, now: Date.now(), cursor: state.cursor };
+    let page = await ctx.runQuery(internal.exportNfse.read, step);
+    if (bytes + declared(page.entries) > NFSE_STEP_BYTES) {
+      if (n > 0) break;
+      page = await ctx.runQuery(internal.exportNfse.read, { ...step, single: true });
+    }
     let conference = state.conference;
     for (const entry of page.entries) {
       const read: Array<[string, Uint8Array]> = [];
@@ -105,11 +110,12 @@ async function runNfseExport(
         for (const [path, content] of read) {
           // The request time, so the same notes always give the same ZIP bytes.
           files[path] = [content, { mtime: new Date(start.requestedAt) }];
-          bytes += content.length;
         }
       rows.push(reportRow(entry, available));
       conference = accumulate(conference, entry, available);
     }
+    // The declared sizes, which bound what the ZIP receives: a file that differs stays out.
+    bytes += declared(page.entries);
     done = page.done;
     state = { phase: done ? "done" : "nfse", cursor: page.cursor, conference };
   }
@@ -132,6 +138,8 @@ async function runNfseExport(
   });
   return null;
 }
+const declared = (entries: Array<{ files: Array<{ size: number }> }>) =>
+  entries.reduce((sum, entry) => sum + entry.files.reduce((s, file) => s + file.size, 0), 0);
 export async function runExport(
   ctx: ActionCtx,
   args: { exportId: Id<"documentExports">; sequence: number },

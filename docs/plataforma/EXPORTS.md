@@ -231,7 +231,9 @@ sequência (`exportParts.format`):
   `canceladas/NFSe_<chave>_evento_cancelamento.xml`. Cada emissão é lida uma
   vez pelo cursor, então cada nota aparece uma vez. Notas em processamento e
   rejeitadas não têm XML no lote. Uma etapa sem XML não grava ZIP; um lote
-  grande sai em mais de um ZIP, cada um completo por si.
+  grande sai em mais de um ZIP, cada um completo por si. A etapa leva até
+  16 MiB de XML pelo tamanho registrado de cada arquivo: uma página que passaria
+  disso fica para a etapa seguinte, lida uma emissão por vez se preciso.
 - `csv`: um trecho do relatório de conferência, em UTF-8 com BOM, separado por
   `;` e com decimal de vírgula, sem passar por ponto flutuante. O console baixa
   os trechos em sequência, confere cada SHA-256 e os junta num arquivo; cada

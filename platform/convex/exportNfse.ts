@@ -22,6 +22,8 @@ export const read = internalQuery({
     // The worker's clock: a query never reads it (#45).
     now: v.number(),
     cursor: v.union(v.string(), v.null()),
+    // One issuance when a full page would not fit the step: see `runNfseExport`.
+    single: v.optional(v.boolean()),
   },
   returns: v.object({ entries: v.array(nfseEntry), cursor: v.string(), done: v.boolean() }),
   handler: async (ctx, args) => {
@@ -48,7 +50,7 @@ export const read = internalQuery({
       )
       .paginate({
         cursor: args.cursor,
-        numItems: ISSUANCES_PER_PAGE,
+        numItems: args.single ? 1 : ISSUANCES_PER_PAGE,
         maximumBytesRead: 2_000_000,
       });
     const entries: NfseEntry[] = [];

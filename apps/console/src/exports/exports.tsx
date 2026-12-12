@@ -173,10 +173,13 @@ export function DocumentExportFeedback({
   exportId,
   organizationId,
   organizationSlug,
+  label,
 }: {
   exportId: Id<"documentExports">;
   organizationId: Id<"organizations">;
   organizationSlug: string;
+  /** Nome da exportação no retorno, para quem troca de empresa ou pede outro mês na mesma tela. */
+  label?: string;
 }) {
   const { results } = usePaginatedQuery(
     api.exports.list,
@@ -196,16 +199,16 @@ export function DocumentExportFeedback({
     return (
       <Callout tone="danger" role="alert">
         <p>
-          A exportação {state === "failed" ? "falhou" : states[state].toLowerCase()}. Nenhuma parte
-          incompleta ficou disponível; solicite outra. {link}
+          {label ?? "A exportação"} {state === "failed" ? "falhou" : states[state].toLowerCase()}.
+          Nenhuma parte incompleta ficou disponível; solicite outra. {link}
         </p>
       </Callout>
     );
   return (
     <p role="status" className="ui-help">
       {state === "succeeded"
-        ? "Exportação pronta para baixar. "
-        : `Exportação solicitada: ${states[state].toLowerCase()}. `}
+        ? `${label ?? "Exportação"} pronta para baixar. `
+        : `${label ?? "Exportação"} solicitada: ${states[state].toLowerCase()}. `}
       {link}
     </p>
   );
@@ -504,7 +507,9 @@ function ExportRow({
               ) : null}
             </p>
           </Disclosure>
-          {job.conference ? <Conference conference={job.conference} /> : null}
+          {job.conference && job.selection.kind === "nfse-competence" ? (
+            <Conference conference={job.conference} competence={job.selection.competence} />
+          ) : null}
           {state === "failed" ? (
             <Callout tone="danger" role="alert">
               <p>
@@ -688,8 +693,17 @@ function useDownloadLifetime() {
 
 type Conference = NonNullable<ListedJob["conference"]>;
 /** The report's summary, persisted when the NFS-e export ended (#746). */
-function Conference({ conference }: { conference: Conference }) {
+function Conference({ conference, competence }: { conference: Conference; competence: string }) {
   const totals = conference.totals.filter((row) => row.situation === "authorized");
+  if (conference.notes === 0)
+    return (
+      <Callout tone="info">
+        <p>
+          Nenhuma NFS-e com competência em {formatCompetenceLong(competence)} nesta empresa e
+          ambiente.
+        </p>
+      </Callout>
+    );
   return (
     <div className="fiscal-stack">
       <DescriptionList
@@ -700,6 +714,25 @@ function Conference({ conference }: { conference: Conference }) {
           { key: "cancelled", term: "Canceladas", value: count(conference.cancelled) },
           { key: "processing", term: "Aguardando o fisco", value: count(conference.processing) },
           { key: "rejected", term: "Rejeitadas", value: count(conference.rejected) },
+          // Só aparecem quando há o que conferir; o aviso abaixo explica o lote incompleto.
+          ...(conference.cancellationPending
+            ? [
+                {
+                  key: "cancellationPending",
+                  term: "Cancelamentos aguardando o fisco",
+                  value: count(conference.cancellationPending),
+                },
+              ]
+            : []),
+          ...(conference.unavailable
+            ? [
+                {
+                  key: "unavailable",
+                  term: "Sem XML no ZIP",
+                  value: count(conference.unavailable),
+                },
+              ]
+            : []),
           ...totals.map((row) => ({
             key: `total-${row.currency}`,
             term:

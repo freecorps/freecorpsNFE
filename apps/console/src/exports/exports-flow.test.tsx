@@ -387,8 +387,13 @@ it("lote de NFS-e: pede a competência escolhida e propõe o mês anterior em Br
   fireEvent.click(screen.getByRole("button", { name: "Exportar XMLs da competência" }));
   const month = screen.getByLabelText("Competência") as HTMLInputElement;
   expect(month.value).toBe("2026-09");
+  // O campo recebe o foco; vazio, a confirmação fica indisponível.
+  expect(document.activeElement).toBe(month);
+  fireEvent.change(month, { target: { value: "" } });
+  expect(
+    (screen.getByRole("button", { name: "Confirmar exportação" }) as HTMLButtonElement).disabled,
+  ).toBe(true);
   fireEvent.change(month, { target: { value: "2026-10" } });
-  expect(screen.getByText("Competência escolhida: outubro de 2026.")).toBeTruthy();
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirmar exportação" }));
   });
@@ -398,7 +403,9 @@ it("lote de NFS-e: pede a competência escolhida e propõe o mês anterior em Br
     key: expect.any(String),
     selection: { kind: "nfse-competence", companyId: "empresa", competence: "2026-10" },
   });
-  expect(screen.getByRole("status").textContent).toContain("Exportação solicitada");
+  expect(screen.getByRole("status").textContent).toContain(
+    "Exportação de outubro de 2026 solicitada",
+  );
 });
 
 it("lote de NFS-e pronto mostra a conferência, avisa o lote incompleto e oferece o relatório", () => {
@@ -439,4 +446,30 @@ it("lote de NFS-e pronto mostra a conferência, avisa o lote incompleto e oferec
     screen.getByRole("button", { name: "Baixar relatório de conferência (.csv)" }),
   ).toBeTruthy();
   expect(screen.getByText(/Nenhum XML nesta competência/)).toBeTruthy();
+});
+
+it("lote de NFS-e de competência sem notas diz isso no próprio cartão", () => {
+  state.results = [
+    job({
+      state: "succeeded",
+      parts: 1,
+      selection: { kind: "nfse-competence", companyId: "empresa", competence: "2025-01" },
+      description: { companyName: "Prestadora Sintética", cnpj: "11222333000181" },
+      conference: {
+        notes: 0,
+        authorized: 0,
+        cancelled: 0,
+        processing: 0,
+        rejected: 0,
+        cancellationPending: 0,
+        unavailable: 0,
+        complete: true,
+        totals: [],
+      },
+    }),
+  ];
+  render(<Exports org={org(true)} />);
+  expect(
+    screen.getByText("Nenhuma NFS-e com competência em janeiro de 2025 nesta empresa e ambiente."),
+  ).toBeTruthy();
 });

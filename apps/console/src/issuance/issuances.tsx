@@ -867,7 +867,10 @@ function IssuanceList({
           cancelamentos.
         </p>
       )}
-      <CompetenceExport scope={scope} />
+      {/* A chave descarta o retorno de um pedido anterior ao trocar de empresa ou ambiente. */}
+      {profileMissing ? null : (
+        <CompetenceExport key={`${scope.companyId}:${scope.environment}`} scope={scope} />
+      )}
       <Card label="Filtros de emissões">
         <FilterFrame narrow={narrow} filtered={filtered}>
           <form

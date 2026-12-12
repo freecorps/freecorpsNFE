@@ -267,7 +267,7 @@ describe("lote de XMLs das NFS-e por competência", () => {
     const lines = body.split("\r\n");
     expect(lines.filter((line) => line.startsWith("Autorizada;"))).toHaveLength(3);
     expect(lines.filter((line) => line.startsWith("Cancelada;"))).toHaveLength(1);
-    expect(lines.filter((line) => line.startsWith("Em processamento;"))).toHaveLength(1);
+    expect(lines.filter((line) => line.startsWith("Aguardando o fisco;"))).toHaveLength(1);
     expect(lines.find((line) => line.startsWith("Rejeitada;"))).toContain("SIM100");
     expect(summary.split("\r\n")).toContain("Total autorizadas;2;BRL;1000,30;1000,30");
     expect(summary.split("\r\n")).toContain("Lote;incompleto: confira as observações;;;");
@@ -322,8 +322,61 @@ describe("lote de XMLs das NFS-e por competência", () => {
     const rows = new TextDecoder()
       .decode(report!.bytes)
       .split("\r\n")
-      .filter((line) => line.startsWith("Em processamento;1;"));
+      .filter((line) => line.startsWith("Aguardando o fisco;1;"));
     expect(new Set(rows.map((line) => line.split(";")[2])).size).toBe(31);
+  });
+
+  it("a competência vem da nota, com o mês começando à meia-noite de Brasília", async () => {
+    const f = await fixture();
+    // 30/09 às 23:59:59.999 em Brasília, ainda setembro: só pode ter competência de setembro.
+    vi.setSystemTime(Date.UTC(2026, 9, 1, 2, 59, 59, 999));
+    const lastOfSeptember = await issue(f, "s1", domestic({ competence: "2026-09" }));
+    // 01/10 à 00:00 em Brasília: primeira nota que a competência de outubro admite.
+    vi.setSystemTime(Date.UTC(2026, 9, 1, 3));
+    const firstOfOctober = await issue(f, "o1");
+    vi.setSystemTime(NOW);
+    // Emitida em outubro com competência de setembro: o fechamento de setembro a recebe.
+    const late = await issue(f, "s2", domestic({ competence: "2026-09" }));
+    for (const id of [lastOfSeptember, firstOfOctober, late]) await drive(f.t, id);
+
+    const keysOf = async (competence: string) => {
+      const job = await request(f.owner, f.where, competence);
+      expect((await finish(f.t, job.id)).state).toBe("succeeded");
+      const [zip] = await files(f.t, f.owner, job.id);
+      return Object.keys(unzipSync(zip!.bytes)).sort();
+    };
+    const path = async (id: Id<"issuances">) => `autorizadas/NFSe_${await keyOf(f.t, id)}.xml`;
+    expect(await keysOf("2026-09")).toEqual([await path(lastOfSeptember), await path(late)].sort());
+    expect(await keysOf("2026-10")).toEqual([await path(firstOfOctober)]);
+  });
+
+  it("divide a etapa pelo tamanho declarado dos XMLs, sem perder nota", async () => {
+    const f = await fixture();
+    const ids: Id<"issuances">[] = [];
+    for (let n = 0; n < 3; n++) ids.push(await issue(f, `g${n}`));
+    for (const id of ids) await drive(f.t, id);
+    // Três XMLs declarados com 7 MiB não cabem juntos numa etapa de 16 MiB; o tamanho divergente
+    // os deixa fora do ZIP, o que basta para observar o corte das etapas.
+    await f.t.run(async (ctx) => {
+      for (const id of ids) {
+        const row = (await ctx.db
+          .query("issuanceArtifacts")
+          .withIndex("by_issuanceId_and_kind", (q) => q.eq("issuanceId", id).eq("kind", "nfse"))
+          .first())!;
+        await ctx.db.patch("issuanceArtifacts", row._id, { size: 7 * 1024 * 1024 });
+      }
+    });
+    const job = await request(f.owner, f.where, "2026-10");
+    const done = await finish(f.t, job.id);
+    expect(done.conference).toMatchObject({ notes: 3, unavailable: 3 });
+    const parts = await files(f.t, f.owner, job.id);
+    expect(parts.map((part) => part.format)).toEqual(["csv", "csv"]);
+    const rows = parts
+      .map((part) => new TextDecoder().decode(part.bytes))
+      .join("")
+      .split("\r\n")
+      .filter((line) => line.startsWith("Autorizada;"));
+    expect(new Set(rows.map((line) => line.split(";")[2])).size).toBe(3);
   });
 
   it("sinaliza XML indisponível e deixa a nota fora do ZIP", async () => {

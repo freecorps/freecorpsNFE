@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import { useParams } from "@tanstack/react-router";
 import { api } from "../../../../platform/convex/_generated/api";
@@ -29,9 +29,14 @@ export function CompetenceExport({ scope }: { scope: IssuanceScope }) {
   const [confirming, setConfirming] = useState(false);
   // O mês é texto "AAAA-MM", do campo `month`: não passa por data nem pelo fuso do navegador.
   const [competence, setCompetence] = useState(previousCompetence);
-  const [requested, setRequested] = useState<Id<"documentExports"> | null>(null);
+  const [requested, setRequested] = useState<{
+    id: Id<"documentExports">;
+    competence: string;
+  } | null>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const valid = /^\d{4}-(0[1-9]|1[0-2])$/.test(competence);
   async function request() {
-    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(competence)) return "Escolha o mês da competência.";
+    if (!valid) return "Use o formato AAAA-MM, por exemplo 2026-11.";
     try {
       const job = await create({
         organizationId: scope.organizationId,
@@ -39,7 +44,7 @@ export function CompetenceExport({ scope }: { scope: IssuanceScope }) {
         key,
         selection: { kind: "nfse-competence", companyId: scope.companyId, competence },
       });
-      setRequested(job.id);
+      setRequested({ id: job.id, competence });
       setKey(crypto.randomUUID());
       return "";
     } catch (error) {
@@ -68,15 +73,18 @@ export function CompetenceExport({ scope }: { scope: IssuanceScope }) {
         }
         confirmLabel="Confirmar exportação"
         busyLabel="Enviando…"
+        confirmDisabled={!valid}
+        initialFocus={() => field.current}
         onConfirm={request}
       >
         <FormField
           id="competence-export-month"
           label="Competência"
-          help={`Mês de competência da nota, não o da emissão nem o do pagamento. Ambiente: ${environmentNames[scope.environment]}.`}
+          help={`Mês de competência da nota (AAAA-MM), não o da emissão nem o do pagamento. Ambiente: ${environmentNames[scope.environment]}.`}
         >
           <Input
             id="competence-export-month"
+            ref={field}
             type="month"
             value={competence}
             onChange={(event) => {
@@ -88,13 +96,11 @@ export function CompetenceExport({ scope }: { scope: IssuanceScope }) {
             required
           />
         </FormField>
-        {/^\d{4}-\d{2}$/.test(competence) ? (
-          <p className="ui-help">Competência escolhida: {formatCompetenceLong(competence)}.</p>
-        ) : null}
       </ConfirmDialog>
       {requested ? (
         <DocumentExportFeedback
-          exportId={requested}
+          exportId={requested.id}
+          label={`Exportação de ${formatCompetenceLong(requested.competence)}`}
           organizationId={scope.organizationId}
           organizationSlug={organizationSlug}
         />
