@@ -15,8 +15,8 @@ import { preloadWhenIdle } from "../lib/when-idle";
  * The acceptance of the terms of use, with the archived text of every version (#566): downloaded
  * only while the server has a version in effect for a new organization to accept.
  */
-const TermsOfUseAcceptance = lazy(() =>
-  import("../terms/terms-of-use").then((m) => ({ default: m.TermsOfUseAcceptance })),
+const TermsOfUseFormAcceptance = lazy(() =>
+  import("../terms/terms-of-use").then((m) => ({ default: m.TermsOfUseFormAcceptance })),
 );
 const TERMS_FIELD = "organization-terms";
 const slugFormat = new RegExp(`^${organizationSlugPattern}$`);
@@ -250,7 +250,7 @@ function OrganizationList() {
             </FormField>
             {terms && (
               <Suspense fallback={<SkeletonBlock label="Carregando os termos de uso…" />}>
-                <TermsOfUseAcceptance
+                <TermsOfUseFormAcceptance
                   version={terms.version}
                   accepted={termsAccepted}
                   onChange={(accepted) => {
