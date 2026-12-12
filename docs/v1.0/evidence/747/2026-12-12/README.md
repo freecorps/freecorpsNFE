@@ -6,16 +6,16 @@ entregues pelo `stripe listen` ao Convex local do worktree e emissão NFS-e
 pelo transporte simulado, sem fisco. Roteiro, cenários e limites em
 [STRIPE.md](../../../../plataforma/STRIPE.md#ensaio-com-o-stripe-sandbox).
 
-| Campo            | Valor                                                                                    |
-| ---------------- | ---------------------------------------------------------------------------------------- |
-| Operador         | Agente de código, com a autorização do mantenedor na sessão                              |
-| Código           | `main` em `844857ca` (com a #775 e a #776) mais o roteiro desta PR (`dirty: true`)       |
-| Backend          | Convex local anônimo do worktree, `PRODUCT_ENV=sandbox`, `FISCAL_ENV=disabled`           |
-| Transporte       | `simulated` em todas as emissões                                                         |
-| Stripe           | Sandbox de teste, CLI 1.56.1; API `2026-11-18.endive` na escuta e nos eventos conferidos |
-| Entregas         | 18 eventos encaminhados pela escuta, todos com 200                                       |
-| Clientes         | Fictícios, endereço em Toronto, CAD; tax id `ca_bn` fictício                             |
-| Empresa emissora | Fictícia, CNPJ de exemplo com dígitos válidos, Simples (ME/EPP)                          |
+| Campo            | Valor                                                                                             |
+| ---------------- | ------------------------------------------------------------------------------------------------- |
+| Operador         | Agente de código, com a autorização do mantenedor na sessão                                       |
+| Código           | `30732cfa`: `main` em `d3f21d1f` (com a #775 e a #776) e os commits desta PR, sem alteração local |
+| Backend          | Convex local anônimo do worktree, `PRODUCT_ENV=sandbox`, `FISCAL_ENV=disabled`                    |
+| Transporte       | `simulated` em todas as emissões                                                                  |
+| Stripe           | Sandbox de teste, CLI 1.56.1; API `2026-11-18.endive` na escuta e nos eventos conferidos          |
+| Entregas         | 18 eventos encaminhados pela escuta, todos com 200                                                |
+| Clientes         | Fictícios, endereço em Toronto, CAD; tax id `ca_bn` fictício                                      |
+| Empresa emissora | Fictícia, CNPJ de exemplo com dígitos válidos, Simples (ME/EPP)                                   |
 
 [`report.json`](report.json) é a saída do roteiro: para cada cenário, o
 resultado, o esperado (`expected`) e se bateu (`ok`). Ids do Stripe e da
@@ -47,7 +47,7 @@ Os 13 cenários deram o resultado esperado, afirmado pelo próprio roteiro:
   `STRIPE_EVENT_NOT_RELEASABLE`.
 - **Sem tax id, `not_required`**: nota com `nifAbsence` 2.
 - **Estorno total antes da ligação**: na fatura avulsa o
-  `invoice_payment.paid` saiu 60 s depois do `invoice.paid`. O estorno,
+  `invoice_payment.paid` saiu 28 s depois do `invoice.paid`. O estorno,
   pedido logo depois do pagamento, foi recebido antes da ligação
   (`refundBeforeLink: true`) e terminou `CANCEL_SUGGESTED`, com a nota
   `authorized`.

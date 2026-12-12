@@ -1,7 +1,7 @@
 {
   "issue": 747,
-  "codeSha": "fddef8e76e4bc6caa6b8a217f935834a7a73b6df",
-  "dirty": true,
+  "codeSha": "30732cfacff095cf37119d0ba0c61d2301f058b6",
+  "dirty": false,
   "backend": "convex-local-anonimo/sandbox",
   "transport": "simulated",
   "stripe": {
@@ -52,7 +52,7 @@
             "quoteDate": "2026-10-27",
             "source": "simulated"
           },
-          "description": "1 × Plano Ensaio (at $300.00 / month) — cobrança [id:fd9a205f], competência 10/2026",
+          "description": "1 × Plano Ensaio (at $300.00 / month) — cobrança [id:f3405be2], competência 10/2026",
           "taker": {
             "kind": "foreign",
             "name": "Maple Ledger Ltd.",
@@ -139,7 +139,7 @@
             "quoteDate": "2026-11-27",
             "source": "simulated"
           },
-          "description": "1 × Plano Ensaio (at $300.00 / month) — cobrança [id:f52f467b], competência 11/2026",
+          "description": "1 × Plano Ensaio (at $300.00 / month) — cobrança [id:073c7f5d], competência 11/2026",
           "taker": {
             "kind": "foreign",
             "name": "Maple Ledger Ltd.",
@@ -160,14 +160,14 @@
           "cancellation": null
         }
       },
-      "firstCompetence": "2026-10",
       "expected": {
         "stripe.billingReason": "subscription_cycle",
         "stripe.amountPaid": 27000,
         "stripe.productPath": "pricing.price_details.product",
         "platform.state": "issued",
         "platform.issuance.state": "authorized",
-        "platform.issuance.amount": "CAD 270.00"
+        "platform.issuance.amount": "CAD 270.00",
+        "platform.issuance.competence": "2026-11"
       },
       "ok": true
     },
@@ -208,7 +208,7 @@
             "quoteDate": "2026-11-27",
             "source": "simulated"
           },
-          "description": "Unused time on Plano Ensaio (with 10.0% off) after 28 Nov 2026; Remaining time on Plano Ensaio (with 10.0% off) after 28 Nov 2026 — cobrança [id:c5e8724f], competência 11/2026",
+          "description": "Unused time on Plano Ensaio (with 10.0% off) after 28 Nov 2026; Remaining time on Plano Ensaio (with 10.0% off) after 28 Nov 2026 — cobrança [id:bd6b7487], competência 11/2026",
           "taker": {
             "kind": "foreign",
             "name": "Maple Ledger Ltd.",
@@ -307,7 +307,7 @@
               "quoteDate": "2026-11-27",
               "source": "simulated"
             },
-            "description": "1 × Plano Ensaio (at $300.00 / month) — cobrança [id:f52f467b], competência 11/2026",
+            "description": "1 × Plano Ensaio (at $300.00 / month) — cobrança [id:073c7f5d], competência 11/2026",
             "taker": {
               "kind": "foreign",
               "name": "Maple Ledger Ltd.",
@@ -358,7 +358,7 @@
               "quoteDate": "2026-11-27",
               "source": "simulated"
             },
-            "description": "1 × Plano Ensaio (at $300.00 / month) — cobrança [id:f52f467b], competência 11/2026",
+            "description": "1 × Plano Ensaio (at $300.00 / month) — cobrança [id:073c7f5d], competência 11/2026",
             "taker": {
               "kind": "foreign",
               "name": "Maple Ledger Ltd.",
@@ -420,7 +420,7 @@
             "kind": "invoice",
             "amount": "CAD 120.00",
             "reference": "número da fatura",
-            "paymentLinked": true
+            "paymentLinked": false
           },
           "missing": [
             "nif"
@@ -456,7 +456,7 @@
               "quoteDate": "2026-12-11",
               "source": "simulated"
             },
-            "description": "Implantação Ensaio — cobrança [id:cef71d0f], competência 12/2026",
+            "description": "Implantação Ensaio — cobrança [id:acc184e4], competência 12/2026",
             "taker": {
               "kind": "foreign",
               "name": "Maple Ledger Ltd.",
@@ -526,7 +526,7 @@
             "quoteDate": "2026-12-11",
             "source": "simulated"
           },
-          "description": "Implantação Ensaio — cobrança [id:762cdd5b], competência 12/2026",
+          "description": "Implantação Ensaio — cobrança [id:ad2b88f0], competência 12/2026",
           "taker": {
             "kind": "foreign",
             "name": "Maple Ledger Ltd.",
@@ -558,7 +558,7 @@
     {
       "name": "estorno total antes da ligação (fatura avulsa)",
       "stripe": {
-        "linkAfterPaidSeconds": 60
+        "linkAfterPaidSeconds": 28
       },
       "platform": {
         "refundBeforeLink": true,
@@ -567,6 +567,7 @@
         "issuanceState": "authorized"
       },
       "expected": {
+        "platform.refundBeforeLink": true,
         "platform.refundCode": "CANCEL_SUGGESTED",
         "platform.refundAction": "suggested",
         "platform.issuanceState": "authorized"
@@ -625,7 +626,7 @@
     "idleMs": 65000,
     "defaultBudget": 16,
     "sensitiveBudget": 2,
-    "scheduledRequests": 62,
+    "scheduledRequests": 61,
     "idleWindows": 4,
     "maxDelayMs": 65000
   }
