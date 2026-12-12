@@ -77,7 +77,8 @@ inteiro antes do deploy. A compilação e o smoke do publicador continuam
 valendo para ela. Desde 04/11/2026 o `CI` roda também no push na `main`, ao lado
 do deploy e sem bloqueá-lo: repete do cache o que a PR já aprovou e executa só
 as tarefas cujas entradas a combinação mudou. Uma falha ali aparece depois da
-publicação, como sinal para corrigir. A publicação de validação e a da produção
+publicação, como sinal para corrigir, e abre a issue do
+[alerta de CI vermelho na main](#ci-vermelho-na-main). A publicação de validação e a da produção
 fiscal da emissão, ambas manuais, continuam validando o SHA que publicam, sem
 cache.
 
@@ -1324,6 +1325,17 @@ checkout do código do run. Falha (`failure` ou `timed_out`) abre a issue
 da `main` comenta e fecha a issue (`scripts/triage/deploy-alert.mjs`). O
 roteiro está em
 [monitoramento.md](../operacao/monitoramento.md#deploy-vermelho).
+
+### CI vermelho na main
+
+O workflow `CI alert` (`.github/workflows/ci-alert.yml`) roda por
+`workflow_run` quando o CI de um push na `main` termina: o deploy não espera
+esse CI ([Produção sem nova validação](#produção-sem-nova-validação)). Roda o
+código da `main`, com `issues: write`, sem segredo e sem checkout do código do
+run. Só o run do topo da `main` conta: falha (`failure` ou `timed_out`) abre
+a issue `ci-alert`, atribuída ao dono, ou comenta na aberta; verde comenta e
+fecha a issue (`scripts/triage/ci-alert.mjs`). O roteiro está em
+[monitoramento.md](../operacao/monitoramento.md#ci-vermelho-na-main).
 
 ### Reenvio por falha de infraestrutura
 

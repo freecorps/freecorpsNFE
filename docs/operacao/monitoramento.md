@@ -1,16 +1,17 @@
 # Monitoramento da produção
 
-Três avisos chegam ao dono sem que ninguém abra um painel
+Quatro avisos chegam ao dono sem que ninguém abra um painel
 ([#665](https://github.com/freecorps/freecorpsNFE/issues/665),
-[#682](https://github.com/freecorps/freecorpsNFE/issues/682)), e um quarto
+[#682](https://github.com/freecorps/freecorpsNFE/issues/682)), e um quinto
 chega a quem usa o console:
 
-| Aviso                               | Quem detecta                                                   | Como chega                                          |
-| ----------------------------------- | -------------------------------------------------------------- | --------------------------------------------------- |
-| [Erro inesperado](#erro-inesperado) | O console, o Worker e a REST do Convex, no momento da falha    | E-mail aos endereços de `FNFE_CAPTURE_ALERT_EMAIL`  |
-| [Site fora do ar](#site-fora-do-ar) | O workflow `Uptime monitor`, de fora da Cloudflare e do Convex | Issue com a label `uptime-alert`, atribuída ao dono |
-| [Deploy vermelho](#deploy-vermelho) | O workflow `Deploy alert`, ao fim de cada `Deploy production`  | Issue com a label `deploy-alert`, atribuída ao dono |
-| [Aba antiga](#aba-antiga)           | O próprio console, ao voltar à aba e a cada 15 minutos         | Faixa no rodapé do console, para quem está nele     |
+| Aviso                                       | Quem detecta                                                   | Como chega                                          |
+| ------------------------------------------- | -------------------------------------------------------------- | --------------------------------------------------- |
+| [Erro inesperado](#erro-inesperado)         | O console, o Worker e a REST do Convex, no momento da falha    | E-mail aos endereços de `FNFE_CAPTURE_ALERT_EMAIL`  |
+| [Site fora do ar](#site-fora-do-ar)         | O workflow `Uptime monitor`, de fora da Cloudflare e do Convex | Issue com a label `uptime-alert`, atribuída ao dono |
+| [Deploy vermelho](#deploy-vermelho)         | O workflow `Deploy alert`, ao fim de cada `Deploy production`  | Issue com a label `deploy-alert`, atribuída ao dono |
+| [CI vermelho na main](#ci-vermelho-na-main) | O workflow `CI alert`, ao fim do CI de cada push na `main`     | Issue com a label `ci-alert`, atribuída ao dono     |
+| [Aba antiga](#aba-antiga)                   | O próprio console, ao voltar à aba e a cada 15 minutos         | Faixa no rodapé do console, para quem está nele     |
 
 Todos usam só o que já existe: o e-mail de operação dos alertas da captura
 ([operacao-email.md](operacao-email.md)), o Convex, o Worker e o GitHub
@@ -161,6 +162,36 @@ A issue não traz o log: ele fica no run, para quem tem acesso ao repositório.
 2. Siga [deploy-producao.md](deploy-producao.md) para reexecutar, reverter ou
    corrigir; a decisão é do dono.
 3. A issue fecha sozinha quando o deploy do topo da `main` terminar verde.
+
+## CI vermelho na main
+
+O push na `main` publica sem esperar o CI
+([produção sem nova validação](../desenvolvimento/ci.md#produção-sem-nova-validação)):
+um CI vermelho no push não segura o deploy. O workflow `CI alert`
+(`.github/workflows/ci-alert.yml`) roda quando o CI de um push na `main`
+termina (`scripts/triage/ci-alert.mjs`).
+
+- CI em `failure` ou `timed_out`: abre a issue `Alerta: CI vermelho na main`
+  com a label `ci-alert`, atribuída ao dono, com o commit e o link do run.
+  Com a issue já aberta, comenta nela: cada push vermelho é um commit
+  diferente.
+- CI verde do topo da `main`: comenta e fecha a issue aberta.
+- Só conta o run do topo da `main`: o de um commit já superado, atrasado ou
+  reexecutado, não abre, não comenta nem fecha. Numa sequência de pushes
+  vermelhos, avisa o que for o topo quando o CI dele terminar.
+- Run cancelado não abre nem fecha. O run que nem iniciou fica com o
+  [alerta de workflow que não inicia](../desenvolvimento/ci.md#workflow-que-não-inicia).
+- Uma falha de infraestrutura na primeira tentativa abre a issue e o
+  [reenvio](../desenvolvimento/ci.md#reenvio-por-falha-de-infraestrutura)
+  verde a fecha.
+
+### Ao receber a issue
+
+1. Abra o run e veja o passo que falhou. O commit já pode estar publicado:
+   confira o run de `Deploy production` do mesmo SHA.
+2. Corrija numa PR ou reverta ([deploy-producao.md](deploy-producao.md)); a
+   decisão é do dono.
+3. A issue fecha sozinha quando o CI do topo da `main` terminar verde.
 
 ## Aba antiga
 
