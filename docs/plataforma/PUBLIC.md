@@ -549,7 +549,10 @@ publicados em 01/11/2026, em `/termos` e `/privacidade`, ligados no rodapé
 produção desde 09/12/2026 ([BILLING.md](BILLING.md)): a seção `#planos` diz
 que um Proprietário ou Administrador ativa o plano em "Uso e plano", o
 Sandbox na hora e os pagos (Essencial, Intermediário e Grande) por cartão, e liga para os preços na landing
-(`/#planos`), sem repeti-los. O Personalizado continua pelo canal de ajuda.
+(`/#planos`), sem repeti-los. O Personalizado continua pelo canal de ajuda:
+o cartão Personalizado da landing e as mensagens de "Uso e plano" que mandam
+falar com a Freecorps nomeiam `suporte@` como link `mailto:`, com o endereço
+de `apps/console/src/lib/support.ts` (#760).
 Até 09/12/2026 o catálogo ficou desligado e, por decisão do mantenedor de
 27/10/2026, os pedidos de plano iam ao canal geral de ajuda; a #704 tirou
 esse texto dos guias. Os níveis de suporte por plano da proposta (Gratuito com
