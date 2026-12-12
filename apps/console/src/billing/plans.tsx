@@ -24,6 +24,7 @@ const plansApi = api.plans;
 export type PlansOverview = FunctionReturnType<typeof plansApi.overview>;
 type Offer = PlansOverview["offers"][number];
 type Term = PlansOverview["terms"][number];
+type Upgrade = Term["upgrades"][number];
 export const tierNames: Record<string, string> = {
   free: "Sandbox",
   essential: "Essencial",
@@ -40,6 +41,22 @@ export function price(cents: number) {
 const lastTier = (term: Term) => term.segments.at(-1)?.tier ?? term.tier;
 const monthsLeft = (months: number) =>
   months === 1 ? "pelo último mês" : `pelos ${months} meses restantes`;
+type UpgradeOffer = Term["upgrades"][number];
+/** The line under the upgrade buttons; the months are said once only when every offer shares them. */
+function upgradeHelp(offers: UpgradeOffer[], closed: (item: UpgradeOffer) => boolean) {
+  const open = offers.filter((item) => !closed(item));
+  if (open.length === 0) return "Pelo cartão, a mudança fecha nas últimas 72 horas do plano anual.";
+  const shared = open.every((item) => item.months === open[0]?.months)
+    ? open[0]?.months
+    : undefined;
+  const list = open
+    .map(
+      (item) =>
+        `${tierNames[item.tier]} por ${price(item.amountCents)}${shared === undefined ? ` ${monthsLeft(item.months)}` : ""}`,
+    )
+    .join(" ou ");
+  return `${list}${shared === undefined ? "" : `, ${monthsLeft(shared)}`}, com o mês corrente inteiro. O fim do plano anual não muda.`;
+}
 /**
  * Annual codes (ADR 0010, decision 9), shared with the billing card. `SUBSCRIPTION_RENEWING`
  * names the console's button for "Não renovar".
@@ -51,7 +68,7 @@ export const annualMessages: Record<string, string> = {
   ANNUAL_TERM_REQUIRED:
     "Não há plano anual em vigor agora para mudar de plano. Confira a situação atual.",
   ANNUAL_TERM_SCHEDULED:
-    "Há um plano anual agendado, ainda não começado ou já pago como renovação. A mudança para o Grande abre depois que ele começar.",
+    "Há um plano anual agendado, ainda não começado ou já pago como renovação. A mudança de plano abre depois que ele começar.",
   ANNUAL_TERM_RESCINDED:
     "O plano anual desta assinatura foi rescindido pelo suporte. A renovação não pode ser retomada.",
   SUBSCRIPTION_RENEWING:
@@ -154,7 +171,9 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
   const claimFree = useMutation(plansApi.claimFree);
   const checkout = useAction(api.billing.checkout);
   const action = useAsyncAction(failure);
-  const [selection, setSelection] = useState<"free" | "upgrade" | null>(null);
+  const [selection, setSelection] = useState<
+    { kind: "free" } | { kind: "upgrade"; tier: Upgrade["tier"] } | null
+  >(null);
   const [cycle, setCycle] = useState<Cycle>("monthly");
   const [message, setMessage] = useState("");
   // Keep the same intention after an uncertain response, including closing and reopening.
@@ -174,21 +193,28 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
   const blocked = !canManage || action.busy || !!archived;
   // The annual is shown only while the server sells it; switched off, the monthly comes back.
   const annualView = data.annualEnabled && cycle === "annual";
-  const upgradable = data.terms.find((term) => term.upgrade);
-  const upgradeClosed = !!upgradable?.upgrade && Date.now() >= upgradable.upgrade.closesAt;
+  const upgradable = data.terms.find((term) => term.upgrades.length > 0);
+  // The upgrade chosen, as the server still offers it: gone, the dialog says so.
+  const chosen =
+    selection?.kind === "upgrade"
+      ? upgradable?.upgrades.find((item) => item.tier === selection.tier)
+      : undefined;
+  // Each upgrade carries its own window and months: nothing assumes they match.
+  const closed = (item: { closesAt: number }) => Date.now() >= item.closesAt;
+  const chosenClosed = !!chosen && closed(chosen);
   async function confirm() {
     if (!canManage) return failure(new ConvexError({ code: "ACCESS_DENIED" }));
     setMessage("");
-    if (selection === "free" && data.availability.canClaimFree) {
+    if (selection?.kind === "free" && data.availability.canClaimFree) {
       return action.run(() => claimFree({ organizationId: org.id }), {
         quiet: true,
         done: () =>
           setMessage("Plano Sandbox ativado. Para operar em Produção, assine um plano pago."),
       });
     }
-    if (selection === "upgrade" && upgradable?.upgrade) {
+    if (upgradable && chosen) {
       const month = new Date().toISOString().slice(0, 7);
-      const tier = upgradable.upgrade.tier;
+      const tier = chosen.tier;
       const key = (keys.current[
         `${checkoutState.generation}:upgrade:${upgradable.id}:${tier}:${month}`
       ] ??= crypto.randomUUID());
@@ -262,22 +288,21 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
           key={term.id}
           term={term}
           actions={
-            canManage && term.upgrade ? (
+            canManage && term.upgrades.length > 0 ? (
               <>
-                <Button
-                  disabled={blocked || upgradeClosed}
-                  onClick={() => {
-                    setMessage("");
-                    setSelection("upgrade");
-                  }}
-                >
-                  Mudar para {tierNames[term.upgrade.tier]} anual
-                </Button>
-                <p className="gestao-help">
-                  {upgradeClosed
-                    ? "Pelo cartão, a mudança fecha nas últimas 72 horas do plano anual."
-                    : `${price(term.upgrade.amountCents)} ${monthsLeft(term.upgrade.months)}, com o mês corrente inteiro. O fim do plano anual não muda.`}
-                </p>
+                {term.upgrades.map((item) => (
+                  <Button
+                    key={item.tier}
+                    disabled={blocked || closed(item)}
+                    onClick={() => {
+                      setMessage("");
+                      setSelection({ kind: "upgrade", tier: item.tier });
+                    }}
+                  >
+                    Mudar para {tierNames[item.tier]} anual
+                  </Button>
+                ))}
+                <p className="gestao-help">{upgradeHelp(term.upgrades, closed)}</p>
               </>
             ) : null
           }
@@ -383,7 +408,7 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
                       disabled={blocked || !data.availability.canClaimFree}
                       onClick={() => {
                         setMessage("");
-                        setSelection("free");
+                        setSelection({ kind: "free" });
                       }}
                     >
                       Ativar Sandbox
@@ -420,32 +445,32 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
           if (!open) setSelection(null);
         }}
         title={
-          selection === "free"
-            ? "Ativar plano Sandbox?"
-            : `Mudar para ${tierNames[upgradable?.upgrade?.tier ?? "large"]} anual?`
+          selection?.kind === "upgrade"
+            ? `Mudar para ${tierNames[selection.tier]} anual?`
+            : "Ativar plano Sandbox?"
         }
         description={
-          selection === "free"
+          selection?.kind !== "upgrade"
             ? "R$ 0,00, sem vencimento, para 1 empresa, só no Sandbox: a Produção exige um plano pago. As cotas de uso renovam todo mês, às 21:00 do último dia, no horário de Brasília."
-            : upgradable?.upgrade
-              ? `${price(upgradable.upgrade.amountCents)} ${monthsLeft(upgradable.upgrade.months)} do plano anual, de ${formatBrasiliaInstant(upgradable.upgrade.from)} a ${formatBrasiliaInstant(upgradable.endsAt)}, com o mês corrente inteiro. ${
+            : upgradable && chosen
+              ? `${price(chosen.amountCents)} ${monthsLeft(chosen.months)} do plano anual, de ${formatBrasiliaInstant(chosen.from)} a ${formatBrasiliaInstant(upgradable.endsAt)}, com o mês corrente inteiro. ${
                   upgradable.renews
-                    ? `A data de renovação continua ${formatBrasiliaInstant(upgradable.endsAt)}, e a renovação passa a ser do ${tierNames[upgradable.upgrade.tier]} anual.`
+                    ? `A data de renovação continua ${formatBrasiliaInstant(upgradable.endsAt)}, e a renovação passa a ser do ${tierNames[chosen.tier]} anual.`
                     : `O plano anual continua terminando em ${formatBrasiliaInstant(upgradable.endsAt)}, sem renovação.`
                 }`
               : "Esta mudança não está mais disponível. Confira o plano anual atualizado."
         }
-        confirmLabel={selection === "free" ? "Confirmar ativação" : "Ir para o Stripe"}
-        busyLabel={selection === "free" ? "Ativando…" : "Abrindo o Stripe…"}
+        confirmLabel={selection?.kind === "upgrade" ? "Ir para o Stripe" : "Confirmar ativação"}
+        busyLabel={selection?.kind === "upgrade" ? "Abrindo o Stripe…" : "Ativando…"}
         tone="primary"
         onConfirm={confirm}
         confirmDisabled={
           !canManage ||
-          (selection === "free" && !data.availability.canClaimFree) ||
-          (selection === "upgrade" && (!upgradable?.upgrade || upgradeClosed))
+          (selection?.kind === "free" && !data.availability.canClaimFree) ||
+          (selection?.kind === "upgrade" && (!chosen || chosenClosed))
         }
       >
-        {selection === "upgrade" ? (
+        {selection?.kind === "upgrade" ? (
           <p>Você será levado ao Stripe. O plano muda quando o Stripe confirmar o pagamento.</p>
         ) : null}
       </ConfirmDialog>

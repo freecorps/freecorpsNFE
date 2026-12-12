@@ -937,7 +937,7 @@ describe("visão do anual no console (plans:overview)", () => {
         blocked: false,
         accessEndsAt: null,
         renews: false,
-        upgrade: null,
+        upgrades: [],
       },
     ]);
 
@@ -949,28 +949,32 @@ describe("visão do anual no console (plans:overview)", () => {
         state: "active",
         firstPeriod: OCT,
         endsAt: END,
-        upgrade: {
-          tier: "large",
-          amountCents: 350000,
-          months: 12,
-          from: OCT,
-          closesAt: END - 72 * 3600_000,
-        },
+        upgrades: [
+          {
+            tier: "large",
+            amountCents: 350000,
+            months: 12,
+            from: OCT,
+            closesAt: END - 72 * 3600_000,
+          },
+        ],
       },
     ]);
     // The 5th term month: 8 months left, the price the Checkout charges.
     vi.setSystemTime(FEB);
-    expect((await view(g)).terms[0]!.upgrade).toEqual({
-      tier: "large",
-      amountCents: 233333,
-      months: 8,
-      from: FEB_10,
-      closesAt: END - 72 * 3600_000,
-    });
+    expect((await view(g)).terms[0]!.upgrades).toEqual([
+      {
+        tier: "large",
+        amountCents: 233333,
+        months: 8,
+        from: FEB_10,
+        closesAt: END - 72 * 3600_000,
+      },
+    ]);
     await upgradeAt(g, FEB, 233333);
     // Upgraded: the segment shows, and there is nothing left to raise.
     expect((await view(g)).terms).toMatchObject([
-      { tier: "intermediate", segments: [{ tier: "large", fromPeriod: FEB_10 }], upgrade: null },
+      { tier: "intermediate", segments: [{ tier: "large", fromPeriod: FEB_10 }], upgrades: [] },
     ]);
   });
 
@@ -989,7 +993,7 @@ describe("visão do anual no console (plans:overview)", () => {
     const answer = await at(FEB);
     expect(answer.changesAt).toBe(MAR_10);
     expect(await at(MAR_10 - 1)).toEqual(answer);
-    expect((await at(MAR_10)).terms[0]!.upgrade).toMatchObject({ months: 7, from: MAR_10 });
+    expect((await at(MAR_10)).terms[0]!.upgrades).toMatchObject([{ months: 7, from: MAR_10 }]);
   });
 
   it("sem o anual à venda ou com renovação agendada, o termo não oferece upgrade", async () => {
@@ -1002,15 +1006,15 @@ describe("visão do anual no console (plans:overview)", () => {
     });
     expect(await view(f)).toMatchObject({
       annualEnabled: false,
-      terms: [{ state: "active", upgrade: null }],
+      terms: [{ state: "active", upgrades: [] }],
     });
     const g = await fixture();
     await annualNow(g);
     vi.setSystemTime(RENEWAL_PAID);
     await renewal(g, END);
     expect((await view(g)).terms).toMatchObject([
-      { state: "active", firstPeriod: OCT, upgrade: null },
-      { state: "scheduled", firstPeriod: END, upgrade: null },
+      { state: "active", firstPeriod: OCT, upgrades: [] },
+      { state: "scheduled", firstPeriod: END, upgrades: [] },
     ]);
   });
 
@@ -1033,7 +1037,7 @@ describe("visão do anual no console (plans:overview)", () => {
     );
     // No subscription renews it here, so it does not renew.
     expect((await view(f)).terms).toMatchObject([
-      { renews: false, upgrade: { closesAt: CARD_END - 72 * 3600_000 } },
+      { renews: false, upgrades: [{ closesAt: CARD_END - 72 * 3600_000 }] },
     ]);
     const subscription = (cancelAtPeriodEnd: boolean) => ({
       id: "sub_annual_view",
@@ -1087,7 +1091,7 @@ describe("visão do anual no console (plans:overview)", () => {
       reason: "Cliente pediu a rescisão ao suporte",
     });
     expect((await view(f)).terms).toMatchObject([
-      { state: "rescinded", accessEndsAt: FEB_1, renews: false, upgrade: null },
+      { state: "rescinded", accessEndsAt: FEB_1, renews: false, upgrades: [] },
     ]);
     // Once its access is over it leaves the screen, before the term's year ends.
     vi.setSystemTime(FEB_1);

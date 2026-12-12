@@ -81,9 +81,9 @@ não demonstra equivalência de volume nem disposição a pagar.
 | Suporte                                     | Documentação e comunidade | Documentação e comunidade | E-mail        | E-mail prioritário | Canal acordado                              |
 | SLA de disponibilidade                      | Não                       | Não                       | Não           | Não                | Exige contrato e infraestrutura compatíveis |
 
-O Essencial (#708) é o plano de entrada em Produção, só mensal: o anual dele
-(R$ 500, 12 meses pelo preço de 10) está decidido, mas não está à venda
-([BILLING.md](BILLING.md#plano-anual)). A linha "Mensalidade" e o resto das
+O Essencial (#708) é o plano de entrada em Produção, mensal ou anual: o anual
+dele custa R$ 500, 12 meses pelo preço de 10, e sobe no meio do termo para o
+Intermediário ou o Grande (#720, [BILLING.md](BILLING.md#plano-anual)). A linha "Mensalidade" e o resto das
 colunas descrevem o catálogo em `planCatalog.ts`.
 
 Todos incluem console, API REST e SDK para os modelos já suportados. Emissão
