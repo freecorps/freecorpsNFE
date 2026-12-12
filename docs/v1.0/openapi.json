@@ -7618,7 +7618,7 @@
                       "previousUntil": null,
                       "createdAt": 1796904000000
                     },
-                    "secret": "whsec_exemploFicticio0000000000000000000000"
+                    "secret": "whsec_<64-hex-gerados-pelo-servidor>"
                   },
                   "requestId": "req_7f3a9c2e1b5d4068"
                 }
@@ -7989,7 +7989,7 @@
                       "previousUntil": 1796907600000,
                       "createdAt": 1796904000000
                     },
-                    "secret": "whsec_exemploFicticio0000000000000000000000"
+                    "secret": "whsec_<64-hex-gerados-pelo-servidor>"
                   },
                   "requestId": "req_7f3a9c2e1b5d4068"
                 }
