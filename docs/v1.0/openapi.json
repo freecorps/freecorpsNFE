@@ -28581,7 +28581,8 @@
             "properties": {
               "apiVersion": {
                 "type": "string",
-                "const": "9.0.0"
+                "pattern": "^\\d+\\.\\d+\\.\\d+$",
+                "description": "Versão do contrato que a API responde; pode ser mais nova que a do SDK."
               },
               "environment": {
                 "type": "string",

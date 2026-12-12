@@ -91,7 +91,13 @@ e `"67"` (CT-e e CT-e OS importados, #560), com `payload.kind` próprio
 (`cEANTrib`) como texto declarado; a 0.2.0 recusa com `INVALID_RESPONSE` toda
 página de itens de NF-e.
 A 0.3.0, que embute o 9.0.0, não foi publicada;
-ela também roda no Cloudflare Workers sem `fetch` adaptado (#472).
+ela também roda no Cloudflare Workers sem `fetch` adaptado (#472). A 0.3.0
+descarta das respostas os campos que não conhece, e um campo novo do
+contrato deixa de quebrar a leitura; valor novo num enum ainda falha com
+`INVALID_RESPONSE`, que passa a dizer o caminho do campo recusado em
+`detail`. `getCapabilities` devolve `apiVersion` como versão semântica, não
+mais o literal da versão, e um SDK anterior lê a resposta de um major novo
+(#659, [SDK.md](SDK.md#leitura-tolerante-a-campo-novo)).
 
 **Campos fiscais da NF-e.** `declaredTotals.vNF` e `declaredTotals.vNFTot`
 trazem os dois totais como declarados; `vNFTot` ausente é `null`, nunca

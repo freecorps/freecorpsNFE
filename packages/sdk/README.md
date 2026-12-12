@@ -30,6 +30,11 @@ e documentos de NF-e, consultar eventos de NF-e e verificar webhooks continuam
 funcionando; NFC-e e CT-e também falham. A 0.3.0 embute o 9.0.0 e lê essas
 respostas. Com a 0.2.0, leia documentos pela API REST.
 
+Desde a 0.3.0, o SDK descarta das respostas os campos que não conhece, e um
+campo novo da API não quebra mais a leitura. Valor novo num enum (modelo,
+evento, estado) ainda falha com `INVALID_RESPONSE`, e o `detail` do erro diz
+o caminho do campo recusado.
+
 Requer Node 22 ou mais recente, com Fetch, AbortSignal e Web Crypto; os testes
 rodam em Node 22 e 24. O receptor SQLite de referência usa `node:sqlite` e
 requer Node 22.13 ou mais recente. O subpath `@freecorps/freecorpsnfe-sdk/webhooks` usa

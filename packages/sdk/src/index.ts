@@ -9,6 +9,7 @@ import {
   type RequestOf,
   type ResponseOf,
 } from "../../contracts/src/external.js";
+import type { z } from "zod";
 import { resourceOperations, type Resources } from "./resources.js";
 export * from "./webhooks.js";
 export type { RouteName, RequestOf, ResponseOf } from "../../contracts/src/external.js";
@@ -53,6 +54,58 @@ export class FreecorpsError extends Error {
   }
 }
 
+type Schema = z.ZodType;
+const isSchema = (value: unknown): value is Schema =>
+  typeof value === "object" && value !== null && "_zod" in value;
+const tolerated = new WeakMap<Schema, Schema>();
+/**
+ * The response schema without the refusal of unknown keys. The contract's objects are strict, so
+ * the API cannot send an undocumented field; a field added in a newer contract, though, would turn
+ * every older SDK's read into `INVALID_RESPONSE` (#659). This reader drops the keys it does not
+ * know and keeps every other rule: types, enums, formats, refinements and required fields.
+ */
+function tolerant<T extends Schema>(schema: T): T {
+  const known = tolerated.get(schema);
+  if (known) return known as T;
+  const def = schema._zod.def as unknown as Record<string, unknown>;
+  let changed = false;
+  const next: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(def)) {
+    let mapped = value;
+    if (key === "catchall" && def.type === "object" && isSchema(value))
+      mapped = value._zod.def.type === "never" ? undefined : tolerant(value);
+    else if (key === "getter" && typeof value === "function")
+      mapped = () => tolerant((value as () => Schema)());
+    else if (key === "shape" && value && typeof value === "object")
+      mapped = Object.fromEntries(
+        Object.entries(value).map(([name, field]) => [
+          name,
+          isSchema(field) ? tolerant(field) : field,
+        ]),
+      );
+    else if (isSchema(value)) mapped = tolerant(value);
+    else if (Array.isArray(value) && value.some(isSchema))
+      mapped = value.map((item: unknown) => (isSchema(item) ? tolerant(item) : item));
+    if (mapped !== value && !(key === "shape" && sameShape(value, mapped))) changed = true;
+    next[key] = mapped;
+  }
+  const result = changed ? (schema.clone(next as never) as T) : schema;
+  tolerated.set(schema, result);
+  return result;
+}
+function sameShape(before: unknown, after: unknown) {
+  const a = before as Record<string, unknown>;
+  const b = after as Record<string, unknown>;
+  return Object.keys(a).every((name) => a[name] === b[name]);
+}
+/** Where the response left the contract (`data.payload.model`), for `INVALID_RESPONSE`. */
+function responseIssue(error: z.ZodError) {
+  const issue = error.issues[0];
+  if (!issue) return null;
+  const path = issue.path.map(String).join(".") || "(raiz)";
+  return `resposta fora do contrato do SDK em ${path} (${issue.code})`;
+}
+
 const knownReasons: ReadonlySet<unknown> = new Set(publicErrorReasons);
 /**
  * The contract's error body. A cause this version does not know yet reads as absent: `reason`
@@ -63,9 +116,12 @@ function parseError(data: unknown) {
     data && typeof data === "object" && "error" in data ? (data.error as unknown) : undefined;
   if (error && typeof error === "object" && "reason" in error && !knownReasons.has(error.reason)) {
     const { reason: _unknown, ...known } = error as Record<string, unknown>;
-    return errorResponse.safeParse({ ...(data as Record<string, unknown>), error: known });
+    return tolerant(errorResponse).safeParse({
+      ...(data as Record<string, unknown>),
+      error: known,
+    });
   }
-  return errorResponse.safeParse(data);
+  return tolerant(errorResponse).safeParse(data);
 }
 /**
  * The error of an API refusal: the parsed body when it follows the contract, `INVALID_RESPONSE`
@@ -288,12 +344,20 @@ export class FreecorpsClient {
         // The status still governs safe retries; malformed successes remain errors.
       }
       if (response.ok) {
-        const checked = route.output.safeParse(data);
+        const checked = tolerant(route.output).safeParse(data);
         if (response.status !== route.status || !checked.success)
           throw new FreecorpsError(
             response.status,
             "INVALID_RESPONSE",
             response.headers.get("X-Request-Id"),
+            false,
+            null,
+            [],
+            null,
+            null,
+            checked.success
+              ? `status ${response.status}, o contrato documenta ${route.status}`
+              : responseIssue(checked.error),
           );
         return checked.data as ResponseOf<K>;
       }
@@ -373,7 +437,7 @@ export class FreecorpsClient {
           const failure = refusal(response, result, false);
           if (failure.code !== "INVALID_RESPONSE") throw failure;
         }
-        if (response.status !== 200 || !uploadResponse.safeParse(result).success)
+        if (response.status !== 200 || !tolerant(uploadResponse).safeParse(result).success)
           throw new FreecorpsError(
             response.status,
             "INVALID_RESPONSE",
