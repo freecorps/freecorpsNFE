@@ -155,9 +155,13 @@ centésimos) e milésimos em BHD, JOD, KWD, OMR e TND. Um checkout de 1000 JPY
 aparece como "JPY 1.000" e falha com `STRIPE_CURRENCY_UNSUPPORTED`: só emitem
 BRL no nacional e USD, CAD, EUR ou GBP na exportação.
 
-Exportação exige nome, linha 1, cidade, CEP/postal code e país; estado e linha 2
-ficam `N/A` quando faltam. O NIF é o primeiro tax id não brasileiro. Moeda USD,
-CAD, EUR ou GBP.
+Exportação exige nome, linha 1, cidade, CEP/postal code e país; o estado fica
+`N/A` quando falta. A linha 2 (unidade, sala, andar) vai para o complemento
+(`xCpl`), com os espaços repetidos reduzidos a um, e o bairro (`xBairro`,
+obrigatório na DPS) fica `N/A`, porque o endereço do exterior no Stripe não tem
+bairro (#744). Linha 2 com mais de 156 caracteres, o limite de `xCpl`, deixa o
+evento pendente com `complement` em `missing`, sem cortar a unidade. O NIF é o
+primeiro tax id não brasileiro. Moeda USD, CAD, EUR ou GBP.
 
 Nacional exige nome, CPF ou CNPJ (`br_cpf` ou `br_cnpj`), linha 1, CEP, cidade e
 UF. O CPF ou CNPJ chega como foi digitado no Stripe; a emissão automática tira a
@@ -167,10 +171,13 @@ e o servidor valida o resultado. Dígitos que não conferem falham o evento com
 único, o evento fica pendente. Moeda BRL. Bairro vem da linha 2 ou fica "Não
 informado".
 
-O número sai da linha 1: "Rua das Flores, 120" e "548 Market St" separam;
-sem número, o pedido automático usa `S/N`. A tela de completar o tomador usa a
-mesma regra (`platform/convex/lib/stripeAddress.ts`), mas deixa o número em
-branco para a pessoa preencher. O CPF ou CNPJ digitado nessa tela aceita o CNPJ
+O número sai da linha 1: "Rua das Flores, 120" e "548 Market St" separam; sem
+número, o pedido automático usa `S/N`. A tela de completar o tomador usa a mesma
+regra (`platform/convex/lib/stripeAddress.ts`), mas deixa o número em branco
+para a pessoa preencher. A tela traz o complemento, opcional nos dois mercados:
+no exterior, vem preenchido com a linha 2 e o bairro em branco, que a nota leva
+como `N/A`; no Brasil, a linha 2 segue no bairro. Um tomador já completado
+reabre com o complemento salvo. O CPF ou CNPJ digitado nessa tela aceita o CNPJ
 alfanumérico: o console tira a pontuação e passa as letras para maiúsculas, como
 no formulário de emissão, e o servidor valida o resultado.
 

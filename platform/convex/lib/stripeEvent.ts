@@ -2,7 +2,7 @@ import { hojeBrasilia } from "@freecorps/fiscal-nfse/pure";
 import type { IssuanceInput } from "./issuanceValues";
 import { FOREIGN_CURRENCIES } from "./issuanceValues";
 import { takerDocumentOf } from "./nfseProfileRules";
-import { splitStreet } from "./stripeAddress";
+import { TAKER_COMPLEMENT_MAX, FOREIGN_DISTRICT_DEFAULT, splitStreet } from "./stripeAddress";
 import {
   SIGNATURE_TOLERANCE_S,
   type StripeCharge,
@@ -453,6 +453,11 @@ export function planIssuance(args: {
       if (!c.city) missing.push("city");
       const nif = c.taxIds.find((t) => !t.type.startsWith("br_"))?.value;
       if (!nif && config.foreignWithoutNif === "hold") missing.push("nif");
+      // Line 2 abroad is the unit, suite or floor (#744): the complement (`xCpl`, up to 156),
+      // never the district. An address abroad has no district field, so `xBairro` takes the
+      // default the XSD accepts. Longer than `xCpl` takes, a person shortens it: never cut.
+      const complement = c.line2?.replace(/\s+/g, " ").trim();
+      if (complement && complement.length > TAKER_COMPLEMENT_MAX) missing.push("complement");
       if (missing.length) return { kind: "pending", market, missing };
       taker = {
         kind: "foreign",
@@ -466,7 +471,8 @@ export function planIssuance(args: {
           state: (c.state ?? "N/A").slice(0, 60),
           street,
           number,
-          district: (c.line2 ?? "N/A").slice(0, 60),
+          ...(complement ? { complement } : {}),
+          district: FOREIGN_DISTRICT_DEFAULT,
         },
       };
     }

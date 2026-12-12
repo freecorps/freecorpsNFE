@@ -25,6 +25,10 @@ import {
 } from "./lib/stripeValues";
 import { platformTest, type PlatformTest, person } from "../../tests/helpers/platform";
 import { chunked } from "../../tests/helpers/http";
+import { PRODREST, xmlOf } from "../../tests/helpers/issuance";
+// Same source module the platform resolves under test, so the XSD catalog is registered once.
+import { buildDps, validateDpsXml } from "../../packages/fiscal-nfse/src/index";
+import { dpsInputOf, type FrozenSnapshot } from "./lib/issuanceDps";
 
 /**
  * Stripe connection (ADR 0006). Every customer, id and secret is synthetic; the issuances run on
@@ -427,7 +431,13 @@ describe("leitura do evento do Stripe", () => {
         taker: {
           kind: "foreign",
           nif: "123456789",
-          address: { country: "CA", street: "Market St", number: "548", district: "Suite 100" },
+          address: {
+            country: "CA",
+            street: "Market St",
+            number: "548",
+            complement: "Suite 100",
+            district: "N/A",
+          },
         },
       },
     });
@@ -461,6 +471,56 @@ describe("leitura do evento do Stripe", () => {
     });
   });
 
+  it("leva a linha 2 do endereço no exterior ao complemento, com bairro N/A (#744)", () => {
+    const foreignAddress = (line2: string | undefined) => {
+      const { line2: _omit, ...rest } = address;
+      return { ...rest, line1: "123 Example Rd", ...(line2 === undefined ? {} : { line2 }) };
+    };
+    const takerOf = (event: object) => {
+      const reading = readCharge(envelope(event));
+      if (reading.kind !== "charge") throw new Error(reading.kind);
+      return planIssuance({ config: config(), charge: reading.charge });
+    };
+    for (const [key, make] of [
+      ["fatura", (a: object) => invoicePaid({ customer_address: a })],
+      [
+        "checkout",
+        (a: object) =>
+          checkout({
+            customer_details: { name: "Example Grocery Inc.", address: a, tax_ids: [] },
+          }),
+      ],
+    ] as const) {
+      const withUnit = takerOf(make(foreignAddress("  Unit   42 ")));
+      expect(withUnit.kind === "ready" && withUnit.input.taker.address, key).toEqual({
+        country: "CA",
+        city: "Toronto",
+        postalCode: "M5V 2T6",
+        state: "ON",
+        street: "Example Rd",
+        number: "123",
+        complement: "Unit 42",
+        district: "N/A",
+      });
+      // The request is valid as is: the unit goes to `xCpl`, the default to `xBairro`.
+      if (withUnit.kind === "ready") normalizeIssuanceInput(withUnit.input);
+      const withoutUnit = takerOf(make(foreignAddress(undefined)));
+      expect(withoutUnit.kind === "ready" && withoutUnit.input.taker.address, key).toMatchObject({
+        district: "N/A",
+      });
+      expect(
+        withoutUnit.kind === "ready" && "complement" in withoutUnit.input.taker.address,
+        key,
+      ).toBe(false);
+      // Longer than `xCpl` takes: held for a person to shorten, never cut.
+      expect(takerOf(make(foreignAddress(`Unit 42, ${"b".repeat(150)}`))), key).toEqual({
+        kind: "pending",
+        market: "export",
+        missing: ["complement"],
+      });
+    }
+  });
+
   it("normaliza o CPF ou CNPJ do Stripe como o console, e o inválido segue recusado", () => {
     const base = (readCharge(envelope(invoicePaid())) as { charge: StripeCharge }).charge;
     const plan = (type: string, value: string) =>
@@ -487,6 +547,12 @@ describe("leitura do evento do Stripe", () => {
     expect(document("br_cnpj", "12abc34501de35")).toBe("12ABC34501DE35");
     expect(document("br_cnpj", "11.222.333/0001-81")).toBe("11222333000181");
     expect(document("br_cpf", "529.982.247-25")).toBe("52998224725");
+    // The national taker keeps line 2 as the district (#744 changes only the foreign one).
+    const national = plan("br_cpf", "529.982.247-25");
+    expect(national.kind === "ready" && national.input.taker.address).toMatchObject({
+      district: "Suite 100",
+    });
+    expect(national.kind === "ready" && "complement" in national.input.taker.address).toBe(false);
     for (const value of ["12.abc.345/01de-35", "11.222.333/0001-81", "529.982.247-25"]) {
       const ready = plan(value.length > 14 ? "br_cnpj" : "br_cpf", value);
       if (ready.kind !== "ready") throw new Error(ready.kind);
@@ -871,6 +937,11 @@ describe("conexão Stripe", () => {
     expect(done!.state).toBe("authorized");
     const snapshot = JSON.parse(done!.snapshot) as Record<string, unknown>;
     expect(snapshot).toMatchObject({ market: "export", taker: { nif: "123456789" } });
+    // Line 2 of the address abroad is the complement, and the district takes the default (#744).
+    const [dps] = await xmlOf(f.t, issuance!._id, "dps");
+    expect(dps).toContain(
+      "<xLgr>Market St</xLgr><nro>548</nro><xCpl>Suite 100</xCpl><xBairro>N/A</xBairro>",
+    );
   });
 
   it("envia a data da fatura do Stripe só quando a regra de câmbio do perfil a usa (#381)", async () => {
@@ -979,6 +1050,7 @@ describe("conexão Stripe", () => {
           state: "ON",
           street: "King St W",
           number: "100",
+          complement: "Floor 3",
           district: "N/A",
         },
       },
@@ -988,6 +1060,12 @@ describe("conexão Stripe", () => {
     expect(released!.state).toBe("issued");
     const [issuance] = await issuances(f);
     expect(issuance!.projectId).toBe(f.where.projectId);
+    // The complement a person typed is frozen with the taker and reaches the DPS (#744).
+    const snapshot = JSON.parse(issuance!.snapshot) as FrozenSnapshot;
+    expect(snapshot.taker.address).toMatchObject({ complement: "Floor 3", district: "N/A" });
+    const dps = buildDps(dpsInputOf(snapshot, issuance!.exchange!.brlAmount)).xml;
+    expect(dps).toContain("<nro>100</nro><xCpl>Floor 3</xCpl><xBairro>N/A</xBairro>");
+    expect(validateDpsXml(dps, PRODREST)).toEqual({ valid: true });
   });
 
   it("emite sozinha para o tomador nacional com CNPJ alfanumérico em minúsculas", async () => {

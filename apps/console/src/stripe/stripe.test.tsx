@@ -104,9 +104,9 @@ const profile = {
     },
   ],
 };
-function page(events: unknown[] = [], as: Props["org"] = org) {
+function page(events: unknown[] = [], as: Props["org"] = org, listed: Connection = connection) {
   state.queries = {
-    "stripe:listConnections": [connection],
+    "stripe:listConnections": [listed],
     "nfseProfiles:get": profile,
   };
   state.events = events;
@@ -408,10 +408,203 @@ describe("eventos recebidos", () => {
           state: "SP",
           street: "Rua das Flores",
           number: "120",
-          district: "Centro",
+          // Line 2 abroad is the complement (#744); the district takes the default.
+          complement: "Centro",
+          district: "N/A",
         },
       },
     });
+  });
+
+  // Synthetic address abroad (#744): line 2 is the unit, never the district.
+  const abroad = {
+    ...pending,
+    missing: ["nif"],
+    charge: {
+      ...pending.charge!,
+      currency: "CAD",
+      customer: {
+        name: "Example Grocery Inc.",
+        country: "CA",
+        state: "ON",
+        city: "Toronto",
+        postalCode: "M5V 2T6",
+        line1: "123 Example Rd",
+        line2: "Unit 42",
+        taxIds: [],
+      },
+    },
+  } as unknown as StripeEvent;
+  const exporting = {
+    ...connection,
+    config: { ...connection.config, market: "both", exportActivityCode: "licenca" },
+  } as unknown as Connection;
+
+  it("no exterior, a linha 2 vem como complemento e o bairro em branco vira N/A (#744)", async () => {
+    state.mutate.mockResolvedValue(null);
+    page([abroad], org, exporting);
+    fireEvent.click(screen.getByRole("button", { name: "Completar dados" }));
+    expect((screen.getByLabelText("Complemento") as HTMLInputElement).value).toBe("Unit 42");
+    const district = screen.getByLabelText("Bairro ou região") as HTMLInputElement;
+    expect(district.value).toBe("");
+    expect(district.required).toBe(false);
+    fireEvent.change(screen.getByLabelText("Motivo da ausência do NIF"), {
+      target: { value: "2" },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Liberar a emissão" }));
+    });
+    expect(state.mutate).toHaveBeenCalledWith("stripe:completeEvent", {
+      eventId: "ev1",
+      taker: {
+        kind: "foreign",
+        nifAbsence: 2,
+        name: "Example Grocery Inc.",
+        address: {
+          country: "CA",
+          city: "Toronto",
+          postalCode: "M5V 2T6",
+          state: "ON",
+          street: "Example Rd",
+          number: "123",
+          complement: "Unit 42",
+          district: "N/A",
+        },
+      },
+    });
+  });
+
+  it("reabre o tomador salvo com o complemento editado e o preserva (#744)", async () => {
+    state.mutate.mockResolvedValue(null);
+    const saved = {
+      ...abroad,
+      state: "failed",
+      code: "CERTIFICATE_UNAVAILABLE",
+      missing: [],
+      taker: {
+        kind: "foreign",
+        nifAbsence: 2,
+        name: "Example Grocery Inc.",
+        address: {
+          country: "CA",
+          city: "Toronto",
+          postalCode: "M5V 2T6",
+          state: "ON",
+          street: "Example Rd",
+          number: "123",
+          complement: "Floor 3",
+          district: "N/A",
+        },
+      },
+    } as unknown as StripeEvent;
+    page([saved], org, exporting);
+    fireEvent.click(screen.getByRole("button", { name: "Completar dados" }));
+    const complement = screen.getByLabelText("Complemento") as HTMLInputElement;
+    expect(complement.value).toBe("Floor 3");
+    expect(complement.maxLength).toBe(156);
+    expect((screen.getByLabelText("Bairro ou região") as HTMLInputElement).value).toBe("");
+    fireEvent.change(complement, { target: { value: " Floor  4 " } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Liberar a emissão" }));
+    });
+    expect(state.mutate).toHaveBeenCalledWith(
+      "stripe:completeEvent",
+      expect.objectContaining({
+        taker: expect.objectContaining({
+          address: expect.objectContaining({ complement: "Floor 4", district: "N/A" }),
+        }),
+      }),
+    );
+  });
+
+  it("sem país no Stripe, marcar o exterior leva a linha 2 do bairro ao complemento (#744)", async () => {
+    state.mutate.mockResolvedValue(null);
+    const noCountry = {
+      ...abroad,
+      missing: ["country"],
+      charge: {
+        ...abroad.charge!,
+        customer: { ...abroad.charge!.customer, country: undefined },
+      },
+    } as unknown as StripeEvent;
+    page([noCountry], org, exporting);
+    fireEvent.click(screen.getByRole("button", { name: "Completar dados" }));
+    // Without a country, the form opens as national: line 2 is the district.
+    expect((screen.getByLabelText("Bairro") as HTMLInputElement).value).toBe("Unit 42");
+    fireEvent.click(screen.getByLabelText("Tomador no exterior"));
+    expect((screen.getByLabelText("Complemento") as HTMLInputElement).value).toBe("Unit 42");
+    expect((screen.getByLabelText("Bairro ou região") as HTMLInputElement).value).toBe("");
+    // Back to national, it returns to the district; an edited field stays where it is.
+    fireEvent.click(screen.getByLabelText("Tomador no exterior"));
+    expect((screen.getByLabelText("Bairro") as HTMLInputElement).value).toBe("Unit 42");
+    expect((screen.getByLabelText("Complemento") as HTMLInputElement).value).toBe("");
+    fireEvent.change(screen.getByLabelText("Bairro"), { target: { value: "Downtown" } });
+    fireEvent.click(screen.getByLabelText("Tomador no exterior"));
+    expect((screen.getByLabelText("Bairro ou região") as HTMLInputElement).value).toBe("Downtown");
+    expect((screen.getByLabelText("Complemento") as HTMLInputElement).value).toBe("");
+  });
+
+  it("explica a linha 2 longa demais e só libera com o complemento encurtado (#744)", async () => {
+    state.mutate.mockResolvedValue(null);
+    const long = `Unit 42, ${"b".repeat(150)}`;
+    const held = {
+      ...abroad,
+      missing: ["complement"],
+      charge: { ...abroad.charge!, customer: { ...abroad.charge!.customer, line2: long } },
+    } as unknown as StripeEvent;
+    page([held], org, exporting);
+    expect(
+      screen.getByText(/Faltou do Stripe: complemento \(a linha 2 passa de 156 caracteres\)/),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Completar dados" }));
+    const complement = screen.getByLabelText("Complemento") as HTMLInputElement;
+    expect(complement.value).toBe(long);
+    expect(complement.getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByText("Encurte o complemento para até 156 caracteres.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Motivo da ausência do NIF"), {
+      target: { value: "2" },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Liberar a emissão" }));
+    });
+    expect(state.mutate).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(complement);
+    fireEvent.change(complement, { target: { value: "Unit 42" } });
+    expect(screen.queryByText("Encurte o complemento para até 156 caracteres.")).toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Liberar a emissão" }));
+    });
+    expect(state.mutate).toHaveBeenCalledWith(
+      "stripe:completeEvent",
+      expect.objectContaining({
+        taker: expect.objectContaining({
+          address: expect.objectContaining({ complement: "Unit 42", district: "N/A" }),
+        }),
+      }),
+    );
+  });
+
+  it("no Brasil, a linha 2 segue como bairro e o complemento é opcional", async () => {
+    state.mutate.mockResolvedValue(null);
+    page([pending]);
+    fireEvent.click(screen.getByRole("button", { name: "Completar dados" }));
+    expect((screen.getByLabelText("Bairro") as HTMLInputElement).value).toBe("Centro");
+    expect((screen.getByLabelText("Complemento") as HTMLInputElement).value).toBe("");
+    fireEvent.change(screen.getByLabelText("Código IBGE do município"), {
+      target: { value: "3509502" },
+    });
+    fireEvent.change(screen.getByLabelText("Complemento"), { target: { value: "Sala 12" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Liberar a emissão" }));
+    });
+    expect(state.mutate).toHaveBeenCalledWith(
+      "stripe:completeEvent",
+      expect.objectContaining({
+        taker: expect.objectContaining({
+          address: expect.objectContaining({ complement: "Sala 12", district: "Centro" }),
+        }),
+      }),
+    );
   });
 
   it("explica o código de um evento ignorado e oferece nova tentativa só para falhas", () => {
