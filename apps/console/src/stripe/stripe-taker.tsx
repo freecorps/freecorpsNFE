@@ -190,8 +190,17 @@ export function TakerForm({
   function set<K extends keyof TakerDraft>(key: K, value: TakerDraft[K]) {
     setDraft((current) => ({ ...current, [key]: value }));
   }
+  // `maxLength` stops typing, not a line 2 prefilled from Stripe: say so before the server does.
+  const complementError =
+    clean(draft.complement).length > TAKER_COMPLEMENT_MAX
+      ? `Encurte o complemento para até ${TAKER_COMPLEMENT_MAX} caracteres.`
+      : undefined;
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (complementError) {
+      document.getElementById(`${id}-complement`)?.focus();
+      return;
+    }
     await run(() => complete({ eventId: event.id, taker: takerOf(draft) }), { done: close });
   }
   const field = (
@@ -199,10 +208,11 @@ export function TakerForm({
     label: string,
     extra: Record<string, unknown> = {},
     help?: ReactNode,
+    error?: string,
   ) => (
-    <FormField id={`${id}-${key}`} label={label} help={help}>
+    <FormField id={`${id}-${key}`} label={label} help={help} error={error}>
       <Input
-        {...controlProps(`${id}-${key}`, undefined, help)}
+        {...controlProps(`${id}-${key}`, error, help)}
         value={draft[key]}
         onChange={(e) => set(key, e.target.value as never)}
         {...extra}
@@ -296,7 +306,13 @@ export function TakerForm({
             })}
             {field("street", "Logradouro", { required: true, maxLength: 255 })}
             {field("number", "Número", { required: true, maxLength: 60 })}
-            {field("complement", "Complemento", { maxLength: TAKER_COMPLEMENT_MAX })}
+            {field(
+              "complement",
+              "Complemento",
+              { maxLength: TAKER_COMPLEMENT_MAX },
+              undefined,
+              complementError,
+            )}
             {national
               ? field("district", "Bairro", { required: true, maxLength: 60 })
               : field(

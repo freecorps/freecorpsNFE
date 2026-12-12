@@ -537,11 +537,44 @@ describe("eventos recebidos", () => {
     expect((screen.getByLabelText("Complemento") as HTMLInputElement).value).toBe("");
   });
 
-  it("explica a linha 2 longa demais para o complemento (#744)", () => {
-    page([{ ...abroad, missing: ["complement"] }], org, exporting);
+  it("explica a linha 2 longa demais e só libera com o complemento encurtado (#744)", async () => {
+    state.mutate.mockResolvedValue(null);
+    const long = `Unit 42, ${"b".repeat(150)}`;
+    const held = {
+      ...abroad,
+      missing: ["complement"],
+      charge: { ...abroad.charge!, customer: { ...abroad.charge!.customer, line2: long } },
+    } as unknown as StripeEvent;
+    page([held], org, exporting);
     expect(
       screen.getByText(/Faltou do Stripe: complemento \(a linha 2 passa de 156 caracteres\)/),
     ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Completar dados" }));
+    const complement = screen.getByLabelText("Complemento") as HTMLInputElement;
+    expect(complement.value).toBe(long);
+    expect(complement.getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByText("Encurte o complemento para até 156 caracteres.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Motivo da ausência do NIF"), {
+      target: { value: "2" },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Liberar a emissão" }));
+    });
+    expect(state.mutate).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(complement);
+    fireEvent.change(complement, { target: { value: "Unit 42" } });
+    expect(screen.queryByText("Encurte o complemento para até 156 caracteres.")).toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Liberar a emissão" }));
+    });
+    expect(state.mutate).toHaveBeenCalledWith(
+      "stripe:completeEvent",
+      expect.objectContaining({
+        taker: expect.objectContaining({
+          address: expect.objectContaining({ complement: "Unit 42", district: "N/A" }),
+        }),
+      }),
+    );
   });
 
   it("no Brasil, a linha 2 segue como bairro e o complemento é opcional", async () => {
