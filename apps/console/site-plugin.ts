@@ -505,7 +505,22 @@ export function publicSitePlugin(origin = process.env.PUBLIC_SITE_ORIGIN, docs =
         // copies under /assets/ (#574): crawlers fetch them by prefix, the rest stays out. The
         // legal texts in effect, by their exact address, and the earlier versions, which a crawler
         // must fetch to read their `noindex` (#711): blocked, a linked address can still be listed.
-        source: `User-agent: *\nDisallow: /\nAllow: /$\n${legalPaths.map((path) => `Allow: ${path}$\n`).join("")}Allow: /termos/uso/\nAllow: /privacidade/\nAllow: /docs/\nAllow: /assets/landing-\nAllow: /assets/geist-\nAllow: /assets/hero-field-\nAllow: /landing/\nAllow: /fonts/\nSitemap: ${publishedOrigin}/sitemap.xml\n`,
+        source: [
+          "User-agent: *",
+          "Disallow: /",
+          "Allow: /$",
+          ...legalPaths.map((path) => `Allow: ${path}$`),
+          "Allow: /termos/uso/",
+          "Allow: /privacidade/",
+          "Allow: /docs/",
+          "Allow: /assets/landing-",
+          "Allow: /assets/geist-",
+          "Allow: /assets/hero-field-",
+          "Allow: /landing/",
+          "Allow: /fonts/",
+          `Sitemap: ${publishedOrigin}/sitemap.xml`,
+          "",
+        ].join("\n"),
       });
       this.emitFile({
         type: "asset",
@@ -518,7 +533,11 @@ export function publicSitePlugin(origin = process.env.PUBLIC_SITE_ORIGIN, docs =
     // disk.
     writeBundle(options: { dir?: string }) {
       if (!options.dir) throw new Error("Build sem pasta de saída para as páginas legais");
-      const consoleHtml = readFileSync(join(options.dir, "console.html"), "utf8");
+      // console.html is the `console` input of vite.config.ts, written at the output's root.
+      const consoleFile = join(options.dir, "console.html");
+      if (!existsSync(consoleFile))
+        throw new Error(`Páginas legais sem o console.html compilado em ${consoleFile}`);
+      const consoleHtml = readFileSync(consoleFile, "utf8");
       for (const page of legalPages()) {
         const file = join(options.dir, legalPageFile(page.path));
         mkdirSync(dirname(file), { recursive: true });
