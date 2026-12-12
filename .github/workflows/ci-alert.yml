@@ -8,7 +8,6 @@ name: CI alert
 # has no secret, only reads main's tip and writes issues. A run that did not start
 # (startup_failure) is left to the Startup failure alert.
 on:
-  pull_request:
   workflow_run:
     workflows: [CI]
     types: [completed]
@@ -23,7 +22,7 @@ concurrency:
 jobs:
   alert:
     name: Open or close the CI alert
-    if: github.event_name == 'pull_request' || (github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event == 'push')
+    if: github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -37,13 +36,12 @@ jobs:
             scripts/lib/github-api.mjs
             scripts/triage/ci-alert.mjs
           sparse-checkout-cone-mode: false
-      - name: Prova descartável, caminhos vermelho e verde em simulação
+      - name: Open, comment on or close the alert
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          CI_RUN_ID: ${{ github.event.workflow_run.id }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           CHECK_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           ALERT_ASSIGNEE: wolf-stievano
-        run: |
-          TIP=$(node -e 'fetch(`https://api.github.com/repos/${process.env.GITHUB_REPOSITORY}/branches/main`,{headers:{authorization:`Bearer ${process.env.GITHUB_TOKEN}`,"user-agent":"x"}}).then(r=>r.json()).then(j=>console.log(j.commit.sha))')
-          CONCLUSION=failure CI_RUN_ID=48676144730 HEAD_SHA=$TIP node scripts/triage/ci-alert.mjs --dry-run
-          CONCLUSION=success CI_RUN_ID=1 HEAD_SHA=$TIP node scripts/triage/ci-alert.mjs --dry-run
-          CONCLUSION=failure CI_RUN_ID=48676144730 HEAD_SHA=c66a94ff46c217fb7141d68765491b06220d7121 node scripts/triage/ci-alert.mjs --dry-run
+        run: node scripts/triage/ci-alert.mjs
