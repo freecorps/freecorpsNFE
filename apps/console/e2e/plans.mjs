@@ -229,7 +229,7 @@ await withLocalBrowser(root, "plans", async () => {
     report.disabledGate = initial.enabled ? "not-exercised-already-enabled" : "passed";
     if (!initial.enabled) {
       await page
-        .getByText("A contratação de planos está indisponível no momento.", { exact: true })
+        .getByText("Contratação de planos indisponível", { exact: true })
         .waitFor();
       assert.equal(
         await page.getByRole("button", { name: "Ativar Sandbox", exact: true }).count(),
