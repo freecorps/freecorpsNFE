@@ -601,7 +601,9 @@ const endpoint = {
   previousUntil: null,
   createdAt: v.now,
 };
-const fictitiousSecret = "whsec_exemploFicticio0000000000000000000000";
+// Marcador, não um segredo: o formato real (whsec_ + 64 hex) num exemplo
+// dispara a varredura de segredos do GitHub como chave do Stripe.
+const fictitiousSecret = "whsec_<64-hex-gerados-pelo-servidor>";
 const delivery = {
   id: ids.delivery,
   eventId: ids.event,
