@@ -3,11 +3,12 @@ import { dispatchUptimeMonitor, UPTIME_WORKFLOW } from "./uptime-dispatch";
 
 const token = "token-de-teste";
 
-function github(status: number | "down") {
+function github(status: number | "down" | "slow") {
   const calls: { url: string; init: RequestInit }[] = [];
   const request = (async (url: string, init: RequestInit) => {
     calls.push({ url, init });
     if (status === "down") throw new TypeError("network");
+    if (status === "slow") throw new DOMException("timed out", "TimeoutError");
     return new Response(status === 204 ? null : '{"message":"Bad credentials"}', { status });
   }) as unknown as typeof fetch;
   return { calls, request };
@@ -69,5 +70,18 @@ describe("disparo do Uptime monitor pelo cron do Worker", () => {
       ),
     ).toBe("unreachable");
     expect(lines).toEqual(["uptime_dispatch unreachable"]);
+  });
+
+  it("GitHub lento separa o timeout da falha de conexão no log", async () => {
+    const { request } = github("slow");
+    const lines: string[] = [];
+    expect(
+      await dispatchUptimeMonitor(
+        { UPTIME_DISPATCH_TOKEN: token, UPTIME_REPOSITORY: "dono/repo" },
+        request,
+        (line) => lines.push(line),
+      ),
+    ).toBe("timeout");
+    expect(lines).toEqual(["uptime_dispatch timeout"]);
   });
 });

@@ -14,7 +14,12 @@ export type UptimeDispatchEnv = {
   UPTIME_REPOSITORY?: string;
 };
 
-export type UptimeDispatchResult = "dispatched" | "unconfigured" | "refused" | "unreachable";
+export type UptimeDispatchResult =
+  | "dispatched"
+  | "unconfigured"
+  | "refused"
+  | "timeout"
+  | "unreachable";
 
 const REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
@@ -50,7 +55,12 @@ export async function dispatchUptimeMonitor(
     // without Actions: write on the repository.
     log(`uptime_dispatch refused status=${response.status}`);
     return "refused";
-  } catch {
+  } catch (error) {
+    // A slow GitHub and a failed connection call for different checks: say which one it was.
+    if (error instanceof Error && error.name === "TimeoutError") {
+      log("uptime_dispatch timeout");
+      return "timeout";
+    }
     log("uptime_dispatch unreachable");
     return "unreachable";
   }

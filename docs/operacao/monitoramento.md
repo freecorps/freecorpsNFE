@@ -150,7 +150,8 @@ GitHub, de fora da Cloudflare e do Convex; o Worker só agenda.
 - Recusa do GitHub aparece no log do Worker (`bunx wrangler tail` ou Real-time
   Logs no painel da Cloudflare; o Worker não grava logs) como
   `uptime_dispatch refused status=<código>` (401: token vencido ou revogado;
-  403 ou 404: token sem a permissão); GitHub fora do ar, como
+  403 ou 404: token sem a permissão). GitHub sem resposta em 15 segundos
+  aparece como `uptime_dispatch timeout`, e sem conexão, como
   `uptime_dispatch unreachable`. O log nunca traz o token nem a resposta.
 - Com a Cloudflare fora, o cron também para; o `schedule` do GitHub é a
   reserva, no melhor esforço.
