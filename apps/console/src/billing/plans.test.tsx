@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import { ConvexError, type GenericId } from "convex/values";
 import type { Organization } from "../organizations/organizations";
-import { Plans, type PlansOverview } from "./plans";
+import { PlanCardContext, Plans, type PlansOverview } from "./plans";
 
 const state = vi.hoisted(() => ({
   data: undefined as unknown,
@@ -182,6 +182,27 @@ it.each(["developer", "operator", "viewer"] as const)("%s can read but cannot co
   );
   // Cobrança is not shown to them: no pointer to it.
   expect(screen.queryByText("Assine pelo cartão em Cobrança.")).toBeNull();
+});
+
+it("gives each paid row the card action of its tier and cycle, only to managers", async () => {
+  state.data = annualOn();
+  const cardAction = (tier: string, cycle: string) => <span>{`ação ${tier} ${cycle}`}</span>;
+  const view = render(
+    <PlanCardContext value={cardAction}>
+      <Plans org={org} contextKey="entry-one" />
+    </PlanCardContext>,
+  );
+  for (const tier of ["essential", "intermediate", "large"])
+    expect(screen.getByText(`ação ${tier} monthly`)).toBeTruthy();
+  expect(screen.queryByText(/ação free/)).toBeNull();
+  await chooseAnnual();
+  expect(screen.getByText("ação large annual")).toBeTruthy();
+  view.rerender(
+    <PlanCardContext value={cardAction}>
+      <Plans org={{ ...org, role: "viewer" }} contextKey="entry-one" />
+    </PlanCardContext>,
+  );
+  expect(screen.queryByText(/^ação/)).toBeNull();
 });
 
 it("sells the paid tiers by card in Cobrança, in either cycle, and only the free tier here", async () => {

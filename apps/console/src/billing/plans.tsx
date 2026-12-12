@@ -1,5 +1,5 @@
 import { messageForError } from "../lib/errors";
-import { useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useRef, useState, type ReactNode } from "react";
 import { useAction, useMutation } from "convex/react";
 import { useServerClock, useSettled } from "../lib/product-components";
 import { plansOverviewArgs, usageAsOf } from "../lib/page-queries";
@@ -139,6 +139,13 @@ const planMessages: Record<string, string> = {
     "Pelo cartão, a mudança fecha 45 minutos antes do fim de cada mês do plano anual e nas últimas 72 horas do plano anual.",
 };
 
+/**
+ * The card action of a paid plan row, which Cobrança owns and the Usage page provides (#759);
+ * without it, the row points to Cobrança.
+ */
+export const PlanCardContext = createContext<((tier: string, cycle: Cycle) => ReactNode) | null>(
+  null,
+);
 export function Plans({ org, contextKey }: { org: Organization; contextKey: string }) {
   const scope = `${org.id}:${contextKey}:${org.role}`;
   return (
@@ -178,6 +185,7 @@ function PlansQuery({ org, contextKey }: { org: Organization; contextKey: string
   return <PlanCatalog org={org} data={data} />;
 }
 function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) {
+  const cardAction = useContext(PlanCardContext);
   const claimFree = useMutation(plansApi.claimFree);
   const checkout = useAction(api.billing.checkout);
   const action = useAsyncAction(failure);
@@ -413,12 +421,14 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
               key: "action",
               header: "Contratação",
               cell: (item) => {
-                // The paid tiers are sold by card, in Cobrança. Only managers see Cobrança; the
-                // others already read who can contract above.
+                // The paid tiers are sold by card, in Cobrança, which gives the row its action.
+                // Only managers see Cobrança; the others already read who can contract above.
                 if (item.tier !== "free")
-                  return canManage ? (
-                    <p className="gestao-help">Assine pelo cartão em Cobrança.</p>
-                  ) : null;
+                  return canManage
+                    ? (cardAction?.(item.tier, annualView ? "annual" : "monthly") ?? (
+                        <p className="gestao-help">Assine pelo cartão em Cobrança.</p>
+                      ))
+                    : null;
                 // Active, the Sandbox shows its state, not an action that cannot be used (#764).
                 if (activeTier === "free") return <StatusBadge tone="success">Ativo</StatusBadge>;
                 return (

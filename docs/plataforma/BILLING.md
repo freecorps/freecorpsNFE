@@ -1141,8 +1141,13 @@ em vigor no `asOf`.
   continua aparecendo.
 - **Compra.** "Escolha seu plano" tem o seletor Mensal ou Anual, com o preço
   anual do catálogo e a economia sobre 12 mensalidades. Os planos pagos
-  dizem "Assine pelo cartão em Cobrança." nos dois ciclos, só para owner e
-  admin; o Sandbox é ativado ali mesmo. Em Cobrança,
+  trazem, só para owner e admin, a mesma ação que Cobrança oferece àquele
+  plano e ciclo ("Assinar … no cartão", "Mudar para …", "Renovar como …"),
+  e o clique abre a confirmação de Cobrança com o plano escolhido. Quando
+  a ação espera, a linha diz por quê: cartão indisponível, pagamento por
+  cartão em andamento, renovação a cancelar antes do anual ou anual em
+  vigor. A linha do plano que já renova fica sem ação. O Sandbox é ativado
+  ali mesmo. Em Cobrança,
   "Assinar … anual no cartão" avisa que o ano é cobrado no pagamento e vai
   até o mesmo dia e horário do ano seguinte, em UTC, e que um mensal em
   vigor do mesmo plano ou menor é substituído na hora, sem desconto. O

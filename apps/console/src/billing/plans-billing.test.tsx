@@ -4,7 +4,13 @@ import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import { ConvexError } from "convex/values";
 import type { Organization } from "../organizations/organizations";
-import { PlanBilling, type BillingOverview } from "./plans-billing";
+import { useState } from "react";
+import {
+  PlanBilling,
+  PlanCardAction,
+  type BillingOverview,
+  type CardRequest,
+} from "./plans-billing";
 
 const state = vi.hoisted(() => ({
   data: undefined as unknown,
@@ -773,4 +779,129 @@ it("cancelar a renovação diz o que está fazendo enquanto o servidor responde 
     fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
   });
   expect(screen.getByRole("button", { name: "Cancelando a renovação…" })).toBeTruthy();
+});
+
+/** As the Usage page joins them: Cobrança and the card action of each paid plan row (#759). */
+function Together({ org = owner, cycle }: { org?: Organization; cycle: "monthly" | "annual" }) {
+  const [request, setRequest] = useState<CardRequest | null>(null);
+  return (
+    <>
+      <PlanBilling org={org} contextKey="test" request={request} />
+      {(["essential", "intermediate", "large"] as const).map((tier) => (
+        <div key={tier} data-testid={tier}>
+          <PlanCardAction org={org} tier={tier} cycle={cycle} onRequest={setRequest} />
+        </div>
+      ))}
+    </>
+  );
+}
+const row = (tier: string) => within(screen.getByTestId(tier));
+
+it("da linha de um plano pago, um clique abre a contratação daquele plano em Cobrança", async () => {
+  state.data = overview({ annualEnabled: true });
+  state.results["billing:checkout"] = () =>
+    Promise.resolve({ url: "https://checkout.stripe.com/c/pay/cs_1" });
+  render(<Together cycle="monthly" />);
+  fireEvent.click(row("essential").getByRole("button", { name: "Assinar Essencial no cartão" }));
+  expect(screen.getByRole("alertdialog", { name: "Assinar Essencial no cartão?" })).toBeTruthy();
+  // Closed and clicked again, the same row opens it again.
+  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  fireEvent.click(row("essential").getByRole("button", { name: "Assinar Essencial no cartão" }));
+  expect(screen.getByRole("alertdialog", { name: "Assinar Essencial no cartão?" })).toBeTruthy();
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Ir para o Stripe" }));
+  });
+  expect(state.calls).toEqual([
+    {
+      name: "billing:checkout",
+      args: { organizationId: "org-one", tier: "essential", key: expect.any(String) },
+    },
+  ]);
+  cleanup();
+  state.calls = [];
+  render(<Together cycle="annual" />);
+  fireEvent.click(row("large").getByRole("button", { name: "Assinar Grande anual no cartão" }));
+  expect(screen.getByRole("alertdialog", { name: "Assinar Grande anual no cartão?" })).toBeTruthy();
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Ir para o Stripe" }));
+  });
+  expect(state.calls[0]?.args).toMatchObject({ tier: "large", cycle: "annual" });
+});
+
+it("a linha agenda a renovação menor pela mesma confirmação de Cobrança", async () => {
+  state.data = subscribed();
+  render(<Together cycle="monthly" />);
+  fireEvent.click(row("essential").getByRole("button", { name: "Renovar como Essencial" }));
+  expect(screen.getByRole("alertdialog", { name: "Renovar como Essencial?" })).toBeTruthy();
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+  });
+  expect(state.calls).toEqual([
+    { name: "billing:changeRenewal", args: { organizationId: "org-one", change: "essential" } },
+  ]);
+});
+
+it("um pedido da linha que Cobrança não oferece mais avisa em vez de abrir", () => {
+  state.data = overview();
+  const view = render(<PlanBilling org={owner} contextKey="test" request={null} />);
+  state.answers = {};
+  state.data = subscribed();
+  view.rerender(
+    <PlanBilling
+      org={{ ...owner }}
+      contextKey="test"
+      request={{ tier: "intermediate", cycle: "monthly" }}
+    />,
+  );
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(screen.getByText(/Esta contratação não pode ser aberta agora/)).toBeTruthy();
+});
+
+it("a linha oferece só o que Cobrança oferece, e diz por que espera", () => {
+  // Renewing the Intermediário by card: up is a change, down a renewal, the annual waits.
+  state.data = { ...subscribed(), annualEnabled: true };
+  render(<Together cycle="monthly" />);
+  expect(row("large").getByRole("button", { name: "Mudar para Grande" })).toBeTruthy();
+  expect(row("essential").getByRole("button", { name: "Renovar como Essencial" })).toBeTruthy();
+  expect(screen.getByTestId("intermediate").textContent).toBe("");
+  cleanup();
+  render(<Together cycle="annual" />);
+  expect(row("large").queryByRole("button")).toBeNull();
+  expect(row("large").getByText(/use antes “Cancelar renovação” em Cobrança/)).toBeTruthy();
+  cleanup();
+  // A Checkout already open: no row starts another one.
+  state.answers = {};
+  state.data = overview({
+    checkout: {
+      kind: "start",
+      tier: "intermediate",
+      cycle: "monthly",
+      url: "https://checkout.stripe.com/c/pay/cs_1",
+      expiresAt: Date.UTC(2026, 9, 11, 12),
+      periodStartsAt: null,
+      grantCents: 14900,
+    },
+  });
+  render(<Together cycle="monthly" />);
+  for (const tier of ["essential", "intermediate", "large"]) {
+    expect(row(tier).queryByRole("button")).toBeNull();
+    expect(row(tier).getByText(/pagamento por cartão em andamento/)).toBeTruthy();
+  }
+});
+
+it("sem cartão, a linha diz que está indisponível, e quem não gerencia não vê ação", () => {
+  state.data = overview({ card: false });
+  render(<Together cycle="monthly" />);
+  expect(
+    row("essential").getByText("O pagamento por cartão está indisponível no momento."),
+  ).toBeTruthy();
+  expect(row("essential").queryByRole("button")).toBeNull();
+  cleanup();
+  state.data = overview();
+  for (const role of ["developer", "operator", "viewer"] as const) {
+    const view = render(<Together org={{ ...owner, role }} cycle="monthly" />);
+    expect(view.container.textContent).toBe("");
+    cleanup();
+  }
 });
