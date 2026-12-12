@@ -94,12 +94,13 @@ function PublicLinks() {
       <a href="#demonstracao">Demonstração</a>
       <a href="#cobertura">Cobertura</a>
       <a href="#desenvolvedores">Desenvolvedores</a>
+      <a href="#planos">Planos</a>
       <a href="/docs/">Docs</a>
     </>
   );
 }
 
-// Under 960px the four links move into a menu (#705). details/summary opens it
+// Under 960px the links move into a menu (#705). details/summary opens it
 // without JavaScript; client.ts only closes it after a link or Escape.
 export function Header() {
   return (

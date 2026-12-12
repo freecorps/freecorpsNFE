@@ -410,6 +410,8 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
                   return canManage ? (
                     <p className="gestao-help">Assine pelo cartão em Cobrança.</p>
                   ) : null;
+                // Active, the Sandbox shows its state, not an action that cannot be used (#764).
+                if (activeTier === "free") return <StatusBadge tone="success">Ativo</StatusBadge>;
                 return (
                   <>
                     <Button
@@ -424,9 +426,8 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
                     </Button>
                     {!data.availability.canClaimFree ? (
                       <p className="gestao-help">
-                        {activeTier === "free"
-                          ? "O plano Sandbox já está ativo."
-                          : "Sandbox indisponível para esta organização. Consulte o plano atual ou o atendimento."}
+                        Sandbox indisponível para esta organização. Consulte o plano atual ou o
+                        atendimento.
                       </p>
                     ) : null}
                   </>

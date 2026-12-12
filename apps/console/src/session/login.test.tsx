@@ -222,8 +222,20 @@ describe("cadastro com e sem allowlist (#517)", () => {
         target: { value: "frase longa de teste 123" },
       });
       fireEvent.click(screen.getByRole("button", { name: "Criar conta" }));
-      const sent = await screen.findByText(/Se ainda não houver uma conta com este e-mail/);
-      expect(sent.textContent?.includes("estiver autorizado neste painel")).toBe(authorized);
+      await screen.findByText(/Procure o código de verificação de oito dígitos/);
+      // #763: one text for who just signed up and for who already had an account, without
+      // telling which, nor claiming that the account was created or the code sent.
+      const status = screen.getByRole("status").textContent ?? "";
+      expect(status).toContain("ana@example.invalid");
+      expect(status.includes("O código só chega a e-mail autorizado neste painel")).toBe(
+        authorized,
+      );
+      expect(status).toContain("Já tem conta com este e-mail?");
+      expect(status).not.toMatch(/conta (foi )?criada|enviamos|código enviado|se ainda não/i);
+      expect(screen.getByRole("link", { name: "Entre" }).getAttribute("href")).toContain("/login");
+      expect(screen.getByRole("link", { name: "recupere a senha" }).getAttribute("href")).toContain(
+        "/forgot-password",
+      );
     });
   }
 });

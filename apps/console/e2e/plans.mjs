@@ -181,7 +181,7 @@ await withLocalBrowser(root, "plans", async () => {
     await page.getByLabel("Senha", { exact: true }).fill(password);
     await page.getByRole("button", { name: "Criar conta", exact: true }).click();
     await page
-      .getByText("Se ainda não houver uma conta com este e-mail", { exact: false })
+      .getByText("Procure o código de verificação de oito dígitos", { exact: false })
       .waitFor();
     step("verify-and-login-ui");
     const messages = await rpc("query", "mail:inbox", { email });
@@ -228,9 +228,7 @@ await withLocalBrowser(root, "plans", async () => {
     const initial = await overview();
     report.disabledGate = initial.enabled ? "not-exercised-already-enabled" : "passed";
     if (!initial.enabled) {
-      await page
-        .getByText("Contratação de planos indisponível", { exact: true })
-        .waitFor();
+      await page.getByText("Contratação de planos indisponível", { exact: true }).waitFor();
       assert.equal(
         await page.getByRole("button", { name: "Ativar Sandbox", exact: true }).count(),
         0,

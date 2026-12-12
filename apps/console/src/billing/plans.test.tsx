@@ -207,9 +207,27 @@ it("owner activates free only after confirmation and reflects the subscription",
   };
   view.rerender(<Plans org={{ ...org }} contextKey="entry-one" />);
   expect(screen.getByText("Plano atual")).toBeTruthy();
+  // O estado ocupa o lugar da ação: sem botão desabilitado nem ajuda que o explique (#764).
+  const sandbox = within(screen.getByRole("table", { name: "Planos e limites" })).getAllByRole(
+    "row",
+  )[1]!;
+  expect(within(sandbox).getByText("Ativo")).toBeTruthy();
+  expect(within(sandbox).queryByRole("button")).toBeNull();
+  expect(screen.queryByText(/já está ativo/)).toBeNull();
+});
+
+it("keeps the disabled action with its reason when the Sandbox is unavailable for another reason", () => {
+  state.data = {
+    ...overview(),
+    subscription: { tier: "essential", endsAt: null, version: 1 },
+    availability: { canClaimFree: false, reason: "ALREADY_ACTIVE" },
+  };
+  show();
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Ativar Sandbox" }).disabled).toBe(
     true,
   );
+  expect(screen.getByText(/Sandbox indisponível para esta organização/)).toBeTruthy();
+  expect(screen.queryByText("Ativo")).toBeNull();
 });
 
 it("refusal leaves the dialog open and makes retry possible without claiming success", async () => {
