@@ -15,7 +15,7 @@ O lote tem só o SDK: `fiscal-core`, `fiscal-nfe` e `fiscal-nfse` continuam na
 
 | Pacote                        | Versão | SHA-256 do tarball                                                 |
 | ----------------------------- | ------ | ------------------------------------------------------------------ |
-| `@freecorps/freecorpsnfe-sdk` | 0.3.0  | `a7c0e53e714b756fc22b4e73947e2316f15509a15201d2298819bbd54cc7026d` |
+| `@freecorps/freecorpsnfe-sdk` | 0.3.0  | `4e5ea6a7b44d061d9d77d58a0d05732d0d8292b4ec9ba0644f08c3167ceb3ea7` |
 
 - `accepted.json`: o lote passado a `scripts/distribution/publish-packages.mjs`.
   O `codeSha` fica a definir até o merge: o mantenedor grava o SHA do merge
@@ -31,9 +31,9 @@ O lote tem só o SDK: `fiscal-core`, `fiscal-nfe` e `fiscal-nfse` continuam na
   versionada aqui porque identifica os autores pelo login; grava o `codeSha`
   da prova, então o mantenedor a gera de novo no SHA do merge e registra o
   hash em [Aceite](#aceite). Gerada no checkout limpo de
-  `d76b2d826c7ec97dbce3abe29bfdf68651fa5d78`, onde `distribution:prove` passou
+  `8a82dde89c1a30d7324197d83db8f19c57ba830d`, onde `distribution:prove` passou
   com `dirty: false` e o SHA-256 da tabela, ela tem SHA-256
-  `e6a3efd197aaacb35f683006ad3efb3bb9d85f9cd90efb22a4a4cbdfd32fe26b`.
+  `bd3c7070b9a521b073092c5094b71f4e10b4553c9f5541d8664ea3543a7d2ac7`.
 
 A prova é `bun run distribution:prove`, num checkout limpo, depois de
 `bun run packages:build`, `bun run contracts:build` e `bun run sdk:build`,
@@ -41,8 +41,13 @@ com Node v22.23.4 e Bun 1.4.0.
 
 ## Aceite
 
-Pendente. O mantenedor aceita na #659 `rights` e `release-acceptance` deste
-pacote, versão e hash, antes do merge desta PR.
+O mantenedor aceitou na #659, em 12/12/2026, `rights` e `release-acceptance`
+deste pacote, versão e hash, antes do merge desta PR
+([registro](https://github.com/freecorps/freecorpsNFE/issues/659#issuecomment-7661283792)).
+A prova que ele cita é a do checkout limpo de
+`8a82dde89c1a30d7324197d83db8f19c57ba830d`, com o hash da tabela e a relação
+de `rights` acima. Se a prova do SHA do merge der outro hash, o aceite não
+vale para ele.
 
 ## Publicar
 
