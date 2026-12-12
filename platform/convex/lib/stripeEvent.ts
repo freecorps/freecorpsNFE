@@ -152,6 +152,52 @@ function customerOf(details: Json | undefined, address: Json | undefined, taxIds
   return customer;
 }
 
+/** Distinct products an invoice's lines name; more than this many is read as incomplete. */
+const MAX_LINE_PRODUCTS = 20;
+
+/**
+ * The `prod_…` of each line of an invoice (#745). API 2025-03-31 on names it in
+ * `pricing.price_details.product`; earlier versions in `price.product` or `plan.product`. A line
+ * with none (an invoice item with a bare amount) or lines the event left out (`has_more`) make the
+ * list incomplete: the scope then cannot attribute the invoice.
+ */
+function productsOf(lines: Json | undefined) {
+  const found = new Set<string>();
+  let productsIncomplete = !Array.isArray(lines?.data) || lines.has_more === true;
+  for (const line of Array.isArray(lines?.data) ? lines.data.map(obj) : []) {
+    const product =
+      ref(obj(obj(line?.pricing)?.price_details)?.product) ??
+      ref(obj(line?.price)?.product) ??
+      ref(obj(line?.plan)?.product);
+    if (product?.startsWith("prod_")) found.add(product);
+    else productsIncomplete = true;
+  }
+  const products = [...found];
+  if (products.length > MAX_LINE_PRODUCTS) productsIncomplete = true;
+  return { products: products.slice(0, MAX_LINE_PRODUCTS), productsIncomplete };
+}
+
+/**
+ * Whether a charge belongs to the connection (#745). Without a product scope, every charge does.
+ * With one, every line must name a product of the scope; a charge whose lines all name other
+ * products belongs to another application (`OUT_OF_SCOPE`). Anything in between is never attributed
+ * by a single line: lines of both (`STRIPE_SCOPE_MIXED`), or lines the event does not name or left
+ * out, as on every Checkout (`STRIPE_SCOPE_UNKNOWN`), hold the charge for a person.
+ */
+export function scopeOf(
+  config: StripeConnectionConfig,
+  charge: StripeCharge,
+): "in" | "OUT_OF_SCOPE" | "STRIPE_SCOPE_MIXED" | "STRIPE_SCOPE_UNKNOWN" {
+  const allowed = config.products;
+  if (!allowed?.length) return "in";
+  const products = charge.products ?? [];
+  if (!products.length) return "STRIPE_SCOPE_UNKNOWN";
+  const inside = products.filter((p) => allowed.includes(p)).length;
+  if (inside > 0 && inside < products.length) return "STRIPE_SCOPE_MIXED";
+  if (charge.productsIncomplete) return "STRIPE_SCOPE_UNKNOWN";
+  return inside ? "in" : "OUT_OF_SCOPE";
+}
+
 export type ChargeReading =
   | { kind: "charge"; charge: StripeCharge }
   | { kind: "reversal"; reversal: StripeReversal }
@@ -174,6 +220,7 @@ export function readCharge(event: StripeEnvelope): ChargeReading {
       return { kind: "ignored", code: "EVENT_MALFORMED" };
     if (amount <= 0) return { kind: "ignored", code: "ZERO_AMOUNT" };
     const lines = obj(o.lines)?.data;
+    const { products, productsIncomplete } = productsOf(obj(o.lines));
     // API versions before 2025-03-31 carry `payment_intent`; later ones list `payments`.
     const payment = Array.isArray(obj(o.payments)?.data)
       ? obj(obj((obj(o.payments)!.data as unknown[])[0])?.payment)
@@ -201,6 +248,8 @@ export function readCharge(event: StripeEnvelope): ChargeReading {
               .filter((d): d is string => !!d)
               .slice(0, 20)
           : [],
+        ...(products.length ? { products } : {}),
+        ...(productsIncomplete ? { productsIncomplete: true as const } : {}),
         customer: customerOf(
           { name: o.customer_name, email: o.customer_email },
           obj(o.customer_address),

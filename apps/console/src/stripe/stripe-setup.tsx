@@ -60,7 +60,11 @@ export function SetupGuide({ connection, manager }: { connection: Connection; ma
             atividade do perfil NFS-e de cada mercado. Hoje:{" "}
             <strong>{marketLabels[config.market]}</strong>
             {config.domesticActivityCode ? ` · nacional: ${config.domesticActivityCode}` : ""}
-            {config.exportActivityCode ? ` · exterior: ${config.exportActivityCode}` : ""}.
+            {config.exportActivityCode ? ` · exterior: ${config.exportActivityCode}` : ""}
+            {config.products?.length
+              ? ` · só faturas dos produtos ${config.products.join(", ")}`
+              : " · toda cobrança paga do endpoint"}
+            .
           </p>
         </div>
       </li>

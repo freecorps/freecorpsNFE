@@ -34,10 +34,17 @@ import { scopeFields } from "./lib/operationValues";
 import { readReferences } from "./lib/referenceRead";
 import { referenceSearch } from "../../packages/contracts/src/references";
 import { encryptSecret } from "./lib/webhookSecrets";
-import { coversCharge, invoiceDateOf, planIssuance, type ChargeReading } from "./lib/stripeEvent";
+import {
+  coversCharge,
+  invoiceDateOf,
+  planIssuance,
+  scopeOf,
+  type ChargeReading,
+} from "./lib/stripeEvent";
 import { refundActionOf, reversalCode } from "./lib/stripeReversal";
 import {
   MAX_CONNECTIONS,
+  MAX_SCOPE_PRODUCTS,
   connectionView,
   stripeCharge,
   stripeConnectionConfig,
@@ -146,6 +153,13 @@ async function validateConfig(
   // Same shape the issuance accepts (at most 5%, 4 places); the issuance checks it again.
   if (issRate !== undefined && (!needsDomestic || !validIssRate(issRate)))
     deny("STRIPE_ISS_RATE_INVALID");
+  // An empty scope is no scope: every charge of the endpoint belongs to the connection (#745).
+  const products = [...new Set((config.products ?? []).map((p) => p.trim()).filter(Boolean))];
+  if (
+    products.length > MAX_SCOPE_PRODUCTS ||
+    products.some((p) => !/^prod_[A-Za-z0-9]{1,100}$/.test(p))
+  )
+    deny("STRIPE_PRODUCTS_INVALID");
   return {
     name: trimmed,
     config: {
@@ -158,6 +172,7 @@ async function validateConfig(
       checkouts: config.checkouts,
       foreignWithoutNif: config.foreignWithoutNif,
       refundPolicy: config.refundPolicy,
+      ...(products.length ? { products } : {}),
     },
   };
 }
@@ -471,6 +486,10 @@ async function requeue(
 ) {
   await ctx.db.patch("stripeEvents", event._id, {
     ...patch,
+    // Releasing a charge held by the scope is the person vouching that it belongs here (#745).
+    ...(event.state === "failed" && event.code?.startsWith("STRIPE_SCOPE_")
+      ? { scopeConfirmedBy: patch.completedBy }
+      : {}),
     state: "queued",
     code: undefined,
     missing: undefined,
@@ -711,6 +730,9 @@ async function recordEvent(
     // the events, and whether the PaymentIntent link came yet, out of it.
     if (charge.kind === "checkout" && charge.invoiced && connection.config.invoices)
       return ignore("CHECKOUT_INVOICED", keys);
+    // A charge of another application on the same Stripe account (#745). One the scope cannot
+    // tell apart is queued and held by `issueEvent`, which checks the scope again before issuing.
+    if (scopeOf(connection.config, charge) === "OUT_OF_SCOPE") return ignore("OUT_OF_SCOPE", keys);
     const live = (rows: Doc<"stripeEvents">[]) =>
       rows.find((e) => e.state !== "ignored" && e.state !== "refund");
     // The same payment under another id, when both sides already name its PaymentIntent.
@@ -882,6 +904,18 @@ export const issueEvent = internalMutation({
       await ctx.db.patch("stripeEvents", event._id, {
         state: "ignored",
         code: "CHARGE_REVERSED",
+        missing: undefined,
+        updatedAt: now,
+      });
+      return null;
+    }
+    // Checked here, not only when recorded: the scope may have changed, and a release goes through
+    // here too (#745). Only a person who released a held charge vouches for an uncertain one.
+    const scope = scopeOf(connection.config, event.charge);
+    if (scope === "OUT_OF_SCOPE" || (scope !== "in" && !event.scopeConfirmedBy)) {
+      await ctx.db.patch("stripeEvents", event._id, {
+        state: scope === "OUT_OF_SCOPE" ? "ignored" : "failed",
+        code: scope,
         missing: undefined,
         updatedAt: now,
       });

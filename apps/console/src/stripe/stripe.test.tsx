@@ -252,6 +252,13 @@ describe("configuração da conexão", () => {
     );
   });
 
+  it("envia a lista de produtos sem repetição e omite a lista vazia (#745)", () => {
+    const draft = { ...draftOf(connection), products: " prod_A1,prod_B2\nprod_A1  ;" };
+    expect(configOf(draft).products).toEqual(["prod_A1", "prod_B2"]);
+    expect(draftOf({ ...connection, config: configOf(draft) }).products).toBe("prod_A1\nprod_B2");
+    expect("products" in configOf({ ...draft, products: " \n " })).toBe(false);
+  });
+
   it("mostra a configuração só para leitura a quem não é gestor", () => {
     state.queries = { "stripe:listConnections": [connection], "nfseProfiles:get": profile };
     render(

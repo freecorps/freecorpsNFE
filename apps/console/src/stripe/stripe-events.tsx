@@ -72,6 +72,12 @@ const eventCodes: Record<string, string> = {
     "Checkout de assinatura ou configuração: a nota sai do invoice.paid da fatura.",
   CHECKOUT_INVOICED: "Este checkout também gera fatura: a nota sai do invoice.paid dela.",
   OUT_OF_MARKET: "O país do cliente está fora do mercado configurado na conexão.",
+  OUT_OF_SCOPE:
+    "As linhas desta fatura são de produtos fora da lista da conexão: a cobrança é de outra aplicação.",
+  STRIPE_SCOPE_MIXED:
+    "A fatura tem linhas de produtos da conexão e de outros produtos: a emissão automática parou. Se a cobrança inteira é desta aplicação, use “Tentar novamente”.",
+  STRIPE_SCOPE_UNKNOWN:
+    "O evento não diz o produto de todas as linhas (checkout avulso, linha sem produto ou fatura com muitas linhas): a emissão automática parou. Se a cobrança é desta aplicação, use “Tentar novamente”.",
   LIVEMODE_MISMATCH: "Evento de teste numa conexão de Produção: só eventos reais emitem.",
   TRIGGER_DISABLED: "Este tipo de cobrança está desligado em “Quando emitir”.",
   DUPLICATE_CHARGE: "Esta cobrança já chegou em outro evento; a nota é a do primeiro.",
