@@ -95,17 +95,19 @@ O timeout padrão é de 30 segundos para o conjunto de tentativas (`timeoutMs`, 
 
 Além dos códigos da API, o SDK cria os seus, com `status` 0 quando nenhuma resposta chegou:
 
-| Código                  | Quando                                                                                                              |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `TIMEOUT`               | O prazo de `timeoutMs` acabou antes de uma resposta.                                                                |
-| `ABORTED`               | O `signal` que você passou foi cancelado.                                                                           |
-| `NETWORK_ERROR`         | A conexão falhou. Numa escrita, o pedido pode ter chegado: consulte o recurso antes de repetir.                     |
-| `INVALID_RESPONSE`      | A resposta não segue o schema do contrato que o SDK embute, mesmo com HTTP 200. Veja [Versão do contrato](#versao). |
-| `UPLOAD_ORIGIN_INVALID` | A `url` do ticket de envio não é `/v1/import-upload` na origem de `baseUrl`. O SDK não envia os bytes.              |
+| Código                  | Quando                                                                                                                                    |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `TIMEOUT`               | O prazo de `timeoutMs` acabou antes de uma resposta.                                                                                      |
+| `ABORTED`               | O `signal` que você passou foi cancelado.                                                                                                 |
+| `NETWORK_ERROR`         | A conexão falhou. Numa escrita, o pedido pode ter chegado: consulte o recurso antes de repetir.                                           |
+| `INVALID_RESPONSE`      | A resposta não segue o schema do contrato que o SDK embute, mesmo com HTTP 200; `detail` diz o campo. Veja [Versão do contrato](#versao). |
+| `UPLOAD_ORIGIN_INVALID` | A `url` do ticket de envio não é `/v1/import-upload` na origem de `baseUrl`. O SDK não envia os bytes.                                    |
 
 ## Versão do contrato [#versao]
 
-O SDK confere cada resposta contra os schemas da versão do contrato com que foi gerado, e os objetos são estritos: um campo que ele não conhece faz a chamada falhar com `FreecorpsError` de código `INVALID_RESPONSE`, mesmo quando a API responde com sucesso. Por isso, uma versão major nova do contrato exige atualizar o SDK.
+O SDK confere cada resposta contra os schemas da versão do contrato com que foi gerado. Desde a 0.3.0, ele descarta os campos que não conhece: um campo que uma versão mais nova do contrato acrescentar não quebra a leitura, e `capabilities.get` aceita uma versão do contrato mais nova que a dele. Um valor que ele não conhece num campo de lista fechada, como um modelo de documento, um evento ou um estado novo, ainda faz a chamada falhar com `FreecorpsError` de código `INVALID_RESPONSE`, mesmo quando a API responde com sucesso; o `detail` do erro diz o caminho do campo recusado, como `data.payload.model`. Por isso, uma versão major nova do contrato ainda pede atualizar o SDK.
+
+A 0.2.0 não tem essa tolerância: qualquer campo novo faz a resposta falhar.
 
 A versão atual é a <ContractVersion />. A 0.2.0 do npm embute a 8.0.0 e, contra a API atual, recusa com `INVALID_RESPONSE`:
 

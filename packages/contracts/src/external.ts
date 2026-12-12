@@ -1520,7 +1520,11 @@ export const routes = {
     "/v1/capabilities",
     get({}, {}),
     object({
-      apiVersion: z.literal(apiVersion),
+      // A semver, not the literal: a literal made every older SDK refuse this read on each major (#659).
+      apiVersion: z
+        .string()
+        .regex(/^\d+\.\d+\.\d+$/)
+        .describe("Versão do contrato que a API responde; pode ser mais nova que a do SDK."),
       environment,
       models: z.array(documentModel),
       capabilities: z.array(text),

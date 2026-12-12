@@ -90,7 +90,11 @@ contrato. A recusa pela forma do pedido mantém `code` e status e diz a causa em
 `apps/console/auth-proxy.test.ts` prova as recusas do Worker. O SDK 0.2.0 do
 npm, do contrato 8.0.0, valida o corpo de erro em modo estrito e recebe a
 recusa com `reason` como `INVALID_RESPONSE`; só o SDK do contrato 9.0.0 lê a
-causa.
+causa. O SDK 0.3.0, do contrato 9.0.0, também descarta na leitura os
+campos que não conhece, mantém a validação de tipo, enum e campo obrigatório e
+diz em `detail` o caminho do campo recusado por `INVALID_RESPONSE` (#659,
+[SDK.md](SDK.md#leitura-tolerante-a-campo-novo)); `packages/sdk/index.test.ts`
+prova a leitura, o upload e o corpo de erro com campo novo.
 
 Código implementado, publicação em um ambiente e aceite são estados distintos.
 Um contrato documentado ou um teste local não comprova a jornada inteira,

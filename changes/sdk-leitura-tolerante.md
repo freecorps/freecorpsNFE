@@ -1,0 +1,1 @@
+- O SDK descarta das respostas os campos que não conhece, e um campo novo da API deixa de quebrar a leitura; `INVALID_RESPONSE` diz em `detail` o caminho do campo recusado, e `getCapabilities` devolve `apiVersion` como versão semântica, legível por um SDK anterior (#659).

@@ -519,6 +519,27 @@ e controles de operação não são repetidos automaticamente. Os downloads bin�
 no upload, consulte a importação antes de obter outro ticket. Timeouts não apagam
 nem desfazem o que o servidor já aceitou.
 
+### Leitura tolerante a campo novo
+
+Desde a 0.3.0 (contrato 9.0.0, #659), o SDK lê cada resposta, inclusive o
+corpo de erro, sem os campos que não conhece: um campo que um contrato mais
+novo acrescentar a um objeto é descartado, em qualquer profundidade, e a
+chamada devolve o que o SDK conhece. O resto da validação continua: tipo,
+formato, campo obrigatório e valor de enum fora da lista ainda falham com
+`INVALID_RESPONSE`. Um modelo, evento ou estado novo continua exigindo
+atualizar o SDK. Nessa falha, `detail` (também na mensagem) diz o caminho do
+primeiro campo recusado e o código do Zod, como
+`resposta fora do contrato do SDK em data.payload.model (invalid_value)`, ou
+o status quando ele não é o documentado.
+
+Os schemas do contrato continuam estritos: o servidor não envia campo fora do
+contrato, e o OpenAPI mantém `additionalProperties: false`. A tolerância vale
+só para a leitura no SDK. `getCapabilities` devolve `apiVersion` como versão
+semântica, não como o literal da versão embutida, para que um SDK anterior
+leia a resposta de um major mais novo; compare-a com a do SDK se precisar
+saber se ele está atrasado. A 0.2.0, do contrato 8.0.0, não tem essa
+tolerância.
+
 ### IDs depois da reativação
 
 Uma organização aberta que passou pelo arquivo econômico volta com IDs novos
