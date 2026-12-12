@@ -186,8 +186,11 @@ formatação, seletor de empresa, componentes de produto) saem num chunk só,
 chega, a página anterior fica por 150 ms e depois dá lugar a "Carregando a
 página…" dentro do shell, até a página ficar pronta, sem tempo mínimo
 (`defaultPendingMs` e `defaultPendingMinMs: 0`). Na carga a frio, o aviso
-"Carregando o painel…" do `console.html` continua até o router mostrar a
-primeira rota (`session/boot-notice.tsx`), sem quadro vazio entre os dois.
+"Carregando o painel…" do `console.html`, no meio da tela com um indicador
+girando (`session/boot-loading.css`, a única folha bloqueante do painel, com
+as cores do tema que `public/theme.js` aplica), continua até o router mostrar
+a primeira rota (`session/boot-notice.tsx`), sem quadro vazio entre os dois;
+o React o redesenha igual, com o indicador no mesmo ângulo.
 As fontes não têm `preload`: medido em 4G lento, ele atrasou a primeira
 pintura sem tirar deslocamento ([evidência](../v1.0/evidence/605/README.md)).
 "Verificando sua sessão…" aparece só enquanto a sessão é conferida. As

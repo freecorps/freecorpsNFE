@@ -142,7 +142,12 @@ describe("distribuição pública estática", () => {
     for (const origin of ["", "https://fiscal.example"]) {
       const html = publicSitePlugin(origin).transformIndexHtml(shell, { path: "/console.html" });
       const doc = parse(html);
-      expect(doc.querySelector('link[rel="stylesheet"]')).toBeNull();
+      // Only the loading notice's own small sheet: the landing's stays out.
+      expect(
+        Array.from(doc.querySelectorAll('link[rel="stylesheet"]'), (link) =>
+          link.getAttribute("href"),
+        ),
+      ).toEqual(["/src/session/boot-loading.css"]);
       expect(doc.querySelector("[data-landing], #public-site")).toBeNull();
       expect(doc.querySelector('link[rel="canonical"]')).toBeNull();
       expect(doc.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe(
