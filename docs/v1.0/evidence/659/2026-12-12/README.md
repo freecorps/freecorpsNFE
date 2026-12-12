@@ -30,7 +30,10 @@ O lote tem só o SDK: `fiscal-core`, `fiscal-nfe` e `fiscal-nfse` continuam na
   depois de `distribution:prove` num checkout limpo desta branch. Ela não é
   versionada aqui porque identifica os autores pelo login; grava o `codeSha`
   da prova, então o mantenedor a gera de novo no SHA do merge e registra o
-  hash em [Aceite](#aceite).
+  hash em [Aceite](#aceite). Gerada no checkout limpo de
+  `d76b2d826c7ec97dbce3abe29bfdf68651fa5d78`, onde `distribution:prove` passou
+  com `dirty: false` e o SHA-256 da tabela, ela tem SHA-256
+  `e6a3efd197aaacb35f683006ad3efb3bb9d85f9cd90efb22a4a4cbdfd32fe26b`.
 
 A prova é `bun run distribution:prove`, num checkout limpo, depois de
 `bun run packages:build`, `bun run contracts:build` e `bun run sdk:build`,
