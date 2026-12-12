@@ -74,7 +74,7 @@ const remember = (value) => {
 };
 const short = (value) => createHash("sha256").update(String(value)).digest("hex").slice(0, 8);
 // Id do Stripe: prefixo minúsculo e sufixo com dígito ou maiúscula (`not_required` não é id).
-const STRIPE_ID = /\b[a-z]{2,6}_(?=[a-z]*[A-Z0-9])[A-Za-z0-9]{8,}\b/g;
+const STRIPE_ID = /\b[a-z]{2,6}_(?:[a-z]{2,5}_)?(?=[a-z]*[A-Z0-9])[A-Za-z0-9]{8,}\b/g;
 const scrub = (text) => String(text).replace(STRIPE_ID, "{id}");
 
 // ---------------------------------------------------------------------------------------------
@@ -254,6 +254,11 @@ function record(name, result, expected) {
 }
 /** Valor de unidades mínimas em texto decimal, como a plataforma grava CAD. */
 const cad = (minor) => `CAD ${(minor / 100).toFixed(2)}`;
+/** `AAAA-MM` do mês seguinte. */
+const nextMonth = (competence) => {
+  const [year, month] = competence.split("-").map(Number);
+  return month === 12 ? `${year + 1}-01` : `${year}-${String(month + 1).padStart(2, "0")}`;
+};
 
 // ---------------------------------------------------------------------------------------------
 
@@ -274,14 +279,15 @@ const addressForm = (a) =>
 
 let listen, browser, clock;
 try {
-  const health = await (await fetch(`${urls.site}/health`)).json();
+  const health = await (
+    await fetch(`${urls.site}/health`, { signal: AbortSignal.timeout(10_000) })
+  ).json();
   assert.equal(health.appEnv, "development");
   assert.equal(health.fiscalEnv, "disabled");
   assert.equal(health.productEnv, "sandbox");
-  report.stripe.cliVersion = execFileSync("stripe", ["version"], { ...CLI, timeout: 30_000 })
-    .trim()
-    .split(/\s+/)
-    .at(-1);
+  report.stripe.cliVersion =
+    execFileSync("stripe", ["version"], { ...CLI, timeout: 30_000 }).match(/\d+\.\d+\.\d+/)?.[0] ??
+    null;
 
   // 1. Conta, organização, empresa declarada, perfil NFS-e, projeto e concessão.
   browser = await chromium.launch({ headless: true });
@@ -431,7 +437,11 @@ try {
         for (const line of lines) {
           // "<-- [200] POST http://… [evt_…]": só o status entra no relatório.
           const status = line.match(/<--\s+\[(\d{3})\]/);
-          if (status) forwarded.push(Number(status[1]));
+          if (status)
+            forwarded.push({
+              status: Number(status[1]),
+              event: line.match(/\[(evt_[A-Za-z0-9]+)\]/)?.[1],
+            });
           version ??= line.match(/API Version \[([^\]]+)\]/)?.[1];
           secret ??= line.match(/(whsec_[A-Za-z0-9]+)/)?.[1];
           if (version && secret) {
@@ -444,6 +454,7 @@ try {
     listen.stdout.on("data", reader());
     listen.stderr.on("data", reader());
     listen.on("exit", (status) => reject(new Error(`STRIPE_LISTEN_EXIT ${status}`)));
+    listen.on("error", () => reject(new Error("STRIPE_LISTEN_SPAWN_FAILED")));
   });
   const { version, secret } = await ready;
   report.stripe.listenApiVersion = version;
@@ -504,16 +515,23 @@ try {
         ?.payment?.payment_intent,
     );
   const versions = new Set();
-  const stripeEvent = (type, objectId) => {
-    const event = get("/v1/events", { type, limit: 50 }).data.find(
-      (e) => e.data.object.id === objectId || e.data.object.invoice === objectId,
-    );
-    if (event) versions.add(event.api_version);
-    return event;
+  /** O evento do Stripe de um objeto; a listagem pode levar alguns segundos para trazê-lo. */
+  const stripeEvent = async (type, objectId, waitMs = 30_000) => {
+    for (const deadline = Date.now() + waitMs; ;) {
+      const event = get("/v1/events", { type, limit: 50 }).data.find(
+        (e) => e.data.object.id === objectId || e.data.object.invoice === objectId,
+      );
+      if (event) {
+        versions.add(event.api_version);
+        return event;
+      }
+      if (Date.now() > deadline) return undefined;
+      await delay(2000);
+    }
   };
   /** Onde a fatura entregue traz o produto de cada linha (#776), sem o id. */
-  const productPaths = (invoiceId) => {
-    const lines = stripeEvent("invoice.paid", invoiceId)?.data.object.lines.data ?? [];
+  const productPaths = async (invoiceId) => {
+    const lines = (await stripeEvent("invoice.paid", invoiceId))?.data.object.lines.data ?? [];
     const paths = lines.map((l) =>
       typeof l.pricing?.price_details?.product === "string"
         ? "pricing.price_details.product"
@@ -539,15 +557,16 @@ try {
   const first = latestInvoice(subscription.id);
   assert.equal(first.status, "paid");
   const [firstRow] = await settled("assinatura", byInvoice(first.id));
+  const firstSummary = await summarize(firstRow);
   record(
     "assinatura: primeira fatura com 10% recorrente",
     {
       stripe: {
         amountPaid: first.amount_paid,
         currency: first.currency,
-        productPath: productPaths(first.id),
+        productPath: await productPaths(first.id),
       },
-      platform: await summarize(firstRow),
+      platform: firstSummary,
     },
     {
       "stripe.amountPaid": 27000,
@@ -556,10 +575,13 @@ try {
       "platform.issuance.state": "authorized",
       "platform.issuance.transport": "simulated",
       "platform.issuance.amount": cad(first.amount_paid),
+      // A linha 2 do endereço vai ao complemento; o exterior não tem bairro (#775).
+      "platform.issuance.taker.address.complement": "Suite 200",
+      "platform.issuance.taker.address.district": "N/A",
     },
   );
-  const firstPaid = stripeEvent("invoice.paid", first.id);
-  const firstLink = stripeEvent("invoice_payment.paid", first.id);
+  const firstPaid = await stripeEvent("invoice.paid", first.id);
+  const firstLink = await stripeEvent("invoice_payment.paid", first.id);
   const firstLinkRow = (await events()).find((r) => r.stripeEventId === firstLink?.id);
   record(
     "ligação invoice.paid ↔ invoice_payment.paid na assinatura",
@@ -593,10 +615,9 @@ try {
       stripe: {
         billingReason: renewal.billing_reason,
         amountPaid: renewal.amount_paid,
-        productPath: productPaths(renewal.id),
+        productPath: await productPaths(renewal.id),
       },
       platform: renewalSummary,
-      firstCompetence: (await summarize(firstRow)).issuance.competence,
     },
     {
       "stripe.billingReason": "subscription_cycle",
@@ -605,12 +626,8 @@ try {
       "platform.state": "issued",
       "platform.issuance.state": "authorized",
       "platform.issuance.amount": cad(renewal.amount_paid),
+      "platform.issuance.competence": nextMonth(firstSummary.issuance.competence),
     },
-  );
-  assert.notEqual(
-    report.scenarios.at(-1).firstCompetence,
-    renewalSummary.issuance.competence,
-    "a renovação tem a competência do mês seguinte",
   );
 
   // C. Alteração proporcional: troca para o Premium com fatura imediata.
@@ -630,7 +647,7 @@ try {
         billingReason: proration.billing_reason,
         amountPaid: proration.amount_paid,
         lines: proration.lines.data.length,
-        productPath: productPaths(proration.id),
+        productPath: await productPaths(proration.id),
       },
       platform: await summarize(prorationRow),
     },
@@ -647,11 +664,12 @@ try {
   // D. Reentrega do invoice.paid da renovação: pelo Stripe (`stripe events resend`, que passa
   // pela escuta) e pelo mesmo evento relido da API e assinado de novo.
   const issuedBefore = await issuanceCount();
-  const renewalEvent = stripeEvent("invoice.paid", renewal.id);
+  const renewalEvent = await stripeEvent("invoice.paid", renewal.id);
   assert.ok(renewalEvent, "evento da renovação");
   const forwardedBefore = forwarded.length;
   stripe(["events", "resend", renewalEvent.id]);
-  for (let n = 0; n < 30 && forwarded.length === forwardedBefore; n++) await delay(1000);
+  const resent = () => forwarded.slice(forwardedBefore).filter((f) => f.event === renewalEvent.id);
+  for (let n = 0; n < 30 && !resent().length; n++) await delay(1000);
   const body = JSON.stringify(renewalEvent);
   const timestamp = Math.floor(Date.now() / 1000);
   const signature = createHmac("sha256", secret).update(`${timestamp}.${body}`).digest("hex");
@@ -666,7 +684,7 @@ try {
   record(
     "reentrega do invoice.paid da renovação",
     {
-      stripe: { resendForwarded: forwarded.slice(forwardedBefore) },
+      stripe: { resendForwarded: resent().map((f) => f.status) },
       platform: {
         repostStatus: repost.status,
         rowsForInvoice: (await events()).filter(byInvoice(renewal.id)).length,
@@ -728,7 +746,7 @@ try {
   });
   const zero = latestInvoice(zeroSub.id);
   // Uma linha ignorada antes de ler a cobrança não guarda `charge`: casa pelo evento.
-  const zeroEvent = stripeEvent("invoice.paid", zero.id);
+  const zeroEvent = await stripeEvent("invoice.paid", zero.id);
   assert.ok(zeroEvent, "invoice.paid da fatura zero");
   const [zeroRow] = await settled("fatura zero", (r) => r.stripeEventId === zeroEvent.id);
   record(
@@ -796,7 +814,7 @@ try {
   record(
     "sem NIF com hold, pendência corrigida e liberada",
     {
-      stripe: { productPath: productPaths(held.id) },
+      stripe: { productPath: await productPaths(held.id) },
       platform: {
         held: heldSummary,
         release,
@@ -837,6 +855,7 @@ try {
       "platform.state": "issued",
       "platform.issuance.state": "authorized",
       "platform.issuance.taker.nifAbsence": 2,
+      "platform.issuance.taker.address.complement": "Suite 200",
     },
   );
   const isRefund = (r) => r.type === "charge.refunded" && r.reversal?.paymentIntentId === oneOffPi;
@@ -844,13 +863,13 @@ try {
   // Até 5 minutos para o invoice_payment.paid da avulsa chegar e assentar o estorno.
   let linkEvent, linkRow;
   for (const deadline = Date.now() + 300_000; !linkRow && Date.now() < deadline;) {
-    linkEvent ??= stripeEvent("invoice_payment.paid", notRequired.id);
+    linkEvent ??= await stripeEvent("invoice_payment.paid", notRequired.id, 0);
     linkRow = linkEvent && (await events()).find((r) => r.stripeEventId === linkEvent.id);
     if (!linkRow) await delay(2000);
   }
   assert.ok(linkRow, "invoice_payment.paid da avulsa entregue");
   const refundRow = (await events()).find(isRefund);
-  const paidEvent = stripeEvent("invoice.paid", notRequired.id);
+  const paidEvent = await stripeEvent("invoice.paid", notRequired.id);
   const afterLink = (await events()).find(byInvoice(notRequired.id));
   const refundBeforeLink = refundRow.receivedAt < linkRow.receivedAt;
   record(
@@ -865,22 +884,25 @@ try {
       },
     },
     {
+      // Sem a ordem, o caso não ocorreu: rode de novo (a ligação chega dezenas de segundos depois).
+      "platform.refundBeforeLink": true,
       "platform.refundCode": "CANCEL_SUGGESTED",
       "platform.refundAction": "suggested",
       "platform.issuanceState": "authorized",
     },
   );
-  if (!refundBeforeLink)
-    console.log("  a ligação chegou antes do estorno: o caso não ocorreu nesta execução");
 
   // I. Fatura de um produto fora da lista da conexão (#776): não emite.
   const foreign = oneOff(otherPrice);
-  const foreignEvent = stripeEvent("invoice.paid", foreign.id);
+  const foreignEvent = await stripeEvent("invoice.paid", foreign.id);
   assert.ok(foreignEvent, "invoice.paid fora do escopo");
   const [foreignRow] = await settled("fora do escopo", (r) => r.stripeEventId === foreignEvent.id);
   record(
     "fatura de produto fora do escopo da conexão",
-    { stripe: { productPath: productPaths(foreign.id) }, platform: await summarize(foreignRow) },
+    {
+      stripe: { productPath: await productPaths(foreign.id) },
+      platform: await summarize(foreignRow),
+    },
     {
       "stripe.productPath": "pricing.price_details.product",
       "platform.state": "ignored",
@@ -913,8 +935,9 @@ try {
 
   // Versões de API dos eventos conferidos e o que a escuta respondeu.
   report.stripe.eventApiVersions = [...versions];
+  const statuses = forwarded.map((f) => f.status);
   report.stripe.forwardedStatuses = Object.fromEntries(
-    [...new Set(forwarded)].map((s) => [s, forwarded.filter((x) => x === s).length]),
+    [...new Set(statuses)].map((s) => [s, statuses.filter((x) => x === s).length]),
   );
   assert.deepEqual(Object.keys(report.stripe.forwardedStatuses), ["200"]);
   report.result = "passed";
@@ -937,7 +960,7 @@ try {
   let text = JSON.stringify(report, null, 2);
   for (const value of [...forbidden].sort((a, b) => b.length - a.length))
     text = text.replaceAll(value, `[id:${short(value)}]`);
-  text = text.replace(STRIPE_ID, "[id]").replace(/whsec_[A-Za-z0-9]+/g, "[segredo]");
+  text = text.replace(/whsec_[A-Za-z0-9]+/g, "[segredo]").replace(STRIPE_ID, "[id]");
   writeFileSync(join(output, "report.json"), text);
   console.log(`Relatório: .ci-results/747/report.json (${report.result})`);
   if (report.error) {

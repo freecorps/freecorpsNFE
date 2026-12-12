@@ -375,29 +375,29 @@ com `failed` e código de saída 1. Cada execução cria outra organização loc
 e outros objetos no Stripe de teste; o relógio de teste, com os clientes
 dele, é apagado no fim.
 
-Resultado de 12/12/2026, contra a `main` com a #776, API
+Resultado de 12/12/2026, contra a `main` com a #775 e a #776, API
 `2026-11-18.endive` na escuta e nos eventos conferidos, Stripe CLI 1.56.1
 ([evidência](../v1.0/evidence/747/2026-12-12/README.md)):
 
-| Cenário                                                                                                | Cobrança na plataforma                                                              | Emissão simulada                                                                   |
-| ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| Assinatura, CAD 300 com 10% recorrente                                                                 | `issued`, CAD 270.00, ligada ao pagamento                                           | `authorized`, competência da fatura, cotação do dia útil anterior à data da fatura |
-| Renovação pelo relógio de teste                                                                        | `issued`, CAD 270.00, desconto mantido                                              | `authorized`, competência do mês seguinte                                          |
-| Troca de plano com `always_invoice`                                                                    | `issued`, CAD 179.50, valor líquido das duas linhas                                 | `authorized`                                                                       |
-| Reentrega da renovação (`stripe events resend` pela escuta e o evento relido da API, assinado de novo) | 200, uma linha só                                                                   | nenhuma emissão nova                                                               |
-| Estorno parcial e depois o restante                                                                    | `PARTIAL_REFUND`, depois `CANCEL_SUGGESTED`                                         | segue `authorized`, marcada "cancelamento sugerido"                                |
-| Fatura zerada por cupom de 100%                                                                        | `ignored`, `ZERO_AMOUNT`                                                            | nenhuma                                                                            |
-| Sem tax id, `hold`                                                                                     | `pending_data` (`nif`); completada, `issued`; segunda liberação recusada            | uma só, `authorized`, com o complemento e o bairro digitados                       |
-| Sem tax id, `not_required`                                                                             | `issued`                                                                            | `authorized`, `nifAbsence` 2                                                       |
-| Fatura de produto fora do escopo                                                                       | `ignored`, `OUT_OF_SCOPE`                                                           | nenhuma                                                                            |
-| Estorno total de fatura avulsa antes da ligação                                                        | recebido antes da ligação; `CANCEL_SUGGESTED` quando o `invoice_payment.paid` chega | segue `authorized`, "cancelamento sugerido"                                        |
-| Checkout avulso com só faturas                                                                         | `ignored`, `TRIGGER_DISABLED`                                                       | nenhuma                                                                            |
+| Cenário                                                                                                | Cobrança na plataforma                                                              | Emissão simulada                                                                                                          |
+| ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Assinatura, CAD 300 com 10% recorrente                                                                 | `issued`, CAD 270.00, ligada ao pagamento                                           | `authorized`, competência da fatura, cotação do dia útil anterior à data da fatura, linha 2 no complemento e bairro `N/A` |
+| Renovação pelo relógio de teste                                                                        | `issued`, CAD 270.00, desconto mantido                                              | `authorized`, competência do mês seguinte                                                                                 |
+| Troca de plano com `always_invoice`                                                                    | `issued`, CAD 179.50, valor líquido das duas linhas                                 | `authorized`                                                                                                              |
+| Reentrega da renovação (`stripe events resend` pela escuta e o evento relido da API, assinado de novo) | 200, uma linha só                                                                   | nenhuma emissão nova                                                                                                      |
+| Estorno parcial e depois o restante                                                                    | `PARTIAL_REFUND`, depois `CANCEL_SUGGESTED`                                         | segue `authorized`, marcada "cancelamento sugerido"                                                                       |
+| Fatura zerada por cupom de 100%                                                                        | `ignored`, `ZERO_AMOUNT`                                                            | nenhuma                                                                                                                   |
+| Sem tax id, `hold`                                                                                     | `pending_data` (`nif`); completada, `issued`; segunda liberação recusada            | uma só, `authorized`, com o complemento e o bairro digitados                                                              |
+| Sem tax id, `not_required`                                                                             | `issued`                                                                            | `authorized`, `nifAbsence` 2                                                                                              |
+| Fatura de produto fora do escopo                                                                       | `ignored`, `OUT_OF_SCOPE`                                                           | nenhuma                                                                                                                   |
+| Estorno total de fatura avulsa antes da ligação                                                        | recebido antes da ligação; `CANCEL_SUGGESTED` quando o `invoice_payment.paid` chega | segue `authorized`, "cancelamento sugerido"                                                                               |
+| Checkout avulso com só faturas                                                                         | `ignored`, `TRIGGER_DISABLED`                                                       | nenhuma                                                                                                                   |
 
 O que o ensaio mostrou do Stripe:
 
 - Na assinatura, o `invoice_payment.paid` sai no mesmo segundo do
   `invoice.paid`. Na fatura avulsa paga por `/pay`, sai dezenas de segundos
-  depois (de 18 a 55 s nas execuções de 12/12/2026), e um estorno logo depois
+  depois (de 18 a 60 s nas execuções de 12/12/2026), e um estorno logo depois
   do pagamento chega antes da ligação. A ordem varia: numa execução a ligação
   chegou primeiro, e o roteiro registra qual delas aconteceu
   (`refundBeforeLink`).
@@ -407,8 +407,9 @@ O que o ensaio mostrou do Stripe:
 - A data da fatura que vai à emissão é a do relógio de teste, e a competência
   é o mês dela. No ensaio, `effective_at`, `finalized_at` e `created` caem no
   mesmo dia, então ele não distingue qual dos três a leitura usou.
-- Na exportação automática, a linha 2 do endereço (`Suite 200`) vai para o
-  bairro e o complemento fica vazio: é a #744, ainda aberta neste ensaio.
+- Na exportação automática, a linha 2 do endereço (`Suite 200`) vai ao
+  complemento e o bairro fica `N/A` (#775). Nas execuções anteriores à #775,
+  ela ia para o bairro (#744).
 - Empresa fora do Simples com atividade do subitem 1.05 tem a exportação de
   dezembro recusada com `ISSUANCE_EXPORT_IBSCBS_UNSUPPORTED` (Ato Conjunto
   4/2026, [ISSUANCE.md](ISSUANCE.md#códigos-de-erro)); por isso a empresa
