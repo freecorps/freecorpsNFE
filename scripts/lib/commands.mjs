@@ -404,6 +404,11 @@ export const routines = {
     "worktree",
     "Workpool real e fonte HTTP loopback com bun run dev ativo (docs/plataforma/OPERATIONS.md)",
   ],
+  "scripts/proofs/prove-stripe-sandbox.mjs": [
+    "plataforma",
+    "worktree e Stripe em modo de teste (escreve no Stripe)",
+    "Ensaio da conexão Stripe com eventos reais do Stripe Sandbox e emissão simulada; exige bun run dev e stripe login; grava .ci-results/747 (docs/plataforma/STRIPE.md)",
+  ],
   "scripts/proofs/prove-usage-load.mjs": [
     "plataforma",
     "worktree",
