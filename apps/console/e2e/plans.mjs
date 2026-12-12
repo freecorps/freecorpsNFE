@@ -300,10 +300,13 @@ await withLocalBrowser(root, "plans", async () => {
     // The paid tiers are sold only by card, in Cobrança (#125): nothing to ask for here. Without
     // Stripe configured, Cobrança and each paid row say the card is unavailable, with no action
     // that would fail (#759).
-    assert.ok(
-      (await page
-        .getByText("O pagamento por cartão está indisponível no momento.", { exact: true })
-        .count()) >= 2,
+    const paidOffers = (await overview()).offers.filter((offer) => offer.tier !== "free").length;
+    assert.equal(
+      await page
+        .getByRole("row")
+        .filter({ hasText: "O pagamento por cartão está indisponível no momento." })
+        .count(),
+      paidOffers,
     );
     assert.equal(await page.getByRole("button", { name: /no cartão$/ }).count(), 0);
     assert.equal(await page.getByRole("button", { name: /^Solicitar/ }).count(), 0);
