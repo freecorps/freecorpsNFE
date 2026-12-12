@@ -26,6 +26,8 @@ export interface ConnectionsResource {
     readonly controlCapture: (params: Params<"controlCapture">, options?: CallOptions) => Promise<ResponseOf<"controlCapture">>;
     /** `GET /v1/connections/nfe` · `getCapture` · retry read */
     readonly getCapture: (params: Params<"getCapture">, options?: CallOptions) => Promise<ResponseOf<"getCapture">>;
+    /** `POST /v1/connections/nfe/recover` · `recoverCapture` · retry idempotent */
+    readonly recoverCapture: (params: Params<"recoverCapture">, options?: CallOptions) => Promise<ResponseOf<"recoverCapture">>;
 }
 export interface DocumentsResource {
     /** `GET /v1/documents` · `listDocuments` · retry read */
@@ -112,6 +114,24 @@ export interface ReferencesResource {
     readonly listNcm: (params: Params<"listNcm">, options?: CallOptions) => Promise<ResponseOf<"listNcm">>;
     /** `GET /v1/references/ncm/{code}` · `getNcm` · retry read */
     readonly getNcm: (code: string, params: Params<"getNcm">, options?: CallOptions) => Promise<ResponseOf<"getNcm">>;
+    /** `GET /v1/references/cfop` · `listCfop` · retry read */
+    readonly listCfop: (params: Params<"listCfop">, options?: CallOptions) => Promise<ResponseOf<"listCfop">>;
+    /** `GET /v1/references/cfop/{code}` · `getCfop` · retry read */
+    readonly getCfop: (code: string, params: Params<"getCfop">, options?: CallOptions) => Promise<ResponseOf<"getCfop">>;
+    /** `GET /v1/references/cst-ibs-cbs` · `listCstIbsCbs` · retry read */
+    readonly listCstIbsCbs: (params: Params<"listCstIbsCbs">, options?: CallOptions) => Promise<ResponseOf<"listCstIbsCbs">>;
+    /** `GET /v1/references/cst-ibs-cbs/{code}` · `getCstIbsCbs` · retry read */
+    readonly getCstIbsCbs: (code: string, params: Params<"getCstIbsCbs">, options?: CallOptions) => Promise<ResponseOf<"getCstIbsCbs">>;
+    /** `GET /v1/references/cst-ibs-cbs/{code}/classifications` · `listCstIbsCbsClassifications` · retry read */
+    readonly listCstIbsCbsClassifications: (code: string, params: Params<"listCstIbsCbsClassifications">, options?: CallOptions) => Promise<ResponseOf<"listCstIbsCbsClassifications">>;
+    /** `GET /v1/references/cclasstrib` · `listCClassTrib` · retry read */
+    readonly listCClassTrib: (params: Params<"listCClassTrib">, options?: CallOptions) => Promise<ResponseOf<"listCClassTrib">>;
+    /** `GET /v1/references/cclasstrib/{code}` · `getCClassTrib` · retry read */
+    readonly getCClassTrib: (code: string, params: Params<"getCClassTrib">, options?: CallOptions) => Promise<ResponseOf<"getCClassTrib">>;
+    /** `GET /v1/references/ccredpres` · `listCCredPres` · retry read */
+    readonly listCCredPres: (params: Params<"listCCredPres">, options?: CallOptions) => Promise<ResponseOf<"listCCredPres">>;
+    /** `GET /v1/references/ccredpres/{code}` · `getCCredPres` · retry read */
+    readonly getCCredPres: (code: string, params: Params<"getCCredPres">, options?: CallOptions) => Promise<ResponseOf<"getCCredPres">>;
 }
 export interface RegistryResource {
     /** `GET /v1/registry/cnpj/{cnpj}` · `getRegistry` · retry read */
@@ -194,6 +214,13 @@ export declare const resourceOperations: {
             readonly operation: "getCapture";
             readonly path: readonly [];
             readonly query: readonly ["companyId"];
+            readonly params: true;
+            readonly transfer: false;
+        };
+        readonly recoverCapture: {
+            readonly operation: "recoverCapture";
+            readonly path: readonly [];
+            readonly query: readonly [];
             readonly params: true;
             readonly transfer: false;
         };
@@ -442,6 +469,69 @@ export declare const resourceOperations: {
         };
         readonly getNcm: {
             readonly operation: "getNcm";
+            readonly path: readonly ["code"];
+            readonly query: readonly ["companyId", "date", "version"];
+            readonly params: true;
+            readonly transfer: false;
+        };
+        readonly listCfop: {
+            readonly operation: "listCfop";
+            readonly path: readonly [];
+            readonly query: readonly ["companyId", "cursor", "limit", "q", "date", "version"];
+            readonly params: true;
+            readonly transfer: false;
+        };
+        readonly getCfop: {
+            readonly operation: "getCfop";
+            readonly path: readonly ["code"];
+            readonly query: readonly ["companyId", "date", "version"];
+            readonly params: true;
+            readonly transfer: false;
+        };
+        readonly listCstIbsCbs: {
+            readonly operation: "listCstIbsCbs";
+            readonly path: readonly [];
+            readonly query: readonly ["companyId", "cursor", "limit", "q", "date", "version"];
+            readonly params: true;
+            readonly transfer: false;
+        };
+        readonly getCstIbsCbs: {
+            readonly operation: "getCstIbsCbs";
+            readonly path: readonly ["code"];
+            readonly query: readonly ["companyId", "date", "version"];
+            readonly params: true;
+            readonly transfer: false;
+        };
+        readonly listCstIbsCbsClassifications: {
+            readonly operation: "listCstIbsCbsClassifications";
+            readonly path: readonly ["code"];
+            readonly query: readonly ["companyId", "cursor", "limit", "date", "version"];
+            readonly params: true;
+            readonly transfer: false;
+        };
+        readonly listCClassTrib: {
+            readonly operation: "listCClassTrib";
+            readonly path: readonly [];
+            readonly query: readonly ["companyId", "cursor", "limit", "q", "date", "version"];
+            readonly params: true;
+            readonly transfer: false;
+        };
+        readonly getCClassTrib: {
+            readonly operation: "getCClassTrib";
+            readonly path: readonly ["code"];
+            readonly query: readonly ["companyId", "date", "version"];
+            readonly params: true;
+            readonly transfer: false;
+        };
+        readonly listCCredPres: {
+            readonly operation: "listCCredPres";
+            readonly path: readonly [];
+            readonly query: readonly ["companyId", "cursor", "limit", "q", "date", "version"];
+            readonly params: true;
+            readonly transfer: false;
+        };
+        readonly getCCredPres: {
+            readonly operation: "getCCredPres";
             readonly path: readonly ["code"];
             readonly query: readonly ["companyId", "date", "version"];
             readonly params: true;

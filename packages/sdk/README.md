@@ -23,12 +23,9 @@ também `companies:read`.
 
 No serviço hospedado, `baseUrl` é `https://api.nfe.freecorps.com.br`, sem `/v1`.
 
-A 0.2.0 embute o contrato 8.0.0 e não lê a API no contrato 9.0.0:
-`capabilities.get`, `documents.get`, `documents.json`, as versões e os itens
-de uma NF-e falham com `INVALID_RESPONSE`, mesmo com HTTP 200. Listar empresas
-e documentos de NF-e, consultar eventos de NF-e e verificar webhooks continuam
-funcionando; NFC-e e CT-e também falham. A 0.3.0 embute o 9.0.0 e lê essas
-respostas. Com a 0.2.0, leia documentos pela API REST.
+A 0.3.0 embute o contrato 9.0.0, o que a API responde. A 0.2.0, do contrato
+8.0.0, não lê capacidades, documentos, JSON, versões nem itens de NF-e da API
+atual (`INVALID_RESPONSE`, mesmo com HTTP 200): atualize para a 0.3.0.
 
 Desde a 0.3.0, o SDK descarta das respostas os campos que não conhece, e um
 campo novo da API não quebra mais a leitura. Valor novo num enum (modelo,

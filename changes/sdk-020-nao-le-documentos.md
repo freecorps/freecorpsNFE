@@ -1,1 +1,1 @@
-- As páginas do SDK, de webhooks, de instalação e para agentes avisam que a 0.2.0 do npm não lê documentos, itens nem capacidades da API no contrato 9.0.0, e que o `quickstart.ts` e o receptor de webhooks de exemplo só chegam ao fim com a 0.3.0 (#659).
+- As páginas do SDK, de webhooks, de instalação e para agentes avisaram, até a publicação da 0.3.0, que a 0.2.0 do npm não lê documentos, itens nem capacidades da API no contrato 9.0.0 (#659).

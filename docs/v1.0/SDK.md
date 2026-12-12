@@ -1,7 +1,7 @@
 # Contrato externo, SDK e quickstart
 
 A API de documentos da plataforma usa `platform/convex`. O SDK está no npm como
-`@freecorps/freecorpsnfe-sdk` 0.2.0, publicada em 08/12/2026 (#149). Até 03/11/2026 ele se chamava `@freecorps/sdk`, nome com que a
+`@freecorps/freecorpsnfe-sdk` 0.3.0, publicada em 12/12/2026 (#659), com o contrato 9.0.0; a 0.2.0 saiu em 08/12/2026 (#149). Até 03/11/2026 ele se chamava `@freecorps/sdk`, nome com que a
 0.1.0 foi publicada em 01/11/2026 (#83). Plataforma e motor usam a licença Freecorps 1.0; o SDK cliente usa MIT; distribuição e bloqueios
 por artefato estão no arquivo `LICENSING.md` da raiz do repositório.
 
@@ -92,9 +92,9 @@ em moeda estrangeira, inclusive as anteriores à 9.0.0, que passam a trazer a
 regra, e a página de `listIssuances` que contém uma delas; os dois códigos de
 erro novos também chegam a ele como `INVALID_RESPONSE`, e `invoiceDate` é
 recusada antes do envio com `INVALID_REQUEST`. A emissão em reais não traz os
-campos e continua legível. Atualize para o SDK 0.3.0, ainda não publicado, que
+campos e continua legível. Atualize para o SDK 0.3.0, que
 embute o contrato 9.0.0, antes de emitir ou ler exportações pela 9.0.0. As
-demais rotas não mudam. Ainda na 9.0.0, não publicada, `createIssuance` aceita
+demais rotas não mudam. Ainda na 9.0.0, `createIssuance` aceita
 o complemento opcional do endereço do tomador, nacional ou no exterior
 (`taker.address.complement`, até 156 caracteres, #473), que a DPS leva em
 `xCpl`; o SDK 0.2.0 o recusa antes do envio com `INVALID_REQUEST`. O 9.0.0
@@ -176,8 +176,10 @@ Desde a decisão do mantenedor de 26/10/2026, o gate compara o contrato com o
 publicado aceita mudanças. A fonte de verdade é
 [`packages/contracts/published.json`](../../packages/contracts/published.json):
 `published: null` registrava que nada tinha sido publicado. Desde a
-publicação de 01/11/2026, o registro guarda a versão 8.0.0, o commit e o SHA-256
-de `docs/v1.0/openapi.json` naquele commit. O gate lê esse arquivo pelo Git e recusa commit, hash ou versão
+publicação de 12/12/2026, o registro guarda a versão 9.0.0, o commit do merge
+de onde saiu o SDK 0.3.0 (#784) e o SHA-256 de `docs/v1.0/openapi.json`
+naquele commit; o 8.0.0, de 01/11/2026, tinha o commit no repositório
+arquivado e deixou a cópia em `packages/contracts/published/openapi-8.0.0.json`. O gate lê esse arquivo pelo Git e recusa commit, hash ou versão
 que não batam com o registro. O CI não consulta o npm.
 
 | Situação                                              | Gate                                        |
@@ -197,7 +199,7 @@ permitidas; mudanças em uma operação/schema existente, inclusive algumas
 mudanças aditivas, exigem incremento major explícito. Isso evita aprovar
 silenciosamente keywords desconhecidas, mas pode recusar mudanças compatíveis.
 Um incremento major não substitui a revisão
-de migração/versionamento da API pelo mantenedor. A versão do contrato é 9.0.0, ainda não publicada;
+de migração/versionamento da API pelo mantenedor. A versão do contrato é 9.0.0, publicada em 12/12/2026 com o SDK 0.3.0;
 documentos usam `documents/1`, e o envelope webhook usa `1`.
 
 A captura NF-e amplia enums de origem com `distribution-xml`, de eventos com
@@ -226,8 +228,8 @@ publicada, versão do contrato que ela embute, data, SHA-256 do tarball e o
 `packages/sdk/published/<versão>/`. O SHA-256 cobre uma linha
 `<sha256>  <caminho>` por arquivo, em ordem de caminho. O gate recusa uma cópia
 editada e um registro cuja versão ou hash difira do `accepted.json`. Hoje o
-registro guarda a 0.2.0 de 08/12/2026, com o contrato 8.0.0
-(`docs/v1.0/evidence/149/2026-12-08`).
+registro guarda a 0.3.0 de 12/12/2026, com o contrato 9.0.0
+(`docs/v1.0/evidence/659/2026-12-12`).
 
 A comparação gera um `compat.ts` em memória (a cópia fica em
 `.ci-results/135/compat.ts`, e o relatório em `.ci-results/135/sdk-compat.json`)
@@ -302,9 +304,9 @@ da 0.1.0 publicada. A 0.2.0 entrou nesse registro para o aceite do
 mantenedor na #149 e foi publicada em 08/12/2026; o lote, o hash do tarball e o
 recibo estão em `docs/v1.0/evidence/149/2026-12-08`. A 0.3.0, com o
 contrato 9.0.0 e a [leitura tolerante](#leitura-tolerante-a-campo-novo) (#659),
-entrou no registro para o aceite do mantenedor na #659; o lote e o hash do
-tarball estão em `docs/v1.0/evidence/659/2026-12-12`, e o recibo entra lá
-depois da publicação.
+entrou no registro para o aceite do mantenedor na #659 e foi publicada em
+12/12/2026; o lote, o hash do tarball e o recibo estão em
+`docs/v1.0/evidence/659/2026-12-12`.
 
 ## Chamar a API pelo SDK
 
@@ -364,7 +366,7 @@ destino: pede com `redirect: "manual"` e recusa qualquer resposta 3xx, ou o
 redirecionamento opaco do navegador, como `NETWORK_ERROR`, sem pedir o
 destino. O `fetch`, o padrão ou o passado em `fetch` nas opções, é chamado
 como função, sem o cliente como `this`; o padrão é o `globalThis.fetch` do
-momento de cada pedido. Desde a 0.3.0, ainda não publicada, isso deixa o SDK
+momento de cada pedido. Desde a 0.3.0, isso deixa o SDK
 rodar no Cloudflare Workers sem adaptador (#472): o workerd recusa `fetch` com
 outro `this` e aceita só `"follow"` e `"manual"`. A 0.2.0 pede
 `redirect: "error"` e chama o `fetch` como método do cliente; no Workers, ela
@@ -390,7 +392,8 @@ Os bytes de `@freecorps/sdk` 0.1.0 são os aceitos na #83; o SHA-256 de cada tar
 de instalação pelo registry estão em `docs/v1.0/evidence/83/2026-11-01`. Os do pacote com o
 nome novo, publicado em 03/11/2026, estão em `docs/v1.0/evidence/73/2026-11-03`. Os da
 0.2.0, publicada em 08/12/2026, e o consumidor limpo instalado do registry estão em
-`docs/v1.0/evidence/149/2026-12-08`.
+`docs/v1.0/evidence/149/2026-12-08`; os da 0.3.0, publicada em 12/12/2026, em
+`docs/v1.0/evidence/659/2026-12-12`.
 
 O roteiro completo para o consumidor fica em `/docs/` da instalação,
 com downloads, PowerShell, Bash e diagnósticos. A geração abaixo é para

@@ -13,7 +13,11 @@ export declare class FreecorpsError extends Error {
     readonly missing: readonly string[];
     /** Epoch ms from which the capture may be resumed (`SOURCE_COOLDOWN`), when the API said. */
     readonly nextAllowedAt: number | null;
-    constructor(status: number, code: string, requestId: string | null, retryable?: boolean, field?: string | null, missing?: readonly string[], nextAllowedAt?: number | null);
+    /** Which check refused the request (`MALFORMED_JSON`, `REQUIRED`), when the API said. */
+    readonly reason: string | null;
+    /** The API's own message, also appended to `message`; null when it sent none. */
+    readonly detail: string | null;
+    constructor(status: number, code: string, requestId: string | null, retryable?: boolean, field?: string | null, missing?: readonly string[], nextAllowedAt?: number | null, reason?: string | null, detail?: string | null);
 }
 export interface ClientOptions {
     baseUrl: string;
@@ -35,6 +39,12 @@ export declare class FreecorpsClient {
     private readonly settings;
     private readonly send;
     constructor(options: ClientOptions);
+    /**
+     * A redirect never carries the API key elsewhere. `redirect: "manual"` is the mode every runtime
+     * accepts (Workers reject "error"); any 3xx, or the browser's opaque redirect, fails as a network
+     * error before its destination is requested.
+     */
+    private fetchWithoutRedirect;
     call<K extends RouteName>(name: K, input: RequestOf<K>, options?: CallOptions): Promise<ResponseOf<K>>;
     private transfer;
     /** Upload tickets are one-use. On a lost response, inspect the import before obtaining another. */

@@ -65,7 +65,7 @@ O que fazer:
 A 6.0.0, da mesma janela, acrescentou o evento `connection.release_withdrawn`.
 Um destino que não assina um evento novo não recebe nada novo.
 
-**Contrato 9.0.0, ainda não publicado.** A API no ar já responde pelo 9.0.0,
+**Contrato 9.0.0, publicado com o SDK 0.3.0 em 12/12/2026.** A API no ar responde pelo 9.0.0,
 que acrescentou à emissão NFS-e os campos `exchangeRule` e `invoiceDate` e o
 complemento do endereço do tomador ([SDK.md](SDK.md)). O SDK 0.2.0 embute o
 8.0.0. Como a API passa a devolver `exchangeRule` em toda emissão em moeda
@@ -90,7 +90,7 @@ e `"67"` (CT-e e CT-e OS importados, #560), com `payload.kind` próprio
 `gtin` (#10), com o GTIN da unidade comercial (`cEAN`) e da tributável
 (`cEANTrib`) como texto declarado; a 0.2.0 recusa com `INVALID_RESPONSE` toda
 página de itens de NF-e.
-A 0.3.0, que embute o 9.0.0, não foi publicada;
+A 0.3.0, que embute o 9.0.0, foi publicada no npm em 12/12/2026 (#659);
 ela também roda no Cloudflare Workers sem `fetch` adaptado (#472). A 0.3.0
 descarta das respostas os campos que não conhece, e um campo novo do
 contrato deixa de quebrar a leitura; valor novo num enum ainda falha com
@@ -309,11 +309,12 @@ linhas de auditoria sem lote, o painel deixa de mostrar a fila da fonte
 ### Integração
 
 - Contrato REST `/v1` descrito em OpenAPI 3.1, com envelope de erro estável (`code`, `message`, `retryable`, `requestId`).
-  A API no ar está no contrato 9.0.0; o último registrado como publicado é o
-  8.0.0, embutido no SDK. As mudanças do contrato estão em [SDK.md](SDK.md).
-- SDK TypeScript `@freecorps/freecorpsnfe-sdk` 0.2.0, com um método por
-  recurso da API, e verificador de webhook sem dependências SaaS. Publicado
-  no npm em 08/12/2026 (#149); a 0.1.0 saiu em 01/11/2026 como
+  A API no ar está no contrato 9.0.0, publicado com o SDK 0.3.0 em
+  12/12/2026. As mudanças do contrato estão em [SDK.md](SDK.md).
+- SDK TypeScript `@freecorps/freecorpsnfe-sdk` 0.3.0, com um método por
+  recurso da API, leitura tolerante a campo novo e verificador de webhook sem
+  dependências SaaS. Publicado no npm em 12/12/2026 (#659); a 0.2.0 saiu em
+  08/12/2026 (#149) e a 0.1.0 saiu em 01/11/2026 como
   `@freecorps/sdk`, nome que mudou em 03/11/2026 (#73), com
   `@freecorps/fiscal-core`, `@freecorps/fiscal-nfe` e `@freecorps/fiscal-nfse`,
   que continuam na 0.1.0.

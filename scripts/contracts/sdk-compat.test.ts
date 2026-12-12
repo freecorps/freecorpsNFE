@@ -85,12 +85,12 @@ const breaks = (changes: Change[]) =>
   changes.filter((c) => c.change === "breaking" || c.change === "removed");
 
 describe("SDK compatibility gate against the published version (#135)", () => {
-  it("records 0.2.0 with the accepted tarball and an unchanged copy of its declarations", () => {
+  it("records 0.3.0 with the accepted tarball and an unchanged copy of its declarations", () => {
     expect(published).toMatchObject({
-      version: "0.2.0",
-      contractVersion: "8.0.0",
-      tarballSha256: "c64ea3910e629f6592d56d8eeb942abefe2c16e9c9f1271fec2b7b7157cfc2bb",
-      accepted: "docs/v1.0/evidence/149/2026-12-08/accepted.json",
+      version: "0.3.0",
+      contractVersion: "9.0.0",
+      tarballSha256: "4e5ea6a7b44d061d9d77d58a0d05732d0d8292b4ec9ba0644f08c3167ceb3ea7",
+      accepted: "docs/v1.0/evidence/659/2026-12-12/accepted.json",
     });
   });
 
@@ -627,7 +627,7 @@ describe("published SDK record", () => {
   };
 
   it("accepts an untouched copy", () => {
-    expect(stage(() => {})().published.version).toBe("0.2.0");
+    expect(stage(() => {})().published.version).toBe("0.3.0");
   });
 
   it("refuses an edited declarations copy", () => {

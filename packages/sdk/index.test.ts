@@ -613,21 +613,24 @@ describe("contract gate against the last published contract (decision of 26/10/2
       ),
     ).toThrow("snapshot inválido");
   });
-  it("records the contract published with the SDK on 01/11/2026 (#83)", () => {
+  it("records the contract published with the SDK 0.3.0 on 12/12/2026 (#659)", () => {
     const record = JSON.parse(
       readFileSync(new URL("../contracts/published.json", import.meta.url), "utf8"),
     );
     expect(record.published).toEqual({
-      version: "8.0.0",
-      commit: "08e85d807a8687d655066289bac689215f49ebc8",
-      openapiSha256: "edfcb60eb1adaa170d3c7f1232153162d51bd94ad4924132a8e1e79b3e548c1a",
-      publishedAt: "2026-11-01T20:17:03.175Z",
-      snapshot: "packages/contracts/published/openapi-8.0.0.json",
+      version: "9.0.0",
+      commit: "6a20eaa30ac15e7a770654c8a50daeacff28fde1",
+      openapiSha256: "625e03d45bfdf860ab6e83d8f3650ee2061494d75e1b96b27d7f2c1f072a0294",
+      publishedAt: "2026-12-12T22:59:35.739Z",
     });
-    expect(record.note).toMatch(/@freecorps\/sdk@0\.1\.0/);
-    // The commit lives in the archived repository: the versioned copy keeps the same bytes.
-    const copy = readFileSync(new URL(`../../${record.published.snapshot}`, import.meta.url));
-    expect(createHash("sha256").update(copy).digest("hex")).toBe(record.published.openapiSha256);
+    expect(record.note).toMatch(/@freecorps\/freecorpsnfe-sdk@0\.3\.0/);
+    // The 8.0.0 published before the public repository keeps its versioned copy.
+    const copy = readFileSync(
+      new URL("../contracts/published/openapi-8.0.0.json", import.meta.url),
+    );
+    expect(createHash("sha256").update(copy).digest("hex")).toBe(
+      "edfcb60eb1adaa170d3c7f1232153162d51bd94ad4924132a8e1e79b3e548c1a",
+    );
   });
 });
 it("keeps XML filename validation identical in Zod and the generated JSON Schema", () => {
