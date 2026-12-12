@@ -81,15 +81,36 @@ const scrub = (text) => String(text).replace(STRIPE_ID, "{id}");
 // Stripe CLI: modo de teste, saída capturada e nunca impressa.
 
 const CLI = { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], windowsHide: true };
+/** Chaves cujo valor é id ou referência no Stripe, em qualquer formato (o id de produto pode ser
+ * escolhido pela conta, #776). */
+const ID_KEYS = new Set([
+  "id",
+  "number",
+  "account",
+  "charge",
+  "customer",
+  "default_payment_method",
+  "invoice",
+  "latest_charge",
+  "payment_intent",
+  "payment_method",
+  "price",
+  "product",
+  "refund",
+  "subscription",
+  "subscription_item",
+  "test_clock",
+]);
 /**
- * Guarda todo id do Stripe e todo número de fatura da resposta, em qualquer nível (o
- * `payment_intent` de um pagamento, o `data.object` de um evento): o relatório não depende só
- * do padrão genérico de id.
+ * Guarda todo id e número de fatura da resposta, em qualquer nível (o `payment_intent` de um
+ * pagamento, o `data.object` de um evento): pela chave, qualquer que seja o formato, e pelo
+ * formato de id do Stripe nas demais. O relatório não depende só do padrão genérico.
  */
 function rememberIds(value, key = "") {
   if (typeof value === "string") {
     if (
-      key === "number" ||
+      ID_KEYS.has(key) ||
+      key.endsWith("_id") ||
       /^[a-z]{2,6}_(?:[a-z]{2,5}_)?(?=[a-z]*[A-Z0-9])[A-Za-z0-9]{8,}$/.test(value)
     )
       remember(value);
