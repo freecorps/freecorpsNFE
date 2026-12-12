@@ -108,9 +108,25 @@ it("loads without publishing an offer and hides contracting while disabled", () 
   expect(screen.queryByText("Escolha seu plano")).toBeNull();
   state.data = { ...overview(), enabled: false };
   view.rerender(<Plans org={{ ...org }} contextKey="entry-one" />);
-  expect(screen.getByText("A contratação de planos está indisponível no momento.")).toBeTruthy();
+  // One notice, with what the organization can do meanwhile (#761).
+  expect(screen.getAllByText(/indisponível/)).toHaveLength(1);
+  expect(screen.getByText("Contratação de planos indisponível")).toBeTruthy();
+  expect(screen.getByText(/pode operar no ambiente Sandbox sem plano/)).toBeTruthy();
   expect(screen.queryByRole("table")).toBeNull();
   expect(screen.queryByRole("button", { name: "Ativar Sandbox" })).toBeNull();
+  state.data = {
+    ...overview(),
+    enabled: false,
+    subscription: { tier: "essential", endsAt: null, version: 1 },
+  };
+  view.rerender(<Plans org={{ ...org }} contextKey="entry-one" />);
+  // A plan row, even out of its period, is refused without the catalog: no Sandbox promise.
+  expect(screen.getByText(/não é possível assinar nem mudar de plano/)).toBeTruthy();
+  expect(screen.queryByText(/pode operar no ambiente Sandbox/)).toBeNull();
+  // The next action names the channel of #760, one click away.
+  expect(
+    screen.getByRole("link", { name: "suporte@nfe.freecorps.com.br" }).getAttribute("href"),
+  ).toBe("mailto:suporte@nfe.freecorps.com.br");
 });
 
 it("shows no available offers instead of manufacturing an offer", () => {

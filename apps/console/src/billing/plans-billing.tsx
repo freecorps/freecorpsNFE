@@ -12,7 +12,7 @@ import { useQuery } from "../lib/convex-query";
 import { useAsyncAction } from "../lib/async-action";
 import { ErrorBoundary } from "../lib/route-errors";
 import { formatBrasiliaInstant } from "../lib/format";
-import { annualMessages, price, refusalOf, tierNames } from "./plans";
+import { SupportLink, annualMessages, price, refusalOf, tierNames } from "./plans";
 import { Button, buttonClass } from "../ui/button";
 import { ConfirmDialog } from "../ui/dialog";
 import { Callout, Card, DescriptionList, StatusBadge } from "../ui/layout";
@@ -65,6 +65,18 @@ const reviewName = (item: { source: string; code: string }) =>
   reviewNames[item.code] ??
   "Pagamento em análise";
 const ended = ["canceled", "incomplete_expired"];
+
+/**
+ * The one notice that the card is off while the catalog is on (#761): what it stops and what the
+ * organization can do. The catalog off has its own notice in "Escolha seu plano", and the
+ * Sandbox, when this organization can claim it, has its own button there.
+ */
+const cardUnavailable = (
+  <Callout title="Pagamento por cartão indisponível">
+    Por enquanto, não é possível assinar nem mudar de plano pago pelo cartão. Volte a esta página
+    mais tarde ou fale com o suporte em <SupportLink />.
+  </Callout>
+);
 
 /**
  * The plan in force and its end, the UTC instant it was bought until: a monthly plan ends on an
@@ -205,6 +217,9 @@ function cardState(data: BillingOverview) {
  * rows (#759), or null when there is none. `held` says why it waits.
  */
 function cardAction(data: BillingOverview, tier: PaidTier, cycle: "monthly" | "annual") {
+  // The catalog off refuses every change of tier (`PLANS_DISABLED`), and its notice says so once
+  // (#761): no button leads to that refusal.
+  if (!data.catalog) return null;
   const { live, renewing, current, renewal, restores } = cardState(data);
   const name = tierNames[tier];
   const open = data.checkout ? "Há um pagamento por cartão em andamento, em Cobrança." : null;
@@ -285,8 +300,8 @@ function PlanCardQuery({
   );
   follow(data?.changesAt);
   if (data === undefined) return null;
-  if (!data.card)
-    return <p className="gestao-help">O pagamento por cartão está indisponível no momento.</p>;
+  // Cobrança says it once, with what to do (#761); the row only leaves the action out.
+  if (!data.card) return null;
   const offer = cardAction(data, tier, cycle);
   if (!offer) return null;
   if (offer.held) return <p className="gestao-help">{offer.held}</p>;
@@ -403,7 +418,7 @@ export function Billing({
 
   if (!data.card)
     return (
-      <Card title="Cobrança" description="Contratação indisponível no momento.">
+      <Card title="Cobrança" description="Como a organização paga pelo plano.">
         {/* Without the card configured, nothing tells whether a subscription still charges. */}
         <DescriptionList
           items={[
@@ -413,7 +428,8 @@ export function Billing({
             },
           ]}
         />
-        <p className="gestao-help">O pagamento por cartão está indisponível no momento.</p>
+        {/* With the catalog off, its own notice says that nothing can be bought (#761). */}
+        {data.catalog ? cardUnavailable : null}
       </Card>
     );
   return (

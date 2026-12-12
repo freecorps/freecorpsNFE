@@ -53,6 +53,7 @@ function overview(patch: Partial<BillingOverview> = {}): BillingOverview {
     reviews: [],
     plan: null,
     planStartsAt: null,
+    catalog: true,
     annualEnabled: false,
     subscriptionTerm: false,
     annualBlocked: false,
@@ -105,12 +106,42 @@ it("mostra carregamento, erro e o plano quando o cartão está desligado", () =>
   state.queryError = null;
   state.data = overview({ card: false, plan: { tier: "large", endsAt: NOV } });
   show();
-  expect(screen.getByText("Contratação indisponível no momento.")).toBeTruthy();
   expect(screen.queryByText("Forma de pagamento")).toBeNull();
   expect(screen.getByText("Grande, até 31/10/2026 às 21:00")).toBeTruthy();
-  expect(screen.getByText("O pagamento por cartão está indisponível no momento.")).toBeTruthy();
+  // One notice, with what the organization can do (#761).
+  expect(screen.getAllByText(/indisponível/)).toHaveLength(1);
+  expect(screen.getByText("Pagamento por cartão indisponível")).toBeTruthy();
+  expect(screen.getByText(/Volte a esta página mais tarde/)).toBeTruthy();
+  // The next action names the channel of #760, one click away.
+  expect(
+    screen.getByRole("link", { name: "suporte@nfe.freecorps.com.br" }).getAttribute("href"),
+  ).toBe("mailto:suporte@nfe.freecorps.com.br");
   expect(document.body.textContent).not.toContain("Pix");
   expect(screen.queryByRole("button")).toBeNull();
+});
+
+it("com o catálogo desligado, deixa o aviso ao catálogo e não oferece troca de plano (#761)", () => {
+  state.data = overview({ card: false, catalog: false });
+  show();
+  expect(screen.getByText("Sem plano em vigor")).toBeTruthy();
+  expect(document.body.textContent).not.toContain("indisponível");
+  cleanup();
+  // The same subscription with the catalog on offers the changes that `allocateOffer` refuses off.
+  state.data = subscribed();
+  show();
+  expect(screen.getByRole("button", { name: "Renovar como Essencial" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Mudar para Grande" })).toBeTruthy();
+  cleanup();
+  state.data = { ...subscribed(), catalog: false };
+  show();
+  expect(document.body.textContent).not.toContain("indisponível");
+  expect(screen.queryByRole("button", { name: /Mudar para|Renovar como|Assinar/ })).toBeNull();
+  expect(screen.getByRole("button", { name: "Cancelar renovação" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Cartão e faturas" })).toBeTruthy();
+  cleanup();
+  state.data = overview({ catalog: false });
+  show();
+  expect(screen.queryByRole("button", { name: /Assinar/ })).toBeNull();
 });
 
 it("leva ao Checkout do servidor e reusa a mesma intenção depois de uma resposta incerta", async () => {
@@ -890,13 +921,19 @@ it("a linha oferece só o que Cobrança oferece, e diz por que espera", () => {
   }
 });
 
-it("sem cartão, a linha diz que está indisponível, e quem não gerencia não vê ação", () => {
+it("sem cartão ou sem catálogo, a linha fica sem ação e sem repetir o aviso, e quem não gerencia não vê ação", () => {
+  // Cobrança says it once, with what to do (#761).
   state.data = overview({ card: false });
   render(<Together cycle="monthly" />);
-  expect(
-    row("essential").getByText("O pagamento por cartão está indisponível no momento."),
-  ).toBeTruthy();
+  expect(screen.getAllByText(/indisponível/)).toHaveLength(1);
+  expect(screen.getByText("Pagamento por cartão indisponível")).toBeTruthy();
   expect(row("essential").queryByRole("button")).toBeNull();
+  expect(screen.getByTestId("essential").textContent).not.toContain("indisponível");
+  cleanup();
+  state.data = overview({ catalog: false });
+  render(<Together cycle="monthly" />);
+  for (const tier of ["essential", "intermediate", "large"])
+    expect(row(tier).queryByRole("button")).toBeNull();
   cleanup();
   state.data = overview();
   for (const role of ["developer", "operator", "viewer"] as const) {

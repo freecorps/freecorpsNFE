@@ -184,6 +184,19 @@ describe("cartão sem configuração", () => {
     vi.stubEnv("STRIPE_BILLING_WEBHOOK_SECRET", "");
     expect(await f.billing()).toMatchObject({ card: false, account: null, checkout: null });
   });
+
+  it("billing:overview diz se o catálogo de planos está ligado, com ou sem cartão (#761)", async () => {
+    const f = await fixture();
+    expect(await f.billing()).toMatchObject({ card: true, catalog: true });
+    await f.t.run(async (ctx) => {
+      const settings = await ctx.db.query("platformPlanSettings").first();
+      await ctx.db.patch("platformPlanSettings", settings!._id, { enabled: false });
+    });
+    expect(await f.billing()).toMatchObject({ card: true, catalog: false });
+    vi.stubEnv("STRIPE_BILLING_SECRET_KEY", "");
+    vi.stubEnv("STRIPE_BILLING_WEBHOOK_SECRET", "");
+    expect(await f.billing()).toMatchObject({ card: false, catalog: false });
+  });
 });
 
 describe("permissões e isolamento", () => {

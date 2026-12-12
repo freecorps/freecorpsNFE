@@ -228,9 +228,7 @@ await withLocalBrowser(root, "plans", async () => {
     const initial = await overview();
     report.disabledGate = initial.enabled ? "not-exercised-already-enabled" : "passed";
     if (!initial.enabled) {
-      await page
-        .getByText("A contratação de planos está indisponível no momento.", { exact: true })
-        .waitFor();
+      await page.getByText("Contratação de planos indisponível", { exact: true }).waitFor();
       assert.equal(
         await page.getByRole("button", { name: "Ativar Sandbox", exact: true }).count(),
         0,
@@ -298,16 +296,13 @@ await withLocalBrowser(root, "plans", async () => {
 
     step("paid-tiers-by-card-ui");
     // The paid tiers are sold only by card, in Cobrança (#125): nothing to ask for here. Without
-    // Stripe configured, Cobrança and each paid row say the card is unavailable, with no action
-    // that would fail (#759).
-    const paidOffers = (await overview()).offers.filter((offer) => offer.tier !== "free").length;
+    // Stripe configured, Cobrança says once that the card is unavailable, and the paid rows have
+    // no action that would fail (#759, #761).
     assert.equal(
-      await page
-        .getByRole("row")
-        .filter({ hasText: "O pagamento por cartão está indisponível no momento." })
-        .count(),
-      paidOffers,
+      await page.getByText("Pagamento por cartão indisponível", { exact: true }).count(),
+      1,
     );
+    assert.equal(await page.getByRole("row").filter({ hasText: "indisponível" }).count(), 0);
     assert.equal(await page.getByRole("button", { name: /no cartão$/ }).count(), 0);
     assert.equal(await page.getByRole("button", { name: /^Solicitar/ }).count(), 0);
     assert.equal(await page.getByText(/Pix/).count(), 0);
