@@ -97,21 +97,19 @@ async function runNfseExport(
     }
     let conference = state.conference;
     for (const entry of page.entries) {
-      const read: Array<[string, Uint8Array]> = [];
+      // Each file on its own: a cancelled note whose event is missing still delivers its XML.
+      const zipped: string[] = [];
       for (const file of entry.files) {
-        if (file.size > 10 * 1024 * 1024) break;
+        if (file.size > 10 * 1024 * 1024) continue;
         const blob = await ctx.storage.get(file.storageId);
         const content = blob ? new Uint8Array(await blob.arrayBuffer()) : null;
-        if (!content || content.length !== file.size || sha256Of(content) !== file.sha256) break;
-        read.push([file.path, content]);
+        if (!content || content.length !== file.size || sha256Of(content) !== file.sha256) continue;
+        // The request time, so the same notes always give the same ZIP bytes.
+        files[file.path] = [content, { mtime: new Date(start.requestedAt) }];
+        zipped.push(file.path);
       }
-      const available = !entry.missing && read.length === entry.files.length;
-      if (available)
-        for (const [path, content] of read) {
-          // The request time, so the same notes always give the same ZIP bytes.
-          files[path] = [content, { mtime: new Date(start.requestedAt) }];
-        }
-      rows.push(reportRow(entry, available));
+      const available = !entry.missing && zipped.length === entry.files.length;
+      rows.push(reportRow(entry, available, zipped));
       conference = accumulate(conference, entry, available);
     }
     // The declared sizes, which bound what the ZIP receives: a file that differs stays out.

@@ -379,6 +379,38 @@ describe("lote de XMLs das NFS-e por competência", () => {
     expect(new Set(rows.map((line) => line.split(";")[2])).size).toBe(3);
   });
 
+  it("cancelada sem o evento ainda entrega o XML da nota e marca o lote incompleto", async () => {
+    const f = await fixture();
+    const cancelled = await issue(f, "c1");
+    await drive(f.t, cancelled);
+    await cancel(f, cancelled, "cancelar");
+    await drive(f.t, cancelled, true);
+    await f.t.run(async (ctx) => {
+      const row = (await ctx.db
+        .query("issuanceArtifacts")
+        .withIndex("by_issuanceId_and_kind", (q) =>
+          q.eq("issuanceId", cancelled).eq("kind", "cancel-event"),
+        )
+        .first())!;
+      await ctx.db.delete("issuanceArtifacts", row._id);
+    });
+    const job = await request(f.owner, f.where, "2026-10");
+    expect((await finish(f.t, job.id)).conference).toMatchObject({
+      cancelled: 1,
+      unavailable: 1,
+      complete: false,
+    });
+    const [zip, report] = await files(f.t, f.owner, job.id);
+    const path = `canceladas/NFSe_${await keyOf(f.t, cancelled)}.xml`;
+    expect(Object.keys(unzipSync(zip!.bytes))).toEqual([path]);
+    const row = new TextDecoder()
+      .decode(report!.bytes)
+      .split("\r\n")
+      .find((line) => line.startsWith("Cancelada;"))!;
+    // O XML da nota aparece na coluna do arquivo; a do evento fica vazia.
+    expect(row).toContain(`;${path};;XML indisponível`);
+  });
+
   it("sinaliza XML indisponível e deixa a nota fora do ZIP", async () => {
     const f = await fixture();
     const kept = await issue(f, "a1");
@@ -399,7 +431,9 @@ describe("lote de XMLs das NFS-e por competência", () => {
     expect(Object.keys(unzipSync(zip!.bytes))).toEqual([
       `autorizadas/NFSe_${await keyOf(f.t, kept)}.xml`,
     ]);
-    expect(new TextDecoder().decode(report!.bytes)).toContain("XML indisponível: fora do lote");
+    expect(new TextDecoder().decode(report!.bytes)).toContain(
+      "XML indisponível: confira as colunas dos arquivos",
+    );
   });
 });
 

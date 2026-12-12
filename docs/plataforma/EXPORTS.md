@@ -249,7 +249,9 @@ sequência (`exportParts.format`):
   somas exatas por situação e moeda (origem e reais) e o veredito do lote.
 
 Um XML ausente, maior que 10 MiB ou com tamanho ou hash divergente não falha o
-lote: a nota fica fora do ZIP e o relatório a marca. O lote é **completo**
+lote: o arquivo fica fora do ZIP, a coluna dele fica vazia e o relatório marca
+a nota; o outro arquivo da mesma nota, se íntegro, entra (a cancelada sem o
+evento ainda entrega o XML da NFS-e). O lote é **completo**
 quando nenhuma nota aguarda o fisco, nenhum cancelamento está pendente e todo
 XML esperado está no ZIP; senão, o resumo e o console o dão como incompleto. A
 última publicação grava o resumo em `documentExports.conference`, que o console

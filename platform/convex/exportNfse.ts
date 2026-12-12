@@ -82,10 +82,14 @@ async function entryOf(
   const cancellation = issuance.cancellationId
     ? await ctx.db.get("issuanceCancellations", issuance.cancellationId)
     : null;
-  const charge = await ctx.db
+  // The charge row that asked for the issuance; a duplicate of the same payment under another
+  // id is `ignored` and a refund row is `refund`, as in `stripe.ts`.
+  const events = await ctx.db
     .query("stripeEvents")
     .withIndex("by_issuanceId", (q) => q.eq("issuanceId", issuance._id))
-    .first();
+    .take(20);
+  const charge =
+    events.find((row) => row.state !== "ignored" && row.state !== "refund") ?? events[0];
   const cancelled = issuance.state === "cancelled";
   const wanted: Array<{ role: "nfse" | "cancel-event"; row: Doc<"issuanceArtifacts"> | null }> = [];
   if (issuance.state === "authorized" || cancelled)

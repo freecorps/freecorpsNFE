@@ -146,13 +146,14 @@ function notes(entry: NfseEntry, available: boolean) {
   if (entry.state === "processing") out.push("Aguardando autorização: sem XML no lote");
   if (entry.state === "rejected")
     out.push(`DPS rejeitada${entry.code ? ` (${entry.code})` : ""}: sem XML no lote`);
-  if (!available) out.push("XML indisponível: fora do lote");
+  if (!available) out.push("XML indisponível: confira as colunas dos arquivos");
   return out.join("; ");
 }
 /** The note's report line. `available`: its XMLs were read and checked and are in the ZIP. */
-export function reportRow(entry: NfseEntry, available: boolean) {
+/** `zipped`: the paths this note put in the ZIP; a missing or differing file leaves a blank. */
+export function reportRow(entry: NfseEntry, available: boolean, zipped: string[]) {
   const cancelled = entry.state === "cancelled";
-  const listed = available && (entry.state === "authorized" || cancelled);
+  const listed = (path: string) => (zipped.includes(path) ? path : "");
   return line([
     situations[entry.state],
     entry.series,
@@ -165,8 +166,8 @@ export function reportRow(entry: NfseEntry, available: boolean) {
     entry.currency,
     brDecimal(entry.amount),
     entry.chargeReference ?? "",
-    listed ? nfsePath(entry, "nfse", cancelled) : "",
-    listed && cancelled ? nfsePath(entry, "cancel-event", true) : "",
+    listed(nfsePath(entry, "nfse", cancelled)),
+    cancelled ? listed(nfsePath(entry, "cancel-event", true)) : "",
     notes(entry, available),
   ]);
 }

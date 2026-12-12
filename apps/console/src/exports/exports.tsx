@@ -798,8 +798,10 @@ function NfseParts({
   const [busy, setBusy] = useState<string | null>(null),
     [error, setError] = useState("");
   const { active, controller } = useDownloadLifetime();
-  const zips = results.filter((part) => part.format === "zip");
-  const report = results.filter((part) => part.format === "csv");
+  // In sequence, whatever order the query returns: the report's fragments join only this way.
+  const inOrder = [...results].sort((a, b) => a.sequence - b.sequence);
+  const zips = inOrder.filter((part) => part.format === "zip");
+  const report = inOrder.filter((part) => part.format === "csv");
   const loaded = status === "Exhausted";
   async function download(id: string, parts: PartFile[], type: string, name: string) {
     setBusy(id);
