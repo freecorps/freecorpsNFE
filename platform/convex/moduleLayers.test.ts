@@ -160,7 +160,7 @@ const domains: [name: string, modules: string[]][] = [
   ["stripe", ["stripe*", "lib/stripe*"]],
   ["references", ["reference*", "lib/reference*"]],
   ["registry", ["registry*", "lib/registry*"]],
-  ["exports", ["assistedExport", "export*", "lib/export*"]],
+  ["exports", ["assistedExport", "export*", "lib/export*", "lib/nfseExport"]],
   // Arquivo frio, guarda fiscal e reidratação.
   [
     "archive",

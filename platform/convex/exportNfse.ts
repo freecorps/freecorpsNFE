@@ -66,12 +66,17 @@ async function entryOf(
   issuance: Doc<"issuances">,
   snapshot: IssuanceSnapshot,
 ): Promise<NfseEntry> {
-  const artifacts = (
-    await ctx.db
-      .query("issuanceArtifacts")
-      .withIndex("by_issuanceId_and_kind", (q) => q.eq("issuanceId", issuance._id))
-      .take(20)
-  ).filter((row) => row.organizationId === issuance.organizationId);
+  // Each kind through its own index range: rejected cancellations never push the XML out.
+  const ofKind = async (kind: "nfse" | "cancel-event") =>
+    (
+      await ctx.db
+        .query("issuanceArtifacts")
+        .withIndex("by_issuanceId_and_kind", (q) =>
+          q.eq("issuanceId", issuance._id).eq("kind", kind),
+        )
+        .take(20)
+    ).filter((row) => row.organizationId === issuance.organizationId);
+  const artifacts = [...(await ofKind("nfse")), ...(await ofKind("cancel-event"))];
   const cancellation = issuance.cancellationId
     ? await ctx.db.get("issuanceCancellations", issuance.cancellationId)
     : null;

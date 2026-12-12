@@ -54,11 +54,7 @@ export function CompetenceExport({ scope }: { scope: IssuanceScope }) {
       </Button>
       <ConfirmDialog
         open={confirming}
-        onOpenChange={(open) => {
-          setConfirming(open);
-          // Outra competência é outro pedido: a chave antiga só serve à mesma seleção.
-          if (!open) setKey(crypto.randomUUID());
-        }}
+        onOpenChange={setConfirming}
         tone="primary"
         title="Exportar os XMLs das NFS-e de uma competência?"
         description={
@@ -83,7 +79,12 @@ export function CompetenceExport({ scope }: { scope: IssuanceScope }) {
             id="competence-export-month"
             type="month"
             value={competence}
-            onChange={(event) => setCompetence(event.currentTarget.value)}
+            onChange={(event) => {
+              setCompetence(event.currentTarget.value);
+              // Outra competência é outro pedido; a mesma, depois de uma resposta perdida,
+              // mantém a chave e devolve o pedido já aceito.
+              setKey(crypto.randomUUID());
+            }}
             required
           />
         </FormField>

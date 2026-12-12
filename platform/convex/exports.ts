@@ -435,6 +435,11 @@ export const commit = internalMutation({
         await trackStoredFile(ctx, job.organizationId, file.storageId, key, { temporary: true });
       await commitCapacity(ctx, job.organizationId, "temporaryBytes", key, 0);
       await commitCapacity(ctx, job.organizationId, "exportsBytes", key, size);
+    } else if (!assisted) {
+      // An NFS-e step that met no note of the competence writes no file: its reservation of
+      // `reservePart` is released here, or it would hold 20 MiB until the inventory runs.
+      await releaseCapacity(ctx, job.organizationId, "temporaryBytes", key);
+      await releaseCapacity(ctx, job.organizationId, "exportsBytes", key);
     }
     for (const file of files)
       await ctx.db.insert("exportParts", { ...file, exportId: job._id, sequence: job.sequence });

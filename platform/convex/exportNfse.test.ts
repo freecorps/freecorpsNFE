@@ -277,6 +277,27 @@ describe("lote de XMLs das NFS-e por competência", () => {
     void pending;
   });
 
+  it("etapa sem nota da competência libera a reserva de capacidade da etapa", async () => {
+    const f = await fixture();
+    const job = await request(f.owner, f.where, "2026-08");
+    const step = { exportId: job.id, sequence: 0 };
+    expect(await f.t.mutation(internal.exports.reservePart, step)).toBe(true);
+    // Uma etapa intermediária que não achou nota: nenhum arquivo, o lote continua.
+    await f.t.mutation(internal.exports.commit, { ...step, checkpoint: "{}", done: false });
+    const events = await f.t.run((ctx) =>
+      ctx.db
+        .query("capacityEvents")
+        .filter((q) => q.eq(q.field("key"), `export:${job.id}:0`))
+        .collect(),
+    );
+    expect(
+      events.map((row) => [row.metric, row.state]).sort((a, b) => a.join().localeCompare(b.join())),
+    ).toEqual([
+      ["exportsBytes", "released"],
+      ["temporaryBytes", "released"],
+    ]);
+  });
+
   it("competência vazia termina com o relatório e nenhum ZIP", async () => {
     const f = await fixture();
     await drive(f.t, await issue(f, "a1"));

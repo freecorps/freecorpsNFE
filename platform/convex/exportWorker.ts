@@ -115,14 +115,13 @@ async function runNfseExport(
   }
   const conference = done ? finishConference(state.conference) : undefined;
   if (conference) rows.push(...reportSummary(conference));
-  const zip = Object.keys(files).length
-    ? await storePart(ctx, zipSync(files, { level: 6 }), "application/zip")
-    : undefined;
-  const report = rows.length
-    ? await storePart(ctx, new TextEncoder().encode(rows.join("\r\n") + "\r\n"), "text/csv")
-    : undefined;
-  if ((zip?.size ?? 0) + (report?.size ?? 0) > 20 * 1024 * 1024)
+  const zipBytes = Object.keys(files).length ? zipSync(files, { level: 6 }) : null;
+  const reportBytes = rows.length ? new TextEncoder().encode(rows.join("\r\n") + "\r\n") : null;
+  // Checked before storing: a refused step leaves no orphan file behind.
+  if ((zipBytes?.length ?? 0) + (reportBytes?.length ?? 0) > 20 * 1024 * 1024)
     throw new Error("EXPORT_LIMIT_EXCEEDED");
+  const zip = zipBytes ? await storePart(ctx, zipBytes, "application/zip") : undefined;
+  const report = reportBytes ? await storePart(ctx, reportBytes, "text/csv") : undefined;
   await ctx.runMutation(internal.exports.commit, {
     ...args,
     checkpoint: JSON.stringify(state),

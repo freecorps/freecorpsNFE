@@ -234,7 +234,10 @@ sequência (`exportParts.format`):
   grande sai em mais de um ZIP, cada um completo por si.
 - `csv`: um trecho do relatório de conferência, em UTF-8 com BOM, separado por
   `;` e com decimal de vírgula, sem passar por ponto flutuante. O console baixa
-  os trechos em sequência, confere cada SHA-256 e os junta num arquivo. Cada
+  os trechos em sequência, confere cada SHA-256 e os junta num arquivo; cada
+  trecho gasta um ticket de download, então um lote com mais de 60 trechos
+  esbarra no limite de 60 tickets por minuto e o console pede nova tentativa
+  depois de um minuto. Cada
   linha traz situação, série e número da DPS, número da NFS-e, chave,
   competência, data de emissão, valor em reais, moeda, valor de origem,
   referência da cobrança Stripe (`in_…`/`cs_…`, quando a emissão veio de uma),
