@@ -81,6 +81,22 @@ const scrub = (text) => String(text).replace(STRIPE_ID, "{id}");
 // Stripe CLI: modo de teste, saída capturada e nunca impressa.
 
 const CLI = { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], windowsHide: true };
+/**
+ * Guarda todo id do Stripe e todo número de fatura da resposta, em qualquer nível (o
+ * `payment_intent` de um pagamento, o `data.object` de um evento): o relatório não depende só
+ * do padrão genérico de id.
+ */
+function rememberIds(value, key = "") {
+  if (typeof value === "string") {
+    if (
+      key === "number" ||
+      /^[a-z]{2,6}_(?:[a-z]{2,5}_)?(?=[a-z]*[A-Z0-9])[A-Za-z0-9]{8,}$/.test(value)
+    )
+      remember(value);
+  } else if (Array.isArray(value)) for (const v of value) rememberIds(v);
+  else if (value && typeof value === "object")
+    for (const [k, v] of Object.entries(value)) rememberIds(v, k);
+}
 function stripe(args) {
   let out;
   try {
@@ -99,12 +115,9 @@ function stripe(args) {
   const body = JSON.parse(out);
   if (body?.error)
     throw new Error(`STRIPE_API ${scrub(args[1])} ${body.error.code ?? body.error.type}`);
-  // Toda resposta, objeto ou lista, guarda os ids e números que traz.
-  for (const item of body?.object === "list" ? body.data : [body]) {
+  for (const item of body?.object === "list" ? body.data : [body])
     if (typeof item?.livemode === "boolean") assert.equal(item.livemode, false, "Só modo de teste");
-    remember(item?.id);
-    remember(item?.number);
-  }
+  rememberIds(body);
   return body;
 }
 const form = (data) => Object.entries(data).flatMap(([k, v]) => ["-d", `${k}=${v}`]);
