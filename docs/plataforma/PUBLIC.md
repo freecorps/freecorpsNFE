@@ -33,7 +33,7 @@ um item "Entrar" no menu lateral
 (antes e depois).
 
 Abaixo de 960 px, os links do cabeçalho (Demonstração, Cobertura,
-Desenvolvedores e Docs) vão para um menu `details`/`summary`, que abre sem
+Desenvolvedores, Planos e Docs; "Planos" leva à seção de preços, #757) vão para um menu `details`/`summary`, que abre sem
 JavaScript; o script da landing só o fecha depois de um link, no Escape ou num
 toque fora (#705). No telefone, os links do rodapé têm 44 px de altura.
 

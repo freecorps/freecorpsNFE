@@ -355,16 +355,19 @@ describe("distribuição pública estática", () => {
     expect(proof).not.toMatch(/white-space:\s*nowrap/);
   });
 
-  // #705: under 960px the header links hide; a details menu carries the same four, Docs
-  // included, and opens without JavaScript.
+  // #705: under 960px the header links hide; a details menu carries the same ones, Docs
+  // included, and opens without JavaScript. #757: the pricing section is one of them.
   it("leva aos links do cabeçalho por um menu que abre sem JavaScript no telefone", () => {
-    const header = parse(landing()).querySelector("header")!;
+    const doc = parse(landing());
+    const header = doc.querySelector("header")!;
     const links = (selector: string) =>
       Array.from(header.querySelectorAll(`${selector} a`)).map((a) => [
         a.textContent?.trim(),
         a.getAttribute("href"),
       ]);
     expect(links(".top-nav")).toContainEqual(["Docs", "/docs/"]);
+    expect(links(".top-nav")).toContainEqual(["Planos", "#planos"]);
+    expect(doc.querySelector("main section#planos")).not.toBeNull();
     expect(links("details.top-menu > nav.top-menu-panel")).toEqual(links(".top-nav"));
     expect(header.querySelector("details.top-menu > summary")?.getAttribute("aria-label")).toBe(
       "Menu",
