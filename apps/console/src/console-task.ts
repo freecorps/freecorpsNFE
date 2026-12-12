@@ -67,7 +67,7 @@ export const taskOnTheWay = (search: Record<string, unknown>): EntrySearch => en
 type OrganizationParams = { organizationSlug: string };
 /**
  * The first address of the organization the entry opened or created: the destination's page, or
- * the Início with the task. The destination wins; the task stays for the next visit to /console.
+ * the Início with the task. The destination wins and the task is dropped.
  */
 export function organizationEntry(
   organizationSlug: string,

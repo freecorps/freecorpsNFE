@@ -76,7 +76,9 @@ function OrganizationList() {
   const termsAccepted = !!terms && acceptedTerms === terms.version;
   const navigate = useNavigate();
   // The task (#510) or destination (#758) chosen before the account goes on to the organization.
-  const entry = entrySearch(useSearch({ strict: false }) as { tarefa?: unknown });
+  const entry = entrySearch(
+    useSearch({ strict: false }) as { tarefa?: unknown; destino?: unknown },
+  );
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [name, setName] = useState(""),

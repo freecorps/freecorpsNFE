@@ -32,7 +32,9 @@ export function Overview() {
  */
 function HomeRedirect() {
   const [remembered] = useState(rememberedOrganization);
-  const search = entrySearch(useSearch({ strict: false }) as { tarefa?: unknown });
+  const search = entrySearch(
+    useSearch({ strict: false }) as { tarefa?: unknown; destino?: unknown },
+  );
   const target = useQuery(api.organizations.landing, { remembered });
   if (target === undefined) return <Pending />;
   return target ? (
@@ -44,7 +46,9 @@ function HomeRedirect() {
 function ValidationOverview() {
   const data = useQuery(api.access.overview);
   // The task that came with the address goes on to the organizations, as the home redirect does.
-  const search = entrySearch(useSearch({ strict: false }) as { tarefa?: unknown });
+  const search = entrySearch(
+    useSearch({ strict: false }) as { tarefa?: unknown; destino?: unknown },
+  );
   if (!data) return <Pending />;
   return (
     <Page>
