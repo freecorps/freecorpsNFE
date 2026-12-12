@@ -1,8 +1,12 @@
-> **Versão 1.7 publicada em 12/12/2026.** O texto atual é o arquivo
+> **Versão 1.8 publicada em 13/12/2026.** O texto atual é o arquivo
+> [`termos-de-uso-2026-12-13.md`](../termos/arquivo/termos-de-uso-2026-12-13.md),
+> com a [cláusula de operadora](OPERADORA-DRAFT.md) no fim. Ela só diz
+> "painel" no lugar de "console" e "projeto" no lugar de "integração"
+> ([versão 1.8](#versão-18-de-13122026)). A 1.7,
 > [`termos-de-uso-2026-12-12.md`](../termos/arquivo/termos-de-uso-2026-12-12.md),
-> com a [cláusula de operadora](OPERADORA-DRAFT.md) no fim. Ela troca o plano
-> Gratuito pelo plano Sandbox, só de teste, e leva a Produção aos planos pagos,
-> a partir do Essencial ([versão 1.7](#versão-17-de-12122026)). A 1.6,
+> foi publicada em 12/12/2026 e troca o plano Gratuito pelo plano Sandbox, só
+> de teste, e leva a Produção aos planos pagos, a partir do Essencial
+> ([versão 1.7](#versão-17-de-12122026)). A 1.6,
 > [`termos-de-uso-2026-12-11.md`](../termos/arquivo/termos-de-uso-2026-12-11.md),
 > foi publicada em 11/12/2026 e descreve a emissão real de NFS-e e os modelos
 > novos da importação ([versão 1.6](#versão-16-de-11122026)). A 1.5,
@@ -262,3 +266,28 @@ já existiam têm até 11/01/2027, meia-noite de Brasília, para aceitar,
 inclusive as que ainda não tinham aceitado a 1.6. Os prazos que a 1.5 trouxe
 continuam contados de 08/01/2027 (`DELINQUENCY_EFFECTIVE_AT` e
 `FREE_IDLE_FROM`).
+
+## Versão 1.8, de 13/12/2026
+
+A [#672](https://github.com/freecorps/freecorpsNFE/issues/672) decidiu que a
+pessoa lê "painel", não "console", e que "projeto" nomeia a entidade dona das
+chaves, no lugar de "integração"; a #734 e a #735 aplicaram isso às telas, aos
+e-mails, às mensagens REST e ao contrato. A 1.7 ainda dizia "console" e
+"integrações". A [#736](https://github.com/freecorps/freecorpsNFE/issues/736)
+previa a troca na próxima versão publicada por outro motivo; o dono decidiu
+em 12/12/2026 publicá-la sozinha. O texto segue para aprovação do dono na PR,
+sem revisão jurídica.
+
+| Onde                                    | Mudança                                                                                           | Fonte                                                                                                   |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Todo o texto, com a cláusula e o anexo  | "painel" no lugar de "console", nas 24 ocorrências                                                | #672 e o [glossário](../../AGENTS.md#glossário)                                                         |
+| Seção 9, encerramento                   | O encerramento desativa os projetos e revoga as chaves, no lugar de "revoga chaves e integrações" | Fase `projects` de `revoke` em `platform/convex/organizationClosure.ts`, que desativa projetos e chaves |
+| Seção 9 e item 11 da cláusula, exclusão | "projetos" no lugar de "integrações" na lista do que é apagado                                    | [RETENTION.md](../plataforma/RETENTION.md), classe de organização, cadastro e chaves                    |
+
+"Integração contínua", no anexo técnico, continua: é o processo de
+publicação, não a entidade. Nada mais muda: prazos, preços, guarda e cobrança
+são os da 1.7. As organizações que já existiam têm até 12/01/2027, meia-noite
+de Brasília, para aceitar, inclusive as que ainda não tinham aceitado a 1.7.
+Como a 1.7 entrou no console em 12/12/2026 e cada versão leva a data do dia
+em que entra, a 1.8 é de 13/12/2026, e a PR só é mergeada e publicada nesse
+dia, porque `since` conta os 30 dias.

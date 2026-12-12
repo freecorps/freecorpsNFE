@@ -31,9 +31,14 @@ export const PRIVACY_POLICY_ARCHIVE: Readonly<
     since: "2026-12-11",
     effective: "2027-01-10",
   },
+  "politica-de-privacidade-2026-12-13": {
+    sha256: "a69b4b6110dc45f900925afbcebb8d2922bfb340b1475051a59cc388716293eb",
+    since: "2026-12-13",
+    effective: "2027-01-12",
+  },
 };
 /**
  * The newest published version, shown at `/privacidade`: until its `effective` day the page is
  * also the notice, and it names the version that holds meanwhile.
  */
-export const PRIVACY_POLICY_VERSION: string = "politica-de-privacidade-2026-12-11";
+export const PRIVACY_POLICY_VERSION: string = "politica-de-privacidade-2026-12-13";

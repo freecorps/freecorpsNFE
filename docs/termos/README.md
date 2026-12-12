@@ -29,11 +29,13 @@ afirmação e as decisões ficam em `docs/v1.0/`:
 | `termos-de-uso-2026-11-09`           | 09/11/2026                                            | `5e724f85a52c0cdf3fcbfcdd29699c0e94f42007a70b0ea8ec355a67242ba64b` | Substituída em 09/12/2026; vale até 07/01/2027 para quem a aceitou |
 | `termos-de-uso-2026-12-09`           | 09/12/2026 (ADR 0014)                                 | `946859d2724954bed57289e5db0f52a321c6611761c6acb6a37eaf8d8276fa33` | Substituída em 11/12/2026; vale até 09/01/2027 para quem a aceitou |
 | `termos-de-uso-2026-12-11`           | 11/12/2026 (#703)                                     | `a680e7661b2a285395e8a4b478ccfa35e7bfdf442cac499b1f00cd38c911f9d0` | Substituída em 12/12/2026; vale até 10/01/2027 para quem a aceitou |
-| `termos-de-uso-2026-12-12`           | 12/12/2026 (#719)                                     | `365ea6544329d6411fddfe27cbe9adaf307b924b05eaa955eaf008b2081ebdb9` | Atual                                                              |
+| `termos-de-uso-2026-12-12`           | 12/12/2026 (#719)                                     | `365ea6544329d6411fddfe27cbe9adaf307b924b05eaa955eaf008b2081ebdb9` | Substituída em 13/12/2026; vale até 11/01/2027 para quem a aceitou |
+| `termos-de-uso-2026-12-13`           | 13/12/2026 (#736)                                     | `295bce6d010c126977b8e40254464ccba66a4cdd6877a0feb0e6930401095492` | Atual                                                              |
 | `politica-de-privacidade-2026-11-01` | 01/11/2026 (#428)                                     | `02742f6e09412c1120dfde651216ce4c4c9c601a63fd453aaf3109dd04a3a899` | Substituída em 09/11/2026                                          |
 | `politica-de-privacidade-2026-11-09` | 09/11/2026                                            | `73bafea7430910be042f4afa890eb02cbfab3450fd4fa30018487b67065050c5` | Vale até 07/01/2027                                                |
 | `politica-de-privacidade-2026-12-09` | 09/12/2026 (ADR 0014)                                 | `02e8ad2ef6b5cae2a8b88be51686197a26040f043e18c733c6e0ae377bbc2824` | Vale de 08/01/2027 a 09/01/2027                                    |
-| `politica-de-privacidade-2026-12-11` | 11/12/2026 (#703)                                     | `d62f97c5d33f7788f04085978f9f12b1957c6c927b340608717002a9a0df8956` | Vale a partir de 10/01/2027                                        |
+| `politica-de-privacidade-2026-12-11` | 11/12/2026 (#703)                                     | `d62f97c5d33f7788f04085978f9f12b1957c6c927b340608717002a9a0df8956` | Vale de 10/01/2027 a 11/01/2027                                    |
+| `politica-de-privacidade-2026-12-13` | 13/12/2026 (#736)                                     | `a69b4b6110dc45f900925afbcebb8d2922bfb340b1475051a59cc388716293eb` | Vale a partir de 12/01/2027                                        |
 
 O texto de `captura-fiscal-2026-10-22` é o mesmo desde que entrou no console.
 O histórico do Git mostra uma única mudança no componente, em 23/10/2026
@@ -242,6 +244,16 @@ da 1.6, e as fontes de cada mudança estão em
 o texto na PR. As organizações existentes aceitam a 1.7 até 11/01/2027,
 meia-noite de Brasília, inclusive as que ainda não tinham aceitado a 1.6.
 
+A versão 1.8, `termos-de-uso-2026-12-13`, entra no console em 13/12/2026
+(#736). Ela só aplica os nomes da #672: "painel" no lugar de "console" e
+"projeto" no lugar de "integração"; na seção 9, o encerramento desativa os
+projetos e revoga as chaves, como o código faz. O resto do texto é o da 1.7
+([fontes](../v1.0/TERMS-DRAFT.md#versão-18-de-13122026)). A 1.7 entrou no
+console em 12/12/2026, e a 1.8 leva a data do dia seguinte: a PR é mergeada
+e publicada em 13/12/2026. O dono aprova o texto na PR. As organizações
+existentes aceitam a 1.8 até 12/01/2027, meia-noite de Brasília, inclusive as
+que ainda não tinham aceitado a 1.7.
+
 Cada versão é um arquivo `arquivo/termos-de-uso-AAAA-MM-DD.md`, imutável, no
 subconjunto aceito pelo console, e o servidor guarda a versão, o SHA-256 e a
 data em que entrou no console em `TERMS_OF_USE_ARCHIVE`
@@ -330,6 +342,14 @@ e os provedores são os da 1.2
 ([fontes](../v1.0/PRIVACY-DRAFT.md#versão-13-de-11122026)). Com isso, a 1.1
 vale até 07/01/2027, a 1.2 em 08 e 09/01/2027, e a 1.3 desde 10/01/2027. O
 aviso de 30 dias por e-mail e no console é feito à parte, pelo dono.
+
+A 1.4, `politica-de-privacidade-2026-12-13`, foi publicada em 13/12/2026 e
+vale a partir de 12/01/2027 (#736). Ela só diz "painel" no lugar de
+"console" e "projeto" no lugar de "integração", com os termos de uso 1.8, sem
+mudar o tratamento
+([fontes](../v1.0/PRIVACY-DRAFT.md#versão-14-de-13122026)). Como repete as
+mudanças da 1.3, que esperam 10/01/2027, ela não vale antes: a 1.3 vale em 10
+e 11/01/2027, e a 1.4 desde 12/01/2027.
 
 ### Aviso por e-mail
 
