@@ -841,7 +841,8 @@ try {
   // H. Sem NIF, política not_required: emite com nifAbsence 2. O estorno total sai logo depois
   // do /pay: na fatura avulsa o invoice_payment.paid chega dezenas de segundos depois do
   // invoice.paid, então o estorno costuma chegar antes da ligação. A ordem vem do `receivedAt`
-  // das linhas; quando a ligação chega antes, o cenário registra que o caso não ocorreu.
+  // das linhas e é afirmada: quando a ligação chega antes, o caso não ocorreu e o ensaio falha com
+  // `refundBeforeLink` falso; rode de novo. Um `passed` sempre prova o estorno antes da ligação.
   await saveConnection({ foreignWithoutNif: "not_required" });
   const notRequired = oneOff();
   const oneOffPi = paymentIntentOf(notRequired.id);

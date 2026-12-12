@@ -399,8 +399,8 @@ O que o ensaio mostrou do Stripe:
   `invoice.paid`. Na fatura avulsa paga por `/pay`, sai dezenas de segundos
   depois (de 18 a 60 s nas execuções de 12/12/2026), e um estorno logo depois
   do pagamento chega antes da ligação. A ordem varia: numa execução a ligação
-  chegou primeiro, e o roteiro registra qual delas aconteceu
-  (`refundBeforeLink`).
+  chegou primeiro. O roteiro afirma a ordem (`refundBeforeLink`): nesse caso
+  ele termina `failed` e basta rodar de novo.
 - A linha da fatura traz o produto em `pricing.price_details.product` na
   assinatura, na renovação, no ajuste proporcional e no item avulso criado
   por `pricing[price]`.
