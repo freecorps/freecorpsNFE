@@ -43,6 +43,22 @@ function figures() {
     { rootMargin: "120px 0px" },
   );
   for (const svg of root!.querySelectorAll<SVGSVGElement>("svg.iso, svg.map")) live.observe(svg);
+  // --hair is one CSS pixel in viewBox units. Parts that move by transform draw
+  // their hairlines with it, because a non-scaling-stroke under a transform
+  // animation takes it off the compositor in Chrome (#695). Each figure's CSS
+  // holds its desktop value for the page without JavaScript.
+  const hair = new ResizeObserver((entries) => {
+    for (const entry of entries) {
+      const svg = entry.target as SVGSVGElement;
+      const { width, height } = entry.contentRect;
+      const box = svg.viewBox.baseVal;
+      if (!box || box.width <= 0 || box.height <= 0) continue;
+      // The viewBox meets the box: the tighter side sets the scale.
+      const scale = Math.min(width / box.width, height / box.height);
+      if (scale > 0) svg.style.setProperty("--hair", (1 / scale).toFixed(4));
+    }
+  });
+  for (const svg of root!.querySelectorAll<SVGSVGElement>("svg.iso")) hair.observe(svg);
   for (const svg of root!.querySelectorAll<SVGSVGElement>("svg[data-figure]")) {
     const client = figureClients[`./figures/${svg.dataset.figure}.client.ts`];
     if (!client) continue;

@@ -1,6 +1,12 @@
 /* NFS-e Nacional desk. A 6 s loop: the DPS is sent (bar fills), the screen
    confirms it, the phone lights with the notification. Without motion the
-   figure rests authorized: bar full, "autorizada", phone lit. */
+   figure rests authorized: bar full, "autorizada", phone lit. Everything
+   moves by transform and opacity alone (#695): the phone lights as a copy
+   that fades in over it; --hair is one CSS pixel in viewBox units at 1440 px
+   (client.ts measures it). */
+.fig-desk {
+  --hair: 0.79;
+}
 .fig-desk .scr.hd {
   font-size: 5.2px;
   font-weight: 600;
@@ -27,6 +33,7 @@
 }
 .fig-desk .tick-dark {
   stroke: var(--glow-ink);
+  --px: 1.4;
 }
 .fig-desk .track {
   fill: #0e1a0c;
@@ -48,6 +55,9 @@
   fill: #1a2610;
   stroke: var(--glow);
   filter: url(#iso-soft);
+}
+.fig-desk .phone-on {
+  opacity: 0;
 }
 .fig-desk .note-bg {
   fill: var(--glow);
@@ -76,16 +86,29 @@
     animation: desk-bar 6s infinite;
   }
   .fig-desk .st-send {
+    visibility: visible;
     animation: desk-send 6s step-end infinite;
   }
   .fig-desk .st-ok {
     animation: desk-ok 6s step-end infinite;
   }
+  /* The screen is dark until the lit copy fades in over it. */
   .fig-desk .glass.phone {
+    fill: #08100c;
+    stroke: var(--line-2);
+    filter: none;
+  }
+  .fig-desk .glass.phone-on {
+    fill: #1a2610;
+    stroke: var(--glow);
+    filter: url(#iso-soft);
     animation: desk-phone 6s infinite;
   }
   .fig-desk .note-card {
-    animation: desk-note 6s infinite;
+    opacity: 0;
+    animation:
+      desk-note 6s infinite,
+      desk-note-on 6s steps(1, end) infinite;
   }
   .fig-desk .steam {
     animation: desk-steam 3.2s ease-in-out infinite;
@@ -108,61 +131,58 @@
 }
 @keyframes desk-send {
   0% {
-    visibility: visible;
+    opacity: 1;
   }
   54%,
   100% {
-    visibility: hidden;
+    opacity: 0;
   }
 }
 @keyframes desk-ok {
   0% {
-    visibility: hidden;
+    opacity: 0;
   }
   54%,
   100% {
-    visibility: visible;
+    opacity: 1;
   }
 }
 @keyframes desk-phone {
   0%,
   58% {
-    fill: #08100c;
-    stroke: var(--line-2);
-    filter: none;
+    opacity: 0;
   }
   62%,
   97% {
-    fill: #1a2610;
-    stroke: var(--glow);
-    filter: url(#iso-soft);
+    opacity: 1;
   }
   100% {
-    fill: #08100c;
-    stroke: var(--line-2);
-    filter: none;
+    opacity: 0;
   }
 }
-/* The notification slides down into place on the phone screen. */
+/* The notification slides down into place on the phone screen, shown from
+   59 to 98%. */
 @keyframes desk-note {
   0%,
-  59% {
-    transform: translate(0, -3px);
-    visibility: hidden;
-  }
   60% {
     transform: translate(0, -3px);
-    visibility: visible;
     animation-timing-function: var(--ease-out);
   }
   66%,
-  97% {
+  100% {
     transform: translate(0, 0);
-    visibility: visible;
+  }
+}
+@keyframes desk-note-on {
+  0% {
+    opacity: 0;
+  }
+  59.01% {
+    opacity: 1;
   }
   98%,
   100% {
-    visibility: hidden;
+    opacity: 0;
   }
 }
 @keyframes desk-steam {

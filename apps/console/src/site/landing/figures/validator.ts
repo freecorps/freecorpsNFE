@@ -55,7 +55,7 @@ export function validator(): Figure {
   s += k.on(
     k.TOP(34, 42, BELT_Z),
     `<clipPath id="validator-belt"><rect width="112" height="32"/></clipPath>` +
-      `<g clip-path="url(#validator-belt)"><g class="ribs">` +
+      `<g clip-path="url(#validator-belt)"><g class="ribs moves">` +
       Array.from(
         { length: 17 },
         (_, i) =>
@@ -78,7 +78,8 @@ export function validator(): Figure {
   s += k.on(
     curtain,
     `<g class="veil"><rect class="veil-sheet" x="0" y="0" width="36" height="${50 - BELT_Z}"/>` +
-      `<line class="veil-line" x1="0" y1="0" x2="36" y2="0"/></g>`,
+      `<rect class="veil-glow" x="0" y="0" width="36" height="${50 - BELT_Z}"/>` +
+      `<g class="moves"><line class="veil-line" x1="0" y1="0" x2="36" y2="0"/></g></g>`,
   );
 
   // Near post and the lintel with its emitter strip.
@@ -163,7 +164,7 @@ function sheets(k: K) {
   SLOTS.forEach((cx, i) => {
     const sheet = (cls: string, mark: "" | "check") =>
       paper(k, cx - 12, 42, BELT_Z + 0.4, 0, cls, mark);
-    s += `<g class="ride">`;
+    s += `<g class="ride moves">`;
     if (i < 1) s += sheet("raw", "");
     else if (i === 1)
       s += `<g class="plain-copy">${sheet("raw", "")}</g><g class="checked-copy">${sheet("lit", "check")}</g>`;

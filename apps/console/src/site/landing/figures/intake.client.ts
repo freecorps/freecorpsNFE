@@ -7,7 +7,8 @@ export function mount(svg: SVGSVGElement, options: { reducedMotion: boolean }): 
     source.addEventListener("click", () => {
       const parts = [
         svg.querySelector(`[data-flyer="${id}"]`),
-        svg.querySelector(`[data-src="${id}"]`),
+        // The LED and its lit copy (intake.css).
+        ...svg.querySelectorAll(`[data-src="${id}"]`),
         ...(id === "capture" ? svg.querySelectorAll(".wave") : []),
       ];
       // Skip each part's start delay so the push happens on this click.

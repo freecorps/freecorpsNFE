@@ -1,4 +1,4 @@
-import { frame, plate, type Figure, type K, type Point } from "./kit.ts";
+import { frame, plate, run, runScale, type Figure, type K, type Point } from "./kit.ts";
 
 // Station 3: a lattice mast beams the signed document to SEFAZ. A signpost at
 // the fork shows the route that was chosen (municipal, state, national); the
@@ -25,7 +25,16 @@ export function transmitter(): Figure {
   s += signpost(k, FORK.x, FORK.y);
   s += mast(k);
   const head: Point = [MAST.x + MAST.w / 2, MAST.y + MAST.w / 2, MAST.top + 6];
-  s += `<g class="beam">${k.path([head, OCULUS], "beam-halo")}${k.path([head, OCULUS], "beam-core")}${k.path([head, OCULUS], "beam-pulse")}</g>`;
+  // The beam's dashes march and its pulse rides it by transform (see run()):
+  // the glow filter sits on the group, so the clip at the ends keeps it. The
+  // pulse repeats every hundredth like the dash it replaces, so it also sits
+  // at the far end as each send starts.
+  const beam = [k.P(...head), k.P(...OCULUS)];
+  const unit = runScale(beam);
+  s +=
+    `<g class="beam">${k.path([head, OCULUS], "beam-halo")}` +
+    `<g class="beam-glow">${run("transmitter-core", beam, `<line class="beam-dash" x1="-40" y1="0" x2="100" y2="0" stroke-width="${n(1.4 / unit)}" stroke-dasharray="4 4"/>`)}</g>` +
+    `<g class="beam-glow">${run("transmitter-pulse", beam, `<line class="beam-pulse" x1="-8" y1="0" x2="100" y2="0" stroke-width="${n(3 / unit)}" stroke-dasharray="8 92"/>`, 1.5, true)}</g></g>`;
   return { name: "transmitter", svg: s, viewBox: k.viewBox };
 }
 
@@ -38,10 +47,21 @@ function lanes(k: K) {
   const fork: Point = [FORK.x, FORK.y, z];
   let s = k.path([fork, [FORK.x, 44, z], [86, 30, z]], "lane");
   s += k.path([fork, [FORK.x, 91, z]], "lane");
-  s += k.path(
-    [foot, [FORK.x - 10, foot[1], z], fork, [B.x + 36, FORK.y, z], [B.x + 36, B.y + 66, z]],
-    "lane lit-lane",
-  );
+  // The lit lane's dashes march by transform (see run()), its width set in
+  // transmitter.css from this run's scale.
+  const lit: Point[] = [
+    foot,
+    [FORK.x - 10, foot[1], z],
+    fork,
+    [B.x + 36, FORK.y, z],
+    [B.x + 36, B.y + 66, z],
+  ];
+  s += `<g class="lane-glow">${run(
+    "transmitter-lane",
+    lit.map((p) => k.P(...p)),
+    `<line class="lane-dash" x1="-42" y1="0" x2="100" y2="0"/>`,
+    0.4,
+  )}</g>`;
   return s;
 }
 
@@ -99,14 +119,14 @@ function sefaz(k: K, x: number, y: number, z: number) {
   s += k.box(x + 10, y + 8, base, W - 20, 32, 34);
   s += k.on(
     k.FRONT(x + 10, y + 40, base + 34),
-    `<rect class="door answer" x="${(W - 20) / 2 - 5}" y="12" width="10" height="22" rx="0.8"/>` +
-      `<rect class="window answer" x="6" y="10" width="8" height="11"/>` +
-      `<rect class="window answer" x="${W - 20 - 14}" y="10" width="8" height="11"/>`,
+    answer("door", `x="${(W - 20) / 2 - 5}" y="12" width="10" height="22" rx="0.8"`) +
+      answer("window", `x="6" y="10" width="8" height="11"`) +
+      answer("window", `x="${W - 20 - 14}" y="10" width="8" height="11"`),
   );
   s += k.on(
     k.SIDE(x + W - 10, y + 40, base + 34),
-    `<rect class="window answer" x="6" y="10" width="7" height="11"/>` +
-      `<rect class="window answer" x="19" y="10" width="7" height="11"/>`,
+    answer("window", `x="6" y="10" width="7" height="11"`) +
+      answer("window", `x="19" y="10" width="7" height="11"`),
   );
   // Six columns on the front edge of the top step, each with base and capital.
   for (let i = 0; i < 6; i++) {
@@ -175,6 +195,19 @@ function sefaz(k: K, x: number, y: number, z: number) {
     ],
     "detail",
   );
-  s += k.on(k.FRONT(...OCULUS), `<circle class="oculus" r="2.8"/>`);
+  // The oculus takes the pulse: two lit copies fade in over it (bright as it
+  // lands, then steady), so its colour never animates (#695).
+  s += k.on(
+    k.FRONT(...OCULUS),
+    `<circle class="oculus" r="2.8"/><circle class="oculus oculus-on" r="2.8"/><circle class="oculus oculus-hi" r="2.8"/>`,
+  );
   return s;
 }
+
+// A door or window that answers: the unlit part and a lit copy over it that
+// fades in (transmitter.css), instead of animating fill and stroke (#695).
+function answer(part: "door" | "window", attrs: string) {
+  return `<rect class="${part} answer" ${attrs}/><rect class="${part} answer answer-on" ${attrs}/>`;
+}
+
+const n = (v: number) => Number(v.toFixed(3));

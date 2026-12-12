@@ -48,7 +48,7 @@ export function wheel(k: K, cx: number, y: number, r = WHEEL_R, depth = 5) {
       k.FRONT(cx, y, r),
       `<circle class="wheel" r="${r}"/><circle class="tread" r="${n(r - 1.3)}"/>` +
         `<circle class="hub" r="${n(r * 0.56)}"/>` +
-        `<g class="spin"><circle class="spin-box" r="${n(r * 0.56)}"/>${lugs}` +
+        `<g class="spin moves"><circle class="spin-box" r="${n(r * 0.56)}"/>${lugs}` +
         `<line class="spoke" x1="${n(-r * 0.5)}" y1="0" x2="${n(r * 0.5)}" y2="0"/></g>` +
         `<circle class="cap" r="${n(r * 0.17)}"/>`,
     )

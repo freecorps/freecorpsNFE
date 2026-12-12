@@ -898,6 +898,47 @@ describe("distribuição pública estática", () => {
     );
   });
 
+  // #695: cor, traço e visibilidade animados repintavam as figuras a cada quadro.
+  it("anima as figuras do pipeline e da grade só com transform e opacidade", () => {
+    const figures = [
+      "intake",
+      "validator",
+      "transmitter",
+      "delivery",
+      "crate",
+      "register",
+      "desk",
+      "truck",
+      "manifest",
+      "city-hall",
+    ];
+    for (const figure of figures) {
+      const css = readFileSync(`apps/console/src/site/landing/figures/${figure}.css`, "utf8");
+      const keyframes = [...css.matchAll(/@keyframes ([\w-]+) \{([\s\S]*?)\n\}/g)];
+      expect(keyframes.length, figure).toBeGreaterThan(0);
+      for (const [, name, body] of keyframes) {
+        const properties = new Set([...body!.matchAll(/^\s+([\w-]+):/gm)].map((m) => m[1]));
+        properties.delete("animation-timing-function");
+        for (const property of properties)
+          expect(["transform", "opacity"], `${name}: ${property}`).toContain(property);
+      }
+      // Sem preferência declarada por movimento, nenhuma regra anima a figura.
+      const still = css.split(/@media \(prefers-reduced-motion: no-preference\)[^{]*\{/)[0];
+      expect(still, figure).not.toMatch(/animation(?:-name)?:/);
+    }
+  });
+
+  it("afina o traço da faixa acesa do transmissor pela escala da corrida", () => {
+    const doc = parse(landing());
+    const leg = doc.querySelector("#transmitter-lane-0")?.parentElement;
+    const scale = leg?.getAttribute("transform")?.match(/scale\(([\d.]+)\)/)?.[1];
+    const css = readFileSync("apps/console/src/site/landing/figures/transmitter.css", "utf8");
+    const divisor = css.match(/\.lane-dash \{[^}]*calc\(var\(--hair\) \* 1\.4 \/ ([\d.]+)\)/)?.[1];
+    expect(scale).toBeTruthy();
+    expect(divisor).toBeTruthy();
+    expect(Number(scale)).toBeCloseTo(Number(divisor), 3);
+  });
+
   it("anda o pipeline fixado só com propriedades que o compositor anima", () => {
     const css = readFileSync("apps/console/src/site/landing/below.css", "utf8");
     // A custom property animated by scroll restyles every element that reads it each frame.
