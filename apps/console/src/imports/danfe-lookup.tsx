@@ -258,6 +258,8 @@ export function DanfeLookup({ org }: { org: Organization }) {
       <Link
         to={back.to}
         params={{ organizationSlug: org.slug }}
+        // Sem `exact`, o router marcaria a página de origem como atual (#658).
+        activeOptions={{ exact: true }}
         className={buttonClass({ variant: "ghost", size: "sm", className: "fiscal-back" })}
       >
         <Icon name="arrowLeft" />
@@ -398,6 +400,7 @@ export function DanfeLookup({ org }: { org: Organization }) {
               className="ui-link"
               to="/app/$organizationSlug/imports"
               params={{ organizationSlug: org.slug }}
+              activeOptions={{ exact: true }}
             >
               Importar XML
             </Link>

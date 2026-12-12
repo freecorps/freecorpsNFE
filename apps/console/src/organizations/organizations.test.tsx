@@ -22,6 +22,7 @@ const state = vi.hoisted(() => ({
   context: undefined as unknown,
   capabilities: undefined as unknown,
   send: vi.fn(),
+  mutate: vi.fn(),
   invitations: [] as unknown[],
   members: [] as unknown[],
   terms: null as unknown,
@@ -55,7 +56,7 @@ vi.mock("../lib/convex-query", async (original) => ({
 vi.mock("convex/react", () => ({
   useConvexConnectionState: () => ({ isWebSocketConnected: true, connectionCount: 1 }),
   usePaginatedQuery: () => ({ results: [], status: "Exhausted", loadMore: vi.fn() }),
-  useMutation: () => vi.fn(),
+  useMutation: () => state.mutate,
   useAction: () => state.send,
   useQuery: (fn: Parameters<typeof getFunctionName>[0]) =>
     ({
@@ -71,6 +72,7 @@ afterEach(() => {
   state.context = undefined;
   state.capabilities = undefined;
   state.invitations = [];
+  state.mutate.mockReset();
   state.members = [];
   state.terms = null;
 });
@@ -446,6 +448,8 @@ describe("termos de uso baixados sob demanda (#566)", () => {
   // The chunk is the module itself here: imported once, before the clock of `findBy` starts.
   beforeAll(() => import("../terms/terms-of-use"));
   const pending = { version: "termos-de-uso-2026-12-10", effectiveAt: Date.UTC(2027, 0, 9, 3) };
+  // A version whose text this page has: without it the box stays disabled (see `TermsOfUseText`).
+  const archived = { version: "termos-de-uso-2026-12-12" };
 
   it("o layout mostra o aviso de versão pendente quando o servidor o aponta", async () => {
     // Before the version takes effect, fixed: only the date is faked, so `findBy` keeps its timers.
@@ -475,14 +479,61 @@ describe("termos de uso baixados sob demanda (#566)", () => {
   });
 
   it("a criação de organização mostra o aceite da versão vigente", async () => {
-    state.terms = pending;
+    state.terms = archived;
     render(<OrganizationHome />);
     expect(
       await screen.findByRole("checkbox", { name: /Li e aceito os termos de uso/ }),
     ).toBeTruthy();
+    // The button sends and says what is missing, instead of staying disabled without a reason (#658).
+    // The terms' headings stay below the form's own title (#658).
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
+      "Suas organizações",
+      "Criar organização",
+    ]);
+    expect(screen.getAllByRole("heading", { level: 3 }).length).toBeGreaterThan(5);
+    const send = screen.getByRole("button", { name: "Criar organização" }) as HTMLButtonElement;
+    expect(send.disabled).toBe(false);
+    fireEvent.change(screen.getByRole("textbox", { name: "Nome da organização" }), {
+      target: { value: "Equipe Ipê" },
+    });
+    fireEvent.click(send);
+    const box = screen.getByRole("checkbox", { name: /Li e aceito os termos de uso/ });
+    expect(document.activeElement).toBe(box);
+    expect(box.getAttribute("aria-invalid")).toBe("true");
+    expect(document.getElementById(box.getAttribute("aria-describedby")!)?.textContent).toBe(
+      "Marque o aceite dos termos de uso para criar a organização.",
+    );
+    expect(state.mutate).not.toHaveBeenCalled();
+    // Checking the box takes the message away.
+    fireEvent.click(box);
+    expect(box.getAttribute("aria-invalid")).toBeNull();
+  });
+
+  it("sem o texto da versão, pede para recarregar em vez de marcar a caixa (#658)", async () => {
+    state.terms = pending;
+    render(<OrganizationHome />);
+    const box = await screen.findByRole("checkbox", { name: /Li e aceito os termos de uso/ });
+    expect((box as HTMLInputElement).disabled).toBe(true);
+    fireEvent.change(screen.getByRole("textbox", { name: "Nome da organização" }), {
+      target: { value: "Equipe Ipê" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Criar organização" }));
+    expect(screen.getByRole("alert").textContent).toContain("Recarregue a página");
+    expect(box.getAttribute("aria-invalid")).toBeNull();
+    expect(state.mutate).not.toHaveBeenCalled();
+  });
+
+  it("aponta o primeiro campo que falta, na ordem do formulário (#658)", async () => {
+    state.terms = archived;
+    render(<OrganizationHome />);
+    await screen.findByRole("checkbox", { name: /Li e aceito os termos de uso/ });
+    fireEvent.click(screen.getByRole("button", { name: "Criar organização" }));
+    const name = screen.getByRole("textbox", { name: "Nome da organização" });
+    expect(document.activeElement).toBe(name);
+    expect(name.getAttribute("aria-invalid")).toBe("true");
     expect(
-      (screen.getByRole("button", { name: "Criar organização" }) as HTMLButtonElement).disabled,
-    ).toBe(true);
+      screen.getByRole("textbox", { name: "Endereço da organização" }).getAttribute("aria-invalid"),
+    ).toBe("true");
   });
 });
 

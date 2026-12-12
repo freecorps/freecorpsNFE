@@ -377,7 +377,15 @@ describe("período de consumo", () => {
 it("what a unit counts opens under its row, one click away", () => {
   overview({ imports: [1, 0] }, {});
   const imports = card("Arquivos importados");
-  const toggle = within(imports).getByRole("button", { name: /Como conta/ });
+  const toggle = within(imports).getByRole("button", {
+    name: "Como conta: Arquivos importados",
+  });
+  // Um "Como conta" por unidade: o nome diz qual, para a lista de botões do leitor de tela (#658).
+  const names = screen
+    .getAllByRole("button", { name: /^Como conta/ })
+    .map((button) => button.getAttribute("aria-label"));
+  expect(names.length).toBeGreaterThan(1);
+  expect(new Set(names).size).toBe(names.length);
   const about = imports.querySelector<HTMLElement>(".gestao-metric__about")!;
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
   expect(about.hidden).toBe(true);

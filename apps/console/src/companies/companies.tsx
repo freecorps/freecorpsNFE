@@ -238,6 +238,7 @@ function CompanyContext({ org, contextKey, companyId }: ScopeProps & { companyId
                 className={buttonClass()}
                 to="/app/$organizationSlug/companies"
                 params={{ organizationSlug: org.slug }}
+                activeOptions={{ exact: true }}
               >
                 Voltar às empresas
               </Link>
@@ -798,6 +799,8 @@ function CompanyDetail({ org, company, contextKey }: ScopeProps & { company: Com
             className={buttonClass({ variant: "ghost", size: "sm", className: "company-back" })}
             to="/app/$organizationSlug/companies"
             params={{ organizationSlug: org.slug }}
+            // Sem `exact`, o router marcaria a lista como página atual no detalhe (#658).
+            activeOptions={{ exact: true }}
           >
             <Icon name="arrowLeft" />
             Todas as empresas

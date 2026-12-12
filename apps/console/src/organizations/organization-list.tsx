@@ -6,7 +6,7 @@ import { api } from "../../../../platform/convex/_generated/api";
 import { taskSearch } from "../console-task";
 import { More } from "../lib/load-more";
 import { Button, buttonClass } from "../ui/button";
-import { FormField, Input, controlProps } from "../ui/form";
+import { FormField, Input, controlProps, focusField, type FieldErrors } from "../ui/form";
 import { Icon } from "../ui/icons";
 import { Card, EmptyState, Page, PageHeader, SkeletonBlock } from "../ui/layout";
 import { Pending, Feedback, failure, textField, labels } from "./organization-forms";
@@ -18,6 +18,28 @@ import { preloadWhenIdle } from "../lib/when-idle";
 const TermsOfUseAcceptance = lazy(() =>
   import("../terms/terms-of-use").then((m) => ({ default: m.TermsOfUseAcceptance })),
 );
+const TERMS_FIELD = "organization-terms";
+const slugFormat = new RegExp(`^${organizationSlugPattern}$`);
+/** What keeps a new organization from being sent, by field id, in the order of the form. */
+export function creationErrors({
+  name,
+  slug,
+  termsMissing,
+}: {
+  name: string;
+  slug: string;
+  termsMissing: boolean;
+}): FieldErrors {
+  const errors: FieldErrors = {};
+  if (name.trim().length < 2)
+    errors["organization-name"] = "Informe o nome da organização, com pelo menos 2 caracteres.";
+  if (!slugFormat.test(slug))
+    errors["organization-slug"] =
+      "Use de 3 a 48 letras minúsculas, números e hífens, sem hífen no começo nem no fim.";
+  if (termsMissing)
+    errors[TERMS_FIELD] = "Marque o aceite dos termos de uso para criar a organização.";
+  return errors;
+}
 export function OrganizationHome() {
   const connection = useConvexConnectionState();
   // From the list, the next screen is almost always an organization's Início: its layout and page
@@ -61,9 +83,41 @@ function OrganizationList() {
     // null while the address follows the name; the typed value once the person edits it.
     [typedSlug, setTypedSlug] = useState<string | null>(null);
   const slug = typedSlug ?? suggestSlug(name);
+  // The form sends and says what is missing, field by field, like the others (#658).
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const forget = (field: string) =>
+    setErrors((current) => {
+      if (!(field in current)) return current;
+      const { [field]: _fixed, ...rest } = current;
+      return rest;
+    });
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    const refused = creationErrors({
+      name: textField(form, "name"),
+      slug: textField(form, "slug"),
+      termsMissing: !!terms && !termsAccepted,
+    });
+    setErrors(refused);
+    setError("");
+    const first = Object.keys(refused)[0];
+    // Without the text of the version, the box stays disabled: what is missing is a reload.
+    const box = document.getElementById(TERMS_FIELD);
+    if (first === TERMS_FIELD && !(box instanceof HTMLInputElement && !box.disabled)) {
+      setErrors({});
+      setError(
+        box
+          ? "Esta página não tem o texto dos termos de uso em vigor. Recarregue a página para ler os termos antes de aceitar."
+          : // The acceptance is a lazy chunk: sent before it arrived, there is no box to point at yet.
+            "Os termos de uso ainda estão carregando. Leia-os e marque o aceite para criar a organização.",
+      );
+      return;
+    }
+    if (first) {
+      focusField(first);
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -147,10 +201,14 @@ function OrganizationList() {
               : "Você será o primeiro proprietário."
           }
         >
-          <form className="ui-form" onSubmit={submit} aria-busy={busy}>
-            <FormField id="organization-name" label="Nome da organização">
+          <form className="ui-form" onSubmit={submit} aria-busy={busy} noValidate>
+            <FormField
+              id="organization-name"
+              label="Nome da organização"
+              error={errors["organization-name"]}
+            >
               <Input
-                id="organization-name"
+                {...controlProps("organization-name", errors["organization-name"])}
                 name="name"
                 minLength={2}
                 maxLength={80}
@@ -158,23 +216,32 @@ function OrganizationList() {
                 disabled={busy}
                 autoComplete="organization"
                 value={name}
-                onChange={(event) => setName(event.target.value)}
+                onChange={(event) => {
+                  setName(event.target.value);
+                  forget("organization-name");
+                  // The suggested address follows the name.
+                  if (typedSlug === null) forget("organization-slug");
+                }}
               />
             </FormField>
             <FormField
               id="organization-slug"
               label="Endereço da organização"
               help="Sugerido a partir do nome. Letras minúsculas, números e hífens, como minha-equipe. Este endereço será permanente."
+              error={errors["organization-slug"]}
             >
               <Input
-                {...controlProps("organization-slug", undefined, true)}
+                {...controlProps("organization-slug", errors["organization-slug"], true)}
                 name="slug"
                 className="ui-mono"
                 minLength={3}
                 maxLength={48}
                 pattern={organizationSlugPattern}
                 value={slug}
-                onChange={(event) => setTypedSlug(event.target.value)}
+                onChange={(event) => {
+                  setTypedSlug(event.target.value);
+                  forget("organization-slug");
+                }}
                 required
                 disabled={busy}
                 autoCapitalize="none"
@@ -186,8 +253,13 @@ function OrganizationList() {
                 <TermsOfUseAcceptance
                   version={terms.version}
                   accepted={termsAccepted}
-                  onChange={(accepted) => setAcceptedTerms(accepted ? terms.version : null)}
+                  onChange={(accepted) => {
+                    setAcceptedTerms(accepted ? terms.version : null);
+                    forget(TERMS_FIELD);
+                  }}
                   disabled={busy}
+                  id={TERMS_FIELD}
+                  error={errors[TERMS_FIELD]}
                 />
               </Suspense>
             )}
@@ -198,7 +270,8 @@ function OrganizationList() {
                 variant="primary"
                 loading={busy}
                 loadingLabel="Criando…"
-                disabled={terms === undefined || (terms !== null && !termsAccepted)}
+                // Only while the terms load: their place shows "Carregando os termos de uso…".
+                disabled={terms === undefined}
               >
                 Criar organização
               </Button>

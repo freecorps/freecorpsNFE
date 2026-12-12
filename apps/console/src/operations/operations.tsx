@@ -99,14 +99,26 @@ function Copy({ text }: { text: string }) {
     </span>
   );
 }
-/** Referência que abre a investigação pela URL (`?ref=`), sem copiar e colar. */
-function InvestigateLink({ org, reference }: { org: Organization; reference: string }) {
+/**
+ * Referência que abre a investigação pela URL (`?ref=`), sem copiar e colar. O nome acessível
+ * leva a linha (`about`): numa lista de links do leitor de tela, cada um diz a que pertence (#658).
+ */
+function InvestigateLink({
+  org,
+  reference,
+  about,
+}: {
+  org: Organization;
+  reference: string;
+  about: string;
+}) {
   return (
     <Link
       className="ui-link"
       to="/app/$organizationSlug/operations"
       params={{ organizationSlug: org.slug }}
       search={{ ref: reference }}
+      aria-label={`Investigar esta referência: ${about}`}
     >
       Investigar esta referência
     </Link>
@@ -385,7 +397,11 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
                           Aberto em {formatDateTime(a.openedAt)}. {guidance[a.kind]}
                         </p>
                         <div className="ui-actions">
-                          <InvestigateLink org={org} reference={a.target} />
+                          <InvestigateLink
+                            org={org}
+                            reference={a.target}
+                            about={`${labels[a.kind]} · ${monitorName(m)}`}
+                          />
                           <Link
                             className="ui-link"
                             to="/app/$organizationSlug/companies/$companyId"
@@ -687,6 +703,8 @@ function AuditItem({
   const project = last.projectId ? names.project(last.projectId) : undefined;
   const detailsId = `audit-${first._id}`;
   const title = actionTitle(last.action);
+  // A linha no nome dos controles: a mesma ação se repete na lista, a hora a distingue (#658).
+  const about = `${title ?? last.action}, ${formatDateTime(last.createdAt)}`;
   return (
     <li>
       <div className="ops-audit__head">
@@ -715,12 +733,15 @@ function AuditItem({
           {last.status ? <> · HTTP {last.status}</> : null}
         </p>
         <div className="ops-audit__actions">
-          {reference !== current ? <InvestigateLink org={org} reference={reference} /> : null}
+          {reference !== current ? (
+            <InvestigateLink org={org} reference={reference} about={about} />
+          ) : null}
           <button
             type="button"
             className="ops-audit__toggle"
             aria-expanded={open}
             aria-controls={detailsId}
+            aria-label={`Detalhes técnicos: ${about}`}
             onClick={() => setOpen((value) => !value)}
           >
             Detalhes técnicos

@@ -111,7 +111,7 @@ export function Diagnostics() {
         eyebrow="Permissão necessária"
         title="Diagnóstico restrito"
         action={
-          <Link className={buttonClass()} to="/console">
+          <Link className={buttonClass()} to="/console" activeOptions={{ exact: true }}>
             Voltar ao início
           </Link>
         }

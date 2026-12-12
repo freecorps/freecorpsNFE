@@ -417,6 +417,8 @@ function Metric({
         className="gestao-metric__toggle"
         aria-expanded={about}
         aria-controls={`${id}-about`}
+        // Oito "Como conta" na tela: o nome diz de qual unidade (#658).
+        aria-label={`Como conta: ${title}`}
         onClick={() => setAbout((open) => !open)}
       >
         Como conta

@@ -70,6 +70,7 @@ vi.mock("convex/react", async (original) =>
       if (name === "access:session")
         return { name: "Ana Sintética", email: "a@x.invalid", role: null };
       if (name === "account:profile") return { name: "Ana Sintética" };
+      if (name === "companies:get") return company;
       if (name === "organizations:context") {
         const key = (args as { contextKey: string }).contextKey;
         if (!seen.has(key)) {
@@ -103,6 +104,28 @@ const organization = {
     operateDocuments: true,
     readDocuments: true,
   },
+};
+
+const company = {
+  id: "c1",
+  name: "Oficina Sintética",
+  cnpj: "00000000000191",
+  kind: "declared",
+  version: 1,
+  accessVersion: 1,
+  registryStatus: "not-consulted",
+  fiscalAccess: "not-configured",
+  fieldSources: { name: "manual", address: "manual" },
+  address: {
+    street: "Rua A",
+    number: "1",
+    complement: "",
+    district: "Centro",
+    city: "Campinas",
+    state: "SP",
+    postalCode: "13010000",
+  },
+  capabilities: { read: true, manage: false, operateDocuments: false },
 };
 
 const { router } = await import("./routes");
@@ -363,4 +386,25 @@ it("trocar de tela pela lateral leva o foco ao título da tela nova (#657)", asy
   await go("/app/equipe/issuances?view=new");
   expect(document.activeElement).toBe(issuances);
   expect(list.isConnected).toBe(false);
+}, 60_000);
+
+it("só o destino da tela leva aria-current, nunca o link para a rota acima dela (#658)", async () => {
+  render(<RouterProvider router={router} />);
+  for (const [path, current] of [
+    ["/app/equipe/imports/danfe", "Consultar DANFE"],
+    ["/app/equipe/companies/c1", "Empresas"],
+    ["/app/equipe/developer/connect/p1", "Projetos"],
+    ["/app/equipe/developer/keys/p1", "Projetos"],
+    ["/app/equipe/settings/outra", null],
+    ["/app/equipe/endereco-inexistente", null],
+  ] as const) {
+    await go(path);
+    // The page links back to its parent ("Todas as empresas", "Importar XML") once loaded.
+    if (path.endsWith("/danfe")) await screen.findAllByRole("link", { name: "Importar XML" });
+    if (path.endsWith("/c1")) await screen.findByRole("link", { name: "Todas as empresas" });
+    const marked = [...document.querySelectorAll('[aria-current="page"]')].map(
+      (element) => element.querySelector(".app-nav__text")?.textContent ?? element.textContent,
+    );
+    expect({ path, marked }).toEqual({ path, marked: current ? [current] : [] });
+  }
 }, 60_000);

@@ -17,8 +17,18 @@ const state = vi.hoisted(() => ({
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => state.navigate,
   useSearch: () => state.search,
-  Link: ({ children, search }: { children: React.ReactNode; search?: { ref?: string } }) => (
-    <a href={search?.ref ? `?ref=${search.ref}` : "#"}>{children}</a>
+  Link: ({
+    children,
+    search,
+    "aria-label": label,
+  }: {
+    children: React.ReactNode;
+    search?: { ref?: string };
+    "aria-label"?: string;
+  }) => (
+    <a href={search?.ref ? `?ref=${search.ref}` : "#"} aria-label={label}>
+      {children}
+    </a>
   ),
 }));
 vi.mock("convex/react", () => ({
@@ -273,7 +283,7 @@ it("mostra nomes, ações legíveis, eventos agrupados e referência clicável",
   expect(within(audit).getAllByText(/Por Chave de API “ERP Sintético”/)).toHaveLength(2);
   for (const code of ["http.confirmImport", "document.received", "import.completed"])
     expect(within(audit).getByText(code, { selector: "code" })).toBeTruthy();
-  const links = within(audit).getAllByRole("link", { name: "Investigar esta referência" });
+  const links = within(audit).getAllByRole("link", { name: /^Investigar esta referência: / });
   expect(links.map((l) => l.getAttribute("href"))).toEqual([
     "?ref=op1",
     "?ref=op1",
@@ -283,6 +293,14 @@ it("mostra nomes, ações legíveis, eventos agrupados e referência clicável",
     "?ref=evt-1",
     "?ref=evt-2",
   ]);
+  // Numa lista de links ou botões do leitor de tela, cada um diz a que linha pertence (#658).
+  const toggles = within(audit).getAllByRole("button", { name: /^Detalhes técnicos: / });
+  expect(toggles).toHaveLength(titles.length);
+  for (const named of [links, toggles]) {
+    const accessible = named.map((element) => element.getAttribute("aria-label"));
+    expect(new Set(accessible).size).toBe(accessible.length);
+  }
+  expect(toggles[0]!.getAttribute("aria-label")).toMatch(/^Detalhes técnicos: Operação aceita, /);
   // Código bruto continua disponível para o suporte.
   expect(
     within(audit).getAllByText("operation.TRANSPORT_UNCERTAIN", { selector: "code" }).length,

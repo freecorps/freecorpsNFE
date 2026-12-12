@@ -51,6 +51,7 @@ export function Projects({
                 className={buttonClass()}
                 to="/app/$organizationSlug"
                 params={{ organizationSlug: org.slug }}
+                activeOptions={{ exact: true }}
               >
                 Voltar à organização
               </Link>
@@ -299,6 +300,7 @@ function ProjectContext({
               className="ui-button ui-button--secondary"
               to="/app/$organizationSlug/developer/$developerSection"
               params={{ organizationSlug: org.slug, developerSection: "projects" }}
+              activeOptions={{ exact: true }}
             >
               Ver os projetos
             </Link>

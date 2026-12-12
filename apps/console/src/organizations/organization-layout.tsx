@@ -122,7 +122,7 @@ function OrganizationContext({
         title="Organização indisponível"
         description="Confira o endereço ou solicite acesso a um administrador."
         action={
-          <Link className={buttonClass()} to="/app">
+          <Link className={buttonClass()} to="/app" activeOptions={{ exact: true }}>
             Voltar às suas organizações
           </Link>
         }
