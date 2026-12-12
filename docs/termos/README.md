@@ -248,7 +248,10 @@ data em que entrou no console em `TERMS_OF_USE_ARCHIVE`
 (`platform/convex/lib/termsOfUseArchive.ts`). O console importa o arquivo sem
 transformar e o mostra no aceite e nas páginas públicas, sem login, `/termos`
 (a versão em vigor) e `/termos/uso/<versão>`, com a versão, a data, o hash e
-as outras versões. `apps/console/src/terms/terms-of-use.test.tsx` falha nas mesmas
+as outras versões. O build do console grava um HTML de cada uma dessas
+páginas, com título, descrição e o texto, e só `/termos` entra na busca
+([PUBLIC.md](../plataforma/PUBLIC.md#indexação-e-publicação)); versão nova
+entra sozinha, sem passo extra. `apps/console/src/terms/terms-of-use.test.tsx` falha nas mesmas
 condições do teste da captura e quando um arquivo do diretório não é de uma
 das três famílias. O que o fluxo faz com a versão em vigor está em
 [ORGANIZATIONS.md](../plataforma/ORGANIZATIONS.md#termos-de-uso).
@@ -287,7 +290,8 @@ transcurso desse prazo na instalação.
 
 A política não é aceita: ela vale para todos e fica pública em
 `/privacidade`, com a versão, a data, o hash e as versões anteriores
-(`/privacidade/<versão>`), como promete a seção 9 dela. Cada versão é um
+(`/privacidade/<versão>`), como promete a seção 9 dela; como nos termos de
+uso, só `/privacidade` entra na busca. Cada versão é um
 arquivo `arquivo/politica-de-privacidade-AAAA-MM-DD.md`, no mesmo subconjunto,
 registrado com o SHA-256, a data de publicação (`since`) e a de vigência
 (`effective`) em `PRIVACY_POLICY_ARCHIVE`

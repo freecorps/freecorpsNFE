@@ -60,6 +60,12 @@ import { SandboxOnly } from "./lib/sandbox-only";
 import { offlineAware } from "./lib/connection";
 import { notFoundTitle } from "./lib/screen";
 import { projectSections } from "./projects/project-section-names";
+import {
+  isPrivacyPolicyVersion,
+  isTermsOfUseVersion,
+  privacyPolicyTitle,
+  termsOfUseTitle,
+} from "./terms/legal-pages";
 
 const Prototype = import.meta.env.DEV
   ? lazy(() => import("./dev/prototype").then((m) => ({ default: m.Prototype })))
@@ -355,7 +361,9 @@ const captureTermsRoute = createRoute({
 const termsOfUseRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/termos/uso/$version",
-  ...titled("Termos de uso"),
+  ...titled(({ version }) =>
+    isTermsOfUseVersion(version) ? termsOfUseTitle(version) : notFoundTitle,
+  ),
   validateSearch: (search: Record<string, unknown>): { voltar?: string } => {
     const voltar = safeRedirect(search.voltar);
     return voltar ? { voltar } : {};
@@ -365,19 +373,21 @@ const termsOfUseRoute = createRoute({
 const currentTermsOfUseRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/termos",
-  ...titled("Termos de uso"),
+  ...titled(termsOfUseTitle()),
   component: routeComponent(() => import("./terms/public-texts"), "CurrentTermsOfUsePage"),
 });
 const currentPrivacyPolicyRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/privacidade",
-  ...titled("Política de privacidade"),
+  ...titled(privacyPolicyTitle()),
   component: routeComponent(() => import("./terms/public-texts"), "CurrentPrivacyPolicyPage"),
 });
 const privacyPolicyRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/privacidade/$version",
-  ...titled("Política de privacidade"),
+  ...titled(({ version }) =>
+    isPrivacyPolicyVersion(version) ? privacyPolicyTitle(version) : notFoundTitle,
+  ),
   component: routeComponent(() => import("./terms/public-texts"), "PrivacyPolicyPage"),
 });
 const appRoute = createRoute({

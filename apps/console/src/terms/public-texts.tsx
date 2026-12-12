@@ -13,6 +13,7 @@ import { BackLink, TermsText } from "./capture-terms";
 import { formatIsoDate, todayInBrasilia } from "../lib/format";
 import { archivedTermsOfUse } from "./terms-of-use";
 import { CopyButton } from "../ui/copy-button";
+import { privacyPolicyDescription, termsOfUseDescription } from "./legal-pages";
 import { Card, DescriptionList } from "../ui/layout";
 
 /**
@@ -245,7 +246,7 @@ export function TermsOfUseVersion({ version, voltar }: { version: string; voltar
   return (
     <PublicText
       title="Termos de uso"
-      description={`Termos de uso de ${formatIsoDate(TERMS_OF_USE_ARCHIVE[version].since)}, com a cláusula de operadora, que um proprietário aceita no painel para a organização.`}
+      description={termsOfUseDescription(version)}
       text={text}
       version={version}
       situationOf={(name) => termsOfUseSituation(name, today)}
@@ -281,7 +282,7 @@ export function PrivacyPolicyVersion({ version }: { version: string }) {
   return (
     <PublicText
       title="Política de privacidade"
-      description={`Política de privacidade e retenção de dados de ${formatIsoDate(PRIVACY_POLICY_ARCHIVE[version].since)}.`}
+      description={privacyPolicyDescription(version)}
       text={text}
       version={version}
       situationOf={(name) => privacyPolicySituation(name, today)}
