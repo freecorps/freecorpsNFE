@@ -69,9 +69,7 @@ texto fica para outro canal que ele escolher.
 > Guia: https://nfe.freecorps.com.br/docs/sdk
 > Notas: https://github.com/freecorps/freecorpsNFE/releases/tag/freecorpsnfe-sdk-v0.2.0
 
-Não afirmar: suporte às emissões em moeda estrangeira do contrato 9.0.0, que
-a 0.2.0 recusa com `INVALID_RESPONSE` (vem na 0.3.0, não publicada), nem
-versões novas de fiscal-core, fiscal-nfe ou fiscal-nfse, que continuam na
+Não afirmar: versões novas de fiscal-core, fiscal-nfe ou fiscal-nfse, que continuam na
 0.1.0.
 
 ## Roteiro de demonstração

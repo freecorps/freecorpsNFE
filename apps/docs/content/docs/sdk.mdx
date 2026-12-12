@@ -12,15 +12,6 @@ npm install @freecorps/freecorpsnfe-sdk
 
 O pacote é ESM, com tipos TypeScript e Zod como única dependência, e declara Node 22 ou mais recente; os testes rodam em Node 22 e 24. O verificador de webhooks em `@freecorps/freecorpsnfe-sdk/webhooks` usa só Web Crypto e pode ser importado sozinho.
 
-<Callout type="warn" title="A 0.2.0 do npm não lê documentos da API atual">
-  O npm instala a 0.2.0, que embute o contrato 8.0.0. A API responde pelo <ContractVersion />, e a
-  0.2.0 recusa com `INVALID_RESPONSE`, mesmo com HTTP 200, a consulta de capacidades, o documento, o
-  JSON e as versões de uma NF-e e os itens dela. Listar empresas e documentos de NF-e, consultar
-  eventos de NF-e e verificar webhooks continuam funcionando; NFC-e e CT-e também falham. A 0.3.0,
-  que lê a API atual, ainda não foi publicada. Até lá, leia os documentos pela API REST, como na
-  [primeira chamada](/docs/primeira-chamada). Detalhes em [Versão do contrato](#versao).
-</Callout>
-
 ## Criar o cliente [#cliente]
 
 ```ts title="Cliente"
@@ -109,7 +100,7 @@ O SDK confere cada resposta contra os schemas da versão do contrato com que foi
 
 A 0.2.0 não tem essa tolerância: qualquer campo novo faz a resposta falhar.
 
-A versão atual é a <ContractVersion />. A 0.2.0 do npm embute a 8.0.0 e, contra a API atual, recusa com `INVALID_RESPONSE`:
+A versão atual é a <ContractVersion />, embutida na 0.3.0. Atualize se o seu sistema ainda usa a 0.2.0, que embute a 8.0.0 e, contra a API atual, recusa com `INVALID_RESPONSE`:
 
 - `capabilities.get`, sempre, porque a resposta traz a versão do contrato;
 - `documents.get`, `documents.json` e as versões de toda NF-e, que ganharam as informações de pagamento (`payment`, `null` nas versões processadas antes delas);
@@ -117,7 +108,7 @@ A versão atual é a <ContractVersion />. A 0.2.0 do npm embute a 8.0.0 e, contr
 - o documento, as versões, os eventos e a página da lista que trazem uma NFC-e (modelo `65`) ou um CT-e (modelos `57` e `67`), modelos novos;
 - toda emissão em moeda estrangeira, inclusive as antigas, que passam a trazer a regra de câmbio (`exchangeRule`), e a página da lista de emissões que traz uma delas.
 
-A 0.2.0 também recusa antes do envio, com `INVALID_REQUEST`, a data da fatura (`invoiceDate`) e o complemento do endereço do tomador na emissão, e não tem os métodos das tabelas novas de CFOP e do IBS/CBS. Nenhuma rota nem campo antigo mudou de significado: a 0.3.0, ainda não publicada, embute a versão atual e lê todas essas respostas. O <a href="/developer/SDK.md">guia completo do SDK</a> detalha cada mudança.
+A 0.2.0 também recusa antes do envio, com `INVALID_REQUEST`, a data da fatura (`invoiceDate`) e o complemento do endereço do tomador na emissão, e não tem os métodos das tabelas novas de CFOP e do IBS/CBS. Nenhuma rota nem campo antigo mudou de significado: a 0.3.0 embute a versão atual e lê todas essas respostas. O <a href="/developer/SDK.md">guia completo do SDK</a> detalha cada mudança.
 
 ## Exemplos [#exemplos]
 
@@ -139,6 +130,6 @@ A 0.2.0 também recusa antes do envio, com `INVALID_REQUEST`, a data da fatura (
   </li>
 </ul>
 
-`quickstart.ts` faz a [primeira chamada](/docs/primeira-chamada) com o SDK, usando as mesmas variáveis. Os exemplos chamam cada operação por `call`, a forma de baixo nível, para rodar igual com qualquer versão publicada do SDK; no seu código, prefira os métodos por recurso: `client.call("reserveImport", { path: {}, query: {}, body }, { idempotencyKey })` é o mesmo que `client.imports.reserve(body, { idempotencyKey })`. Execute com `node --experimental-strip-types quickstart.ts`. O receptor usa `node:sqlite` e pede Node 22.13 ou mais recente. Os exemplos leem o documento e os itens: com a 0.2.0 do npm, `quickstart.ts` importa a nota e para com `INVALID_RESPONSE` ao ler o JSON do documento, e o receptor de webhooks responde com erro aos eventos de documento. A 0.3.0 lê essas respostas. O receptor está explicado em [Receber webhooks](/docs/webhooks) e a emissão, em [Emitir NFS-e](/docs/emitir-nfse).
+`quickstart.ts` faz a [primeira chamada](/docs/primeira-chamada) com o SDK, usando as mesmas variáveis. Os exemplos chamam cada operação por `call`, a forma de baixo nível, para rodar igual com qualquer versão publicada do SDK; no seu código, prefira os métodos por recurso: `client.call("reserveImport", { path: {}, query: {}, body }, { idempotencyKey })` é o mesmo que `client.imports.reserve(body, { idempotencyKey })`. Execute com `node --experimental-strip-types quickstart.ts`. O receptor usa `node:sqlite` e pede Node 22.13 ou mais recente. Os exemplos leem o documento e os itens, o que pede a 0.3.0: com a 0.2.0, `quickstart.ts` para com `INVALID_RESPONSE` ao ler o JSON do documento, e o receptor de webhooks responde com erro aos eventos de documento. O receptor está explicado em [Receber webhooks](/docs/webhooks) e a emissão, em [Emitir NFS-e](/docs/emitir-nfse).
 
 O <a href="/developer/SDK.md">guia completo do SDK</a> cobre rotação de segredos, diagnóstico e os limites do pacote.
