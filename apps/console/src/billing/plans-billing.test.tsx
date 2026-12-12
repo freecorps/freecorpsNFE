@@ -804,6 +804,11 @@ it("da linha de um plano pago, um clique abre a contratação daquele plano em C
   render(<Together cycle="monthly" />);
   fireEvent.click(row("essential").getByRole("button", { name: "Assinar Essencial no cartão" }));
   expect(screen.getByRole("alertdialog", { name: "Assinar Essencial no cartão?" })).toBeTruthy();
+  // Closed and clicked again, the same row opens it again.
+  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  fireEvent.click(row("essential").getByRole("button", { name: "Assinar Essencial no cartão" }));
+  expect(screen.getByRole("alertdialog", { name: "Assinar Essencial no cartão?" })).toBeTruthy();
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Ir para o Stripe" }));
   });
