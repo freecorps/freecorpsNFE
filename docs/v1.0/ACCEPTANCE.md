@@ -256,6 +256,16 @@ anual, descrevem só a mudança do Intermediário para o Grande e a volta ao
 Intermediário; o Essencial anual e as mudanças seguidas entram nos termos 1.7
 ([#719](https://github.com/freecorps/freecorpsNFE/issues/719)).
 
+Desde a #758, "Criar conta e escolher o plano", da seção de preços, termina o
+cadastro, a verificação e a criação da primeira organização em Uso e plano,
+pelo destino `?destino=plano`, de lista fechada; quem não gerencia a
+organização (operador, desenvolvedor, leitura) abre o Início. Provado em
+`console-shell.test.tsx`, `console-home.test.tsx`, `consoleHome.test.ts` e
+`tests/publicSite.test.ts`, e no navegador local por
+`apps/console/e2e/task-entry.mjs` ([evidência](evidence/758/README.md)).
+Limite: a rodada local tem o catálogo desligado, então a tela com os planos à
+venda não foi vista nessa jornada.
+
 ## Lacunas e condições de saída
 
 Cada lacuna bloqueia só a entrega que depende dela. A issue registra o

@@ -1559,14 +1559,24 @@ describe("plano pelo cadastro (#758)", () => {
     );
   });
 
-  it("na lista, cada organização abre em Uso e plano", () => {
+  it("na lista, quem gerencia abre Uso e plano; os outros papéis, o Início", () => {
     state.paginated["organizations:listMine"] = [
       { id: "o1", name: "Equipe Ipê", slug: "equipe", role: "owner" },
+      { id: "o2", name: "Filial", slug: "filial", role: "admin" },
+      { id: "o3", name: "Cliente", slug: "cliente", role: "viewer" },
+      { id: "o4", name: "Operação", slug: "operacao", role: "operator" },
+      { id: "o5", name: "Integração", slug: "integracao", role: "developer" },
     ];
-    state.search = { destino: "plano" };
+    state.search = { destino: "plano", tarefa: "importar" };
     render(<OrganizationHome />);
     const list = screen.getByRole("list", { name: "Organizações disponíveis" });
-    expect(list.querySelector("a")?.getAttribute("href")).toBe("/app/equipe/usage");
+    expect(Array.from(list.querySelectorAll("a"), (a) => a.getAttribute("href"))).toEqual([
+      "/app/equipe/usage",
+      "/app/filial/usage",
+      "/app/cliente?tarefa=importar",
+      "/app/operacao?tarefa=importar",
+      "/app/integracao?tarefa=importar",
+    ]);
   });
 });
 

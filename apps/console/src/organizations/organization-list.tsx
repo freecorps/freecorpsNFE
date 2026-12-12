@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useConvexConnectionState, useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import { api } from "../../../../platform/convex/_generated/api";
 import { entrySearch, organizationEntry } from "../console-task";
+import { organizationCapabilities } from "@freecorps/contracts/organizations";
 import { More } from "../lib/load-more";
 import { Button, buttonClass } from "../ui/button";
 import { FormField, Input, controlProps, focusField, type FieldErrors } from "../ui/form";
@@ -128,7 +129,8 @@ function OrganizationList() {
         slug: textField(form, "slug"),
         ...(terms ? { termsOfUse: terms.version } : {}),
       });
-      await navigate(organizationEntry(result.slug, entry));
+      // Who creates the organization is its owner.
+      await navigate(organizationEntry(result.slug, entry, true));
     } catch (error) {
       setError(failure(error));
     } finally {
@@ -158,7 +160,13 @@ function OrganizationList() {
             <ul className="gestao-links" aria-label="Organizações disponíveis">
               {results.map((org) => (
                 <li key={org.id}>
-                  <Link {...organizationEntry(org.slug, entry)}>
+                  <Link
+                    {...organizationEntry(
+                      org.slug,
+                      entry,
+                      organizationCapabilities(org.role).manageOrganization,
+                    )}
+                  >
                     <span className="gestao-cell">
                       <strong>{org.name}</strong>
                       {/* O endereço separa organizações de mesmo nome (#649). */}

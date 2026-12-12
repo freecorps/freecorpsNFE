@@ -67,16 +67,20 @@ export const taskOnTheWay = (search: Record<string, unknown>): EntrySearch => en
 type OrganizationParams = { organizationSlug: string };
 /**
  * The first address of the organization the entry opened or created: the destination's page, or
- * the Início with the task. The destination wins and the task is dropped.
+ * the Início with the task. The destination wins and the task is dropped, but only for who can
+ * use the page: Uso e plano is for who manages the organization (owner, admin), so any other role
+ * opens the Início. The page checks the role again on the server.
  */
 export function organizationEntry(
   organizationSlug: string,
   entry: EntrySearch,
+  manageOrganization: boolean,
 ):
   | { to: "/app/$organizationSlug/usage"; params: OrganizationParams }
   | { to: "/app/$organizationSlug"; params: OrganizationParams; search: { tarefa?: ConsoleTask } } {
   const params = { organizationSlug };
-  if (entry.destino === "plano") return { to: "/app/$organizationSlug/usage", params };
+  if (entry.destino === "plano" && manageOrganization)
+    return { to: "/app/$organizationSlug/usage", params };
   return { to: "/app/$organizationSlug", params, search: taskSearch(entry.tarefa) };
 }
 

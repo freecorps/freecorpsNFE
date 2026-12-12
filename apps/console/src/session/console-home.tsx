@@ -38,7 +38,7 @@ function HomeRedirect() {
   const target = useQuery(api.organizations.landing, { remembered });
   if (target === undefined) return <Pending />;
   return target ? (
-    <Navigate {...organizationEntry(target.slug, search)} replace />
+    <Navigate {...organizationEntry(target.slug, search, target.manageOrganization)} replace />
   ) : (
     <Navigate to="/app" search={search} replace />
   );
