@@ -698,8 +698,9 @@ recomendação da #711, pendente da confirmação do mantenedor. No `wrangler de
 sobre o build com origem, `/termos` e `/privacidade` responderam sem
 `X-Robots-Tag` no host público e com ele em outro host; as versões, um
 endereço de versão inexistente e `/termos/captura-fiscal/<versão>` seguiram
-`noindex`. O servidor de instalação continua respondendo o `console.html` a
-esses endereços, com o título certo só depois do JavaScript.
+`noindex`. O servidor de instalação (`scripts/lib/selfhost-server.mjs`) faz o mesmo que a
+camada de assets: um endereço sem extensão nem barra final recebe o
+`<endereço>.html` que o build gravou, e o resto do painel, o `console.html`.
 Robots não é autorização: dados continuam protegidos pelo backend.
 
 A meta `robots` dos guias é escrita pelo plugin do console, não pelo app de
