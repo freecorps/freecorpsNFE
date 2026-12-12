@@ -18,7 +18,13 @@ import {
   requireMembership,
 } from "./lib/organizationAccess";
 import { PLATFORM_PLANS, isCatalogTier, paidTier } from "./lib/planCatalog";
-import { allocateOffer, annualEnabled, markTermRenewalStop } from "./lib/planCore";
+import {
+  allocateOffer,
+  annualEnabled,
+  annualOn,
+  markTermRenewalStop,
+  planSettings,
+} from "./lib/planCore";
 import {
   rescindedSubscription,
   subscriptionHasTerm,
@@ -207,6 +213,11 @@ export const overview = query({
      * console asked about. The console asks again at that instant (#528).
      */
     planStartsAt: v.union(v.number(), v.null()),
+    /**
+     * The plan catalog is on (`plans:overview`'s `enabled`). Off, the Checkout is refused with
+     * `PLANS_DISABLED`, and the catalog's own notice is the one that tells it (#761).
+     */
+    catalog: v.boolean(),
     /** The annual switch (`annualEnabled`): the annual Checkout is on sale. */
     annualEnabled: v.boolean(),
     /**
@@ -248,7 +259,9 @@ export const overview = query({
           }
         : null;
     const planStartsAt = current && current.startsAt > now ? current.startsAt : null;
-    const annualOnSale = await annualEnabled(ctx);
+    const settings = await planSettings(ctx);
+    const catalog = settings?.enabled === true;
+    const annualOnSale = annualOn(settings);
     // `termsEnd`: one paid plan at a time (ADR 0012), until the last term in force ends.
     const holding = await termsInForce(ctx, args.organizationId, now);
     const annualBlocked = holding.length > 0;
@@ -261,6 +274,7 @@ export const overview = query({
         reviews: [],
         plan,
         planStartsAt,
+        catalog,
         annualEnabled: annualOnSale,
         subscriptionTerm: false,
         annualBlocked,
@@ -369,6 +383,7 @@ export const overview = query({
       ].sort((a, b) => b.createdAt - a.createdAt),
       plan,
       planStartsAt,
+      catalog,
       annualEnabled: annualOnSale,
       subscriptionTerm,
       annualBlocked,

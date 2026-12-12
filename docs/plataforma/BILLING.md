@@ -1105,7 +1105,7 @@ só para owner e admin, como o resto da cobrança. O console mostra o que o
 servidor calcula: `plans:overview` traz `annualEnabled`, o `annualCents` de
 cada tier pago (só com o anual à venda), `checkout` (há Checkout aberto) e
 os termos (`terms`). `billing:overview` traz
-`annualEnabled`, `subscriptionTerm`, se a assinatura já comprou um termo em
+`catalog`, se o catálogo de planos está ligado, `annualEnabled`, `subscriptionTerm`, se a assinatura já comprou um termo em
 vigor ou agendado, `annualBlocked`, se um termo em vigor ou agendado impede
 o anual no cartão até o fim dele, e,
 no Checkout aberto, `periodStartsAt`, o início do período que o upgrade
@@ -1139,6 +1139,19 @@ em vigor no `asOf`.
 - **Interruptor.** Com o anual desligado, a tela não mostra o seletor, o
   preço anual nem os botões do anual no cartão. Um termo que já exista
   continua aparecendo.
+- **Contratação indisponível.** A seção avisa uma vez só, com o que a
+  organização pode fazer (#761). Com o catálogo desligado
+  (`plans:overview` com `enabled: false`, `billing:overview` com
+  `catalog: false`), o aviso fica no lugar de "Escolha seu plano" e manda
+  voltar mais tarde; sem nenhuma linha de plano, acrescenta que a
+  organização pode usar o Sandbox com o consumo medido, já que o catálogo
+  desligado não exige plano. Cobrança não repete o
+  aviso e esconde os botões que trocam o plano, que o servidor recusaria com
+  `PLANS_DISABLED`; "Cancelar renovação", "Cartão e faturas" e "Conferir
+  pagamento" continuam. Com o catálogo ligado e o cartão sem configuração
+  (`card: false`), o aviso fica em Cobrança: não dá para assinar nem mudar
+  de plano pago, e o Sandbox segue com o próprio botão no catálogo. O aviso
+  não cita canal de atendimento.
 - **Compra.** "Escolha seu plano" tem o seletor Mensal ou Anual, com o preço
   anual do catálogo e a economia sobre 12 mensalidades. Os planos pagos
   dizem "Assine pelo cartão em Cobrança." nos dois ciclos, só para owner e

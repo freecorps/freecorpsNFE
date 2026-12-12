@@ -67,6 +67,17 @@ const reviewName = (item: { source: string; code: string }) =>
 const ended = ["canceled", "incomplete_expired"];
 
 /**
+ * The one notice that the card is off while the catalog is on (#761): what it stops and what the
+ * organization can do. The catalog off has its own notice in "Escolha seu plano", and the
+ * Sandbox, when this organization can claim it, has its own button there.
+ */
+const cardUnavailable = (
+  <Callout title="Pagamento por cartão indisponível">
+    Por enquanto, não é possível assinar nem mudar de plano pago. Volte a esta página mais tarde.
+  </Callout>
+);
+
+/**
  * The plan in force and its end, the UTC instant it was bought until: a monthly plan ends on an
  * anniversary of its signing (ADR 0012).
  */
@@ -274,7 +285,7 @@ export function Billing({ org, data }: { org: Organization; data: BillingOvervie
 
   if (!data.card)
     return (
-      <Card title="Cobrança" description="Contratação indisponível no momento.">
+      <Card title="Cobrança" description="Como a organização paga pelo plano.">
         {/* Without the card configured, nothing tells whether a subscription still charges. */}
         <DescriptionList
           items={[
@@ -284,7 +295,8 @@ export function Billing({ org, data }: { org: Organization; data: BillingOvervie
             },
           ]}
         />
-        <p className="gestao-help">O pagamento por cartão está indisponível no momento.</p>
+        {/* With the catalog off, its own notice says that nothing can be bought (#761). */}
+        {data.catalog ? cardUnavailable : null}
       </Card>
     );
   return (
@@ -412,7 +424,10 @@ export function Billing({ org, data }: { org: Organization; data: BillingOvervie
       ) : null}
       {!canManage ? null : (
         <div className="ui-actions">
+          {/* The catalog off refuses every change of tier (`PLANS_DISABLED`), and its notice
+              says so once (#761): no button here leads to that refusal. */}
           {tiers.map((tier) => {
+            if (!data.catalog) return null;
             if (!live)
               return (
                 <Button

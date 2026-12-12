@@ -122,6 +122,7 @@ it("a cobrança mostra a conferência com o Stripe e a validade do link no horá
           expiresAt: midnightUtc + 3_600_000,
         },
         reviews: [],
+        catalog: true,
         plan: null,
         planStartsAt: null,
         annualEnabled: false,

@@ -163,8 +163,17 @@ function PlansQuery({ org, contextKey }: { org: Organization; contextKey: string
         Carregando planos…
       </p>
     );
+  // The one notice of the section while nothing can be bought (#761): Cobrança says nothing
+  // more. Off, the catalog refuses no operation to an organization without any plan row
+  // (`requireActivePlan`); a row out of its period is refused, so only the row's absence says so.
   if (!data.enabled)
-    return <Callout>A contratação de planos está indisponível no momento.</Callout>;
+    return (
+      <Callout title="Contratação de planos indisponível">
+        {data.subscription
+          ? "Por enquanto, não é possível assinar nem mudar de plano. Volte a esta página mais tarde."
+          : "Enquanto isso, a organização pode usar o Sandbox sem plano, com o consumo medido, para integrar e testar. Volte a esta página mais tarde para assinar."}
+      </Callout>
+    );
   return <PlanCatalog org={org} data={data} />;
 }
 function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) {

@@ -76,6 +76,7 @@ const billing = {
   reviews: [],
   plan: null,
   planStartsAt: null,
+  catalog: false,
   annualEnabled: false,
   subscriptionTerm: false,
   annualBlocked: false,

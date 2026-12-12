@@ -47,6 +47,7 @@ function overview(patch: Partial<BillingOverview> = {}): BillingOverview {
     reviews: [],
     plan: null,
     planStartsAt: null,
+    catalog: true,
     annualEnabled: false,
     subscriptionTerm: false,
     annualBlocked: false,
@@ -99,12 +100,33 @@ it("mostra carregamento, erro e o plano quando o cartão está desligado", () =>
   state.queryError = null;
   state.data = overview({ card: false, plan: { tier: "large", endsAt: NOV } });
   show();
-  expect(screen.getByText("Contratação indisponível no momento.")).toBeTruthy();
   expect(screen.queryByText("Forma de pagamento")).toBeNull();
   expect(screen.getByText("Grande, até 31/10/2026 às 21:00")).toBeTruthy();
-  expect(screen.getByText("O pagamento por cartão está indisponível no momento.")).toBeTruthy();
+  // One notice, with what the organization can do (#761).
+  expect(screen.getAllByText(/indisponível/)).toHaveLength(1);
+  expect(screen.getByText("Pagamento por cartão indisponível")).toBeTruthy();
+  expect(screen.getByText(/Volte a esta página mais tarde/)).toBeTruthy();
+  expect(document.body.textContent).not.toContain("atendimento");
   expect(document.body.textContent).not.toContain("Pix");
   expect(screen.queryByRole("button")).toBeNull();
+});
+
+it("com o catálogo desligado, deixa o aviso ao catálogo e não oferece troca de plano (#761)", () => {
+  state.data = overview({ card: false, catalog: false });
+  show();
+  expect(screen.getByText("Sem plano em vigor")).toBeTruthy();
+  expect(document.body.textContent).not.toContain("indisponível");
+  cleanup();
+  state.data = { ...subscribed(), catalog: false };
+  show();
+  expect(document.body.textContent).not.toContain("indisponível");
+  expect(screen.queryByRole("button", { name: /Mudar para|Renovar como|Assinar/ })).toBeNull();
+  expect(screen.getByRole("button", { name: "Cancelar renovação" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Cartão e faturas" })).toBeTruthy();
+  cleanup();
+  state.data = overview({ catalog: false });
+  show();
+  expect(screen.queryByRole("button", { name: /Assinar/ })).toBeNull();
 });
 
 it("leva ao Checkout do servidor e reusa a mesma intenção depois de uma resposta incerta", async () => {
