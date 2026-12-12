@@ -227,7 +227,10 @@ da landing: "Experimentar com dados fictícios" abre o cadastro com
 sozinha, `/console` leva a tarefa a `/app?tarefa=importar`, e a primeira
 organização abre o Início em `/app/<endereço>?tarefa=importar` com "Importar
 XML" escolhida. Com a sessão aberta, "Criar conta" da landing leva direto ao
-mesmo Início. Uma conta sintética, uma organização, sem axe.
+mesmo Início. Depois, numa sessão nova, "Criar conta e escolher o plano" da
+seção de preços (#758) abre `?redirect=/console?destino=plano`, e a primeira
+organização da segunda conta abre em `/app/<endereço>/usage`, com "Plano e
+cobrança" à vista. Duas contas sintéticas, uma organização cada, sem axe.
 
 ## Jornada candidata de importação
 

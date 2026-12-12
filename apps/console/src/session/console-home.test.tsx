@@ -188,3 +188,39 @@ describe("tarefa levada pelo início (#510)", () => {
     expect(destination(await renderHome("installation"))).toBe("/app?tarefa=importar");
   });
 });
+
+/**
+ * #758: "Criar conta e escolher o plano" chega a `/console?destino=plano`; a casa abre Uso e plano
+ * da organização que o servidor encontra, ou leva o destino à lista que cria a primeira.
+ */
+describe("destino plano pelo início (#758)", () => {
+  const destination = (page: HTMLElement) =>
+    page.querySelector("[data-navigate]")?.getAttribute("data-navigate");
+
+  it("abre Uso e plano da organização que o servidor abre", async () => {
+    state.search = { destino: "plano" };
+    expect(destination(await renderHome("installation"))).toBe("/app/equipe/usage");
+  });
+
+  it("sem organização, leva o destino à lista que cria a primeira", async () => {
+    state.search = { destino: "plano" };
+    state.queries["organizations:landing"] = null;
+    expect(destination(await renderHome("installation"))).toBe("/app?destino=plano");
+  });
+
+  it("descarta um destino desconhecido ou que pareça endereço", async () => {
+    for (const search of [
+      { destino: "planos" },
+      { destino: "/app/outra/usage" },
+      { destino: "//evil.example" },
+      { destino: ["plano"] },
+    ]) {
+      state.search = search;
+      expect([search, destination(await renderHome("installation"))]).toEqual([
+        search,
+        "/app/equipe",
+      ]);
+      cleanup();
+    }
+  });
+});

@@ -3,7 +3,7 @@ import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useConvexConnectionState, useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import { api } from "../../../../platform/convex/_generated/api";
-import { taskSearch } from "../console-task";
+import { entrySearch, organizationEntry } from "../console-task";
 import { More } from "../lib/load-more";
 import { Button, buttonClass } from "../ui/button";
 import { FormField, Input, controlProps, focusField, type FieldErrors } from "../ui/form";
@@ -75,8 +75,8 @@ function OrganizationList() {
   const [acceptedTerms, setAcceptedTerms] = useState<string | null>(null);
   const termsAccepted = !!terms && acceptedTerms === terms.version;
   const navigate = useNavigate();
-  // The task chosen before the account (#510) goes on to the Início of the organization opened.
-  const task = taskSearch((useSearch({ strict: false }) as { tarefa?: unknown }).tarefa);
+  // The task (#510) or destination (#758) chosen before the account goes on to the organization.
+  const entry = entrySearch(useSearch({ strict: false }) as { tarefa?: unknown });
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [name, setName] = useState(""),
@@ -126,11 +126,7 @@ function OrganizationList() {
         slug: textField(form, "slug"),
         ...(terms ? { termsOfUse: terms.version } : {}),
       });
-      await navigate({
-        to: "/app/$organizationSlug",
-        params: { organizationSlug: result.slug },
-        search: task,
-      });
+      await navigate(organizationEntry(result.slug, entry));
     } catch (error) {
       setError(failure(error));
     } finally {
@@ -160,11 +156,7 @@ function OrganizationList() {
             <ul className="gestao-links" aria-label="Organizações disponíveis">
               {results.map((org) => (
                 <li key={org.id}>
-                  <Link
-                    to="/app/$organizationSlug"
-                    params={{ organizationSlug: org.slug }}
-                    search={task}
-                  >
+                  <Link {...organizationEntry(org.slug, entry)}>
                     <span className="gestao-cell">
                       <strong>{org.name}</strong>
                       {/* O endereço separa organizações de mesmo nome (#649). */}

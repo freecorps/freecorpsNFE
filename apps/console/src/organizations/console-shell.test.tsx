@@ -102,7 +102,7 @@ import {
 import { OrganizationNavigation } from "./organization-navigation";
 import { OrganizationStart } from "./organization-home";
 import { AccountForm } from "../session/account-forms";
-import { taskEntryHref, taskOnTheWay, taskSearch } from "../console-task";
+import { destinationEntryHref, taskEntryHref, taskOnTheWay, taskSearch } from "../console-task";
 import type { Organization } from "./organizations";
 import { AcceptInvitation } from "./accept-invitation";
 import { OrganizationFrame } from "./organization-layout";
@@ -1492,6 +1492,81 @@ describe("tarefa pelo cadastro (#510)", () => {
         .querySelector("a")
         ?.getAttribute("href"),
     ).toBe("/app/equipe");
+  });
+});
+
+describe("plano pelo cadastro (#758)", () => {
+  it("o botão dos preços leva ao cadastro com o destino plano, e só nomes conhecidos seguem", () => {
+    const href = destinationEntryHref("plano");
+    expect(href).toBe("/signup?redirect=%2Fconsole%3Fdestino%3Dplano");
+    // O cadastro aceita o retorno como caminho interno do painel.
+    expect(safeRedirect(new URLSearchParams(href.split("?")[1]).get("redirect"))).toBe(
+      "/console?destino=plano",
+    );
+    expect(taskOnTheWay({ destino: "plano", redirect: "//x" })).toEqual({ destino: "plano" });
+    for (const destino of ["planos", "/app/x/usage", "https://evil.example", ["plano"], 1])
+      expect([destino, taskOnTheWay({ destino })]).toEqual([destino, {}]);
+  });
+
+  it("sem sessão, o cadastro entra no destino plano depois da verificação", async () => {
+    state.search = { redirect: "/console?destino=plano" };
+    state.auth.signUp.mockResolvedValue({ data: {}, error: null });
+    state.auth.verify.mockResolvedValue({ data: {}, error: null });
+    state.auth.signIn.mockResolvedValue({ data: {}, error: null });
+    render(<AccountForm mode="signup" />);
+    fireEvent.change(screen.getByLabelText("Seu nome"), { target: { value: "Ana" } });
+    fireEvent.change(screen.getByLabelText("E-mail"), {
+      target: { value: "ana@development.invalid" },
+    });
+    fireEvent.change(screen.getByLabelText("Senha"), {
+      target: { value: "frase longa de teste 123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Criar conta" }));
+    fireEvent.change(await screen.findByLabelText("Código de oito dígitos"), {
+      target: { value: "12345678" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Verificar e-mail" }));
+    await waitFor(() =>
+      expect(state.navigate).toHaveBeenCalledWith({
+        href: "/console?destino=plano",
+        replace: true,
+      }),
+    );
+  });
+
+  it("um redirecionamento para fora do painel cai na casa", () => {
+    state.convexAuth = { isAuthenticated: true, isLoading: false };
+    state.search = { redirect: "https://evil.example/console?destino=plano" };
+    render(<AccountForm mode="signup" />);
+    expect(state.navigate).toHaveBeenCalledWith({ href: "/console", replace: true });
+  });
+
+  it("sem organização, cria a primeira e abre Uso e plano", async () => {
+    state.search = { destino: "plano", tarefa: "importar" };
+    const create = vi.fn().mockResolvedValue({ slug: "padaria" });
+    state.mutations["organizations:create"] = create;
+    state.queries["termsOfUse:current"] = null;
+    render(<OrganizationHome />);
+    fireEvent.change(screen.getByLabelText("Nome da organização"), {
+      target: { value: "Padaria" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Criar organização" }));
+    await waitFor(() =>
+      expect(state.navigate).toHaveBeenCalledWith({
+        to: "/app/$organizationSlug/usage",
+        params: { organizationSlug: "padaria" },
+      }),
+    );
+  });
+
+  it("na lista, cada organização abre em Uso e plano", () => {
+    state.paginated["organizations:listMine"] = [
+      { id: "o1", name: "Equipe Ipê", slug: "equipe", role: "owner" },
+    ];
+    state.search = { destino: "plano" };
+    render(<OrganizationHome />);
+    const list = screen.getByRole("list", { name: "Organizações disponíveis" });
+    expect(list.querySelector("a")?.getAttribute("href")).toBe("/app/equipe/usage");
   });
 });
 

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery } from "convex/react";
 import { Link, Navigate, useSearch } from "@tanstack/react-router";
 import { api } from "../../../../platform/convex/_generated/api";
-import { taskSearch } from "../console-task";
+import { entrySearch, organizationEntry } from "../console-task";
 import { rememberedOrganization } from "./session-handoff";
 import { Notice } from "../lib/route-errors";
 import { usePrewarm } from "../lib/prewarm";
@@ -26,21 +26,17 @@ export function Overview() {
   return validationProfile && current?.role ? <ValidationOverview /> : <HomeRedirect />;
 }
 /**
- * The task chosen before the account (`?tarefa=`, from `taskEntryHref`) goes on to the Início, or
- * to the list that creates the first organization; an unknown value is dropped here.
+ * The task chosen before the account (`?tarefa=`, from `taskEntryHref`) goes on to the Início, and
+ * the destination (`?destino=`, #758) to its page, or both to the list that creates the first
+ * organization; an unknown value is dropped here.
  */
 function HomeRedirect() {
   const [remembered] = useState(rememberedOrganization);
-  const search = taskSearch((useSearch({ strict: false }) as { tarefa?: unknown }).tarefa);
+  const search = entrySearch(useSearch({ strict: false }) as { tarefa?: unknown });
   const target = useQuery(api.organizations.landing, { remembered });
   if (target === undefined) return <Pending />;
   return target ? (
-    <Navigate
-      to="/app/$organizationSlug"
-      params={{ organizationSlug: target.slug }}
-      search={search}
-      replace
-    />
+    <Navigate {...organizationEntry(target.slug, search)} replace />
   ) : (
     <Navigate to="/app" search={search} replace />
   );
@@ -48,7 +44,7 @@ function HomeRedirect() {
 function ValidationOverview() {
   const data = useQuery(api.access.overview);
   // The task that came with the address goes on to the organizations, as the home redirect does.
-  const search = taskSearch((useSearch({ strict: false }) as { tarefa?: unknown }).tarefa);
+  const search = entrySearch(useSearch({ strict: false }) as { tarefa?: unknown });
   if (!data) return <Pending />;
   return (
     <Page>

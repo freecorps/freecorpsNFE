@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { createElement, type FC } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { landing } from "../apps/console/src/site/render.tsx";
-import { taskEntryHref } from "../apps/console/src/console-task.ts";
+import { destinationEntryHref, taskEntryHref } from "../apps/console/src/console-task.ts";
 import { safeRedirect } from "../apps/console/src/session/session-handoff.ts";
 import { developerPlugin, developerSources } from "../apps/console/developer-plugin.ts";
 import {
@@ -401,10 +401,12 @@ describe("distribuição pública estática", () => {
   it("leva cada chamada ao sandbox ao cadastro com a tarefa correspondente", () => {
     const entry = taskEntryHref("importar");
     const api = taskEntryHref("integrar");
+    const plan = destinationEntryHref("plano");
     expect(entry).toBe("/signup?redirect=%2Fconsole%3Ftarefa%3Dimportar");
     for (const [href, target] of [
       [entry, "/console?tarefa=importar"],
       [api, "/console?tarefa=integrar"],
+      [plan, "/console?destino=plano"],
     ] as const) {
       const redirect = new URL(href, "https://example.test").searchParams.get("redirect");
       expect(safeRedirect(redirect)).toBe(target);
@@ -417,7 +419,8 @@ describe("distribuição pública estática", () => {
       ["Experimentar com dados fictícios", entry],
       ["Começar pelo painel", entry],
       ["Começar pela API", api],
-      ["Criar conta e escolher o plano", entry],
+      // #758: the pricing call ends the signup in Uso e plano, not in the Início.
+      ["Criar conta e escolher o plano", plan],
       ["Experimentar com dados fictícios", entry],
     ]);
   });

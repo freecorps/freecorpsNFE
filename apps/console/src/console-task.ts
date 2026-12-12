@@ -40,11 +40,45 @@ export function taskSearch(value: unknown): { tarefa?: ConsoleTask } {
 }
 
 /**
- * `validateSearch` of the addresses the task crosses on its way to the Início (`/console`,
- * `/app`): only a known `tarefa`; anything else in the query (another `redirect`, ids) is dropped.
+ * A page of the organization the entry opens instead of the Início (#758), a closed list like the
+ * task: `plano` is Uso e plano, where the plan is chosen. Only a name, never a path, so the query
+ * cannot point anywhere the console did not list; the page itself checks the member's role.
  */
-export const taskOnTheWay = (search: Record<string, unknown>): { tarefa?: ConsoleTask } =>
-  taskSearch(search.tarefa);
+export const consoleDestinations = ["plano"] as const;
+export type ConsoleDestination = (typeof consoleDestinations)[number];
+export function parseDestination(value: unknown): ConsoleDestination | undefined {
+  return consoleDestinations.find((destination) => destination === value);
+}
+
+/** What the entry carries from the signup to the organization: a known task or destination. */
+export type EntrySearch = { tarefa?: ConsoleTask; destino?: ConsoleDestination };
+export function entrySearch(search: { tarefa?: unknown; destino?: unknown }): EntrySearch {
+  const destino = parseDestination(search.destino);
+  return { ...taskSearch(search.tarefa), ...(destino ? { destino } : {}) };
+}
+
+/**
+ * `validateSearch` of the addresses the entry crosses on its way to the organization (`/console`,
+ * `/app`): only a known `tarefa` and `destino`; anything else in the query (another `redirect`,
+ * ids) is dropped.
+ */
+export const taskOnTheWay = (search: Record<string, unknown>): EntrySearch => entrySearch(search);
+
+type OrganizationParams = { organizationSlug: string };
+/**
+ * The first address of the organization the entry opened or created: the destination's page, or
+ * the Início with the task. The destination wins; the task stays for the next visit to /console.
+ */
+export function organizationEntry(
+  organizationSlug: string,
+  entry: EntrySearch,
+):
+  | { to: "/app/$organizationSlug/usage"; params: OrganizationParams }
+  | { to: "/app/$organizationSlug"; params: OrganizationParams; search: { tarefa?: ConsoleTask } } {
+  const params = { organizationSlug };
+  if (entry.destino === "plano") return { to: "/app/$organizationSlug/usage", params };
+  return { to: "/app/$organizationSlug", params, search: taskSearch(entry.tarefa) };
+}
 
 /**
  * The public entry of a task (landing, guides, e-mails): the signup, which returns through the
@@ -55,6 +89,14 @@ export const taskOnTheWay = (search: Record<string, unknown>): { tarefa?: Consol
  */
 export function taskEntryHref(task: ConsoleTask) {
   return `/signup?${new URLSearchParams({ redirect: `/console?tarefa=${task}` })}`;
+}
+
+/**
+ * The public entry of a destination (#758), with the same path as the task's: "Criar conta e
+ * escolher o plano" of the pricing section ends the signup in Uso e plano. Permanent once public.
+ */
+export function destinationEntryHref(destination: ConsoleDestination) {
+  return `/signup?${new URLSearchParams({ redirect: `/console?destino=${destination}` })}`;
 }
 
 /** The tasks the role works on: a developer reads the fiscal work through integrations. */

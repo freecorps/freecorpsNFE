@@ -1,6 +1,7 @@
 import { PLATFORM_PLANS } from "../../../../../platform/convex/lib/planCatalog";
+import { destinationEntryHref } from "../../console-task.ts";
 import { SUPPORT_EMAIL, SUPPORT_MAILTO } from "../../lib/support.ts";
-import { Arrow, sandboxEntry } from "./shell.tsx";
+import { Arrow } from "./shell.tsx";
 
 // Plans, read from the catalog the server enforces (planCatalog.ts), so the
 // page never shows a price or quota the platform does not have. The catalog and
@@ -102,7 +103,7 @@ export function Pricing() {
           organização. O plano Sandbox, o ambiente de teste, não tem custo nem pede cartão; a
           captura e a emissão da empresa em produção começam no Essencial.
         </p>
-        <a className="btn btn-primary" href={sandboxEntry}>
+        <a className="btn btn-primary" href={destinationEntryHref("plano")}>
           Criar conta e escolher o plano
           <Arrow />
         </a>
