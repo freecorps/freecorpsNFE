@@ -496,7 +496,8 @@
   }
   .fiscal-dropzone__label {
     margin-bottom: var(--space-1);
-    font-size: var(--text-xs);
+    /* The instruction reads first: body size, above the limits line in help size (#647). */
+    font-size: var(--text-md);
     font-weight: var(--weight-medium);
     color: var(--color-text);
     cursor: pointer;
@@ -728,7 +729,7 @@
   /* Tabelas de referência: os campos numa linha, a ajuda embaixo; o resultado como lista de linhas. */
   .reference-search {
     grid-template-columns:
-      minmax(130px, 0.7fr) minmax(250px, 1.3fr) minmax(0, 1.7fr) minmax(150px, 0.8fr)
+      minmax(130px, 0.7fr) minmax(max-content, 1.3fr) minmax(0, 1.7fr) minmax(150px, 0.8fr)
       auto;
   }
   .reference-search__help {

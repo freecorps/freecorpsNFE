@@ -656,10 +656,11 @@ it("busca o município pelo nome, só da UF da empresa, e mostra o nome do códi
 
 it("sem a tabela de municípios, o código continua editável e o motivo aparece", async () => {
   state.profile = null;
-  state.references.mockImplementation(() => {
-    throw new ConvexError({ code: "REFERENCE_UNAVAILABLE" });
-  });
-  vi.spyOn(console, "error").mockImplementation(() => {});
+  state.references.mockImplementation(() => ({
+    unavailable: true,
+    dataset: "municipalities",
+    date: "2026-10-08",
+  }));
   render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
   await openForm("Criar perfil de emissão");
   fireEvent.change(screen.getByLabelText("Código IBGE do município"), {

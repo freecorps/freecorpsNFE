@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from "vite-plus/test";
 import {
   DOWNLOAD_TICKET_TIMEOUT,
   DownloadFeedback,
+  integrationManaged,
   originLabel,
   useMinute,
   useSettled,
@@ -249,4 +250,17 @@ it("names the origin of a record", () => {
   expect(originLabel({ kind: "console", integration: null })).toBe("Painel");
   expect(originLabel({ kind: "integration", integration: "ERP" })).toBe("Projeto ERP");
   expect(originLabel({ kind: "integration", integration: null })).toBe("Projeto");
+  // A name that already says "projeto" is not repeated.
+  expect(originLabel({ kind: "integration", integration: "Projeto de verificação" })).toBe(
+    "Projeto de verificação",
+  );
+  expect(originLabel({ kind: "integration", integration: "Projetos internos" })).toBe(
+    "Projeto Projetos internos",
+  );
+  expect(integrationManaged({ kind: "integration", integration: "Projeto Jatobá" })).toMatch(
+    /^Criado pelo Projeto Jatobá;/,
+  );
+  expect(integrationManaged({ kind: "integration", integration: "ERP" })).toMatch(
+    /^Criado pelo projeto ERP;/,
+  );
 });

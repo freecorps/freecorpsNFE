@@ -23,6 +23,9 @@ const referenceScope = (scope: IssuanceScope, date: string) => ({
 });
 
 /** Name and UF of the typed IBGE code, so a wrong code shows before the request. */
+/** A table not yet published comes as a value; the boundaries say the same for a failed query. */
+const TABLE_UNAVAILABLE = "A tabela de municípios está indisponível agora. Digite o código IBGE.";
+
 export function MunicipalityName({ scope, code }: { scope: IssuanceScope; code: string }) {
   if (!/^\d{7}$/.test(code.trim()))
     return <>Use a busca pelo nome ou digite o código com 7 dígitos.</>;
@@ -36,6 +39,7 @@ function MunicipalityLookup({ scope, code }: { scope: IssuanceScope; code: strin
   const today = useTodayInBrasilia();
   const result = useQuery(api.references.search, { ...referenceScope(scope, today), code });
   if (result === undefined) return <>Conferindo o código na tabela do IBGE…</>;
+  if ("unavailable" in result) return <>{TABLE_UNAVAILABLE}</>;
   const entry = "entry" in result ? result.entry : null;
   return (
     <>
@@ -128,7 +132,7 @@ export function MunicipalitySearch({
           key={query}
           fallback={
             <p className="ui-help" role="status">
-              A tabela de municípios está indisponível agora. Digite o código IBGE.
+              {TABLE_UNAVAILABLE}
             </p>
           }
         >
@@ -171,6 +175,12 @@ function MunicipalityResults({
     return (
       <p className="ui-help" role="status">
         Buscando municípios…
+      </p>
+    );
+  if ("unavailable" in result)
+    return (
+      <p className="ui-help" role="status">
+        {TABLE_UNAVAILABLE}
       </p>
     );
   const rows = ("page" in result ? result.page : [])

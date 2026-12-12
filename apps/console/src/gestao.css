@@ -42,6 +42,23 @@
   .terms-of-use__text {
     max-height: 50dvh;
     overflow-y: auto;
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-sm);
+    box-shadow: inset 0 0 0 1px var(--color-border-subtle);
+    /*
+     * Scroll shadows (#647): the covers move with the text and hide the shadows at each end;
+     * while there is more text above or below, the shadow on that edge stays in sight.
+     */
+    background:
+      linear-gradient(var(--color-surface-2) 30%, transparent) top / 100% var(--space-8) no-repeat
+        local,
+      linear-gradient(transparent, var(--color-surface-2) 70%) bottom / 100% var(--space-8)
+        no-repeat local,
+      radial-gradient(farthest-side at 50% 0, rgb(var(--shadow-color) / 0.18), transparent) top /
+        100% var(--space-3) no-repeat scroll,
+      radial-gradient(farthest-side at 50% 100%, rgb(var(--shadow-color) / 0.18), transparent)
+        bottom / 100% var(--space-3) no-repeat scroll,
+      var(--color-surface-2);
   }
   .gestao-period {
     width: 200px;
