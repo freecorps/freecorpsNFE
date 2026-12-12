@@ -29,7 +29,13 @@ import { useMutation } from "convex/react";
 import { useQuery } from "../lib/convex-query";
 import { ConvexError } from "convex/values";
 import type { FunctionReturnType } from "convex/server";
-import { ActionFailure, CopyButton, OriginLabel, useNow } from "../lib/product-components";
+import {
+  ActionFailure,
+  CopyButton,
+  OriginLabel,
+  projectName,
+  useNow,
+} from "../lib/product-components";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Organization } from "../organizations/organizations";
@@ -907,7 +913,7 @@ function QueryHistory({
  * here (#442). Not `integrationManaged`, which says the console changes nothing of the record.
  */
 const integrationCapture = (origin: Stream["origin"]) =>
-  `${origin.integration ? `Criada pelo projeto ${origin.integration}` : "Criada por um projeto"}: sincronizar, pausar, retomar e transferir ficam com o sistema desse projeto. Aqui, só o Proprietário aceita perdas.`;
+  `${origin.integration ? `Criada pelo ${projectName("projeto", origin.integration)}` : "Criada por um projeto"}: sincronizar, pausar, retomar e transferir ficam com o sistema desse projeto. Aqui, só o Proprietário aceita perdas.`;
 const integrationName = (origin: Stream["origin"]) =>
   origin.integration ? `projeto “${origin.integration}”` : "projeto que a ativou";
 

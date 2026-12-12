@@ -694,8 +694,6 @@ describe("console sem projeto: matriz de acesso por domínio", () => {
           date: "2026-10-09",
           q: "São Paulo",
         }),
-      // No table is published in this database: the answer after the access check.
-      "REFERENCE_UNAVAILABLE",
     );
   });
 

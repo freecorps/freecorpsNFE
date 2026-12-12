@@ -1463,4 +1463,40 @@ describe("fluxo do detalhe e do formulário", () => {
       "3509502",
     );
   });
+
+  it("sem tabela de municípios publicada, diz por quê e o código segue digitável", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    vi.setSystemTime(NOW);
+    state.queries["nfseProfiles:get"] = { ...profile(1), version: 1 };
+    state.queries["references:search"] = {
+      unavailable: true,
+      dataset: "municipalities",
+      date: "2026-10-08",
+    };
+    render(
+      <IssuanceForm
+        contextKey="k"
+        scope={scope}
+        transport="simulated"
+        onCreated={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Buscar município pelo nome (opcional)"), {
+      target: { value: "Camp" },
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(400);
+    });
+    expect(screen.getByRole("status").textContent).toBe(
+      "A tabela de municípios está indisponível agora. Digite o código IBGE.",
+    );
+    expect(screen.queryByRole("list", { name: "Municípios encontrados" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Código IBGE do município"), {
+      target: { value: "3509502" },
+    });
+    expect((screen.getByLabelText("Código IBGE do município") as HTMLInputElement).value).toBe(
+      "3509502",
+    );
+  });
 });

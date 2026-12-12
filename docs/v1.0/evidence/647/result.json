@@ -1,0 +1,326 @@
+{
+  "antes": [
+    {
+      "captura": "inicio-light-1440",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "documento-light-1440",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "importar-light-1440",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "referencias-light-1440",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": [
+        "Uncaught ConvexError: {\"code\":\"REFERENCE_UNAVAILABLE\"}"
+      ]
+    },
+    {
+      "captura": "webhooks-light-1440",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "termos-light-1440",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "inicio-light-375",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "documento-light-375",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "importar-light-375",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "referencias-light-375",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": [
+        "Uncaught ConvexError: {\"code\":\"REFERENCE_UNAVAILABLE\"}"
+      ]
+    },
+    {
+      "captura": "webhooks-light-375",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "termos-light-375",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "termos-light-320",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "inicio-dark-1440",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "documento-dark-1440",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "importar-dark-1440",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "referencias-dark-1440",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": [
+        "Uncaught ConvexError: {\"code\":\"REFERENCE_UNAVAILABLE\"}"
+      ]
+    },
+    {
+      "captura": "webhooks-dark-1440",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "termos-dark-1440",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "inicio-dark-375",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "documento-dark-375",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "importar-dark-375",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "referencias-dark-375",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": [
+        "Uncaught ConvexError: {\"code\":\"REFERENCE_UNAVAILABLE\"}"
+      ]
+    },
+    {
+      "captura": "webhooks-dark-375",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "termos-dark-375",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "termos-dark-320",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    }
+  ],
+  "depois": [
+    {
+      "captura": "inicio-light-1440",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "documento-light-1440",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "importar-light-1440",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "referencias-light-1440",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "webhooks-light-1440",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "termos-light-1440",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "inicio-light-375",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "documento-light-375",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "importar-light-375",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "referencias-light-375",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "webhooks-light-375",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "termos-light-375",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "termos-light-320",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "inicio-dark-1440",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "documento-dark-1440",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "importar-dark-1440",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "referencias-dark-1440",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "webhooks-dark-1440",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "termos-dark-1440",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "inicio-dark-375",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "documento-dark-375",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "importar-dark-375",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "referencias-dark-375",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "webhooks-dark-375",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "termos-dark-375",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    },
+    {
+      "captura": "termos-dark-320",
+      "transbordoHorizontal": false,
+      "violacoesAxe": [],
+      "errosNoConsole": []
+    }
+  ]
+}

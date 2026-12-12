@@ -889,6 +889,11 @@ function DocumentDetail({
   if (!detail) return <SkeletonBlock label="Carregando o documento…" lines={5} />;
   const select = (version: string) => change({ ...search, version });
   const rebuildPending = detail.summary.projectionState === "pending";
+  const danfe =
+    modelDetail[detail.model].danfe &&
+    detail.payload.kind === "invoice" &&
+    detail.version.originalAvailable &&
+    !search.version;
   return (
     <>
       <div className="fiscal-stack">
@@ -932,10 +937,7 @@ function DocumentDetail({
           </div>
         </dl>
         <div className="fiscal-record-actions">
-          {modelDetail[detail.model].danfe &&
-          detail.payload.kind === "invoice" &&
-          detail.version.originalAvailable &&
-          !search.version ? (
+          {danfe ? (
             // Two siblings: each its own key, or React may drop or repeat one of them (#272).
             <Danfe
               key={`danfe:${detail.summary.id}`}
@@ -977,6 +979,13 @@ function DocumentDetail({
           ) : null}
           {canProcess ? <Reprocess org={org} scope={scope} documentId={detail.summary.id} /> : null}
         </div>
+        {/* Below the whole row: under the button alone it broke into narrow lines (#647). */}
+        {danfe ? (
+          <p className="ui-help">
+            O DANFE é gerado do XML preservado; a nota é o XML. A primeira geração leva alguns
+            segundos.
+          </p>
+        ) : null}
         {rebuildError ? (
           <Callout tone="danger" role="alert">
             <p>{rebuildError}</p>
@@ -1948,12 +1957,10 @@ function Danfe({
     });
   return (
     <div className="fiscal-action">
-      <Button icon="download" disabled={download.busy} onClick={start}>
+      {/* The document's main action: the other ones archive or maintain it (#647). */}
+      <Button variant="primary" icon="download" disabled={download.busy} onClick={start}>
         Baixar DANFE (PDF)
       </Button>
-      <p className="ui-help">
-        Gerado do XML preservado; a nota é o XML. A primeira geração leva alguns segundos.
-      </p>
       <DownloadFeedback state={download.state} onRetry={start} />
     </div>
   );

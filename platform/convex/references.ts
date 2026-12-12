@@ -1,6 +1,6 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { internalQuery, query } from "./_generated/server";
-import { dataset, referenceResult } from "./lib/referenceSchema";
+import { consoleReferenceResult, dataset, referenceResult } from "./lib/referenceSchema";
 import { readReferences } from "./lib/referenceRead";
 import { requireCompany } from "./lib/companyAccess";
 import { authenticateKey, keyAccess } from "./lib/operationAccess";
@@ -23,10 +23,18 @@ export const search = query({
     companyId: v.id("companies"),
     contextKey: v.string(),
   },
-  returns: referenceResult,
+  returns: consoleReferenceResult,
   handler: async (ctx, args) => {
     await requireCompany(ctx, args.organizationId, args.companyId);
-    return await readReferences(ctx, args);
+    try {
+      return await readReferences(ctx, args);
+    } catch (error) {
+      // A table not yet published is a state the screen shows, not a failure of the query: as an
+      // error it reached the browser console as unhandled (#647). The REST keeps its error code.
+      if (error instanceof ConvexError && error.data?.code === "REFERENCE_UNAVAILABLE")
+        return { unavailable: true as const, dataset: args.dataset, date: args.date };
+      throw error;
+    }
   },
 });
 export const rest = internalQuery({

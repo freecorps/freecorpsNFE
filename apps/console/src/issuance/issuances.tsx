@@ -14,6 +14,7 @@ import {
   CopyButton,
   DownloadFeedback,
   OriginLabel,
+  originLabel,
   ScopeSteps,
   useListPosition,
   useTicketDownload,
@@ -707,9 +708,7 @@ function ProfileMissing({ org, companyId }: { org: Organization; companyId: stri
 }
 
 const integrationNote = (origin: Row["origin"]) =>
-  origin.kind === "integration"
-    ? `Projeto${origin.integration ? ` ${origin.integration}` : ""}`
-    : null;
+  origin.kind === "integration" ? originLabel(origin) : null;
 function rejectionCode(row: Row) {
   if (row.state !== "rejected") return null;
   return row.rejections[0]?.code ?? (row.code ? codeLabel(row.code) : null);

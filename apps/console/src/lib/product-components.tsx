@@ -174,15 +174,18 @@ export function ActionFailure({ failure, children }: { failure: unknown; childre
 
 /** Who created a record, from the server (`recordOrigin`). */
 export type RecordOrigin = { kind: "console" | "integration"; integration: string | null };
+/** A project's name after the word "projeto", unless the name already starts with it (#647). */
+export const projectName = (prefix: string, name: string) =>
+  /^projeto(\s|$)/i.test(name) ? name : `${prefix} ${name}`;
 export const originLabel = (origin: RecordOrigin) =>
   origin.kind === "console"
     ? "Painel"
     : origin.integration
-      ? `Projeto ${origin.integration}`
+      ? projectName("Projeto", origin.integration)
       : "Projeto";
 /** Why the console offers no change on an integration's record; the server refuses it too. */
 export const integrationManaged = (origin: RecordOrigin) =>
-  `${origin.integration ? `Criado pelo projeto ${origin.integration}` : "Criado por um projeto"}; gerencie pelo sistema desse projeto. O painel altera só o que foi criado nele.`;
+  `${origin.integration ? `Criado pelo ${projectName("projeto", origin.integration)}` : "Criado por um projeto"}; gerencie pelo sistema desse projeto. O painel altera só o que foi criado nele.`;
 export function OriginLabel({ origin }: { origin: RecordOrigin }) {
   return <StatusBadge tone="neutral">Origem: {originLabel(origin)}</StatusBadge>;
 }
