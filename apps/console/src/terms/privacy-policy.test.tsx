@@ -135,18 +135,26 @@ describe("Textos legais públicos (#428)", () => {
   it("/termos diz para quem cada versão vale e até quando a substituída vale para quem a aceitou (#703)", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
-      vi.setSystemTime(Date.parse("2026-12-12T12:00:00-03:00"));
-      const { container } = render(<TermsOfUseVersion version="termos-de-uso-2026-12-12" />);
+      vi.setSystemTime(Date.parse("2026-12-13T12:00:00-03:00"));
+      const { container } = render(<TermsOfUseVersion version="termos-de-uso-2026-12-13" />);
       expect(
         screen.getByText(
-          "Versão atual. Vale para as organizações criadas desde 12/12/2026; para as que já existiam, desde o aceite ou a partir de 11/01/2027.",
+          "Versão atual. Vale para as organizações criadas desde 13/12/2026; para as que já existiam, desde o aceite ou a partir de 12/01/2027.",
         ),
       ).toBeTruthy();
       const list = container.querySelector(".public-text__versions")!.textContent;
-      expect(list).toContain("termos-de-uso-2026-12-12 (atual)");
+      expect(list).toContain("termos-de-uso-2026-12-13 (atual)");
+      expect(list).toContain("termos-de-uso-2026-12-12 (vale até 11/01/2027 para quem a aceitou)");
       expect(list).toContain("termos-de-uso-2026-12-11 (vale até 10/01/2027 para quem a aceitou)");
       expect(list).toContain("termos-de-uso-2026-12-09 (vale até 09/01/2027 para quem a aceitou)");
       expect(list).toContain("termos-de-uso-2026-11-09 (vale até 07/01/2027 para quem a aceitou)");
+      cleanup();
+      render(<TermsOfUseVersion version="termos-de-uso-2026-12-12" />);
+      expect(
+        screen.getByText(
+          "Substituída em 13/12/2026 para as organizações novas. Para as que a aceitaram, vale até o aceite de uma versão mais nova ou até 11/01/2027.",
+        ),
+      ).toBeTruthy();
       cleanup();
       render(<TermsOfUseVersion version="termos-de-uso-2026-12-11" />);
       expect(

@@ -29,7 +29,8 @@ afirmação e as decisões ficam em `docs/v1.0/`:
 | `termos-de-uso-2026-11-09`           | 09/11/2026                                            | `5e724f85a52c0cdf3fcbfcdd29699c0e94f42007a70b0ea8ec355a67242ba64b` | Substituída em 09/12/2026; vale até 07/01/2027 para quem a aceitou |
 | `termos-de-uso-2026-12-09`           | 09/12/2026 (ADR 0014)                                 | `946859d2724954bed57289e5db0f52a321c6611761c6acb6a37eaf8d8276fa33` | Substituída em 11/12/2026; vale até 09/01/2027 para quem a aceitou |
 | `termos-de-uso-2026-12-11`           | 11/12/2026 (#703)                                     | `a680e7661b2a285395e8a4b478ccfa35e7bfdf442cac499b1f00cd38c911f9d0` | Substituída em 12/12/2026; vale até 10/01/2027 para quem a aceitou |
-| `termos-de-uso-2026-12-12`           | 12/12/2026 (#719)                                     | `365ea6544329d6411fddfe27cbe9adaf307b924b05eaa955eaf008b2081ebdb9` | Atual                                                              |
+| `termos-de-uso-2026-12-12`           | 12/12/2026 (#719)                                     | `365ea6544329d6411fddfe27cbe9adaf307b924b05eaa955eaf008b2081ebdb9` | Substituída em 13/12/2026; vale até 11/01/2027 para quem a aceitou |
+| `termos-de-uso-2026-12-13`           | 13/12/2026 (#724, #736)                               | `050d189c466904866819c1216b757a7e3dc6d48022d629deeb4f5c3031a81d5c` | Atual                                                              |
 | `politica-de-privacidade-2026-11-01` | 01/11/2026 (#428)                                     | `02742f6e09412c1120dfde651216ce4c4c9c601a63fd453aaf3109dd04a3a899` | Substituída em 09/11/2026                                          |
 | `politica-de-privacidade-2026-11-09` | 09/11/2026                                            | `73bafea7430910be042f4afa890eb02cbfab3450fd4fa30018487b67065050c5` | Vale até 07/01/2027                                                |
 | `politica-de-privacidade-2026-12-09` | 09/12/2026 (ADR 0014)                                 | `02e8ad2ef6b5cae2a8b88be51686197a26040f043e18c733c6e0ae377bbc2824` | Vale de 08/01/2027 a 09/01/2027                                    |
@@ -241,6 +242,19 @@ da 1.6, e as fontes de cada mudança estão em
 [TERMS-DRAFT.md](../v1.0/TERMS-DRAFT.md#versão-17-de-12122026). O dono aprova
 o texto na PR. As organizações existentes aceitam a 1.7 até 11/01/2027,
 meia-noite de Brasília, inclusive as que ainda não tinham aceitado a 1.6.
+
+A versão 1.8, `termos-de-uso-2026-12-13`, entra no console em 13/12/2026.
+Ela acompanha a PR #724: na seção 5A, o anual sobe para qualquer plano anual
+maior, o Essencial para o Intermediário ou o Grande e o Intermediário para o
+Grande, mais de uma vez no mesmo período, pela diferença dos anuais a partir
+do plano do mês em curso; cada mudança se desfaz nos 7 dias do próprio
+pagamento, da última para a primeira, e volta ao plano anterior a ela. Ela
+também aplica a troca de nomes da #736: "painel" no lugar de "console" e
+"projeto" no lugar de "integração". O resto do texto é o da 1.7, e as fontes
+de cada mudança estão em
+[TERMS-DRAFT.md](../v1.0/TERMS-DRAFT.md#versão-18-de-13122026). O dono aprova
+o texto na PR. As organizações existentes aceitam a 1.8 até 12/01/2027,
+meia-noite de Brasília, inclusive as que ainda não tinham aceitado a 1.7.
 
 Cada versão é um arquivo `arquivo/termos-de-uso-AAAA-MM-DD.md`, imutável, no
 subconjunto aceito pelo console, e o servidor guarda a versão, o SHA-256 e a

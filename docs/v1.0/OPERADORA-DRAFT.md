@@ -2,7 +2,7 @@
 
 > **Publicada em 01/11/2026 (#428), como parte dos termos de uso 1.0.** O
 > texto em vigor, com o anexo técnico, está no fim do arquivo dos termos em
-> vigor, [`termos-de-uso-2026-12-12.md`](../termos/arquivo/termos-de-uso-2026-12-12.md),
+> vigor, [`termos-de-uso-2026-12-13.md`](../termos/arquivo/termos-de-uso-2026-12-13.md),
 > aceito no console por um Proprietário de cada organização, com versão e
 > SHA-256 registrados ([Termos](../termos/README.md#termos-de-uso)). Até a
 > versão 1.4, a [guarda D01](../plataforma/RETENTION.md#guarda-após-o-encerramento-d01)
