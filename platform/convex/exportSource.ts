@@ -67,7 +67,9 @@ export async function readBatch(
     !job ||
     job.state !== "running" ||
     job.sequence !== args.sequence ||
-    job.expiresAt <= args.now
+    job.expiresAt <= args.now ||
+    // The NFS-e of a competence are read by `exportNfse.read`.
+    job.selection.kind === "nfse-competence"
   )
     return deny("NOT_FOUND");
   await exportAllowed(ctx, job, args.now);
@@ -467,7 +469,16 @@ function exportedOriginal(artifact: Doc<"documentArtifacts"> | undefined) {
 }
 export const start = internalQuery({
   args: { ...stepArgs, now: v.number() },
-  returns: v.union(v.null(), v.object({ checkpoint: v.string(), header: v.string() })),
+  returns: v.union(
+    v.null(),
+    v.object({
+      checkpoint: v.string(),
+      header: v.string(),
+      // `nfse`: the ZIP and report of `exportNfse` (#746), not the JSON Lines package.
+      format: v.union(v.literal("jsonl"), v.literal("nfse")),
+      requestedAt: v.number(),
+    }),
+  ),
   handler: async (ctx, args) => {
     const job = await ctx.db.get("documentExports", args.exportId);
     if (
@@ -480,6 +491,8 @@ export const start = internalQuery({
     await exportAllowed(ctx, job, args.now);
     return {
       checkpoint: job.checkpoint,
+      format: job.selection.kind === "nfse-competence" ? ("nfse" as const) : ("jsonl" as const),
+      requestedAt: job.createdAt,
       header: JSON.stringify({
         type: "manifest",
         format: "freecorps-documents/1",

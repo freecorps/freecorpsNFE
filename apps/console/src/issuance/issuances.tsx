@@ -31,6 +31,7 @@ import {
   nfseProfileArgs,
 } from "../lib/page-queries";
 import { IssuanceForm, SimulatorTip } from "./issuance-form";
+import { CompetenceExport } from "./competence-export";
 import {
   ProductionNote,
   ProductionSummary,
@@ -866,6 +867,7 @@ function IssuanceList({
           cancelamentos.
         </p>
       )}
+      <CompetenceExport scope={scope} />
       <Card label="Filtros de emissões">
         <FilterFrame narrow={narrow} filtered={filtered}>
           <form

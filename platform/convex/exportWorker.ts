@@ -10,6 +10,15 @@ import { resolveParts } from "./documentContentNode";
 import { part, type ContentNeed } from "./lib/documentContentPlan";
 import { payloadOf } from "./lib/documentCore";
 import { readOriginal } from "./lib/documentOriginalRead";
+import { zipSync } from "fflate";
+import {
+  accumulate,
+  finishConference,
+  reportHeader,
+  reportRow,
+  reportSummary,
+  type NfseCheckpoint,
+} from "./lib/nfseExport";
 
 export const run = internalAction({
   args: { exportId: v.id("documentExports"), sequence: v.number() },
@@ -53,6 +62,77 @@ async function resolveRecords(ctx: ActionCtx, records: string, needs: string) {
     })
     .join("\n");
 }
+const sha256Of = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+async function storePart(ctx: ActionCtx, bytes: Uint8Array, type: string) {
+  const storageId = await ctx.storage.store(new Blob([Uint8Array.from(bytes)], { type }));
+  return { storageId, sha256: sha256Of(bytes), size: bytes.length };
+}
+/**
+ * One step of an NFS-e export (#746): up to 40 pages of issuances or 4 MiB of XML. Each XML is
+ * the stored file, checked against its size and SHA-256 and put in the ZIP unchanged; a note
+ * whose XML is missing or differs stays out of the ZIP and is flagged in the report, so the
+ * accountant receives what exists and sees what is missing. Retrying the step reads the same
+ * pages again: the sequence fence of `exports.commit` publishes one part only.
+ */
+async function runNfseExport(
+  ctx: ActionCtx,
+  args: { exportId: Id<"documentExports">; sequence: number },
+  start: { checkpoint: string; requestedAt: number },
+): Promise<null> {
+  let state = JSON.parse(start.checkpoint) as NfseCheckpoint;
+  const files: Record<string, [Uint8Array, { mtime: Date }]> = {};
+  const rows: string[] = args.sequence === 0 ? [reportHeader()] : [];
+  let bytes = 0,
+    done = false;
+  for (let n = 0; n < 40 && bytes < 4 * 1024 * 1024 && !done; n++) {
+    const page = await ctx.runQuery(internal.exportNfse.read, {
+      ...args,
+      now: Date.now(),
+      cursor: state.cursor,
+    });
+    let conference = state.conference;
+    for (const entry of page.entries) {
+      const read: Array<[string, Uint8Array]> = [];
+      for (const file of entry.files) {
+        if (file.size > 10 * 1024 * 1024) break;
+        const blob = await ctx.storage.get(file.storageId);
+        const content = blob ? new Uint8Array(await blob.arrayBuffer()) : null;
+        if (!content || content.length !== file.size || sha256Of(content) !== file.sha256) break;
+        read.push([file.path, content]);
+      }
+      const available = !entry.missing && read.length === entry.files.length;
+      if (available)
+        for (const [path, content] of read) {
+          // The request time, so the same notes always give the same ZIP bytes.
+          files[path] = [content, { mtime: new Date(start.requestedAt) }];
+          bytes += content.length;
+        }
+      rows.push(reportRow(entry, available));
+      conference = accumulate(conference, entry, available);
+    }
+    done = page.done;
+    state = { phase: done ? "done" : "nfse", cursor: page.cursor, conference };
+  }
+  const conference = done ? finishConference(state.conference) : undefined;
+  if (conference) rows.push(...reportSummary(conference));
+  const zip = Object.keys(files).length
+    ? await storePart(ctx, zipSync(files, { level: 6 }), "application/zip")
+    : undefined;
+  const report = rows.length
+    ? await storePart(ctx, new TextEncoder().encode(rows.join("\r\n") + "\r\n"), "text/csv")
+    : undefined;
+  if ((zip?.size ?? 0) + (report?.size ?? 0) > 20 * 1024 * 1024)
+    throw new Error("EXPORT_LIMIT_EXCEEDED");
+  await ctx.runMutation(internal.exports.commit, {
+    ...args,
+    checkpoint: JSON.stringify(state),
+    done,
+    ...(zip ? { part: zip } : {}),
+    ...(report ? { report } : {}),
+    ...(conference ? { conference } : {}),
+  });
+  return null;
+}
 export async function runExport(
   ctx: ActionCtx,
   args: { exportId: Id<"documentExports">; sequence: number },
@@ -60,6 +140,7 @@ export async function runExport(
   const start = await ctx.runQuery(internal.exportSource.start, { ...args, now: Date.now() });
   if (!start) return null;
   if (!(await ctx.runMutation(internal.exports.reservePart, args))) return null;
+  if (start.format === "nfse") return runNfseExport(ctx, args, start);
   let checkpoint = start.checkpoint,
     done = false,
     bytes = 0;
