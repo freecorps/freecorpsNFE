@@ -169,7 +169,8 @@ function productsOf(lines: Json | undefined) {
       ref(obj(obj(line?.pricing)?.price_details)?.product) ??
       ref(obj(line?.price)?.product) ??
       ref(obj(line?.plan)?.product);
-    if (product?.startsWith("prod_")) found.add(product);
+    // `prod_…`, or the id the account chose when it created the product.
+    if (product) found.add(product);
     else productsIncomplete = true;
   }
   const products = [...found];

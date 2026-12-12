@@ -1251,14 +1251,32 @@ describe("conexão Stripe", () => {
       ["evt_rb1", "refund", "CANCEL_SUGGESTED"],
       ["evt_ra1", "refund", "NO_ISSUANCE"],
     ]);
-    // A person who knows the mixed invoice is A's releases it in A; it issues once.
-    const mixed = (await events(f)).find(
-      (e) => e.connectionId === a && e.stripeEventId === "evt_m1",
-    )!;
-    await f.owner.mutation(api.stripe.retryEvent, { eventId: mixed._id });
-    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
-    const released = await f.t.run((ctx) => ctx.db.get("stripeEvents", mixed._id));
-    expect(released).toMatchObject({ state: "issued", scopeConfirmedBy: expect.any(String) });
+    // A full refund of the checkout held by the scope stops it in both connections.
+    await both(refundOf("ch_9", "pi_9", "evt_r9"));
+    for (const connectionId of [a, b])
+      expect((await rows(connectionId)).filter(([e]) => e === "evt_cs9" || e === "evt_r9")).toEqual(
+        [
+          ["evt_cs9", "ignored", "CHARGE_REVERSED"],
+          ["evt_r9", "refund", "ISSUANCE_STOPPED"],
+        ],
+      );
+    // A person who knows the mixed invoice is A's releases it in A; it issues once. Released in B
+    // too, it stays the same payment: no second NFS-e.
+    const held = async (connectionId: Id<"stripeConnections">) =>
+      (await events(f)).find(
+        (e) => e.connectionId === connectionId && e.stripeEventId === "evt_m1",
+      )!;
+    const step = async () => {
+      vi.runOnlyPendingTimers();
+      await f.t.finishInProgressScheduledFunctions();
+    };
+    const inA = await held(a);
+    await f.owner.mutation(api.stripe.retryEvent, { eventId: inA._id });
+    await step();
+    expect(await held(a)).toMatchObject({ state: "issued", scopeConfirmedBy: expect.any(String) });
+    await f.owner.mutation(api.stripe.retryEvent, { eventId: (await held(b))._id });
+    await step();
+    expect(await held(b)).toMatchObject({ state: "ignored", code: "DUPLICATE_CHARGE" });
     expect(await issuances(f)).toHaveLength(4);
   });
 
@@ -1295,6 +1313,15 @@ describe("conexão Stripe", () => {
       active: true,
     });
     expect(saved.config.products).toEqual(["prod_A"]);
+    // The id the account chose for a product is a product id too.
+    const custom = await f.owner.mutation(api.stripe.updateConnection, {
+      connectionId: id,
+      expectedVersion: saved.version,
+      name: connection.name,
+      config: config({ products: ["prod_A", "plano-ouro"] }),
+      active: true,
+    });
+    expect(custom.config.products).toEqual(["prod_A", "plano-ouro"]);
     // Completing the taker is not vouching for the scope: the checkout names no product.
     const held = (await events(f))[1]!;
     await f.owner.mutation(api.stripe.completeEvent, {
@@ -1334,6 +1361,15 @@ describe("conexão Stripe", () => {
     expect(await code(f.owner.mutation(api.stripe.retryEvent, { eventId: foreign._id }))).toBe(
       "STRIPE_EVENT_NOT_RELEASABLE",
     );
+    // Completing the taker again is still not vouching for it.
+    await f.owner.mutation(api.stripe.completeEvent, {
+      eventId: held._id,
+      taker: (await f.t.run((ctx) => ctx.db.get("stripeEvents", held._id)))!.taker!,
+    });
+    await step();
+    const again = (await f.t.run((ctx) => ctx.db.get("stripeEvents", held._id)))!;
+    expect(again).toMatchObject({ state: "failed", code: "STRIPE_SCOPE_UNKNOWN" });
+    expect(again.scopeConfirmedBy).toBe(undefined);
     // Retrying the held checkout is the person vouching for it.
     await f.owner.mutation(api.stripe.retryEvent, { eventId: held._id });
     await step();
@@ -1350,7 +1386,12 @@ describe("conexão Stripe", () => {
       ),
     );
     expect((await events(f))[3]).toMatchObject({ state: "issued" });
-    for (const products of [["prod_x-1"], Array.from({ length: 51 }, (_, i) => `prod_${i}`)])
+    for (const products of [
+      ["prod_A B"],
+      ["prod_A,prod_B"],
+      Array.from({ length: 51 }, (_, i) => `prod_${i}`),
+      Array.from({ length: 51 }, () => "prod_A"),
+    ])
       expect(
         await code(
           f.owner.mutation(api.stripe.createConnection, {

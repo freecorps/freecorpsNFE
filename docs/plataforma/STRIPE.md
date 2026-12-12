@@ -89,7 +89,8 @@ reativar a conexão exige a liberação da emissão valendo
 Uma conta Stripe pode cobrar por mais de uma aplicação, e o endpoint recebe os
 eventos de todas. Sem `products`, padrão das conexões criadas antes do escopo
 (#745), toda cobrança paga do endpoint emite, como sempre emitiu. Com a lista,
-a conexão emite só a cobrança cujas linhas são todas de um produto dela. O
+a conexão emite só a cobrança cujas linhas são todas de um produto dela: o
+`prod_…` do Stripe, ou o id que a conta escolheu ao criar o produto. O
 servidor confere o escopo ao gravar o evento e de novo antes de pedir a
 emissão, inclusive na liberação por uma pessoa e depois de mudar a lista.
 
@@ -107,10 +108,13 @@ linha; inclua na lista o produto da taxa, se ele for outro.
 | Sem produto em alguma linha, `lines.has_more`, mais de 20 produtos, ou evento sem linhas (Checkout) | `failed` com `STRIPE_SCOPE_UNKNOWN` |
 
 A fatura mista nunca vai inteira para uma aplicação por causa de uma linha. O
-evento retido pelo escopo espera uma pessoa: "Tentar novamente" (ou "Completar
-dados") grava quem liberou em `scopeConfirmedBy` e emite pelo valor da
-cobrança. O `OUT_OF_SCOPE` não se libera; para emiti-lo, inclua o produto na
-lista antes de o evento chegar. Reentregar o mesmo evento não faz nada: a linha
+evento retido pelo escopo espera uma pessoa com escrita na empresa: "Tentar
+novamente", com confirmação no console, grava quem liberou em
+`scopeConfirmedBy` e emite pelo valor inteiro da cobrança; completar o tomador
+não vale como confirmação. Liberada numa conexão, a mesma cobrança retida em
+outra conexão da empresa e do ambiente fica `DUPLICATE_CHARGE`. O
+`OUT_OF_SCOPE` não se libera; para emiti-lo, inclua o produto na lista antes
+de o evento chegar. Reentregar o mesmo evento não faz nada: a linha
 é deduplicada pelo id do Stripe.
 
 O evento do Checkout (`checkout.session.*`) não traz as linhas. Com a lista

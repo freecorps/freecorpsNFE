@@ -207,7 +207,10 @@ function EventRow({
   const customer = e.charge?.customer;
   const rejected = e.state === "issued" && e.issuance?.state === "rejected" && !e.reversed;
   const cancelFailed = e.state === "refund" && e.refundAction === "failed";
-  const canComplete = Boolean(e.charge) && (e.state === "pending_data" || e.state === "failed");
+  // Held by the connection's product scope: only an explicit retry vouches for the charge (#745).
+  const scopeHeld = e.state === "failed" && Boolean(e.code?.startsWith("STRIPE_SCOPE_"));
+  const canComplete =
+    Boolean(e.charge) && !scopeHeld && (e.state === "pending_data" || e.state === "failed");
   const canRetry = Boolean(e.charge) && !e.reversed && (e.state === "failed" || rejected);
   function runRetry() {
     return run(() => retry({ eventId: e.id }));
@@ -235,7 +238,7 @@ function EventRow({
             <Button
               size="sm"
               disabled={busy}
-              onClick={() => (rejected ? setConfirm(true) : void runRetry())}
+              onClick={() => (rejected || scopeHeld ? setConfirm(true) : void runRetry())}
             >
               Tentar novamente
             </Button>
@@ -294,9 +297,13 @@ function EventRow({
         open={confirm}
         onOpenChange={setConfirm}
         tone="primary"
-        title="Emitir de novo esta cobrança?"
-        description="A nota anterior foi rejeitada e o número dela fica consumido. O novo pedido usa outro número de DPS."
-        confirmLabel="Emitir de novo"
+        title={scopeHeld ? "Esta cobrança é desta aplicação?" : "Emitir de novo esta cobrança?"}
+        description={
+          scopeHeld
+            ? "A nota sai pelo valor inteiro da cobrança, com todas as linhas. Confirme só se nenhuma delas é de outra aplicação na mesma conta Stripe."
+            : "A nota anterior foi rejeitada e o número dela fica consumido. O novo pedido usa outro número de DPS."
+        }
+        confirmLabel={scopeHeld ? "Emitir por esta conexão" : "Emitir de novo"}
         busyLabel="Enviando…"
         onConfirm={runRetry}
         returnFocusTo={() => row.current}
