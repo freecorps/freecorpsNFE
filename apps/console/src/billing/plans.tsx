@@ -41,6 +41,22 @@ export function price(cents: number) {
 const lastTier = (term: Term) => term.segments.at(-1)?.tier ?? term.tier;
 const monthsLeft = (months: number) =>
   months === 1 ? "pelo último mês" : `pelos ${months} meses restantes`;
+type UpgradeOffer = Term["upgrades"][number];
+/** The line under the upgrade buttons; the months are said once only when every offer shares them. */
+function upgradeHelp(offers: UpgradeOffer[], closed: (item: UpgradeOffer) => boolean) {
+  const open = offers.filter((item) => !closed(item));
+  if (open.length === 0) return "Pelo cartão, a mudança fecha nas últimas 72 horas do plano anual.";
+  const shared = open.every((item) => item.months === open[0]?.months)
+    ? open[0]?.months
+    : undefined;
+  const list = open
+    .map(
+      (item) =>
+        `${tierNames[item.tier]} por ${price(item.amountCents)}${shared === undefined ? ` ${monthsLeft(item.months)}` : ""}`,
+    )
+    .join(" ou ");
+  return `${list}${shared === undefined ? "" : `, ${monthsLeft(shared)}`}, com o mês corrente inteiro. O fim do plano anual não muda.`;
+}
 /**
  * Annual codes (ADR 0010, decision 9), shared with the billing card. `SUBSCRIPTION_RENEWING`
  * names the console's button for "Não renovar".
@@ -183,7 +199,9 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
     selection?.kind === "upgrade"
       ? upgradable?.upgrades.find((item) => item.tier === selection.tier)
       : undefined;
-  const upgradeClosed = !!upgradable && Date.now() >= upgradable.upgrades[0]!.closesAt;
+  // Each upgrade carries its own window and months: nothing assumes they match.
+  const closed = (item: { closesAt: number }) => Date.now() >= item.closesAt;
+  const chosenClosed = !!chosen && closed(chosen);
   async function confirm() {
     if (!canManage) return failure(new ConvexError({ code: "ACCESS_DENIED" }));
     setMessage("");
@@ -275,7 +293,7 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
                 {term.upgrades.map((item) => (
                   <Button
                     key={item.tier}
-                    disabled={blocked || upgradeClosed}
+                    disabled={blocked || closed(item)}
                     onClick={() => {
                       setMessage("");
                       setSelection({ kind: "upgrade", tier: item.tier });
@@ -284,15 +302,7 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
                     Mudar para {tierNames[item.tier]} anual
                   </Button>
                 ))}
-                <p className="gestao-help">
-                  {upgradeClosed
-                    ? "Pelo cartão, a mudança fecha nas últimas 72 horas do plano anual."
-                    : `${term.upgrades
-                        .map((item) => `${tierNames[item.tier]} por ${price(item.amountCents)}`)
-                        .join(
-                          " ou ",
-                        )}, ${monthsLeft(term.upgrades[0]!.months)}, com o mês corrente inteiro. O fim do plano anual não muda.`}
-                </p>
+                <p className="gestao-help">{upgradeHelp(term.upgrades, closed)}</p>
               </>
             ) : null
           }
@@ -457,7 +467,7 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
         confirmDisabled={
           !canManage ||
           (selection?.kind === "free" && !data.availability.canClaimFree) ||
-          (selection?.kind === "upgrade" && (!chosen || upgradeClosed))
+          (selection?.kind === "upgrade" && (!chosen || chosenClosed))
         }
       >
         {selection?.kind === "upgrade" ? (

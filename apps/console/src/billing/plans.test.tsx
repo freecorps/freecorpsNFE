@@ -486,6 +486,37 @@ it("an Essencial term offers the Intermediário and the Grande, each at its own 
   vi.unstubAllGlobals();
 });
 
+it("each upgrade button follows its own window and months", () => {
+  clock();
+  const offers = (intermediateClosesAt: number) => ({
+    ...annualOn(),
+    terms: [
+      term({
+        tier: "essential",
+        upgrades: [
+          upgrade({ tier: "intermediate", amountCents: 99000, closesAt: intermediateClosesAt }),
+          upgrade({ tier: "large", amountCents: 449000, months: 11 }),
+        ],
+      }),
+    ],
+  });
+  state.data = offers(END - 72 * 3600_000);
+  const view = show();
+  const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
+  expect(
+    screen.getByText(
+      /^Intermediário por R\$\s990,00 pelos 12 meses restantes ou Grande por R\$\s4\.490,00 pelos 11 meses restantes, com o mês/,
+    ),
+  ).toBeTruthy();
+  state.data = offers(NOW);
+  view.rerender(<Plans org={org} contextKey="entry-one" />);
+  expect(button("Mudar para Intermediário anual").disabled).toBe(true);
+  expect(button("Mudar para Grande anual").disabled).toBe(false);
+  expect(
+    screen.getByText(/^Grande por R\$\s4\.490,00, pelos 11 meses restantes, com o mês/),
+  ).toBeTruthy();
+});
+
 it("only managers see the upgrade", () => {
   state.data = { ...annualOn(), terms: [term({ upgrades: [upgrade()] })] };
   show("viewer");
