@@ -44,7 +44,12 @@ serviço.
 
 ## Conclusão
 
-Ainda não há fonte oficial para o `cIndOp`, o CST e o `cClassTrib` da
-exportação do 01.05. A recusa (`ISSUANCE_EXPORT_IBSCBS_UNSUPPORTED`) continua
-e, para a Freecorps, passa a valer nas competências a partir de 03/2027
+Nas fontes lidas nesta pesquisa (a página RTC e as notícias do Portal NFS-e
+de 13/11 a 08/12/2026) e nas da
+[pesquisa de 08/12/2026](../2026-12-08/README.md#classificação-ibscbs-da-exportação)
+(Anexo VIII e calculadora da RFB), nenhuma classifica o `cIndOp`, o CST e o
+`cClassTrib` da exportação do 01.05. Outros canais oficiais, como respostas
+de consulta ou orientações da Prefeitura, não foram consultados aqui. A
+recusa (`ISSUANCE_EXPORT_IBSCBS_UNSUPPORTED`) continua e, para a Freecorps,
+passa a valer nas competências a partir de 03/2027
 ([#783](https://github.com/freecorps/freecorpsNFE/issues/783)).
