@@ -50,10 +50,11 @@ const content: Record<Mode, { title: string; description: string; submit: string
 /**
  * The server answers signup, new code and recovery the same way whether or not an account
  * exists (no account oracle). The texts say what happens in each case without telling which.
+ * After signup (#763) the card speaks first to who just signed up, the code to look for, and only
+ * then, in secondary text equal for everyone, to who already had an account or an e-mail outside
+ * the authorized list. It never states that the account was created or the code sent.
  */
-const SIGNUP_SENT = local
-  ? "Se ainda não houver uma conta com este e-mail, enviamos um código de verificação para ele. Se você já tem conta, entre ou recupere a senha."
-  : "Se ainda não houver uma conta com este e-mail e ele estiver autorizado neste painel, enviamos um código de verificação para ele. Se você já tem conta, entre ou recupere a senha.";
+const SIGNUP_AUTHORIZED = local ? "" : "O código só chega a e-mail autorizado neste painel. ";
 const CODE_RESENT =
   "Se este e-mail tiver um cadastro aguardando verificação, enviamos um novo código. Use sempre o código mais recente.";
 const RECOVERY_SENT =
@@ -302,11 +303,20 @@ export function AccountForm({ mode }: { mode: Mode }) {
           <>
             {mode === "signup" && done ? (
               <div className="auth-card__description" role="status">
-                <Callout tone="info">
-                  <p>{SIGNUP_SENT}</p>
-                </Callout>
+                <p>
+                  Procure o código de verificação de oito dígitos na caixa de entrada de{" "}
+                  <strong>{email.trim()}</strong>. Ele vale por dez minutos.
+                </p>
                 <p className="auth-note">
-                  Código enviado para <strong>{email.trim()}</strong>. Ele vale por dez minutos.
+                  {SIGNUP_AUTHORIZED}Já tem conta com este e-mail?{" "}
+                  <Link to="/login" search={forward} onClick={() => rememberEmail(email)}>
+                    Entre
+                  </Link>{" "}
+                  ou{" "}
+                  <Link to="/forgot-password" search={forward} onClick={() => rememberEmail(email)}>
+                    recupere a senha
+                  </Link>
+                  .
                 </p>
               </div>
             ) : (

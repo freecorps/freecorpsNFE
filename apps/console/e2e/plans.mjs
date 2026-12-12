@@ -181,7 +181,7 @@ await withLocalBrowser(root, "plans", async () => {
     await page.getByLabel("Senha", { exact: true }).fill(password);
     await page.getByRole("button", { name: "Criar conta", exact: true }).click();
     await page
-      .getByText("Se ainda não houver uma conta com este e-mail", { exact: false })
+      .getByText("Procure o código de verificação de oito dígitos", { exact: false })
       .waitFor();
     step("verify-and-login-ui");
     const messages = await rpc("query", "mail:inbox", { email });
