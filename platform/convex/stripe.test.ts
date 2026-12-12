@@ -11,6 +11,7 @@ import {
   planIssuance,
   readCharge,
   readEnvelope,
+  scopeOf,
   verifyStripeSignature,
   type StripeEnvelope,
 } from "./lib/stripeEvent";
@@ -346,6 +347,59 @@ describe("leitura do evento do Stripe", () => {
       const reading = readCharge(envelope(plain));
       expect(reading.kind === "charge" && "invoiced" in reading.charge).toBe(false);
     }
+  });
+
+  it("lê o produto de cada linha da fatura nas formas de API e diz quando a lista não é completa (#745)", () => {
+    const products = (lines: object) =>
+      (readCharge(envelope(invoicePaid({ lines }))) as { charge: StripeCharge }).charge;
+    // API 2025-03-31 on, earlier `price.product` (id or expanded) and `plan.product`, repeated.
+    expect(
+      products({
+        data: [
+          { pricing: { type: "price_details", price_details: { product: "prod_A" } } },
+          { price: { id: "price_1", product: "prod_B" } },
+          { price: { product: { id: "prod_C", object: "product" } } },
+          { plan: { product: "prod_A" } },
+        ],
+      }),
+    ).toMatchObject({ products: ["prod_A", "prod_B", "prod_C"] });
+    expect(products({ data: [{ price: { product: "prod_A" } }] }).productsIncomplete).toBe(
+      undefined,
+    );
+    // A line with no product, or lines the event left out.
+    expect(
+      products({ data: [{ price: { product: "prod_A" } }, { description: "Ajuste" }] }),
+    ).toMatchObject({ products: ["prod_A"], productsIncomplete: true });
+    expect(products({ data: [{ price: { product: "prod_A" } }], has_more: true })).toMatchObject({
+      productsIncomplete: true,
+    });
+    // A checkout event carries no lines.
+    const session = (readCharge(envelope(checkout())) as { charge: StripeCharge }).charge;
+    expect(session.products).toBe(undefined);
+  });
+
+  it("decide o escopo pelos produtos de todas as linhas, nunca por uma só (#745)", () => {
+    const {
+      products: _,
+      productsIncomplete: __,
+      ...base
+    } = (readCharge(envelope(invoicePaid())) as { charge: StripeCharge }).charge;
+    const charge = (products?: string[], productsIncomplete?: true) =>
+      ({
+        ...base,
+        ...(products ? { products } : {}),
+        ...(productsIncomplete ? { productsIncomplete } : {}),
+      }) as StripeCharge;
+    const scoped = config({ products: ["prod_A", "prod_A2"] });
+    expect(scopeOf(config(), charge())).toBe("in");
+    expect(scopeOf(config({ products: [] }), charge(["prod_B"]))).toBe("in");
+    expect(scopeOf(scoped, charge(["prod_A", "prod_A2"]))).toBe("in");
+    expect(scopeOf(scoped, charge(["prod_B"]))).toBe("OUT_OF_SCOPE");
+    expect(scopeOf(scoped, charge(["prod_A", "prod_B"]))).toBe("STRIPE_SCOPE_MIXED");
+    expect(scopeOf(scoped, charge(["prod_A", "prod_B"], true))).toBe("STRIPE_SCOPE_MIXED");
+    expect(scopeOf(scoped, charge(["prod_A"], true))).toBe("STRIPE_SCOPE_UNKNOWN");
+    expect(scopeOf(scoped, charge(["prod_B"], true))).toBe("STRIPE_SCOPE_UNKNOWN");
+    expect(scopeOf(scoped, charge())).toBe("STRIPE_SCOPE_UNKNOWN");
   });
 
   it("separa rua e número da linha única do Stripe", () => {
@@ -1208,6 +1262,251 @@ describe("conexão Stripe", () => {
       ["evt_refund_1", "refund", "CANCEL_SUGGESTED", null],
     ]);
     expect(await f.t.run((ctx) => ctx.db.query("issuanceCancellations").collect())).toHaveLength(0);
+  });
+
+  it("duas aplicações na mesma conta Stripe: cada conexão emite só as cobranças dos seus produtos (#745)", async () => {
+    const f = await fixture();
+    // Application A sells a plan (prod_A) with a setup fee (prod_A2); application B sells prod_B.
+    const a = await connect(f, { products: ["prod_A", "prod_A2"] });
+    const b = await connect(f, { products: ["prod_B"] });
+    const line = (product: string, description = product) => ({
+      description,
+      pricing: { type: "price_details", price_details: { price: `price_${product}`, product } },
+    });
+    const invoice = (id: string, pi: string, lines: object[], event: string) =>
+      invoicePaid({ id, payment_intent: pi, lines: { data: lines, has_more: false } }, event);
+    // Every event reaches both endpoints, as Stripe does with two endpoints of one account.
+    const both = async (event: object) => {
+      await deliver(f, a, event);
+      await deliver(f, b, event);
+    };
+    // First subscription invoice of A, with the setup fee; then a renewal with a proration line.
+    await both(invoice("in_a1", "pi_a1", [line("prod_A"), line("prod_A2")], "evt_a1"));
+    await both(
+      invoice("in_a2", "pi_a2", [line("prod_A"), line("prod_A", "Ajuste proporcional")], "evt_a2"),
+    );
+    // B's invoice.
+    await both(invoice("in_b1", "pi_b1", [line("prod_B")], "evt_b1"));
+    // A mixed invoice: never attributed whole to one application.
+    await both(invoice("in_m1", "pi_m1", [line("prod_A"), line("prod_B")], "evt_m1"));
+    // A one-off Checkout carries no lines.
+    await both(checkout({ id: "cs_9", payment_intent: "pi_9" }, "evt_cs9"));
+    // Stripe resends one event: no second effect.
+    await both(invoice("in_a1", "pi_a1", [line("prod_A"), line("prod_A2")], "evt_a1"));
+    const rows = async (connectionId: Id<"stripeConnections">) =>
+      (await events(f))
+        .filter((e) => e.connectionId === connectionId)
+        .map((e) => [e.stripeEventId, e.state, e.code ?? null]);
+    expect(await rows(a)).toEqual([
+      ["evt_a1", "issued", null],
+      ["evt_a2", "issued", null],
+      ["evt_b1", "ignored", "OUT_OF_SCOPE"],
+      ["evt_m1", "failed", "STRIPE_SCOPE_MIXED"],
+      ["evt_cs9", "failed", "STRIPE_SCOPE_UNKNOWN"],
+    ]);
+    expect(await rows(b)).toEqual([
+      ["evt_a1", "ignored", "OUT_OF_SCOPE"],
+      ["evt_a2", "ignored", "OUT_OF_SCOPE"],
+      ["evt_b1", "issued", null],
+      ["evt_m1", "failed", "STRIPE_SCOPE_MIXED"],
+      ["evt_cs9", "failed", "STRIPE_SCOPE_UNKNOWN"],
+    ]);
+    expect(await issuances(f)).toHaveLength(3);
+    // A refund of B's charge finds no note in A; the one of A's charge reaches A's note only.
+    const refundOf = (charge: string, pi: string, event: string) => {
+      const r = refund(true, event);
+      return { ...r, data: { object: { ...r.data.object, id: charge, payment_intent: pi } } };
+    };
+    await both(refundOf("ch_b1", "pi_b1", "evt_rb1"));
+    await both(refundOf("ch_a1", "pi_a1", "evt_ra1"));
+    const reversals = async (connectionId: Id<"stripeConnections">) =>
+      (await rows(connectionId)).filter(([event]) => String(event).startsWith("evt_r"));
+    expect(await reversals(a)).toEqual([
+      ["evt_rb1", "refund", "NO_ISSUANCE"],
+      ["evt_ra1", "refund", "CANCEL_SUGGESTED"],
+    ]);
+    expect(await reversals(b)).toEqual([
+      ["evt_rb1", "refund", "CANCEL_SUGGESTED"],
+      ["evt_ra1", "refund", "NO_ISSUANCE"],
+    ]);
+    // A full refund of the checkout held by the scope stops it in both connections.
+    await both(refundOf("ch_9", "pi_9", "evt_r9"));
+    for (const connectionId of [a, b])
+      expect((await rows(connectionId)).filter(([e]) => e === "evt_cs9" || e === "evt_r9")).toEqual(
+        [
+          ["evt_cs9", "ignored", "CHARGE_REVERSED"],
+          ["evt_r9", "refund", "ISSUANCE_STOPPED"],
+        ],
+      );
+    // A person who knows the mixed invoice is A's releases it in A; it issues once. Released in B
+    // too, it stays the same payment: no second NFS-e.
+    const held = async (connectionId: Id<"stripeConnections">) =>
+      (await events(f)).find(
+        (e) => e.connectionId === connectionId && e.stripeEventId === "evt_m1",
+      )!;
+    const step = async () => {
+      vi.runOnlyPendingTimers();
+      await f.t.finishInProgressScheduledFunctions();
+    };
+    const inA = await held(a);
+    await f.owner.mutation(api.stripe.retryEvent, { eventId: inA._id });
+    await step();
+    expect(await held(a)).toMatchObject({ state: "issued", scopeConfirmedBy: expect.any(String) });
+    await f.owner.mutation(api.stripe.retryEvent, { eventId: (await held(b))._id });
+    await step();
+    expect(await held(b)).toMatchObject({ state: "ignored", code: "DUPLICATE_CHARGE" });
+    expect(await issuances(f)).toHaveLength(4);
+  });
+
+  it("o escopo vale de novo ao liberar, e a lista vazia mantém a emissão de toda cobrança (#745)", async () => {
+    const f = await fixture();
+    // Only the scheduled Stripe step: the fiscal worker would move the clock past the session.
+    const step = async () => {
+      vi.runOnlyPendingTimers();
+      await f.t.finishInProgressScheduledFunctions();
+    };
+    // An existing connection, with no scope: a charge with no product still issues.
+    const id = await connect(f);
+    await deliver(f, id, invoicePaid());
+    expect((await events(f))[0]).toMatchObject({ state: "issued" });
+    // Held for missing data before the scope existed.
+    await deliver(
+      f,
+      id,
+      checkout(
+        {
+          id: "cs_5",
+          payment_intent: "pi_5",
+          customer_details: { name: "Sem Endereço", address: { country: "CA" } },
+        },
+        "evt_cs5",
+      ),
+    );
+    const connection = (await f.t.run((ctx) => ctx.db.get("stripeConnections", id)))!;
+    const saved = await f.owner.mutation(api.stripe.updateConnection, {
+      connectionId: id,
+      expectedVersion: connection.version,
+      name: connection.name,
+      config: config({ products: [" prod_A ", "prod_A", ""] }),
+      active: true,
+    });
+    expect(saved.config.products).toEqual(["prod_A"]);
+    // The id the account chose for a product is a product id too.
+    const custom = await f.owner.mutation(api.stripe.updateConnection, {
+      connectionId: id,
+      expectedVersion: saved.version,
+      name: connection.name,
+      config: config({ products: ["prod_A", "plano-ouro"] }),
+      active: true,
+    });
+    expect(custom.config.products).toEqual(["prod_A", "plano-ouro"]);
+    // Completing the taker is not vouching for the scope: the checkout names no product.
+    const held = (await events(f))[1]!;
+    await f.owner.mutation(api.stripe.completeEvent, {
+      eventId: held._id,
+      taker: {
+        kind: "foreign",
+        nifAbsence: 2,
+        name: "Sem Endereço Inc.",
+        address: {
+          country: "CA",
+          city: "Toronto",
+          postalCode: "M5V 2T6",
+          state: "ON",
+          street: "King St W",
+          number: "100",
+          district: "N/A",
+        },
+      },
+    });
+    await step();
+    expect(await f.t.run((ctx) => ctx.db.get("stripeEvents", held._id))).toMatchObject({
+      state: "failed",
+      code: "STRIPE_SCOPE_UNKNOWN",
+    });
+    expect(await issuances(f)).toHaveLength(1);
+    // A charge of another product, recorded and then re-checked, is never issued, even released.
+    await deliver(
+      f,
+      id,
+      invoicePaid(
+        { id: "in_7", payment_intent: "pi_7", lines: { data: [{ price: { product: "prod_B" } }] } },
+        "evt_b7",
+      ),
+    );
+    const foreign = (await events(f))[2]!;
+    expect(foreign).toMatchObject({ state: "ignored", code: "OUT_OF_SCOPE" });
+    expect(await code(f.owner.mutation(api.stripe.retryEvent, { eventId: foreign._id }))).toBe(
+      "STRIPE_EVENT_NOT_RELEASABLE",
+    );
+    // Completing the taker again is still not vouching for it.
+    await f.owner.mutation(api.stripe.completeEvent, {
+      eventId: held._id,
+      taker: (await f.t.run((ctx) => ctx.db.get("stripeEvents", held._id)))!.taker!,
+    });
+    await step();
+    const again = (await f.t.run((ctx) => ctx.db.get("stripeEvents", held._id)))!;
+    expect(again).toMatchObject({ state: "failed", code: "STRIPE_SCOPE_UNKNOWN" });
+    expect(again.scopeConfirmedBy).toBe(undefined);
+    // Retrying the held checkout is the person vouching for it.
+    await f.owner.mutation(api.stripe.retryEvent, { eventId: held._id });
+    await step();
+    expect(await f.t.run((ctx) => ctx.db.get("stripeEvents", held._id))).toMatchObject({
+      state: "issued",
+    });
+    // A charge whose every line is of the scope issues by itself.
+    await deliver(
+      f,
+      id,
+      invoicePaid(
+        { id: "in_8", payment_intent: "pi_8", lines: { data: [{ price: { product: "prod_A" } }] } },
+        "evt_a8",
+      ),
+    );
+    expect((await events(f))[3]).toMatchObject({ state: "issued" });
+    for (const products of [
+      ["prod_A B"],
+      ["prod_A,prod_B"],
+      Array.from({ length: 51 }, (_, i) => `prod_${i}`),
+      Array.from({ length: 51 }, () => "prod_A"),
+    ])
+      expect(
+        await code(
+          f.owner.mutation(api.stripe.createConnection, {
+            ...f.where,
+            name: "x",
+            config: config({ products }),
+          }),
+        ),
+      ).toBe("STRIPE_PRODUCTS_INVALID");
+  });
+
+  it("a fatura gravada antes de o escopo estreitar não sai depois dele (#745)", async () => {
+    const f = await fixture();
+    const id = await connect(f, { products: ["prod_A"] });
+    const envelope = readEnvelope(
+      JSON.stringify(
+        invoicePaid({ lines: { data: [{ price: { product: "prod_A" } }] } }, "evt_q1"),
+      ),
+    ) as StripeEnvelope;
+    await f.t.mutation(internal.stripe.record, {
+      connectionId: id,
+      stripeEventId: envelope.id,
+      type: envelope.type,
+      livemode: envelope.livemode,
+      reading: readCharge(envelope),
+    });
+    const connection = (await f.t.run((ctx) => ctx.db.get("stripeConnections", id)))!;
+    await f.owner.mutation(api.stripe.updateConnection, {
+      connectionId: id,
+      expectedVersion: connection.version,
+      name: connection.name,
+      config: config({ products: ["prod_Z"] }),
+      active: true,
+    });
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await events(f))[0]).toMatchObject({ state: "ignored", code: "OUT_OF_SCOPE" });
+    expect(await issuances(f)).toHaveLength(0);
   });
 
   it("o registro já agenda a emissão: resposta perdida e reenvio não deixam o evento parado", async () => {

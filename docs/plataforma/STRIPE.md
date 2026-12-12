@@ -82,6 +82,52 @@ reativar a conexão exige a liberação da emissão valendo
 | `invoices`, `checkouts`                      | Faturas pagas (assinaturas) e Checkout avulso pago. Checkout que gera fatura emite uma vez só ([Um pagamento, uma nota](#um-pagamento-uma-nota)).        |
 | `foreignWithoutNif`                          | Cliente estrangeiro sem tax id: `hold` segura o evento; `not_required` emite com `nifAbsence` 2.                                                         |
 | `refundPolicy`                               | `notify` marca "cancelamento sugerido"; `cancel` pede o cancelamento sozinha.                                                                            |
+| `products`                                   | Ids `prod_…` (até 50) das cobranças desta conexão, para a conta Stripe compartilhada por mais de uma aplicação ([Escopo](#escopo-por-produto)).          |
+
+### Escopo por produto
+
+Uma conta Stripe pode cobrar por mais de uma aplicação, e o endpoint recebe os
+eventos de todas. Sem `products`, padrão das conexões criadas antes do escopo
+(#745), toda cobrança paga do endpoint emite, como sempre emitiu. Com a lista,
+a conexão emite só a cobrança cujas linhas são todas de um produto dela: o
+`prod_…` do Stripe, ou o id que a conta escolheu ao criar o produto. O
+servidor confere o escopo ao gravar o evento e de novo antes de pedir a
+emissão, inclusive na liberação por uma pessoa e depois de mudar a lista.
+
+O produto de cada linha da fatura vem de `lines.data[].pricing.price_details.product`
+(API 2025-03-31 em diante), `price.product` ou `plan.product` (versões
+anteriores). Primeira cobrança da assinatura, renovação, ajuste proporcional e
+taxa de implantação (`add_invoice_items` com um `price`) trazem o produto na
+linha; inclua na lista o produto da taxa, se ele for outro.
+
+| As linhas da cobrança                                                                               | Resultado                           |
+| --------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| Todas de produtos da lista                                                                          | Emite                               |
+| Todas de outros produtos                                                                            | `ignored` com `OUT_OF_SCOPE`        |
+| Da lista e de fora dela                                                                             | `failed` com `STRIPE_SCOPE_MIXED`   |
+| Sem produto em alguma linha, `lines.has_more`, mais de 20 produtos, ou evento sem linhas (Checkout) | `failed` com `STRIPE_SCOPE_UNKNOWN` |
+
+A fatura mista nunca vai inteira para uma aplicação por causa de uma linha. O
+evento retido pelo escopo espera uma pessoa com escrita na empresa: "Tentar
+novamente", com confirmação no console, grava quem liberou em
+`scopeConfirmedBy` e emite pelo valor inteiro da cobrança; completar o tomador
+não vale como confirmação. Liberada numa conexão, a mesma cobrança retida em
+outra conexão da empresa e do ambiente fica `DUPLICATE_CHARGE`. O
+`OUT_OF_SCOPE` não se libera; para emiti-lo, inclua o produto na lista antes
+de o evento chegar. Reentregar o mesmo evento não faz nada: a linha
+é deduplicada pelo id do Stripe.
+
+O evento do Checkout (`checkout.session.*`) não traz as linhas. Com a lista
+preenchida, o Checkout avulso fica retido; para que ele emita sozinho, crie a
+sessão com `invoice_creation: { enabled: true }` e mantenha as faturas ligadas
+em `invoices`: a fatura da sessão traz as linhas, decide pelo escopo e emite,
+e o checkout fica `CHECKOUT_INVOICED` ([Um pagamento, uma nota](#um-pagamento-uma-nota)).
+O Checkout de assinatura já emite pela fatura.
+
+Reembolso e disputa acham a nota pelo PaymentIntent da cobrança desta conexão.
+A cobrança `OUT_OF_SCOPE` não tem nota aqui: o reembolso dela fica
+`NO_ISSUANCE`. O reembolso total de uma cobrança retida pelo escopo a impede de
+sair, como o de qualquer cobrança retida.
 
 ## O que precisa vir do Stripe
 
@@ -190,13 +236,15 @@ guia. Tipos fora da lista recebem 200 e não são gravados.
 Códigos de `ignored`: `ZERO_AMOUNT`, `NOT_PAID`, `CHECKOUT_NOT_PAYMENT` (o
 checkout de assinatura gera a nota pela fatura), `CHECKOUT_INVOICED` (o
 checkout também gera fatura, que emite), `OUT_OF_MARKET`, `LIVEMODE_MISMATCH`,
-`TRIGGER_DISABLED`, `DUPLICATE_CHARGE`, `CONNECTION_DISABLED`,
+`TRIGGER_DISABLED`, `OUT_OF_SCOPE` (as linhas são todas de produtos fora do
+[escopo](#escopo-por-produto)), `DUPLICATE_CHARGE`, `CONNECTION_DISABLED`,
 `EVENT_MALFORMED`, `PAYMENT_LINKED` (o `invoice_payment.paid` guardou a ligação
 fatura → PaymentIntent), `PAYMENT_NOT_LINKED` (fatura paga fora do Stripe),
 `CHARGE_REVERSED` (reembolso total ou disputa perdida chegou antes da emissão;
 liberar a cobrança depois é recusado com `STRIPE_CHARGE_REVERSED`).
 
 Códigos de `failed`: `STRIPE_ACTIVITY_MISSING`, `STRIPE_CURRENCY_UNSUPPORTED`,
+`STRIPE_SCOPE_MIXED` e `STRIPE_SCOPE_UNKNOWN` ([escopo](#escopo-por-produto)),
 `NOT_FOUND` (conexão sem a concessão em dia) e qualquer código da emissão
 ([ISSUANCE.md](ISSUANCE.md#códigos-de-erro)).
 
@@ -326,3 +374,6 @@ organização desativa as conexões e, ao fim da janela, apaga conexões e event
   documentação do Stripe, não de um evento real.
 - Um evento perdido (endpoint fora do ar por mais de 3 dias) não é buscado no
   Stripe; reenvie pelo painel do Stripe.
+- O caminho do produto na linha da fatura (`pricing.price_details.product` na
+  API 2025-03-31 em diante) vem da referência da API do Stripe; os testes usam
+  faturas sintéticas, nenhuma entregue pelo Stripe.

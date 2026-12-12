@@ -20,6 +20,8 @@ export const MAX_CONNECTIONS = 5;
 export const MAX_EVENT_BYTES = 1_000_000;
 /** Seconds a `Stripe-Signature` timestamp may differ from now (Stripe's default tolerance). */
 export const SIGNATURE_TOLERANCE_S = 300;
+/** Products a connection may name in its scope (#745). */
+export const MAX_SCOPE_PRODUCTS = 50;
 export const DEFAULT_DESCRIPTION = "{itens} — cobrança {cobranca}, competência {periodo}";
 
 /** Who the software sells to. `both`: the country of the customer's address decides. */
@@ -45,6 +47,11 @@ export const stripeConnectionConfig = v.object({
   checkouts: v.boolean(),
   foreignWithoutNif: stripeForeignWithoutNif,
   refundPolicy: stripeRefundPolicy,
+  /**
+   * Scope of a Stripe account shared by more than one application (#745): the `prod_…` ids whose
+   * charges belong to this connection. Absent, every paid charge does, as before the scope existed.
+   */
+  products: v.optional(v.array(v.string())),
 });
 export type StripeConnectionConfig = Infer<typeof stripeConnectionConfig>;
 
@@ -103,6 +110,14 @@ export const stripeCharge = v.object({
    */
   invoicedAt: v.optional(v.number()),
   items: v.array(v.string()),
+  /**
+   * Invoice only: the distinct `prod_…` of its lines, checked against the connection's scope
+   * (#745). `productsIncomplete` when a line names no product or the event left lines out
+   * (`has_more`): the scope cannot tell the charge apart. Absent on checkouts, whose event carries
+   * no lines, and on events recorded before.
+   */
+  products: v.optional(v.array(v.string())),
+  productsIncomplete: v.optional(v.literal(true)),
   customer: stripeCustomer,
 });
 export type StripeCharge = Infer<typeof stripeCharge>;
