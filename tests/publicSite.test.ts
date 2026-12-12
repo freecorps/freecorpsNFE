@@ -513,7 +513,7 @@ describe("distribuição pública estática", () => {
     const pricing = parse(landing()).getElementById("planos");
     const text = pricing?.textContent ?? "";
     expect(text).not.toMatch(/ainda não abriu|catálogo (está )?desligado/i);
-    expect(text).toMatch(/contratação é pelo painel, em Uso e plano/);
+    expect(text).toMatch(/Escolha o plano ao criar a conta/);
     expect(pricing?.querySelector("a.btn[href^='/signup']")?.textContent).toMatch(
       /escolher o plano/,
     );

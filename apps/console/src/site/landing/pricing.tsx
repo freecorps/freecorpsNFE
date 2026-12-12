@@ -6,7 +6,7 @@ import { Arrow } from "./shell.tsx";
 // Plans, read from the catalog the server enforces (planCatalog.ts), so the
 // page never shows a price or quota the platform does not have. The catalog and
 // the annual term are on in production since 09/12/2026 (docs/plataforma/BILLING.md):
-// the owner or an admin buys in the console's Uso e plano, so the call leads to the
+// the plan is chosen at the signup and paid in the contracting step right after the organization is created, so the call leads to the
 // signup. Support response times stay out until they are measured.
 
 const integer = new Intl.NumberFormat("pt-BR");
@@ -99,9 +99,10 @@ export function Pricing() {
       <div className="section-head">
         <h2 id="pricing-title">Preço fechado. Sem taxa de implantação.</h2>
         <p>
-          A contratação é pelo painel, em Uso e plano, por quem é proprietário ou administrador da
-          organização. O plano Sandbox, o ambiente de teste, não tem custo nem pede cartão; a
-          captura e a emissão da empresa em produção começam no Essencial.
+          Escolha o plano ao criar a conta e pague no cartão logo depois de criar a organização.
+          Depois, quem é proprietário ou administrador muda o plano no painel, em Uso e plano. O
+          plano Sandbox, o ambiente de teste, não tem custo nem pede cartão; a captura e a emissão
+          da empresa em produção começam no Essencial.
         </p>
         <a className="btn btn-primary" href={destinationEntryHref("plano")}>
           Criar conta e escolher o plano

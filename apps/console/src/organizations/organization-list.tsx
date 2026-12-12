@@ -3,15 +3,20 @@ import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useConvexConnectionState, useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import { api } from "../../../../platform/convex/_generated/api";
-import { entrySearch, organizationEntry } from "../console-task";
+import { entryPlans, entrySearch, organizationEntry, type EntrySearch } from "../console-task";
+import { PLATFORM_PLANS } from "../../../../platform/convex/lib/planCatalog";
 import { organizationCapabilities } from "@freecorps/contracts/organizations";
 import { More } from "../lib/load-more";
 import { Button, buttonClass } from "../ui/button";
 import { FormField, Input, controlProps, focusField, type FieldErrors } from "../ui/form";
 import { Icon } from "../ui/icons";
-import { Card, EmptyState, Page, PageHeader, SkeletonBlock } from "../ui/layout";
+import { Callout, Card, EmptyState, Page, PageHeader, SkeletonBlock } from "../ui/layout";
 import { Pending, Feedback, failure, textField, labels } from "./organization-forms";
 import { preloadWhenIdle } from "../lib/when-idle";
+
+/** "Essencial mensal": the paid plan chosen in the signup, by the catalog's name. */
+const chosenPlanName = ({ plano, ciclo }: EntrySearch) =>
+  plano ? `${PLATFORM_PLANS[entryPlans[plano]].name} ${ciclo ?? "mensal"}` : "";
 /**
  * The acceptance of the terms of use, with the archived text of every version (#566): downloaded
  * only while the server has a version in effect for a new organization to accept.
@@ -77,9 +82,7 @@ function OrganizationList() {
   const termsAccepted = !!terms && acceptedTerms === terms.version;
   const navigate = useNavigate();
   // The task (#510) or destination (#758) chosen before the account goes on to the organization.
-  const entry = entrySearch(
-    useSearch({ strict: false }) as { tarefa?: unknown; destino?: unknown },
-  );
+  const entry = entrySearch(useSearch({ strict: false }) as Parameters<typeof entrySearch>[0]);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [name, setName] = useState(""),
@@ -265,6 +268,12 @@ function OrganizationList() {
                 />
               </Suspense>
             )}
+            {entry.plano ? (
+              <Callout tone="info" title={`Plano escolhido: ${chosenPlanName(entry)}`}>
+                Depois de criar a organização, você confirma a contratação e paga no cartão, pelo
+                Stripe. Até lá, nada é cobrado, e a organização começa no Sandbox.
+              </Callout>
+            ) : null}
             <Feedback error={error} />
             <div>
               <Button
@@ -275,7 +284,7 @@ function OrganizationList() {
                 // Only while the terms load: their place shows "Carregando os termos de uso…".
                 disabled={terms === undefined}
               >
-                Criar organização
+                {entry.plano ? "Criar organização e contratar" : "Criar organização"}
               </Button>
             </div>
           </form>

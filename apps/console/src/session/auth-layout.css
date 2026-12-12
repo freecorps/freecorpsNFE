@@ -153,6 +153,30 @@
     height: 192px;
     border-radius: var(--radius-sm);
   }
+  /*
+   * Cadastro com os planos: em tela larga, os dados da conta e o botão à esquerda e os planos à
+   * direita; em tela estreita, a ordem do documento (conta, planos, botão).
+   */
+  .auth-card--plans {
+    width: min(100%, 880px);
+    /* O texto do cartão largo estica o contêiner do `auth-center`; a margem o mantém no centro. */
+    margin-inline: auto;
+  }
+  @media (min-width: 800px) {
+    .signup-form {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+      column-gap: var(--space-8);
+      align-items: start;
+    }
+    .signup-form > * {
+      grid-column: 1;
+    }
+    .signup-form > .signup-plan {
+      grid-column: 2;
+      grid-row: 1 / span 6;
+    }
+  }
+
   .two-factor__secret {
     word-break: break-all;
   }
@@ -163,5 +187,143 @@
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+}
+
+/* O plano escolhido no cadastro (`signup-plan.tsx`), só com tokens. */
+@layer ui {
+  /* O plano: título e ciclo na mesma linha, a lista de planos e a nota de cobrança. */
+  .signup-plan {
+    display: grid;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+  .signup-plan__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-3);
+  }
+  /* Mensal ou anual: um interruptor em pílula, porque muda todos os preços abaixo. */
+  .signup-cycle {
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: var(--radius-full);
+    box-shadow: inset 0 0 0 1px var(--color-border);
+  }
+  .signup-cycle__option {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: 4px var(--space-3);
+    border-radius: var(--radius-full);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    color: var(--color-text-muted);
+    cursor: pointer;
+    transition:
+      background-color var(--duration-fast) ease,
+      color var(--duration-fast) ease;
+  }
+  .signup-cycle__option:has(input:checked) {
+    background: var(--color-surface-selected);
+    color: var(--color-text);
+    box-shadow: inset 0 0 0 1px var(--color-border-strong);
+  }
+  .signup-cycle__option:has(input:focus-visible) {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+  .signup-cycle__gain {
+    font-size: var(--text-xs);
+    font-weight: var(--weight-regular);
+    color: var(--color-primary-text);
+  }
+  /* Os planos numa lista só: cada linha com nome e capacidade à esquerda e o preço à direita. */
+  .signup-plan__list {
+    display: grid;
+    border-radius: var(--radius-md);
+    box-shadow: 0 0 0 1px var(--color-border);
+    overflow: hidden;
+  }
+  .signup-plan__option {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    background: var(--color-surface-1);
+    cursor: pointer;
+    transition: background-color var(--duration-fast) ease;
+  }
+  .signup-plan__option + .signup-plan__option {
+    border-top: 1px solid var(--color-border);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .signup-plan__option:hover,
+    .signup-cycle__option:hover {
+      background: var(--color-surface-hover);
+    }
+  }
+  .signup-plan__option:has(input:checked) {
+    background: var(--color-surface-selected);
+    box-shadow: inset 3px 0 0 var(--color-primary);
+  }
+  .signup-plan__option:has(input:disabled),
+  .signup-cycle__option:has(input:disabled) {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+  .signup-plan__option input {
+    width: 16px;
+    height: 16px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    accent-color: var(--color-primary);
+    cursor: inherit;
+  }
+  .signup-plan__text {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+  .signup-plan__name {
+    font-weight: var(--weight-medium);
+  }
+  .signup-plan__detail {
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+  }
+  .signup-plan__price {
+    display: grid;
+    justify-items: end;
+    font-weight: var(--weight-semibold);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .signup-plan__per {
+    font-size: var(--text-xs);
+    font-weight: var(--weight-regular);
+    color: var(--color-text-muted);
+  }
+  .signup-plan__note {
+    margin: 0;
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+    color: var(--color-text-muted);
+  }
+  @media (forced-colors: active) {
+    .signup-plan__list,
+    .signup-cycle {
+      border: 1px solid CanvasText;
+    }
+    .signup-plan__option:has(input:checked),
+    .signup-cycle__option:has(input:checked) {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
   }
 }

@@ -363,6 +363,23 @@ describe("ciclo da assinatura", () => {
     expect(response.status).toBe(400);
   });
 
+  it("com a etapa de contratação, o Stripe volta a ela com o plano mensal pago", async () => {
+    const f = await fixture();
+    await f.owner.action(api.billing.checkout, {
+      organizationId: f.organizationId,
+      tier: "intermediate",
+      key: "contratar-mensal",
+      back: "contratar",
+    });
+    const [created] = f.fake.sent("/v1/checkout/sessions");
+    expect(created!.params.get("success_url")).toMatch(
+      /\/app\/[^/]+\/contratar\?plano=intermediario&ciclo=mensal&cobranca=retorno$/,
+    );
+    expect(created!.params.get("cancel_url")).toMatch(
+      /\/contratar\?plano=intermediario&ciclo=mensal&cobranca=cancelado$/,
+    );
+  });
+
   it("contrata pelo Checkout, só ativa com a fatura paga e não repete o efeito", async () => {
     const f = await fixture();
     const { url, customer } = await startCard(f);

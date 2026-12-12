@@ -924,3 +924,28 @@
     }
   }
 }
+
+/* A etapa de contratação depois da organização criada com plano pago (`billing/hire.tsx`). */
+@layer ui {
+  /* The contracting step: one decision, in a column as wide as its reading. */
+  .hire {
+    display: grid;
+    gap: var(--space-6);
+    width: min(100%, 640px);
+  }
+  /* The price list, the decision and its note, each with room to be read on its own. */
+  .hire .ui-card__body,
+  .hire__card {
+    display: grid;
+    gap: var(--space-4);
+  }
+  .hire .ui-card__body > .gestao-help {
+    margin: 0;
+  }
+  .hire__waiting {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    margin: 0;
+  }
+}

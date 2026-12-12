@@ -266,6 +266,24 @@ organização (operador, desenvolvedor, leitura) abre o Início. Provado em
 Limite: a rodada local tem o catálogo desligado, então a tela com os planos à
 venda não foi vista nessa jornada.
 
+O cadastro oferece os planos: Sandbox (grátis, marcado), Essencial,
+Intermediário e Grande, com o ciclo mensal ou anual para os pagos e os preços
+do catálogo. O plano pago escolhido segue no retorno do cadastro
+(`/console?plano=<essencial|intermediario|grande>&ciclo=<mensal|anual>`, de
+lista fechada), a criação da primeira organização diz o plano escolhido e que
+nada foi cobrado, e a etapa de contratação (`/app/<slug>/contratar`) mostra o
+plano, o preço de hoje e o da renovação, com "Pagar com cartão no Stripe" e
+"Continuar no Sandbox por enquanto". O Stripe volta para a etapa; ela avisa o
+cancelamento, espera a confirmação do pagamento e abre Uso e plano quando o
+plano pago entra em vigor, sem oferecer outro Checkout com um pagamento aberto,
+em análise ou com plano pago. O servidor continua conferindo papel, catálogo,
+admissão e preço em `billing.checkout`; a escolha no cadastro não compra nada.
+Sem plano pago, ou a caminho de um convite, o cadastro segue como antes.
+Provado em `console-shell.test.tsx`, `hire.test.tsx`, `billing.test.ts` e
+`billingAnnualCheckout.test.ts`, e no navegador local até a etapa. Limite: a
+página do Stripe e a volta paga não foram vistas no navegador local, que não
+tem conta Stripe de teste.
+
 ## Lacunas e condições de saída
 
 Cada lacuna bloqueia só a entrega que depende dela. A issue registra o

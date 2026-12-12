@@ -246,6 +246,27 @@ describe("Checkout anual por cartão (ADR 0012, fatia 2b)", () => {
     expect(await allocations(f)).toEqual([[f.organizationId, "large"]]);
   });
 
+  it("a etapa de contratação do cadastro recebe a volta do Stripe com o plano e o ciclo pagos", async () => {
+    vi.setSystemTime(JAN_31 + 250);
+    const f = await fixture();
+    await annualOn(f);
+    await f.owner.action(api.billing.checkout, {
+      organizationId: f.organizationId,
+      tier: "large",
+      key: "contratar-anual",
+      cycle: "annual",
+      back: "contratar",
+    });
+    expect(sentParams(f)).toMatchObject({
+      success_url: expect.stringMatching(
+        /\/app\/[^/]+\/contratar\?plano=grande&ciclo=anual&cobranca=retorno$/,
+      ),
+      cancel_url: expect.stringMatching(
+        /\/contratar\?plano=grande&ciclo=anual&cobranca=cancelado$/,
+      ),
+    });
+  });
+
   it("uma cadeia de 29/02/2028 renova em 28/02/2029, 2030 e 2031 e em 29/02/2032, sem deriva", async () => {
     const at = (year: number, day: number) => Date.UTC(year, 1, day, 10, 0, 7);
     const FEB_29 = at(2028, 29);
