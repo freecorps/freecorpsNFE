@@ -42,6 +42,8 @@
   .terms-of-use__text {
     max-height: 50dvh;
     overflow-y: auto;
+    /* URLs and long names break instead of widening the text past the box at 320 px. */
+    overflow-wrap: anywhere;
     padding: var(--space-3) var(--space-4);
     border-radius: var(--radius-sm);
     box-shadow: inset 0 0 0 1px var(--color-border-subtle);
