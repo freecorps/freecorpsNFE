@@ -44,6 +44,13 @@ try {
         await page.addStyleTag({
           content: ".boot-loading__spinner{animation-play-state:paused!important}",
         });
+        // A captura mostra só o que cabe na tela: a rolagem horizontal se mede.
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        );
+        const shot = `${moment}-${theme}-${device.name}`;
+        if (overflow > 0) throw new Error(`${shot}: rolagem horizontal de ${overflow}px`);
+        console.log(`${shot}: sem rolagem horizontal`);
         const file = new URL(`${moment}-${theme}-${device.name}.png`, import.meta.url);
         await page.screenshot({ path: fileURLToPath(file) });
         await page.close();

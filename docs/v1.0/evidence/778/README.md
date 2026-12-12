@@ -4,7 +4,9 @@ Capturas do `console.html` publicado (`bun run build`), com o CSS de
 `apps/console/dist` e os scripts do painel bloqueados, exceto `theme.js`: a tela
 que quem abre o painel vê enquanto o código baixa. O roteiro é
 [capture.mjs](capture.mjs) (Playwright, Chromium, indicador pausado para a
-captura sair igual a cada execução).
+captura sair igual a cada execução). O roteiro também mede a rolagem horizontal
+(`scrollWidth - clientWidth`) de cada tela e falha se ela existir; nas seis
+deu zero.
 
 | Captura                                               | O que mostra                                                          |
 | ----------------------------------------------------- | --------------------------------------------------------------------- |
