@@ -656,7 +656,8 @@ não é rejeitado.
   da RFB a traziam para o 01.05
   ([evidência](../v1.0/evidence/244/2026-12-08/README.md#classificação-ibscbs-da-exportação)).
   Em 12/12/2026, a página RTC do Portal NFS-e ainda listava o Anexo VIII
-  v1.02.00, o Anexo VII v1.03.00 e o Anexo VI v1.04.02, os mesmos de 08/12.
+  v1.02.00, o Anexo VII v1.03.00 e o Anexo VI v1.04.02, os mesmos de 08/12
+  ([evidência](../v1.0/evidence/244/2026-12-12/README.md)).
   A exportação do Simples pela IMA até 31/10/2026, que leva o grupo só pelo
   validador de Campinas, segue como antes.
 - _Canal de Campinas._ O validador da IMA exige o grupo de todos, antes do Ato
