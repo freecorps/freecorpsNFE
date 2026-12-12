@@ -1,6 +1,15 @@
 /* NFS-e municipal town. Windows switch on in a wave from left to right and
    off again (8 s); the flag waves; the lit clock and the open doors stay on.
-   Without motion: every window lit. */
+   Without motion: every window lit. Everything moves by transform and
+   opacity alone (#695): each window lights as a copy that fades in over it;
+   --hair is one CSS pixel in viewBox units at 1440 px (client.ts measures
+   it). */
+.fig-city-hall {
+  --hair: 0.78;
+}
+.fig-city-hall .wave-on {
+  opacity: 0;
+}
 .fig-city-hall .kerb {
   fill: none;
   stroke: #24342b;
@@ -72,7 +81,11 @@
 @media (prefers-reduced-motion: no-preference) {
   /* Negative delays: every band is already mid-cycle on load, each one
      0.4 s behind the band to its left. */
-  .fig-city-hall .wave {
+  .fig-city-hall .window.wave {
+    fill: #08100c;
+    stroke: var(--line);
+  }
+  .fig-city-hall .wave-on {
     animation: ch-window 8s infinite;
     animation-delay: -3.2s;
   }
@@ -106,18 +119,15 @@
 @keyframes ch-window {
   0%,
   6% {
-    fill: #08100c;
-    stroke: var(--line);
+    opacity: 0;
   }
   10%,
   72% {
-    fill: var(--glow);
-    stroke: var(--glow-hi);
+    opacity: 1;
   }
   76%,
   100% {
-    fill: #08100c;
-    stroke: var(--line);
+    opacity: 0;
   }
 }
 @keyframes ch-flag {
@@ -137,4 +147,7 @@
   stroke: var(--line);
   filter: none;
   animation: none;
+}
+.fig-city-hall .bldg.dark .wave-on {
+  opacity: 0;
 }

@@ -1,4 +1,4 @@
-import { frame, plate, type Figure, type K, type Point } from "./kit.ts";
+import { frame, plate, run, runScale, type Figure, type K, type Point } from "./kit.ts";
 
 // Station 4: the webhook as a pneumatic post. A dispatch box fires a capsule
 // up a tube on two supports and across into your system's tower; the floors
@@ -39,7 +39,12 @@ export function delivery(): Figure {
     [ENTRY_X, TUBE_Y, TUBE_Z],
     [ENTRY_X, TOWER.y + TOWER.d, TUBE_Z],
   ];
-  s += `<g class="tube-run">${k.path(tube, "tube-shell")}${k.path(tube, "tube-bore")}${k.path(tube, "tube-core")}${k.path(tube, "capsule")}</g>`;
+  // The capsule rides the tube by transform (see run()). Like the dash it
+  // replaces, it repeats every hundredth, so it also sits at the far end as
+  // each post starts.
+  const bore = tube.map((p) => k.P(...p));
+  const capsule = `<line class="capsule" x1="-5" y1="0" x2="100" y2="0" stroke-width="${n(5 / runScale(bore))}" stroke-dasharray="5 95"/>`;
+  s += `<g class="tube-run">${k.path(tube, "tube-shell")}${k.path(tube, "tube-bore")}${k.path(tube, "tube-core")}<g class="capsule-glow">${run("delivery-capsule", bore, capsule, 2.5, true)}</g></g>`;
   // Couplings where the tube meets the box and the tower.
   s += k.box(cx - 5, cy - 5, BOX.h + 8, 10, 10, 6);
   s += k.rect(k.FRONT(ENTRY_X - 6, TOWER.y + TOWER.d + 0.2, TUBE_Z + 6), 12, 12, "face front", 1);
@@ -60,6 +65,7 @@ function dispatch(k: K) {
       `<text class="scr st-post" x="6" y="8.8">POST</text>` +
       `<text class="scr st-ok" x="6" y="8.8">200</text>` +
       `<circle class="led hot ack" cx="27" cy="7.2" r="1.5"/>` +
+      `<circle class="led hot ack-on" cx="27" cy="7.2" r="1.5"/>` +
       `<text class="label" x="4" y="17">WEBHOOK</text>`,
   );
   s += k.on(
@@ -82,10 +88,15 @@ function tower(k: K) {
       (_, i) =>
         `<rect class="window lit floor f${f}" x="${4 + (i * (width - 8)) / n}" y="0" width="${(width - 8) / n - 3}" height="5.6"/>`,
     ).join("");
+  // Each floor lights as two copies over its unlit windows that fade in and
+  // out (delivery.css): bright as the capsule lands, then steady (#695).
   for (let f = 0; f < FLOORS; f++) {
     const z = floorZ(f) - 1.6;
-    s += k.on(k.FRONT(x, y + d, z), row(4, w, f));
-    s += k.on(k.SIDE(x + w, y + d, z), row(3, d, f));
+    const front = k.FRONT(x, y + d, z);
+    const side = k.SIDE(x + w, y + d, z);
+    s += k.on(front, row(4, w, f)) + k.on(side, row(3, d, f));
+    for (const copy of ["floor-on", "floor-hi"])
+      s += `<g class="${copy} f${f}">${k.on(front, row(4, w, f))}${k.on(side, row(3, d, f))}</g>`;
   }
   // Lobby: door and the sign.
   s += k.on(
@@ -105,3 +116,5 @@ function tower(k: K) {
   s += k.on(k.TOP(x + 32, y + 10, top + 9), `<circle class="led hot" cx="1" cy="1" r="1.4"/>`);
   return s;
 }
+
+const n = (v: number) => Number(v.toFixed(3));

@@ -1,6 +1,11 @@
 /* Station 2: index, scan, report, check. One 4.8 s cycle: the belt moves the
    sheets one pitch (0 to 38%), the curtain sweeps the sheet under the arch
-   (45 to 70%) while the console reads, then the sheet is checked. */
+   (45 to 70%) while the console reads, then the sheet is checked. Everything
+   moves by transform and opacity alone (#695); --hair is one CSS pixel in
+   viewBox units at 1440 px (client.ts measures it). */
+.fig-validator {
+  --hair: 0.53;
+}
 .fig-validator .veil-sheet {
   fill: var(--glow);
   fill-opacity: 0.12;
@@ -9,12 +14,19 @@
   vector-effect: non-scaling-stroke;
   filter: url(#iso-soft);
 }
+/* The curtain brightens (fill-opacity 0.08 to 0.22) as a second fill fading
+   in over the first: 0.152 over 0.08 covers 0.22. */
+.fig-validator .veil-glow {
+  fill: var(--glow);
+  fill-opacity: 0.152;
+  filter: url(#iso-soft);
+  opacity: 0;
+}
 .fig-validator .veil-line {
   stroke: var(--glow-hi);
-  stroke-width: 1.6;
-  vector-effect: non-scaling-stroke;
+  --px: 1.6;
   filter: url(#iso-glow);
-  visibility: hidden;
+  opacity: 0;
 }
 .fig-validator .sheet.raw .paper {
   fill: #1a2720;
@@ -57,18 +69,25 @@
     animation: validator-plain 4.8s steps(1, end) infinite;
   }
   .fig-validator .checked-copy {
+    visibility: visible;
     animation: validator-checked 4.8s steps(1, end) infinite;
   }
   .fig-validator .veil-sheet {
+    fill-opacity: 0.08;
+  }
+  .fig-validator .veil-glow {
     animation: validator-veil 4.8s ease-in-out infinite;
   }
   .fig-validator .veil-line {
-    animation: validator-sweep 4.8s linear infinite;
+    animation:
+      validator-sweep 4.8s linear infinite,
+      validator-sweep-on 4.8s steps(1, end) infinite;
   }
   .fig-validator .bar {
     animation: validator-bar 4.8s linear infinite;
   }
   .fig-validator .res-run {
+    visibility: visible;
     animation: validator-run 4.8s steps(1, end) infinite;
   }
   .fig-validator .res-ok {
@@ -96,40 +115,40 @@
 }
 @keyframes validator-plain {
   0% {
-    visibility: visible;
+    opacity: 1;
   }
   70%,
   100% {
-    visibility: hidden;
+    opacity: 0;
   }
 }
 @keyframes validator-checked {
   0% {
-    visibility: hidden;
+    opacity: 0;
   }
   70%,
   100% {
-    visibility: visible;
+    opacity: 1;
   }
 }
 @keyframes validator-run {
   0%,
   70%,
   100% {
-    visibility: hidden;
+    opacity: 0;
   }
   45% {
-    visibility: visible;
+    opacity: 1;
   }
 }
 @keyframes validator-ok {
   0%,
   70%,
   100% {
-    visibility: visible;
+    opacity: 1;
   }
   45% {
-    visibility: hidden;
+    opacity: 0;
   }
 }
 @keyframes validator-veil {
@@ -137,31 +156,33 @@
   42%,
   78%,
   100% {
-    fill-opacity: 0.08;
+    opacity: 0;
   }
   50%,
   68% {
-    fill-opacity: 0.22;
+    opacity: 1;
   }
 }
 @keyframes validator-sweep {
   0%,
-  45% {
-    visibility: hidden;
+  45.01% {
     transform: translateY(0);
+  }
+  69.99%,
+  100% {
+    transform: translateY(32px);
+  }
+}
+@keyframes validator-sweep-on {
+  0% {
+    opacity: 0;
   }
   45.01% {
-    visibility: visible;
-    transform: translateY(0);
-  }
-  69.99% {
-    visibility: visible;
-    transform: translateY(32px);
+    opacity: 1;
   }
   70%,
   100% {
-    visibility: hidden;
-    transform: translateY(32px);
+    opacity: 0;
   }
 }
 @keyframes validator-bar {

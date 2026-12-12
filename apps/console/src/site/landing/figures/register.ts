@@ -42,15 +42,20 @@ export function register(): Figure {
       if (c === 4 && r === 3) continue; // the tall "total" key covers two rows
       const items: Record<string, string> = { "0,1": " kA", "1,2": " kB", "2,0": " kC" };
       const item = items[`${r},${c}`] ?? "";
+      const [x, y, w, d] = [9 + c * 8.6, 28 + r * 6.4, 7, go ? 11 : 4.6];
       s += box(
-        9 + c * 8.6,
-        28 + r * 6.4,
+        x,
+        y,
         23,
-        7,
-        go ? 11 : 4.6,
+        w,
+        d,
         1.4,
         go ? "keycap key-go" : c === 4 ? "keycap key-fn" : `keycap${item}`,
       );
+      // A keyed or total key lights as a copy of its top that fades in over
+      // it (register.css), instead of animating fill (#695).
+      if (item || go)
+        s += rect(TOP(x, y, 24.4), w, d, `face top keycap key-on${go ? " key-go" : item}`);
     }
 
   // Customer display on a stalk, facing the customer (the viewer).
@@ -74,7 +79,7 @@ export function register(): Figure {
   );
   s += on(
     FRONT(58, 40, 30),
-    `<line class="detail" x1="2" y1="4" x2="22" y2="4"/><circle class="led prn-led" cx="19" cy="9" r="1.1"/>` +
+    `<line class="detail" x1="2" y1="4" x2="22" y2="4"/><circle class="led prn-led" cx="19" cy="9" r="1.1"/><circle class="led prn-led-on" cx="19" cy="9" r="1.1"/>` +
       `<rect class="detail" x="3" y="7.5" width="6" height="3" rx="1"/>`,
   );
 
@@ -112,7 +117,7 @@ export function register(): Figure {
     .map(([a, b, y]) => `<line class="ink dark" x1="${a}" y1="${y}" x2="${b}" y2="${y}"/>`)
     .join("");
   s +=
-    `<g clip-path="url(#fig-register-slot)"><g class="feed">` +
+    `<g clip-path="url(#fig-register-slot)"><g class="feed moves">` +
     on(
       FRONT(61, 32, 30 + H),
       `<path class="receipt-paper lit" d="M0 1.2${zig}L18 ${H + 34}L0 ${H + 34}Z"/>${lines}` +
@@ -136,7 +141,7 @@ export function register(): Figure {
   );
   s +=
     clip +
-    `<g clip-path="url(#fig-register-drawer)"><g class="drawer">` +
+    `<g clip-path="url(#fig-register-drawer)"><g class="drawer moves">` +
     box(3, 40, 2, 78, 20, 12) +
     tray +
     on(

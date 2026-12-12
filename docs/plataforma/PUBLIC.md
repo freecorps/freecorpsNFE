@@ -484,7 +484,14 @@ enquanto está na tela com a aba visível; fora disso guarda o último quadro
 pedido por figura. O pipeline fixado anda por animações de rolagem que só
 mexem em `transform`, `opacity` e `filter`, rodadas pelo compositor sem
 recalcular o estilo da página a cada quadro; o brilho, a borda acesa e os
-números apagados são camadas que aparecem por opacidade.
+números apagados são camadas que aparecem por opacidade. As figuras do
+pipeline e da grade de documentos também só animam `transform` e `opacity`
+(#695): a cor acesa é uma cópia que aparece por opacidade, e o traço que
+corre ou se desenha desliza sob um recorte fixo (`run` em
+`landing/figures/kit.ts`). Partes que se movem trocam o
+`vector-effect: non-scaling-stroke`, que recalcula o layout a cada quadro,
+pela variável `--hair`, um pixel de tela em unidades da figura, que o script
+da landing mede ao redimensionar.
 Antes do shader, o hero mostra `public/landing/hero-field.png`, o
 primeiro quadro do mesmo shader. A figura do hero roda três ciclos de 7 s
 (um no celular e em tela de toque) e para no último quadro. Animações de figura pausam fora da tela e as

@@ -505,6 +505,22 @@ a:hover > .arrow {
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
 }
+/* Hairlines on parts that move. In Chrome a transform animation over a
+   non-scaling-stroke runs on the main thread, with style, layout and paint
+   every frame (#695), so a part that moves (class moves) draws every line in
+   user units instead, --px CSS pixels wide (1 unless the part says so):
+   --hair is one CSS pixel in viewBox units (client.ts measures it; each
+   figure's CSS holds its desktop value), and 1.155 makes up for the iso
+   planes, which draw a unit line 0.866 thick. Important, because figure rules
+   that name a part would otherwise bring the non-scaling stroke back. */
+.iso .moves,
+.iso .moves * {
+  vector-effect: none !important;
+  stroke-width: calc(var(--hair) * 1.155 * var(--px, 1)) !important;
+}
+.iso .moves .check {
+  --px: 1.8;
+}
 .iso .seal-mark {
   fill: var(--glow);
   filter: url(#iso-soft);
