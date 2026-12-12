@@ -40,9 +40,10 @@ try {
           });
         });
         await page.goto("http://painel.test/console");
-        // O indicador parado num ângulo fixo, para a captura sair igual a cada execução.
+        // O indicador sem animação, num ângulo fixo, para a captura sair igual a cada execução
+        // (pausar depois da carga congelaria um ângulo que depende do tempo de carga).
         await page.addStyleTag({
-          content: ".boot-loading__spinner{animation-play-state:paused!important}",
+          content: ".boot-loading__spinner{animation:none!important;transform:rotate(45deg)}",
         });
         // A captura mostra só o que cabe na tela: a rolagem horizontal se mede.
         const overflow = await page.evaluate(
