@@ -681,6 +681,34 @@ do `index.html`. Nessas respostas o Worker grava também
 `X-Robots-Tag: noindex`. Hospedagens alternativas precisam preservar os
 headers e servir o `console.html` às rotas do painel, como faz o servidor de
 instalação.
+
+Os textos legais públicos (#711) são rotas do painel, mas não saem do
+fallback: todo build grava, a partir do `console.html` compilado, um HTML por
+endereço (`termos.html`, `privacidade.html`, `termos/uso/<versão>.html` e
+`privacidade/<versão>.html`), com o título que a aba mostra (#657), a meta
+description e o texto da versão no lugar de "Carregando o painel…". O texto
+vai no HTML porque os scripts do painel ficam em `/assets/`, que o
+`robots.txt` não libera ao robô; o painel o substitui pela página completa ao
+carregar. Nessas páginas a folha do painel, que o `console.html` só
+pré-carrega, entra como `stylesheet`, para a primeira pintura do texto já
+sair com o tema. A lista, os títulos e as descrições vêm de
+`apps/console/src/terms/legal-pages.ts`, e a camada de assets serve cada
+arquivo antes do Worker. No opt-in, só o endereço estável, `/termos` e
+`/privacidade`, que mostra a versão publicada mais recente e diz desde quando
+ela vale, entra na busca: meta `index, follow`, canonical,
+prévia de link, sitemap, `Allow` exato no `robots.txt` e uma regra absoluta na
+origem pública que tira o `X-Robots-Tag`, como a da raiz. Os endereços por
+versão, inclusive o da versão atual, ficam `noindex` e fora do sitemap, para
+a busca não mostrar um texto substituído como o vigente; o `robots.txt` libera
+`/termos/uso/` e `/privacidade/` para o robô ler esse `noindex`, já que um
+endereço bloqueado e linkado ainda pode aparecer no resultado. Essa divisão é a
+recomendação da #711, confirmada pelo mantenedor em 12/12/2026. No `wrangler dev`
+sobre o build com origem, `/termos` e `/privacidade` responderam sem
+`X-Robots-Tag` no host público e com ele em outro host; as versões, um
+endereço de versão inexistente e `/termos/captura-fiscal/<versão>` seguiram
+`noindex`. O servidor de instalação (`scripts/lib/selfhost-server.mjs`) faz o mesmo que a
+camada de assets: um endereço sem extensão nem barra final recebe o
+`<endereço>.html` que o build gravou, e o resto do painel, o `console.html`.
 Robots não é autorização: dados continuam protegidos pelo backend.
 
 A meta `robots` dos guias é escrita pelo plugin do console, não pelo app de

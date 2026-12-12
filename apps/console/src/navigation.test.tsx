@@ -334,6 +334,11 @@ it("cada tela tem título próprio na aba do navegador (#657)", async () => {
   for (const [path, title] of [
     ["/termos", "Termos de uso"],
     ["/privacidade", "Política de privacidade"],
+    // An earlier version carries its date in the tab, like the static HTML of the build (#711).
+    ["/termos/uso/termos-de-uso-2026-11-01", "Termos de uso de 01/11/2026"],
+    ["/privacidade/politica-de-privacidade-2026-11-09", "Política de privacidade de 09/11/2026"],
+    ["/termos/uso/inexistente", "Página não encontrada"],
+    ["/privacidade/constructor", "Página não encontrada"],
     ["/app", "Organizações"],
     ["/app/equipe", "Início"],
     ["/app/equipe/documents", "Documentos"],

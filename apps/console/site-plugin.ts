@@ -1,11 +1,13 @@
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { extname, join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Plugin, ViteDevServer } from "vite";
 import { acceptsHtml, isDocsPath, isPagePath } from "./page-request.mjs";
 import { hashedCopies, hashedFileName, hashedPublicPath, withHashedUrls } from "./site-assets.ts";
 import { repository } from "./src/site/landing/shell.tsx";
 import { landing } from "./src/site/render.tsx";
+import { legalPages, type LegalPage } from "./src/terms/legal-pages.ts";
+import { legalPageMarkup } from "./src/terms/legal-static.tsx";
 
 export function publication(origin: string | undefined) {
   if (!origin) return null;
@@ -166,6 +168,49 @@ export function guideStructuredData(html: string, origin: string, path: string) 
   return jsonLd([article, { "@type": "BreadcrumbList", itemListElement: trail }]);
 }
 
+// The public legal texts (#711) are pages of the panel (routes.tsx), served by console.html,
+// whose head says "Painel", has no description and stays noindex. The build writes one static
+// HTML per address, `termos.html`, `privacidade.html` and one per archived version, made from the
+// built console.html: the panel's scripts, with the page's own title and description in the head
+// and its text in place of the loading notice. The panel's stylesheet, which console.html only
+// preloads so as not to hold the notice back (console-preload.ts), is applied here: the text is the
+// page's first paint, and without it a reader on a slow network would get raw text on a white
+// background, also in the dark theme; Vite's preload helper finds the link and does not add it again. The asset layer serves `/termos` from
+// `termos.html` before the Worker's fallback. Which of them the search engines see is decided in
+// legal-pages.ts (`indexable`); here, an indexable page gets the landing's treatment
+// (pageMetadata), and the others keep the `noindex` of console.html and of `/*`.
+const archiveDir = new URL("../../docs/termos/arquivo/", import.meta.url);
+const consoleLoading = '<div id="root">Carregando o painel…</div>';
+const consoleTitle = /<title>[^<]*<\/title>/;
+const escapeHtml = (value: string) =>
+  value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+
+export const legalPageFile = (path: string) => `${path.slice(1)}.html`;
+
+export function legalPageHtml(consoleHtml: string, page: LegalPage, origin: string | null) {
+  if (!consoleHtml.includes(consoleLoading) || !consoleTitle.test(consoleHtml))
+    throw new Error(
+      "console.html sem o título ou o aviso de carregamento que a página legal troca",
+    );
+  const text = readFileSync(new URL(`${page.version}.md`, archiveDir), "utf8");
+  // The same title the router gives the tab (documentTitle in src/lib/screen.tsx): it does not
+  // change when the panel loads.
+  const head = `<title>${escapeHtml(`${page.title} · ${siteName}`)}</title><meta name="description" content="${escapeHtml(page.description)}">`;
+  const html = consoleHtml
+    .replace(consoleTitle, () => head)
+    .replace(consoleLoading, () => `<div id="root">${legalPageMarkup(page, text)}</div>`)
+    .replace(
+      /<link rel="preload" as="style"( crossorigin)? href="(\/assets\/[^"]+\.css)">/g,
+      (_, crossorigin: string | undefined, href: string) =>
+        `<link rel="stylesheet"${crossorigin ?? ""} href="${href}">`,
+    );
+  return page.indexable ? pageMetadata(html, origin, page.path) : html;
+}
+
 const pagePath = (file: string) =>
   file === "docs/index.html" ? "/docs/" : `/${file.replace(/\.html$/, "")}`;
 
@@ -194,7 +239,12 @@ function docsRobots(html: string, fileName: string) {
 // `/docs/assets/*` rule, `wrangler dev` applied neither, and the assets lost
 // both the immutable cache and the `noindex`. `/docs/404.html` redirects to
 // `/docs/404`, so the exact path is enough.
-export function indexableHeaders(headers: string, docsFiles: string[], origin: string) {
+export function indexableHeaders(
+  headers: string,
+  docsFiles: string[],
+  origin: string,
+  legalPaths: string[] = [],
+) {
   const noindex = /^ {2}X-Robots-Tag: (.+)$/m.exec(headers)?.[1];
   if (!noindex) throw new Error("public/_headers sem X-Robots-Tag em /*");
   const docs = docsFiles.filter((file) => file.startsWith("docs/"));
@@ -217,7 +267,11 @@ export function indexableHeaders(headers: string, docsFiles: string[], origin: s
     // The landing goes by its absolute address. With an exact "/" detach, the deployed Worker and
     // `wrangler dev` 4.172.1 kept the root's `noindex`, as if that rule ran before "/*" (4.152.0
     // dropped it); the same detach on the public origin's "/" works in both (#4).
-    [`${origin}/`, "/docs/*"].map((path) => `\n${path}\n  ! X-Robots-Tag\n`).join("") +
+    // The legal texts in effect (#711) go by the absolute address too, like the root: exact paths
+    // that the asset layer serves from a file, and only on the console's host.
+    [`${origin}/`, ...legalPaths.map((path) => `${origin}${path}`), "/docs/*"]
+      .map((path) => `\n${path}\n  ! X-Robots-Tag\n`)
+      .join("") +
     hidden.map((path) => `\n${path}\n  X-Robots-Tag: ${noindex}\n`).join("")
   );
 }
@@ -434,25 +488,61 @@ export function publicSitePlugin(origin = process.env.PUBLIC_SITE_ORIGIN, docs =
           throw new Error(`${fileName} cita /fonts/ ou /landing/ em vez da cópia com hash`);
       }
       if (!publishedOrigin) return;
-      const paths = ["/", ...pages.map(pagePath)];
+      const legalPaths = legalPages()
+        .filter((page) => page.indexable)
+        .map((page) => page.path);
+      const paths = ["/", ...legalPaths, ...pages.map(pagePath)];
       const headers = readFileSync(new URL("./public/_headers", import.meta.url), "utf8");
       this.emitFile({
         type: "asset",
         fileName: "_headers",
-        source: indexableHeaders(headers, [...files.keys()], publishedOrigin),
+        source: indexableHeaders(headers, [...files.keys()], publishedOrigin, legalPaths),
       });
       this.emitFile({
         type: "asset",
         fileName: "robots.txt",
         // The landing's stylesheets (landing- and landing-below-), fonts and poster are hashed
-        // copies under /assets/ (#574): crawlers fetch them by prefix, the rest stays out.
-        source: `User-agent: *\nDisallow: /\nAllow: /$\nAllow: /docs/\nAllow: /assets/landing-\nAllow: /assets/geist-\nAllow: /assets/hero-field-\nAllow: /landing/\nAllow: /fonts/\nSitemap: ${publishedOrigin}/sitemap.xml\n`,
+        // copies under /assets/ (#574): crawlers fetch them by prefix, the rest stays out. The
+        // legal texts in effect, by their exact address, and the earlier versions, which a crawler
+        // must fetch to read their `noindex` (#711): blocked, a linked address can still be listed.
+        source: [
+          "User-agent: *",
+          "Disallow: /",
+          "Allow: /$",
+          ...legalPaths.map((path) => `Allow: ${path}$`),
+          "Allow: /termos/uso/",
+          "Allow: /privacidade/",
+          "Allow: /docs/",
+          "Allow: /assets/landing-",
+          "Allow: /assets/geist-",
+          "Allow: /assets/hero-field-",
+          "Allow: /landing/",
+          "Allow: /fonts/",
+          `Sitemap: ${publishedOrigin}/sitemap.xml`,
+          "",
+        ].join("\n"),
       });
       this.emitFile({
         type: "asset",
         fileName: "sitemap.xml",
         source: `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${paths.map((path) => `<url><loc>${publishedOrigin}${path}</loc></url>`).join("")}</urlset>`,
       });
+    },
+    // The legal pages start from the built console.html, which Vite's HTML plugin adds to the
+    // bundle only after this plugin's generateBundle: they are written next to it once it is on
+    // disk.
+    writeBundle(options: { dir?: string }) {
+      if (!options.dir) throw new Error("Build sem pasta de saída para as páginas legais");
+      // console.html is the `console` input of vite.config.ts, written at the output's root.
+      const consoleFile = join(options.dir, "console.html");
+      if (!existsSync(consoleFile))
+        throw new Error(`Páginas legais sem o console.html compilado em ${consoleFile}`);
+      const consoleHtml = readFileSync(consoleFile, "utf8");
+      for (const page of legalPages()) {
+        const file = join(options.dir, legalPageFile(page.path));
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file, legalPageHtml(consoleHtml, page, publishedOrigin));
+      }
     },
     configureServer(server: ViteDevServer) {
       // The guides served below come from the docs build, which cites the hashed copies.

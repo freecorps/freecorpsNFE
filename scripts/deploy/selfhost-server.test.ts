@@ -27,6 +27,7 @@ async function start(withNotFoundPage = true) {
   writeFileSync(join(dist, "console.html"), '<div id="root"></div>');
   writeFileSync(join(dist, "docs/index.html"), "<h1>Documentação</h1>");
   writeFileSync(join(dist, "docs/webhooks.html"), "<h1>Webhooks</h1>");
+  writeFileSync(join(dist, "termos.html"), "<h1>Termos de uso</h1>");
   if (withNotFoundPage)
     writeFileSync(join(dist, "docs/404.html"), "<h1>Página não encontrada</h1>");
   const frontend = `http://127.0.0.1:${await freePort()}`;
@@ -92,5 +93,14 @@ describe("servidor da instalação própria", () => {
       status: 404,
       body: "",
     });
+  });
+
+  it("serve a página que o build gravou como <endereço>.html, como a camada de assets (#711)", async () => {
+    const get = await start();
+    expect(await get("/termos")).toMatchObject({ status: 200, body: "<h1>Termos de uso</h1>" });
+    expect((await get("/termos")).type).toContain("text/html");
+    // Without its file, or with the trailing slash, the address stays the panel's.
+    for (const path of ["/termos/", "/privacidade", "/termos/uso/termos-de-uso-2026-11-01"])
+      expect(await get(path), path).toMatchObject({ status: 200, body: '<div id="root"></div>' });
   });
 });

@@ -132,8 +132,13 @@ export function serve(instance) {
           response.writeHead(404).end();
           return;
         }
-        // The panel's HTML, as the Worker answers (asset-fallback.ts); index.html is the landing.
-        content = await readFile(join(instance.dist, "console.html"));
+        // A page the build wrote as `<address>.html`, like the legal texts (`termos.html`, #711):
+        // the Cloudflare asset layer serves it at the address without extension, and so does this
+        // server. Otherwise, the panel's HTML, as the Worker answers (asset-fallback.ts);
+        // index.html is the landing.
+        content =
+          (url.pathname.endsWith("/") ? null : await readFile(`${path}.html`).catch(() => null)) ??
+          (await readFile(join(instance.dist, "console.html")));
         extension = ".html";
       }
       response.setHeader("Content-Type", mime[extension] ?? "application/octet-stream");

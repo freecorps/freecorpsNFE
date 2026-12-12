@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -14,6 +14,7 @@ import {
   landingSheets,
   landingStyles,
   landingStylesheets,
+  legalPageFile,
   publicSitePlugin,
   publication,
   sharePreview,
@@ -44,7 +45,13 @@ import {
   ViewerError,
 } from "../apps/docs/app/lib/nfe-viewer.ts";
 import { formatBRL, formatBRLExact, groupKey } from "../apps/console/src/lib/format.ts";
+import { legalPages } from "../apps/console/src/terms/legal-pages.ts";
+import { documentTitle } from "../apps/console/src/lib/screen.tsx";
 // The project already uses jsdom at runtime; this test needs only its document surface.
+// The published terms of use: the platform's setup takes them away (tests/setup/terms-of-use.ts),
+// and the build writes /termos from them (#711).
+vi.mock("../platform/convex/lib/termsOfUseArchive", async (importOriginal) => importOriginal());
+
 const { JSDOM }: { JSDOM: new (html: string) => { window: { document: Document } } } =
   createRequire(import.meta.url)("jsdom");
 const parse = (html: string) => new JSDOM(html).window.document;
@@ -144,6 +151,85 @@ describe("distribuição pública estática", () => {
       expect(doc.querySelector('script[type="module"]')?.getAttribute("src")).toBe(
         "/src/console-entry.ts",
       );
+    }
+  });
+
+  it("dá às páginas legais título, descrição e texto próprios e indexa só as vigentes (#711)", () => {
+    // The built console.html, as Vite writes it: the scripts at their hashed addresses.
+    const shell = readFileSync("apps/console/console.html", "utf8").replace(
+      '<script type="module" src="/src/console-entry.ts"></script>',
+      '<script type="module" crossorigin src="/assets/console-AbCd1234.js"></script><link rel="preload" as="style" crossorigin href="/assets/main-AbCd1234.css">',
+    );
+    const write = (origin: string) => {
+      const dir = mkdtempSync(join(tmpdir(), "console-"));
+      writeFileSync(join(dir, "console.html"), shell);
+      publicSitePlugin(origin).writeBundle({ dir });
+      return {
+        dir,
+        page: (path: string) => parse(readFileSync(join(dir, legalPageFile(path)), "utf8")),
+      };
+    };
+    const pages = legalPages();
+    expect(pages.filter((page) => page.indexable).map((page) => page.path)).toEqual([
+      "/termos",
+      "/privacidade",
+    ]);
+    expect(pages.filter((page) => !page.indexable).length).toBeGreaterThanOrEqual(2);
+    const candidate = write("");
+    const published = write("https://fiscal.example");
+    try {
+      for (const page of pages) {
+        for (const [build, origin] of [
+          [candidate, ""],
+          [published, "https://fiscal.example"],
+        ] as const) {
+          const doc = build.page(page.path);
+          // The tab the router names (#657) is the one the HTML already has.
+          expect(doc.title).toBe(documentTitle(page.title));
+          expect(
+            doc.querySelector('meta[name="description"]')?.getAttribute("content"),
+            page.path,
+          ).toBe(page.description);
+          // The panel's scripts, and the text where the loading notice was, for who reads the
+          // HTML without them.
+          expect(doc.querySelector('script[type="module"]')?.getAttribute("src")).toBe(
+            "/assets/console-AbCd1234.js",
+          );
+          // The panel's stylesheet applies to the text, the first paint (console.html only
+          // preloads it).
+          expect(
+            doc.querySelector('link[rel="stylesheet"][href="/assets/main-AbCd1234.css"]'),
+          ).not.toBeNull();
+          expect(doc.querySelector('link[rel="preload"][as="style"]')).toBeNull();
+          expect(doc.querySelector("#root h1")?.textContent).toBe(page.title);
+          expect(doc.querySelectorAll("#root h2").length, page.path).toBeGreaterThan(3);
+          expect(doc.getElementById("root")?.textContent).not.toContain("Carregando");
+          expect(doc.getElementById("root")?.textContent).toContain(page.version);
+          const indexed = origin !== "" && page.indexable;
+          expect(doc.querySelector('meta[name="robots"]')?.getAttribute("content"), page.path).toBe(
+            indexed ? "index, follow" : "noindex, nofollow, noarchive",
+          );
+          expect(doc.querySelector('link[rel="canonical"]')?.getAttribute("href") ?? null).toBe(
+            indexed ? `${origin}${page.path}` : null,
+          );
+        }
+      }
+      // An earlier version names its date; the stable address does not.
+      expect(published.page("/termos").title).toBe("Termos de uso · Freecorps Fiscal");
+      expect(published.page("/termos/uso/termos-de-uso-2026-11-01").title).toBe(
+        "Termos de uso de 01/11/2026 · Freecorps Fiscal",
+      );
+    } finally {
+      rmSync(candidate.dir, { recursive: true, force: true });
+      rmSync(published.dir, { recursive: true, force: true });
+    }
+    // A console.html without the loading notice would publish the page without its text.
+    const dir = mkdtempSync(join(tmpdir(), "console-"));
+    try {
+      writeFileSync(join(dir, "console.html"), shell.replace("Carregando o painel…", ""));
+      expect(() => publicSitePlugin("").writeBundle({ dir })).toThrow(/aviso de carregamento/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 
@@ -1259,6 +1345,15 @@ describe("distribuição pública estática", () => {
       expect(published.get("robots.txt")).not.toMatch(/Allow: \/assets\/\n|landing\.css/);
       const sitemap = published.get("sitemap.xml")!;
       expect(sitemap).toContain("https://fiscal.example/docs/contrato");
+      // The legal texts in effect enter the search; the versions stay out, crawlable so that
+      // their noindex is read (#711).
+      expect(sitemap).toContain("<loc>https://fiscal.example/termos</loc>");
+      expect(sitemap).toContain("<loc>https://fiscal.example/privacidade</loc>");
+      expect(sitemap).not.toMatch(/\/termos\/|\/privacidade\//);
+      expect(published.get("robots.txt")).toContain(
+        "Allow: /termos$\nAllow: /privacidade$\nAllow: /termos/uso/\nAllow: /privacidade/\n",
+      );
+      expect(published.get("robots.txt")).not.toContain("captura-fiscal");
       expect(sitemap).not.toMatch(/login|console|prototipo|signup|assets/);
       const headers = published.get("_headers")!;
       expect(headers).toContain("/*\n  X-Robots-Tag: noindex");
@@ -1266,6 +1361,9 @@ describe("distribuição pública estática", () => {
       expect(headers).toContain("\nhttps://fiscal.example/\n  ! X-Robots-Tag\n");
       expect(headers).not.toContain("\n/\n");
       expect(headers).toContain("\n/docs/*\n  ! X-Robots-Tag\n");
+      for (const path of ["/termos", "/privacidade"])
+        expect(headers).toContain(`\nhttps://fiscal.example${path}\n  ! X-Robots-Tag\n`);
+      expect(headers).not.toMatch(/\n\/termos|\n\/privacidade|\/termos\/uso/);
       expect(headers).not.toContain("/docs/contrato");
       expect(headers).not.toContain("/console\n  !");
       // The not-found page answers missing addresses: never indexable.
