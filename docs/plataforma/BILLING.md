@@ -1144,7 +1144,7 @@ em vigor no `asOf`.
   (`plans:overview` com `enabled: false`, `billing:overview` com
   `catalog: false`), o aviso fica no lugar de "Escolha seu plano" e manda
   voltar mais tarde; sem nenhuma linha de plano, acrescenta que a
-  organização pode usar o Sandbox com o consumo medido, já que o catálogo
+  organização pode operar no ambiente Sandbox com o consumo medido, já que o catálogo
   desligado não exige plano. Cobrança não repete o
   aviso e esconde os botões que trocam o plano, que o servidor recusaria com
   `PLANS_DISABLED`; "Cancelar renovação", "Cartão e faturas" e "Conferir

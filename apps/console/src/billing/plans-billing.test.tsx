@@ -117,6 +117,12 @@ it("com o catálogo desligado, deixa o aviso ao catálogo e não oferece troca d
   expect(screen.getByText("Sem plano em vigor")).toBeTruthy();
   expect(document.body.textContent).not.toContain("indisponível");
   cleanup();
+  // The same subscription with the catalog on offers the changes that `allocateOffer` refuses off.
+  state.data = subscribed();
+  show();
+  expect(screen.getByRole("button", { name: "Renovar como Essencial" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Mudar para Grande" })).toBeTruthy();
+  cleanup();
   state.data = { ...subscribed(), catalog: false };
   show();
   expect(document.body.textContent).not.toContain("indisponível");

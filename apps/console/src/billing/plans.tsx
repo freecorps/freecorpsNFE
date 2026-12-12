@@ -171,7 +171,7 @@ function PlansQuery({ org, contextKey }: { org: Organization; contextKey: string
       <Callout title="Contratação de planos indisponível">
         {data.subscription
           ? "Por enquanto, não é possível assinar nem mudar de plano. Volte a esta página mais tarde."
-          : "Enquanto isso, a organização pode usar o Sandbox sem plano, com o consumo medido, para integrar e testar. Volte a esta página mais tarde para assinar."}
+          : "Enquanto isso, a organização pode operar no ambiente Sandbox sem plano, com o consumo medido, para integrar e testar. Volte a esta página mais tarde para assinar."}
       </Callout>
     );
   return <PlanCatalog org={org} data={data} />;

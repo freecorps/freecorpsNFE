@@ -103,7 +103,7 @@ it("loads without publishing an offer and hides contracting while disabled", () 
   // One notice, with what the organization can do meanwhile (#761).
   expect(screen.getAllByText(/indisponível/)).toHaveLength(1);
   expect(screen.getByText("Contratação de planos indisponível")).toBeTruthy();
-  expect(screen.getByText(/pode usar o Sandbox sem plano/)).toBeTruthy();
+  expect(screen.getByText(/pode operar no ambiente Sandbox sem plano/)).toBeTruthy();
   expect(screen.queryByRole("table")).toBeNull();
   expect(screen.queryByRole("button", { name: "Ativar Sandbox" })).toBeNull();
   state.data = {
@@ -114,7 +114,7 @@ it("loads without publishing an offer and hides contracting while disabled", () 
   view.rerender(<Plans org={{ ...org }} contextKey="entry-one" />);
   // A plan row, even out of its period, is refused without the catalog: no Sandbox promise.
   expect(screen.getByText(/não é possível assinar nem mudar de plano/)).toBeTruthy();
-  expect(screen.queryByText(/pode usar o Sandbox/)).toBeNull();
+  expect(screen.queryByText(/pode operar no ambiente Sandbox/)).toBeNull();
   expect(document.body.textContent).not.toContain("atendimento");
 });
 
