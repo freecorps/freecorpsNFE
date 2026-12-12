@@ -275,6 +275,21 @@ describe("a response from a newer contract (#659)", () => {
       requestId,
     });
   });
+  it("reads an upload receipt with a new field and still requires uploaded: true", async () => {
+    const ticket = { url: "https://example.invalid/v1/import-upload", token: "synthetic" };
+    const send = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(Response.json({ data: { uploaded: true, trace: "new" }, requestId }));
+    await expect(client(send).upload(ticket, new Uint8Array())).resolves.toBeUndefined();
+    send.mockResolvedValue(Response.json({ data: { uploaded: false, trace: "new" }, requestId }));
+    await expect(client(send).upload(ticket, new Uint8Array())).rejects.toMatchObject({
+      code: "INVALID_RESPONSE",
+    });
+    send.mockResolvedValue(Response.json({ data: { trace: "new" }, requestId }));
+    await expect(client(send).upload(ticket, new Uint8Array())).rejects.toMatchObject({
+      code: "INVALID_RESPONSE",
+    });
+  });
 });
 describe("Cloudflare Workers fetch (#472)", () => {
   // workerd refuses fetch called with another `this` and only accepts "follow" or "manual".

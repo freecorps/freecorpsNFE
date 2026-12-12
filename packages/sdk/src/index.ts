@@ -74,9 +74,11 @@ function tolerant<T extends Schema>(schema: T): T {
     let mapped = value;
     if (key === "catchall" && def.type === "object" && isSchema(value))
       mapped = value._zod.def.type === "never" ? undefined : tolerant(value);
-    else if (key === "getter" && typeof value === "function")
-      mapped = () => tolerant((value as () => Schema)());
-    else if (key === "shape" && value && typeof value === "object")
+    else if (key === "getter" && typeof value === "function") {
+      // A lazy schema resolves once; the tolerant copy is cached like any other.
+      let resolved: Schema | undefined;
+      mapped = () => (resolved ??= tolerant((value as () => Schema)()));
+    } else if (key === "shape" && value && typeof value === "object")
       mapped = Object.fromEntries(
         Object.entries(value).map(([name, field]) => [
           name,
