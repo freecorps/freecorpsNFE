@@ -5,8 +5,10 @@ name: Uptime monitor
 # addresses of deploy/platform-release.json, three attempts each. Something down opens an issue
 # with the `uptime-alert` label assigned to the owner; everything back closes it
 # (scripts/triage/uptime-monitor.mjs). Runs on main's code, has no secret and only reads public
-# addresses and writes issues. GitHub may delay or skip scheduled runs under load: the alert is
-# best effort, not a guarantee of 5 minutes.
+# addresses and writes issues. GitHub drops scheduled runs under load (2 runs in about 34 hours
+# in December 2026), so the production Worker's Cron Trigger asks for a run through
+# workflow_dispatch every 5 minutes (apps/console/uptime-dispatch.ts); the schedule below stays as
+# the fallback for when the Worker does not run or has no token.
 on:
   schedule:
     - cron: "*/5 * * * *"

@@ -1309,8 +1309,10 @@ obrigatórios `Validate` e `Public scan`, que travam o merge.
 
 ### Site fora do ar
 
-O workflow `Uptime monitor` (`.github/workflows/uptime-monitor.yml`) roda a
-cada 5 minutos e por `workflow_dispatch`, com `issues: write` e sem segredo.
+O workflow `Uptime monitor` (`.github/workflows/uptime-monitor.yml`) roda por
+`workflow_dispatch`, que o Cron Trigger do Worker de produção pede a cada 5
+minutos, e pelo `schedule` de 5 minutos, de reserva, com `issues: write` e sem
+segredo.
 Ele lê o `/health` da API e o `/build.json` do console e abre ou fecha a issue
 `uptime-alert`; o roteiro está em
 [monitoramento.md](../operacao/monitoramento.md#site-fora-do-ar).
