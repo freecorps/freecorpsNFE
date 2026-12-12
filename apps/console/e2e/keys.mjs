@@ -118,7 +118,7 @@ await withLocalBrowser(root, "keys", async () => {
     await page.getByLabel("Senha", { exact: true }).fill(password);
     await page.getByRole("button", { name: "Criar conta", exact: true }).click();
     await page
-      .getByText("Se ainda não houver uma conta com este e-mail", { exact: false })
+      .getByText("Procure o código de verificação de oito dígitos", { exact: false })
       .waitFor();
     report.step = `verify: ${name}`;
     await page.goto(`${site}/verify-email`);

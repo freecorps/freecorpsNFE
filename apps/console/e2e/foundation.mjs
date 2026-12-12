@@ -102,7 +102,7 @@ await withLocalBrowser(root, "foundation", async () => {
     await capture("signup");
     await page.getByRole("button", { name: "Criar conta", exact: true }).click();
     await page
-      .getByText("Se ainda não houver uma conta com este e-mail", {
+      .getByText("Procure o código de verificação de oito dígitos", {
         exact: false,
       })
       .waitFor();

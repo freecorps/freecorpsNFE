@@ -1317,7 +1317,7 @@ describe("cadastro e verificação", () => {
       target: { value: "frase longa de teste 123" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Criar conta" }));
-    expect(await screen.findByText(/Se ainda não houver uma conta com este e-mail/)).toBeTruthy();
+    expect(await screen.findByText(/Procure o código de verificação de oito dígitos/)).toBeTruthy();
     expect(screen.queryByText(/sem confirmação/)).toBeNull();
     fireEvent.change(screen.getByLabelText("Código de oito dígitos"), {
       target: { value: "12345678" },
