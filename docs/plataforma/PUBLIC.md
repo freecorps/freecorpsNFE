@@ -694,7 +694,7 @@ versão, inclusive o da versão atual, ficam `noindex` e fora do sitemap, para
 a busca não mostrar um texto substituído como o vigente; o `robots.txt` libera
 `/termos/uso/` e `/privacidade/` para o robô ler esse `noindex`, já que um
 endereço bloqueado e linkado ainda pode aparecer no resultado. Essa divisão é a
-recomendação da #711, pendente da confirmação do mantenedor. No `wrangler dev`
+recomendação da #711, confirmada pelo mantenedor em 12/12/2026. No `wrangler dev`
 sobre o build com origem, `/termos` e `/privacidade` responderam sem
 `X-Robots-Tag` no host público e com ele em outro host; as versões, um
 endereço de versão inexistente e `/termos/captura-fiscal/<versão>` seguiram

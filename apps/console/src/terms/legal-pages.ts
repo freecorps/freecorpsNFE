@@ -51,7 +51,7 @@ export type LegalPage = {
   title: string;
   description: string;
   /**
-   * Indexing (#711, recommendation of the issue, pending the owner's confirmation): only the
+   * Indexing (#711, the issue's recommendation, confirmed by the maintainer on 12/12/2026): only the
    * stable address (`/termos`, `/privacidade`), which shows the newest published version and says
    * from when it holds, enters the search, with canonical and in sitemap.xml, so a search for the
    * terms of the service finds them. Every address of a version (`/termos/uso/<versão>`,
