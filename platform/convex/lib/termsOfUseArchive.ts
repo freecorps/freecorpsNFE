@@ -18,7 +18,8 @@
  * describes the real NFS-e issuance in Production and the NFC-e and CT-e imports, and names the
  * security channel (#703); 1.7, on 12/12/2026, renames the free plan Sandbox, keeps it out of
  * Production and moves Production to the paid plans from the Essencial up (#708, #719); 1.8, on
- * 13/12/2026, only says "painel" for the console and "projeto" for the integration (#672, #736).
+ * 13/12/2026, lets an annual plan move up to any larger annual one, more than once, each undone back to the plan before it,
+ * and says "painel" for the console and "projeto" for the integration (#724, #672, #736).
  * Publishing a new one adds the file,
  * its line here and the new current version, in the same change, and that change is deployed the
  * same day: `since` starts the 30 days of notice (docs/termos/README.md).
@@ -57,7 +58,7 @@ export const TERMS_OF_USE_ARCHIVE: Readonly<Record<string, { sha256: string; sin
     since: "2026-12-12",
   },
   "termos-de-uso-2026-12-13": {
-    sha256: "295bce6d010c126977b8e40254464ccba66a4cdd6877a0feb0e6930401095492",
+    sha256: "050d189c466904866819c1216b757a7e3dc6d48022d629deeb4f5c3031a81d5c",
     since: "2026-12-13",
   },
 };

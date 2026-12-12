@@ -14,8 +14,9 @@
 > auditoria do item 12 e no anexo (#703;
 > [decisão](TERMS-DRAFT.md#versão-16-de-11122026)). A 1.7, de 12/12/2026, não
 > muda a cláusula ([versão 1.7](TERMS-DRAFT.md#versão-17-de-12122026)). A 1.8, de 13/12/2026, diz
-> "painel" no anexo e "projetos" no lugar de "integrações" no item 11, sem
-> mudar o que a cláusula promete ([versão 1.8](TERMS-DRAFT.md#versão-18-de-13122026)). Este documento guarda a
+> "painel" no anexo, "painel de administração do Convex" no item 5 e no anexo
+> e "projetos" no lugar de "integrações" no item 11, sem mudar o que a
+> cláusula promete ([versão 1.8](TERMS-DRAFT.md#versão-18-de-13122026)). Este documento guarda a
 > origem de cada afirmação e as decisões.
 
 ## Conferência do anexo técnico

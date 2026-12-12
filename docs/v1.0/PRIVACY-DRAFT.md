@@ -70,12 +70,13 @@ de "integração". O dono decidiu em 12/12/2026 publicar a troca sozinha, com os
 termos de uso 1.8 ([versão 1.8](TERMS-DRAFT.md#versão-18-de-13122026)); o
 texto segue para aprovação do dono na PR, sem revisão jurídica.
 
-| Onde          | Mudança                                                                                                                     |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| 1, 2, 4, 6, 9 | "painel" no lugar de "console", nas 7 ocorrências                                                                           |
-| 2             | "Empresas e projetos" no lugar de "Empresas e integrações", sem repetir "projetos" na lista                                 |
-| 3             | Autenticar "pessoas e chaves de API" e as "configurações dos projetos"                                                      |
-| 5, 6          | "projetos" na lista do que é excluído, e o encerramento desativa os projetos e revoga as chaves, como na seção 9 dos termos |
+| Onde          | Mudança                                                                                                                                                       |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1, 2, 4, 6, 9 | "painel" no lugar de "console", nas 7 ocorrências                                                                                                             |
+| 2             | "Empresas e projetos" no lugar de "Empresas e integrações", sem repetir "projetos" na lista                                                                   |
+| 3             | Autenticar "pessoas e chaves de API" e as "configurações dos projetos"                                                                                        |
+| 5, 6          | "projetos" na lista do que é excluído, e o encerramento desativa os projetos, os webhooks e as conexões Stripe e revoga as chaves, como na seção 9 dos termos |
+| 5             | "Painel de administração do Convex" no lugar de "painel do deployment", como no item 5 da cláusula de operadora                                               |
 
 "Integração contínua", nos provedores, continua: é o processo de publicação.
 Nada muda no que é tratado, para que, com quem ou por quanto tempo; pela

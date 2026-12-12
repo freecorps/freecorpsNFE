@@ -32,7 +32,7 @@ export const PRIVACY_POLICY_ARCHIVE: Readonly<
     effective: "2027-01-10",
   },
   "politica-de-privacidade-2026-12-13": {
-    sha256: "a69b4b6110dc45f900925afbcebb8d2922bfb340b1475051a59cc388716293eb",
+    sha256: "5cdf7cc83c392d1c8794ff79518df04da2385eb1196bb6c7c773d79f61851794",
     since: "2026-12-13",
     effective: "2027-01-12",
   },

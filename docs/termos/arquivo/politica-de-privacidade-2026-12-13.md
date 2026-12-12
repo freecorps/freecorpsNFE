@@ -69,7 +69,7 @@ Os logs ficam na retenção de cada provedor, sem exportação para outro destin
 
 - GitHub, integração contínua e publicação: logs e artefatos dos jobs por até 30 dias. Os logs gravados antes de 19/10/2026 seguem o prazo anterior, de 90 dias, e saem até 17/01/2027.
 - Cloudflare: registros das requisições HTTP e histórico de recebimento de e-mail por 30 dias; histórico de envio de e-mail consultável por até 30 dias; logs do Worker que recebe as mensagens de privacidade, sem o conteúdo delas, por 3 dias.
-- Convex: só o histórico curto de logs das funções no painel do deployment, sem prazo fixado pela Convex.
+- Convex: só o histórico curto de logs das funções no painel de administração do Convex, sem prazo fixado pela Convex.
 - Blacksmith, que executou os jobs até 9 de novembro de 2026: as máquinas de cada job foram descartadas ao fim dele; os logs desses jobs ficam no painel da Blacksmith enquanto a Freecorps for cliente e são apagados em até 30 dias depois do fim do contrato, conforme a política da Blacksmith.
 
 Os backups nativos do Convex, quando feitos, seguem a retenção do provedor: sete dias para os manuais e diários e 14 para os semanais, conforme a documentação da Convex consultada em 05/10/2026.
@@ -97,7 +97,7 @@ Fiscalização, processo ou pedido formal de autoridade pode exigir a conservaç
 
 ## 6. Encerramento e sua conta
 
-O Proprietário da organização pode encerrá-la no painel. O encerramento bloqueia novas operações, desativa os projetos e revoga as chaves na hora. Durante 30 dias, Proprietários e Administradores podem exportar os dados da organização. Depois, em até 7 dias, os dados da organização são excluídos, inclusive os documentos fiscais; ficam só os registros que a Freecorps guarda por obrigação ou defesa própria, com os prazos da seção 5. A Freecorps também encerra a organização no 70º dia depois do vencimento de um plano pago não pago e no fim do aviso de inatividade do plano Gratuito; nesses casos, o prazo para exportar já correu antes do encerramento, e a exclusão começa nele. Exportar os documentos fiscais e guardá-los pelo prazo da lei é obrigação do cliente.
+O Proprietário da organização pode encerrá-la no painel. O encerramento bloqueia novas operações e desativa os projetos, os webhooks e as conexões Stripe e revoga as chaves de API na hora. Durante 30 dias, Proprietários e Administradores podem exportar os dados da organização. Depois, em até 7 dias, os dados da organização são excluídos, inclusive os documentos fiscais; ficam só os registros que a Freecorps guarda por obrigação ou defesa própria, com os prazos da seção 5. A Freecorps também encerra a organização no 70º dia depois do vencimento de um plano pago não pago e no fim do aviso de inatividade do plano Gratuito; nesses casos, o prazo para exportar já correu antes do encerramento, e a exclusão começa nele. Exportar os documentos fiscais e guardá-los pelo prazo da lei é obrigação do cliente.
 
 Contas de usuário são independentes das organizações e não saem com o encerramento. Você corrige o nome ou o e-mail e exclui a sua conta no painel, em Minha conta; a troca de e-mail exige um código enviado ao novo endereço. A exclusão exige que você tenha saído de todas as organizações. Seu nome e e-mail saem do histórico de membro e dos convites, que ficam com cada organização com papel, datas, estado e o identificador técnico da conta; a auditoria da organização guarda esse mesmo identificador. Registros de acesso e cópias de backup seguem os prazos da seção 5.
 
