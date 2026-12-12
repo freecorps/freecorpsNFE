@@ -86,7 +86,7 @@ beforeEach(() => {
     // Operador da plataforma: o papel de `validationAccess`.
     "access:session": { name: "Ana Sintética", email: "ana@example.invalid", role: "operator" },
     "access:overview": { status: "authorized", role: "operator", environment: "validation" },
-    "organizations:landing": { slug: "equipe" },
+    "organizations:landing": { slug: "equipe", manageOrganization: true },
   };
 });
 afterEach(() => {
@@ -166,7 +166,7 @@ describe("tarefa levada pelo início (#510)", () => {
     localStorage.setItem("fnfe:console-organization", "antiga");
     state.search = { tarefa: "emitir" };
     // `organizations.landing` ignores a remembered address the person no longer opens.
-    state.queries["organizations:landing"] = { slug: "atual" };
+    state.queries["organizations:landing"] = { slug: "atual", manageOrganization: true };
     const page = await renderHome("installation");
     expect(state.args["organizations:landing"]).toEqual({ remembered: "antiga" });
     expect(destination(page)).toBe("/app/atual?tarefa=emitir");
@@ -186,5 +186,47 @@ describe("tarefa levada pelo início (#510)", () => {
     state.search = { tarefa: "importar" };
     state.queries["organizations:landing"] = null;
     expect(destination(await renderHome("installation"))).toBe("/app?tarefa=importar");
+  });
+});
+
+/**
+ * #758: "Criar conta e escolher o plano" chega a `/console?destino=plano`; a casa abre Uso e plano
+ * da organização que o servidor encontra, ou leva o destino à lista que cria a primeira.
+ */
+describe("destino plano pelo início (#758)", () => {
+  const destination = (page: HTMLElement) =>
+    page.querySelector("[data-navigate]")?.getAttribute("data-navigate");
+
+  it("abre Uso e plano da organização que o servidor abre", async () => {
+    state.search = { destino: "plano" };
+    expect(destination(await renderHome("installation"))).toBe("/app/equipe/usage");
+  });
+
+  it("quem não gerencia a organização abre o Início, com a tarefa", async () => {
+    state.search = { destino: "plano", tarefa: "importar" };
+    state.queries["organizations:landing"] = { slug: "equipe", manageOrganization: false };
+    expect(destination(await renderHome("installation"))).toBe("/app/equipe?tarefa=importar");
+  });
+
+  it("sem organização, leva o destino à lista que cria a primeira", async () => {
+    state.search = { destino: "plano" };
+    state.queries["organizations:landing"] = null;
+    expect(destination(await renderHome("installation"))).toBe("/app?destino=plano");
+  });
+
+  it("descarta um destino desconhecido ou que pareça endereço", async () => {
+    for (const search of [
+      { destino: "planos" },
+      { destino: "/app/outra/usage" },
+      { destino: "//evil.example" },
+      { destino: ["plano"] },
+    ]) {
+      state.search = search;
+      expect([search, destination(await renderHome("installation"))]).toEqual([
+        search,
+        "/app/equipe",
+      ]);
+      cleanup();
+    }
   });
 });

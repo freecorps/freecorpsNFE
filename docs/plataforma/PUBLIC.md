@@ -43,9 +43,12 @@ rodapé têm 44 px de altura.
 `taskEntryHref` em `apps/console/src/console-task.ts`: depois do cadastro e da
 verificação (ou direto, com a sessão aberta), o console abre o Início com a
 tarefa "Importar XML". "Começar pela API" leva a `taskEntryHref("integrar")`,
-que abre o Início em "Integrar meu sistema" (#33). O endereço de entrada de cada tarefa
-(`importar`, `emitir`, `capturar`, `integrar`) é permanente depois de
-publicado e usa só o `?redirect=` que o login já tinha; nunca leva id de
+que abre o Início em "Integrar meu sistema" (#33). "Criar conta e escolher o
+plano", da seção de preços, leva a `destinationEntryHref("plano")`
+(`/signup?redirect=%2Fconsole%3Fdestino%3Dplano`, #758), que termina o
+cadastro em Uso e plano da organização. O endereço de entrada de cada tarefa
+(`importar`, `emitir`, `capturar`, `integrar`) e de cada destino (`plano`) é
+permanente depois de publicado e usa só o `?redirect=` que o login já tinha; nunca leva id de
 organização ou empresa. `scripts/console/prove-public-site.mjs` aceita as telas do
 console também com consulta.
 

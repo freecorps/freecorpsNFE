@@ -587,10 +587,17 @@ describe("destino depois do login", () => {
     const s = await setup();
     expect(await s.owner.client.query(api.organizations.landing, { remembered: "alfa" })).toEqual({
       slug: "alfa",
+      manageOrganization: true,
+    });
+    // #758: the role goes along, so the console does not open Uso e plano for who cannot use it.
+    expect(await s.viewer.client.query(api.organizations.landing, { remembered: "alfa" })).toEqual({
+      slug: "alfa",
+      manageOrganization: false,
     });
     // Another organization's address does not open it, nor reveal that it exists.
     expect(await s.owner.client.query(api.organizations.landing, { remembered: "beta" })).toEqual({
       slug: "alfa",
+      manageOrganization: true,
     });
     expect(
       await s.stranger.client.query(api.organizations.landing, { remembered: "alfa" }),
@@ -599,7 +606,10 @@ describe("destino depois do login", () => {
 
   it("abre a única organização e manda à lista quando há várias sem lembrança", async () => {
     const s = await setup();
-    expect(await s.owner.client.query(api.organizations.landing, {})).toEqual({ slug: "alfa" });
+    expect(await s.owner.client.query(api.organizations.landing, {})).toEqual({
+      slug: "alfa",
+      manageOrganization: true,
+    });
     await s.t.run((ctx) =>
       ctx.db.insert("memberships", {
         organizationId: s.b.organizationId,
@@ -616,6 +626,7 @@ describe("destino depois do login", () => {
     expect(await s.owner.client.query(api.organizations.landing, {})).toBeNull();
     expect(await s.owner.client.query(api.organizations.landing, { remembered: "beta" })).toEqual({
       slug: "beta",
+      manageOrganization: false,
     });
     expect(await s.stranger.client.query(api.organizations.landing, {})).toBeNull();
     expect(await code(s.t.query(api.organizations.landing, {}))).toBe("UNAUTHENTICATED");

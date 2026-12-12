@@ -19,10 +19,12 @@ const appRoutes = new Set([
   "/termos",
   "/privacidade",
 ]);
-// The only console link with a query the public pages may carry: the task entry
-// (`taskEntryHref` in apps/console/src/console-task.ts, #510). Any other query on
-// a console screen, a redirect included, is refused.
-const taskEntry = /^\?redirect=%2Fconsole%3Ftarefa%3D(importar|emitir|capturar|integrar)$/;
+// The only console links with a query the public pages may carry: the task entry
+// (`taskEntryHref` in apps/console/src/console-task.ts, #510) and the destination
+// entry (`destinationEntryHref`, #758). Any other query on a console screen, a
+// redirect included, is refused.
+const taskEntry =
+  /^\?redirect=%2Fconsole%3F(tarefa%3D(importar|emitir|capturar|integrar)|destino%3Dplano)$/;
 const consoleLink = (url) =>
   appRoutes.has(url.pathname) &&
   (url.search === "" || (url.pathname === "/signup" && taskEntry.test(url.search)));

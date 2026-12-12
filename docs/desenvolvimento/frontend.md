@@ -251,8 +251,17 @@ verificação e o login devolvem a `/console?tarefa=importar`. `/console` e
 `/app` aceitam só uma tarefa conhecida (`taskSearch`; o resto da consulta,
 inclusive outro `redirect`, cai); a casa a leva a `/app/<endereço>?tarefa=…`
 da organização que `organizations.landing` abre, ou a `/app?tarefa=…`, cuja
-lista e cuja criação da primeira organização abrem o Início com ela. O valor
-nunca leva id de organização ou empresa: a organização é autorizada pelo
+lista e cuja criação da primeira organização abrem o Início com ela. O
+destino (#758) segue o mesmo caminho: `destinationEntryHref("plano")` monta
+`/signup?redirect=%2Fconsole%3Fdestino%3Dplano`, `/console` e `/app` aceitam
+só um `destino` conhecido (`entrySearch`), e `organizationEntry` abre
+`/app/<endereço>/usage` (Uso e plano) em vez do Início, pela casa, pela lista
+ou pela criação da primeira organização. Só quem gerencia a organização
+(proprietário ou administrador) vai a Uso e plano: a casa lê
+`manageOrganization` de `organizations.landing`, e a lista, o papel de cada
+organização; os outros papéis abrem o Início com a tarefa. O destino é um nome
+de lista fechada, nunca um caminho, e a página confere o papel no servidor. O valor nunca leva
+id de organização ou empresa: a organização é autorizada pelo
 servidor quando o Início carrega. O convite (`?redirect=/accept-invitation`)
 continua com prioridade, e os endereços diretos `/app/<endereço>/…` não mudam.
 

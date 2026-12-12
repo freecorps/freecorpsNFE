@@ -1,7 +1,8 @@
 // A tarefa escolhida na landing atravessa o cadastro (#510, #33): "Experimentar com dados
 // fictícios" abre `/signup?redirect=/console?tarefa=importar`, a verificação no mesmo cartão entra
 // sozinha, `/console` leva a tarefa à lista de organizações e a primeira organização abre o Início
-// com "Importar XML" escolhida. Com a sessão aberta, a mesma chamada leva direto ao Início.
+// com "Importar XML" escolhida. Com a sessão aberta, a mesma chamada leva direto ao Início. Numa
+// sessão nova, "Criar conta e escolher o plano" (#758) termina o mesmo caminho em Uso e plano.
 import { withLocalBrowser } from "../../../scripts/lib/local-browser.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -38,7 +39,7 @@ await withLocalBrowser(root, "task-entry", async () => {
     ),
     environment: "anonymous-local",
     url: site,
-    dataset: "one synthetic account; one organization",
+    dataset: "two synthetic accounts; one organization each",
     result: "running",
     scenarios: [],
     addresses: [],
@@ -127,6 +128,59 @@ await withLocalBrowser(root, "task-entry", async () => {
     report.addresses.push(address());
     await page.getByRole("radio", { name: /Importar XML/ }).waitFor();
     report.scenarios.push("signed-in-entry-goes-straight-to-inicio");
+
+    // #758: "Criar conta e escolher o plano", da seção de preços, numa sessão nova, termina o
+    // cadastro e a criação da organização em Uso e plano, não no Início.
+    report.step = "plan entry";
+    const planContext = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    await paceAuth(planContext);
+    const planPage = await planContext.newPage();
+    const planAddress = () => {
+      const url = new URL(planPage.url());
+      return url.pathname + url.search;
+    };
+    await planPage.goto(`${site}/#planos`);
+    await planPage.getByRole("link", { name: "Criar conta e escolher o plano" }).click();
+    await planPage.waitForURL((url) => url.pathname === "/signup");
+    assert.equal(planAddress(), "/signup?redirect=%2Fconsole%3Fdestino%3Dplano");
+    report.addresses.push(planAddress());
+    const planEmail = `plano-${crypto.randomUUID()}@development.invalid`;
+    await planPage.getByLabel("Seu nome").fill("Pessoa do plano");
+    await planPage.getByLabel("E-mail", { exact: true }).fill(planEmail);
+    await planPage.getByLabel("Senha", { exact: true }).fill(`local-test-${crypto.randomUUID()}`);
+    await planPage.getByRole("button", { name: "Criar conta", exact: true }).click();
+    const planCodeField = planPage.getByLabel("Código de oito dígitos");
+    await planCodeField.waitFor();
+    const planCode = await (async () => {
+      for (let attempt = 0; ; attempt += 1) {
+        try {
+          return await localCode(planEmail, "email-verification");
+        } catch (error) {
+          if (attempt >= 20) throw error;
+          await new Promise((resolve) => setTimeout(resolve, 500));
+        }
+      }
+    })();
+    await planCodeField.fill(planCode);
+    await planPage.getByRole("button", { name: "Verificar e-mail", exact: true }).click();
+    await planPage.waitForURL((url) => url.pathname === "/app");
+    await planPage.getByRole("heading", { name: "Organizações", exact: true }).waitFor();
+    assert.equal(planAddress(), "/app?destino=plano");
+    report.addresses.push(planAddress());
+    const planSlug = `plano-${crypto.randomUUID().slice(0, 8)}`;
+    await planPage.getByLabel("Nome da organização", { exact: true }).fill("Equipe do plano");
+    await planPage.getByLabel("Endereço da organização").fill(planSlug);
+    await planPage.getByRole("checkbox", { name: /Li e aceito os termos de uso/ }).check();
+    await planPage.getByRole("button", { name: "Criar organização", exact: true }).click();
+    await planPage.waitForURL((url) => url.pathname === `/app/${planSlug}/usage`);
+    assert.equal(planAddress(), `/app/${planSlug}/usage`);
+    report.addresses.push(planAddress());
+    const plans = planPage.getByRole("heading", { name: "Plano e cobrança", exact: true });
+    await plans.waitFor();
+    assert.equal(await plans.isVisible(), true);
+    await planPage.screenshot({ path: join(output, "uso-e-plano.png") });
+    report.scenarios.push("pricing-signup-verify-create-organization-opens-usage");
+    await planContext.close();
     report.result = "passed";
   } catch (error) {
     report.failure = error instanceof Error ? error.name : "UnknownError";

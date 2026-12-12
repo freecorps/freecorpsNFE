@@ -71,10 +71,12 @@ export const listMine = query({
  * is still an active member of it, or the only organization the person belongs to. `null` sends
  * the person to the list (no organization, or several and none remembered). `remembered` is an
  * untrusted slug from the browser: it never reveals whether another organization exists.
+ * `manageOrganization` lets the console skip a page the role cannot use (Uso e plano, #758); each
+ * page still checks the role again.
  */
 export const landing = query({
   args: { remembered: v.optional(v.string()) },
-  returns: v.union(v.null(), v.object({ slug: v.string() })),
+  returns: v.union(v.null(), v.object({ slug: v.string(), manageOrganization: v.boolean() })),
   handler: async (ctx, { remembered }) => {
     const user = await requireUser(ctx);
     if (remembered && remembered.length <= 48) {
@@ -83,7 +85,11 @@ export const landing = query({
         .withIndex("by_slug", (q) => q.eq("slug", remembered))
         .unique();
       const member = org ? await findMembership(ctx, org._id, user._id) : null;
-      if (org && member?.state === "active") return { slug: org.slug };
+      if (org && member?.state === "active")
+        return {
+          slug: org.slug,
+          manageOrganization: organizationCapabilities(member.role).manageOrganization,
+        };
     }
     const memberships = await ctx.db
       .query("memberships")
@@ -94,7 +100,12 @@ export const landing = query({
     const [membership] = memberships;
     if (memberships.length !== 1 || !membership) return null;
     const org = await ctx.db.get("organizations", membership.organizationId);
-    return org ? { slug: org.slug } : null;
+    return org
+      ? {
+          slug: org.slug,
+          manageOrganization: organizationCapabilities(membership.role).manageOrganization,
+        }
+      : null;
   },
 });
 
