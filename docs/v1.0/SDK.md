@@ -300,7 +300,11 @@ distribuição recusa um tarball público numa versão que o registro de aceite 
 [métodos por recurso](#chamar-a-api-pelo-sdk) (#149), preparada privada depois
 da 0.1.0 publicada. A 0.2.0 entrou nesse registro para o aceite do
 mantenedor na #149 e foi publicada em 08/12/2026; o lote, o hash do tarball e o
-recibo estão em `docs/v1.0/evidence/149/2026-12-08`.
+recibo estão em `docs/v1.0/evidence/149/2026-12-08`. A 0.3.0, com o
+contrato 9.0.0 e a [leitura tolerante](#leitura-tolerante-a-campo-novo) (#659),
+entrou no registro para o aceite do mantenedor na #659; o lote e o hash do
+tarball estão em `docs/v1.0/evidence/659/2026-12-12`, e o recibo entra lá
+depois da publicação.
 
 ## Chamar a API pelo SDK
 
