@@ -1,0 +1,1 @@
+- `@freecorps/freecorpsnfe-sdk` 0.3.0 (#659), com o contrato 9.0.0 e a leitura tolerante a campo novo, sai do build como pacote público; o aceite, o hash e o roteiro de publicação estão em `docs/v1.0/evidence/659/2026-12-12`.

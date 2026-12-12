@@ -106,7 +106,7 @@ publica pacotes nem constitui anúncio de disponibilidade geral.
       o mantenedor prepara e aprova o mesmo tarball (passo 4 de
       [Publicar um lote aceito](#publicar-um-lote-aceito)). O primeiro lote, de 01/11/2026, está em
       evidence/83/2026-11-01; o do SDK com o nome novo, em evidence/73/2026-11-03; o do
-      SDK 0.2.0, em evidence/149/2026-12-08.
+      SDK 0.2.0, em evidence/149/2026-12-08; o do SDK 0.3.0, em evidence/659/2026-12-12.
 - [ ] Na mudança que registra o recibo da publicação, gravar em
       `packages/contracts/published.json` a versão do contrato publicado, o commit
       dos bytes publicados e o SHA-256 de `docs/v1.0/openapi.json` nesse commit,
