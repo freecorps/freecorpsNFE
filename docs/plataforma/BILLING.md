@@ -1150,12 +1150,19 @@ em vigor no `asOf`.
   `PLANS_DISABLED`; "Cancelar renovação", "Cartão e faturas" e "Conferir
   pagamento" continuam. Com o catálogo ligado e o cartão sem configuração
   (`card: false`), o aviso fica em Cobrança: não dá para assinar nem mudar
-  de plano pago, e o Sandbox segue com o próprio botão no catálogo. O aviso
-  não cita canal de atendimento.
+  de plano pago pelo cartão, e o Sandbox segue com o próprio botão no
+  catálogo. As linhas dos planos pagos ficam sem ação e sem repetir o aviso.
+  Os dois avisos oferecem voltar mais tarde ou falar com o suporte, pelo
+  link de `suporte@` (#760).
 - **Compra.** "Escolha seu plano" tem o seletor Mensal ou Anual, com o preço
   anual do catálogo e a economia sobre 12 mensalidades. Os planos pagos
-  dizem "Assine pelo cartão em Cobrança." nos dois ciclos, só para owner e
-  admin; o Sandbox é ativado ali mesmo. Em Cobrança,
+  trazem, só para owner e admin, a mesma ação que Cobrança oferece àquele
+  plano e ciclo ("Assinar … no cartão", "Mudar para …", "Renovar como …"),
+  e o clique abre a confirmação de Cobrança com o plano escolhido. Quando
+  a ação espera, a linha diz por quê: pagamento por
+  cartão em andamento, renovação a cancelar antes do anual ou anual em
+  vigor. A linha do plano que já renova fica sem ação. O Sandbox é ativado
+  ali mesmo. Em Cobrança,
   "Assinar … anual no cartão" avisa que o ano é cobrado no pagamento e vai
   até o mesmo dia e horário do ano seguinte, em UTC, e que um mensal em
   vigor do mesmo plano ou menor é substituído na hora, sem desconto. O

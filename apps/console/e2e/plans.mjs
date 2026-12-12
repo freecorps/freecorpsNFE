@@ -295,11 +295,15 @@ await withLocalBrowser(root, "plans", async () => {
     report.scenarios.push("free-activated-ui-and-persisted-with-100-imports-no-expiry");
 
     step("paid-tiers-by-card-ui");
-    // The paid tiers are sold only by card, in Cobrança (#125): nothing to ask for here.
+    // The paid tiers are sold only by card, in Cobrança (#125): nothing to ask for here. Without
+    // Stripe configured, Cobrança says once that the card is unavailable, and the paid rows have
+    // no action that would fail (#759, #761).
     assert.equal(
-      await page.getByText("Assine pelo cartão em Cobrança.", { exact: true }).count(),
-      2,
+      await page.getByText("Pagamento por cartão indisponível", { exact: true }).count(),
+      1,
     );
+    assert.equal(await page.getByRole("row").filter({ hasText: "indisponível" }).count(), 0);
+    assert.equal(await page.getByRole("button", { name: /no cartão$/ }).count(), 0);
     assert.equal(await page.getByRole("button", { name: /^Solicitar/ }).count(), 0);
     assert.equal(await page.getByText(/Pix/).count(), 0);
     assert.deepEqual((await overview()).subscription, free.subscription);

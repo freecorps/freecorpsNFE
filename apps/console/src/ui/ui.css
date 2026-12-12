@@ -1005,6 +1005,9 @@
     overscroll-behavior: contain;
     animation: ui-pop var(--duration) var(--ease-out);
   }
+  .ui-dialog--wide {
+    width: min(100%, 720px);
+  }
   .ui-dialog:focus-visible {
     outline: none;
   }

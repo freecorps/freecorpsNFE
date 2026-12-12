@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import { ConvexError, type GenericId } from "convex/values";
 import type { Organization } from "../organizations/organizations";
-import { Plans, type PlansOverview } from "./plans";
+import { PlanCardContext, Plans, type PlansOverview } from "./plans";
 
 const state = vi.hoisted(() => ({
   data: undefined as unknown,
@@ -87,6 +87,14 @@ afterEach(() => {
 function show(role: Organization["role"] = "owner") {
   return render(<Plans org={{ ...org, role }} contextKey="entry-one" />);
 }
+/** Each message that sends the user to the help channel opens it in one click (#760). */
+function expectSupportLink(container: HTMLElement) {
+  expect(
+    within(container)
+      .getAllByRole("link", { name: "suporte@nfe.freecorps.com.br" })
+      .map((link) => link.getAttribute("href")),
+  ).toContain("mailto:suporte@nfe.freecorps.com.br");
+}
 async function click(name: string) {
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name }));
@@ -115,14 +123,27 @@ it("loads without publishing an offer and hides contracting while disabled", () 
   // A plan row, even out of its period, is refused without the catalog: no Sandbox promise.
   expect(screen.getByText(/não é possível assinar nem mudar de plano/)).toBeTruthy();
   expect(screen.queryByText(/pode operar no ambiente Sandbox/)).toBeNull();
-  expect(document.body.textContent).not.toContain("atendimento");
+  // The next action names the channel of #760, one click away.
+  expect(
+    screen.getByRole("link", { name: "suporte@nfe.freecorps.com.br" }).getAttribute("href"),
+  ).toBe("mailto:suporte@nfe.freecorps.com.br");
 });
 
 it("shows no available offers instead of manufacturing an offer", () => {
   state.data = { ...overview(), offers: [] };
   show();
-  expect(screen.getByText(/Nenhum plano disponível/)).toBeTruthy();
+  expectSupportLink(screen.getByText(/Nenhum plano disponível/));
   expect(screen.queryByRole("button", { name: "Ativar Sandbox" })).toBeNull();
+});
+
+it("the archive notices name the help channel, scheduled or archived", () => {
+  const eligibleAt = Date.UTC(2027, 1, 1);
+  state.data = { ...overview(), archive: { state: "notice", eligibleAt } };
+  const view = show();
+  expectSupportLink(screen.getByText(/Para manter a operação ativa, escreva para/));
+  state.data = { ...overview(), archive: { state: "archived", eligibleAt } };
+  view.rerender(<Plans org={{ ...org }} contextKey="entry-one" />);
+  expectSupportLink(screen.getByText(/Para recuperar os dados, escreva para/));
 });
 
 it("compares real prices, companies and quotas without requiring consulting", () => {
@@ -144,7 +165,10 @@ it("compares real prices, companies and quotas without requiring consulting", ()
   expect(screen.getByText(/As cotas de uso renovam a cada mês do plano\./)).toBeTruthy();
   expect(document.body.textContent).not.toMatch(/UTC/);
   expect(screen.getByText(/Consultoria opcional por R\$\s180,00\/hora/)).toBeTruthy();
-  expect(screen.getByText(/Solicite um orçamento pelo canal de atendimento/)).toBeTruthy();
+  // The Personalizado card names the help channel and opens it in one click (#760).
+  expect(screen.getByText(/Peça um orçamento por e-mail a/)).toBeTruthy();
+  expectSupportLink(screen.getByRole("region", { name: "Personalizado" }));
+  expect(document.body.textContent).not.toMatch(/canal de atendimento/);
   expect(document.body.textContent).not.toMatch(/Convex|custódia|checkout|emissão real|Pix/);
 });
 
@@ -174,6 +198,27 @@ it.each(["developer", "operator", "viewer"] as const)("%s can read but cannot co
   );
   // Cobrança is not shown to them: no pointer to it.
   expect(screen.queryByText("Assine pelo cartão em Cobrança.")).toBeNull();
+});
+
+it("gives each paid row the card action of its tier and cycle, only to managers", async () => {
+  state.data = annualOn();
+  const cardAction = (tier: string, cycle: string) => <span>{`ação ${tier} ${cycle}`}</span>;
+  const view = render(
+    <PlanCardContext value={cardAction}>
+      <Plans org={org} contextKey="entry-one" />
+    </PlanCardContext>,
+  );
+  for (const tier of ["essential", "intermediate", "large"])
+    expect(screen.getByText(`ação ${tier} monthly`)).toBeTruthy();
+  expect(screen.queryByText(/ação free/)).toBeNull();
+  await chooseAnnual();
+  expect(screen.getByText("ação large annual")).toBeTruthy();
+  view.rerender(
+    <PlanCardContext value={cardAction}>
+      <Plans org={{ ...org, role: "viewer" }} contextKey="entry-one" />
+    </PlanCardContext>,
+  );
+  expect(screen.queryByText(/^ação/)).toBeNull();
 });
 
 it("sells the paid tiers by card in Cobrança, in either cycle, and only the free tier here", async () => {
@@ -252,7 +297,7 @@ it("handles unavailable free tier without exposing an internal reason", () => {
     availability: { canClaimFree: false, reason: "private-internal-reason" },
   };
   show();
-  expect(screen.getByText(/Sandbox indisponível para esta organização/)).toBeTruthy();
+  expectSupportLink(screen.getByText(/Sandbox indisponível para esta organização/));
   expect(document.body.textContent).not.toContain("private-internal-reason");
 });
 
@@ -392,6 +437,7 @@ it("shows the term in force with its payment method, start, end and the support 
   expect(within(card).getByText("Fim")).toBeTruthy();
   expect(within(card).queryByText("Fim e renovação")).toBeNull();
   expect(card.textContent).toContain("Rescindir, com reembolso, é pelo suporte da Freecorps");
+  expectSupportLink(card);
   expect(card.textContent).toContain("até 7 dias da cobrança, o reembolso é integral");
   expect(card.textContent).toContain("menos os meses usados, pelo preço mensal cheio");
   expect(card.textContent).not.toContain("Pix");

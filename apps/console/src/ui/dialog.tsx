@@ -25,6 +25,7 @@ export function ConfirmDialog({
   settleMs = 0,
   initialFocus,
   confirmDisabled = false,
+  wide = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -49,6 +50,8 @@ export function ConfirmDialog({
   initialFocus?: () => HTMLElement | null;
   /** Confirmar fica desabilitado enquanto falta o dado que a decisão pede. */
   confirmDisabled?: boolean;
+  /** Mais largo, para um texto longo de ler antes de decidir, como os termos de uso. */
+  wide?: boolean;
 }) {
   const id = useId();
   const backdrop = useRef<HTMLDivElement>(null);
@@ -130,7 +133,7 @@ export function ConfirmDialog({
     >
       <div
         ref={panel}
-        className="ui-dialog"
+        className={wide ? "ui-dialog ui-dialog--wide" : "ui-dialog"}
         role="alertdialog"
         aria-modal="true"
         aria-labelledby={`${id}-title`}

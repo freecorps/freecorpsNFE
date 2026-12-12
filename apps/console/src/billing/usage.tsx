@@ -11,8 +11,8 @@ import { FormField, Select } from "../ui/form";
 import { Icon, type IconName } from "../ui/icons";
 import { counted, formatBytes, usedPercent } from "./usage-format";
 import { planEnded, planLimit } from "../../../../platform/convex/lib/usageValues";
-import { Plans } from "./plans";
-import { PlanBilling } from "./plans-billing";
+import { PlanCardContext, Plans } from "./plans";
+import { PlanBilling, PlanCardAction, type CardRequest } from "./plans-billing";
 import { Callout, Page, PageHeader, SkeletonBlock, StatusBadge } from "../ui/layout";
 
 /** Título, explicação em linguagem de usuário e o critério técnico de contagem, em detalhe. */
@@ -120,6 +120,8 @@ export function Usage({ org, contextKey }: { org: Organization; contextKey: stri
   const [asOf, setAsOf] = useState(() => usageAsOf());
   /** A past period chosen in the list, by its key; null follows the current one. */
   const [chosen, setChosen] = useState<string | null>(null);
+  /** The plan a row of "Escolha seu plano" asked Cobrança to subscribe by card (#759). */
+  const [cardRequest, setCardRequest] = useState<CardRequest | null>(null);
   const { environment } = useProductEnvironment();
   // Only advances presentation of calendar/vigency. Usage itself comes from a subscription.
   useEffect(() => {
@@ -198,8 +200,14 @@ export function Usage({ org, contextKey }: { org: Organization; contextKey: stri
           </p>
         </div>
         <PlanSummary plan={plan} inactive={inactive} updated={updated} />
-        <PlanBilling org={org} contextKey={contextKey} />
-        <Plans org={org} contextKey={contextKey} />
+        <PlanBilling org={org} contextKey={contextKey} request={cardRequest} />
+        <PlanCardContext
+          value={(tier, cycle) => (
+            <PlanCardAction org={org} tier={tier} cycle={cycle} onRequest={setCardRequest} />
+          )}
+        >
+          <Plans org={org} contextKey={contextKey} />
+        </PlanCardContext>
       </section>
       <section className="ui-card ui-card--flush usage-units" aria-labelledby="usage-units">
         <header className="ui-card__header">

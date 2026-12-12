@@ -1,5 +1,5 @@
 import { messageForError } from "../lib/errors";
-import { useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useRef, useState, type ReactNode } from "react";
 import { useAction, useMutation } from "convex/react";
 import { useServerClock, useSettled } from "../lib/product-components";
 import { plansOverviewArgs, usageAsOf } from "../lib/page-queries";
@@ -18,6 +18,16 @@ import { DataTable } from "../ui/data-table";
 import { ConfirmDialog } from "../ui/dialog";
 import { Icon } from "../ui/icons";
 import { Callout, Card, DescriptionList, StatusBadge } from "../ui/layout";
+import { SUPPORT_EMAIL, SUPPORT_MAILTO } from "../lib/support";
+
+/** The help channel, named and one click away (#760). */
+export function SupportLink() {
+  return (
+    <a className="ui-link" href={SUPPORT_MAILTO}>
+      {SUPPORT_EMAIL}
+    </a>
+  );
+}
 
 type Cycle = "monthly" | "annual";
 const plansApi = api.plans;
@@ -129,6 +139,13 @@ const planMessages: Record<string, string> = {
     "Pelo cartão, a mudança fecha 45 minutos antes do fim de cada mês do plano anual e nas últimas 72 horas do plano anual.",
 };
 
+/**
+ * The card action of a paid plan row, which Cobrança owns and the Usage page provides (#759);
+ * without it, the row points to Cobrança.
+ */
+export const PlanCardContext = createContext<((tier: string, cycle: Cycle) => ReactNode) | null>(
+  null,
+);
 export function Plans({ org, contextKey }: { org: Organization; contextKey: string }) {
   const scope = `${org.id}:${contextKey}:${org.role}`;
   return (
@@ -170,13 +187,15 @@ function PlansQuery({ org, contextKey }: { org: Organization; contextKey: string
     return (
       <Callout title="Contratação de planos indisponível">
         {data.subscription
-          ? "Por enquanto, não é possível assinar nem mudar de plano. Volte a esta página mais tarde."
-          : "Enquanto isso, a organização pode operar no ambiente Sandbox sem plano, com o consumo medido, para integrar e testar. Volte a esta página mais tarde para assinar."}
+          ? "Por enquanto, não é possível assinar nem mudar de plano por aqui."
+          : "Enquanto isso, a organização pode operar no ambiente Sandbox sem plano, com o consumo medido, para integrar e testar."}{" "}
+        Volte a esta página mais tarde ou fale com o suporte em <SupportLink />.
       </Callout>
     );
   return <PlanCatalog org={org} data={data} />;
 }
 function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) {
+  const cardAction = useContext(PlanCardContext);
   const claimFree = useMutation(plansApi.claimFree);
   const checkout = useAction(api.billing.checkout);
   const action = useAsyncAction(failure);
@@ -242,9 +261,17 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
           tone="warning"
           title={archived ? "Organização em arquivo econômico" : "Arquivamento programado"}
         >
-          {archived
-            ? "O acesso operacional está bloqueado. Consulte a Freecorps sobre a recuperação dos dados."
-            : `Arquivamento previsto a partir de ${formatBrasiliaInstant(data.archive.eligibleAt)}. Procure o atendimento para manter a operação ativa.`}
+          {archived ? (
+            <>
+              O acesso operacional está bloqueado. Para recuperar os dados, escreva para{" "}
+              <SupportLink />.
+            </>
+          ) : (
+            <>
+              Arquivamento previsto a partir de {formatBrasiliaInstant(data.archive.eligibleAt)}.
+              Para manter a operação ativa, escreva para <SupportLink />.
+            </>
+          )}
         </Callout>
       ) : null}
       {data.stock ? (
@@ -356,7 +383,7 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
           rowKey={(item) => item.tier}
           empty={
             <Callout>
-              Nenhum plano disponível para contratação no momento. Consulte o canal de atendimento.
+              Nenhum plano disponível para contratação no momento. Escreva para <SupportLink />.
             </Callout>
           }
           columns={[
@@ -404,12 +431,14 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
               key: "action",
               header: "Contratação",
               cell: (item) => {
-                // The paid tiers are sold by card, in Cobrança. Only managers see Cobrança; the
-                // others already read who can contract above.
+                // The paid tiers are sold by card, in Cobrança, which gives the row its action.
+                // Only managers see Cobrança; the others already read who can contract above.
                 if (item.tier !== "free")
-                  return canManage ? (
-                    <p className="gestao-help">Assine pelo cartão em Cobrança.</p>
-                  ) : null;
+                  return canManage
+                    ? (cardAction?.(item.tier, annualView ? "annual" : "monthly") ?? (
+                        <p className="gestao-help">Assine pelo cartão em Cobrança.</p>
+                      ))
+                    : null;
                 // Active, the Sandbox shows its state, not an action that cannot be used (#764).
                 if (activeTier === "free") return <StatusBadge tone="success">Ativo</StatusBadge>;
                 return (
@@ -426,8 +455,8 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
                     </Button>
                     {!data.availability.canClaimFree ? (
                       <p className="gestao-help">
-                        Sandbox indisponível para esta organização. Consulte o plano atual ou o
-                        atendimento.
+                        Sandbox indisponível para esta organização. Consulte o plano atual ou
+                        escreva para <SupportLink />.
                       </p>
                     ) : null}
                   </>
@@ -439,7 +468,12 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
       </Card>
       <Card
         title="Personalizado"
-        description="Precisa de outras cotas ou de mais empresas? Solicite um orçamento pelo canal de atendimento."
+        description={
+          <>
+            Precisa de outras cotas ou de mais empresas? Peça um orçamento por e-mail a{" "}
+            <SupportLink />.
+          </>
+        }
       >
         <p>
           Informe a quantidade de empresas e o volume mensal esperado para receber uma proposta.
@@ -565,9 +599,9 @@ function AnnualTerm({ term, actions }: { term: Term; actions: ReactNode }) {
               : "No cartão, este plano anual não renova: termina nessa data, e os meses pagos continuam até lá."}
           </p>
           <p className="gestao-help">
-            Rescindir, com reembolso, é pelo suporte da Freecorps: até 7 dias da cobrança, o
-            reembolso é integral; depois, é o total pago menos os meses usados, pelo preço mensal
-            cheio.
+            Rescindir, com reembolso, é pelo suporte da Freecorps, em <SupportLink />: até 7 dias da
+            cobrança, o reembolso é integral; depois, é o total pago menos os meses usados, pelo
+            preço mensal cheio.
           </p>
         </>
       )}

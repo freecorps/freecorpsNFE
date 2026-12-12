@@ -38,7 +38,7 @@
   .gestao-closure .ui-callout p + p {
     margin-top: var(--space-2);
   }
-  /* Os termos de uso inteiros cabem no diálogo de aceite rolando só o texto. */
+  /* Os termos de uso inteiros cabem no diálogo de leitura e aceite rolando só o texto. */
   .terms-of-use__text {
     max-height: 50dvh;
     overflow-y: auto;
@@ -63,6 +63,28 @@
       radial-gradient(farthest-side at 50% 100%, var(--terms-scroll-shadow), transparent) bottom /
         100% var(--space-3) no-repeat scroll,
       var(--color-surface-2);
+  }
+  /* In the wide reading dialog (#762), the text takes the height the title and buttons leave. */
+  .ui-dialog--wide .terms-of-use__text {
+    max-height: max(12rem, calc(100dvh - 17rem));
+  }
+  /* On a phone the buttons stack and the text wraps more: it leaves them more room. */
+  @media (max-width: 30rem) {
+    .ui-dialog--wide .terms-of-use__text {
+      max-height: max(12rem, calc(100dvh - 22rem));
+    }
+  }
+  /* The creation form names the version and opens the text in that dialog (#762). */
+  .terms-of-use__summary {
+    display: grid;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface-2);
+    box-shadow: inset 0 0 0 1px var(--color-border-subtle);
+  }
+  .terms-of-use__summary p {
+    margin: 0;
   }
   .gestao-period {
     width: 200px;

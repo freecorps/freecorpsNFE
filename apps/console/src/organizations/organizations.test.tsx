@@ -484,13 +484,13 @@ describe("termos de uso baixados sob demanda (#566)", () => {
     expect(
       await screen.findByRole("checkbox", { name: /Li e aceito os termos de uso/ }),
     ).toBeTruthy();
-    // The button sends and says what is missing, instead of staying disabled without a reason (#658).
-    // The terms' headings stay below the form's own title (#658).
+    // The form names the version and keeps the long text out of it (#762).
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
       "Suas organizações",
       "Criar organização",
     ]);
-    expect(screen.getAllByRole("heading", { level: 3 }).length).toBeGreaterThan(5);
+    expect(screen.queryByRole("heading", { name: "Cláusula de operadora" })).toBeNull();
+    expect(screen.getByText("Termos de uso de 12/12/2026")).toBeTruthy();
     const send = screen.getByRole("button", { name: "Criar organização" }) as HTMLButtonElement;
     expect(send.disabled).toBe(false);
     fireEvent.change(screen.getByRole("textbox", { name: "Nome da organização" }), {
@@ -507,6 +507,33 @@ describe("termos de uso baixados sob demanda (#566)", () => {
     // Checking the box takes the message away.
     fireEvent.click(box);
     expect(box.getAttribute("aria-invalid")).toBeNull();
+  });
+
+  it("os termos completos abrem num diálogo de leitura; aceitar ali marca a caixa (#762)", async () => {
+    state.terms = archived;
+    render(<OrganizationHome />);
+    const box = (await screen.findByRole("checkbox", {
+      name: /Li e aceito os termos de uso/,
+    })) as HTMLInputElement;
+    const open = () =>
+      fireEvent.click(screen.getByRole("button", { name: "Ler os termos de uso" }));
+    open();
+    let dialog = screen.getByRole("alertdialog", { name: "Termos de uso" });
+    // The whole archived text, its headings one level below the dialog's title.
+    const text = within(dialog).getByRole("region", { name: /Texto dos termos de uso/ });
+    expect(text.getAttribute("tabindex")).toBe("0");
+    expect(within(text).getAllByRole("heading", { level: 3 }).length).toBeGreaterThan(5);
+    expect(text.textContent).toContain("Cláusula de operadora");
+    // Closing leaves the box as it was.
+    fireEvent.click(within(dialog).getByRole("button", { name: "Fechar" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(box.checked).toBe(false);
+    open();
+    dialog = screen.getByRole("alertdialog", { name: "Termos de uso" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Aceitar os termos" }));
+    expect(await screen.findByRole("checkbox", { checked: true })).toBe(box);
+    // Accepting only checks the box: the organization is created when the form is sent.
+    expect(state.mutate).not.toHaveBeenCalled();
   });
 
   it("sem o texto da versão, pede para recarregar em vez de marcar a caixa (#658)", async () => {

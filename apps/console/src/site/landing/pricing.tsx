@@ -1,4 +1,5 @@
 import { PLATFORM_PLANS } from "../../../../../platform/convex/lib/planCatalog";
+import { SUPPORT_EMAIL, SUPPORT_MAILTO } from "../../lib/support.ts";
 import { Arrow, sandboxEntry } from "./shell.tsx";
 
 // Plans, read from the catalog the server enforces (planCatalog.ts), so the
@@ -138,6 +139,13 @@ export function Pricing() {
           <p>
             Mais empresas, membros ou volume. Preço por orçamento, sem piso público, e prazo
             acordado com você.
+          </p>
+          <p>
+            Peça um orçamento por e-mail a{" "}
+            <a className="link" href={SUPPORT_MAILTO}>
+              {SUPPORT_EMAIL}
+            </a>
+            .
           </p>
         </div>
         <ul className="price-terms">
