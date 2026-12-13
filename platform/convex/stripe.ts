@@ -1124,18 +1124,31 @@ function errorCode(error: unknown) {
 }
 
 /**
- * What the step may consume, a little under Convex's limits for one transaction: a step that runs
- * out is refused like any other, and the headroom left lets `failEvent` still write its code.
+ * What the step may consume: the transaction's own remaining budget minus a reserve, read at run
+ * time rather than copied from Convex's limits. A step that runs out is refused like any other,
+ * and the reserve lets `failEvent` (a few reads, two writes) still write its code.
  */
-const MiB = 1024 * 1024;
-const STEP_LIMITS = {
-  bytesRead: 15 * MiB,
-  bytesWritten: 15 * MiB,
-  databaseQueries: 3800,
-  documentsRead: 30_000,
-  documentsWritten: 15_000,
-  functionsScheduled: 900,
+const STEP_RESERVE = {
+  bytesRead: 1024 * 1024,
+  bytesWritten: 1024 * 1024,
+  databaseQueries: 100,
+  documentsRead: 200,
+  documentsWritten: 20,
+  functionsScheduled: 10,
 };
+async function stepLimits(ctx: MutationCtx) {
+  const m = await ctx.meta.getTransactionMetrics();
+  const keep = (key: keyof typeof STEP_RESERVE) =>
+    Math.max(0, m[key].remaining - STEP_RESERVE[key]);
+  return {
+    bytesRead: keep("bytesRead"),
+    bytesWritten: keep("bytesWritten"),
+    databaseQueries: keep("databaseQueries"),
+    documentsRead: keep("documentsRead"),
+    documentsWritten: keep("documentsWritten"),
+    functionsScheduled: keep("functionsScheduled"),
+  };
+}
 
 /**
  * Runs one step as a subtransaction, so a refusal rolls back everything the step wrote and only
@@ -1154,18 +1167,19 @@ export const processEvent = internalMutation({
   args: { eventId: v.id("stripeEvents"), step: v.union(v.literal("issue"), v.literal("cancel")) },
   returns: v.null(),
   handler: async (ctx, args) => {
+    const transactionLimits = await stepLimits(ctx);
     try {
       if (args.step === "issue")
         await ctx.runMutation(
           internal.stripe.issueEvent,
           { eventId: args.eventId },
-          { transactionLimits: STEP_LIMITS },
+          { transactionLimits },
         );
       else
         await ctx.runMutation(
           internal.stripe.cancelEvent,
           { eventId: args.eventId },
-          { transactionLimits: STEP_LIMITS },
+          { transactionLimits },
         );
     } catch (error) {
       await ctx.runMutation(internal.stripe.failEvent, { ...args, code: errorCode(error) });
