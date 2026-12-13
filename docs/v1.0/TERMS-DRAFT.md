@@ -1,8 +1,13 @@
-> **Versão 1.7 publicada em 12/12/2026.** O texto atual é o arquivo
+> **Versão 1.8 publicada em 13/12/2026.** O texto atual é o arquivo
+> [`termos-de-uso-2026-12-13.md`](../termos/arquivo/termos-de-uso-2026-12-13.md),
+> com a [cláusula de operadora](OPERADORA-DRAFT.md) no fim. Ela descreve a
+> subida do anual para qualquer plano anual maior, inclusive do Essencial, e
+> chama o console de painel e a dona das chaves de projeto
+> ([versão 1.8](#versão-18-de-13122026)). A 1.7,
 > [`termos-de-uso-2026-12-12.md`](../termos/arquivo/termos-de-uso-2026-12-12.md),
-> com a [cláusula de operadora](OPERADORA-DRAFT.md) no fim. Ela troca o plano
-> Gratuito pelo plano Sandbox, só de teste, e leva a Produção aos planos pagos,
-> a partir do Essencial ([versão 1.7](#versão-17-de-12122026)). A 1.6,
+> foi publicada em 12/12/2026 e troca o plano Gratuito pelo plano Sandbox, só
+> de teste, e leva a Produção aos planos pagos, a partir do Essencial
+> ([versão 1.7](#versão-17-de-12122026)). A 1.6,
 > [`termos-de-uso-2026-12-11.md`](../termos/arquivo/termos-de-uso-2026-12-11.md),
 > foi publicada em 11/12/2026 e descreve a emissão real de NFS-e e os modelos
 > novos da importação ([versão 1.6](#versão-16-de-11122026)). A 1.5,
@@ -262,3 +267,43 @@ já existiam têm até 11/01/2027, meia-noite de Brasília, para aceitar,
 inclusive as que ainda não tinham aceitado a 1.6. Os prazos que a 1.5 trouxe
 continuam contados de 08/01/2027 (`DELINQUENCY_EFFECTIVE_AT` e
 `FREE_IDLE_FROM`).
+
+## Versão 1.8, de 13/12/2026
+
+A PR [#724](https://github.com/freecorps/freecorpsNFE/pull/724) pôs à venda o
+Essencial anual e deixou o anual subir para qualquer plano anual maior, mais
+de uma vez no mesmo período. A 1.7 só descrevia a subida do Intermediário
+para o Grande, e o arrependimento devolvia "o período e a renovação ao
+Intermediário", errado para quem saiu do Essencial. A 1.8 também aplica aos
+termos a troca de nomes da
+[#736](https://github.com/freecorps/freecorpsNFE/issues/736): a pessoa lê
+"painel", e "projeto" nomeia a dona das chaves. O texto segue para aprovação
+do dono na PR, sem revisão jurídica. Cada mudança e a fonte que a sustenta:
+
+| Onde                                  | Mudança                                                                                                                                                                                                                              | Fonte                                                                                                                   |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| Seção 5A, mudança para um plano maior | O anual sobe para qualquer anual maior (Essencial para Intermediário ou Grande; Intermediário para Grande), pela diferença dos anuais a partir do plano do mês em curso, mais de uma vez                                             | `termUpgradeCents` e `upgradeTerm`; [Upgrade do anual](../plataforma/BILLING.md#upgrade-do-anual)                       |
+| Seção 5A, arrependimento              | Cada mudança desfeita em 7 dias volta ao plano anterior a ela, da última para a primeira, cada uma no próprio prazo; a renovação volta junto só se ainda não foi cobrada (`undoTermUpgrade` só troca o preço com `endsAt` no futuro) | `plans:undoTermUpgrade`; [Rescisão do anual](../plataforma/BILLING.md#rescisão-do-anual)                                |
+| Seção 5A, reembolso depois dos 7 dias | Antes da conta dos meses usados, voltam inteiras as mudanças ainda nos 7 dias, da última para a primeira; a mais recente fora do prazo não volta, e as devolvidas saem do total (`rescindOne` em `platform/convex/lib/planCore.ts`)  | `termRescission` em `platform/convex/lib/planTerms.ts`; [Rescisão do anual](../plataforma/BILLING.md#rescisão-do-anual) |
+| Todo o texto                          | "Painel" no lugar de "console"                                                                                                                                                                                                       | [#672](https://github.com/freecorps/freecorpsNFE/issues/672) e #736                                                     |
+| Seção 9 e item 11 da cláusula         | O encerramento desativa os projetos, os webhooks e as conexões Stripe e revoga as chaves; "projetos" no lugar de "integrações" na lista do que é apagado                                                                             | `organizationClosure.revoke` em `platform/convex/organizationClosure.ts`                                                |
+| Item 5 da cláusula e anexo técnico    | "Painel de administração do Convex" no lugar de "painel do deployment", para não confundir com o painel do cliente                                                                                                                   | Item 7 da cláusula, que já nomeia o Convex                                                                              |
+
+A soma de duas subidas no mesmo mês "não passa" da subida direta, em vez de "é igual": cada cobrança arredonda para baixo, e só com os preços atuais a soma bate ao centavo.
+
+O prazo de 7 dias é conferido quando a equipe desfaz a mudança ou rescinde (`withinWithdrawal` com o instante da ação), não quando o cliente pede; a 1.8 não muda isso, que vale desde a 1.0 também para a cobrança anual.
+
+Os preços continuam fora do texto, salvo o exemplo do Intermediário que já
+estava na 1.7: vale o que o painel mostra na contratação (seção 5). A 1.8
+precisa entrar no console no dia de `since`, porque ele conta os 30 dias da
+seção 11: se a PR for mergeada em outro dia, o arquivo, a versão e as datas
+mudam para o dia da publicação. As organizações que já existiam têm até
+12/01/2027, meia-noite de Brasília, para aceitar, inclusive as que ainda não
+tinham aceitado a 1.7. Os prazos que a 1.5 trouxe continuam contados de
+08/01/2027 (`DELINQUENCY_EFFECTIVE_AT` e `FREE_IDLE_FROM`).
+
+A política de privacidade recebe a mesma troca de nomes na 1.4, publicada
+junto, de 13/12/2026, sem mudar o tratamento
+([versão 1.4](PRIVACY-DRAFT.md#versão-14-de-13122026)). O dono decidiu em
+12/12/2026 publicar a troca agora, e não esperar outro motivo, como a #736
+previa; a #774, que trazia a 5A, foi juntada a esta PR (#756).

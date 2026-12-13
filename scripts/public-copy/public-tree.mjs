@@ -768,6 +768,11 @@ export const findingAllowlist = [
       "Encarregado identificado na política de privacidade publicada",
     ],
     [
+      "docs/termos/arquivo/politica-de-privacidade-2026-12-13.md",
+      1,
+      "Encarregado identificado na política de privacidade publicada",
+    ],
+    [
       "apps/console/src/terms/privacy-policy.test.tsx",
       1,
       "Teste que confere o encarregado na política",

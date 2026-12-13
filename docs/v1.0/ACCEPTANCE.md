@@ -255,10 +255,12 @@ Provado com Stripe simulado em `billingAnnualEssential.test.ts`: venda,
 upgrades em meses diferentes e no mesmo mês, troca de preço da renovação,
 "Desfazer upgrade" em sequência e rescisão. Limite: sem o preço anual do
 Essencial no Stripe, esse anual é recusado antes de abrir sessão; o preço no
-`live` não foi conferido por esta mudança. Os termos de uso 1.6, seção do plano
-anual, descrevem só a mudança do Intermediário para o Grande e a volta ao
-Intermediário; o Essencial anual e as mudanças seguidas entram nos termos 1.7
-([#719](https://github.com/freecorps/freecorpsNFE/issues/719)).
+`live` não foi conferido por esta mudança. Os termos de uso 1.6 e 1.7
+descrevem só a mudança do Intermediário para o Grande e a volta ao
+Intermediário; o Essencial anual, as mudanças seguidas e a volta ao plano
+anterior entram nos termos 1.8, de 13/12/2026
+([versão 1.8](TERMS-DRAFT.md#versão-18-de-13122026)), que as organizações
+existentes aceitam até 12/01/2027.
 
 Desde a #758, "Criar conta e escolher o plano", da seção de preços, termina o
 cadastro, a verificação e a criação da primeira organização em Uso e plano,

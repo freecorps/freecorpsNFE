@@ -17,8 +17,10 @@
  * Free plan after notice, and drops the guard after closure (ADR 0014, #495); 1.6, on 11/12/2026,
  * describes the real NFS-e issuance in Production and the NFC-e and CT-e imports, and names the
  * security channel (#703); 1.7, on 12/12/2026, renames the free plan Sandbox, keeps it out of
- * Production and moves Production to the paid plans from the Essencial up (#708, #719). Publishing
- * a new one adds the file,
+ * Production and moves Production to the paid plans from the Essencial up (#708, #719); 1.8, on
+ * 13/12/2026, lets an annual plan move up to any larger annual one, more than once, each undone back to the plan before it,
+ * and says "painel" for the console and "projeto" for the integration (#724, #672, #736).
+ * Publishing a new one adds the file,
  * its line here and the new current version, in the same change, and that change is deployed the
  * same day: `since` starts the 30 days of notice (docs/termos/README.md).
  */
@@ -55,6 +57,10 @@ export const TERMS_OF_USE_ARCHIVE: Readonly<Record<string, { sha256: string; sin
     sha256: "365ea6544329d6411fddfe27cbe9adaf307b924b05eaa955eaf008b2081ebdb9",
     since: "2026-12-12",
   },
+  "termos-de-uso-2026-12-13": {
+    sha256: "050d189c466904866819c1216b757a7e3dc6d48022d629deeb4f5c3031a81d5c",
+    since: "2026-12-13",
+  },
 };
 /** Version an owner accepts in the console, at the organization's creation and after each change. */
-export const TERMS_OF_USE_VERSION: string | null = "termos-de-uso-2026-12-12";
+export const TERMS_OF_USE_VERSION: string | null = "termos-de-uso-2026-12-13";

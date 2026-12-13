@@ -1,9 +1,12 @@
 # Política de privacidade e retenção, D06: fontes e decisões
 
 > **Publicada em 01/11/2026 (#428).** A versão mais nova é o arquivo
-> [`politica-de-privacidade-2026-12-11.md`](../termos/arquivo/politica-de-privacidade-2026-12-11.md),
-> versão 1.3, publicada em 11/12/2026 e vigente a partir de 10/01/2027, que
-> descreve o serviço de hoje ([versão 1.3](#versão-13-de-11122026)). A
+> [`politica-de-privacidade-2026-12-13.md`](../termos/arquivo/politica-de-privacidade-2026-12-13.md),
+> versão 1.4, publicada em 13/12/2026 e vigente a partir de 12/01/2027, que
+> só diz "painel" e "projeto" ([versão 1.4](#versão-14-de-13122026)). A
+> [`1.3`](../termos/arquivo/politica-de-privacidade-2026-12-11.md),
+> publicada em 11/12/2026, vale de 10/01/2027 a 11/01/2027 e descreve o
+> serviço de hoje ([versão 1.3](#versão-13-de-11122026)). A
 > [`1.2`](../termos/arquivo/politica-de-privacidade-2026-12-09.md),
 > publicada em 09/12/2026, vale de 08/01/2027 a 09/01/2027 e
 > tira a guarda dos documentos fiscais depois do encerramento
@@ -58,6 +61,29 @@ que é tratado. Por isso a 1.3 vale a partir de 10/01/2027, 30 dias depois da
 publicação, e `/privacidade` mostra a situação de cada versão. O aviso por
 e-mail da política não é automático
 ([Termos](../termos/README.md#política-de-privacidade)).
+
+## Versão 1.4, de 13/12/2026
+
+A [#736](https://github.com/freecorps/freecorpsNFE/issues/736) leva à
+política os nomes da #672: "painel" no lugar de "console" e "projeto" no lugar
+de "integração". O dono decidiu em 12/12/2026 publicar a troca sozinha, com os
+termos de uso 1.8 ([versão 1.8](TERMS-DRAFT.md#versão-18-de-13122026)); o
+texto segue para aprovação do dono na PR, sem revisão jurídica.
+
+| Onde          | Mudança                                                                                                                                                       |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1, 2, 4, 6, 9 | "painel" no lugar de "console", nas 7 ocorrências                                                                                                             |
+| 2             | "Empresas e projetos" no lugar de "Empresas e integrações", sem repetir "projetos" na lista                                                                   |
+| 3             | Autenticar "pessoas e chaves de API" e as "configurações dos projetos"                                                                                        |
+| 5, 6          | "projetos" na lista do que é excluído, e o encerramento desativa os projetos, os webhooks e as conexões Stripe e revoga as chaves, como na seção 9 dos termos |
+| 5             | "Painel de administração do Convex" no lugar de "painel do deployment", como no item 5 da cláusula de operadora                                               |
+
+"Integração contínua", nos provedores, continua: é o processo de publicação.
+Nada muda no que é tratado, para que, com quem ou por quanto tempo; pela
+seção 9, uma correção assim fica só no histórico, sem o aviso de 30 dias. A
+1.3 traz mudanças de tratamento que ainda esperam 10/01/2027, e a 1.4 as
+repete; por isso ela não vale antes da 1.3: vale a partir de 12/01/2027, 30
+dias depois da publicação, e a 1.3 vale em 10 e 11/01/2027.
 
 ## Histórico das condições de D06
 
