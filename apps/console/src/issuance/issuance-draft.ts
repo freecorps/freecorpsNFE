@@ -22,7 +22,7 @@ import {
 import { formatMoney, todayInBrasilia } from "../lib/format";
 import { exchangeRuleIn } from "./exchange-rule";
 import { usageErrorMessage } from "../billing/usage-messages";
-import { messageForError } from "../lib/errors";
+import { commonMessages, messageForError } from "../lib/errors";
 
 // Draft of the issuance form, without React: the empty and resubmitted drafts, the validation
 // that mirrors the server, the request sent and the reading of the server's refusals.
@@ -412,7 +412,11 @@ export function issuanceError(error: unknown): { message: string; field?: string
     };
   const code = String(data.code);
   const field = "field" in data && typeof data.field === "string" ? data.field : undefined;
-  const detail = "message" in data && typeof data.message === "string" ? data.message : "";
+  // The server's detail completes the texts of this area (the route, the profile) and an unknown
+  // code; a common refusal, like the archived organization, already says it and would read twice.
+  const fromCommon = !Object.hasOwn(serverMessages, code) && Object.hasOwn(commonMessages, code);
+  const detail =
+    !fromCommon && "message" in data && typeof data.message === "string" ? data.message : "";
   // Quota and plan: the console's shared text, without the role here; the form shows it by role.
   const message =
     usageErrorMessage(error) ??

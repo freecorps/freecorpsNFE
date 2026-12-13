@@ -1,5 +1,6 @@
 import { operationFailure } from "../operations/operation-messages";
-import { importCodeMessages } from "./import-messages";
+import { importCodeMessages, importRequestError } from "./import-messages";
+import { documentError } from "../documents/document-errors";
 import { RefusedFiles } from "./refused-files";
 import {
   usageMessages,
@@ -114,6 +115,9 @@ function refusalOf(
   if (step === "ticket") return null;
   return code === "INVALID_FILE" || code === "FILE_TOO_LARGE" ? "content" : "other";
 }
+/** A confirmation that failed without an answer: the rows below say where each file is. */
+const unconfirmed =
+  "Um ou mais arquivos não foram confirmados. Confira o estado de cada arquivo abaixo e use “Retomar esta importação”.";
 /** Refusals that no new upload or confirmation gets past: the row stops offering either. */
 const unconfirmable = new Set<Refusal>(["reservation", "stored"]);
 /** One sentence per refusal for every file it names, in singular or plural. */
@@ -869,8 +873,7 @@ export function ImportFlow({
           ? usageFailure(
               failure,
               org,
-              integrationRecordMessage(failure) ??
-                "Um ou mais arquivos não foram confirmados. Confira o estado de cada arquivo abaixo e use “Retomar esta importação”.",
+              integrationRecordMessage(failure) ?? importRequestError(failure, unconfirmed),
             )
           : null,
       ].filter(Boolean);
@@ -894,9 +897,10 @@ export function ImportFlow({
             error,
             org,
             integrationRecordMessage(error) ??
-              (usageErrorCode(error) === "IDEMPOTENCY_CONFLICT"
-                ? "Esta tentativa já foi registrada com outros arquivos. Use “Nova importação” e escolha os arquivos de novo."
-                : "Não foi possível confirmar a solicitação. Tente novamente para recuperar a mesma importação."),
+              importRequestError(
+                error,
+                "Não foi possível confirmar a solicitação. Tente novamente para recuperar a mesma importação.",
+              ),
           ),
         );
     } finally {
@@ -1615,7 +1619,11 @@ function ProcessingActions({
           error,
           org,
           integrationRecordMessage(error) ??
-            "Não foi possível iniciar. Tente novamente para recuperar a mesma solicitação.",
+            documentError(
+              error,
+              "reprocess",
+              "Não foi possível iniciar. Tente novamente para recuperar a mesma solicitação.",
+            ),
         ),
       );
     } finally {

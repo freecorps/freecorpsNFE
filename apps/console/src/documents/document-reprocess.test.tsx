@@ -3,6 +3,7 @@ import { createElement, type ComponentProps } from "react";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
+import { ConvexError } from "convex/values";
 import { Reprocess } from "./document-reprocess";
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "../../../../platform/convex/_generated/api";
@@ -77,3 +78,25 @@ it.each(["queued", "running", "retry_wait", "reconciling", "paused"] as const)(
     expect(mock.run).toHaveBeenCalledTimes(1);
   },
 );
+
+it.each([
+  [
+    "NOT_FOUND",
+    "Empresa, documento ou arquivo indisponível, ou seu acesso mudou. Recarregue a página.",
+  ],
+  [
+    "SCOPE_DENIED",
+    "Seu papel não permite reprocessar. Peça a um proprietário, administrador ou operador.",
+  ],
+  ["UNAUTHENTICATED", "Sua sessão terminou. Entre novamente para continuar."],
+  [
+    "NOVO_CODIGO",
+    "O servidor recusou a ação. Recarregue a página para ver a situação atual e tente novamente.",
+  ],
+])("a request refused with %s says the cause the server gave", async (code, says) => {
+  const user = userEvent.setup();
+  mock.run.mockRejectedValueOnce(new ConvexError({ code }));
+  render(createElement(Reprocess, props));
+  await user.click(button());
+  expect((await screen.findByRole("alert")).textContent).toBe(says);
+});

@@ -44,3 +44,32 @@ it("na emissão, um código desconhecido aparece para o suporte", () => {
     "O servidor recusou o pedido (NOVO_CODIGO). Revise os dados e tente novamente.",
   );
 });
+
+it("a organização arquivada se explica uma vez, e o detalhe do servidor completa só a rota e o perfil", () => {
+  const archived = issuanceError(
+    new ConvexError({
+      code: "ORGANIZATION_ARCHIVED",
+      message: "Organização em arquivo econômico. Solicite restauração assistida.",
+    }),
+  ).message;
+  expect(archived).toMatch(/^A organização está em arquivo econômico/);
+  expect(archived).not.toContain("Solicite restauração assistida");
+  expect(
+    issuanceError(
+      new ConvexError({
+        code: "NFSE_ROUTE_PROFILE_INCOMPLETE",
+        message: "Falta o regime especial de tributação.",
+      }),
+    ).message,
+  ).toBe(
+    "Complete o perfil de emissão NFS-e da empresa com o que esta nota exige. Falta o regime especial de tributação.",
+  );
+});
+
+it("um código desconhecido mantém o detalhe do servidor, a única explicação que há", () => {
+  expect(
+    issuanceError(new ConvexError({ code: "NOVO_CODIGO", message: "Explicação nova." })).message,
+  ).toBe(
+    "O servidor recusou o pedido (NOVO_CODIGO). Revise os dados e tente novamente. Explicação nova.",
+  );
+});
