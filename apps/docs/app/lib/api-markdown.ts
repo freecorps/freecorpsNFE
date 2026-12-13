@@ -52,7 +52,7 @@ const text = (value: Json | undefined, fallback: string) =>
   typeof value === "string" ? value : fallback;
 const isObject = (value: Json | undefined): value is Schema =>
   !!value && typeof value === "object" && !Array.isArray(value);
-const variantsOf = (schema: Schema) =>
+const ownVariants = (schema: Schema) =>
   (
     (Array.isArray(schema.oneOf)
       ? schema.oneOf
@@ -60,6 +60,14 @@ const variantsOf = (schema: Schema) =>
         ? schema.anyOf
         : []) as Json[]
   ).filter(isObject);
+// A union of unions is one list, so the type column and the rows of the fields
+// count the same variants (`data.payload`: 7 objects, variante 1 to 7).
+const variantsOf = (schema: Schema): Schema[] =>
+  ownVariants(schema).flatMap((variant) =>
+    ownVariants(variant).length && !isObject(variant.properties) && variant.type === undefined
+      ? variantsOf(variant)
+      : [variant],
+  );
 const hasFields = (schema: Schema): boolean =>
   isObject(schema.properties) ||
   variantsOf(schema).some(hasFields) ||
@@ -88,7 +96,7 @@ function constraints(schema: Schema): string {
   if (Array.isArray(schema.enum))
     out.push(`Um de: ${schema.enum.map((value) => code(json(value))).join(", ")}.`);
   if (typeof schema.format === "string") out.push(`Formato ${code(schema.format)}.`);
-  if (typeof schema.pattern === "string") out.push(`Padrão ${code(schema.pattern)}.`);
+  if (typeof schema.pattern === "string") out.push(`Expressão regular ${code(schema.pattern)}.`);
   const limits: [string, string][] = [
     ["minLength", "Mínimo de caracteres"],
     ["maxLength", "Máximo de caracteres"],
@@ -99,12 +107,27 @@ function constraints(schema: Schema): string {
   ];
   for (const [key, label] of limits)
     if (typeof schema[key] === "number") out.push(`${label}: ${schema[key]}.`);
-  if (schema.default !== undefined) out.push(`Padrão: ${code(json(schema.default))}.`);
+  if (schema.default !== undefined) out.push(`Valor padrão: ${code(json(schema.default))}.`);
   return out.join(" ");
 }
 
+// The limits of a union of scalars live in its variants (`string | null`
+// with an enum, three patterns of access key): one variant speaks for the
+// union, several are told apart by number, as in the type column.
+function variantConstraints(schema: Schema): string {
+  const variants = variantsOf(schema)
+    .map((variant, index) => ({ index, text: hasFields(variant) ? "" : constraints(variant) }))
+    .filter((variant) => variant.text);
+  if (variants.length === 1) return variants[0]!.text;
+  return variants.map((variant) => `Variante ${variant.index + 1}: ${variant.text}`).join(" ");
+}
+
 const describe = (schema: Schema) =>
-  [typeof schema.description === "string" ? schema.description : "", constraints(schema)]
+  [
+    typeof schema.description === "string" ? schema.description : "",
+    constraints(schema),
+    variantConstraints(schema),
+  ]
     .filter(Boolean)
     .join(" ");
 
@@ -129,12 +152,15 @@ export function fieldRows(schema: Schema, prefix = "", depth = 0): string[][] {
     const items = schema.items;
     rows.push(...fieldRows(items, `${prefix ? prefix.slice(0, -1) : ""}[].`, depth + 1));
   }
-  const variants = variantsOf(schema).filter(hasFields);
-  if (variants.length > 1)
-    variants.forEach((variant, index) =>
-      rows.push(...fieldRows(variant, variantPrefix(prefix, index + 1), depth + 1)),
-    );
-  else if (variants.length === 1) rows.push(...fieldRows(variants[0]!, prefix, depth + 1));
+  // Numbered by their place in the whole union, the one the type column shows.
+  const variants = variantsOf(schema);
+  const withFields = variants.filter(hasFields);
+  if (variants.length > 1 && withFields.length > 1)
+    variants.forEach((variant, index) => {
+      if (hasFields(variant))
+        rows.push(...fieldRows(variant, variantPrefix(prefix, index + 1), depth + 1));
+    });
+  else if (withFields.length === 1) rows.push(...fieldRows(withFields[0]!, prefix, depth + 1));
   return rows;
 }
 

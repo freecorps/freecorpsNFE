@@ -4,7 +4,8 @@ import { remarkGfm } from "fumadocs-core/mdx-plugins/remark-gfm";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vite-plus/test";
-import { DescriptionMarkdown, markdownProblem } from "./description-markdown.tsx";
+import { markdownProblem } from "../lib/description-markdown.ts";
+import { DescriptionMarkdown } from "./description-markdown.tsx";
 
 // The pipeline fumadocs-openapi renders descriptions with (remark, GFM, rehype).
 const { MarkdownServer } = createMarkdownRenderer({ remarkPlugins: [remarkGfm] });
@@ -38,7 +39,7 @@ describe("DescriptionMarkdown", () => {
       "Desde #540, o modelo 65.",
       "Código DANFE_UNAVAILABLE quando falta o XML.",
       "Campo gPgto/@nPag do XML.",
-      "Use ` x ` e `a`b.".replace("`b", "` b"),
+      "Use ` x ` e `a` b.",
     ]) {
       expect(markdownProblem(md), md).toBeNull();
       expect(ours(md), md).toBe(await remark(md));
@@ -55,6 +56,7 @@ describe("DescriptionMarkdown", () => {
       "Escreva para suporte@example.com.",
       "Em https://example.com.",
       "Sinal &amp; entidade.",
+      "Crase dupla ``a`b`` no meio.",
     ]) {
       expect(markdownProblem(md), md).not.toBeNull();
       expect(ours(md), md).not.toBe(await remark(md));

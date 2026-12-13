@@ -82,12 +82,14 @@ O chunk da referência leva só o que a página roda (#715): o
 playground, o diálogo de callbacks e o Select e o Menu do Base UI, e o plugin
 `freecorps-openapi-substitutes` de `apps/docs/vite.config.ts` troca esses
 imports, no prerender e no navegador, por `app/lib/openapi-unused.ts` (stubs
-que falham com o nome do que foi chamado) e por `<select>` nativos
-(`app/components/native-controls.tsx`: a variante de um tipo união e o "…"
-das migalhas do schema). As descrições do contrato saem de
+que falham com o nome do que foi chamado) e por elementos nativos
+(`app/components/native-controls.tsx`): um `<select>` para a variante de um
+tipo união e um botão com popover para o "…" das migalhas do schema. As
+descrições do contrato saem de
 `app/components/description-markdown.tsx`, que gera o mesmo HTML do remark
 para parágrafos e `código`; o build recusa descrição do contrato com outra
-marcação (link, ênfase, lista, entidade) e operação com callbacks, e uma regra
+marcação (link, ênfase, lista, entidade), operação com callbacks e operação
+com mais de uma forma de autenticação, e uma regra
 de troca que deixa de casar, depois de atualizar a biblioteca, também falha o
 build. O chunk caiu de 146 KB para 57 KB comprimidos.
 A interface da referência é um chunk à parte, que as páginas de guia não

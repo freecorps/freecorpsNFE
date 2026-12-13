@@ -96,7 +96,7 @@ const substitutes: { importer: string; id: string; to: string }[] = [
   ].map((id) => ({ importer: "packages/shared-api/dist/components/defaults.js", id, to: unused })),
   // The playground is disabled (api-page.tsx).
   { importer: "ui/operation/index.js", id: "../playground/client.js", to: unused },
-  // Only callbacks open a dialog, and openapi.server.ts refuses a contract with them.
+  // Only callbacks open a dialog, and scripts/build.mjs refuses a contract with them.
   { importer: "ui/operation/index.js", id: "@base-ui/react/dialog", to: unused },
   {
     importer: "packages/shared-api/dist/components/dialog.js",

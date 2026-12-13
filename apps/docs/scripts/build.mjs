@@ -29,6 +29,7 @@ import { createRequire } from "node:module";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { subprocessEnvironment } from "../../../scripts/lib/subprocess-environment.mjs";
+import { markdownProblem } from "../app/lib/description-markdown.ts";
 import {
   dashPositions,
   flattenPages,
@@ -60,6 +61,37 @@ for (const file of [
   if (first)
     throw new Error(
       `Travessão em ${relative(repo, file).replaceAll("\\", "/")}:${first.line}:${first.column}`,
+    );
+}
+
+const contract = JSON.parse(readFileSync(join(repo, "docs/v1.0/openapi.json"), "utf8"));
+
+// The reference renders the contract's descriptions as paragraphs and `code`
+// (app/lib/description-markdown.ts); other Markdown would reach the page raw.
+const descriptions = [];
+(function collect(value) {
+  if (Array.isArray(value)) value.forEach(collect);
+  else if (value && typeof value === "object")
+    for (const [key, item] of Object.entries(value))
+      if (key === "description" && typeof item === "string") descriptions.push(item);
+      else collect(item);
+})(contract);
+// What the reference leaves out of its bundle (vite.config.ts,
+// `openapiSubstitutes`) must stay out of the contract: callbacks open a dialog,
+// and alternative ways to authenticate get a select named for a union's
+// variant (app/components/native-controls.tsx).
+for (const [path, methods] of Object.entries(contract.paths))
+  for (const [method, operation] of Object.entries(methods)) {
+    if (operation.callbacks)
+      throw new Error(`Callbacks sem interface na referência da API: ${method} ${path}`);
+    if ((operation.security ?? contract.security ?? []).length > 1)
+      throw new Error(`Mais de uma forma de autenticação na referência da API: ${method} ${path}`);
+  }
+for (const md of new Set(descriptions)) {
+  const problem = markdownProblem(md);
+  if (problem)
+    throw new Error(
+      `Descrição de docs/v1.0/openapi.json com Markdown além de parágrafo e código (${problem}): ${JSON.stringify(md)}. Amplie apps/docs/app/lib/description-markdown.ts.`,
     );
 }
 
@@ -150,7 +182,6 @@ for (const file of html) {
 
 // The search leads to each operation of the contract by its identifier and
 // route (#707): checked on the index the build wrote, not on a copy of it.
-const contract = JSON.parse(readFileSync(join(app, "../../docs/v1.0/openapi.json"), "utf8"));
 const unsearchable = unsearchableOperations(
   JSON.parse(readFileSync(join(out, "docs/search.json"), "utf8")),
   contract,

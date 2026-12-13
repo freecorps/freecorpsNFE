@@ -89,4 +89,32 @@ describe("operationMarkdown", () => {
     expect(rows[4]![3]).toBe("Máximo de caracteres: 8.");
     expect(rows[5]![1]).toBe("string | null");
   });
+
+  it("leva as restrições das variantes escalares e numera uma união de uniões como uma lista só", () => {
+    const object = (kind: string) => ({ type: "object", properties: { kind: { const: kind } } });
+    const rows = fieldRows({
+      type: "object",
+      properties: {
+        key: {
+          oneOf: [
+            { type: "string", pattern: "^a$" },
+            { type: "string", pattern: "^b$" },
+          ],
+        },
+        role: { anyOf: [{ type: "string", enum: ["x", "y"] }, { type: "null" }] },
+        payload: { oneOf: [{ oneOf: [object("a"), object("b")] }, object("c")] },
+      },
+    });
+    const byName = new Map(rows.map((row) => [row[0], row]));
+    expect(byName.get("`key`")![3]).toBe(
+      "Variante 1: Expressão regular `^a$`. Variante 2: Expressão regular `^b$`.",
+    );
+    expect(byName.get("`role`")![3]).toBe('Um de: `"x"`, `"y"`.');
+    expect(byName.get("`payload`")![1]).toBe("object | object | object");
+    expect(rows.map((row) => row[0]).filter((name) => name?.startsWith("`payload ("))).toEqual([
+      "`payload (variante 1).kind`",
+      "`payload (variante 2).kind`",
+      "`payload (variante 3).kind`",
+    ]);
+  });
 });
