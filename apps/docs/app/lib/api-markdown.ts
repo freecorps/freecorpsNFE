@@ -46,7 +46,15 @@ const table = (head: string[], rows: string[][]) =>
 const code = (value: string) => `\`${value}\``;
 const json = (value: Json | undefined) => JSON.stringify(value);
 const refName = (ref: string) => ref.replace("#/components/schemas/", "");
-const anchor = (name: string) => name.toLowerCase();
+/**
+ * The anchor a Markdown renderer gives a heading, as GitHub does: lower case,
+ * punctuation dropped except `-` and `_`, spaces as `-`.
+ */
+export const headingAnchor = (heading: string) =>
+  heading
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\p{M} _-]/gu, "")
+    .replaceAll(" ", "-");
 
 const text = (value: Json | undefined, fallback: string) =>
   typeof value === "string" ? value : fallback;
@@ -77,7 +85,7 @@ const hasFields = (schema: Schema): boolean =>
 export function typeOf(schema: Schema): string {
   if (typeof schema.$ref === "string") {
     const name = refName(schema.$ref);
-    return `[${name}](#${anchor(name)})`;
+    return `[${name}](#${headingAnchor(name)})`;
   }
   const variants = variantsOf(schema);
   if (variants.length) return variants.map(typeOf).join(" | ");

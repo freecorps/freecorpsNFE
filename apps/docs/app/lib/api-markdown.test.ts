@@ -1,6 +1,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
-import { fieldRows, operationMarkdown, type OperationInput } from "./api-markdown.ts";
+import {
+  fieldRows,
+  headingAnchor,
+  operationMarkdown,
+  type OperationInput,
+} from "./api-markdown.ts";
 
 type Spec = {
   security: OperationInput["security"];
@@ -52,10 +57,19 @@ describe("operationMarkdown", () => {
           new RegExp(`^### ${status === "default" ? "Demais status" : status}`, "m"),
         );
       // Every schema the text links to has its own section on the page.
-      for (const [, name] of md.matchAll(/\]\(#([a-z0-9]+)\)/g))
-        expect(md, `${operation.operationId} #${name}`).toMatch(new RegExp(`^### ${name}$`, "im"));
+      const anchors = new Set(
+        [...md.matchAll(/^### (.+)$/gm)].map(([, heading]) => headingAnchor(heading!)),
+      );
+      for (const [, target] of md.matchAll(/\]\(#([^)]+)\)/g))
+        expect(anchors, `${operation.operationId} #${target}`).toContain(target);
       expect(md).not.toMatch(/undefined|\[object Object\]/);
     }
+  });
+
+  it("gera a âncora do título como o GitHub: mantém - e _, tira o resto da pontuação", () => {
+    expect(headingAnchor("listCfopResponse")).toBe("listcfopresponse");
+    expect(headingAnchor("Error_Response.v2")).toBe("error_responsev2");
+    expect(headingAnchor("Demais status (default)")).toBe("demais-status-default");
   });
 
   it("nomeia os campos aninhados pelo caminho, as variantes pelo número e os itens com []", () => {
