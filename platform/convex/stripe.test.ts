@@ -1510,7 +1510,7 @@ describe("conexão Stripe", () => {
     expect(await issuances(f)).toHaveLength(0);
   });
 
-  it("o registro já agenda a emissão numa mutation: resposta perdida, falha transitória e reenvio não deixam o evento parado", async () => {
+  it("o registro já agenda a emissão numa mutation: resposta perdida e reenvio não deixam o evento parado", async () => {
     const f = await fixture();
     const id = await connect(f);
     const envelope = readEnvelope(JSON.stringify(invoicePaid()));
@@ -1524,8 +1524,8 @@ describe("conexão Stripe", () => {
       reading: readCharge(envelope),
     });
     expect((await events(f))[0]!.state).toBe("queued");
-    // What `record` scheduled is a mutation: Convex runs it exactly once and retries it after a
-    // transient failure. A scheduled action runs at most once and could leave the charge here.
+    // What `record` scheduled is a mutation, which Convex retries after its own internal errors.
+    // A scheduled action runs at most once and, lost, left the charge here (not simulable here).
     const scheduled = await f.t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
     expect(scheduled.map((s) => s.name)).toContain("stripe:processEvent");
     expect((processEvent as { isMutation?: boolean }).isMutation).toBe(true);

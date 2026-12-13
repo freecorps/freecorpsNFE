@@ -1141,10 +1141,14 @@ const STEP_LIMITS = {
  * Runs one step as a subtransaction, so a refusal rolls back everything the step wrote and only
  * the code is kept. Scheduled by `record`, by the console's release and by the NFS-e outcome.
  *
- * A mutation, not an action: Convex runs a scheduled mutation exactly once and retries it after a
- * transient failure, while a scheduled action runs at most once. An action lost before it wrote
- * left a paid charge `queued` with no NFS-e, or a refund `CANCEL_QUEUED` with no cancellation,
- * and nothing would move it again.
+ * A mutation, not an action: Convex runs a scheduled mutation exactly once and retries it after
+ * its own internal errors, while a scheduled action runs at most once. An action lost before it
+ * wrote left a paid charge `queued` with no NFS-e, or a refund `CANCEL_QUEUED` with no
+ * cancellation, and nothing would move it again.
+ *
+ * The `catch` takes every error the step throws, not only refusals: a defect rethrown here would
+ * fail the scheduled mutation for good (Convex retries only its own errors) and leave the row
+ * `queued` in silence. As `failed` with a code, a person sees it and releases it again.
  */
 export const processEvent = internalMutation({
   args: { eventId: v.id("stripeEvents"), step: v.union(v.literal("issue"), v.literal("cancel")) },
