@@ -16,7 +16,7 @@ import {
   type StripeEnvelope,
 } from "./lib/stripeEvent";
 import { splitStreet } from "./lib/stripeAddress";
-import { processEvent } from "./stripe";
+import { processEvent, stepLimits } from "./stripe";
 import { normalizeIssuanceInput } from "./lib/issuanceCore";
 import { canonicalEntries, sha256 } from "./lib/referenceDataset";
 import {
@@ -688,6 +688,35 @@ async function drive(t: T, operationId: Id<"operations">, steps = 3) {
     await t.action(internal.operationWorker.run, { operationId, generation: op.generation });
   }
 }
+
+describe("orçamento da etapa do evento", () => {
+  it("deixa à etapa o que resta na transação menos a reserva do failEvent, nunca negativo", async () => {
+    const metric = (remaining: number) => ({ used: 0, remaining });
+    const meta = {
+      getTransactionMetrics: async () => ({
+        bytesRead: metric(16 * 1024 * 1024),
+        bytesWritten: metric(1024),
+        databaseQueries: metric(4096),
+        documentsRead: metric(32_000),
+        documentsWritten: metric(16_000),
+        functionsScheduled: metric(1000),
+        scheduledFunctionArgsBytes: metric(0),
+        filesWritten: metric(0),
+        fileWriteBytes: metric(0),
+        filesRead: metric(0),
+        fileReadBytes: metric(0),
+      }),
+    };
+    expect(await stepLimits({ meta } as unknown as Parameters<typeof stepLimits>[0])).toEqual({
+      bytesRead: 15 * 1024 * 1024,
+      bytesWritten: 0,
+      databaseQueries: 3996,
+      documentsRead: 31_800,
+      documentsWritten: 15_980,
+      functionsScheduled: 990,
+    });
+  });
+});
 
 describe("conexão Stripe", () => {
   it("só owner ou admin configura, e só com perfil, atividade e concessão de emissão", async () => {

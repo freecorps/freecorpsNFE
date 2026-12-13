@@ -1136,7 +1136,7 @@ const STEP_RESERVE = {
   documentsWritten: 20,
   functionsScheduled: 10,
 };
-async function stepLimits(ctx: MutationCtx) {
+export async function stepLimits(ctx: Pick<MutationCtx, "meta">) {
   const m = await ctx.meta.getTransactionMetrics();
   const keep = (key: keyof typeof STEP_RESERVE) =>
     Math.max(0, m[key].remaining - STEP_RESERVE[key]);
@@ -1167,8 +1167,9 @@ export const processEvent = internalMutation({
   args: { eventId: v.id("stripeEvents"), step: v.union(v.literal("issue"), v.literal("cancel")) },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const transactionLimits = await stepLimits(ctx);
     try {
+      // Inside the `try`: a failure to read the budget also leaves a code, never a silent `queued`.
+      const transactionLimits = await stepLimits(ctx);
       if (args.step === "issue")
         await ctx.runMutation(
           internal.stripe.issueEvent,
