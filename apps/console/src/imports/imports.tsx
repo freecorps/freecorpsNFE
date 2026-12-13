@@ -1,6 +1,5 @@
 import { operationFailure } from "../operations/operation-messages";
-import { importCodeMessages, importRequestError } from "./import-messages";
-import { documentError } from "../documents/document-errors";
+import { fileReprocessError, importCodeMessages, importRequestError } from "./import-messages";
 import { RefusedFiles } from "./refused-files";
 import {
   usageMessages,
@@ -1619,9 +1618,8 @@ function ProcessingActions({
           error,
           org,
           integrationRecordMessage(error) ??
-            documentError(
+            fileReprocessError(
               error,
-              "reprocess",
               "Não foi possível iniciar. Tente novamente para recuperar a mesma solicitação.",
             ),
         ),

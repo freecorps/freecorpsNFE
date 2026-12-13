@@ -22,17 +22,10 @@ const documentMessages = {
     RATE_LIMITED:
       "A organização chegou a dez reconstruções por minuto. Aguarde um minuto e tente novamente.",
   },
-  /**
-   * `documents.reprocess`, `importProcessing.reprocess` e `refusalReprocess.request`, que reservam
-   * a operação (`operations.reserve`). `OPERATION_CONFLICT` só vem do arquivo de importação: ele
-   * não foi aceito, ou é um lote NFS-e ABRASF, que fica só para leitura.
-   */
+  /** `documents.reprocess`, que reserva a operação (`operations.reserve`). */
   reprocess: {
-    NOT_FOUND:
-      "Empresa, documento ou arquivo indisponível, ou seu acesso mudou. Recarregue a página.",
+    NOT_FOUND: "Empresa ou documento indisponível, ou seu acesso mudou. Recarregue a página.",
     SCOPE_DENIED: `Seu papel não permite reprocessar. ${writers}`,
-    OPERATION_CONFLICT:
-      "Este arquivo não pode ser reprocessado: só um XML aceito volta a ser lido, e o lote de NFS-e ABRASF fica só para leitura.",
     IDEMPOTENCY_CONFLICT: "Esta tentativa já foi usada para outro pedido. Recarregue a página.",
   },
 } satisfies Record<string, Record<string, string>>;

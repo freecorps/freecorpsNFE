@@ -1480,6 +1480,7 @@ it.each([
 });
 
 it.each([
+  ["NOT_FOUND", "Arquivo ou empresa indisponível, ou seu acesso mudou. Recarregue a página."],
   [
     "OPERATION_CONFLICT",
     "Este arquivo não pode ser reprocessado: só um XML aceito volta a ser lido, e o lote de NFS-e ABRASF fica só para leitura.",

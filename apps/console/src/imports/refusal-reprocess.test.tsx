@@ -69,6 +69,7 @@ it.each([
     "SCOPE_DENIED",
     "Seu papel não permite reprocessar. Peça a um proprietário, administrador ou operador.",
   ],
+  ["NOT_FOUND", "Empresa indisponível ou seu acesso a ela mudou. Recarregue a página."],
   ["UNAUTHENTICATED", "Sua sessão terminou. Entre novamente para continuar."],
   ["RATE_LIMITED", "Muitas tentativas. Aguarde um minuto e tente novamente."],
 ])("a request refused with %s says the cause the server gave", async (code, says) => {

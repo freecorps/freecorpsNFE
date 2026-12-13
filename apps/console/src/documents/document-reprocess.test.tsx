@@ -80,10 +80,7 @@ it.each(["queued", "running", "retry_wait", "reconciling", "paused"] as const)(
 );
 
 it.each([
-  [
-    "NOT_FOUND",
-    "Empresa, documento ou arquivo indisponível, ou seu acesso mudou. Recarregue a página.",
-  ],
+  ["NOT_FOUND", "Empresa ou documento indisponível, ou seu acesso mudou. Recarregue a página."],
   [
     "SCOPE_DENIED",
     "Seu papel não permite reprocessar. Peça a um proprietário, administrador ou operador.",
