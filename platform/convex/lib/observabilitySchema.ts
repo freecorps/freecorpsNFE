@@ -93,6 +93,29 @@ export const observabilityTables = {
     .index("by_organizationId_and_eventId", ["organizationId", "eventId"])
     .index("by_organizationId_and_target", ["organizationId", "target"])
     .index("by_organizationId_and_expiresAt", ["organizationId", "expiresAt"]),
+  /**
+   * The successful REST reads of an API key (#641), summed by key, route and minute instead of a
+   * row each in `operationalAudit`. `lane` spreads the reads of one key, route and minute over
+   * `READ_TOTAL_LANES` (eight) documents, so concurrent calls rarely write the same one; the total of a
+   * minute is the sum of its lanes. `durationMs` is the sum of the durations, `maxDurationMs` the
+   * longest. Leaves 30 days after its minute, with the HTTP rows of the audit.
+   */
+  restReadTotals: defineTable({
+    organizationId: v.id("organizations"),
+    projectId: v.id("projects"),
+    environment: scopeFields.environment,
+    keyId: v.id("apiKeys"),
+    route: v.string(),
+    minute: v.number(),
+    lane: v.number(),
+    count: v.number(),
+    durationMs: v.number(),
+    maxDurationMs: v.number(),
+    expiresAt: v.number(),
+  })
+    .index("by_keyId_and_route_and_minute_and_lane", ["keyId", "route", "minute", "lane"])
+    .index("by_organizationId_and_minute", ["organizationId", "minute"])
+    .index("by_organizationId_and_expiresAt", ["organizationId", "expiresAt"]),
   operationalMonitors: defineTable({
     ...scopeFields,
     ownerMembershipId: v.id("memberships"),

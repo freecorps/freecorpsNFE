@@ -1451,7 +1451,7 @@ it.each([
   expect(FakeUpload.sent).toHaveLength(0);
 });
 
-it("leaves a confirmation refused for another reason to the usual message", async () => {
+it("reads a confirmation refused for another reason as a refusal, not as a change of access", async () => {
   state.result.files = [{ id: "a", name: "a.xml", state: "uploaded", sha256: "00".repeat(32) }];
   state.query.mockImplementation(async () => ({ files: state.result.files }));
   // Never sent by `getFile` at the confirmation: not read as a change of access.
@@ -1460,9 +1460,46 @@ it("leaves a confirmation refused for another reason to the usual message", asyn
   await act(async () =>
     fireEvent.click(screen.getByRole("button", { name: "Retomar esta importação" })),
   );
-  expect(screen.getByRole("alert").textContent).toMatch(
-    /Um ou mais arquivos não foram confirmados/,
+  expect(screen.getByRole("alert").textContent).toBe(
+    "O servidor recusou a ação. Recarregue a página para ver a situação atual e tente novamente.",
   );
+});
+
+it.each([
+  ["UNAUTHENTICATED", "Sua sessão terminou. Entre novamente para continuar."],
+  ["RATE_LIMITED", "Muitas tentativas. Aguarde um minuto e tente novamente."],
+])("a confirmation refused with %s says the cause the server gave", async (code, says) => {
+  state.result.files = [{ id: "a", name: "a.xml", state: "uploaded", sha256: "00".repeat(32) }];
+  state.query.mockImplementation(async () => ({ files: state.result.files }));
+  state.mutate.mockRejectedValue(new ConvexError({ code }));
+  render(<ImportFlow scope={scope} writable organizationSlug="organization" />);
+  await act(async () =>
+    fireEvent.click(screen.getByRole("button", { name: "Retomar esta importação" })),
+  );
+  expect(screen.getByRole("alert").textContent).toBe(says);
+});
+
+it.each([
+  ["NOT_FOUND", "Arquivo ou empresa indisponível, ou seu acesso mudou. Recarregue a página."],
+  [
+    "OPERATION_CONFLICT",
+    "Este arquivo não pode ser reprocessado: só um XML aceito volta a ser lido, e o lote de NFS-e ABRASF fica só para leitura.",
+  ],
+  ["UNAUTHENTICATED", "Sua sessão terminou. Entre novamente para continuar."],
+  [
+    "NOVO_CODIGO",
+    "O servidor recusou a ação. Recarregue a página para ver a situação atual e tente novamente.",
+  ],
+  [null, "Não foi possível iniciar. Tente novamente para recuperar a mesma solicitação."],
+])("reprocessing a file refused with %s says the cause the server gave", async (code, says) => {
+  state.result.files = [{ id: "ok", name: "nota.xml", state: "succeeded", code: "IMPORTED" }];
+  state.mutate.mockRejectedValue(code ? new ConvexError({ code }) : new Error("response lost"));
+  render(<ImportFlow scope={scope} writable organizationSlug="organization" />);
+  await act(async () =>
+    fireEvent.click(screen.getByRole("button", { name: "Reprocessar nota.xml" })),
+  );
+  expect(state.mutate).toHaveBeenCalledWith("importProcessing:reprocess", expect.anything());
+  expect(screen.getByRole("alert").textContent).toBe(says);
 });
 
 it("names the file whose reservation no longer takes an upload after the re-read", async () => {

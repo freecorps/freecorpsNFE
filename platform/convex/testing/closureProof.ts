@@ -76,6 +76,19 @@ export const seed = internalMutation({
         createdAt: now,
         expiresAt,
       });
+    await ctx.db.insert("restReadTotals", {
+      organizationId: org._id,
+      projectId: args.projectId,
+      environment: "sandbox",
+      keyId: args.keyId,
+      route: "listDocuments",
+      minute: now - (now % 60_000),
+      lane: 0,
+      count: 1,
+      durationMs: 1,
+      maxDurationMs: 1,
+      expiresAt: now + 30 * 86_400_000,
+    });
     const old = new Date(now - 40 * 86_400_000).toISOString().slice(0, 10);
     const today = new Date(now).toISOString().slice(0, 10);
     for (const day of [old, old, old, today])

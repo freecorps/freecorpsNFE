@@ -486,3 +486,77 @@ it("a recusa da remoção do monitor fica no diálogo, sem fechá-lo (#732)", as
     ),
   ).toBeTruthy();
 });
+
+it("leituras da API: totais por chave e rota no período da auditoria, vazio, carregando e limite (#641)", () => {
+  const now = Date.UTC(2026, 11, 13, 15, 40);
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(now);
+  state.queries["observability:readTotals"] = {
+    capped: false,
+    totals: [
+      {
+        keyId: "k1",
+        projectId: "p1",
+        environment: "sandbox",
+        route: "listDocuments",
+        count: 1200,
+        durationMs: 120_000,
+        maxDurationMs: 400,
+        firstMinute: Date.UTC(2026, 9, 9, 12),
+        lastMinute: Date.UTC(2026, 9, 9, 13),
+      },
+    ],
+  };
+  const { unmount } = render(<Operations org={org} contextKey="ctx" />);
+  const card = screen.getByRole("heading", { name: "Leituras da API" }).closest("section")!;
+  const table = within(card as HTMLElement).getByRole("table", {
+    name: "Leituras da API por chave e rota",
+  });
+  expect(within(table).getByText("Consulta de documentos pelo seu sistema")).toBeTruthy();
+  expect(within(table).getByText("Chave de API “ERP Sintético”")).toBeTruthy();
+  expect(within(table).getByText("1.200")).toBeTruthy();
+  expect(within(table).getByText("100 ms")).toBeTruthy();
+  // The audit's period without its actor and action filters, up to the start of this hour: the
+  // minute the API is writing stays out of the subscription.
+  const audit = state.paginated.find((call) => call.name === "observability:audit")!.args as {
+    from: number;
+    until: number;
+  };
+  const hour = Date.UTC(2026, 11, 13, 15);
+  expect(state.calls.find((call) => call.name === "observability:readTotals")?.args).toEqual({
+    organizationId: "org",
+    contextKey: "ctx",
+    from: audit.from,
+    until: Math.min(audit.until, hour - 1),
+  });
+  unmount();
+  state.queries["observability:readTotals"] = { capped: true, totals: [] };
+  render(<Operations org={org} contextKey="ctx" />);
+  expect(
+    screen.getByText(/os totais cobrem os minutos mais recentes e são um mínimo/),
+  ).toBeTruthy();
+  expect(screen.getByText("Nenhuma leitura neste período")).toBeTruthy();
+  cleanup();
+  state.queries["observability:readTotals"] = undefined;
+  render(<Operations org={org} contextKey="ctx" />);
+  expect(screen.getByText("Carregando leituras da API…")).toBeTruthy();
+  vi.useRealTimers();
+});
+
+it("leituras da API: período que começa nesta hora diz que ela ainda não foi somada (#641)", () => {
+  // 00:10 em Brasília: filtrar o dia de hoje começa o período na hora atual.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.UTC(2026, 11, 13, 3, 10));
+  state.queries["observability:readTotals"] = { capped: false, totals: [] };
+  render(<Operations org={org} contextKey="ctx" />);
+  expect(screen.getByText("Nenhuma leitura neste período")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("De, no horário de Brasília"), {
+    target: { value: "2026-12-13" },
+  });
+  fireEvent.change(screen.getByLabelText("Até, no horário de Brasília"), {
+    target: { value: "2026-12-13" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Filtrar auditoria" }));
+  expect(screen.getByText("Leituras desta hora ainda não somadas")).toBeTruthy();
+  vi.useRealTimers();
+});

@@ -3,6 +3,7 @@ import { createElement, type ComponentProps, type ReactNode } from "react";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
+import { ConvexError } from "convex/values";
 import { RefusalReprocess } from "./refusal-reprocess";
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "../../../../platform/convex/_generated/api";
@@ -61,6 +62,22 @@ it("asks once for the company and environment, and offers again after a refused 
   expect((await screen.findByRole("alert")).textContent).toMatch(/o pedido não se repete/);
   await user.click(action()!);
   expect(mock.request).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  [
+    "SCOPE_DENIED",
+    "Seu papel não permite reprocessar. Peça a um proprietário, administrador ou operador.",
+  ],
+  ["NOT_FOUND", "Empresa indisponível ou seu acesso a ela mudou. Recarregue a página."],
+  ["UNAUTHENTICATED", "Sua sessão terminou. Entre novamente para continuar."],
+  ["RATE_LIMITED", "Muitas tentativas. Aguarde um minuto e tente novamente."],
+])("a request refused with %s says the cause the server gave", async (code, says) => {
+  const user = userEvent.setup();
+  mock.request.mockRejectedValueOnce(new ConvexError({ code }));
+  render(createElement(RefusalReprocess, props));
+  await user.click(action()!);
+  expect((await screen.findByRole("alert")).textContent).toBe(says);
 });
 
 it("shows nothing to ask while the status loads", () => {

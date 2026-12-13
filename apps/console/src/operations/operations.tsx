@@ -2,13 +2,14 @@ import { environmentNames, useDeployment } from "../lib/deployment";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { usePaginatedQuery, useQuery } from "../lib/convex-query";
 import { operationFailure as failure } from "./operation-messages";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Doc, Id } from "../../../../platform/convex/_generated/dataModel";
 import type { Organization } from "../organizations/organizations";
 import { integrationRecordMessage } from "../companies/company-context";
-import { formatDateTime, todayInBrasilia } from "../lib/format";
+import { formatDateTime, formatInteger, todayInBrasilia } from "../lib/format";
 import { useMinute } from "../lib/product-components";
 import { sampleValue } from "./metric-value";
 import {
@@ -24,10 +25,12 @@ import {
   auditArgs,
   defaultAuditFilters,
   operationsOverviewArgs,
+  readTotalsArgs,
 } from "../lib/page-queries";
 import { Button } from "../ui/button";
 import { CopyButton } from "../ui/copy-button";
 import { Checkbox, FormField, Input, Select } from "../ui/form";
+import { DataTable } from "../ui/data-table";
 import { ConfirmDialog } from "../ui/dialog";
 import { Icon } from "../ui/icons";
 import {
@@ -501,6 +504,7 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
         </Card>
       </div>
       <Audit org={org} contextKey={contextKey} audit={audit} />
+      <ReadTotals org={org} contextKey={contextKey} filters={audit.filters} />
     </Page>
   );
 }
@@ -549,7 +553,8 @@ function Investigation({
         ) : !rows.length ? (
           <Callout tone="info" role="status">
             Nenhuma ocorrência encontrada nesta organização. Confira se a referência foi copiada
-            inteira e se pertence à organização atual.
+            inteira e se pertence à organização atual. Uma consulta do seu sistema que deu certo não
+            tem registro próprio: ela aparece somada em “Leituras da API”.
           </Callout>
         ) : (
           <AuditRows org={org} contextKey={contextKey} rows={rows} current={reference} />
@@ -904,6 +909,111 @@ function Audit({
       <div className="gestao-footer">
         <More {...page} />
       </div>
+    </Card>
+  );
+}
+type ReadTotal = FunctionReturnType<typeof api.observability.readTotals>["totals"][number];
+/**
+ * As leituras REST com sucesso do seu sistema (#641): sem linha própria na trilha, somadas por
+ * chave, rota e minuto no servidor e aqui por chave e rota, no período do filtro da auditoria.
+ */
+function ReadTotals({
+  org,
+  contextKey,
+  filters,
+}: {
+  org: Organization;
+  contextKey: string;
+  filters: ReturnType<typeof useAudit>["filters"];
+}) {
+  const answer = useQuery(
+    api.observability.readTotals,
+    readTotalsArgs({ org, contextKey }, filters),
+  );
+  // A period that starts in the current hour has no closed hour to sum yet.
+  const thisHourOnly = filters.from > readTotalsArgs({ org, contextKey }, filters).until;
+  const names = useNames(org, contextKey, {
+    actors: answer?.totals.map((row) => `key:${row.keyId}`),
+    projectIds: answer?.totals.map((row) => row.projectId),
+  });
+  const rows = [...(answer?.totals ?? [])].sort((a, b) => b.count - a.count);
+  return (
+    <Card
+      title="Leituras da API"
+      description="Consultas do seu sistema que deram certo, somadas por chave e rota no período da auditoria, até o início desta hora. Elas não têm registro próprio na trilha; erros, operações, eventos e alterações continuam lá, um por chamada."
+      flush
+    >
+      {answer?.capped ? (
+        <div className="gestao-body">
+          <Callout tone="info" role="status">
+            O período tem mais leituras do que a tela soma de uma vez: os totais cobrem os minutos
+            mais recentes e são um mínimo. Diminua o período para ver a soma completa.
+          </Callout>
+        </div>
+      ) : null}
+      <DataTable<ReadTotal>
+        label="Leituras da API por chave e rota"
+        rows={rows}
+        rowKey={(row) => `${row.keyId}:${row.route}`}
+        loading={
+          answer === undefined ? { label: "Carregando leituras da API…", rows: 2 } : undefined
+        }
+        empty={
+          <EmptyState
+            icon="inbox"
+            headingLevel={3}
+            title={
+              thisHourOnly
+                ? "Leituras desta hora ainda não somadas"
+                : "Nenhuma leitura neste período"
+            }
+            description={
+              thisHourOnly
+                ? "O período começa nesta hora. As consultas dela entram aqui quando ela terminar."
+                : "As consultas com sucesso do seu sistema aparecem aqui, somadas por minuto."
+            }
+          />
+        }
+        columns={[
+          {
+            key: "route",
+            header: "Consulta",
+            primary: true,
+            cell: (row) => actionLabel(`http.${row.route}`),
+          },
+          {
+            key: "key",
+            header: "Chave",
+            cell: (row) => (
+              <>
+                {names.actor(`key:${row.keyId}`)}
+                <small className="gestao-meta">
+                  {names.project(row.projectId) ?? "Projeto sem nome disponível"} ·{" "}
+                  {environmentNames[row.environment]}
+                </small>
+              </>
+            ),
+          },
+          {
+            key: "count",
+            header: "Chamadas",
+            align: "end",
+            cell: (row) => formatInteger(row.count),
+          },
+          {
+            key: "duration",
+            header: "Duração média",
+            align: "end",
+            cell: (row) =>
+              row.count ? `${formatInteger(Math.round(row.durationMs / row.count))} ms` : "—",
+          },
+          {
+            key: "last",
+            header: "Última, por minuto",
+            cell: (row) => formatDateTime(row.lastMinute),
+          },
+        ]}
+      />
     </Card>
   );
 }

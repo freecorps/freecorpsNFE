@@ -176,6 +176,89 @@ it("auditoria indexada restringe organização, papel, período, ação e ator",
     await expect(f.client.query(api.observability.audit, args)).rejects.toThrow();
   }
 });
+it("totais de leitura ficam na organização e no projeto da chave, para o gestor e no período (#641)", async () => {
+  vi.setSystemTime(Date.UTC(2026, 11, 13, 12, 0, 10));
+  const f = await fixture();
+  // A second project of the same organization, with its own key.
+  const keyB = await f.t.run(async (ctx) => {
+    const key = (await ctx.db.get("apiKeys", f.scope.keyId))!;
+    const project = (await ctx.db.get("projects", f.scope.projectId))!;
+    const { _id, _creationTime, ...projectFields } = project;
+    const projectId = await ctx.db.insert("projects", {
+      ...projectFields,
+      name: "Outro projeto",
+      externalReference: "outro",
+    });
+    const { _id: _k, _creationTime: _c, ...keyFields } = key;
+    const keyId = await ctx.db.insert("apiKeys", { ...keyFields, projectId, keyHash: "outra" });
+    return { keyId, projectId };
+  });
+  const other = await f.t.mutation(internal.testing.operationProof.prepare, {
+    keyHash: "other",
+    suffix: crypto.randomUUID(),
+  });
+  const read = (keyId: typeof keyB.keyId, organizationId: typeof f.scope.organizationId) =>
+    f.t.mutation(internal.observability.recordRequest, {
+      keyId,
+      organizationId,
+      requestId: crypto.randomUUID(),
+      route: "listDocuments",
+      status: 200,
+      durationMs: 7,
+      read: true,
+    });
+  await read(f.scope.keyId, f.scope.organizationId);
+  await read(f.scope.keyId, f.scope.organizationId);
+  await read(keyB.keyId, f.scope.organizationId);
+  await read(other.keyId, other.organizationId);
+  // A key of another organization presented with this one's id writes nothing.
+  await read(other.keyId, f.scope.organizationId);
+  const args = {
+    organizationId: f.scope.organizationId,
+    from: Date.now() - 60_000,
+    until: Date.now() + 60_000,
+    contextKey: "test",
+  };
+  const answer = await f.client.query(api.observability.readTotals, args);
+  expect(answer.capped).toBe(false);
+  expect(
+    answer.totals.map((row) => [row.keyId, row.projectId, row.route, row.count, row.durationMs]),
+  ).toHaveLength(2);
+  expect(
+    answer.totals.map((row) => [row.keyId, row.projectId, row.route, row.count, row.durationMs]),
+  ).toEqual(
+    expect.arrayContaining([
+      [f.scope.keyId, f.scope.projectId, "listDocuments", 2, 14],
+      [keyB.keyId, keyB.projectId, "listDocuments", 1, 7],
+    ]),
+  );
+  const rows = await f.t.run((ctx) => ctx.db.query("restReadTotals").collect());
+  expect(rows.filter((row) => row.organizationId === other.organizationId)).toMatchObject([
+    { keyId: other.keyId, projectId: other.projectId, count: 1 },
+  ]);
+  // Outside the period, nothing.
+  expect(
+    (
+      await f.client.query(api.observability.readTotals, {
+        ...args,
+        from: args.until + 1,
+        until: args.until + 2,
+      })
+    ).totals,
+  ).toEqual([]);
+  // Another organization, no session, invalid period and the other roles are refused.
+  await expect(
+    f.client.query(api.observability.readTotals, { ...args, organizationId: other.organizationId }),
+  ).rejects.toThrow();
+  await expect(f.t.query(api.observability.readTotals, args)).rejects.toThrow();
+  await expect(
+    f.client.query(api.observability.readTotals, { ...args, until: args.from - 1 }),
+  ).rejects.toThrow();
+  for (const role of ["viewer", "operator", "developer"] as const) {
+    await f.t.run((ctx) => ctx.db.patch("memberships", f.ownerMembershipId, { role }));
+    await expect(f.client.query(api.observability.readTotals, args)).rejects.toThrow();
+  }
+});
 it("nomes de ator, empresa e projeto se resolvem só dentro da organização do gestor", async () => {
   const f = await fixture();
   const other = await f.t.mutation(internal.testing.operationProof.prepare, {
@@ -640,6 +723,35 @@ it("retém histórico de domínio e expurga apenas telemetria vencida em lotes",
   expect(remaining).toHaveLength(11);
   expect(remaining.some((r) => r.target === "domain")).toBe(true);
   expect(await f.t.run((ctx) => ctx.db.get("organizations", f.args.organizationId))).not.toBeNull();
+});
+it("total de leituras vence com a telemetria HTTP, 30 dias depois do minuto (#641)", async () => {
+  const f = await fixture();
+  await f.t.mutation(internal.observability.recordRequest, {
+    keyId: f.scope.keyId,
+    organizationId: f.scope.organizationId,
+    requestId: crypto.randomUUID(),
+    route: "listDocuments",
+    status: 200,
+    durationMs: 3,
+    read: true,
+  });
+  const sweep = async () => {
+    const job = (await f.t.run((ctx) =>
+      ctx.db
+        .query("operationalRetention")
+        .withIndex("by_organizationId", (q) => q.eq("organizationId", f.args.organizationId))
+        .unique(),
+    ))!;
+    return f.t.mutation(internal.telemetryRetention.sweep, {
+      organizationId: f.args.organizationId,
+      generation: job.generation,
+    });
+  };
+  vi.setSystemTime(Date.now() + 29 * DAY);
+  expect(await sweep()).toBe(0);
+  vi.setSystemTime(Date.now() + 2 * DAY);
+  expect(await sweep()).toBe(1);
+  expect(await f.t.run((ctx) => ctx.db.query("restReadTotals").collect())).toEqual([]);
 });
 it("suporte não retorna resposta da operação e recusa escopos forjados e preferências inválidas", async () => {
   const f = await fixture();

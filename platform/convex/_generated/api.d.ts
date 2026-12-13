@@ -205,6 +205,7 @@ import type * as lib_registrySchema from "../lib/registrySchema.js";
 import type * as lib_registryValues from "../lib/registryValues.js";
 import type * as lib_restAdmission from "../lib/restAdmission.js";
 import type * as lib_restLimits from "../lib/restLimits.js";
+import type * as lib_restReadTotals from "../lib/restReadTotals.js";
 import type * as lib_retentionClasses from "../lib/retentionClasses.js";
 import type * as lib_sandboxClosureSchema from "../lib/sandboxClosureSchema.js";
 import type * as lib_siteCapture from "../lib/siteCapture.js";
@@ -501,6 +502,7 @@ declare const fullApi: ApiFromModules<{
   "lib/registryValues": typeof lib_registryValues;
   "lib/restAdmission": typeof lib_restAdmission;
   "lib/restLimits": typeof lib_restLimits;
+  "lib/restReadTotals": typeof lib_restReadTotals;
   "lib/retentionClasses": typeof lib_retentionClasses;
   "lib/sandboxClosureSchema": typeof lib_sandboxClosureSchema;
   "lib/siteCapture": typeof lib_siteCapture;

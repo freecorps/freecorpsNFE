@@ -136,8 +136,9 @@ const operationSteps: Record<string, string> = {
   certificate_current: "Operação passou a usar o certificado atual",
 };
 /**
- * Cada chamada do seu sistema à REST fica como `http.<rota>`, com a rota de
- * `@freecorps/contracts`. `unmatched` é a chamada autenticada a um caminho sem rota.
+ * A chamada do seu sistema à REST fica como `http.<rota>`, com a rota de `@freecorps/contracts`,
+ * quando dá erro, traz uma operação ou um evento, ou altera algo; a leitura com sucesso só soma
+ * no total por minuto (#641). `unmatched` é a chamada autenticada a um caminho sem rota.
  */
 const restRoutes: Record<string, string> = {
   createExport: "Exportação solicitada pelo seu sistema",

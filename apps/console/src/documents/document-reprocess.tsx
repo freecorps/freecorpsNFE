@@ -7,6 +7,7 @@ import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import { Button } from "../ui/button";
 import { Callout } from "../ui/layout";
 import { usageFailure, type UsageOrg } from "../billing/usage-errors";
+import { documentError } from "./document-errors";
 
 export function Reprocess({
   org,
@@ -54,7 +55,11 @@ export function Reprocess({
                 usageFailure(
                   failure,
                   org,
-                  "Não foi possível iniciar. Tente novamente para recuperar a mesma solicitação.",
+                  documentError(
+                    failure,
+                    "reprocess",
+                    "Não foi possível iniciar. Tente novamente para recuperar a mesma solicitação.",
+                  ),
                 ),
               ),
             )

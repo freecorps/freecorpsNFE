@@ -54,6 +54,7 @@ const EXCLUDED = [
   "documentExports",
   "documentDownloads",
   "operationalAudit",
+  "restReadTotals",
   "operationalMonitors",
   "operationalMonitorRuns",
   "operationalAlerts",

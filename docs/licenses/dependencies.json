@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "lockSha256": "38c5c2e07d53386ed9048c9437c134a3733d9d8ef73cc63e10763afe5018a10b",
+  "lockSha256": "04c6dcce955763acbd8cec60d0177a2da08b7d475a73b085b3e3f6c1f8877c32",
   "method": "Exact registry manifests matched to every locked tarball integrity, including optional platforms and development tools. License declarations require the review in LICENSING.md; this is not a compatibility verdict.",
   "packages": [
     {
@@ -3922,10 +3922,10 @@
       "direct": []
     },
     {
-      "id": "convex-helpers@0.1.129",
+      "id": "convex-helpers@0.1.139",
       "declaredLicense": "Apache-2.0",
-      "source": "https://registry.npmjs.org/convex-helpers/0.1.129",
-      "integrity": "sha512-8QJLbym0fKsf3tYcF2ZTX37NeYt/BkOFBjBwB2LR1fXUAajeYaTLV11gi/0IVOU/jCdH2j/VseHhHid1qQcqFw==",
+      "source": "https://registry.npmjs.org/convex-helpers/0.1.139",
+      "integrity": "sha512-z+5nwqR5l8n8siCTFVC+Wii9RkPRHZJhePu+I0EsKrFeyqjgIr7yT+S/q9df5Bcyg6W1avEjfqtuR3Q+ygg2Jg==",
       "repository": "git+https://github.com/convex/convex-helpers.git",
       "direct": [
         {

@@ -1,3 +1,5 @@
+import { REFUSED_FALLBACK, messageForError } from "../lib/errors";
+
 /**
  * Result codes of the import, in the person's words. The code stays as a detail for support;
  * a code missing here is shown as an unknown failure with the code, never as success.
@@ -44,3 +46,51 @@ export const importCodeMessages: Record<string, string> = {
   NOTES_QUOTA_EXCEEDED:
     "As NFS-e novas do lote passam do limite de notas novas do mês em Produção; nenhuma foi gravada. Importe o lote de novo quando houver saldo.",
 };
+
+/**
+ * Recusas do pedido de importação (`reserveImport` e `confirm` em `platform/convex/imports.ts`),
+ * antes de qualquer resultado: o lote não foi aceito ou não pôde seguir. As recusas de cada
+ * arquivo (prazo, conteúdo, acesso) têm o próprio texto em `refusalAction`.
+ */
+const importRequestMessages: Record<string, string> = {
+  IDEMPOTENCY_CONFLICT:
+    "Esta tentativa já foi registrada com outros arquivos. Use “Nova importação” e escolha os arquivos de novo.",
+  INVALID_REQUEST: "Escolha de 1 a 20 arquivos XML por importação.",
+  INVALID_FILE:
+    "Um dos arquivos não foi aceito: o nome precisa terminar em .xml, com até 180 caracteres antes da extensão, e o arquivo, ter até 2 MB.",
+  NOT_FOUND: "Empresa ou importação indisponível, ou seu acesso mudou. Recarregue a página.",
+  SCOPE_DENIED:
+    "Seu papel não importa XML nesta empresa. Peça a um proprietário, administrador ou operador.",
+};
+/**
+ * Mensagem da recusa do pedido. `fallback` é a falha sem código, como a resposta perdida;
+ * `refused`, a de um código que nenhuma tabela conhece.
+ */
+export function importRequestError(error: unknown, fallback: string, refused = REFUSED_FALLBACK) {
+  return messageForError(error, importRequestMessages, fallback, refused);
+}
+
+const writers = "Peça a um proprietário, administrador ou operador.";
+/**
+ * Recusas de reprocessar um arquivo da importação (`reprocessArtifact` em
+ * `platform/convex/importProcessing.ts`): `OPERATION_CONFLICT` diz que o arquivo não foi aceito
+ * ou é de um lote NFS-e ABRASF, só para leitura.
+ */
+const fileReprocessMessages: Record<string, string> = {
+  NOT_FOUND: "Arquivo ou empresa indisponível, ou seu acesso mudou. Recarregue a página.",
+  SCOPE_DENIED: `Seu papel não permite reprocessar. ${writers}`,
+  OPERATION_CONFLICT:
+    "Este arquivo não pode ser reprocessado: só um XML aceito volta a ser lido, e o lote de NFS-e ABRASF fica só para leitura.",
+  IDEMPOTENCY_CONFLICT: "Esta tentativa já foi usada para outro pedido. Recarregue a página.",
+};
+export function fileReprocessError(error: unknown, fallback: string) {
+  return messageForError(error, fileReprocessMessages, fallback, REFUSED_FALLBACK);
+}
+/** Recusas de reprocessar as recusas técnicas da empresa (`refusalReprocess.request`). */
+const refusalReprocessMessages: Record<string, string> = {
+  NOT_FOUND: "Empresa indisponível ou seu acesso a ela mudou. Recarregue a página.",
+  SCOPE_DENIED: `Seu papel não permite reprocessar. ${writers}`,
+};
+export function refusalReprocessError(error: unknown, fallback: string) {
+  return messageForError(error, refusalReprocessMessages, fallback, REFUSED_FALLBACK);
+}
