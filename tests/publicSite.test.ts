@@ -29,7 +29,6 @@ import {
 import { contractData } from "../apps/docs/app/lib/contract.server.ts";
 import { baseOptions } from "../apps/docs/app/lib/layout.tsx";
 import { apiOperations, apiSlug, type Spec } from "../apps/docs/app/lib/openapi.ts";
-import { operationTitles } from "../apps/docs/app/lib/operation-titles.ts";
 import { initAdvancedSearch, withOperation } from "../apps/docs/app/lib/search-index.ts";
 import { publicErrorStatus, retryablePublicErrors } from "../packages/contracts/src/external.ts";
 import { validateAccessKey } from "../packages/fiscal-core/src/accessKey.ts";
@@ -2001,13 +2000,15 @@ describe("busca da documentação", () => {
   // The reference as the docs index it (app/routes/search.ts): one page per operation of the
   // versioned contract, titled in Portuguese, searched with the engine the browser runs.
   const operations = apiOperations(api as Spec);
-  const titles: Record<string, string> = operationTitles;
   const pages = operations.map((op) => {
     const url = `/docs/api/${apiSlug(op.operationId)}`;
     const index = {
       id: url,
       url,
-      title: titles[op.operationId]!,
+      // The page title is the operation's summary in the contract (openapi.server.ts).
+      title: (api.paths as Record<string, Record<string, { summary: string }>>)[op.path]![
+        op.method
+      ]!.summary,
       structuredData: { headings: [], contents: [] },
     };
     return { op, index };

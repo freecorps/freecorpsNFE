@@ -8,7 +8,6 @@ import {
   apiSlug,
   type Spec,
 } from "./openapi.ts";
-import { operationTitles } from "./operation-titles.ts";
 
 // API reference generated from docs/v1.0/openapi.json at build time. Each
 // operation becomes its own small OpenAPI document, holding only the schemas
@@ -54,9 +53,8 @@ function operationDocument(path: string, method: string): Document {
     paths: {
       [path]: {
         [method]: {
+          // The summary is the page and sidebar title; the operationId shows under it.
           ...operation,
-          // Page and sidebar title; the operationId shows under it on the page.
-          summary: operationTitle(operation.operationId as string),
           // What the operation does, from the contract, then the key's scope.
           description: [
             typeof operation.description === "string" ? operation.description : "",
@@ -93,18 +91,14 @@ export function apiPageDescription(slug: string) {
   return description;
 }
 
-// Every operation of the contract has a Portuguese title, and every title an
-// operation (operation-titles.ts). Either gap stops the build.
-const titles: Record<string, string> = operationTitles;
-export function operationTitle(operationId: string) {
-  const title = titles[operationId];
-  if (!title) throw new Error(`Operação sem título em operation-titles.ts: ${operationId}`);
-  return title;
+// The page and sidebar title is the operation's summary in the contract, in
+// Portuguese; contracts:generate already refuses an operation without one, and
+// the build stops here too instead of publishing a page without a title.
+for (const op of operations) {
+  const { summary } = spec.paths[op.path]![op.method]!;
+  if (typeof summary !== "string" || !summary.trim())
+    throw new Error(`Operação sem resumo no contrato: ${op.operationId}`);
 }
-for (const op of operations) operationTitle(op.operationId);
-for (const id of Object.keys(titles))
-  if (!operations.some((op) => op.operationId === id))
-    throw new Error(`Título de operação fora do contrato: ${id}`);
 
 export const openapiServer = createOpenAPI({
   input: Object.fromEntries(
