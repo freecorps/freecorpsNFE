@@ -17,17 +17,27 @@ import {
 } from "./fiscalCaptureRelease";
 
 /** The source confirms that the probed next NSU does not exist. A known
- * missing range or a regressed/incomplete boundary must never be discarded. */
+ * missing range or a regressed/incomplete boundary must never be discarded.
+ *
+ * The 589 of a `consNSU` of checkpoint + 1 is itself the proof: NT 2014.002 refuses an NSU above
+ * the actor's largest, so that largest is at most the checkpoint. In production the source
+ * answers that 589 with `ultNSU` and `maxNSU` zeroed, so zero means "not told", like the
+ * checkpoint itself; any other bound (above it, or a nonzero one below it) is an inconsistent
+ * answer and stays with support. */
 export function rejectedProbeReachedEnd(
   stream: Doc<"captureStreams">,
   batch: Doc<"captureBatches">,
 ) {
+  const unboundedOrEnd = (nsu: string | undefined) =>
+    nsu !== undefined && (BigInt(nsu) === 0n || nsu === stream.checkpoint);
   return (
     batch.streamId === stream._id &&
     batch.status === "589" &&
     batch.mode === "consNSU" &&
-    batch.lastNsu === stream.checkpoint &&
-    batch.maxNsu === stream.checkpoint &&
+    batch.requestNsu !== undefined &&
+    BigInt(batch.requestNsu) === BigInt(stream.checkpoint) + 1n &&
+    unboundedOrEnd(batch.lastNsu) &&
+    unboundedOrEnd(batch.maxNsu) &&
     (!stream.sourceCursor || stream.sourceCursor <= stream.checkpoint)
   );
 }

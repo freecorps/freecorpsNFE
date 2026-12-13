@@ -1556,7 +1556,7 @@ describe("texto do alerta (#274)", () => {
       "Último lote: consNSU, cStat 589, NSU pedido 000000000000011, ultNSU 000000000000010, maxNSU 000000000000010",
     );
     expect(text).toContain(
-      "Fim da fila confirmado (ultNSU = maxNSU = checkpoint, sem lacuna conhecida): sim",
+      "Fim da fila confirmado (589 no NSU seguinte ao checkpoint, ultNSU e maxNSU no checkpoint ou zerados, sem lacuna conhecida): sim",
     );
   });
 

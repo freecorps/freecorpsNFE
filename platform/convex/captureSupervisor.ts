@@ -794,7 +794,7 @@ export function alertMail(alert: Infer<typeof mailAlert>) {
             : "Último lote: -",
           ...(alert.code === "SOURCE_589"
             ? [
-                `Fim da fila confirmado (ultNSU = maxNSU = checkpoint, sem lacuna conhecida): ${stream.sourceEnd ? "sim" : "não"}`,
+                `Fim da fila confirmado (589 no NSU seguinte ao checkpoint, ultNSU e maxNSU no checkpoint ou zerados, sem lacuna conhecida): ${stream.sourceEnd ? "sim" : "não"}`,
               ]
             : []),
         ]

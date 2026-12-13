@@ -184,6 +184,37 @@ it.each(["app", "backoffice", "persisted-before-fix"] as const)(
   },
 );
 
+it("589 with zeroed ultNSU and maxNSU after a checkpoint ends the probe without loss", async () => {
+  // Production answers the probe of checkpoint + 1 with ultNSU = maxNSU = 0: the refusal itself
+  // bounds the source's largest NSU by the checkpoint, so nothing is left to receive.
+  const f = await fixture();
+  const view = await f.command("activate");
+  await f.t.run((ctx) =>
+    ctx.db.patch("captureStreams", view.id, { mode: "consNSU", checkpoint: nsu(2623) }),
+  );
+  const token = await claim(f);
+  expect(await f.t.mutation(internal.captureProcessing.prepare, token)).toMatchObject({
+    mode: "consNSU",
+    nsu: nsu(2624),
+  });
+  await persist(f, token, distributionXml({ status: "589", last: 0, max: 0 }));
+  await f.t.mutation(internal.operations.checkpoint, token);
+  expect(await f.t.run((ctx) => ctx.db.get("captureStreams", view.id))).toMatchObject({
+    state: "attention",
+    code: "SOURCE_589",
+    checkpoint: nsu(2623),
+    mode: "distNSU",
+  });
+  const owner = await human(f.t, f.scope.organizationId, "owner");
+  expect(
+    await owner.client.query(api.captures.get, {
+      organizationId: f.scope.organizationId,
+      companyId: f.scope.companyId,
+      environment: "sandbox",
+    }),
+  ).toMatchObject({ code: "SOURCE_589", sourceEnd: true });
+});
+
 it.each(["known-gap", "regressed-max", "inconsistent-boundary", "distNSU"])(
   "589 does not discard reconciliation evidence for %s",
   async (scenario) => {
@@ -197,10 +228,11 @@ it.each(["known-gap", "regressed-max", "inconsistent-boundary", "distNSU"])(
       }),
     );
     const token = await claim(f);
+    // A nonzero bound other than the checkpoint contradicts it: below (regressed) or above.
     const bytes = distributionXml({
       status: "589",
       last: 0,
-      max: scenario === "inconsistent-boundary" ? 1 : 0,
+      max: scenario === "inconsistent-boundary" || scenario === "regressed-max" ? 1 : 0,
     });
     await persist(f, token, bytes);
     await f.t.mutation(internal.operations.checkpoint, token);
