@@ -36,6 +36,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date("2026-10-10T12:00:00Z"));
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllEnvs();
   vi.useRealTimers();
 });
@@ -194,13 +195,16 @@ it("allowances set aside when the total had 8 lanes keep the limit exact once it
     expect(new Set(rest.refused)).toEqual(new Set(["QUOTA_EXCEEDED"]));
     expect(await stock(f)).toEqual({ committed: 0, reserved: LIMIT });
     const rows = await lanes(f);
-    expect(rows.length).toBeLessThanOrEqual(CAPACITY_LANES);
-    expect(Math.max(...rows.map((row) => row.lane ?? 0))).toBeGreaterThanOrEqual(8);
+    expect(new Set(rows.map((row) => row.lane ?? 0))).toEqual(
+      new Set(Array.from({ length: CAPACITY_LANES }, (_, i) => i)),
+    );
     expect(committedTo(rows, rows.find((row) => row.grant)?.grant)).toBeLessThanOrEqual(LIMIT);
     // The seed, whose units the 8-lane rows keep in lane 0, and a reservation of a lane past 7
     // settle from their lanes, and what they free is admitted again, to the unit.
     const events = await f.t.run((ctx) => ctx.db.query("capacityEvents").collect());
-    const high = events.find((event) => event.state === "reserved" && (event.lane ?? 0) >= 8)!;
+    const high = events.find(
+      (event) => event.key !== "seed" && event.state === "reserved" && (event.lane ?? 0) >= 8,
+    )!;
     await f.t.run(async (ctx) => {
       await releaseCapacity(ctx, f.organizationId, "filesBytes", "seed");
       await commitCapacity(ctx, f.organizationId, "filesBytes", high.key, 0);

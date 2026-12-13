@@ -312,7 +312,8 @@ está em `platform/convex/capacityContention.benchmark.test.ts`.
 Cada total de capacidade fica dividido em até 16 faixas (`lane`) de
 `capacityTotals` (#579; eram 8 até a #671), como os totais de uso, que seguem
 em 8. Com 16, um limite menor que 16 não tem parcela por faixa e toda reserva
-dele lê todas as faixas. A faixa 0 é a linha sem `lane`, inclusive as gravadas antes das faixas, e o total é a soma delas.
+dele lê todas as faixas. A faixa 0 é a linha sem `lane`, inclusive as gravadas
+antes das faixas, e o total é a soma delas.
 Cada transação sorteia uma faixa e faz nela os seus movimentos de capacidade;
 a reserva guarda a faixa no evento, e a confirmação, a liberação e o arquivo
 que consome a reserva voltam a ela. Assim, projeção, checkpoint e as etapas de importação e captura
