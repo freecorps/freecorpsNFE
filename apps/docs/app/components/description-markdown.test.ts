@@ -4,7 +4,7 @@ import { remarkGfm } from "fumadocs-core/mdx-plugins/remark-gfm";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vite-plus/test";
-import { markdownProblem } from "../lib/description-markdown.ts";
+import { contractProblem, markdownProblem } from "../lib/description-markdown.ts";
 import { DescriptionMarkdown } from "./description-markdown.tsx";
 
 // The pipeline fumadocs-openapi renders descriptions with (remark, GFM, rehype).
@@ -61,5 +61,27 @@ describe("DescriptionMarkdown", () => {
       expect(markdownProblem(md), md).not.toBeNull();
       expect(ours(md), md).not.toBe(await remark(md));
     }
+  });
+
+  it("o build recusa contrato com callback, duas formas de autenticação ou descrição rica", () => {
+    expect(contractProblem(spec as Parameters<typeof contractProblem>[0])).toBeNull();
+    const op = (extra: object) => ({
+      paths: { "/v1/x": { post: { description: "Cria.", ...extra } } },
+    });
+    const bearer = [{ bearerAuth: [] }];
+    expect(contractProblem(op({ security: bearer }))).toBeNull();
+    expect(contractProblem(op({ callbacks: { aviso: {} } }))).toBe(
+      "Callbacks sem interface na referência da API: post /v1/x",
+    );
+    expect(contractProblem(op({ security: [...bearer, { apiKey: [] }] }))).toBe(
+      "Mais de uma forma de autenticação na referência da API: post /v1/x",
+    );
+    // A global alternative counts when the operation does not override it.
+    expect(contractProblem({ ...op({}), security: [...bearer, { apiKey: [] }] })).toMatch(
+      /^Mais de uma forma de autenticação/,
+    );
+    expect(contractProblem(op({ description: "Um **aviso**." }))).toMatch(
+      /^Descrição de docs\/v1\.0\/openapi\.json com Markdown além de parágrafo e código \(marcação em linha\)/,
+    );
   });
 });

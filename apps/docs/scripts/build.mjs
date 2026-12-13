@@ -29,7 +29,7 @@ import { createRequire } from "node:module";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { subprocessEnvironment } from "../../../scripts/lib/subprocess-environment.mjs";
-import { markdownProblem } from "../app/lib/description-markdown.ts";
+import { contractProblem } from "../app/lib/description-markdown.ts";
 import {
   dashPositions,
   flattenPages,
@@ -66,34 +66,10 @@ for (const file of [
 
 const contract = JSON.parse(readFileSync(join(repo, "docs/v1.0/openapi.json"), "utf8"));
 
-// The reference renders the contract's descriptions as paragraphs and `code`
-// (app/lib/description-markdown.ts); other Markdown would reach the page raw.
-const descriptions = [];
-(function collect(value) {
-  if (Array.isArray(value)) value.forEach(collect);
-  else if (value && typeof value === "object")
-    for (const [key, item] of Object.entries(value))
-      if (key === "description" && typeof item === "string") descriptions.push(item);
-      else collect(item);
-})(contract);
-// What the reference leaves out of its bundle (vite.config.ts,
-// `openapiSubstitutes`) must stay out of the contract: callbacks open a dialog,
-// and alternative ways to authenticate get a select named for a union's
-// variant (app/components/native-controls.tsx).
-for (const [path, methods] of Object.entries(contract.paths))
-  for (const [method, operation] of Object.entries(methods)) {
-    if (operation.callbacks)
-      throw new Error(`Callbacks sem interface na referência da API: ${method} ${path}`);
-    if ((operation.security ?? contract.security ?? []).length > 1)
-      throw new Error(`Mais de uma forma de autenticação na referência da API: ${method} ${path}`);
-  }
-for (const md of new Set(descriptions)) {
-  const problem = markdownProblem(md);
-  if (problem)
-    throw new Error(
-      `Descrição de docs/v1.0/openapi.json com Markdown além de parágrafo e código (${problem}): ${JSON.stringify(md)}. Amplie apps/docs/app/lib/description-markdown.ts.`,
-    );
-}
+// The contract stays within what the reference renders: descriptions as
+// paragraphs and `code`, no callbacks, one way to authenticate.
+const problem = contractProblem(contract);
+if (problem) throw new Error(problem);
 
 if (!process.argv.includes("--skip-build")) {
   const manifest = createRequire(join(app, "package.json")).resolve(
