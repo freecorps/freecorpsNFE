@@ -177,6 +177,7 @@ it("auditoria indexada restringe organização, papel, período, ação e ator",
   }
 });
 it("totais de leitura ficam na organização e no projeto da chave, para o gestor e no período (#641)", async () => {
+  vi.setSystemTime(Date.UTC(2026, 11, 13, 12, 0, 10));
   const f = await fixture();
   // A second project of the same organization, with its own key.
   const keyB = await f.t.run(async (ctx) => {
