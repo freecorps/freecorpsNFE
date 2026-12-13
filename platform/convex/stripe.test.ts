@@ -16,6 +16,7 @@ import {
   type StripeEnvelope,
 } from "./lib/stripeEvent";
 import { splitStreet } from "./lib/stripeAddress";
+import { processEvent, stepLimits } from "./stripe";
 import { normalizeIssuanceInput } from "./lib/issuanceCore";
 import { canonicalEntries, sha256 } from "./lib/referenceDataset";
 import {
@@ -687,6 +688,35 @@ async function drive(t: T, operationId: Id<"operations">, steps = 3) {
     await t.action(internal.operationWorker.run, { operationId, generation: op.generation });
   }
 }
+
+describe("orçamento da etapa do evento", () => {
+  it("deixa à etapa o que resta na transação menos a reserva do failEvent, nunca negativo", async () => {
+    const metric = (remaining: number) => ({ used: 0, remaining });
+    const meta = {
+      getTransactionMetrics: async () => ({
+        bytesRead: metric(16 * 1024 * 1024),
+        bytesWritten: metric(1024),
+        databaseQueries: metric(4096),
+        documentsRead: metric(32_000),
+        documentsWritten: metric(16_000),
+        functionsScheduled: metric(1000),
+        scheduledFunctionArgsBytes: metric(0),
+        filesWritten: metric(0),
+        fileWriteBytes: metric(0),
+        filesRead: metric(0),
+        fileReadBytes: metric(0),
+      }),
+    };
+    expect(await stepLimits({ meta } as unknown as Parameters<typeof stepLimits>[0])).toEqual({
+      bytesRead: 15 * 1024 * 1024,
+      bytesWritten: 0,
+      databaseQueries: 3996,
+      documentsRead: 31_800,
+      documentsWritten: 15_980,
+      functionsScheduled: 990,
+    });
+  });
+});
 
 describe("conexão Stripe", () => {
   it("só owner ou admin configura, e só com perfil, atividade e concessão de emissão", async () => {
@@ -1509,7 +1539,7 @@ describe("conexão Stripe", () => {
     expect(await issuances(f)).toHaveLength(0);
   });
 
-  it("o registro já agenda a emissão: resposta perdida e reenvio não deixam o evento parado", async () => {
+  it("o registro já agenda a emissão numa mutation: resposta perdida e reenvio não deixam o evento parado", async () => {
     const f = await fixture();
     const id = await connect(f);
     const envelope = readEnvelope(JSON.stringify(invoicePaid()));
@@ -1523,6 +1553,11 @@ describe("conexão Stripe", () => {
       reading: readCharge(envelope),
     });
     expect((await events(f))[0]!.state).toBe("queued");
+    // What `record` scheduled is a mutation, which Convex retries after its own internal errors.
+    // A scheduled action runs at most once and, lost, left the charge here (not simulable here).
+    const scheduled = await f.t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+    expect(scheduled.map((s) => s.name)).toContain("stripe:processEvent");
+    expect((processEvent as { isMutation?: boolean }).isMutation).toBe(true);
     // Stripe resends; the event is known, and the scheduled step still issues once.
     expect(await deliver(f, id, invoicePaid())).toEqual({
       status: 200,

@@ -4,7 +4,6 @@ import { ConvexError, v, type Infer } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
-  internalAction,
   internalMutation,
   internalQuery,
   mutation,
@@ -1125,17 +1124,64 @@ function errorCode(error: unknown) {
 }
 
 /**
- * Runs one step in its own transaction, so a refusal rolls back everything the step wrote and
- * only the code is kept. Scheduled by `record` and by the console's release.
+ * What the step may consume: the transaction's own remaining budget minus a reserve, read at run
+ * time rather than copied from Convex's limits. A step that runs out is refused like any other,
+ * and the reserve lets `failEvent` (a few reads, two writes) still write its code.
  */
-export const processEvent = internalAction({
+const STEP_RESERVE = {
+  bytesRead: 1024 * 1024,
+  bytesWritten: 1024 * 1024,
+  databaseQueries: 100,
+  documentsRead: 200,
+  documentsWritten: 20,
+  functionsScheduled: 10,
+};
+export async function stepLimits(ctx: Pick<MutationCtx, "meta">) {
+  const m = await ctx.meta.getTransactionMetrics();
+  const keep = (key: keyof typeof STEP_RESERVE) =>
+    Math.max(0, m[key].remaining - STEP_RESERVE[key]);
+  return {
+    bytesRead: keep("bytesRead"),
+    bytesWritten: keep("bytesWritten"),
+    databaseQueries: keep("databaseQueries"),
+    documentsRead: keep("documentsRead"),
+    documentsWritten: keep("documentsWritten"),
+    functionsScheduled: keep("functionsScheduled"),
+  };
+}
+
+/**
+ * Runs one step as a subtransaction, so a refusal rolls back everything the step wrote and only
+ * the code is kept. Scheduled by `record`, by the console's release and by the NFS-e outcome.
+ *
+ * A mutation, not an action: Convex runs a scheduled mutation exactly once and retries it after
+ * its own internal errors, while a scheduled action runs at most once. An action lost before it
+ * wrote left a paid charge `queued` with no NFS-e, or a refund `CANCEL_QUEUED` with no
+ * cancellation, and nothing would move it again.
+ *
+ * The `catch` takes every error the step throws, not only refusals: a defect rethrown here would
+ * fail the scheduled mutation for good (Convex retries only its own errors) and leave the row
+ * `queued` in silence. As `failed` with a code, a person sees it and releases it again.
+ */
+export const processEvent = internalMutation({
   args: { eventId: v.id("stripeEvents"), step: v.union(v.literal("issue"), v.literal("cancel")) },
   returns: v.null(),
   handler: async (ctx, args) => {
     try {
+      // Inside the `try`: a failure to read the budget also leaves a code, never a silent `queued`.
+      const transactionLimits = await stepLimits(ctx);
       if (args.step === "issue")
-        await ctx.runMutation(internal.stripe.issueEvent, { eventId: args.eventId });
-      else await ctx.runMutation(internal.stripe.cancelEvent, { eventId: args.eventId });
+        await ctx.runMutation(
+          internal.stripe.issueEvent,
+          { eventId: args.eventId },
+          { transactionLimits },
+        );
+      else
+        await ctx.runMutation(
+          internal.stripe.cancelEvent,
+          { eventId: args.eventId },
+          { transactionLimits },
+        );
     } catch (error) {
       await ctx.runMutation(internal.stripe.failEvent, { ...args, code: errorCode(error) });
     }

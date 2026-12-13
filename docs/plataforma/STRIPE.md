@@ -224,6 +224,16 @@ segredo ou inexistente; 413 (`EVENT_TOO_LARGE`) para corpo acima de 1 MB
 sem `Content-Length`, antes de conferir a assinatura ou registrar falha no
 guia. Tipos fora da lista recebem 200 e não são gravados.
 
+O registro agenda, na mesma transação, a etapa que emite ou cancela
+(`stripe.processEvent`). A etapa é uma mutation agendada, que o Convex garante
+executar uma vez e repete sozinho depois de erro interno da plataforma; uma
+action agendada roda no máximo uma vez e, perdida, deixava o evento `queued`
+ou o `CANCEL_QUEUED` parado. A emissão ou o cancelamento roda como
+subtransação: um erro lançado por ela, recusa ou defeito, desfaz o que ela
+gravou e deixa a linha `failed` (ou `refundAction: failed`) com o `code`
+(`STRIPE_PROCESSING_FAILED` quando o erro não traz um), visível no console.
+Esse erro não se repete sozinho, porque repetir uma recusa só a repetiria.
+
 | Estado         | Significado                                                 |
 | -------------- | ----------------------------------------------------------- |
 | `queued`       | Registrado, a caminho da emissão.                           |
