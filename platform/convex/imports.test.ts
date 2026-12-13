@@ -16,6 +16,7 @@ import { MAX_IMPORT_BYTES } from "./lib/importValues";
 import { LEASE_MS } from "./lib/operationValues";
 import type { Id } from "./_generated/dataModel";
 import { fixture, completedImport } from "../../tests/helpers/imports";
+import { listingCounts } from "../../tests/helpers/listingCount";
 import {
   cte,
   cteKey,
@@ -233,6 +234,15 @@ it("idempotências distintas e workers concorrentes convergem para uma nota lóg
   expect(await f.t.run((ctx) => ctx.db.query("fiscalDocuments").take(3))).toHaveLength(1);
   expect(await f.t.run((ctx) => ctx.db.query("documentArtifacts").take(3))).toHaveLength(2);
   expect([first.code, second.code].sort()).toEqual(["DUPLICATE", "IMPORTED"]);
+  // A worker that runs the same operation again is a retry: it changes nothing, and the list's
+  // count (#670), queued by every write, holds the one logical note once.
+  await f.t.action(internal.operationWorker.run, {
+    operationId: ops[0]!.operationId,
+    generation: 1,
+  });
+  const counts = await listingCounts(f.t, f.scope.companyId, "sandbox");
+  expect(counts.counted).toEqual(counts.listed);
+  expect(counts.counted["*:*"]).toEqual([first.documentId]);
 });
 it("NFC-e 65 importa, converge no reenvio e não colide com a NF-e 55 da mesma numeração (#540)", async () => {
   const nfce = xmlFixture("nfce-authorized"),
@@ -479,6 +489,10 @@ it("duas versões reais do processador preservam original e resultado anterior",
   expect(createHash("sha256").update(new Uint8Array(original)).digest("hex")).toBe(
     after.artifact.sha256,
   );
+  // The reprocessing moved the note's listings to its new situation; the count followed them.
+  const counts = await listingCounts(f.t, f.scope.companyId, "sandbox");
+  expect(counts.counted).toEqual(counts.listed);
+  expect(counts.counted["*:*"]).toEqual([after.document._id]);
 });
 it("historico preserva versao publicada apos mais de dez reprocessamentos sem sucesso", async () => {
   const f = await fixture(),

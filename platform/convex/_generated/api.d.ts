@@ -128,6 +128,7 @@ import type * as lib_companyCore from "../lib/companyCore.js";
 import type * as lib_companyValues from "../lib/companyValues.js";
 import type * as lib_consoleTasks from "../lib/consoleTasks.js";
 import type * as lib_convexDeployment from "../lib/convexDeployment.js";
+import type * as lib_countQueue from "../lib/countQueue.js";
 import type * as lib_danfeValues from "../lib/danfeValues.js";
 import type * as lib_delinquencySchema from "../lib/delinquencySchema.js";
 import type * as lib_documentContent from "../lib/documentContent.js";
@@ -424,6 +425,7 @@ declare const fullApi: ApiFromModules<{
   "lib/companyValues": typeof lib_companyValues;
   "lib/consoleTasks": typeof lib_consoleTasks;
   "lib/convexDeployment": typeof lib_convexDeployment;
+  "lib/countQueue": typeof lib_countQueue;
   "lib/danfeValues": typeof lib_danfeValues;
   "lib/delinquencySchema": typeof lib_delinquencySchema;
   "lib/documentContent": typeof lib_documentContent;

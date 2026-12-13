@@ -9,6 +9,7 @@ import { purger } from "./lib/purge";
 import { actor, documentsFixture } from "../../tests/helpers/documents";
 import {
   backfillListingCount,
+  drainCountQueue,
   listingCounts,
   rebuildListingCount,
 } from "../../tests/helpers/listingCount";
@@ -55,13 +56,16 @@ async function company(count: number) {
     count,
   });
   const owner = await actor(f.t, f.scope.organizationId, "owner");
-  const list = (args: Record<string, unknown> = {}) =>
-    owner.client.query(api.documents.list, {
+  // The count shows what its queue applied (`lib/countQueue.ts`): each read follows the drain.
+  const list = async (args: Record<string, unknown> = {}) => {
+    await drainCountQueue(f.t);
+    return owner.client.query(api.documents.list, {
       ...f.queryScope,
       cursor: null,
       limit: 20,
       ...args,
     });
+  };
   /** The documents of the company, newest first, as the REST cursor walks them. */
   const documents = (extra: Record<string, unknown> = {}) =>
     f.t.run(async (ctx) =>
@@ -310,6 +314,65 @@ it("skips a document of the count the table lost, and the rebuild brings the cou
   await rebuildListingCount(f.t, f.scope.companyId, "sandbox");
   const again = await listingCounts(f.t, f.scope.companyId, "sandbox");
   expect(again.counted).toEqual(repaired.counted);
+});
+
+it("waits for an empty count queue before the rebuild clears, then repairs (#670)", async () => {
+  const { f, owner, list, documents } = await company(3);
+  await backfillListingCount(f.t);
+  const [first] = await documents();
+  // A write of the list, queued and not yet applied: the rebuild must not clear under it.
+  await cancel(f, [first!._id]);
+  // Every read of the count takes what the worker applied, so none refuses while the queue holds
+  // a write (a synchronous read would throw PENDING_OPERATIONS): the cancellation is not there
+  // yet.
+  const scope = { ...f.queryScope, cursor: null, limit: 20 };
+  expect(
+    (await owner.client.query(api.documents.list, { ...scope, page: 1, status: "cancelled" }))
+      .position,
+  ).toEqual({ total: 0, page: 1 });
+  expect(
+    await owner.client.query(api.documents.summaryCount, {
+      organizationId: f.scope.organizationId,
+      companyId: f.scope.companyId,
+      environment: "sandbox",
+    }),
+  ).toEqual({ count: 0, more: false });
+  const info = vi.spyOn(console, "info").mockImplementation(() => {});
+  const rebuildLogs = () =>
+    info.mock.calls
+      .map(([line]) => JSON.parse(String(line)) as Record<string, unknown>)
+      .filter((log) => log.type === "document_listing_rebuild");
+  const args = { companyId: f.scope.companyId, environment: "sandbox" as const, cursor: null };
+  expect(await f.t.mutation(internal.documentListingBackfill.rebuild, args)).toEqual({
+    scanned: 0,
+    isDone: false,
+    cursor: null,
+  });
+  expect(rebuildLogs()).toEqual([expect.objectContaining({ waiting: "count_queue" })]);
+  // A queue that never drains (a stuck worker) ends the wait after 300 tries, logged.
+  await f.t.mutation(internal.documentListingBackfill.rebuild, { ...args, waited: 299 });
+  expect(rebuildLogs().at(-1)).toMatchObject({ waiting: "count_queue_exhausted" });
+  const retries = await f.t.run(async (ctx) =>
+    (await ctx.db.system.query("_scheduled_functions").collect())
+      .filter(
+        (job) => job.name.startsWith("documentListingBackfill") && job.state.kind === "pending",
+      )
+      .map((job) => (job.args[0] as { waited?: number }).waited),
+  );
+  expect(retries).toEqual([1]);
+  // Nothing was cleared, and the queued write still lands: the count stays whole.
+  const kept = await listingCounts(f.t, f.scope.companyId, "sandbox");
+  expect(kept.counted).toEqual(kept.listed);
+  expect(kept.counted["cancelled:*"]).toEqual([first!._id]);
+  // The retry the rebuild scheduled a second later finds the queue empty, clears and brings every
+  // listing back.
+  await vi.waitFor(async () => {
+    await f.t.finishInProgressScheduledFunctions();
+    expect(rebuildLogs().at(-1)).toMatchObject({ scanned: 16, isDone: true });
+  }, 30_000);
+  const repaired = await listingCounts(f.t, f.scope.companyId, "sandbox");
+  expect(repaired.counted).toEqual(kept.counted);
+  expect((await list({ page: 1 })).position).toEqual({ total: 4, page: 1 });
 });
 
 it("rewrites only the listings a projection changed", async () => {

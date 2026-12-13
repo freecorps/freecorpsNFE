@@ -1,5 +1,5 @@
 import { insertFiscal, patchFiscal, deleteFiscal } from "./capacityCore";
-import { backfillListing } from "./listingCount";
+import { backfillListings } from "./listingCount";
 import {
   projectDocumentPayload,
   type PublicDocumentSummary,
@@ -258,7 +258,7 @@ export async function updateListings(ctx: MutationCtx, doc: Doc<"fiscalDocuments
       await deleteFiscal(ctx, "documentListings", row._id);
     }
   }
-  if (duplicateRemoved) for (const row of kept) await backfillListing(ctx, row);
+  if (duplicateRemoved) await backfillListings(ctx, kept);
   for (const filterKey of wanted)
     await insertFiscal(ctx, "documentListings", {
       documentId: doc._id,

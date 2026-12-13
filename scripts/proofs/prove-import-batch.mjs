@@ -1,7 +1,7 @@
 // Lote de 15 XMLs pela REST no Convex local, com envio e confirmação em sequência enquanto os
-// workers processam (#652). Falha se uma transação esgotar as retentativas de concorrência
-// otimista em importFiles ou capacityTotals, ou se a capacidade não fechar com os registros, e
-// resume os demais conflitos. Rode com `bun run dev` ativo e `bun` (importa um helper .ts).
+// workers processam (#652, #670). Falha se qualquer transação esgotar as retentativas de
+// concorrência otimista ou se a capacidade não fechar com os registros, e resume os conflitos
+// retentados. Rode com `bun run dev` ativo e `bun` (importa um helper .ts).
 import assert from "node:assert/strict";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { convexToJson, jsonToConvex } from "convex/values";
@@ -147,12 +147,9 @@ assert.ok(
 );
 const occ = logs.filter((entry) => entry.kind === "Completion" && entry.occInfo);
 const exhausted = occ.filter((entry) => entry.error?.includes(EXHAUSTED));
-// The two places of #652. An exhausted transaction names only the table of its last attempt, so
-// this catches what ends on them, not every exhaustion they caused. The publications of one
-// company still meet on the listing count tree (#670): the others are reported, not asserted.
-const own = (entry) => ["importFiles", "capacityTotals"].includes(entry.occInfo.tableName);
-const conflicts = tally(exhausted.filter(own));
-const elsewhere = tally(exhausted.filter((entry) => !own(entry)));
+// No transaction may run out of retries (#652, #670). The error names only the table of its last
+// attempt, so the tally says where it ended, not every conflict that caused it.
+const conflicts = tally(exhausted);
 // Conflicts the backend retried and the transaction then survived: measured, not a failure.
 const retried = tally(occ.filter((entry) => !entry.error?.includes(EXHAUSTED)));
 console.log(
@@ -161,20 +158,11 @@ console.log(
     seconds: Math.round((performance.now() - started) / 100) / 10,
     logEntries: logs.length,
     exhausted: conflicts,
-    exhaustedElsewhere: elsewhere,
     retried,
     capacity: { filesBytes: state.filesBytes, databaseBytes: state.databaseBytes },
   }),
 );
 assert.equal(state.filesBytes.total, state.filesBytes.ledger, "filesBytes fora do ledger");
 assert.equal(state.databaseBytes.total, state.databaseBytes.ledger, "databaseBytes fora do ledger");
-assert.deepEqual(
-  conflicts,
-  {},
-  "Transações esgotaram as retentativas em importFiles ou capacityTotals.",
-);
-if (Object.keys(elsewhere).length)
-  console.log("aviso: retentativas esgotadas em outras tabelas, acompanhadas na #670");
-console.log(
-  "ok: nada esgotou em importFiles nem em capacityTotals, e a capacidade fecha com os registros",
-);
+assert.deepEqual(conflicts, {}, "Transações esgotaram as retentativas de concorrência otimista.");
+console.log("ok: nenhuma transação esgotou as retentativas, e a capacidade fecha com os registros");

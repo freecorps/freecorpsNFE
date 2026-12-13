@@ -87,6 +87,7 @@ const domains: [name: string, modules: string[]][] = [
       "capacity",
       "capacityLanes",
       "lib/capacity*",
+      "lib/countQueue",
       "lib/listingCount",
       "lib/purge",
       "lib/summaryCount",
