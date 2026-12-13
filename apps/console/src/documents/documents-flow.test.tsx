@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
+import { ConvexError } from "convex/values";
 import { Documents } from "./documents";
 
 const state = vi.hoisted(() => ({
@@ -794,6 +795,57 @@ it("offers the rebuild from evidence only on an NF-e, and names each model", () 
     screen.queryByRole("button", { name: "Reconstruir a situação pelos originais" }),
   ).toBeNull();
   expect(screen.getByText(/A situação fiscal desta NFS-e não foi consultada/)).toBeTruthy();
+});
+
+describe("a recusa do servidor diz a causa", () => {
+  it.each([
+    ["NOT_FOUND", "Empresa indisponível ou seu acesso a ela mudou. Recarregue a página."],
+    [
+      "SCOPE_DENIED",
+      "Seu papel não lê os documentos fiscais no painel. Um proprietário ou administrador pode mudar seu papel.",
+    ],
+    ["UNAUTHENTICATED", "Sua sessão terminou. Entre novamente para continuar."],
+    [
+      "NOVO_CODIGO",
+      "O servidor recusou a ação. Recarregue a página para ver a situação atual e tente novamente.",
+    ],
+    [null, "Não foi possível preparar a consulta. Confira sua conexão e recarregue a página."],
+  ])("ao preparar a consulta, com %s", async (code, says) => {
+    state.initialize.mockRejectedValueOnce(
+      code ? new ConvexError({ code }) : new Error("response lost"),
+    );
+    render(<Documents org={org} contextKey="test" />);
+    expect((await screen.findByRole("alert")).textContent).toBe(says);
+  });
+  it.each([
+    [
+      "RATE_LIMITED",
+      "A organização chegou a dez reconstruções por minuto. Aguarde um minuto e tente novamente.",
+    ],
+    [
+      "SCOPE_DENIED",
+      "Seu papel não permite reconstruir a situação. Peça a um proprietário, administrador ou operador.",
+    ],
+    [null, "Não foi possível iniciar a conferência. Confira sua conexão e tente novamente."],
+  ])("ao reconstruir a situação, com %s", async (code, says) => {
+    state.search = { ...state.search, document: "document" };
+    state.queries["documents:canProcess"] = true;
+    state.queries["documents:detail"] = detailFixture;
+    render(<Documents org={org} contextKey="test" />);
+    // The first call prepares the list; the button's call is the rebuild.
+    state.initialize.mockRejectedValueOnce(
+      code ? new ConvexError({ code }) : new Error("response lost"),
+    );
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Reconstruir a situação pelos originais" }),
+      );
+    });
+    expect(state.initialize).toHaveBeenLastCalledWith(
+      expect.objectContaining({ documentId: "document", companyId: "company" }),
+    );
+    expect(await screen.findByText(says)).toBeTruthy();
+  });
 });
 
 it("exports a production document in its own environment", async () => {

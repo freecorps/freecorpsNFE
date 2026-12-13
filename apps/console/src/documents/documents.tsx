@@ -22,6 +22,7 @@ import { useProductEnvironment } from "../lib/product-environment";
 import { companyScope } from "../lib/page-queries";
 import { focusLost, pageHeading, personActed } from "../lib/screen";
 import { Reprocess } from "./document-reprocess";
+import { documentError } from "./document-errors";
 import { useFiscalRead } from "./fiscal-read";
 import { kindLabels, Original } from "./document-original";
 import { documentName, FiscalStatusLabel, statusLabels } from "./document-labels";
@@ -320,8 +321,15 @@ function DocumentScope({
   }, [search.document]);
   useEffect(() => {
     let active = true;
-    void initialize({ organizationId, companyId, environment }).catch(() => {
-      if (active) setError("Não foi possível preparar a consulta. Confira seu acesso.");
+    void initialize({ organizationId, companyId, environment }).catch((failure: unknown) => {
+      if (active)
+        setError(
+          documentError(
+            failure,
+            "prepare",
+            "Não foi possível preparar a consulta. Confira sua conexão e recarregue a página.",
+          ),
+        );
     });
     return () => {
       active = false;
@@ -961,10 +969,15 @@ function DocumentDetail({
                 aria-describedby={rebuildPending ? "document-rebuild-reason" : undefined}
                 onClick={() => {
                   setRebuildError("");
-                  void rebuild({ ...scope, documentId: detail.summary.id }).catch(() =>
-                    setRebuildError(
-                      "Não foi possível iniciar a conferência. Tente novamente em um minuto.",
-                    ),
+                  void rebuild({ ...scope, documentId: detail.summary.id }).catch(
+                    (failure: unknown) =>
+                      setRebuildError(
+                        documentError(
+                          failure,
+                          "rebuild",
+                          "Não foi possível iniciar a conferência. Confira sua conexão e tente novamente.",
+                        ),
+                      ),
                   );
                 }}
               >

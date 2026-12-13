@@ -7,6 +7,7 @@ import { api } from "../../../../platform/convex/_generated/api";
 import { Button } from "../ui/button";
 import { Callout } from "../ui/layout";
 import { usageFailure, type UsageOrg } from "../billing/usage-errors";
+import { refusalReprocessError } from "./import-messages";
 import { codeLabel } from "../operations/operation-codes";
 
 /** The children `status` counts: `STATUS_LIMIT` in `platform/convex/refusalReprocess.ts`. */
@@ -134,7 +135,10 @@ export function RefusalReprocess({
                   usageFailure(
                     failure,
                     org,
-                    "Não foi possível pedir o reprocessamento. Tente novamente; o pedido não se repete.",
+                    refusalReprocessError(
+                      failure,
+                      "Não foi possível pedir o reprocessamento. Tente novamente; o pedido não se repete.",
+                    ),
                   ),
                 ),
               )
