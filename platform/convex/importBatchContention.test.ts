@@ -4,6 +4,7 @@ import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { fixture as importFixture } from "../../tests/helpers/imports";
 import { laneSums } from "../../tests/helpers/capacityLanes";
+import { listingCounts } from "../../tests/helpers/listingCount";
 import { nfeNumber } from "../../tests/helpers/nfe-numbered";
 import { stubBuildSha, usePlatformEnvironment } from "../../tests/helpers/platform";
 import { transactionLedger, type LedgerTransaction } from "../../tests/helpers/transactionLedger";
@@ -19,7 +20,14 @@ import { transactionLedger, type LedgerTransaction } from "../../tests/helpers/t
  * out of retries, and the error named whichever table its last attempt met (`importFiles`,
  * `capacityTotals`, the listing count tree). Now the processing reads only its own file's row
  * and the batch check runs in a transaction of its own.
+ *
+ * The publication and the projection of every note of one company also wrote the list's count
+ * tree (#670): under 16 notes the whole tree is one leaf, so two publications always met there.
+ * Now they queue the change (`lib/countQueue.ts`) and only the component's worker writes the tree.
  */
+/** Whether `tx` wrote a node of an aggregate tree (`btree`, `btreeNode`). */
+const treeWrite = (tx: LedgerTransaction) =>
+  tx.writes.some((w) => !w.rolledBack && (w.table === "btree" || w.table === "btreeNode"));
 stubBuildSha("a".repeat(40));
 usePlatformEnvironment({
   siteUrl: "http://localhost:5191",
@@ -157,6 +165,15 @@ it("lote de 15 pela REST: o processamento não lê os arquivos que o cliente ain
   const stock = (metric: string) => state.stock.find((total) => total.metric === metric);
   expect(stock("filesBytes")).toMatchObject({ committed: state.files, reserved: 0 });
   expect(stock("databaseBytes")).toMatchObject({ committed: state.records, reserved: 0 });
+
+  // #670: no transaction of the app writes the count's tree, not even the 15 publications and
+  // projections that used to share its one leaf; only the component's worker does.
+  expect(app.filter(treeWrite).map((tx) => tx.functions.join(" > "))).toEqual([]);
+  expect(ledger.transactions.some((tx) => tx.component !== "" && treeWrite(tx))).toBe(true);
+  // Once the queue drains the tree holds exactly the table's listings: each note once.
+  const counts = await listingCounts(f.t, f.scope.companyId, "sandbox");
+  expect(counts.counted).toEqual(counts.listed);
+  expect(counts.counted["*:*"]).toHaveLength(FILES);
 }, 120_000);
 
 it("o último arquivo, quando falha de vez, encerra o lote uma vez", async () => {

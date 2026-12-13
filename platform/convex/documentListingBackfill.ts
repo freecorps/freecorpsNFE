@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { internalMutation } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { backfillListing, clearListingCount, markListingCountReady } from "./lib/listingCount";
+import { backfillListings, clearListingCount, markListingCountReady } from "./lib/listingCount";
 import { environment } from "./lib/projectValues";
 
 /**
@@ -11,10 +11,11 @@ import { environment } from "./lib/projectValues";
  * the next (and answering its cursor), and the last marks the count ready. Until then `documents.list` keeps the cursor and
  * shows no total.
  *
- * Safe to repeat and to run beside new traffic: from the rollout every writer keeps the count in
- * the same mutation, and the backfill only inserts what is missing (`insertIfDoesNotExist`). A
- * listing deleted before the backfill reaches it was never counted; one deleted after was counted
- * and leaves with its row. Organizations in the cold archive's custody need nothing apart: their
+ * Safe to repeat and to run beside new traffic: from the rollout every writer queues the count's
+ * change in the same mutation (`lib/countQueue.ts`), and the backfill only inserts what is
+ * missing (`insertIfDoesNotExist`), queued after the writes committed before it. A listing
+ * deleted before the backfill reaches it was never counted; one deleted after was counted and
+ * leaves with its row. Organizations in the cold archive's custody need nothing apart: their
  * rows either stay hot (and are counted like any other) or leave and come back through writers
  * that keep the count.
  */
@@ -29,7 +30,7 @@ export const run = internalMutation({
     const page = await ctx.db
       .query("documentListings")
       .paginate({ cursor: args.cursor, numItems: 100 });
-    for (const row of page.page) await backfillListing(ctx, row);
+    await backfillListings(ctx, page.page);
     if (page.isDone) await markListingCountReady(ctx);
     else
       await ctx.scheduler.runAfter(0, internal.documentListingBackfill.run, {
@@ -49,7 +50,9 @@ export const run = internalMutation({
  * only, a writer that skipped `lib/listingCount.ts`); the list logs `document_listing_drift` for
  * each document of the tree it could not read. Until the last page, that company's total and pages
  * count only the listings already brought back. Safe to repeat and beside new traffic: writes made
- * meanwhile keep the count themselves, and the rebuild only inserts what is missing.
+ * meanwhile queue their own change, and the rebuild only inserts what is missing. The first
+ * page clears only once the count's queue is empty (`lib/countQueue.ts`); until then it schedules
+ * itself a second later and answers `cursor: null`, the same call to repeat.
  */
 export const rebuild = internalMutation({
   args: {
@@ -63,14 +66,26 @@ export const rebuild = internalMutation({
     cursor: v.union(v.string(), v.null()),
   }),
   handler: async (ctx, args) => {
-    if (args.cursor === null) await clearListingCount(ctx, args.companyId, args.environment);
+    // The clear waits for an empty queue (`lib/countQueue.ts`): it tries again in a second.
+    if (args.cursor === null && !(await clearListingCount(ctx, args.companyId, args.environment))) {
+      await ctx.scheduler.runAfter(1000, internal.documentListingBackfill.rebuild, args);
+      console.info(
+        JSON.stringify({
+          type: "document_listing_rebuild",
+          companyId: args.companyId,
+          environment: args.environment,
+          waiting: "count_queue",
+        }),
+      );
+      return { scanned: 0, isDone: false, cursor: null };
+    }
     const page = await ctx.db
       .query("documentListings")
       .withIndex("by_companyId_environment_filterKey_date", (q) =>
         q.eq("companyId", args.companyId).eq("environment", args.environment),
       )
       .paginate({ cursor: args.cursor, numItems: 100 });
-    for (const row of page.page) await backfillListing(ctx, row);
+    await backfillListings(ctx, page.page);
     if (!page.isDone)
       await ctx.scheduler.runAfter(0, internal.documentListingBackfill.rebuild, {
         companyId: args.companyId,

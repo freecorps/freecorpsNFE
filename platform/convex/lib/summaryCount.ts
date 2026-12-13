@@ -3,6 +3,7 @@ import { components } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { ProductEnvironment } from "./environmentAccess";
+import { clearWhenDrained, QUEUED } from "./countQueue";
 
 /**
  * Count of the documents that arrived only as the summary (#433, #618), the link of the capture
@@ -14,8 +15,9 @@ import type { ProductEnvironment } from "./environmentAccess";
  * A document is in the tree while it is a summary (`completeness` 1), published and not emitted:
  * the rows the scan used to skip never enter it. Every write of `fiscalDocuments` passes its row
  * before and after the write through `countRowWrite` (`lib/listingCount.ts`) in the same
- * mutation, so a publication, the arrival of the full XML or a transfer moves the document in or
- * out of the tree with the write that changed it. The writes are idempotent per document id
+ * mutation, which queues the tree's change (`lib/countQueue.ts`, #670), so a publication, the
+ * arrival of the full XML or a transfer moves the document in or out of the tree with the write
+ * that changed it, once the queue drains. The writes are idempotent per document id
  * (`insertIfDoesNotExist`, `deleteIfExists`): a retry or a second worker publishing the same
  * logical note never counts it twice. A row written before the tree existed is missing from it
  * until the backfill (`summaryCountBackfill.ts`) reaches it; `summaryCountReady` says when the
@@ -83,26 +85,38 @@ export async function countSummary(
   const was = before && countedSummary(before) ? before : null;
   const is = after && countedSummary(after) ? after : null;
   if (was && is && sameEntry(was, is)) return;
-  if (was) await summaries.deleteIfExists(ctx, item(was));
-  if (is) await summaries.insertIfDoesNotExist(ctx, item(is));
+  if (was) await summaries.deleteIfExists(ctx, item(was), QUEUED);
+  if (is) await summaries.insertIfDoesNotExist(ctx, item(is), QUEUED);
 }
 
-/** Brings one document written before the tree into it; repeating it changes nothing. */
-export async function backfillSummary(ctx: MutationCtx, doc: Counted) {
-  if (countedSummary(doc)) await summaries.insertIfDoesNotExist(ctx, item(doc));
+/**
+ * Brings the counted documents among `docs`, written before the tree, into it; repeating it
+ * changes nothing. One call queues them all (`backfillListings` says why).
+ */
+export async function backfillSummaries(ctx: MutationCtx, docs: Counted[]) {
+  const counted = docs.filter(countedSummary);
+  if (!counted.length) return;
+  await summaries.enqueueBatch(
+    ctx,
+    counted.map((doc) => ({ type: "insertIfDoesNotExist" as const, ...item(doc) })),
+  );
 }
-/** Empties the tree of one company and environment, the first step of a rebuild. */
+/**
+ * Empties the tree of one company and environment, the first step of a rebuild. False, with
+ * nothing cleared, while the queue still holds writes (`clearWhenDrained`).
+ */
 export async function clearSummaryCount(ctx: MutationCtx, namespace: SummaryNamespace) {
-  await summaries.clear(ctx, { namespace });
+  return await clearWhenDrained(() => summaries.clear(ctx, { namespace }));
 }
+/** Queued after the backfill's last page, so it is applied after every summary that page queued. */
 export async function markSummaryCountReady(ctx: MutationCtx) {
-  await backfill.insertIfDoesNotExist(ctx, BACKFILLED);
+  await backfill.insertIfDoesNotExist(ctx, BACKFILLED, QUEUED);
 }
 /** Whether every summary is in the tree: false until the backfill ends on this deployment. */
 export async function summaryCountReady(ctx: QueryCtx) {
-  return (await backfill.count(ctx)) > 0;
+  return (await backfill.count(ctx, { stale: true })) > 0;
 }
-/** How many documents of the namespace the panel counts. */
+/** How many documents of the namespace the panel counts, as the queue applied them so far. */
 export async function summaryTotal(ctx: QueryCtx, namespace: SummaryNamespace) {
-  return await summaries.count(ctx, { namespace });
+  return await summaries.count(ctx, { namespace, stale: true });
 }

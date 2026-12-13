@@ -1,4 +1,5 @@
 import { appendFileSync } from "node:fs";
+import { cancelScheduledRuns, drainCountQueue } from "../../tests/helpers/listingCount";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -345,6 +346,9 @@ it("o resumo da Captura lê linhas com teto, com poucos ou muitos resumos (#618)
   let cursor: string | null = null;
   do cursor = (await f.t.mutation(internal.summaryCountBackfill.run, { cursor })).cursor;
   while (cursor);
+  // The count shows what its queue applied (`lib/countQueue.ts`, #670).
+  await cancelScheduledRuns(f.t, "summaryCountBackfill");
+  await drainCountQueue(f.t);
   const after = [await measure(companies[0]!), await measure(companies[1]!)];
   // One more summary through the writers: the count follows it without a new backfill.
   await f.t.run(async (ctx) => {
@@ -352,6 +356,7 @@ it("o resumo da Captura lê linhas com teto, com poucos ou muitos resumos (#618)
     void [_id, _creationTime];
     await insertFiscal(ctx, "fiscalDocuments", fields, false);
   });
+  await drainCountQueue(f.t);
   expect((await measure(companies[0]!)).answer).toEqual({ count: SMALL + 1, more: false });
   for (const i of companies.keys()) expect(after[i]!.answer).toEqual(before[i]!.answer);
   expect(after[0]!.answer).toEqual({ count: SMALL, more: false });

@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { internalMutation } from "./_generated/server";
 import { internal } from "./_generated/api";
 import {
-  backfillSummary,
+  backfillSummaries,
   clearSummaryCount,
   markSummaryCountReady,
   SUMMARY_COMPLETENESS,
@@ -17,8 +17,8 @@ import { environment } from "./lib/projectValues";
  * `documents.summaryCount` keeps the scan.
  *
  * Safe to repeat and to run beside new traffic, like the list's backfill
- * (`documentListingBackfill.ts`): from the rollout every writer keeps the count in the same
- * mutation, and the backfill only inserts what is missing (`insertIfDoesNotExist`) for a row that
+ * (`documentListingBackfill.ts`): from the rollout every writer queues the count's change in the
+ * same mutation (`lib/countQueue.ts`), and the backfill only inserts what is missing (`insertIfDoesNotExist`) for a row that
  * counts as it reads it now. A document that changed before the backfill reached it is read as
  * it is; one that changes after leaves or enters the tree with its own write.
  */
@@ -33,7 +33,7 @@ export const run = internalMutation({
     const page = await ctx.db
       .query("fiscalDocuments")
       .paginate({ cursor: args.cursor, numItems: 100 });
-    for (const doc of page.page) await backfillSummary(ctx, doc);
+    await backfillSummaries(ctx, page.page);
     if (page.isDone) await markSummaryCountReady(ctx);
     else
       await ctx.scheduler.runAfter(0, internal.summaryCountBackfill.run, {
@@ -51,7 +51,9 @@ export const run = internalMutation({
  * `{"organizationId":…,"companyId":…,"environment":…,"cursor":null}` when the count drifted from
  * `fiscalDocuments` (a row written outside the writers that keep it: a dashboard edit, an import
  * of the app tables only). Until the last page the company's link counts only the summaries
- * already brought back. Safe to repeat and beside new traffic, like `run`.
+ * already brought back. Safe to repeat and beside new traffic, like `run`. The first page clears
+ * only once the count's queue is empty (`lib/countQueue.ts`); until then it schedules itself a
+ * second later and answers `cursor: null`.
  */
 export const rebuild = internalMutation({
   args: {
@@ -67,8 +69,22 @@ export const rebuild = internalMutation({
   }),
   handler: async (ctx, args) => {
     const { organizationId, companyId, environment } = args;
-    if (args.cursor === null)
-      await clearSummaryCount(ctx, [organizationId, companyId, environment]);
+    // The clear waits for an empty queue (`lib/countQueue.ts`): it tries again in a second.
+    if (
+      args.cursor === null &&
+      !(await clearSummaryCount(ctx, [organizationId, companyId, environment]))
+    ) {
+      await ctx.scheduler.runAfter(1000, internal.summaryCountBackfill.rebuild, args);
+      console.info(
+        JSON.stringify({
+          type: "summary_count_rebuild",
+          companyId,
+          environment,
+          waiting: "count_queue",
+        }),
+      );
+      return { scanned: 0, isDone: false, cursor: null };
+    }
     const page = await ctx.db
       .query("fiscalDocuments")
       .withIndex("by_organizationId_and_companyId_and_environment_and_completeness", (q) =>
@@ -79,7 +95,7 @@ export const rebuild = internalMutation({
           .eq("completeness", SUMMARY_COMPLETENESS),
       )
       .paginate({ cursor: args.cursor, numItems: 100 });
-    for (const doc of page.page) await backfillSummary(ctx, doc);
+    await backfillSummaries(ctx, page.page);
     if (!page.isDone)
       await ctx.scheduler.runAfter(0, internal.summaryCountBackfill.rebuild, {
         organizationId,

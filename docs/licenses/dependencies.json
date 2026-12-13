@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "lockSha256": "792b4ca5f13e9be48336209d066cab43000ef35e7c22d6070c09db90650e7464",
+  "lockSha256": "38c5c2e07d53386ed9048c9437c134a3733d9d8ef73cc63e10763afe5018a10b",
   "method": "Exact registry manifests matched to every locked tarball integrity, including optional platforms and development tools. License declarations require the review in LICENSING.md; this is not a compatibility verdict.",
   "packages": [
     {
@@ -395,7 +395,13 @@
       "source": "https://registry.npmjs.org/%40convex-dev%2Fbatch-worker/0.3.3",
       "integrity": "sha512-A9mOhSqITtdF6TR9bVZjTy+eES6/r/8ZvMWnNdKsATg8EOn5JMzDplibjaHCjQ57FjVeizbuKJ8GlnMs1RWF0g==",
       "repository": "git+https://github.com/get-convex/batch-worker.git",
-      "direct": []
+      "direct": [
+        {
+          "workspace": "platform",
+          "kind": "devDependencies",
+          "dependency": "@convex-dev/batch-worker"
+        }
+      ]
     },
     {
       "id": "@convex-dev/better-auth@0.13.1",
