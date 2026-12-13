@@ -346,7 +346,7 @@ do tomador, enviados à Sefin Nacional; a conexão Stripe e os avisos de pagamen
 e o segundo fator da verificação em duas etapas. Os prazos, as bases legais
 e os provedores são os da 1.2
 ([fontes](../v1.0/PRIVACY-DRAFT.md#versão-13-de-11122026)). Com isso, a 1.1
-vale até 07/01/2027, a 1.2 em 08 e 09/01/2027, e a 1.3 desde 10/01/2027. O
+vale até 07/01/2027, a 1.2 em 08 e 09/01/2027, e a 1.3 em 10 e 11/01/2027, até a 1.4. O
 aviso de 30 dias por e-mail e no console é feito à parte, pelo dono.
 
 A 1.4, `politica-de-privacidade-2026-12-13`, foi publicada em 13/12/2026 e
