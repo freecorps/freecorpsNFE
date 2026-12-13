@@ -736,6 +736,17 @@ async function purgeBatch(ctx: MutationCtx, organizationId: Id<"organizations">,
         del("operationalAudit"),
       ),
     () =>
+      drain<"restReadTotals">(
+        (n) =>
+          ctx.db
+            .query("restReadTotals")
+            .withIndex("by_organizationId_and_expiresAt", (q) =>
+              q.eq("organizationId", organizationId),
+            )
+            .take(n),
+        del("restReadTotals"),
+      ),
+    () =>
       drain<"usageLeases">(
         (n) =>
           ctx.db

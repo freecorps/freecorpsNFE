@@ -41,6 +41,7 @@ const domains: [name: string, modules: string[]][] = [
       "lib/operationSources",
       "lib/operationalAudit",
       "lib/operationalRetention",
+      "lib/restReadTotals",
       "lib/retentionClasses",
     ],
   ],

@@ -858,7 +858,8 @@ identifica contenção e compara a candidata. Mantém as metas de 800 ms para
 leitura e 1 s para admissão; o baseline não recebeu aceite.
 
 `platform/convex/keys.test.ts` reproduz as 130 chamadas da #126: 60 sucessos,
-70 recusas, 60 recibos e 61 registros HTTP, sendo um diagnóstico amostrado.
+70 recusas, 60 recibos, as 60 leituras somadas em `restReadTotals` (#641) e
+um registro HTTP, o diagnóstico amostrado.
 Cobre chamadas concorrentes no `convex-test`, orçamento compartilhado entre
 projetos, isolamento de organizações, reposição, erros, revogação, plano
 vencido e compactação de recibos antigos em lotes. As suítes de documentos e

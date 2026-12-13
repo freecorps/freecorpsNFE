@@ -101,6 +101,7 @@ export const retentionClass = {
   // of the organization, gone with the closure. The original keeps the `fiscal` guard.
   documentDanfes: "closure",
   operationalAudit: "closure",
+  restReadTotals: "closure",
   operationalMonitors: "closure",
   operationalMonitorRuns: "closure",
   operationalAlerts: "closure",

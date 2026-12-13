@@ -1,5 +1,5 @@
 import { paginationOptsValidator, paginationResultValidator } from "convex/server";
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import { query, mutation, internalMutation, type QueryCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
@@ -21,6 +21,7 @@ import {
   sameMetrics,
 } from "./lib/operationalMetrics";
 import { recordActorAccess } from "./accessRecords";
+import { addRestRead } from "./lib/restReadTotals";
 import { projectGrant } from "./lib/projectAccess";
 import { baseEnvironment, environmentServed } from "./lib/environmentAccess";
 import { captureReleaseState } from "./lib/fiscalCaptureRelease";
@@ -115,6 +116,78 @@ export const audit = query({
       maximumRowsRead: Math.min(a.paginationOpts.maximumRowsRead ?? 100, 100),
       maximumBytesRead: Math.min(a.paginationOpts.maximumBytesRead ?? 1_048_576, 1_048_576),
     });
+  },
+});
+/**
+ * Documents of `restReadTotals` one answer of `readTotals` reads at most: each is a key, route,
+ * minute and lane, so it covers fewer minutes when a key reads often.
+ */
+export const READ_TOTALS_LIMIT = 1000;
+const readTotal = v.object({
+  keyId: v.id("apiKeys"),
+  projectId: v.id("projects"),
+  environment: scopeFields.environment,
+  route: v.string(),
+  count: v.number(),
+  durationMs: v.number(),
+  maxDurationMs: v.number(),
+  firstMinute: v.number(),
+  lastMinute: v.number(),
+});
+/**
+ * The successful REST reads of the organization's keys in a period (#641), summed by key and
+ * route. It reads the most recent `READ_TOTALS_LIMIT` documents of the period; `capped` says older
+ * ones were left out, so the counts are a lower bound.
+ */
+export const readTotals = query({
+  args: {
+    organizationId: v.id("organizations"),
+    from: v.number(),
+    until: v.number(),
+    contextKey: v.string(),
+  },
+  returns: v.object({ totals: v.array(readTotal), capped: v.boolean() }),
+  handler: async (ctx, a) => {
+    await manager(ctx, a.organizationId);
+    if (
+      !Number.isSafeInteger(a.from) ||
+      !Number.isSafeInteger(a.until) ||
+      a.until < a.from ||
+      a.until - a.from > 366 * DAY
+    )
+      deny("INVALID_REQUEST");
+    const rows = await ctx.db
+      .query("restReadTotals")
+      .withIndex("by_organizationId_and_minute", (q) =>
+        q.eq("organizationId", a.organizationId).gte("minute", a.from).lte("minute", a.until),
+      )
+      .order("desc")
+      .take(READ_TOTALS_LIMIT + 1);
+    const capped = rows.length > READ_TOTALS_LIMIT;
+    const totals = new Map<string, Infer<typeof readTotal>>();
+    for (const row of rows.slice(0, READ_TOTALS_LIMIT)) {
+      const id = `${row.keyId}:${row.route}`;
+      const total = totals.get(id);
+      if (!total) {
+        totals.set(id, {
+          keyId: row.keyId,
+          projectId: row.projectId,
+          environment: row.environment,
+          route: row.route,
+          count: row.count,
+          durationMs: row.durationMs,
+          maxDurationMs: row.maxDurationMs,
+          firstMinute: row.minute,
+          lastMinute: row.minute,
+        });
+        continue;
+      }
+      total.count += row.count;
+      total.durationMs += row.durationMs;
+      total.maxDurationMs = Math.max(total.maxDurationMs, row.maxDurationMs);
+      total.firstMinute = Math.min(total.firstMinute, row.minute);
+    }
+    return { totals: [...totals.values()], capped };
   },
 });
 export const investigate = query({
@@ -609,12 +682,15 @@ export const evaluateMonitor = internalMutation({
 });
 /**
  * The one write after a REST call with an API key (#568): the access record of the signed client
- * address and the request in `operationalAudit`. The transport passes the key the admission
- * query resolved (`usage.restAdmissionScope`) instead of the secret. The access record is kept
- * for every admitted call, as the admission kept it before; the audit row, as before, only while
- * the key is still in force (`keyInForce`): no row for a key revoked during the call or for an
- * organization archived or closing. References stay inside the key's organization, project,
- * environment and grants.
+ * address and the request's telemetry. The transport passes the key the admission query resolved
+ * (`usage.restAdmissionScope`) instead of the secret. The access record is kept for every admitted
+ * call, as the admission kept it before; the telemetry only while the key is still in force
+ * (`keyInForce`): nothing for a key revoked during the call or for an organization archived or
+ * closing. References stay inside the key's organization, project, environment and grants.
+ *
+ * The telemetry (#641): a row in `operationalAudit` for an error (status >= 400), a response that
+ * carries an `operationId` or `eventId`, and any call that is not a read; a successful read
+ * without a reference only adds to `restReadTotals`, by key, route and minute.
  */
 export const recordRequest = internalMutation({
   args: {
@@ -626,6 +702,8 @@ export const recordRequest = internalMutation({
     route: v.string(),
     status: v.number(),
     durationMs: v.number(),
+    /** A `GET`: when it succeeds without a reference, it is only summed (#641). */
+    read: v.boolean(),
     operationId: v.optional(v.string()),
     eventId: v.optional(v.string()),
   },
@@ -639,6 +717,10 @@ export const recordRequest = internalMutation({
       return null;
     }
     if (key.organizationId !== a.organizationId) return null;
+    if (a.read && a.status < 400 && !a.operationId && !a.eventId) {
+      await addRestRead(ctx, key, a);
+      return null;
+    }
     let operationId: Id<"operations"> | undefined;
     if (a.status < 400 && a.operationId) {
       const id = ctx.db.normalizeId("operations", a.operationId);

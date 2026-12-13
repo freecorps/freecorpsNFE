@@ -22,6 +22,7 @@ const OUTSIDE_PRODUCTION_TABLES: Record<string, string> = {
   stripeEvents: "an event of a Stripe connection, which issues only through the gate",
   operationalFailures: "a failure of an operation of the same environment",
   operationalAudit: "an action log; what an action produced is in its own table",
+  restReadTotals: "a count of successful REST reads of a key, with no fiscal document",
   operationalMonitors: "a monitor's settings, with no fiscal document",
   outboxEvents: "a notification of a resource of the same environment, or a synthetic test",
   webhookEndpoints: "an endpoint's settings, with no fiscal document",

@@ -325,7 +325,9 @@ REST; conceder um escopo não cria rota nova.
 de empresas autorizadas gravam recibos em `apiUsageEvents`, deduplicados por requestId,
 com organização, projeto, chave, rota, ambiente, dia e partição de 0 a 15.
 Não armazenam URL, corpo, segredo, hash da chave ou conteúdo da empresa.
-Não há escrita em contador global ou `lastUsedAt` no caminho de cada chamada.
+Não há escrita em contador global ou `lastUsedAt` no caminho de cada chamada;
+a leitura com sucesso soma no total da sua chave, rota e minuto, espalhado em
+oito documentos ([OBSERVABILITY.md](OBSERVABILITY.md#linha-por-chamada-e-total-das-leituras-641)).
 O [limite técnico REST](USAGE.md#proteção-das-requisições-rest) atua antes da
 consulta: 60 requisições/minuto por chave e 120 por organização, com reposição
 contínua. Recusas têm diagnóstico amostrado e não criam recibos. Após 30 dias

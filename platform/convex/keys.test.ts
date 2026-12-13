@@ -148,10 +148,13 @@ it("limita as 130 consultas da reprodução antes da validação e não grava po
       audit: (await ctx.db.query("operationalAudit").collect()).filter((r) =>
         r.action.startsWith("http."),
       ),
+      reads: await ctx.db.query("restReadTotals").collect(),
     }));
   const before = await rows();
   expect(before.receipts).toHaveLength(60);
-  expect(before.audit).toHaveLength(61);
+  // The 60 successful reads are only summed (#641); the refusals leave the sampled diagnostic.
+  expect(before.reads.reduce((sum, r) => sum + r.count, 0)).toBe(60);
+  expect(before.audit).toHaveLength(1);
   expect(before.audit.filter((r) => r.action === "http.rateLimited")).toHaveLength(1);
   log.mockClear();
   for (const path of [
