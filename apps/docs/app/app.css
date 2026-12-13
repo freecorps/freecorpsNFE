@@ -814,6 +814,24 @@ figure.shiki button:hover {
   min-height: 24px;
 }
 
+/* The native selects of the schema cards (components/native-controls.tsx):
+   the variant of a union type and the "…" of collapsed breadcrumbs. The menu
+   draws as the crumb it replaces, without the arrow. */
+#conteudo .api-native-select {
+  min-height: 24px;
+  max-width: 100%;
+  color: var(--text);
+  cursor: pointer;
+}
+#conteudo .api-native-select option {
+  background: var(--night-2);
+  color: var(--text);
+}
+#conteudo .api-native-menu {
+  appearance: none;
+  color: var(--muted);
+}
+
 /* Example column of the API reference (components/api-page.tsx): a request
    card and a response card, each a title bar with native selects over a code
    block. */

@@ -8,6 +8,8 @@ import {
   apiSlug,
   type Spec,
 } from "./openapi.ts";
+import { markdownProblem } from "../components/description-markdown.tsx";
+import { operationMarkdown, type OperationInput } from "./api-markdown.ts";
 
 // API reference generated from docs/v1.0/openapi.json at build time. Each
 // operation becomes its own small OpenAPI document, holding only the schemas
@@ -42,6 +44,10 @@ function references(value: Json, found = new Set<string>()): Set<string> {
 
 function operationDocument(path: string, method: string): Document {
   const operation = spec.paths[path]![method]!;
+  // The library shows callbacks in a dialog the reference leaves out of its
+  // bundle (vite.config.ts, `openapiSubstitutes`).
+  if (operation.callbacks)
+    throw new Error(`Callbacks sem interface na referência da API: ${method} ${path}`);
   const schemas = [...references(operation as Json)].sort();
   const scope = typeof operation["x-scope"] === "string" ? operation["x-scope"] : null;
   return {
@@ -100,6 +106,25 @@ for (const op of operations) {
     throw new Error(`Operação sem resumo no contrato: ${op.operationId}`);
 }
 
+// Every description a reference page can show, including those of nested types
+// that render only in the browser, fits description-markdown.tsx.
+function descriptionsOf(value: Json, found: string[] = []): string[] {
+  if (Array.isArray(value)) for (const item of value) descriptionsOf(item, found);
+  else if (value && typeof value === "object")
+    for (const [key, item] of Object.entries(value))
+      if (key === "description" && typeof item === "string") found.push(item);
+      else descriptionsOf(item, found);
+  return found;
+}
+for (const op of operations)
+  for (const md of descriptionsOf(operationDocument(op.path, op.method) as unknown as Json)) {
+    const problem = markdownProblem(md);
+    if (problem)
+      throw new Error(
+        `Descrição do contrato com Markdown além de parágrafo e código (${problem}) em ${op.operationId}: ${JSON.stringify(md)}. Amplie apps/docs/app/components/description-markdown.tsx.`,
+      );
+  }
+
 export const openapiServer = createOpenAPI({
   input: Object.fromEntries(
     operations.map((op) => [op.operationId, () => operationDocument(op.path, op.method)]),
@@ -123,4 +148,30 @@ export function apiMeta() {
     title: "Referência da API",
     pages: order.flatMap((group) => [`---${group}---`, ...byGroup.get(group)!]),
   };
+}
+
+// /docs/api/<slug>.md for each operation, from the same document as its page
+// (api-markdown.ts), keyed by its file under /docs like the guides.
+export function apiMarkdownFiles() {
+  return Object.fromEntries(
+    operations.map((op) => {
+      const document = operationDocument(op.path, op.method);
+      const operation = document.paths[op.path]![op.method]!;
+      return [
+        `api/${apiSlug(op.operationId)}.md`,
+        operationMarkdown({
+          // Checked above: every operation has a summary.
+          title: operation.summary as string,
+          operationId: op.operationId,
+          method: op.method,
+          path: op.path,
+          server: document.servers![0]!.url,
+          operation: operation as unknown as OperationInput["operation"],
+          security: document.security as OperationInput["security"],
+          securitySchemes: document.components.securitySchemes as OperationInput["securitySchemes"],
+          schemas: document.components.schemas as OperationInput["schemas"],
+        }),
+      ];
+    }),
+  );
 }

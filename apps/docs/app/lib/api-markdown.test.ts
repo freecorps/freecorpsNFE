@@ -1,0 +1,92 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vite-plus/test";
+import { fieldRows, operationMarkdown, type OperationInput } from "./api-markdown.ts";
+
+type Spec = {
+  security: OperationInput["security"];
+  components: {
+    securitySchemes: OperationInput["securitySchemes"];
+    schemas: OperationInput["schemas"];
+  };
+  paths: Record<string, Record<string, OperationInput["operation"] & { operationId: string }>>;
+};
+const spec = JSON.parse(
+  readFileSync(new URL("../../../../docs/v1.0/openapi.json", import.meta.url), "utf8"),
+) as Spec;
+const operations = Object.entries(spec.paths).flatMap(([path, methods]) =>
+  Object.entries(methods).map(([method, operation]) => ({ path, method, operation })),
+);
+const markdownOf = ({ path, method, operation }: (typeof operations)[number]) =>
+  operationMarkdown({
+    title: `Título de ${operation.operationId}`,
+    operationId: operation.operationId,
+    method,
+    path,
+    server: "https://api.nfe.freecorps.com.br",
+    operation,
+    security: spec.security,
+    securitySchemes: spec.components.securitySchemes,
+    schemas: spec.components.schemas,
+  });
+
+describe("operationMarkdown", () => {
+  it("descreve cada operação do contrato: rota, autenticação, parâmetros, corpo, respostas e schemas", () => {
+    expect(operations.length).toBeGreaterThanOrEqual(61);
+    for (const item of operations) {
+      const md = markdownOf(item);
+      const { operation } = item;
+      expect(md).toMatch(new RegExp(`^# Título de ${operation.operationId}\n`));
+      expect(md).toContain(`\`${item.method.toUpperCase()} ${item.path}\``);
+      expect(md).toContain(`Operação \`${operation.operationId}\``);
+      expect(md).toMatch(/Autenticação: |Sem autenticação\./);
+      for (const parameter of operation.parameters ?? [])
+        expect(md, operation.operationId).toContain(`| \`${parameter.name}\` | ${parameter.in} |`);
+      for (const media of Object.values(operation.requestBody?.content ?? {})) {
+        const properties = media.schema?.properties;
+        if (properties && typeof properties === "object")
+          for (const name of Object.keys(properties))
+            expect(md, operation.operationId).toContain(`| \`${name}\` |`);
+      }
+      for (const status of Object.keys(operation.responses))
+        expect(md, operation.operationId).toMatch(
+          new RegExp(`^### ${status === "default" ? "Demais status" : status}`, "m"),
+        );
+      // Every schema the text links to has its own section on the page.
+      for (const [, name] of md.matchAll(/\]\(#([a-z0-9]+)\)/g))
+        expect(md, `${operation.operationId} #${name}`).toMatch(new RegExp(`^### ${name}$`, "im"));
+      expect(md).not.toMatch(/undefined|\[object Object\]/);
+    }
+  });
+
+  it("nomeia os campos aninhados pelo caminho, as variantes pelo número e os itens com []", () => {
+    const rows = fieldRows({
+      type: "object",
+      required: ["taker"],
+      properties: {
+        taker: {
+          oneOf: [
+            { type: "object", properties: { kind: { const: "national" } } },
+            { type: "object", properties: { kind: { const: "foreign" } } },
+          ],
+        },
+        items: {
+          type: "array",
+          items: { type: "object", properties: { id: { type: "string", maxLength: 8 } } },
+        },
+        note: { anyOf: [{ type: "string" }, { type: "null" }] },
+      },
+    });
+    expect(rows.map((row) => row[0])).toEqual([
+      "`taker`",
+      "`taker (variante 1).kind`",
+      "`taker (variante 2).kind`",
+      "`items`",
+      "`items[].id`",
+      "`note`",
+    ]);
+    expect(rows[0]![2]).toBe("sim");
+    expect(rows[3]![1]).toBe("array<object>");
+    expect(rows[4]![3]).toBe("Máximo de caracteres: 8.");
+    expect(rows[5]![1]).toBe("string | null");
+  });
+});
