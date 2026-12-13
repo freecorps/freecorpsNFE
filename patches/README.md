@@ -98,7 +98,7 @@ de:
   que já não está em `subs`, para a liberação tardia de uma página não fechar
   nada duas vezes.
 
-`convex-helpers` fica fixado em versão exata (`0.1.129`) em `apps/console` e
+`convex-helpers` fica fixado em versão exata (`0.1.139`) em `apps/console` e
 `platform`. Ao atualizar, `bun run platform:check` confere os nomes e tipos, e
 `apps/console/src/lib/query-cache.test.tsx` confere o comportamento: desmontar o
 cache fecha as assinaturas ociosas e as mostradas sem timer pendente, e a
