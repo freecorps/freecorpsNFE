@@ -309,8 +309,9 @@ fiscal regravado do mesmo tamanho, não lê nem regrava o total nem a conta
 gravações, não conflitos; os conflitos caem com as faixas abaixo. A medida
 está em `platform/convex/capacityContention.benchmark.test.ts`.
 
-Cada total de capacidade fica dividido em até 8 faixas (`lane`) de
-`capacityTotals` (#579), como os totais de uso. A faixa 0 é a linha sem
+Cada total de capacidade fica dividido em até 16 faixas (`lane`) de
+`capacityTotals` (#579; eram 8 até a #671), como os totais de uso, que seguem
+em 8. A faixa 0 é a linha sem
 `lane`, inclusive as gravadas antes das faixas, e o total é a soma delas.
 Cada transação sorteia uma faixa e faz nela os seus movimentos de capacidade;
 a reserva guarda a faixa no evento, e a confirmação, a liberação e o arquivo
@@ -322,9 +323,9 @@ concessão que a criou (`grant`: versão da política de planos e plano, versão
 limite). O consumo contado mais as parcelas válidas não passa do limite, então
 uma checagem ou um acréscimo que cabe na parcela da faixa lê e grava só ela.
 Quando não cabe, a transação lê todas as faixas, recusa se o contado mais a
-quantidade passa do limite e reparte o que sobra, até um oitavo do limite por
-faixa. A checagem (`checkCapacity`) e o movimento ficam na mesma transação, na
-mesma faixa. Estoque só medido, como a resposta fiscal já admitida, nunca é
+quantidade passa do limite e reparte o que sobra, até 1/16 do limite por faixa.
+A checagem (`checkCapacity`) e o movimento ficam na mesma transação, na mesma
+faixa. Estoque só medido, como a resposta fiscal já admitida, nunca é
 recusado e gasta primeiro as parcelas, de modo que nenhuma sobra admite além do
 limite. Outra versão da política ou do plano, ou outro limite, anula as parcelas
 anteriores. Com a política desligada não há parcela, e o movimento lê e grava
@@ -344,7 +345,11 @@ faixas e as parcelas. A prova está em `platform/convex/capacityLanes.test.ts`.
 
 Os campos novos (`lane` e `allowance`/`grant` nos totais, `lane` nos eventos e
 `slot` nos leases de concorrência) são opcionais, mas o schema anterior não os
-declara. Para voltar atrás, defina `FNFE_CAPACITY_LANES=off` no deployment e
+declara. Voltar a 8 faixas também exige o fold antes: o código de 8 faixas
+recusa um total com mais de 8 linhas (`Invalid capacity balance`). As parcelas
+repartidas com 8 faixas continuam válidas com 16, porque a soma do contado com
+as parcelas de uma concessão nunca passa do limite, qualquer que seja o número
+de faixas. Para voltar atrás, defina `FNFE_CAPACITY_LANES=off` no deployment e
 execute `capacityLanes:foldLanes` com `{"stage":"totals","cursor":null}`. Com a
 chave desligada, toda gravação nova vai para a faixa 0 sem parcela, e um lease
 novo não ocupa vaga. O fold soma cada faixa na faixa 0 e remove as parcelas;

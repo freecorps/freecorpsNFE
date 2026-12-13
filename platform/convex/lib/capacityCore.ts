@@ -66,7 +66,7 @@ export const capacityPeriod = (metric: Metric, plan: PlanRow, now: number) =>
  * write different documents instead of all serializing on one row. Lane 0 is the row without
  * `lane`: every total written before the lanes. The total is the sum of the lanes.
  */
-export const CAPACITY_LANES = 8;
+export const CAPACITY_LANES = 16;
 /**
  * `FNFE_CAPACITY_LANES=off` sends every new write to lane 0 and sets nothing aside, while reads
  * keep summing every lane: the first step of a rollback (`capacityLanes.foldLanes`,

@@ -46,15 +46,15 @@
     "capacityContention": {
       "importAppTransactions": 136,
       "importTransactionsTouchingTotals": 50,
-      "importTotalsWrites": 175,
+      "importTotalsWrites": 185,
       "captureAppTransactions": 88,
       "captureTransactionsTouchingTotals": 43,
-      "captureTotalsWrites": 178,
+      "captureTotalsWrites": 188,
       "exportTransactionsTouchingTotals": 6,
-      "exportTotalsWrites": 35,
+      "exportTotalsWrites": 59,
       "zeroDeltaWrites": 0,
-      "importHottestLane": 13,
-      "captureHottestLane": 10,
+      "importHottestLane": 11,
+      "captureHottestLane": 8,
       "exportHottestLane": 3
     },
     "captureEnvelopes": {
