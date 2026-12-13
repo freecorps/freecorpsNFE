@@ -16,11 +16,68 @@ URL completa, corpo, cookie, API key ou mensagem de exceção.
 
 Uma chave válida vincula a ocorrência ao seu projeto. A chave é a que a
 admissão resolveu: depois da rota, uma única transação grava o registro de
-acesso do IP assinado e a auditoria da requisição, conferindo a chave pelo id,
-sem nova busca pelo hash (#568). A auditoria só sai enquanto a chave vale:
+acesso do IP assinado e a telemetria da requisição, conferindo a chave pelo id,
+sem nova busca pelo hash (#568). A telemetria só sai enquanto a chave vale:
 revogada durante a chamada, ou com a organização arquivada ou em
 encerramento, a chamada fica só no registro de acesso. Referências de operações
-em respostas autorizadas são conferidas no banco antes da associação. Upload e download privados registram status e duração sem ler o corpo na
+em respostas autorizadas são conferidas no banco antes da associação.
+
+### Linha por chamada e total das leituras (#641)
+
+Decisão do dono de 13/12/2026, registrada na
+[#641](https://github.com/freecorps/freecorpsNFE/issues/641): a chamada REST
+com chave ganha uma linha própria `http.<rota>` em `operationalAudit` quando
+termina em erro (status >= 400), quando a resposta carrega `operationId` ou
+`eventId` (as que a investigação correlaciona) e quando não é leitura (todo
+método além de `GET`, para que uma alteração sem referência continue com o
+seu `requestId` na trilha). Uma referência fora do escopo da chave não é
+associada, mas a linha sai do mesmo jeito.
+
+A leitura (`GET`) com sucesso e sem referência não tem linha: soma-se em
+`restReadTotals`, um total por chave, rota e minuto com a contagem, a soma e o
+maior valor das durações. O escopo (organização, projeto e ambiente) vem da
+chave, nunca da chamada. Cada chave, rota e minuto se espalha por até oito
+documentos (`lane` sorteada), para que leituras simultâneas da mesma chave
+quase nunca escrevam o mesmo. O limitador da chave é um balde de 60 com
+reposição contínua, então um minuto de relógio pode somar até cerca de 120
+leituras de uma chave, dentro das 120 da organização. A soma lê e grava o
+documento na transação de `recordRequest`: um conflito faz o Convex repetir a
+transação inteira, então uma repetição não conta a chamada duas vezes, e duas
+primeiras leituras do mesmo documento não criam dois. Uma nova tentativa do
+seu sistema é outra chamada, com outro `requestId`, e conta outra leitura. O
+total sai 30 dias depois do minuto, pela mesma limpeza da telemetria HTTP, e
+com a organização no encerramento.
+
+Por isso o `requestId` de uma leitura bem-sucedida não abre nada na
+investigação, e a tela diz onde ela aparece. O registro de acesso
+(`accessRecords`, Marco Civil) não muda: continua por chave, IP e hora em toda
+chamada admitida, sem amostragem.
+
+Na medição da contenção, com 50 leituras simultâneas da mesma chave no Convex
+local, um documento só perdia leituras por conflito esgotado (9 em 250),
+quatro perderam 1 em 750 e oito nenhuma em 1.000
+([evidence/641](../v1.0/evidence/641/README.md)). Quando a transação de
+`recordRequest` falha assim, ou por qualquer outro motivo, a chamada perde o
+total (ou a linha) e o log registra `telemetry_unavailable`; o registro de
+acesso, que caiu com ela, é gravado de novo numa transação própria
+(`accessRecords.recordActor`), e só falta se essa também falhar
+(`access_record_unavailable`). A prova está em
+`platform/convex/restTransport.test.ts` › "conflito persistente no total não
+apaga o registro de acesso".
+
+No painel, o cartão "Leituras da API" da tela de Operações soma os totais por
+chave e rota no período do filtro da auditoria, até o início da hora atual
+(os filtros de ator e ação não se aplicam), com chamadas, duração média e o
+último minuto. Um período que começa na hora atual ainda não tem hora fechada
+para somar, e o cartão diz isso. Parar na hora cheia mantém fora da assinatura o minuto que as
+leituras estão gravando: a tela não roda a query de novo a cada leitura da
+API. A query `observability.readTotals`, de gestor, lê até 1.000 documentos
+mais recentes do período dentro da organização pedida, cada um de uma chave,
+rota, minuto e faixa; quando há mais, a tela avisa que os totais são um
+mínimo. Com o período padrão de 7 dias, uma integração que lê toda hora passa
+desse teto: uma rota lida a cada minuto cobre cerca das últimas 17 horas. Os
+totais por minuto não são consolidados por hora ou dia; para ver a soma
+completa, diminua o período. Upload e download privados registram status e duração sem ler o corpo na
 instrumentação. A conclusão autorizada grava a referência na auditoria do
 escopo do ticket. Erros sem escopo autorizado ficam somente nos logs. Falhas
 de autenticação não geram auditoria persistida. Chaves inválidas identificadas
@@ -246,19 +303,19 @@ O inventário por classe, os responsáveis e as evidências ainda necessárias
 estão em [RETENTION.md](RETENTION.md). Inclui os metadados de limitação de
 requisições, que não têm TTL e cujo reset altera o saldo disponível.
 
-| Classe                                              | Política desta implementação                                                          |
-| --------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Rastros HTTP persistidos                            | 30 dias, somente campos permitidos                                                    |
-| Recibos REST de empresas                            | 30 dias completos; compactação em totais por projeto/ambiente/rota, conforme USAGE.md |
-| Notificações no painel                              | 30 dias                                                                               |
-| Amostras de falha por fonte                         | 7 dias; janela de alerta de uma hora                                                  |
-| Projeção de auditoria operacional                   | 365 dias; auditorias originais preservadas                                            |
-| Registros de acesso do console e da API REST        | 184 dias em `accessRecords`, conforme RETENTION.md                                    |
-| Logs do runtime Convex                              | Retenção do provedor; revisar configuração e eventual exportação antes do público     |
-| Cache cadastral                                     | Mantém expurgo e prazo definidos em REGISTRY.md                                       |
-| Tentativas de operação/webhook e auditoria original | Conservadas; após o encerramento, guarda fiscal e expurgo conforme RETENTION.md       |
-| XML, lotes brutos, versões e identidade fiscal      | Conservados; após o encerramento, guarda fiscal e expurgo conforme RETENTION.md       |
-| PFX/senhas                                          | Ciclo de vida do cofre em CERTIFICATES.md; nunca copiados para telemetria             |
+| Classe                                              | Política desta implementação                                                           |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Rastros HTTP persistidos                            | 30 dias, somente campos permitidos; leituras com sucesso só no total por minuto (#641) |
+| Recibos REST de empresas                            | 30 dias completos; compactação em totais por projeto/ambiente/rota, conforme USAGE.md  |
+| Notificações no painel                              | 30 dias                                                                                |
+| Amostras de falha por fonte                         | 7 dias; janela de alerta de uma hora                                                   |
+| Projeção de auditoria operacional                   | 365 dias; auditorias originais preservadas                                             |
+| Registros de acesso do console e da API REST        | 184 dias em `accessRecords`, conforme RETENTION.md                                     |
+| Logs do runtime Convex                              | Retenção do provedor; revisar configuração e eventual exportação antes do público      |
+| Cache cadastral                                     | Mantém expurgo e prazo definidos em REGISTRY.md                                        |
+| Tentativas de operação/webhook e auditoria original | Conservadas; após o encerramento, guarda fiscal e expurgo conforme RETENTION.md        |
+| XML, lotes brutos, versões e identidade fiscal      | Conservados; após o encerramento, guarda fiscal e expurgo conforme RETENTION.md        |
+| PFX/senhas                                          | Ciclo de vida do cofre em CERTIFICATES.md; nunca copiados para telemetria              |
 
 O primeiro registro arma a próxima expiração por organização. A limpeza usa
 índices organização+expiresAt, remove até 50 itens por classe e continua em outra

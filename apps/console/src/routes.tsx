@@ -43,6 +43,7 @@ import {
   membersArgs,
   onboardingArgs,
   operationsOverviewArgs,
+  readTotalsArgs,
   projectArgs,
   projectsListArgs,
   rememberedCompany,
@@ -502,6 +503,7 @@ const operationsRoute = createRoute({
       api.observability.audit,
       firstPageArgs(auditArgs(scope, defaultAuditFilters()), AUDIT_PAGE_SIZE),
     );
+    prewarm(api.observability.readTotals, readTotalsArgs(scope, defaultAuditFilters()));
   }),
 });
 const usageRoute = createRoute({

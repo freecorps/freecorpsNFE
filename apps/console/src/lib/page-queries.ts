@@ -198,6 +198,20 @@ export function defaultAuditFilters(now = Date.now()): AuditFilters {
   const hour = Math.floor(now / HOUR) * HOUR;
   return { actor: "", action: "", from: hour - 7 * DAY, until: hour + DAY };
 }
+/**
+ * The successful REST reads (#641) of the audit's period, up to the start of the current hour; the
+ * actor and action filters do not apply. Every REST read writes a total of the current minute: a
+ * period that stops at the hour keeps those writes out of the subscription, so the page does not
+ * run the query again on each read, and the arguments move only by the hour.
+ */
+export function readTotalsArgs(
+  { org, contextKey }: Scope,
+  filters: AuditFilters,
+  now = Date.now(),
+) {
+  const until = Math.min(filters.until, Math.floor(now / HOUR) * HOUR - 1);
+  return { organizationId: org.id, contextKey, from: Math.min(filters.from, until), until };
+}
 export const auditArgs = ({ org, contextKey }: Scope, filters: AuditFilters) => ({
   organizationId: org.id,
   contextKey,

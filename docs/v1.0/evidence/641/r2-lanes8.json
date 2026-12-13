@@ -1,0 +1,116 @@
+{
+  "label": "r2-lanes8",
+  "measuredAt": "2026-12-13T20:26:16.029Z",
+  "results": [
+    {
+      "round": 1,
+      "calls": 50,
+      "wallMs": 2104.7,
+      "medianMs": 1058.3,
+      "p90Ms": 1960.7,
+      "maxMs": 2095.9,
+      "auditRows": 0,
+      "totalDocuments": 8,
+      "summed": 50
+    },
+    {
+      "round": 2,
+      "calls": 50,
+      "wallMs": 1923.7,
+      "medianMs": 1032.2,
+      "p90Ms": 1734.4,
+      "maxMs": 1920.8,
+      "auditRows": 0,
+      "totalDocuments": 8,
+      "summed": 50
+    },
+    {
+      "round": 3,
+      "calls": 50,
+      "wallMs": 2166.8,
+      "medianMs": 1070.9,
+      "p90Ms": 1905.6,
+      "maxMs": 2165,
+      "auditRows": 0,
+      "totalDocuments": 8,
+      "summed": 50
+    },
+    {
+      "round": 4,
+      "calls": 50,
+      "wallMs": 2150.9,
+      "medianMs": 1038.6,
+      "p90Ms": 1956.9,
+      "maxMs": 2147.8,
+      "auditRows": 0,
+      "totalDocuments": 8,
+      "summed": 50
+    },
+    {
+      "round": 5,
+      "calls": 50,
+      "wallMs": 1901.6,
+      "medianMs": 1086.5,
+      "p90Ms": 1774.2,
+      "maxMs": 1898.9,
+      "auditRows": 0,
+      "totalDocuments": 8,
+      "summed": 50
+    },
+    {
+      "round": 6,
+      "calls": 50,
+      "wallMs": 2183.2,
+      "medianMs": 1192.4,
+      "p90Ms": 1984,
+      "maxMs": 2178.3,
+      "auditRows": 0,
+      "totalDocuments": 16,
+      "summed": 50
+    },
+    {
+      "round": 7,
+      "calls": 50,
+      "wallMs": 1925.9,
+      "medianMs": 1047.6,
+      "p90Ms": 1745.2,
+      "maxMs": 1923.3,
+      "auditRows": 0,
+      "totalDocuments": 8,
+      "summed": 50
+    },
+    {
+      "round": 8,
+      "calls": 50,
+      "wallMs": 1967.3,
+      "medianMs": 1060.7,
+      "p90Ms": 1735.1,
+      "maxMs": 1963.9,
+      "auditRows": 0,
+      "totalDocuments": 8,
+      "summed": 50
+    },
+    {
+      "round": 9,
+      "calls": 50,
+      "wallMs": 1716.9,
+      "medianMs": 910.5,
+      "p90Ms": 1579.7,
+      "maxMs": 1714.9,
+      "auditRows": 0,
+      "totalDocuments": 8,
+      "summed": 50
+    },
+    {
+      "round": 10,
+      "calls": 50,
+      "wallMs": 2127.6,
+      "medianMs": 1151.2,
+      "p90Ms": 1804.2,
+      "maxMs": 2126.4,
+      "auditRows": 0,
+      "totalDocuments": 8,
+      "summed": 50
+    }
+  ]
+}

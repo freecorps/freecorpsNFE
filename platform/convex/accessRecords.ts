@@ -71,9 +71,10 @@ export const recordActor = internalMutation({
 });
 
 /**
- * One row per key or member, client address and hour. The REST telemetry of an API key
- * (`observability.recordRequest`) writes it in its own transaction, so a call pays one write
- * after the route instead of two.
+ * One row per key or member, client address and hour, for every admitted call: the REST telemetry
+ * of an API key (`observability.recordRequest`) writes it in its own transaction, so a call pays
+ * one write after the route instead of two, whether the call gets an audit row or only adds to
+ * the read totals (#641).
  */
 export async function recordActorAccess(ctx: MutationCtx, actor: string, address: string) {
   const ip = clientIp(address);

@@ -352,7 +352,7 @@ export function observedAction(
     // The signed client address of a ticket call: its unknown tickets count against it.
     let ticketIp: string | null = null;
     // The admitted API key and the signed address: `recordRequest` writes the access record
-    // and the audit row together after the route (#568).
+    // and the telemetry together after the route (#568, #641).
     let admittedKey: { keyId: Id<"apiKeys">; organizationId: Id<"organizations"> } | null = null;
     let clientIp: string | null = null;
     let unexpected: string | null = null;
@@ -510,12 +510,24 @@ export function observedAction(
           route,
           status: response.status,
           durationMs,
+          read: request.method === "GET",
           ...(operationId ? { operationId } : {}),
           ...(eventId ? { eventId } : {}),
         });
       } catch {
         // A telemetry failure must not turn a committed command into an apparent failure.
         console.warn(JSON.stringify({ type: "telemetry_unavailable", requestId, route }));
+        // The access record went down with it: a read total that kept conflicting (#641) must
+        // not cost the Marco Civil record, so it is written again on its own.
+        if (clientIp)
+          try {
+            await ctx.runMutation(internal.accessRecords.recordActor, {
+              actor: `key:${admittedKey.keyId}`,
+              ip: clientIp,
+            });
+          } catch {
+            console.warn(JSON.stringify({ type: "access_record_unavailable", requestId }));
+          }
       }
     }
     response.headers.set("X-Request-Id", requestId);

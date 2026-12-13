@@ -66,6 +66,7 @@ export const compact = internalMutation({
       nextAt = compacted.nextAt;
     for (const table of [
       "operationalAudit",
+      "restReadTotals",
       "operationalNotifications",
       "operationalFailures",
     ] as const) {
