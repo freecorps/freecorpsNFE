@@ -602,6 +602,7 @@ it("CODEOWNERS cobre o que o publicador importa e o que ele roda com node, inclu
       "vite.config.ts",
       "apps/docs/scripts/build.mjs",
       "apps/docs/scripts/output.mjs",
+      "apps/docs/app/lib/description-markdown.ts",
     ]),
   );
   expect(uncovered(rules, graph)).toEqual([]);
@@ -614,7 +615,11 @@ it("CODEOWNERS cobre o que o publicador importa e o que ele roda com node, inclu
       rules.filter(([rule]) => !rule!.startsWith("/apps/docs/")),
       graph,
     ),
-  ).toEqual(["apps/docs/scripts/build.mjs", "apps/docs/scripts/output.mjs"]);
+  ).toEqual([
+    "apps/docs/app/lib/description-markdown.ts",
+    "apps/docs/scripts/build.mjs",
+    "apps/docs/scripts/output.mjs",
+  ]);
   expect(uncovered([...rules, ["/scripts/lib/repo-root.mjs"]], graph)).toEqual([
     "scripts/lib/repo-root.mjs",
   ]);
