@@ -8,6 +8,7 @@ import {
   apiSlug,
   type Spec,
 } from "./openapi.ts";
+import { operationMarkdown, type OperationInput } from "./api-markdown.ts";
 
 // API reference generated from docs/v1.0/openapi.json at build time. Each
 // operation becomes its own small OpenAPI document, holding only the schemas
@@ -123,4 +124,30 @@ export function apiMeta() {
     title: "Referência da API",
     pages: order.flatMap((group) => [`---${group}---`, ...byGroup.get(group)!]),
   };
+}
+
+// /docs/api/<slug>.md for each operation, from the same document as its page
+// (api-markdown.ts), keyed by its file under /docs like the guides.
+export function apiMarkdownFiles() {
+  return Object.fromEntries(
+    operations.map((op) => {
+      const document = operationDocument(op.path, op.method);
+      const operation = document.paths[op.path]![op.method]!;
+      return [
+        `api/${apiSlug(op.operationId)}.md`,
+        operationMarkdown({
+          // Checked above: every operation has a summary.
+          title: operation.summary as string,
+          operationId: op.operationId,
+          method: op.method,
+          path: op.path,
+          server: document.servers![0]!.url,
+          operation: operation as unknown as OperationInput["operation"],
+          security: document.security as OperationInput["security"],
+          securitySchemes: document.components.securitySchemes as OperationInput["securitySchemes"],
+          schemas: document.components.schemas as OperationInput["schemas"],
+        }),
+      ];
+    }),
+  );
 }

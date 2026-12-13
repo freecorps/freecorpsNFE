@@ -33,6 +33,7 @@
 /scripts/lib/repo-root.mjs @wolf-stievano
 /apps/docs/scripts/build.mjs @wolf-stievano
 /apps/docs/scripts/output.mjs @wolf-stievano
+/apps/docs/app/lib/description-markdown.ts @wolf-stievano
 # The task runner config that `vp run ci:docs` loads, and what it imports.
 /vite.config.ts @wolf-stievano
 /scripts/lib/test-projects.mjs @wolf-stievano

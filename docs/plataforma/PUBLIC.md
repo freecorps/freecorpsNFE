@@ -77,6 +77,21 @@ comprimidos em sete requisições). Os guias seguem com Shiki no build. O
 interruptor "Schema" do cartão de resposta saiu, porque o schema já está no
 corpo da página, e a linguagem escolhida vale para as páginas seguintes da
 mesma visita, não mais entre visitas.
+O chunk da referência leva só o que a página roda (#715): o
+`fumadocs-openapi` importa no topo dos módulos o pipeline remark, o
+playground, o diálogo de callbacks e o Select e o Menu do Base UI, e o plugin
+`freecorps-openapi-substitutes` de `apps/docs/vite.config.ts` troca esses
+imports, no prerender e no navegador, por `app/lib/openapi-unused.ts` (stubs
+que falham com o nome do que foi chamado) e por elementos nativos
+(`app/components/native-controls.tsx`): um `<select>` para a variante de um
+tipo união e um botão com popover para o "…" das migalhas do schema. As
+descrições do contrato saem de
+`app/components/description-markdown.tsx`, que gera o mesmo HTML do remark
+para parágrafos e `código`; o build recusa descrição do contrato com outra
+marcação (link, ênfase, lista, entidade), operação com callbacks e operação
+com mais de uma forma de autenticação, e uma regra
+de troca que deixa de casar, depois de atualizar a biblioteca, também falha o
+build. O chunk caiu de 146 KB para 57 KB comprimidos.
 A interface da referência é um chunk à parte, que as páginas de guia não
 baixam; numa página de referência aberta direto, o módulo da rota espera esse
 chunk antes de hidratar, para o React não trocar a página pré-renderizada por
@@ -129,12 +144,18 @@ toda chave mostrada é a do XML de exemplo; as regras de cópia dos guias
 
 Os guias também saem em Markdown para agentes de IA: `/docs/llms.txt`
 (índice), `/docs/llms-full.txt` (todos os guias) e `/docs/<página>.md`.
+Cada operação da referência sai em `/docs/api/<operationId>.md`, escrito por
+`app/lib/api-markdown.ts` do mesmo documento por operação que a página HTML
+usa: rota, autenticação, parâmetros, corpo, respostas com cabeçalhos e
+exemplos, e uma seção por schema citado. O `llms.txt` lista as operações sob
+a referência, e o build falha se uma operação do contrato fica sem `.md`.
 `includeProcessedMarkdown` do fumadocs-mdx guarda o Markdown de cada página
 com os elementos de `markdownElements` (`app/lib/source.ts`) como marcadores,
 e `app/lib/markdown.server.ts` os escreve a partir das props, com as tabelas
 do contrato lidas do mesmo OpenAPI das páginas HTML. Um elemento novo nos
 guias entra nessa lista e ganha um renderizador; elemento listado sem
-renderizador falha o build. Links entre guias apontam para o `.md`. O
+renderizador falha o build. Links entre guias, e deles para uma operação,
+apontam para o `.md`. O
 React Router não tem rota para `<slug>.md`, então o build prerenderiza
 `/docs/markdown.json` e `apps/docs/scripts/build.mjs` o separa em arquivos.
 

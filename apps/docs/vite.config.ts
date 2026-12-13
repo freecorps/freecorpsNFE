@@ -76,6 +76,74 @@ const figureStyles: Plugin = {
   },
 };
 
+// fumadocs-openapi imports, at the top of its modules, code the API reference
+// never runs or that a native element does better: about 90 KB compressed of
+// the browser chunk (#715). Each import is swapped by importing module, in the
+// prerender and in the browser alike, so both render the same markup, and the
+// prerender of every page proves the stubs are never called. A rule that stops
+// matching, after an upgrade of the library, fails the build instead of
+// bringing the weight back in silence. The dev server pre-bundles the library
+// without plugins and keeps the originals.
+const unused = local("./app/lib/openapi-unused.ts");
+const native = local("./app/components/native-controls.tsx");
+const substitutes: { importer: string; id: string; to: string }[] = [
+  // Descriptions render with description-markdown.tsx (api-page.tsx, `components.Markdown`).
+  ...[
+    "remark",
+    "remark-rehype",
+    "fumadocs-core/mdx-plugins/remark-gfm",
+    "fumadocs-core/utils/hast-to-jsx",
+  ].map((id) => ({ importer: "packages/shared-api/dist/components/defaults.js", id, to: unused })),
+  // The playground is disabled (api-page.tsx).
+  { importer: "ui/operation/index.js", id: "../playground/client.js", to: unused },
+  // Only callbacks open a dialog, and scripts/build.mjs refuses a contract with them.
+  { importer: "ui/operation/index.js", id: "@base-ui/react/dialog", to: unused },
+  {
+    importer: "packages/shared-api/dist/components/dialog.js",
+    id: "@base-ui/react/dialog",
+    to: unused,
+  },
+  // The library's example column, which api-page.tsx replaces.
+  { importer: "ui/operation/usage-tabs.js", id: "@base-ui/react/switch", to: unused },
+  // Native selects (native-controls.tsx).
+  {
+    importer: "packages/shared-api/dist/components/select.js",
+    id: "@base-ui/react/select",
+    to: native,
+  },
+  {
+    importer: "packages/shared-api/dist/components/schema/client.js",
+    id: "@base-ui/react/menu",
+    to: native,
+  },
+];
+const substituted = new Set<string>();
+const openapiSubstitutes: Plugin = {
+  name: "freecorps-openapi-substitutes",
+  apply: "build",
+  enforce: "pre",
+  resolveId(id, importer) {
+    const from = importer?.replaceAll("\\", "/");
+    const rule = from?.includes("/fumadocs-openapi/dist/")
+      ? substitutes.find(
+          (item) => item.id === id && from.endsWith(`/fumadocs-openapi/dist/${item.importer}`),
+        )
+      : undefined;
+    if (!rule) return undefined;
+    substituted.add(`${rule.importer} ${rule.id}`);
+    return rule.to;
+  },
+  buildEnd(error) {
+    if (error) return;
+    const missing = substitutes.filter((rule) => !substituted.has(`${rule.importer} ${rule.id}`));
+    substituted.clear();
+    if (missing.length)
+      throw new Error(
+        `Substituição sem efeito no fumadocs-openapi (vite.config.ts): ${missing.map((rule) => `${rule.id} em ${rule.importer}`).join(", ")}`,
+      );
+  },
+};
+
 // The docs are served under /docs by the console Worker, beside the landing
 // and the panel. Routes carry the /docs prefix themselves (no basename), so
 // Fumadocs URLs and router paths are the same strings; assets go to
@@ -108,6 +176,7 @@ export default defineConfig({
     hashedPublicUrls(),
     reactRouter(),
     thirdPartyNotices("docs/third-party-notices.txt"),
+    openapiSubstitutes,
   ],
   resolve: {
     alias: [

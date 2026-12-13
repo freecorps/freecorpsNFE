@@ -29,6 +29,7 @@ import { createRequire } from "node:module";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { subprocessEnvironment } from "../../../scripts/lib/subprocess-environment.mjs";
+import { contractProblem } from "../app/lib/description-markdown.ts";
 import {
   dashPositions,
   flattenPages,
@@ -62,6 +63,13 @@ for (const file of [
       `Travessão em ${relative(repo, file).replaceAll("\\", "/")}:${first.line}:${first.column}`,
     );
 }
+
+const contract = JSON.parse(readFileSync(join(repo, "docs/v1.0/openapi.json"), "utf8"));
+
+// The contract stays within what the reference renders: descriptions as
+// paragraphs and `code`, no callbacks, one way to authenticate.
+const problem = contractProblem(contract);
+if (problem) throw new Error(problem);
 
 if (!process.argv.includes("--skip-build")) {
   const manifest = createRequire(join(app, "package.json")).resolve(
@@ -152,10 +160,17 @@ for (const file of html) {
 // route (#707): checked on the index the build wrote, not on a copy of it.
 const unsearchable = unsearchableOperations(
   JSON.parse(readFileSync(join(out, "docs/search.json"), "utf8")),
-  JSON.parse(readFileSync(join(app, "../../docs/v1.0/openapi.json"), "utf8")),
+  contract,
 );
 if (unsearchable.length)
   throw new Error(`Busca sem a operação pelo identificador: ${unsearchable.join(", ")}`);
+
+// Every operation of the contract has its page in Markdown, beside the HTML (#715).
+const missingMarkdown = Object.values(contract.paths)
+  .flatMap((methods) => Object.values(methods).map((operation) => operation.operationId))
+  .filter((id) => !existsSync(join(out, "docs/api", `${id.toLowerCase()}.md`)));
+if (missingMarkdown.length)
+  throw new Error(`Operação sem Markdown em docs/api: ${missingMarkdown.join(", ")}`);
 
 // What the build adds around the sources (pages, loader data, search index)
 // must not bring a dash either. Scripts and the third-party notices are left

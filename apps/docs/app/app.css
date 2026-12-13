@@ -814,6 +814,55 @@ figure.shiki button:hover {
   min-height: 24px;
 }
 
+/* The native controls of the schema cards (components/native-controls.tsx):
+   the select of a union type's variant and the popover of the "…" that
+   collapses breadcrumbs. */
+#conteudo .api-native-select {
+  min-height: 24px;
+  max-width: 100%;
+  color: var(--text);
+  cursor: pointer;
+}
+#conteudo .api-native-select option {
+  background: var(--night-2);
+  color: var(--text);
+}
+#conteudo .api-crumb-menu {
+  min-width: 24px;
+  min-height: 24px;
+}
+.api-crumb-popup {
+  position: absolute;
+  inset: auto;
+  margin: 0;
+  min-width: 10rem;
+  max-width: 18rem;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--night-2);
+  color: var(--text);
+  font: 13px/1.4 var(--font-mono);
+}
+.api-crumb-item {
+  display: block;
+  width: 100%;
+  min-height: 24px;
+  padding: 6px 8px;
+  overflow: hidden;
+  border-radius: 6px;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.api-crumb-item:hover {
+  background: var(--surface-2);
+}
+.api-crumb-item:focus-visible {
+  outline: 2px solid var(--glow);
+  outline-offset: -2px;
+}
+
 /* Example column of the API reference (components/api-page.tsx): a request
    card and a response card, each a title bar with native selects over a code
    block. */

@@ -13,6 +13,7 @@ import { useCopyButton } from "fumadocs-ui/utils/use-copy-button";
 import { useId, useState, type ReactNode } from "react";
 import { codeClasses, codeTheme } from "../lib/code-theme.ts";
 import { highlightExample } from "../lib/example-highlight.ts";
+import { DescriptionMarkdown } from "./description-markdown.tsx";
 
 // Examples in curl and fetch, the two the guides use.
 const codeUsages = createCodeUsageGeneratorRegistry();
@@ -250,10 +251,13 @@ function ApiExample() {
 
 // Reference pages are read only: no playground. Requests from the docs origin
 // to the API would need connect-src for it, and an API key typed into a docs
-// page is not something to encourage.
+// page is not something to encourage. The playground, the library's example
+// column and its remark pipeline stay out of the bundle (vite.config.ts,
+// `openapiSubstitutes`): turning one back on here means removing its rule there.
 export const OpenAPIPage = createOpenAPIPage({
   playground: { enabled: false },
   codeUsages,
   shikiOptions,
+  components: { Markdown: DescriptionMarkdown },
   content: { renderAPIExampleLayout: () => <ApiExample /> },
 });
