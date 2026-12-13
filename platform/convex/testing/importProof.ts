@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { internalMutation, internalQuery, internalAction } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { IMPORT_MIME } from "../lib/importValues";
+import { capacityTotal } from "../lib/capacityCore";
 import { confirmFile } from "../imports";
 import { requireLocalProof } from "./operationProof";
 
@@ -133,15 +134,11 @@ export const batch = internalQuery({
     requireLocalProof();
     const batch = (await ctx.db.get("imports", args.importId))!;
     const organizationId = batch.organizationId;
-    const total = async (metric: "filesBytes" | "databaseBytes") =>
-      (
-        await ctx.db
-          .query("capacityTotals")
-          .withIndex("by_organizationId_and_period_and_metric", (q) =>
-            q.eq("organizationId", organizationId).eq("period", "stock").eq("metric", metric),
-          )
-          .take(9)
-      ).reduce((sum, row) => sum + row.committed + row.reserved, 0);
+    // The same sum of every lane the quota reads, whatever the number of lanes (#671).
+    const total = async (metric: "filesBytes" | "databaseBytes") => {
+      const stock = await capacityTotal(ctx, organizationId, metric, Date.now());
+      return stock ? stock.committed + stock.reserved : 0;
+    };
     const sum = (rows: { size: number }[]) => rows.reduce((n, row) => n + row.size, 0);
     return {
       completed: batch.completedAt !== undefined,

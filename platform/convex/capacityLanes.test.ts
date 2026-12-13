@@ -4,6 +4,7 @@ import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { PLATFORM_PLANS } from "./lib/planCatalog";
 import {
+  CAPACITY_LANES,
   capacityTotal,
   commitCapacity,
   ensureCapacityReady,
@@ -35,6 +36,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date("2026-10-10T12:00:00Z"));
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllEnvs();
   vi.useRealTimers();
 });
@@ -156,6 +158,66 @@ it("concurrent reservations of one organization admit exactly the limit, once pe
   expect(await stock(f)).toEqual({ committed: 35, reserved: 65 });
 });
 
+it("allowances set aside when the total had 8 lanes keep the limit exact once it has more (#671)", async () => {
+  const f = await fixture();
+  await reserve(f, "seed", 10);
+  // The rows as the 8-lane code left them: lanes 0..7, each with an eighth of the limit set
+  // aside under the same grant, and the seed's units in lane 0.
+  await f.t.run(async (ctx) => {
+    const rows = await ctx.db.query("capacityTotals").collect();
+    const own = rows.filter(
+      (row) => row.organizationId === f.organizationId && row.metric === "filesBytes",
+    );
+    const { grant, period, updatedAt } = own.find((row) => row.grant)!;
+    for (const row of own) await ctx.db.delete("capacityTotals", row._id);
+    for (let lane = 0; lane < 8; lane++)
+      await ctx.db.insert("capacityTotals", {
+        organizationId: f.organizationId,
+        period,
+        metric: "filesBytes",
+        ...(lane ? { lane } : {}),
+        committed: 0,
+        reserved: lane ? 0 : 10,
+        allowance: lane ? Math.floor(LIMIT / 8) : 0,
+        grant,
+        updatedAt,
+      });
+  });
+  expect(CAPACITY_LANES).toBeGreaterThan(8);
+  // Every lane drawn in turn, the ones the 8-lane code never had included.
+  let draw = 0;
+  const random = vi
+    .spyOn(Math, "random")
+    .mockImplementation(() => ((draw++ % CAPACITY_LANES) + 0.5) / CAPACITY_LANES);
+  try {
+    const rest = await settled(Array.from({ length: 120 }, (_, i) => reserve(f, `late:${i}`, 1)));
+    expect(rest.admitted).toBe(LIMIT - 10);
+    expect(new Set(rest.refused)).toEqual(new Set(["QUOTA_EXCEEDED"]));
+    expect(await stock(f)).toEqual({ committed: 0, reserved: LIMIT });
+    const rows = await lanes(f);
+    expect(new Set(rows.map((row) => row.lane ?? 0))).toEqual(
+      new Set(Array.from({ length: CAPACITY_LANES }, (_, i) => i)),
+    );
+    expect(committedTo(rows, rows.find((row) => row.grant)?.grant)).toBeLessThanOrEqual(LIMIT);
+    // The seed, whose units the 8-lane rows keep in lane 0, and a reservation of a lane past 7
+    // settle from their lanes, and what they free is admitted again, to the unit.
+    const events = await f.t.run((ctx) => ctx.db.query("capacityEvents").collect());
+    const high = events.find(
+      (event) => event.key !== "seed" && event.state === "reserved" && (event.lane ?? 0) >= 8,
+    )!;
+    await f.t.run(async (ctx) => {
+      await releaseCapacity(ctx, f.organizationId, "filesBytes", "seed");
+      await commitCapacity(ctx, f.organizationId, "filesBytes", high.key, 0);
+    });
+    expect(await stock(f)).toEqual({ committed: 0, reserved: LIMIT - 11 });
+    const again = await settled(Array.from({ length: 12 }, (_, i) => reserve(f, `again:${i}`, 1)));
+    expect(again.admitted).toBe(11);
+    expect(await stock(f)).toEqual({ committed: 0, reserved: LIMIT });
+  } finally {
+    random.mockRestore();
+  }
+});
+
 it("measured units past the limit spend every allowance, so no lane admits more", async () => {
   const f = await fixture();
   await reserve(f, "seed", 10);
@@ -225,7 +287,7 @@ it("stock that leaves is taken from any lane, the sum stays exact, and a repeate
 it("two reservations in different lanes read and write only their own lane once the limit is spread", async () => {
   const f = await fixture();
   const inLane = (lane: number, key: string) => {
-    const random = vi.spyOn(Math, "random").mockReturnValue((lane + 0.5) / 8);
+    const random = vi.spyOn(Math, "random").mockReturnValue((lane + 0.5) / CAPACITY_LANES);
     return reserve(f, key, 1).finally(() => random.mockRestore());
   };
   // The first reservation reads every lane and sets a share of the limit aside in each.
