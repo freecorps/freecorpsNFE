@@ -311,8 +311,8 @@ está em `platform/convex/capacityContention.benchmark.test.ts`.
 
 Cada total de capacidade fica dividido em até 16 faixas (`lane`) de
 `capacityTotals` (#579; eram 8 até a #671), como os totais de uso, que seguem
-em 8. A faixa 0 é a linha sem
-`lane`, inclusive as gravadas antes das faixas, e o total é a soma delas.
+em 8. Com 16, um limite menor que 16 não tem parcela por faixa e toda reserva
+dele lê todas as faixas. A faixa 0 é a linha sem `lane`, inclusive as gravadas antes das faixas, e o total é a soma delas.
 Cada transação sorteia uma faixa e faz nela os seus movimentos de capacidade;
 a reserva guarda a faixa no evento, e a confirmação, a liberação e o arquivo
 que consome a reserva voltam a ela. Assim, projeção, checkpoint e as etapas de importação e captura
@@ -346,7 +346,9 @@ faixas e as parcelas. A prova está em `platform/convex/capacityLanes.test.ts`.
 Os campos novos (`lane` e `allowance`/`grant` nos totais, `lane` nos eventos e
 `slot` nos leases de concorrência) são opcionais, mas o schema anterior não os
 declara. Voltar a 8 faixas também exige o fold antes: o código de 8 faixas
-recusa um total com mais de 8 linhas (`Invalid capacity balance`). As parcelas
+recusa um total com mais de 8 linhas (`Invalid capacity balance`) e, com 8 ou
+menos, não lê as faixas 8 a 15, então não vê as parcelas delas e poderia
+admitir além do limite. As parcelas
 repartidas com 8 faixas continuam válidas com 16, porque a soma do contado com
 as parcelas de uma concessão nunca passa do limite, qualquer que seja o número
 de faixas. Para voltar atrás, defina `FNFE_CAPACITY_LANES=off` no deployment e

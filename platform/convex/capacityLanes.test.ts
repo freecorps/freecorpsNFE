@@ -183,11 +183,35 @@ it("allowances set aside when the total had 8 lanes keep the limit exact once it
       });
   });
   expect(CAPACITY_LANES).toBeGreaterThan(8);
-  const rest = await settled(Array.from({ length: 120 }, (_, i) => reserve(f, `late:${i}`, 1)));
-  expect(rest.admitted).toBe(LIMIT - 10);
-  expect(new Set(rest.refused)).toEqual(new Set(["QUOTA_EXCEEDED"]));
-  expect(await stock(f)).toEqual({ committed: 0, reserved: LIMIT });
-  expect((await lanes(f)).length).toBeLessThanOrEqual(CAPACITY_LANES);
+  // Every lane drawn in turn, the ones the 8-lane code never had included.
+  let draw = 0;
+  const random = vi
+    .spyOn(Math, "random")
+    .mockImplementation(() => ((draw++ % CAPACITY_LANES) + 0.5) / CAPACITY_LANES);
+  try {
+    const rest = await settled(Array.from({ length: 120 }, (_, i) => reserve(f, `late:${i}`, 1)));
+    expect(rest.admitted).toBe(LIMIT - 10);
+    expect(new Set(rest.refused)).toEqual(new Set(["QUOTA_EXCEEDED"]));
+    expect(await stock(f)).toEqual({ committed: 0, reserved: LIMIT });
+    const rows = await lanes(f);
+    expect(rows.length).toBeLessThanOrEqual(CAPACITY_LANES);
+    expect(Math.max(...rows.map((row) => row.lane ?? 0))).toBeGreaterThanOrEqual(8);
+    expect(committedTo(rows, rows.find((row) => row.grant)?.grant)).toBeLessThanOrEqual(LIMIT);
+    // The seed, whose units the 8-lane rows keep in lane 0, and a reservation of a lane past 7
+    // settle from their lanes, and what they free is admitted again, to the unit.
+    const events = await f.t.run((ctx) => ctx.db.query("capacityEvents").collect());
+    const high = events.find((event) => event.state === "reserved" && (event.lane ?? 0) >= 8)!;
+    await f.t.run(async (ctx) => {
+      await releaseCapacity(ctx, f.organizationId, "filesBytes", "seed");
+      await commitCapacity(ctx, f.organizationId, "filesBytes", high.key, 0);
+    });
+    expect(await stock(f)).toEqual({ committed: 0, reserved: LIMIT - 11 });
+    const again = await settled(Array.from({ length: 12 }, (_, i) => reserve(f, `again:${i}`, 1)));
+    expect(again.admitted).toBe(11);
+    expect(await stock(f)).toEqual({ committed: 0, reserved: LIMIT });
+  } finally {
+    random.mockRestore();
+  }
 });
 
 it("measured units past the limit spend every allowance, so no lane admits more", async () => {
