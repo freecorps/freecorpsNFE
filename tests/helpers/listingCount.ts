@@ -1,11 +1,61 @@
-import { internal } from "../../platform/convex/_generated/api";
+import { vi } from "vite-plus/test";
+import { components, internal } from "../../platform/convex/_generated/api";
 import type { Id } from "../../platform/convex/_generated/dataModel";
+import { countQueueBusy } from "../../platform/convex/lib/countQueue";
 import {
   LISTING_FILTER_KEYS,
   listingNamespace,
   listingPage,
 } from "../../platform/convex/lib/listingCount";
 import type { PlatformTest } from "./platform";
+
+/**
+ * Whether the count's queue (`lib/countQueue.ts`) is empty: a read of the component without
+ * `stale` refuses while the queue holds a write.
+ */
+export async function countQueueEmpty(t: PlatformTest) {
+  return await t.run(async (ctx) => {
+    try {
+      await ctx.runQuery(components.documentListingCount.btree.aggregateBetween, {
+        name: "documentListings",
+      });
+      return true;
+    } catch (error) {
+      if (countQueueBusy(error)) return false;
+      throw error;
+    }
+  });
+}
+/**
+ * Lets the component's worker apply every queued write of the count, so the trees show every
+ * committed write of their tables. `vi.waitFor` moves fake timers by its interval on each check
+ * (the worker's loop waits on them) and waits real ones; any other function due meanwhile runs
+ * too.
+ */
+export async function drainCountQueue(t: PlatformTest) {
+  await vi.waitFor(
+    async () => {
+      await t.finishInProgressScheduledFunctions();
+      if (!(await countQueueEmpty(t))) throw new Error("A fila da contagem ainda tem escritas");
+    },
+    // convex-test applies a few thousand queued writes in tens of seconds.
+    { timeout: 120_000, interval: 20 },
+  );
+}
+
+/**
+ * Cancels the pending runs of `name` (a module path such as `documentListingBackfill`). A page of
+ * the backfill or the rebuild schedules the next one, which repeats harmlessly what the helper
+ * already walked by cursor; the drain moves the timers, so without this it would run those
+ * repetitions, each scheduling its own.
+ */
+export async function cancelScheduledRuns(t: PlatformTest, name: string) {
+  await t.run(async (ctx) => {
+    for (const job of await ctx.db.system.query("_scheduled_functions").collect())
+      if (job.name.startsWith(name) && job.state.kind === "pending")
+        await ctx.scheduler.cancel(job._id);
+  });
+}
 
 /**
  * Runs the backfill of the list's count to the end, page by page through the cursor each page
@@ -16,6 +66,8 @@ export async function backfillListingCount(t: PlatformTest) {
   let cursor: string | null = null;
   do cursor = (await t.mutation(internal.documentListingBackfill.run, { cursor })).cursor;
   while (cursor);
+  await cancelScheduledRuns(t, "documentListingBackfill");
+  await drainCountQueue(t);
 }
 
 /**
@@ -29,19 +81,23 @@ export async function rebuildListingCount(
 ) {
   let pages = 0;
   let cursor: string | null = null;
+  // The clear of the first page waits for an empty queue.
+  await drainCountQueue(t);
   do {
     cursor = (
       await t.mutation(internal.documentListingBackfill.rebuild, { companyId, environment, cursor })
     ).cursor;
     pages++;
   } while (cursor);
+  await cancelScheduledRuns(t, "documentListingBackfill");
+  await drainCountQueue(t);
   return pages;
 }
 
 /**
  * The count of each `filterKey` of the company and environment, and the documents the count
  * holds against the ones `documentListings` holds, sorted (the order is the list's to prove).
- * Equal sides prove the count followed every write of the table.
+ * Equal sides prove the count followed every write of the table, once its queue drained.
  */
 export async function listingCounts(
   t: PlatformTest,
@@ -49,6 +105,7 @@ export async function listingCounts(
   environment: "sandbox" | "production",
   filterKeys: readonly string[] = LISTING_FILTER_KEYS,
 ) {
+  await drainCountQueue(t);
   return t.run(async (ctx) => {
     const counted: Record<string, string[]> = {};
     const listed: Record<string, string[]> = {};

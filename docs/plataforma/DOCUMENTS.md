@@ -615,7 +615,19 @@ página passam pelo mesmo acesso da lista (organização, empresa, ambiente e
 concessão) antes de qualquer leitura. A REST continua só por cursor e não
 recebe `position`.
 
-Cada escrita em `documentListings` atualiza a contagem na mesma mutation: a
+Cada escrita em `documentListings` enfileira a mudança da contagem na mesma
+mutation (#670, `lib/countQueue.ts`): o componente roda no modo em fila do
+`@convex-dev/aggregate`, e o worker dele aplica a fila na ordem dos commits.
+Nenhum escritor grava os nós da árvore. Antes, numa empresa com menos de 16
+notas a árvore inteira cabia numa folha, e a publicação e a projeção de duas
+notas simultâneas sempre colidiam ali; a publicação, a transação mais longa do
+processamento, chegava a esgotar as retentativas. A árvore segue cada escrita
+confirmada da tabela assim que a fila drena, em milissegundos: total e página
+por posição mostram o que o worker já aplicou e se atualizam pela assinatura,
+e a REST, que lê a tabela, não espera. Enquanto a fila tem escrita, o
+componente recusa leitura e escrita síncronas (`PENDING_OPERATIONS`), então
+todo escritor passa `{ async: true }` e todo leitor `stale: true`. Os
+escritores são a
 inserção, a reescrita e a remoção de `lib/capacityCore.ts` (importação,
 captura, reprocessamento, reconstrução da projeção), a purga de
 `lib/purge.ts` (encerramento da organização, guarda fiscal, planos), a remoção
@@ -634,13 +646,17 @@ de situação troca só as duas chaves da situação.
 Se a contagem divergir da tabela, a lista não quebra: um documento da árvore
 que não existe mais no escopo fica fora da página, que sai com menos linhas, e
 o log registra `document_listing_drift` com empresa, ambiente, `filterKey` e
-documento. O reparo é `documentListingBackfill:rebuild` com
+documento. Um documento removido há instantes, cuja saída da árvore ainda está
+na fila, também cai nesse caso até a fila drenar; só um registro que persiste
+indica divergência. O reparo é `documentListingBackfill:rebuild` com
 `{"companyId":…,"environment":…,"cursor":null}`: ele esvazia as árvores da
 empresa nesse ambiente e insere de novo cada linha de `documentListings`, 100
 por página, cada página agendando a próxima (log `document_listing_rebuild` até
-`isDone: true`). Até a última página, total e páginas dessa empresa contam só
-o que já voltou. Repetir é seguro, e escritas concorrentes mantêm a contagem
-por conta própria.
+`isDone: true`). O esvaziamento da primeira página espera a fila da contagem
+ficar vazia: enquanto houver escrita na fila, a chamada se reagenda um segundo
+depois, devolve `cursor: null` e o log mostra `waiting: "count_queue"`. Até a
+última página, total e páginas dessa empresa contam só o que já voltou.
+Repetir é seguro, e escritas concorrentes enfileiram a própria contagem.
 
 Dois caminhos ficam sem contagem e paginam por cursor, com `position` nulo; o
 console mostra só "Página anterior"/"Próxima página" com as páginas já
@@ -808,7 +824,8 @@ em cada deployment com dados, conferindo o alvo pelo mesmo documento; o log
 mostra `document_listing_backfill` até `isDone: true`, e só a última página
 marca a contagem como pronta. Até lá, a lista mostra anterior/próxima sem
 total, como antes. Repetir é seguro: a migração só insere o que falta, e
-desde a publicação cada escritor mantém a contagem. Um deployment novo, sem
+desde a publicação cada escritor enfileira a mudança da contagem, que aparece
+quando a fila drena. Um deployment novo, sem
 listagens, também precisa da execução, que termina na primeira página. O
 backup incremental leva as tabelas do componente (`documentListingCount` em
 `COMPONENT_PATHS`), então a restauração dele traz tabela e contagem juntas.
@@ -816,17 +833,41 @@ Uma importação que traga só as tabelas do app deixa a contagem incoerente com
 a tabela; nesse caso refaça a contagem de cada empresa com
 `documentListingBackfill:rebuild`
 ([Total e página por posição](#total-e-página-por-posição-39)).
+Reverter o modo em fila (#670) para escritas síncronas não pede migração: as
+árvores são as mesmas. Enquanto a fila tiver escrita, porém, o código síncrono
+recebe `PENDING_OPERATIONS` em toda leitura e escrita da contagem: a
+publicação, as ações do painel que reescrevem listagens, `documents.list` com
+`page` e `documents.summaryCount`. Antes de reverter, espere a fila esvaziar
+(tabela `pendingOperations` do componente `documentListingCount` vazia no
+painel do Convex) e publique o código anterior fora de um lote de importação
+ou captura.
+
+A fila fica no próprio componente. `pendingOperations` guarda o que ainda não
+foi aplicado; uma operação que o worker não consegue aplicar vai para
+`deadLetterOperations`, com o erro, e o log do componente registra
+`[aggregate] dead-lettering`. As escritas daqui são idempotentes
+(`insertIfDoesNotExist`, `deleteIfExists`) e não deveriam chegar lá; uma que
+chegue deixa a contagem divergente, e o reparo é o `rebuild` da empresa. Se a
+fila parar de drenar (o worker sem loop agendado, por exemplo depois de uma
+importação de snapshot), o
+[`kick` do batch worker](https://github.com/get-convex/batch-worker) reinicia
+o loop: `bunx convex run --component documentListingCount/batchWorker lib:kick
+'{"name":"ops"}'`, conferindo o alvo antes, como todo comando que escreve. O
+`rebuild` que espera a fila tenta por até 5 minutos e então para com
+`waiting: "count_queue_exhausted"` no log.
 A contagem dos resumos da captura (#618) segue o mesmo rito: depois da
 publicação, rode `summaryCountBackfill:run` com `{"cursor":null}` uma vez em
 cada deployment com dados, conferindo o alvo; ela percorre `fiscalDocuments`
 100 linhas por página, o log mostra `summary_count_backfill` até
-`isDone: true`, e só a última página marca a contagem como pronta. Até lá,
-`documents.summaryCount` lê o índice como antes. Repetir é seguro, e um
+`isDone: true`, e só a última página marca a contagem como pronta; a marca
+entra na fila depois das inserções da página, então só aparece quando elas já
+foram aplicadas. Até lá, `documents.summaryCount` lê o índice como antes. Repetir é seguro, e um
 deployment novo também precisa da execução. Se a contagem de uma empresa
 divergir da tabela (uma escrita fora dos escritores, uma importação só das
 tabelas do app), refaça-a com `summaryCountBackfill:rebuild` e
 `{"organizationId":…,"companyId":…,"environment":…,"cursor":null}` (log
-`summary_count_rebuild`). As provas locais de `platform/convex/testing/`
+`summary_count_rebuild`; como o da lista, o esvaziamento espera a fila
+vazia). As provas locais de `platform/convex/testing/`
 escrevem `fiscalDocuments` por nome, fora da contagem: num deployment do
 worktree já com backfill, elas podem deixar a contagem diferente da tabela,
 e o `rebuild` repara; a lista delas está em
@@ -855,8 +896,9 @@ uma árvore do `@convex-dev/aggregate` por organização, empresa e ambiente
 (`lib/summaryCount.ts`, #618), no mesmo componente da contagem da lista, que
 guarda cada documento que é resumo, está publicado e não foi emitido. Toda
 escrita de `fiscalDocuments` passa por `insertFiscal`, `patchFiscal`,
-`deleteFiscal` ou `countRowWrite`, que movem o documento para dentro ou para
-fora da árvore na mesma mutation: a publicação, a chegada do XML completo, a
+`deleteFiscal` ou `countRowWrite`, que enfileiram, na mesma mutation, a
+entrada ou a saída do documento da árvore (a mesma fila da contagem da lista,
+#670): a publicação, a chegada do XML completo, a
 remoção pela purga e a passagem pelo arquivo frio. A entrada é o id do documento e a
 escrita é idempotente, então a retentativa de um worker ou uma segunda entrega
 da mesma nota não contam duas vezes. A query lê no máximo 27 linhas, qualquer

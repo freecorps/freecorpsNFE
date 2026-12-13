@@ -231,15 +231,16 @@ do último conflito (`importFiles`, `capacityTotals` ou a árvore da contagem da
 listagem). A expiração e o cancelamento já leem o lote e continuam concluindo
 na própria transação. O teste `platform/convex/importBatchContention.test.ts`
 prova o conjunto de leitura num lote de 15; `bun scripts/proofs/prove-import-batch.mjs`,
-com `bun run dev` ativo, envia o mesmo lote ao Convex local e falha se uma
-transação esgotar as retentativas com o último conflito em `importFiles` ou
-`capacityTotals`, se o estoque somado das faixas divergir de `capacityFiles` e
+com `bun run dev` ativo, envia o mesmo lote ao Convex local e falha se
+qualquer transação esgotar as retentativas, se o estoque somado das faixas divergir de `capacityFiles` e
 `capacityRecords` ou se o stream de logs não trouxer as conferências do lote. O
 erro de retentativas esgotadas cita só a tabela da última tentativa; o roteiro
-resume os demais conflitos, retentados ou esgotados, por tabela e função. Publicações simultâneas da
-mesma empresa ainda disputam a árvore da contagem da listagem e podem esgotar
-as retentativas ali (#670); os conflitos retentados nas faixas de
-`capacityTotals` seguem na #671.
+resume os conflitos retentados por tabela e função. Publicações simultâneas da
+mesma empresa disputavam a folha única da árvore da contagem da listagem e
+esgotavam as retentativas ali em cerca de 1 de 5 lotes; desde a #670 elas só
+enfileiram a mudança da contagem
+([DOCUMENTS.md](DOCUMENTS.md#total-e-página-por-posição-39)). Os conflitos
+retentados nas faixas de `capacityTotals` seguem na #671.
 
 O histórico usa o índice `by_artifactId_and_publishedAt`. A operação marca
 `publishedAt` por callback interno na mesma transação que confirma seu sucesso.
