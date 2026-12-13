@@ -248,16 +248,16 @@ consulta que ficou sem resposta ou para recuperar uma lacuna
 de alerta e o console já dizem qual dos dois casos é (#274):
 
 - **Fim da fila, sem perda.** Depois de um resultado incerto, a captura pediu
-  o NSU seguinte ao checkpoint, e a Receita respondeu 589 com
-  `ultNSU = maxNSU = checkpoint` e sem lacuna conhecida: não havia documento a
-  receber. O e-mail diz "Nenhum documento foi perdido" e, nos detalhes
+  o NSU seguinte ao checkpoint, e a Receita respondeu 589 com `ultNSU` e
+  `maxNSU` iguais ao checkpoint ou zerados (em produção vêm zerados) e sem
+  lacuna conhecida: não havia documento a receber. O e-mail diz "Nenhum documento foi perdido" e, nos detalhes
   técnicos, "Fim da fila confirmado …: sim"; na
   [lista](#listar-as-empresas-liberadas), a linha traz `sourceEnd: true`. O
   console pede à empresa que retome depois do horário da próxima consulta
   (`nextAllowedAt`, no e-mail como "A partir de quando"). A retomada lê a fila
   com `distNSU` do mesmo checkpoint. A Freecorps não precisa agir.
 - **Qualquer outro 589.** `sourceEnd: false`: lacuna conhecida
-  (`recovering: true`), `maxNsu` diferente do checkpoint ou 589 numa consulta
+  (`recovering: true`), `maxNsu` diferente do checkpoint e de zero ou 589 numa consulta
   `distNSU`. A recusa não diz onde a sequência termina, e o console manda a
   empresa falar com o suporte. Na lista, compare `checkpoint` com
   `lastBatch.lastNsu` e `lastBatch.maxNsu`. Não retome nem edite o stream: a

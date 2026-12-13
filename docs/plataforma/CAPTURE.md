@@ -197,25 +197,25 @@ código (`ACCESS_REVOKED`, `CERTIFICATE_UNAVAILABLE`, `CAPTURE_FISCAL_DENIED`,
 `FISCAL_TRANSPORT_DISABLED`, `FISCAL_PROOF_DENIED`), sem torná-la incerta. Não
 há consulta de reconciliação. A prova da #50 mantém a janela conservadora.
 
-| Situação                                                               | Comportamento                                                                                    |
-| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Lease antiga ou acesso/certificado revogado                            | Recusa persistência/checkpoint; operação para (em produção no site, com atenção)                 |
-| Recusa do cofre antes do envio                                         | Espera ou pausa com o código, sem incerteza nem reconciliação; janela e cota devolvidas no site  |
-| Crash após IO antes do bruto                                           | Resultado incerto; após a janela consulta `consNSU` do próximo NSU                               |
-| Crash com bruto persistido                                             | Reinterpreta o mesmo hash sem nova consulta                                                      |
-| Crash entre envelopes                                                  | Retoma por posição e deduplica stream/NSU/hash                                                   |
-| Crash após checkpoint                                                  | Recibos impedem republicação lógica                                                              |
-| Lacuna após checkpoint conhecido                                       | Persiste lote, avança só prefixo contínuo e recupera NSU faltante em lote (até 6 `consNSU`/h)    |
-| `consNSU` 137 numa lacuna                                              | Localiza o limite do trecho perdido; atenção até o Proprietário aceitar a perda                  |
-| Primeira consulta com histórico limitado                               | Começa no primeiro NSU disponível e informa `HISTORY_LIMITED`                                    |
-| NSU repetido sem progresso ou cursor regressivo                        | Atenção; cursor e janela preservados                                                             |
-| Mesmo NSU com conteúdo diferente                                       | Atenção por integridade; bruto e original anterior preservados                                   |
-| 656                                                                    | Atenção; checkpoint, cursor e modo preservados; espera uma hora                                  |
-| 589 em `consNSU`, `ultNSU = maxNSU = checkpoint`, sem lacuna conhecida | Atenção com rejeição preservada; retomada após a janela usa `distNSU` no mesmo checkpoint        |
-| `consNSU` ausente/incompatível                                         | Atenção; não pula documento indisponível                                                         |
-| 108/109                                                                | Nova operação depois de pelo menos uma hora                                                      |
-| 999 (erro não catalogado)                                              | Nova operação depois de uma hora e do intervalo da empresa; o terceiro seguido dá atenção (#195) |
-| Bruto ausente/adulterado ou XML inválido                               | Atenção operacional; retomar não descarta lote nem contorna erro                                 |
+| Situação                                                                                            | Comportamento                                                                                    |
+| --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Lease antiga ou acesso/certificado revogado                                                         | Recusa persistência/checkpoint; operação para (em produção no site, com atenção)                 |
+| Recusa do cofre antes do envio                                                                      | Espera ou pausa com o código, sem incerteza nem reconciliação; janela e cota devolvidas no site  |
+| Crash após IO antes do bruto                                                                        | Resultado incerto; após a janela consulta `consNSU` do próximo NSU                               |
+| Crash com bruto persistido                                                                          | Reinterpreta o mesmo hash sem nova consulta                                                      |
+| Crash entre envelopes                                                                               | Retoma por posição e deduplica stream/NSU/hash                                                   |
+| Crash após checkpoint                                                                               | Recibos impedem republicação lógica                                                              |
+| Lacuna após checkpoint conhecido                                                                    | Persiste lote, avança só prefixo contínuo e recupera NSU faltante em lote (até 6 `consNSU`/h)    |
+| `consNSU` 137 numa lacuna                                                                           | Localiza o limite do trecho perdido; atenção até o Proprietário aceitar a perda                  |
+| Primeira consulta com histórico limitado                                                            | Começa no primeiro NSU disponível e informa `HISTORY_LIMITED`                                    |
+| NSU repetido sem progresso ou cursor regressivo                                                     | Atenção; cursor e janela preservados                                                             |
+| Mesmo NSU com conteúdo diferente                                                                    | Atenção por integridade; bruto e original anterior preservados                                   |
+| 656                                                                                                 | Atenção; checkpoint, cursor e modo preservados; espera uma hora                                  |
+| 589 em `consNSU` do checkpoint + 1, `ultNSU` e `maxNSU` zero ou no checkpoint, sem lacuna conhecida | Atenção com rejeição preservada; retomada após a janela usa `distNSU` no mesmo checkpoint        |
+| `consNSU` ausente/incompatível                                                                      | Atenção; não pula documento indisponível                                                         |
+| 108/109                                                                                             | Nova operação depois de pelo menos uma hora                                                      |
+| 999 (erro não catalogado)                                                                           | Nova operação depois de uma hora e do intervalo da empresa; o terceiro seguido dá atenção (#195) |
+| Bruto ausente/adulterado ou XML inválido                                                            | Atenção operacional; retomar não descarta lote nem contorna erro                                 |
 
 A recuperação encadeia `consNSU`, um segundo entre eles, até 6 por hora por
 stream (3 no dia seguinte a um 656), abaixo do limite de 20/h ([lacunas](#lacunas-e-histórico-limitado-419));
@@ -242,8 +242,11 @@ sigam a mesma sequência; um novo 656 depois da retomada aponta esse conflito,
 que a empresa precisa resolver.
 
 Um resultado incerto não prova que exista o NSU seguinte. Se a consulta pontual
-recebe 589 e a fonte confirma `ultNSU = maxNSU = checkpoint`, sem cursor remoto
-anterior acima do checkpoint, a próxima retomada usa distribuição normal. O
+do NSU seguinte ao checkpoint recebe 589, a própria recusa mostra que o maior
+NSU da fonte não passa do checkpoint. Com `ultNSU` e `maxNSU` iguais ao
+checkpoint ou zerados (em produção a Receita devolve zeros nesse 589) e sem
+cursor remoto anterior acima do checkpoint, a próxima retomada usa
+distribuição normal. O
 registro continua em atenção com `SOURCE_589` e espera pelo menos uma hora;
 não há nova consulta automática, avanço do cursor nem descarte de documentos.
 Resposta regressiva, limite incompatível ou lacuna conhecida mantém a recuperação.

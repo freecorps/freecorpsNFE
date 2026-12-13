@@ -460,7 +460,7 @@ const FREECORPS_CUT: CaptureMessage = {
 
 /**
  * The harmless 589 (#274): a query of the next document after an uncertain result, answered with
- * `ultNSU = maxNSU = checkpoint` and no known gap (`rejectedProbeReachedEnd`). Nothing was left
+ * `ultNSU` and `maxNSU` at the checkpoint or zeroed and no known gap (`rejectedProbeReachedEnd`). Nothing was left
  * behind; the resume reads the queue again from the same point once the source's hour is over.
  */
 function sourceEndMessage(production: boolean): CaptureMessage {
