@@ -184,7 +184,12 @@ it.each(["app", "backoffice", "persisted-before-fix"] as const)(
   },
 );
 
-it("589 with zeroed ultNSU and maxNSU after a checkpoint ends the probe without loss", async () => {
+it.each([
+  { case: "zeroed bounds", last: 0, max: 0, request: 2624, end: true },
+  { case: "zeroed ultNSU, maxNSU at the checkpoint", last: 0, max: 2623, request: 2624, end: true },
+  // The same zeros on an NSU other than checkpoint + 1 do not bound the queue at the checkpoint.
+  { case: "zeroed bounds on checkpoint + 5", last: 0, max: 0, request: 2628, end: false },
+])("589 after a checkpoint: $case ends the probe without loss: $end", async (row) => {
   // Production answers the probe of checkpoint + 1 with ultNSU = maxNSU = 0: the refusal itself
   // bounds the source's largest NSU by the checkpoint, so nothing is left to receive.
   const f = await fixture();
@@ -197,22 +202,29 @@ it("589 with zeroed ultNSU and maxNSU after a checkpoint ends the probe without 
     mode: "consNSU",
     nsu: nsu(2624),
   });
-  await persist(f, token, distributionXml({ status: "589", last: 0, max: 0 }));
+  const batchId = await persist(
+    f,
+    token,
+    distributionXml({ status: "589", last: row.last, max: row.max }),
+  );
+  // A recovery probe asks an NSU above checkpoint + 1; the batch records what was asked.
+  await f.t.run((ctx) => ctx.db.patch("captureBatches", batchId, { requestNsu: nsu(row.request) }));
   await f.t.mutation(internal.operations.checkpoint, token);
   expect(await f.t.run((ctx) => ctx.db.get("captureStreams", view.id))).toMatchObject({
     state: "attention",
     code: "SOURCE_589",
     checkpoint: nsu(2623),
-    mode: "distNSU",
+    mode: row.end ? "distNSU" : "consNSU",
   });
   const owner = await human(f.t, f.scope.organizationId, "owner");
-  expect(
-    await owner.client.query(api.captures.get, {
-      organizationId: f.scope.organizationId,
-      companyId: f.scope.companyId,
-      environment: "sandbox",
-    }),
-  ).toMatchObject({ code: "SOURCE_589", sourceEnd: true });
+  const panel = await owner.client.query(api.captures.get, {
+    organizationId: f.scope.organizationId,
+    companyId: f.scope.companyId,
+    environment: "sandbox",
+  });
+  expect(panel).toMatchObject({ code: "SOURCE_589" });
+  if (row.end) expect(panel).toMatchObject({ sourceEnd: true });
+  else expect(panel).not.toHaveProperty("sourceEnd");
 });
 
 it.each(["known-gap", "regressed-max", "inconsistent-boundary", "distNSU"])(
