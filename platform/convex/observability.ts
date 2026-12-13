@@ -166,7 +166,7 @@ export const readTotals = query({
     const capped = rows.length > READ_TOTALS_LIMIT;
     const totals = new Map<string, Infer<typeof readTotal>>();
     for (const row of rows.slice(0, READ_TOTALS_LIMIT)) {
-      const id = `${row.keyId}:${row.route}`;
+      const id = `${row.keyId}:${row.projectId}:${row.environment}:${row.route}`;
       const total = totals.get(id);
       if (!total) {
         totals.set(id, {

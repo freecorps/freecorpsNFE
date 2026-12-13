@@ -1004,7 +1004,8 @@ function ReadTotals({
             key: "duration",
             header: "Duração média",
             align: "end",
-            cell: (row) => `${formatInteger(Math.round(row.durationMs / row.count))} ms`,
+            cell: (row) =>
+              row.count ? `${formatInteger(Math.round(row.durationMs / row.count))} ms` : "—",
           },
           {
             key: "last",

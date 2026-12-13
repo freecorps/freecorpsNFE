@@ -542,3 +542,21 @@ it("leituras da API: totais por chave e rota no período da auditoria, vazio, ca
   expect(screen.getByText("Carregando leituras da API…")).toBeTruthy();
   vi.useRealTimers();
 });
+
+it("leituras da API: período que começa nesta hora diz que ela ainda não foi somada (#641)", () => {
+  // 00:10 em Brasília: filtrar o dia de hoje começa o período na hora atual.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.UTC(2026, 11, 13, 3, 10));
+  state.queries["observability:readTotals"] = { capped: false, totals: [] };
+  render(<Operations org={org} contextKey="ctx" />);
+  expect(screen.getByText("Nenhuma leitura neste período")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("De, no horário de Brasília"), {
+    target: { value: "2026-12-13" },
+  });
+  fireEvent.change(screen.getByLabelText("Até, no horário de Brasília"), {
+    target: { value: "2026-12-13" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Filtrar auditoria" }));
+  expect(screen.getByText("Leituras desta hora ainda não somadas")).toBeTruthy();
+  vi.useRealTimers();
+});
