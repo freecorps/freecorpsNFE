@@ -63,9 +63,9 @@ estáticos sem servidor, usa o mesmo Vite+ do repositório e mantém as URLs
 referência da API é gerada de `docs/v1.0/openapi.json` por `fumadocs-openapi`,
 uma página por operação em `/docs/api/<operationId>`, sem playground. Cada
 página recebe só o trecho do OpenAPI que a operação usa. Título e item da
-navegação vêm de `app/lib/operation-titles.ts`, em português, com
-"Operação: `operationId`" sob o título; operação do contrato sem título, ou
-título de operação que saiu do contrato, falha a checagem de tipos e o build.
+navegação são o resumo (`summary`) da operação no contrato, em português, com
+"Operação: `operationId`" sob o título; operação sem resumo falha o
+`contracts:generate` e o build (#661).
 O corpo mostra a descrição da operação no contrato e o escopo da chave; a
 descrição da página (busca e prévia de link) é a primeira frase dessa
 descrição, distinta em cada operação (#706). A coluna de exemplo
