@@ -9,6 +9,9 @@ import {
 } from "./lib/summaryCount";
 import { environment } from "./lib/projectValues";
 
+/** The first page of a rebuild waits for the count's queue at most this many seconds. */
+const MAX_QUEUE_WAITS = 300;
+
 /**
  * Brings into the count of the capture panel's summaries (#618, `lib/summaryCount.ts`) the
  * documents written before it existed. Run once after the rollout on each deployment with data,
@@ -61,6 +64,8 @@ export const rebuild = internalMutation({
     companyId: v.id("companies"),
     environment,
     cursor: v.union(v.string(), v.null()),
+    /** How many times the first page found the count's queue busy. */
+    waited: v.optional(v.number()),
   },
   returns: v.object({
     scanned: v.number(),
@@ -74,13 +79,19 @@ export const rebuild = internalMutation({
       args.cursor === null &&
       !(await clearSummaryCount(ctx, [organizationId, companyId, environment]))
     ) {
-      await ctx.scheduler.runAfter(1000, internal.summaryCountBackfill.rebuild, args);
+      // A queue that does not drain in 5 minutes has a stuck worker (DOCUMENTS.md): stop and say so.
+      const waited = (args.waited ?? 0) + 1;
+      if (waited < MAX_QUEUE_WAITS)
+        await ctx.scheduler.runAfter(1000, internal.summaryCountBackfill.rebuild, {
+          ...args,
+          waited,
+        });
       console.info(
         JSON.stringify({
           type: "summary_count_rebuild",
           companyId,
           environment,
-          waiting: "count_queue",
+          waiting: waited < MAX_QUEUE_WAITS ? "count_queue" : "count_queue_exhausted",
         }),
       );
       return { scanned: 0, isDone: false, cursor: null };

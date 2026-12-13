@@ -824,7 +824,8 @@ em cada deployment com dados, conferindo o alvo pelo mesmo documento; o log
 mostra `document_listing_backfill` até `isDone: true`, e só a última página
 marca a contagem como pronta. Até lá, a lista mostra anterior/próxima sem
 total, como antes. Repetir é seguro: a migração só insere o que falta, e
-desde a publicação cada escritor mantém a contagem. Um deployment novo, sem
+desde a publicação cada escritor enfileira a mudança da contagem, que aparece
+quando a fila drena. Um deployment novo, sem
 listagens, também precisa da execução, que termina na primeira página. O
 backup incremental leva as tabelas do componente (`documentListingCount` em
 `COMPONENT_PATHS`), então a restauração dele traz tabela e contagem juntas.
@@ -833,10 +834,27 @@ a tabela; nesse caso refaça a contagem de cada empresa com
 `documentListingBackfill:rebuild`
 ([Total e página por posição](#total-e-página-por-posição-39)).
 Reverter o modo em fila (#670) para escritas síncronas não pede migração: as
-árvores são as mesmas. Enquanto a fila tiver escrita, porém, o código
-síncrono recebe `PENDING_OPERATIONS` em cada publicação; a fila drena em
-segundos depois do último enfileiramento, e as operações recusadas nesse
-intervalo voltam pela recuperação.
+árvores são as mesmas. Enquanto a fila tiver escrita, porém, o código síncrono
+recebe `PENDING_OPERATIONS` em toda leitura e escrita da contagem: a
+publicação, as ações do painel que reescrevem listagens, `documents.list` com
+`page` e `documents.summaryCount`. Antes de reverter, espere a fila esvaziar
+(tabela `pendingOperations` do componente `documentListingCount` vazia no
+painel do Convex) e publique o código anterior fora de um lote de importação
+ou captura.
+
+A fila fica no próprio componente. `pendingOperations` guarda o que ainda não
+foi aplicado; uma operação que o worker não consegue aplicar vai para
+`deadLetterOperations`, com o erro, e o log do componente registra
+`[aggregate] dead-lettering`. As escritas daqui são idempotentes
+(`insertIfDoesNotExist`, `deleteIfExists`) e não deveriam chegar lá; uma que
+chegue deixa a contagem divergente, e o reparo é o `rebuild` da empresa. Se a
+fila parar de drenar (o worker sem loop agendado, por exemplo depois de uma
+importação de snapshot), o
+[`kick` do batch worker](https://github.com/get-convex/batch-worker) reinicia
+o loop: `bunx convex run --component documentListingCount/batchWorker lib:kick
+'{"name":"ops"}'`, conferindo o alvo antes, como todo comando que escreve. O
+`rebuild` que espera a fila tenta por até 5 minutos e então para com
+`waiting: "count_queue_exhausted"` no log.
 A contagem dos resumos da captura (#618) segue o mesmo rito: depois da
 publicação, rode `summaryCountBackfill:run` com `{"cursor":null}` uma vez em
 cada deployment com dados, conferindo o alvo; ela percorre `fiscalDocuments`

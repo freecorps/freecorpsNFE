@@ -317,11 +317,26 @@ it("skips a document of the count the table lost, and the rebuild brings the cou
 });
 
 it("waits for an empty count queue before the rebuild clears, then repairs (#670)", async () => {
-  const { f, list, documents } = await company(3);
+  const { f, owner, list, documents } = await company(3);
   await backfillListingCount(f.t);
   const [first] = await documents();
   // A write of the list, queued and not yet applied: the rebuild must not clear under it.
   await cancel(f, [first!._id]);
+  // Every read of the count takes what the worker applied, so none refuses while the queue holds
+  // a write (a synchronous read would throw PENDING_OPERATIONS): the cancellation is not there
+  // yet.
+  const scope = { ...f.queryScope, cursor: null, limit: 20 };
+  expect(
+    (await owner.client.query(api.documents.list, { ...scope, page: 1, status: "cancelled" }))
+      .position,
+  ).toEqual({ total: 0, page: 1 });
+  expect(
+    await owner.client.query(api.documents.summaryCount, {
+      organizationId: f.scope.organizationId,
+      companyId: f.scope.companyId,
+      environment: "sandbox",
+    }),
+  ).toEqual({ count: 0, more: false });
   const info = vi.spyOn(console, "info").mockImplementation(() => {});
   const rebuildLogs = () =>
     info.mock.calls
@@ -333,11 +348,22 @@ it("waits for an empty count queue before the rebuild clears, then repairs (#670
     isDone: false,
     cursor: null,
   });
+  expect(rebuildLogs()).toEqual([expect.objectContaining({ waiting: "count_queue" })]);
+  // A queue that never drains (a stuck worker) ends the wait after 300 tries, logged.
+  await f.t.mutation(internal.documentListingBackfill.rebuild, { ...args, waited: 299 });
+  expect(rebuildLogs().at(-1)).toMatchObject({ waiting: "count_queue_exhausted" });
+  const retries = await f.t.run(async (ctx) =>
+    (await ctx.db.system.query("_scheduled_functions").collect())
+      .filter(
+        (job) => job.name.startsWith("documentListingBackfill") && job.state.kind === "pending",
+      )
+      .map((job) => (job.args[0] as { waited?: number }).waited),
+  );
+  expect(retries).toEqual([1]);
   // Nothing was cleared, and the queued write still lands: the count stays whole.
   const kept = await listingCounts(f.t, f.scope.companyId, "sandbox");
   expect(kept.counted).toEqual(kept.listed);
   expect(kept.counted["cancelled:*"]).toEqual([first!._id]);
-  expect(rebuildLogs()).toEqual([expect.objectContaining({ waiting: "count_queue" })]);
   // The retry the rebuild scheduled a second later finds the queue empty, clears and brings every
   // listing back.
   await vi.waitFor(async () => {

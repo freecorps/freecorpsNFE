@@ -4,6 +4,9 @@ import { internal } from "./_generated/api";
 import { backfillListings, clearListingCount, markListingCountReady } from "./lib/listingCount";
 import { environment } from "./lib/projectValues";
 
+/** The first page of a rebuild waits for the count's queue at most this many seconds. */
+const MAX_QUEUE_WAITS = 300;
+
 /**
  * Brings into the count of the document list (#39, `lib/listingCount.ts`) the listings written
  * before it existed. Run once after the rollout on each deployment with data, with
@@ -59,6 +62,8 @@ export const rebuild = internalMutation({
     companyId: v.id("companies"),
     environment,
     cursor: v.union(v.string(), v.null()),
+    /** How many times the first page found the count's queue busy. */
+    waited: v.optional(v.number()),
   },
   returns: v.object({
     scanned: v.number(),
@@ -68,13 +73,19 @@ export const rebuild = internalMutation({
   handler: async (ctx, args) => {
     // The clear waits for an empty queue (`lib/countQueue.ts`): it tries again in a second.
     if (args.cursor === null && !(await clearListingCount(ctx, args.companyId, args.environment))) {
-      await ctx.scheduler.runAfter(1000, internal.documentListingBackfill.rebuild, args);
+      // A queue that does not drain in 5 minutes has a stuck worker (DOCUMENTS.md): stop and say so.
+      const waited = (args.waited ?? 0) + 1;
+      if (waited < MAX_QUEUE_WAITS)
+        await ctx.scheduler.runAfter(1000, internal.documentListingBackfill.rebuild, {
+          ...args,
+          waited,
+        });
       console.info(
         JSON.stringify({
           type: "document_listing_rebuild",
           companyId: args.companyId,
           environment: args.environment,
-          waiting: "count_queue",
+          waiting: waited < MAX_QUEUE_WAITS ? "count_queue" : "count_queue_exhausted",
         }),
       );
       return { scanned: 0, isDone: false, cursor: null };
