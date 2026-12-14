@@ -336,8 +336,14 @@ as organizações que já existiam. Desde a publicação, `/privacidade` mostra 
 1.2 como versão atual, com a data de publicação e a de vigência no
 cabeçalho, e a 1.1 no histórico: a página serve de aviso, e até 08/01/2027
 vale a 1.1. Uma versão nova que mude o tratamento exige o
-aviso de 30 dias da seção 9, por e-mail e no console; o aviso automático da
-seção 11 dos termos não cobre a política, e esse aviso é feito à parte.
+aviso de 30 dias da seção 9, por e-mail e no painel; o aviso automático da
+seção 11 dos termos não cobre o e-mail da política, que é feito à parte. No
+painel, desde a #788, as páginas da organização mostram a todo membro cada
+versão publicada que ainda não vale e o dia em que passa a valer, com o link
+para `/privacidade`, até a vigência da última
+(`apps/console/src/terms/privacy-policy-notice.tsx`). Ninguém aceita a
+política, então o aviso não pede nada e pode ser fechado; fechado, fica assim
+no navegador até sair uma versão mais nova.
 
 A 1.3, `politica-de-privacidade-2026-12-11`, foi publicada em 11/12/2026 e
 vale a partir de 10/01/2027 (#703). Ela descreve dados que o serviço já
@@ -347,7 +353,10 @@ e o segundo fator da verificação em duas etapas. Os prazos, as bases legais
 e os provedores são os da 1.2
 ([fontes](../v1.0/PRIVACY-DRAFT.md#versão-13-de-11122026)). Com isso, a 1.1
 vale até 07/01/2027, a 1.2 em 08 e 09/01/2027, e a 1.3 em 10 e 11/01/2027, até a 1.4. O
-aviso de 30 dias por e-mail e no console é feito à parte, pelo dono.
+prazo do aviso por e-mail de 30 dias antes da vigência terminou em 11/12/2026
+sem envio; como na 1.1 e na 1.2, sem clientes afetados, o dono dispensou em
+14/12/2026 o e-mail da 1.3 e da 1.4 (#788). O aviso no painel mostra a 1.2,
+a 1.3 e a 1.4, cada uma até a véspera da sua vigência, e some em 12/01/2027.
 
 A 1.4, `politica-de-privacidade-2026-12-13`, foi publicada em 13/12/2026 e
 vale a partir de 12/01/2027 (#736). Ela só diz "painel" no lugar de
