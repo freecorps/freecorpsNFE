@@ -347,6 +347,35 @@ it("persists Retry-After, survives lost responses, fences old attempts and exhau
   );
   expect(attempts).toHaveLength(16);
 });
+it("fails a delivery after six lost answers, well before its sixteen attempts", async () => {
+  const f = await fixture(),
+    e = await f.create(),
+    d = await f.event(e.endpoint.id);
+  post.mockResolvedValue({ status: 503 });
+  await f.run(d._id);
+  // The scheduled attempt never runs (a stuck queue): each sweep counts one DELIVERY_UNCERTAIN.
+  const sweep = async () => {
+    const current = await f.inspect(d._id);
+    vi.setSystemTime(current.nextAttemptAt + 120_001);
+    await f.t.mutation(internal.webhookDelivery.recover, {
+      deliveryId: d._id,
+      generation: current.generation,
+    });
+    return f.inspect(d._id);
+  };
+  for (let i = 1; i <= 6; i++)
+    expect(await sweep()).toMatchObject({
+      state: "retry_wait",
+      recoveries: i,
+      code: "DELIVERY_UNCERTAIN",
+    });
+  expect(await sweep()).toMatchObject({
+    state: "failed",
+    recoveries: 6,
+    cycleAttempts: 1,
+    code: "DELIVERY_UNCERTAIN",
+  });
+});
 it("tries a receiver that does not answer for about a day before failing the delivery", async () => {
   const random = vi.spyOn(Math, "random").mockReturnValue(0);
   try {
