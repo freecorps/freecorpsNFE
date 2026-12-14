@@ -659,10 +659,17 @@ mantenedor de 09/12/2026 (#4). O `Deploy production` compila o console com
 `PUBLIC_SITE_ORIGIN` igual ao endereço `frontend` aprovado do plano
 (`hostedBuildEnvironment` em `scripts/lib/platform-release.mjs`), e uma origem
 vinda do runner não chega ao build. O host da API,
-`https://api.nfe.freecorps.com.br`, é servido pelo mesmo Worker e também
-responde a landing e os guias, mas continua `noindex`: no build indexável,
+`https://api.nfe.freecorps.com.br`, é servido pelo mesmo Worker. Nele, um
+`GET` ou `HEAD` da landing ou de um guia (`/`, `/docs`, `/docs/*`) recebe
+301 para o mesmo caminho e consulta em `CONSOLE_ORIGIN`
+(`deploy/selfhost/worker.ts`): antes, o host respondia uma cópia da landing
+que o Search Console listava como cópia sem canônica. O que a camada de
+assets ainda serve nesse host continua `noindex`: no build indexável,
 `installationHeaders` (`scripts/lib/installation-headers.mjs`) põe uma última
-regra no `_headers` que devolve o `X-Robots-Tag` a todo arquivo desse host. O
+regra no `_headers` que devolve o `X-Robots-Tag` a todo arquivo desse host.
+O `sitemap.xml` traz `<lastmod>` nos guias com a data que a página mostra
+(último commit do guia); a referência da API, a landing e os textos legais
+saem sem data. O
 console de validação nunca recebe origem. O `selfhost.mjs build-hosted` de uma
 instalação própria só recebe se o operador definir `PUBLIC_SITE_ORIGIN` no
 ambiente do build.

@@ -48,11 +48,16 @@ async function answer(request: Request, env: InstallationWorkerEnv, ctx: Executi
   // (console.html, inert there: auth goes to the API proxy and gets 404) and the legal pages
   // (`/termos`, `/privacidade` and their versions, #711, noindex on this host) do. The landing and
   // the guides reach the Worker first to carry an ad click (#425, `adLandingRoutes`); on the
-  // REST address they stay the files the asset layer served there before.
-  if (env.API_ORIGIN && url.origin === env.API_ORIGIN)
-    return adLandingPath(url.pathname)
-      ? serveAsset(request, env.ASSETS)
-      : proxyApi(request, env.AUTH_PROXY_SECRET, env.BACKEND_SITE_URL);
+  // REST address a read of them moves for good to the same page of the console's origin, so a
+  // search engine sees one address per page instead of a noindex copy (PUBLIC.md, "Indexação e
+  // publicação").
+  if (env.API_ORIGIN && url.origin === env.API_ORIGIN) {
+    if (!adLandingPath(url.pathname))
+      return proxyApi(request, env.AUTH_PROXY_SECRET, env.BACKEND_SITE_URL);
+    if (!env.CONSOLE_ORIGIN || !["GET", "HEAD"].includes(request.method))
+      return serveAsset(request, env.ASSETS);
+    return Response.redirect(`${env.CONSOLE_ORIGIN}${url.pathname}${url.search}`, 301);
+  }
   if (url.pathname === ERROR_PATH)
     return relayClientError(request, relayTarget(env), (promise) => ctx.waitUntil(promise));
   if (!url.pathname.startsWith("/api/auth/"))
