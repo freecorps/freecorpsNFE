@@ -3,9 +3,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, expect, it } from "vite-plus/test";
 import { routes } from "../../packages/contracts/src/external";
-import { operationDocs } from "../../packages/contracts/src/operationDocs";
+import { fieldDocs, operationDocs } from "../../packages/contracts/src/operationDocs";
+import { operationErrors } from "../../packages/contracts/src/operationErrors";
 import { renderContractArtifacts, staleContractArtifacts } from "../lib/contract-artifacts.mjs";
-import { openApi } from "../lib/external-contract.mjs";
+import { documentationGaps, openApi } from "../lib/external-contract.mjs";
 import { repoRoot } from "../lib/repo-root.mjs";
 
 // Prova no CI que `contracts:check` recusa uma mudança de contrato sem os
@@ -21,6 +22,8 @@ type Route = (typeof routes)[keyof typeof routes];
 const mutable = routes as unknown as typeof routes & Record<string, Route | undefined>;
 type Doc = (typeof operationDocs)[keyof typeof operationDocs];
 const mutableDocs = operationDocs as unknown as Record<string, Doc | undefined>;
+type Errors = (typeof operationErrors)[keyof typeof operationErrors];
+const mutableErrors = operationErrors as unknown as Record<string, Errors | undefined>;
 
 const regenerate = (artifacts: Record<string, string>) => {
   const folder = mkdtempSync(join(tmpdir(), "fnfe-contract-drift-"));
@@ -57,9 +60,11 @@ it.each([
     apply: () => {
       mutable.driftProbe = { ...mutable.getExport, path: "/v1/drift-probe/{exportId}" };
       mutableDocs.driftProbe = operationDocs.getExport;
+      mutableErrors.driftProbe = operationErrors.getExport;
       return () => {
         delete mutable.driftProbe;
         delete mutableDocs.driftProbe;
+        delete mutableErrors.driftProbe;
       };
     },
   },
@@ -92,6 +97,46 @@ it.each([
     mutableDocs.getExport = doc;
   }
   expect(openApi().paths["/v1/exports/{exportId}"]?.get).toMatchObject({ summary: doc.summary });
+});
+
+it("refuses to generate a parameter without description (#661)", () => {
+  const text = fieldDocs.exportId;
+  delete fieldDocs.exportId;
+  try {
+    expect(() => openApi()).toThrow("Parâmetro sem descrição: getExport exportId");
+  } finally {
+    fieldDocs.exportId = text!;
+  }
+});
+
+it("refuses to generate an operation without its declared errors (#661)", () => {
+  const spec = mutableErrors.getExport;
+  delete mutableErrors.getExport;
+  try {
+    expect(() => openApi()).toThrow("Operação sem erros declarados: getExport");
+  } finally {
+    mutableErrors.getExport = spec;
+  }
+});
+
+it("documents every parameter and the error statuses of every operation (#661)", () => {
+  const document = openApi();
+  expect(documentationGaps(document)).toEqual([]);
+  // A document that lost them is reported: the description, the 401 and every error status.
+  const gapped = structuredClone(document);
+  const getExport = gapped.paths["/v1/exports/{exportId}"]!.get as {
+    parameters: { description?: string }[];
+    responses: Record<string, unknown>;
+  };
+  delete getExport.parameters[1]!.description;
+  delete getExport.responses["401"];
+  const upload = gapped.paths["/v1/import-upload"]!.post as { responses: Record<string, unknown> };
+  upload.responses = { 200: upload.responses["200"], default: upload.responses.default };
+  expect(documentationGaps(gapped)).toEqual([
+    "uploadImport: sem resposta de erro",
+    "getExport: parâmetro exportId",
+    "getExport: sem 401",
+  ]);
 });
 
 it("rejects a hand-edited or missing derived file while the contract is unchanged", async () => {

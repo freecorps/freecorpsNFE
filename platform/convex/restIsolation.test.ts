@@ -7,6 +7,7 @@ import { hashApiKey } from "./lib/apiKeyCrypto";
 import { authenticateKey } from "./lib/operationAccess";
 import { validationTarget } from "../../scripts/lib/validation.mjs";
 import { modulePath, modules } from "../../tests/helpers/convex-modules";
+import { undeclaredError } from "../../tests/helpers/declared-errors";
 import { refusals } from "../../tests/helpers/isolation-sweep";
 import {
   restOperations,
@@ -153,10 +154,15 @@ it("keeps every REST route of an API key inside its project's company grants", a
   const c0 = new Map<string, string | null>();
   const unreached = new Set<string>();
   const withoutA = new Set<string>();
+  // #661: each refusal the sweep sees is one the contract declares for the operation.
+  const undeclared = new Set<string>();
   const findings = await sweepRestIsolation(restOperations(), {
     overrides,
     onCall: (op, which, outcome, { bringsA }) => {
       const code = codeOf(outcome);
+      const [method, path] = op.split(" ") as [string, string];
+      const problem = undeclaredError(method, path, outcome.status, code);
+      if (problem) undeclared.add(problem);
       if (which === "c0") {
         c0.set(op, code);
         if (outcome.status < 300 && !bringsA && op.startsWith("GET ")) withoutA.add(op);
@@ -172,6 +178,7 @@ it("keeps every REST route of an API key inside its project's company grants", a
       .join("\n"),
   ).toBe("");
   // As listas acompanham o código: uma rota que passa a alcançar sai delas.
+  expect([...undeclared].sort()).toEqual([]);
   expect([...unreached].sort()).toEqual(Object.keys(unreachedFromA).sort());
   expect([...withoutA].sort()).toEqual(Object.keys(answersWithoutA).sort());
   for (const found of Object.keys(isolationExceptions)) expect(findings.map(line)).toContain(found);

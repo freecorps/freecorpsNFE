@@ -185,6 +185,29 @@ rota e confere que só usa CNPJ, CPF e chaves fictícios com dígito válido. A
 geração recusa operação sem resumo, descrição ou exemplo. A referência gerada
 lista o formato de paginação de cada lista.
 
+A descrição de cada parâmetro e dos campos de primeiro nível do corpo também
+fica em `operationDocs.ts`: `fieldDocs` dá um texto por nome, usado em todas
+as rotas, e `fieldDocsByOperation` o substitui onde o mesmo nome diz algo mais
+estreito; um `.describe()` do schema em `external.ts` vale antes do texto
+comum. A geração recusa parâmetro sem descrição (#661).
+
+Os erros de cada operação ficam em
+`packages/contracts/src/operationErrors.ts`. A lista junta os códigos que o
+transporte dá a toda rota com chave (`INVALID_REQUEST`, `INVALID_API_KEY`,
+`SCOPE_DENIED`, `ENVIRONMENT_DENIED`, `ORGANIZATION_ARCHIVED`, `RATE_LIMITED`,
+`UNAVAILABLE`), `NOT_FOUND` quando a operação seleciona um recurso (id no
+caminho, `companyId` ou `endpointId`) e os códigos que o domínio da rota lança,
+menos o que ela nunca alcança (as leituras mantidas na custódia fria não dão
+`ORGANIZATION_ARCHIVED`). O OpenAPI publica uma resposta por status, com o
+schema `Error` do `default` e os códigos na descrição; o 429 declara
+`Retry-After`. A verificação tem três partes: a geração recusa operação sem
+erros declarados e operação com chave sem 401 ou 429; todo código do
+vocabulário é declarado por alguma operação ou fica em `undeclaredErrors` com
+o motivo; e toda recusa REST que um teste da plataforma recebe por
+`platformTest` precisa estar declarada para a operação e o status, senão o
+teste falha (`tests/helpers/declared-errors.ts`). Um código que nenhum teste
+provoca fica conferido só pela leitura do código da rota.
+
 O gerador produz [OpenAPI](openapi.json) e a referência em
 `docs/v1.0/API-REFERENCE.md` no repositório. Ele não lê variáveis de ambiente
 ou credenciais. O check recusa artefatos desatualizados. Os downloads de

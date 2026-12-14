@@ -10,7 +10,14 @@ import {
   operationDocs,
   transferDocs,
   exampleValues,
+  fieldDocs,
+  fieldDocsByOperation,
 } from "../../packages/contracts/src/operationDocs.ts";
+import {
+  errorCodes,
+  errorsByStatus,
+  errorStatusText,
+} from "../../packages/contracts/src/operationErrors.ts";
 
 /**
  * Every operation publishes a summary, a description and an example (#661); one missing stops the
@@ -23,6 +30,65 @@ function documented(operationId, doc) {
     throw new Error(`Operação sem resumo, descrição ou exemplo: ${operationId}`);
   return doc;
 }
+/**
+ * The description of a parameter or body field (#661): the operation's own text, then the schema's
+ * `.describe()`, then the shared text of the name. Without any, the generation stops.
+ * @param {string} operationId
+ * @param {string} name
+ * @param {{ description?: string } | undefined} schema
+ */
+function fieldDescription(operationId, name, schema) {
+  const text = fieldDocsByOperation[operationId]?.[name] ?? schema?.description ?? fieldDocs[name];
+  if (!text?.trim()) throw new Error(`Parâmetro sem descrição: ${operationId} ${name}`);
+  return text;
+}
+/** Each parameter with its description, placed after `in`. */
+const describedParameters = (operationId, parameters) =>
+  parameters.map(({ name, in: location, ...rest }) => ({
+    name,
+    in: location,
+    description: fieldDescription(operationId, name, rest.schema),
+    ...rest,
+  }));
+/** Top-level body fields gain the shared description of their name, when there is one. */
+function describeBody(operationId, body) {
+  for (const [name, schema] of Object.entries(body.properties ?? {})) {
+    const text = fieldDocsByOperation[operationId]?.[name] ?? schema.description ?? fieldDocs[name];
+    if (text) schema.description = text;
+  }
+}
+const requestIdHeader = {
+  schema: { type: "string" },
+  description: "Referência de suporte, igual ao requestId do corpo.",
+};
+const retryAfterHeader = {
+  schema: { type: "string" },
+  description:
+    "Segundos até a próxima tentativa, nos limites de requisições por chave, por organização e de tickets. A cota do plano e os limites de uma ação não o enviam.",
+};
+/**
+ * One response per error status the operation can answer (#661), each a copy of `default` with
+ * the codes of that status. The 429 adds `Retry-After`.
+ * @param {string} operationId
+ * @param {{ name: string, in: string }[]} fields parameters and body fields, as `errorCodes` reads them
+ * @param {any} fallback the operation's `default` response
+ */
+function errorResponses(operationId, fields, fallback) {
+  return Object.fromEntries(
+    errorsByStatus(errorCodes(operationId, fields)).map(([status, codes]) => [
+      String(status),
+      {
+        ...fallback,
+        description: `${errorStatusText[status]} Códigos: ${codes.map((code) => `\`${code}\``).join(", ")}.`,
+        ...(status === 429
+          ? { headers: { ...fallback.headers, "Retry-After": retryAfterHeader } }
+          : {}),
+      },
+    ]),
+  );
+}
+const otherErrors =
+  "Outro status de erro, como 405 `METHOD_NOT_ALLOWED` de um método que a API não encaminha; o corpo segue o mesmo schema `Error`.";
 /** Example of the request header each operation needs, when the operation docs leave it out. */
 const headerExample = (name, route, doc) =>
   name === "X-Environment"
@@ -48,38 +114,47 @@ export function openApi() {
   for (const [path, methods] of Object.entries(transferPaths))
     paths[path] = Object.fromEntries(
       Object.entries(methods).map(([method, operation]) => {
-        const doc = documented(operation.operationId, transferDocs[operation.operationId]);
+        const id = operation.operationId;
+        const doc = documented(id, transferDocs[id]);
         const { responses, parameters, ...rest } = operation;
+        // Every answer of the transport carries `X-Request-Id` (`observedAction`), bytes included.
+        /** @type {Record<string, any>} */
+        const answered = Object.fromEntries(
+          Object.entries(responses).map(([status, response]) => [
+            status,
+            {
+              ...response,
+              headers: { ...response.headers, "X-Request-Id": requestIdHeader },
+              ...(status === "default" || doc.example.response === undefined
+                ? {}
+                : {
+                    content: Object.fromEntries(
+                      Object.entries(response.content).map(([type, media]) => [
+                        type,
+                        { ...media, example: doc.example.response },
+                      ]),
+                    ),
+                  }),
+            },
+          ]),
+        );
+        const { default: fallback, ...success } = answered;
         return [
           method,
           {
-            operationId: operation.operationId,
+            operationId: id,
             summary: doc.summary,
             description: doc.description,
             ...rest,
-            parameters: parameters.map((parameter) => ({
+            parameters: describedParameters(id, parameters).map((parameter) => ({
               ...parameter,
               example: doc.example.parameters[parameter.name],
             })),
-            responses:
-              doc.example.response === undefined
-                ? responses
-                : Object.fromEntries(
-                    Object.entries(responses).map(([status, response]) => [
-                      status,
-                      status === "default"
-                        ? response
-                        : {
-                            ...response,
-                            content: Object.fromEntries(
-                              Object.entries(response.content).map(([type, media]) => [
-                                type,
-                                { ...media, example: doc.example.response },
-                              ]),
-                            ),
-                          },
-                    ]),
-                  ),
+            responses: {
+              ...success,
+              ...errorResponses(id, parameters, fallback),
+              default: { ...fallback, description: `${fallback.description}. ${otherErrors}` },
+            },
           },
         ];
       }),
@@ -118,10 +193,7 @@ export function openApi() {
         schema: { type: "string", pattern: route.idempotencyPattern },
       });
     const headers = {
-      "X-Request-Id": {
-        schema: { type: "string" },
-        description: "Referência de suporte, igual ao requestId do corpo.",
-      },
+      "X-Request-Id": requestIdHeader,
       "Cache-Control": { schema: { type: "string", const: "no-store" } },
     };
     const success =
@@ -136,11 +208,13 @@ export function openApi() {
         : headers;
     for (const parameter of parameters)
       if (parameter.in === "header") parameter.example = headerExample(parameter.name, route, doc);
+    describeBody(name, input.properties.body);
+    const fallback = { description: otherErrors, headers, content: content("Error") };
     (paths[route.path] ??= {})[route.method.toLowerCase()] = {
       operationId: name,
       summary: doc.summary,
       description: doc.description,
-      parameters,
+      parameters: describedParameters(name, parameters),
       "x-scope": route.scope,
       "x-retry-policy": route.retry,
       ...(route.method === "GET"
@@ -167,16 +241,22 @@ export function openApi() {
             },
           },
         },
-        default: {
-          description:
-            "Erro com requestId. 401 credencial; 403 escopo/ambiente; 404 recurso fora do acesso; 409 conflito; 429 limite; 503 indisponibilidade.",
-          headers,
-          content: content("Error"),
-        },
+        ...errorResponses(
+          name,
+          [
+            ...parameters,
+            ...Object.keys(input.properties.body.properties ?? {}).map((key) => ({
+              name: key,
+              in: "body",
+            })),
+          ],
+          fallback,
+        ),
+        default: fallback,
       },
     };
   }
-  return {
+  const document = {
     openapi: "3.1.0",
     info: {
       title: "Freecorps API de documentos",
@@ -184,6 +264,8 @@ export function openApi() {
       description:
         "IDs públicos são strings opacas. Capabilities não concedem acesso nem seguem os escopos da chave: devolvem o ambiente da chave e os modelos e capacidades que ele atende para ao menos uma das suas empresas; na Produção do site, só as da captura fiscal ou da emissão real liberadas. Sandbox: importação de NF-e modelo 55 e emissão NFS-e com transporte simulado, sem validade fiscal. Produção no site, por empresa: com a captura fiscal liberada, a NF-e modelo 55 capturada da distribuição DF-e, a consulta e a exportação desses documentos, webhooks e a conexão de captura; com a emissão real liberada, a emissão e o cancelamento de NFS-e na Sefin Nacional, com validade fiscal, a consulta dessas notas e webhooks. Importação, referências e CNPJ ficam no sandbox.",
     },
+    // The hosted API; a self-hosted installation answers at its own address.
+    servers: [{ url: "https://api.nfe.freecorps.com.br" }],
     security: [{ apiKey: [] }],
     paths,
     components: {
@@ -194,6 +276,33 @@ export function openApi() {
       schemas,
     },
   };
+  const gaps = documentationGaps(document);
+  if (gaps.length) throw new Error(`Contrato sem documentação: ${gaps.join(", ")}`);
+  return document;
+}
+
+/**
+ * What a client generator needs and the document lacks (#661): a parameter without description,
+ * an operation without an error status, or an operation authenticated by API key without its 401
+ * and 429.
+ * @param {any} document
+ */
+export function documentationGaps(document) {
+  const gaps = [];
+  for (const methods of Object.values(document.paths))
+    for (const operation of Object.values(methods)) {
+      const id = operation.operationId;
+      for (const parameter of operation.parameters ?? [])
+        if (!parameter.description?.trim()) gaps.push(`${id}: parâmetro ${parameter.name}`);
+      const statuses = Object.keys(operation.responses ?? {});
+      if (!statuses.some((status) => /^[45]\d\d$/.test(status)))
+        gaps.push(`${id}: sem resposta de erro`);
+      const security = operation.security ?? document.security ?? [];
+      if (security.some((entry) => "apiKey" in entry))
+        for (const status of ["401", "429"])
+          if (!statuses.includes(status)) gaps.push(`${id}: sem ${status}`);
+    }
+  return gaps;
 }
 
 /** Annotation keywords of OpenAPI and JSON Schema: text and examples for people, never validated. */

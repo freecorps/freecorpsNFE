@@ -512,10 +512,19 @@ it("detects response/request/error/optional drift against the versioned OpenAPI 
 describe("annotations inside the published major (decision of 14/12/2026, #661)", () => {
   type Json = Record<string, any>;
   const operation = (document: Json, path = "/v1/companies") => document.paths[path].get as Json;
-  const changed = (edit: (document: Json) => void) => {
+  /** The contract as the 9.0.0 was published: errors only in `default`, as the edits add them. */
+  const published = () => {
     const document = structuredClone(openApi()) as Json;
+    for (const methods of Object.values(document.paths) as Json[])
+      for (const op of Object.values(methods) as Json[])
+        for (const status of Object.keys(op.responses))
+          if (/^[45]\d\d$/.test(status)) delete op.responses[status];
+    return document as ReturnType<typeof openApi>;
+  };
+  const changed = (edit: (document: Json) => void) => {
+    const document = structuredClone(published()) as Json;
     edit(document);
-    return compatibilityFailures(openApi(), document as ReturnType<typeof openApi>);
+    return compatibilityFailures(published(), document as ReturnType<typeof openApi>);
   };
   it("accepts text, examples, servers, tags, error statuses repeating default and new headers", () => {
     expect(
