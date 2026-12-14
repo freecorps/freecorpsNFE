@@ -659,10 +659,13 @@ export function buildSnapshot(args: {
     dCompet,
     issRate: request.market === "domestic" ? request.issRate : undefined,
     // The municipal rate applies outside the Simples and to the ME/EPP whose ISSQN is outside it
-    // (`regApTribSN` 2 or 3); in the Simples, the rate stated with withholding is its own.
+    // (`regApTribSN` 2 or 3); in the Simples, the rate stated with withholding is its own. A
+    // special regime (`regEspTrib`) has its own municipal rules, which the probe reads but the
+    // platform does not interpret yet, so its rate is not compared.
     municipalRate:
-      profile.opSimpNac === 1 ||
-      (profile.opSimpNac === 3 && (profile.regApTribSN === 2 || profile.regApTribSN === 3)),
+      profile.regEspTrib === 0 &&
+      (profile.opSimpNac === 1 ||
+        (profile.opSimpNac === 3 && (profile.regApTribSN === 2 || profile.regApTribSN === 3))),
   });
   const serviceBrl = request.amount.currency === "BRL" ? request.amount.value : null;
   const issAmount =

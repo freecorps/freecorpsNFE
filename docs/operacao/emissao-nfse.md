@@ -129,9 +129,9 @@ dela, o perfil recusa um `cTribMun` que o município não parametrizou e a
 emissão recusa, antes de reservar número, a alíquota diferente da vigente
 ([conferência](../plataforma/ISSUANCE.md#conferência-pelos-parâmetros-municipais)).
 Para um município novo fora de Campinas, rode o probe com o código completo
-de cada atividade do perfil e `"production":true` antes da primeira nota, e
-de novo quando o município mudar a alíquota: a conferência usa a leitura mais
-recente, sem prazo de validade.
+de cada atividade do perfil e `"production":true` antes da primeira nota, de
+novo quando o município mudar a alíquota e a cada ano: uma leitura só confere
+as competências até o fim do ano em que foi feita.
 
 ### 5. Emitir e cancelar a nota de exportação de teste
 

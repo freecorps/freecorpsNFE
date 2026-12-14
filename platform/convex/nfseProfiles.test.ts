@@ -578,6 +578,14 @@ it("recusa o cTribMun que a leitura de produção diz não parametrizado e apont
       serviceCode: "01.05.01.002",
       status: "absent",
     });
+    // Read last year: says nothing of this year's profile.
+    await ctx.db.insert("nfseMunicipalParameters", {
+      ...base,
+      world: "producao",
+      serviceCode: "01.05.01.003",
+      status: "absent",
+      readAt: Date.UTC(2025, 5, 1, 15),
+    });
   });
   const save = (cTribMun: string, expectedVersion: number) =>
     owner.client.mutation(api.nfseProfiles.save, {
@@ -604,6 +612,7 @@ it("recusa o cTribMun que a leitura de produção diz não parametrizado e apont
   expect(await rows(t)).toEqual([]);
   expect(await code(save("001", 0))).toBe("OK");
   expect(await code(save("002", 1))).toBe("OK");
+  expect(await code(save("003", 2))).toBe("OK");
 });
 
 it("guarda as opções de exportação da atividade só quando marcadas", async () => {

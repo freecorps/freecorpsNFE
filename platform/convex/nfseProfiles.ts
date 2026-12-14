@@ -46,8 +46,8 @@ export const save = mutation({
     if ((current?.version ?? 0) !== expectedVersion) return deny("NFSE_PROFILE_CHANGED");
     const fields = normalizeNfseProfile(input, company.address.state);
     // A `cTribMun` the municipality has no rate for in the ADN reading of production (#815).
-    await checkProfileCodes(ctx, fields.municipalityCode, fields.activities);
     const now = Date.now();
+    await checkProfileCodes(ctx, fields.municipalityCode, fields.activities, now);
     // Reads the municipality's adhesion where the company's issuance is real (#814), even when
     // the profile did not change: saving again is how a person asks for a new read.
     for (const environment of ["sandbox", "production"] as const) {

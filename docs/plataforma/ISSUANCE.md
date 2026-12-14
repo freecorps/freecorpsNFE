@@ -1644,11 +1644,21 @@ operador continua a única leitura, com a política e a auditoria acima.
   `historicoaliquotas`, a consulta sem competência, respondeu 404 com o JSON
   do serviço (`mensagem`); um 404 de `aliquota` fala de uma competência só e
   não conta. Um corpo em outro formato não grava nada.
+- **Até quando uma leitura vale.** Um período fechado (`DtFim`) é histórico e
+  vale sempre. Um período aberto e um código `absent` valem até 31/12 do ano
+  da leitura (Brasília): o aumento do ISS só vigora no exercício seguinte
+  (CF, art. 150, III, "b" e "c"). Depois disso a leitura não conclui nada, e a
+  emissão segue sem conferência até o probe ler de novo. Uma redução ou um
+  código novo no meio do ano também pedem leitura nova; a mensagem da recusa
+  traz a data da leitura usada.
 - **Perfil.** Ao salvar, uma atividade com `cTribMun` cujo código completo a
   leitura de produção diz `absent` é recusada com
   `NFSE_MUNICIPAL_CODE_UNKNOWN`, que aponta a atividade e o campo e diz o
   código e a data da leitura. A leitura da produção restrita, de dados de
-  teste, nunca recusa o perfil.
+  teste, nunca recusa o perfil. O perfil recusa o código mesmo quando a DPS
+  da Sefin não o leva (sem `cTribMunAtSefin`), porque ele vai no canal de
+  Campinas e quando a opção for marcada; o aceite confere só o código que a
+  DPS declara.
 - **Aceite.** Antes de reservar número, com a leitura do mundo do transporte:
   a da produção restrita para `producao-restrita`; a de produção para
   `producao` e para o sandbox simulado, que ensaia o que a produção recusaria.
@@ -1659,11 +1669,15 @@ operador continua a única leitura, com a política e a auditoria acima.
     códigos que o município só parametrizou com complemento.
   - Alíquota: comparada só quando o pedido a informa sob a regra municipal,
     isto é, não optante ou ME/EPP com o ISSQN fora do Simples (`regApTribSN`
-    2 ou 3), e só quando um período da leitura cobre `dCompet`. Diferente:
+    2 ou 3), sem regime especial (`regEspTrib` 0), e só quando um período da
+    leitura cobre `dCompet`. Diferente:
     `ISSUANCE_ISS_RATE_MUNICIPAL_MISMATCH`, com o campo `issRate` e as duas
     alíquotas na mensagem. No Simples com o ISSQN dentro, a alíquota da
-    retenção é a do próprio Simples e não se compara.
-  - Sem leitura, ou sem período em `dCompet`, o aceite segue como antes.
+    retenção é a do próprio Simples e não se compara. Um regime especial tem
+    regras municipais próprias (`regimes_especiais`), que a plataforma ainda
+    não interpreta, e também não se compara.
+  - Sem leitura, sem período em `dCompet` ou com leitura de um ano anterior
+    ao de `dCompet`, o aceite segue como antes.
 - **REST.** O contrato 9.0.0 não muda: os dois códigos internos respondem
   `400 ISSUANCE_ISS_RATE_INVALID` com `field: "issRate"` e
   `409 NFSE_ROUTE_PROFILE_INCOMPLETE` com `missing: ["cTribMun"]`, cada um com

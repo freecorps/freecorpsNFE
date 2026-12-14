@@ -1,4 +1,5 @@
 import { decimal, quantize } from "@freecorps/fiscal-core";
+import { hojeBrasilia } from "@freecorps/fiscal-nfse/pure";
 import { ConvexError } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
@@ -18,7 +19,7 @@ export const serviceCodeOf = (cTribNac: string, cTribMun?: string) =>
   `${cTribNac.slice(0, 2)}.${cTribNac.slice(2, 4)}.${cTribNac.slice(4, 6)}.${cTribMun ?? "000"}`;
 
 const SERVICE_CODE = /^\d{2}\.\d{2}\.\d{2}\.\d{3}$/;
-const DAY = /^(\d{4}-\d{2}-\d{2})(?:T[\d:.]+)?$/;
+const DAY = /^(\d{4}-\d{2}-\d{2})(?:T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?$/;
 
 /**
  * The rate as exact text. The ADN answers `Aliq` as a JSON number; its shortest decimal spelling
@@ -143,12 +144,25 @@ export function municipalReadingOf(
 }
 
 /** The rate in force on a day (`AAAA-MM-DD`), or null when no period of the reading covers it. */
-export function rateOn(reading: Pick<MunicipalReading, "rates">, day: string) {
-  return (
-    reading.rates.find((item) => item.from <= day && (item.until === null || item.until >= day))
-      ?.rate ?? null
+export function rateOn(reading: Pick<MunicipalReading, "rates" | "readAt">, day: string) {
+  const period = reading.rates.find(
+    (item) => item.from <= day && (item.until === null || item.until >= day),
   );
+  if (!period) return null;
+  // A closed period is history. An open one is only what the authority answered on the day of the
+  // reading, so it holds for the rest of that year and no further (`concludes`).
+  return period.until !== null || concludes(reading, day) ? period.rate : null;
 }
+
+/**
+ * Whether a reading speaks for a day: any day up to the end of the year it was read (Brasília).
+ * A rise of the ISS only takes effect in the following year (CF, art. 150, III, "b" and "c"), so
+ * an open rate and an absent code read this year still hold this year; past it, the reading says
+ * nothing and the request goes on unchecked until the probe reads again. A cut or a new code
+ * within the year still needs a new reading, which the refusal's message dates.
+ */
+export const concludes = (reading: Pick<MunicipalReading, "readAt">, day: string) =>
+  day.slice(0, 4) <= hojeBrasilia(new Date(reading.readAt)).slice(0, 4);
 
 const brDay = (iso: string) => iso.split("-").reverse().join("/");
 const brReadAt = (epoch: number) =>
@@ -163,12 +177,13 @@ export async function checkProfileCodes(
   ctx: QueryCtx,
   municipalityCode: string,
   activities: NfseActivity[],
+  now: number,
 ) {
   for (const [index, activity] of activities.entries()) {
     if (!activity.cTribMun) continue;
     const serviceCode = serviceCodeOf(activity.cTribNac, activity.cTribMun);
     const reading = await municipalReadingOf(ctx, "producao", municipalityCode, serviceCode);
-    if (reading?.status === "absent")
+    if (reading?.status === "absent" && concludes(reading, hojeBrasilia(new Date(now))))
       throw new ConvexError({
         code: "NFSE_MUNICIPAL_CODE_UNKNOWN",
         activity: index,
@@ -209,7 +224,7 @@ export function checkIssuance(args: {
   const { reading } = args;
   if (!reading) return null;
   const rate = reading.status === "parametrized" ? rateOn(reading, args.dCompet) : null;
-  if (reading.status === "absent" && args.carriesCTribMun)
+  if (reading.status === "absent" && args.carriesCTribMun && concludes(reading, args.dCompet))
     throw new ConvexError({
       code: "NFSE_MUNICIPAL_CODE_UNKNOWN",
       missing: ["cTribMun"],

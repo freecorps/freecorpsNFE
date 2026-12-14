@@ -160,6 +160,50 @@ describe("conferência pelos parâmetros municipais no aceite", () => {
     );
   });
 
+  it("leitura de um ano anterior só conclui pelo período fechado", async () => {
+    // Read on 10/12/2025: the open rate and the absent code said nothing past 31/12/2025.
+    const lastYear = Date.UTC(2025, 11, 10, 15);
+    const f = await fixture(undefined, {
+      profile: { activities: [{ ...softwareLicense, cTribMun: "009", cTribMunAtSefin: true }] },
+    });
+    await store(
+      f,
+      reading({ serviceCode: "01.05.01.009", status: "absent", rates: [], readAt: lastYear }),
+    );
+    const open = await request(f, "ausente-ano-passado", domestic({ issRate: "2.5" }));
+    expect((await snapshotOf(f, open.issuance.id)).municipalParameters).toMatchObject({
+      status: "absent",
+      rate: null,
+    });
+
+    const g = await fixture();
+    await store(g, reading({ readAt: lastYear }));
+    const later = await request(g, "aberto-ano-passado", domestic({ issRate: "2.5" }));
+    expect((await snapshotOf(g, later.issuance.id)).municipalParameters).toMatchObject({
+      rate: null,
+    });
+
+    const h = await fixture();
+    await store(
+      h,
+      reading({
+        readAt: lastYear,
+        rates: [{ rate: "2.0000", from: "2025-01-01", until: "2026-12-31" }],
+      }),
+    );
+    expect(await code(request(h, "fechado-ano-passado", domestic({ issRate: "2.5" })))).toBe(
+      "ISSUANCE_ISS_RATE_MUNICIPAL_MISMATCH",
+    );
+  });
+
+  it("não compara a alíquota de regime especial, que tem regras municipais próprias", async () => {
+    const f = await fixture(undefined, { profile: { regEspTrib: 6 } });
+    await store(f, reading());
+    expect(await code(request(f, "sociedade-profissionais", domestic({ issRate: "2.5" })))).toBe(
+      "OK",
+    );
+  });
+
   it("responde na REST com os códigos que o contrato já documenta", () => {
     expect(
       publicError(
@@ -199,12 +243,19 @@ describe("leitura das respostas do ADN", () => {
           { Aliq: "x", DtIni: "2026-01-01T00:00:00", DtFim: null },
           { Aliq: 1e-7, DtIni: "2026-01-01T00:00:00", DtFim: null },
           { Aliq: 2, DtIni: null, DtFim: null },
+          { Aliq: 3, DtIni: "2027-01-01T00:00:00-03:00", DtFim: null },
         ],
         "../convenio": [{ Aliq: 2, DtIni: "2026-01-01", DtFim: null }],
       }),
     );
     expect([...rates]).toEqual([
-      ["01.05.01.001", [{ rate: "2.5000", from: "2026-01-01", until: "2026-12-31" }]],
+      [
+        "01.05.01.001",
+        [
+          { rate: "2.5000", from: "2026-01-01", until: "2026-12-31" },
+          { rate: "3.0000", from: "2027-01-01", until: null },
+        ],
+      ],
     ]);
     expect(ratesByService("<html>").size).toBe(0);
     expect(ratesByService(JSON.stringify([1, 2])).size).toBe(0);
