@@ -336,8 +336,10 @@ as organizações que já existiam. Desde a publicação, `/privacidade` mostra 
 1.2 como versão atual, com a data de publicação e a de vigência no
 cabeçalho, e a 1.1 no histórico: a página serve de aviso, e até 08/01/2027
 vale a 1.1. Uma versão nova que mude o tratamento exige o
-aviso de 30 dias da seção 9, por e-mail e no painel; o aviso automático da
-seção 11 dos termos não cobre o e-mail da política, que é feito à parte. No
+aviso de 30 dias da seção 9, por e-mail e no painel. Até a #753, o aviso
+automático cobria só os termos de uso, e o e-mail da política era feito à
+parte; o fluxo de hoje está em [Publicar uma versão nova da
+política](#publicar-uma-versão-nova-da-política). No
 painel, desde a #788, as páginas da organização mostram a todo membro cada
 versão publicada que ainda não vale e o dia em que passa a valer, com o link
 para `/privacidade`, até a vigência da última
@@ -366,11 +368,32 @@ mudar o tratamento
 mudanças da 1.3, que esperam 10/01/2027, ela não vale antes: a 1.3 vale em 10
 e 11/01/2027, e a 1.4 desde 12/01/2027.
 
+### Publicar uma versão nova da política
+
+1. Fechar o texto com o dono e criar
+   `arquivo/politica-de-privacidade-AAAA-MM-DD.md`, no subconjunto do console.
+2. Acrescentar a versão, o hash, a data de publicação (`since`) e a de
+   vigência (`effective`) a `PRIVACY_POLICY_ARCHIVE` e trocar
+   `PRIVACY_POLICY_VERSION`, com a linha da tabela acima. `effective` fica
+   pelo menos 30 dias depois de `since`; uma mudança exigida por lei ou
+   segurança pode valer antes, com o motivo em `shortNotice`, e o e-mail sai
+   no dia da publicação.
+   `apps/console/src/terms/privacy-policy.test.tsx` recusa a versão com menos
+   de 30 dias sem motivo.
+3. Uma correção que não muda o tratamento fica só no histórico (seção 9):
+   registre o motivo em `noticeWaived`, e nenhum e-mail sai dela. Uma versão
+   anterior ainda não vigente e não dispensada continua sendo avisada.
+4. Publicar a plataforma no mesmo dia em que `since` diz. O e-mail aos
+   proprietários e administradores de cada organização aberta sai sozinho
+   depois da publicação (#753), descrito abaixo, e o painel mostra a versão
+   até a vigência.
+
 ### Aviso por e-mail
 
 Depois de cada publicação de um perfil com organizações (sandbox hospedado,
 bootstrap incluído, produção fiscal da emissão, validação e instalação
-própria local), o publicador chama `termsOfUseNotice:start`; na instalação
+própria local), o publicador chama `termsOfUseNotice:start`, que avisa os
+termos de uso e, desde a #753, a política de privacidade; na instalação
 hospedada independente, que o operador publica pela CLI do Convex, quem chama
 é ele
 ([instalação própria](../operacao/instalacao-propria.md#convex-cloud-e-servidor-próprio-hospedado)).
@@ -399,4 +422,14 @@ fica no recibo da publicação, que não reprova (no self-host local, só no log
 na instalação independente, na saída da CLI). Com `TERMS_OF_USE_VERSION` em
 `null` ou com o
 e-mail de contas desligado, nada é registrado nem enviado. Detalhes em
+[ORGANIZATIONS.md](../plataforma/ORGANIZATIONS.md#termos-de-uso).
+
+O aviso da política (#753) segue o mesmo caminho, canal e regras, com três
+diferenças: vai a toda organização aberta com proprietário ou administrador
+ativo, porque a política não é aceita; avisa cada versão sem `noticeWaived`
+que ainda não vale, ou que vale desde o dia da publicação, nesse dia; e a
+mensagem traz a data de publicação, a de vigência (`effective`) e o link para
+`/privacidade/<versão>`. A 1.4,
+versão mais nova quando o envio entrou, tem `noticeWaived` (#788), então a
+primeira política avisada por e-mail será a próxima. Detalhes em
 [ORGANIZATIONS.md](../plataforma/ORGANIZATIONS.md#termos-de-uso).

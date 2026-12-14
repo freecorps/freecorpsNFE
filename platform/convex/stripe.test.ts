@@ -770,6 +770,82 @@ describe("conexão Stripe", () => {
     expect(stored!.secret).not.toContain("whsec_");
   });
 
+  it("responde a quem é de outra organização como se a conexão ou o evento não existissem", async () => {
+    const f = await fixture();
+    const connectionId = await connect(f);
+    await deliver(f, connectionId, invoicePaid());
+    const [event] = await events(f);
+    // Ids que não existem em lugar nenhum: o mesmo tipo de documento, apagado.
+    const gone = await f.t.run(async (ctx) => {
+      const {
+        _id: _c,
+        _creationTime: _cc,
+        ...c
+      } = (await ctx.db.get("stripeConnections", connectionId))!;
+      const { _id: _e, _creationTime: _ec, ...e } = event!;
+      const ids = {
+        connectionId: await ctx.db.insert("stripeConnections", c),
+        eventId: await ctx.db.insert("stripeEvents", e),
+      };
+      await ctx.db.delete("stripeConnections", ids.connectionId);
+      await ctx.db.delete("stripeEvents", ids.eventId);
+      return ids;
+    });
+    const other = await f.t.mutation(internal.testing.operationProof.prepare, {
+      keyHash: await hashApiKey(`fnfe_${crypto.randomUUID().replaceAll("-", "").padEnd(43, "c")}`),
+      suffix: crypto.randomUUID(),
+    });
+    const outsider = await person(f.t, other.organizationId, "owner");
+    const calls = (
+      client: Pick<typeof outsider, "query" | "mutation">,
+      ids: { connectionId: Id<"stripeConnections">; eventId: Id<"stripeEvents"> },
+    ) => [
+      client.mutation(api.stripe.updateConnection, {
+        connectionId: ids.connectionId,
+        expectedVersion: 1,
+        name: "Loja Exemplo",
+        config: config(),
+        active: false,
+      }),
+      client.mutation(api.stripe.setSigningSecret, {
+        connectionId: ids.connectionId,
+        secret: SECRET,
+      }),
+      client.query(api.stripe.listEvents, {
+        connectionId: ids.connectionId,
+        paginationOpts: { numItems: 5, cursor: null },
+      }),
+      client.mutation(api.stripe.retryEvent, { eventId: ids.eventId }),
+      client.mutation(api.stripe.completeEvent, {
+        eventId: ids.eventId,
+        taker: {
+          kind: "foreign",
+          nifAbsence: 2,
+          name: "Cliente Exemplo Inc.",
+          address: {
+            country: "CA",
+            city: "Toronto",
+            postalCode: "M5V 2T6",
+            state: "ON",
+            street: "Example Street",
+            number: "100",
+            district: "N/A",
+          },
+        },
+      }),
+    ];
+    const foreign = await Promise.all(
+      calls(outsider, { connectionId, eventId: event!._id }).map(code),
+    );
+    expect(foreign).toEqual(await Promise.all(calls(outsider, gone).map(code)));
+    expect(new Set(foreign)).toEqual(new Set(["NOT_FOUND"]));
+    // Without a session either: no UNAUTHENTICATED that only an existing id would get.
+    const anonymous = await Promise.all(
+      calls(f.t, { connectionId, eventId: event!._id }).map(code),
+    );
+    expect(new Set(anonymous)).toEqual(new Set(["NOT_FOUND"]));
+  });
+
   it("exige documents:cancel para cancelar sozinha no reembolso", async () => {
     const f = await fixture({ cancelScope: false });
     expect(

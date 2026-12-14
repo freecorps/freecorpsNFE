@@ -924,3 +924,69 @@ it("does not count a delivery waiting in the pool as a lost answer, only a job t
     status.mockRestore();
   }
 });
+it("answers a person of another organization as if the endpoint or delivery did not exist", async () => {
+  const f = await fixture();
+  const { endpoint } = await f.create();
+  const delivery = await f.event(endpoint.id);
+  // Ids that exist nowhere: the same kind of document, deleted.
+  const gone = await f.t.run(async (ctx) => {
+    const e = (await ctx.db.get("webhookEndpoints", endpoint.id))!;
+    const d = (await ctx.db.get("webhookDeliveries", delivery._id))!;
+    const { _id: _e, _creationTime: _ec, ...endpointFields } = e;
+    const { _id: _d, _creationTime: _dc, ...deliveryFields } = d;
+    const endpointId = await ctx.db.insert("webhookEndpoints", endpointFields);
+    const deliveryId = await ctx.db.insert("webhookDeliveries", deliveryFields);
+    await ctx.db.delete("webhookEndpoints", endpointId);
+    await ctx.db.delete("webhookDeliveries", deliveryId);
+    return { endpointId, deliveryId };
+  });
+  const other = await f.t.mutation(internal.testing.operationProof.prepare, {
+    keyHash: await hashApiKey(`fnfe_${randomBytes(32).toString("base64url")}`),
+    suffix: crypto.randomUUID(),
+  });
+  const outsider = await person(f.t, other.organizationId, "owner");
+  const code = (promise: Promise<unknown>) =>
+    promise.then(
+      () => "OK",
+      (error: unknown) =>
+        error instanceof ConvexError ? (error.data as { code: string }).code : "ERROR",
+    );
+  type Client = Pick<typeof outsider, "query" | "mutation">;
+  const calls = (
+    client: Client,
+    endpointId: Id<"webhookEndpoints">,
+    deliveryId: Id<"webhookDeliveries">,
+  ) => [
+    client.query(api.webhooks.deliveries, {
+      endpointId,
+      paginationOpts: { numItems: 5, cursor: null },
+    }),
+    client.query(api.webhooks.attempts, { deliveryId }),
+    client.mutation(api.webhooks.update, {
+      endpointId,
+      expectedVersion: endpoint.version,
+      name: "Destino sintético",
+      url: "https://receiver.example.com/webhook",
+      events: [...webhookEvents],
+      active: false,
+    }),
+    client.mutation(api.webhooks.rotate, {
+      endpointId,
+      expectedVersion: endpoint.version,
+      overlapMs: 0,
+    }),
+    client.mutation(api.webhooks.test, { endpointId, key: "outsider-key-1" }),
+    client.mutation(api.webhooks.retry, {
+      deliveryId,
+      expectedGeneration: 0,
+      key: "outsider-key-1",
+    }),
+  ];
+  const foreign = await Promise.all(calls(outsider, endpoint.id, delivery._id).map(code));
+  const missing = await Promise.all(calls(outsider, gone.endpointId, gone.deliveryId).map(code));
+  expect(foreign).toEqual(missing);
+  expect(new Set(foreign)).toEqual(new Set(["NOT_FOUND"]));
+  // Without a session either: no UNAUTHENTICATED that only an existing id would get.
+  const anonymous = await Promise.all(calls(f.t, endpoint.id, delivery._id).map(code));
+  expect(new Set(anonymous)).toEqual(new Set(["NOT_FOUND"]));
+});

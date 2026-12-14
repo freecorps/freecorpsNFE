@@ -80,7 +80,8 @@ de `apps/console/public/examples/nfe-demonstracao.xml`.
 
 Depois de publicar as funções, `up` chama `termsOfUseNotice:start`: com uma
 versão dos termos de uso em vigor, o aviso de versão nova aos proprietários e
-administradores vai ao coletor (`mail`, tipo `terms-of-use`). Uma falha dessa
+administradores vai ao coletor (`mail`, tipo `terms-of-use`), e o da política
+de privacidade que ainda não vale, com o tipo `privacy-policy`. Uma falha dessa
 chamada só aparece no log; o próximo `up` chama de novo, sem repetir avisos.
 
 O setup não cria contas ou dados. Cada nome cria configuração e segredos em
@@ -229,8 +230,8 @@ A publicação remota e o envio real de e-mail exigem alvo e credenciais do
 operador. Os testes do perfil hospedado não equivalem a essa publicação.
 
 Nenhum script publica esta instalação, então o aviso de versão nova dos
-termos de uso ([Termos](../termos/README.md#aviso-por-e-mail)) não sai
-sozinho. Depois de publicar backend, console e Worker, quando o console já
+termos de uso e da política de privacidade
+([Termos](../termos/README.md#aviso-por-e-mail)) não sai sozinho. Depois de publicar backend, console e Worker, quando o console já
 serve a versão nova, chame `termsOfUseNotice:start` no mesmo deployment, na
 pasta `platform`:
 

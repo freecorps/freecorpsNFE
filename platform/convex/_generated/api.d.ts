@@ -187,6 +187,7 @@ import type * as lib_planCore from "../lib/planCore.js";
 import type * as lib_planSchema from "../lib/planSchema.js";
 import type * as lib_planTerms from "../lib/planTerms.js";
 import type * as lib_platformErrorReport from "../lib/platformErrorReport.js";
+import type * as lib_privacyPolicy from "../lib/privacyPolicy.js";
 import type * as lib_privacyPolicyArchive from "../lib/privacyPolicyArchive.js";
 import type * as lib_projectAccess from "../lib/projectAccess.js";
 import type * as lib_projectValues from "../lib/projectValues.js";
@@ -484,6 +485,7 @@ declare const fullApi: ApiFromModules<{
   "lib/planSchema": typeof lib_planSchema;
   "lib/planTerms": typeof lib_planTerms;
   "lib/platformErrorReport": typeof lib_platformErrorReport;
+  "lib/privacyPolicy": typeof lib_privacyPolicy;
   "lib/privacyPolicyArchive": typeof lib_privacyPolicyArchive;
   "lib/projectAccess": typeof lib_projectAccess;
   "lib/projectValues": typeof lib_projectValues;

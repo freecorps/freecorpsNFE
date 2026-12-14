@@ -12,6 +12,8 @@ export const accountMail = v.object({
     v.literal("email-change"),
     // The notice of a new version of the terms of use (#594): `otp` carries the version.
     v.literal("terms-of-use"),
+    // The notice of a new version of the privacy policy (#753): `otp` carries the version.
+    v.literal("privacy-policy"),
     // The notice before the cold custody of an open organization (ADR 0009): `otp` carries the run.
     v.literal("archive-notice"),
     // The notice before Freecorps closes a Sandbox-only organization (ADR 0009): `otp` carries it.
@@ -24,6 +26,7 @@ export const accountMail = v.object({
 const perOrganization = (type: string) =>
   type === "organization-invitation" ||
   type === "terms-of-use" ||
+  type === "privacy-policy" ||
   type === "archive-notice" ||
   type === "sandbox-closure-notice" ||
   type === "delinquency-notice";
@@ -80,6 +83,7 @@ export const inbox = internalQuery({
       "organization-invitation",
       "email-change",
       "terms-of-use",
+      "privacy-policy",
       "archive-notice",
       "sandbox-closure-notice",
       "delinquency-notice",
