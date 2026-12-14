@@ -6,6 +6,7 @@ import schema from "./schema";
 import { internal, api } from "./_generated/api";
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import { emitEvent } from "./lib/webhookOutbox";
+import { pools } from "./lib/operationCore";
 import { verifyWebhook, webhookEvents } from "../../packages/contracts/src/webhooks";
 import { fixture as xmlFixture } from "../../tests/helpers/nfe-corpus";
 import { processNfe } from "../../packages/fiscal-nfe/src/index";
@@ -946,4 +947,139 @@ it("preserva domínio e entrega quando a correlação opcional aponta para outro
   expect(warn).toHaveBeenCalledTimes(4);
   expect(JSON.stringify(warn.mock.calls)).not.toContain(endpoint.secret);
   warn.mockRestore();
+});
+it("does not count a delivery waiting in the pool as a lost answer, only a job that ended without it (#802)", async () => {
+  const f = await fixture(),
+    e = await f.create(),
+    d = await f.event(e.endpoint.id);
+  const sweep = async () => {
+    const current = await f.inspect(d._id);
+    vi.setSystemTime(Math.max(Date.now() + 120_001, current.nextAttemptAt + 120_001));
+    await f.t.mutation(internal.webhookDelivery.recover, {
+      deliveryId: d._id,
+      generation: current.generation,
+    });
+    return f.inspect(d._id);
+  };
+  await f.t.mutation(internal.webhookDelivery.dispatch, {
+    deliveryId: d._id,
+    generation: (await f.inspect(d._id)).generation,
+  });
+  const dispatched = await f.inspect(d._id);
+  expect(dispatched.workId).toBeTruthy();
+  // The pool has not run the job yet (another receiver holds every slot): it is still pending.
+  // Each sweep leaves the next check scheduled: the delivery is never left without a watchdog.
+  const pendingChecks = () =>
+    f.t.run(async (ctx) =>
+      (await ctx.db.system.query("_scheduled_functions").collect()).filter(
+        (job) =>
+          job.name.includes("webhookDelivery:recover") &&
+          job.state.kind === "pending" &&
+          job.scheduledTime > Date.now() &&
+          (job.args[0] as { deliveryId: string }).deliveryId === d._id,
+      ),
+    );
+  for (let i = 0; i < 8; i++) {
+    const swept = await sweep();
+    expect(swept).toMatchObject({ state: "queued", generation: dispatched.generation });
+    expect(swept.recoveries ?? 0).toBe(0);
+    expect(await pendingChecks()).toHaveLength(1);
+  }
+  // A job that ended without claiming the delivery (the action failed before its claim) is
+  // lost: that one counts, and the attempt is scheduled again.
+  const status = vi.spyOn(pools.webhook, "status").mockResolvedValue({ state: "finished" });
+  try {
+    expect(await sweep()).toMatchObject({
+      state: "retry_wait",
+      recoveries: 1,
+      code: "DELIVERY_UNCERTAIN",
+      generation: dispatched.generation + 1,
+    });
+  } finally {
+    status.mockRestore();
+  }
+});
+it("answers a person of another organization as if the endpoint or delivery did not exist", async () => {
+  const f = await fixture();
+  const { endpoint } = await f.create();
+  const delivery = await f.event(endpoint.id);
+  // Ids that exist nowhere: the same kind of document, deleted.
+  const gone = await f.t.run(async (ctx) => {
+    const e = (await ctx.db.get("webhookEndpoints", endpoint.id))!;
+    const d = (await ctx.db.get("webhookDeliveries", delivery._id))!;
+    const { _id: _e, _creationTime: _ec, ...endpointFields } = e;
+    const { _id: _d, _creationTime: _dc, ...deliveryFields } = d;
+    const endpointId = await ctx.db.insert("webhookEndpoints", endpointFields);
+    const deliveryId = await ctx.db.insert("webhookDeliveries", deliveryFields);
+    await ctx.db.delete("webhookEndpoints", endpointId);
+    await ctx.db.delete("webhookDeliveries", deliveryId);
+    return { endpointId, deliveryId };
+  });
+  const other = await f.t.mutation(internal.testing.operationProof.prepare, {
+    keyHash: await hashApiKey(`fnfe_${randomBytes(32).toString("base64url")}`),
+    suffix: crypto.randomUUID(),
+  });
+  const outsider = await person(f.t, other.organizationId, "owner");
+  const code = (promise: Promise<unknown>) =>
+    promise.then(
+      () => "OK",
+      (error: unknown) =>
+        error instanceof ConvexError ? (error.data as { code: string }).code : "ERROR",
+    );
+  type Client = Pick<typeof outsider, "query" | "mutation">;
+  const calls = (
+    client: Client,
+    endpointId: Id<"webhookEndpoints">,
+    deliveryId: Id<"webhookDeliveries">,
+  ) => [
+    client.query(api.webhooks.deliveries, {
+      endpointId,
+      paginationOpts: { numItems: 5, cursor: null },
+    }),
+    client.query(api.webhooks.attempts, { deliveryId }),
+    client.mutation(api.webhooks.update, {
+      endpointId,
+      expectedVersion: endpoint.version,
+      name: "Destino sintético",
+      url: "https://receiver.example.com/webhook",
+      events: [...webhookEvents],
+      active: false,
+    }),
+    client.mutation(api.webhooks.rotate, {
+      endpointId,
+      expectedVersion: endpoint.version,
+      overlapMs: 0,
+    }),
+    client.mutation(api.webhooks.test, { endpointId, key: "outsider-key-1" }),
+    client.mutation(api.webhooks.retry, {
+      deliveryId,
+      expectedGeneration: 0,
+      key: "outsider-key-1",
+    }),
+  ];
+  const foreign = await Promise.all(calls(outsider, endpoint.id, delivery._id).map(code));
+  const missing = await Promise.all(calls(outsider, gone.endpointId, gone.deliveryId).map(code));
+  expect(foreign).toEqual(missing);
+  expect(new Set(foreign)).toEqual(new Set(["NOT_FOUND"]));
+  // Without a session either: no UNAUTHENTICATED that only an existing id would get.
+  const anonymous = await Promise.all(calls(f.t, endpoint.id, delivery._id).map(code));
+  expect(new Set(anonymous)).toEqual(new Set(["NOT_FOUND"]));
+});
+it("recovers a delivery dispatched before the pool job was recorded as before (#802)", async () => {
+  const f = await fixture(),
+    e = await f.create(),
+    d = await f.event(e.endpoint.id);
+  const current = await f.inspect(d._id);
+  expect(current.workId).toBeUndefined();
+  vi.setSystemTime(current.nextAttemptAt + 120_001);
+  await f.t.mutation(internal.webhookDelivery.recover, {
+    deliveryId: d._id,
+    generation: current.generation,
+  });
+  expect(await f.inspect(d._id)).toMatchObject({
+    state: "retry_wait",
+    recoveries: 1,
+    code: "DELIVERY_UNCERTAIN",
+    generation: current.generation + 1,
+  });
 });

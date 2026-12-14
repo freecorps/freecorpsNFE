@@ -217,9 +217,11 @@ sonda antes/depois. Não basta o merge: o workflow precisa terminar com sucesso.
 
 Depois que a revisão serve, inclusive sem mudança publicada e no bootstrap, o
 publicador chama `termsOfUseNotice:start`, o aviso por e-mail de versão nova
-dos termos de uso ([ORGANIZATIONS.md](../plataforma/ORGANIZATIONS.md#termos-de-uso)),
+dos termos de uso e da política de privacidade
+([ORGANIZATIONS.md](../plataforma/ORGANIZATIONS.md#termos-de-uso)),
 e grava o desfecho em `termsOfUseNotice` no recibo (`none`, `disabled`,
-`started`, `resumed`, `done` ou `failed`). `failed` não reprova a publicação
+`started`, `resumed`, `done` ou `failed`), com o da política em
+`termsOfUseNotice.privacyPolicy`. `failed` não reprova a publicação
 nem a desfaz: a próxima publicação chama de novo, e a chamada é idempotente.
 
 O smoke da plataforma consulta backend, frontend e API até seis vezes, com três

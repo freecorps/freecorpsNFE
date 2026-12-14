@@ -538,7 +538,11 @@ describe("os avisos de arquivamento e encerramento (#621)", () => {
     // The first render that shows the page already has both notices above it: nothing of theirs
     // is still on its way to push it down.
     const page = screen.getByRole("heading", { name: "Página da organização" });
-    const notices = [...document.querySelectorAll(".gestao-closure")];
+    // The privacy policy notice shares the layout but depends on the day; it is proven in
+    // `terms/privacy-policy-notice.test.tsx`.
+    const notices = [...document.querySelectorAll(".gestao-closure")].filter(
+      (notice) => !notice.textContent?.includes("Nova política de privacidade"),
+    );
     expect(notices).toHaveLength(2);
     for (const notice of notices)
       expect(notice.compareDocumentPosition(page) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

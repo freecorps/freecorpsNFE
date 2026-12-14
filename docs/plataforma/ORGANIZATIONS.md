@@ -545,6 +545,26 @@ existiam têm até 12/01/2027, meia-noite de Brasília, para aceitar.
   hospedada independente (`APP_ENV=installation`) segue a regra de fora do
   desenvolvimento: Cloudflare e allowlist, ou nada com `EMAIL_MODE=disabled`.
 
+- **Aviso da política de privacidade (#753).** A seção 9 da política promete
+  o mesmo aviso, com 30 dias, a uma mudança no tratamento. A mesma chamada a
+  `start` abre, com as mesmas tabelas, lotes, canal e regras, uma varredura
+  para cada versão de `PRIVACY_POLICY_ARCHIVE` cujo aviso ainda é devido: a
+  que ainda não vale, ou que vale desde o dia da publicação (mudança exigida
+  por lei ou segurança, `shortNotice`, avisada nesse dia), e cujo arquivo não
+  registra `noticeWaived`, o motivo de o mantenedor dispensar o e-mail (uma
+  correção que não muda o tratamento, por exemplo). Cada versão tem a sua
+  varredura, então nem uma versão mais nova nem uma correção dispensada
+  cancelam o aviso de uma mudança anterior que ainda espera a vigência. Uma
+  versão que já vale, fora do dia da publicação, não é avisada. A política não
+  é aceita: toda organização aberta com proprietário ou administrador ativo
+  recebe, tenha ou não aceitado os termos. As linhas levam `subject:
+  "privacy-policy"`, a mensagem traz a data de publicação, a de vigência e o
+  link `/privacidade/<versão>`, e o coletor local usa o tipo `privacy-policy`.
+  O desfecho da versão mais nova devida volta em `privacyPolicy` na resposta
+  de `start` e em `termsOfUseNotice.privacyPolicy` no recibo. O campo
+  `subject` e o tipo `privacy-policy` do coletor ampliam o schema: depois de
+  gravados, um código anterior à #753 não publica mais.
+
 ### Aviso dos termos: linhas presas
 
 Duas situações deixam uma linha sem desfecho. `pending` antigo: o `deliver`
@@ -565,10 +585,17 @@ criadas antes de `before` (`stuck`), com `createdAt` e, nas `sending`,
 delas (`rows`), em qualquer estado, com `organizationId`, `state`,
 `recipients` e `withheld`, das que barraram mais destinatários para as que
 barraram menos; além das 100, não há página seguinte. `version` aceita
-outra versão; sem ela, vale a vigente.
+outra versão; sem ela, vale a vigente. Para o aviso da política, passe
+`"subject":"privacy-policy"` em `status` (sem `version`, vale a mais nova
+não dispensada, ainda que outra anterior também esteja em envio; passe
+`version` para ela) e em `resumePending`, que retoma todas as versões cujo
+aviso ainda é devido. Quando o aviso de uma versão deixa de ser devido (ela
+passou a valer, ou terminou o dia da publicação de uma versão de vigência
+imediata), `resumePending` não a retoma: as linhas `pending` que sobrarem
+ficam assim em `status`, sem envio, porque o aviso já não tem efeito.
 
 - **`pending`:** `bunx convex run termsOfUseNotice:resumePending '{}'
-  --deployment <deployment>` agenda de novo o envio das linhas `pending` da versão vigente criadas há mais de 60
+  --deployment <deployment>` agenda de novo o envio das linhas `pending` da versão vigente (na política, de todas as versões cujo aviso ainda é devido) criadas há mais de 60
   minutos (`olderThanMinutes` muda o prazo), até 100 por chamada; repita
   enquanto `resumed` não for zero. Repetir é seguro: só uma reserva da linha
   vence, então um envio original atrasado e o retomado não mandam duas vezes.

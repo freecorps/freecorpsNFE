@@ -192,6 +192,9 @@ destino pode assinar todo o catálogo de eventos. Chaves só
 operam dentro das próprias concessões. Humanos usam os helpers vigentes da
 plataforma, incluindo concessões de empresa e controle do projeto. Login por
 si só não autoriza gestão. Viewer e developer sem projeto concedido são negados.
+Quem não é membro da organização do destino, ao chamar pelo id de um destino ou
+de uma entrega, recebe `NOT_FOUND`, como para um id inexistente; a chave de
+outra organização já recebia `NOT_FOUND`.
 Após redução das concessões, a edição remove da seleção os eventos que não
 podem mais ser assinados. Desativar exige gestão do webhook, sem exigir a
 permissão de receber os eventos antigos quando a seleção permanece igual.
@@ -259,12 +262,18 @@ tolera até seis respostas perdidas ou leases vencidas (`DELIVERY_UNCERTAIN`).
 `Retry-After` aceita segundos ou data HTTP, limitado a 24 horas. Datas futuras
 são persistidas e respeitadas antes de enfileirar no Workpool, sem action
 dormindo. Lease é de 60 segundos. Resultado tardio de geração antiga ou lease
-vencida não altera a entrega atual. Recuperação de fila também tem orçamento.
-O Workpool de webhook existente limita a concorrência a quatro actions, para
-o deployment inteiro. Um receptor que não responde ocupa uma vaga por até 15
-segundos em cada uma das 16 tentativas, ao longo do dia; com muitos eventos
-para ele, a fila das outras organizações espera mais, e uma entrega que espera
-mais de dois minutos na fila conta como `DELIVERY_UNCERTAIN`.
+vencida não altera a entrega atual. Recuperação de fila também tem orçamento:
+seis respostas perdidas ou leases vencidas (`DELIVERY_UNCERTAIN`) encerram a
+entrega. A entrega que só espera vaga no Workpool não conta: dois minutos depois
+do despacho, a recuperação pergunta ao Workpool pelo trabalho, e enquanto ele
+está pendente ou rodando apenas confere de novo dois minutos depois, sem
+limite de vezes (#802). Só o
+trabalho que terminou sem reivindicar a entrega conta como perdido e volta a
+ser agendado. O Workpool de webhook existente limita a concorrência a quatro
+actions, para o deployment inteiro. Um receptor que não responde ocupa uma vaga
+por até 15 segundos em cada uma das 16 tentativas, ao longo do dia; com muitos
+eventos para ele, as entregas das outras organizações esperam mais na fila, sem
+falhar por isso.
 
 Há até três reenvios manuais, cada um auditado e idempotente pela chave e
 geração esperada. Podem reenviar inclusive uma entrega confirmada, avisando

@@ -1,5 +1,6 @@
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
+import { vWorkId } from "@convex-dev/workpool";
 import { scopeFields } from "./operationValues";
 import { eventType, subscriptionType, deliveryState } from "./webhookValues";
 export const webhookTables = {
@@ -61,6 +62,8 @@ export const webhookTables = {
     response: v.optional(v.string()),
     lastRetryKey: v.optional(v.string()),
     recoveries: v.optional(v.number()),
+    /** The Workpool job of the last dispatch: `recover` asks it whether the attempt is lost. */
+    workId: v.optional(vWorkId),
   })
     .index("by_endpointId", ["endpointId"])
     .index("by_endpointId_and_state_and_createdAt", ["endpointId", "state", "createdAt"])
