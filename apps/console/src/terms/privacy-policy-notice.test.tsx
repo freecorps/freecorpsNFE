@@ -22,6 +22,9 @@ const archive = {
   "politica-de-privacidade-2026-12-11": { since: "2026-12-11", effective: "2027-01-10" },
   "politica-de-privacidade-2026-12-13": { since: "2026-12-13", effective: "2027-01-12" },
 };
+/** The notice's text; it has no live role, since it is there when the page loads. */
+const notice = () =>
+  screen.getByText("Nova política de privacidade").closest(".ui-callout")?.textContent;
 /** An instant in Brasília, UTC−3. */
 const at = (local: string) => Date.parse(`${local}-03:00`);
 
@@ -39,7 +42,7 @@ describe("Aviso da política de privacidade no painel (#788)", () => {
 
   it("antes da vigência, diz cada versão e o dia em que passa a valer, com o link", () => {
     render(<PrivacyPolicyNotice now={at("2026-12-14T10:00:00")} archive={archive} />);
-    expect(screen.getByRole("status").textContent).toContain(
+    expect(notice()).toContain(
       "a versão de 11/12/2026 passa a valer em 10/01/2027 e a de 13/12/2026, em 12/01/2027",
     );
     expect(screen.getByRole("link", { name: "Ler a política de privacidade" })).toHaveProperty(
@@ -51,15 +54,15 @@ describe("Aviso da política de privacidade no painel (#788)", () => {
   it("no dia em que a primeira vale, sobra só a outra; a partir da última, some", () => {
     // 23h de 09/01 em Brasília já é 10/01 em UTC: a data é a de Brasília.
     render(<PrivacyPolicyNotice now={at("2027-01-09T23:30:00")} archive={archive} />);
-    expect(screen.getByRole("status").textContent).toContain("Até a primeira dessas datas");
+    expect(notice()).toContain("Até a primeira dessas datas");
     cleanup();
     render(<PrivacyPolicyNotice now={at("2027-01-10T00:00:00")} archive={archive} />);
-    expect(screen.getByRole("status").textContent).toContain(
+    expect(notice()).toContain(
       "a versão de 13/12/2026 passa a valer em 12/01/2027. Até lá, vale a versão em vigor hoje.",
     );
     cleanup();
     render(<PrivacyPolicyNotice now={at("2027-01-12T00:00:00")} archive={archive} />);
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByText("Nova política de privacidade")).toBeNull();
   });
 
   it("fechado, não volta para a mesma versão; volta quando sai outra mais nova", () => {
@@ -68,17 +71,17 @@ describe("Aviso da política de privacidade no painel (#788)", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Fechar aviso da política de privacidade" }),
     );
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByText("Nova política de privacidade")).toBeNull();
     cleanup();
     render(<PrivacyPolicyNotice now={now} archive={archive} />);
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByText("Nova política de privacidade")).toBeNull();
     cleanup();
     const newer = {
       ...archive,
       "politica-de-privacidade-2026-12-20": { since: "2026-12-20", effective: "2027-01-19" },
     };
     render(<PrivacyPolicyNotice now={at("2026-12-20T10:00:00")} archive={newer} />);
-    expect(screen.getByRole("status").textContent).toContain("19/01/2027");
+    expect(notice()).toContain("19/01/2027");
   });
 
   it("sem relógio injetado, some sozinho à meia-noite de Brasília do dia da vigência", () => {
@@ -86,11 +89,11 @@ describe("Aviso da política de privacidade no painel (#788)", () => {
     try {
       vi.setSystemTime(at("2027-01-11T23:59:00"));
       render(<PrivacyPolicyNotice archive={archive} />);
-      expect(screen.getByRole("status").textContent).toContain("12/01/2027");
+      expect(notice()).toContain("12/01/2027");
       act(() => {
         vi.advanceTimersByTime(2 * 60_000);
       });
-      expect(screen.queryByRole("status")).toBeNull();
+      expect(screen.queryByText("Nova política de privacidade")).toBeNull();
     } finally {
       vi.useRealTimers();
     }

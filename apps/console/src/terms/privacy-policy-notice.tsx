@@ -79,7 +79,6 @@ export function PrivacyPolicyNotice({
     <div className="gestao-closure">
       <Callout
         tone="info"
-        role="status"
         title="Nova política de privacidade"
         dismissLabel="Fechar aviso da política de privacidade"
         onDismiss={() => {
