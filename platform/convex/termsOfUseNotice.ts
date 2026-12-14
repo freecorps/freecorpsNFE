@@ -577,6 +577,7 @@ export const resumePending = internalMutation({
     const versions = dueVersions(kind).map((notice) => notice.version);
     let resumed = 0;
     for (const version of versions) {
+      if (resumed >= STUCK_LIST) break;
       const rows = await ctx.db
         .query("termsOfUseNotices")
         .withIndex("by_version_and_state_and_createdAt", (q) =>
@@ -589,7 +590,6 @@ export const resumePending = internalMutation({
       for (const row of rows)
         await ctx.scheduler.runAfter(0, internal.termsOfUseNotice.deliver, { noticeId: row._id });
       resumed += rows.length;
-      if (resumed >= STUCK_LIST) break;
     }
     return { version: versions[0] ?? null, resumed };
   },

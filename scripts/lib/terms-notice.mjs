@@ -24,7 +24,7 @@ export async function startTermsOfUseNotice(mutation, log = console) {
   }
   if (!OUTCOMES.has(value?.outcome)) {
     log.warn(
-      "terms of use notice: failed; the publication stands. Publish again or run termsOfUseNotice:start on this deployment (idempotent).",
+      "terms of use and privacy policy notices: failed; the publication stands. Publish again or run termsOfUseNotice:start on this deployment (idempotent).",
     );
     return { state: "failed", version: null, privacyPolicy: { state: "failed", version: null } };
   }
