@@ -139,6 +139,11 @@ const unescapeHtml = (value: string) =>
     .replaceAll("&gt;", ">")
     .replaceAll("&amp;", "&");
 
+// The day the guide last changed, as its page shows it (the <time> of app/lib/updated.server.ts,
+// from Git); null for the API reference and for a build without history.
+const guideModified = (html: string) =>
+  /<p class="page-updated">[^]*?<time datetime="(\d{4}-\d{2}-\d{2})"/i.exec(html)?.[1] ?? null;
+
 // schema.org data for a published guide or reference page (#707, with the indexing of #420):
 // the article, who publishes it, when it last changed (the <time> the page shows, from Git) and
 // the trail back to the docs home. Like the canonical and Open Graph tags, only in a build with
@@ -148,9 +153,7 @@ export function guideStructuredData(html: string, origin: string, path: string) 
   const headline = unescapeHtml(title).replace(/ · Freecorps Fiscal$/, "");
   const url = `${origin}${path}`;
   const home = `${origin}/docs/`;
-  const modified = /<p class="page-updated">[^]*?<time datetime="(\d{4}-\d{2}-\d{2})"/i.exec(
-    html,
-  )?.[1];
+  const modified = guideModified(html);
   const article = {
     "@type": "TechArticle",
     headline,
@@ -441,10 +444,14 @@ export function publicSitePlugin(origin = process.env.PUBLIC_SITE_ORIGIN, docs =
               `${guideStructuredData(html, publishedOrigin, pagePath(fileName))}</head>`,
             )
           : html;
+      // <lastmod> of the sitemap: the same day the guide shows, so a crawler revisits what changed.
+      const modified = new Map<string, string>();
       for (const [fileName, bytes] of files) {
         const html = fileName.endsWith(".html")
           ? docsRobots(new TextDecoder().decode(bytes), fileName)
           : null;
+        const day = html && pages.includes(fileName) ? guideModified(html) : null;
+        if (day) modified.set(pagePath(fileName), day);
         this.emitFile({
           type: "asset",
           fileName,
@@ -528,7 +535,7 @@ export function publicSitePlugin(origin = process.env.PUBLIC_SITE_ORIGIN, docs =
       this.emitFile({
         type: "asset",
         fileName: "sitemap.xml",
-        source: `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${paths.map((path) => `<url><loc>${publishedOrigin}${path}</loc></url>`).join("")}</urlset>`,
+        source: `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${paths.map((path) => `<url><loc>${publishedOrigin}${path}</loc>${modified.has(path) ? `<lastmod>${modified.get(path)}</lastmod>` : ""}</url>`).join("")}</urlset>`,
       });
     },
     // The legal pages start from the built console.html, which Vite's HTML plugin adds to the

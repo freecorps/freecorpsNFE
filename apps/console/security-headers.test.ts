@@ -59,6 +59,25 @@ describe("cabeçalhos de segurança nas respostas do Worker", () => {
     expectProtected(auth);
   });
 
+  it("leva a landing e os guias do host da API para o site, sem tocar nas rotas da API", async () => {
+    const env = { ...installation, ASSETS: assets };
+    for (const path of ["/", "/docs", "/docs/conceitos?gclid=abc"]) {
+      const moved = await installed(edge(`${installation.API_ORIGIN}${path}`), env);
+      expect(moved.status, path).toBe(301);
+      expect(moved.headers.get("Location"), path).toBe(`${installation.CONSOLE_ORIGIN}${path}`);
+      expectProtected(moved);
+    }
+    // Not a read of a page: the API's own 404, as before.
+    const posted = await installed(
+      new Request(`${installation.API_ORIGIN}/`, { method: "POST" }),
+      env,
+    );
+    expect(posted.status).toBe(404);
+    const route = await installed(edge(`${installation.API_ORIGIN}/nao-existe`), env);
+    expect(route.status).toBe(404);
+    expect(route.headers.get("Location")).toBeNull();
+  });
+
   it("substitui o que o backend manda ao repassar a API, sem mudar status nem corpo", async () => {
     vi.stubGlobal(
       "fetch",
