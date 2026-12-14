@@ -50,6 +50,7 @@ import {
   stripeEventState,
   stripeRefundAction,
   stripeReversal,
+  type StripeCharge,
   type StripeConnectionConfig,
 } from "./lib/stripeValues";
 
@@ -864,12 +865,30 @@ async function reversed(ctx: QueryCtx, event: Doc<"stripeEvents">) {
   );
 }
 
-/** Whether another connection of the company and environment already issued the charge. */
+/**
+ * Whether another connection of the company and environment, in any project, already issued this
+ * payment: the same charge id, or the same PaymentIntent under another id (`cs_…` and `in_…`). An
+ * NFS-e the tax authority rejected does not count: the payment still has no note, and the
+ * connection that issues next keeps it.
+ *
+ * Every issuance runs this in the same transaction that marks its own row `issued`. Each row of
+ * the other connection with this charge (recorded when its event arrived) is in the index range
+ * read here, so two connections issuing at once conflict and Convex reruns the second one, which
+ * then reads the first `issued`.
+ */
 async function issuedElsewhere(
   ctx: QueryCtx,
   connection: Doc<"stripeConnections">,
-  chargeId: string,
+  charge: StripeCharge,
 ) {
+  const holds = async (rows: Doc<"stripeEvents">[]) => {
+    for (const e of rows) {
+      if (e.state !== "issued") continue;
+      const issuance = e.issuanceId ? await ctx.db.get("issuances", e.issuanceId) : null;
+      if (issuance?.state !== "rejected") return true;
+    }
+    return false;
+  };
   const others = await ctx.db
     .query("stripeConnections")
     .withIndex("by_companyId_and_environment", (q) =>
@@ -881,10 +900,15 @@ async function issuedElsewhere(
     const rows = await ctx.db
       .query("stripeEvents")
       .withIndex("by_connectionId_and_chargeId", (q) =>
-        q.eq("connectionId", other._id).eq("chargeId", chargeId),
+        q.eq("connectionId", other._id).eq("chargeId", charge.id),
       )
       .take(20);
-    if (rows.some((e) => e.state === "issued")) return true;
+    if (await holds(rows)) return true;
+    if (
+      charge.paymentIntentId &&
+      (await holds(await chargeRowsOf(ctx, other._id, charge.paymentIntentId)))
+    )
+      return true;
   }
   return false;
 }
@@ -948,19 +972,18 @@ export const issueEvent = internalMutation({
       });
       return null;
     }
-    // A mixed invoice is held in the connection of each application; released in more than one,
-    // it would become two NFS-e of the same payment. The first one issued keeps it.
-    if (scope !== "in") {
-      const issued = await issuedElsewhere(ctx, connection, event.charge.id);
-      if (issued) {
-        await ctx.db.patch("stripeEvents", event._id, {
-          state: "ignored",
-          code: "DUPLICATE_CHARGE",
-          missing: undefined,
-          updatedAt: now,
-        });
-        return null;
-      }
+    // One payment reaches every connection of the endpoints that receive it: two connections of
+    // the company with no product scope, or a mixed invoice released in more than one. Each would
+    // issue its own NFS-e (in another project, under another idempotency key). The first one
+    // issued keeps it.
+    if (await issuedElsewhere(ctx, connection, event.charge)) {
+      await ctx.db.patch("stripeEvents", event._id, {
+        state: "ignored",
+        code: "DUPLICATE_CHARGE",
+        missing: undefined,
+        updatedAt: now,
+      });
+      return null;
     }
     const customer = event.charge.customer;
     const municipalityCode =

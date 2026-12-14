@@ -285,6 +285,22 @@ ordem de chegada nem de o `invoice.paid` trazer o PaymentIntent (desde a API
 cobrança cujo PaymentIntent já está numa linha emitida, na fila, pendente ou com
 falha fica `DUPLICATE_CHARGE`.
 
+O mesmo pagamento também chega a cada conexão cujo endpoint o recebe: duas
+conexões da empresa e do ambiente na mesma conta Stripe, sem escopo por produto,
+recebem as mesmas cobranças, inclusive em projetos diferentes. Antes de emitir,
+a conexão confere as outras conexões da empresa e do ambiente; se uma delas já
+emitiu a cobrança, pelo mesmo id ou pelo mesmo PaymentIntent, a linha fica
+`ignored` com `DUPLICATE_CHARGE` e o reembolso segue só a conexão que emitiu.
+A primeira a emitir fica com a nota; se o fisco rejeitar essa NFS-e, ela
+deixa de contar, e a próxima conexão que emitir, em outro projeto, fica com o
+pagamento (no mesmo projeto a chave de idempotência é a mesma: emita de novo
+pela primeira conexão). Entre conexões, o Checkout com fatura só se
+reconhece pelo PaymentIntent: se uma conexão emite só faturas e a outra só
+checkouts, e o `invoice.paid` chega sem PaymentIntent antes do
+`invoice_payment.paid`, as duas emitem. Conexões que recebem os mesmos eventos
+devem ligar os mesmos gatilhos ou separar as cobranças pelo
+[escopo por produto](#escopo-por-produto).
+
 Quando o checkout cede a nota, ela depende do `invoice.paid`: o endpoint
 precisa receber esse evento (passo 2 de [Configurar](#configurar)), senão o
 checkout fica `CHECKOUT_INVOICED` e nenhuma nota sai. O tomador vem dos campos
