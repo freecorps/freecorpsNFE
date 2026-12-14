@@ -579,7 +579,16 @@ describe("importXml", () => {
       uploads: 0,
       confirmations: 0,
       operationsCreated: 0,
+      /** The bytes arrive and are stored, but the answer is lost. */
       failUpload: false,
+      /** The bytes never arrive: nothing changes on the server. */
+      dropUpload: false,
+      /** The reservation expires while the bytes are on their way. */
+      expireOnUpload: false,
+      /** Confirmations whose answer is lost after the operation exists. */
+      loseConfirmations: 0,
+      /** What the reservation declared, when another content was reserved under the key. */
+      reservedSha256: sha256(xml),
       loseConfirmation: false,
       loseReservation: false,
     };
@@ -587,7 +596,7 @@ describe("importXml", () => {
       id: "file",
       name: "nota.xml",
       size: xml.byteLength,
-      sha256: sha256(xml),
+      sha256: state.reservedSha256,
       state: state.file,
       operationId: state.operationId,
       generation: state.operationId ? 1 : 0,
@@ -612,6 +621,14 @@ describe("importXml", () => {
         ok({ url: `${origin}/v1/import-upload`, token: "u".repeat(72), expiresAt: 3 }),
       "POST /v1/import-upload": (_, init) => {
         expect(new Uint8Array(init.body as Uint8Array)).toEqual(xml);
+        if (state.expireOnUpload) {
+          state.file = "expired";
+          throw new TypeError("connection reset");
+        }
+        if (state.dropUpload) {
+          state.dropUpload = false;
+          throw new TypeError("connection refused");
+        }
         state.uploads++;
         state.file = "uploaded";
         if (state.failUpload) {
@@ -627,8 +644,9 @@ describe("importXml", () => {
           state.operationsCreated++;
           state.file = "queued";
         }
-        if (state.loseConfirmation) {
+        if (state.loseConfirmation || state.loseConfirmations > 0) {
           state.loseConfirmation = false;
+          state.loseConfirmations--;
           throw new TypeError("connection reset");
         }
         return ok({ operationId: state.operationId, reused: state.confirmations > 1 });
@@ -718,19 +736,12 @@ describe("importXml", () => {
 
   it("um envio que não chegou falha e a repetição com a mesma chave envia de novo", async () => {
     const { send, state } = importApi();
-    let refuse = true;
-    const routes = send.getMockImplementation()!;
-    send.mockImplementation(async (input, init) => {
-      if (refuse && href(input).endsWith("/v1/import-upload")) {
-        refuse = false;
-        throw new TypeError("connection refused");
-      }
-      return routes(input, init);
-    });
+    state.dropUpload = true;
     await expect(
       client(send).importXml({ companyId: "company", files }, { idempotencyKey: "pedido-42" }),
     ).rejects.toMatchObject({ code: "NETWORK_ERROR" });
-    expect(state).toMatchObject({ file: "reserved", confirmations: 0 });
+    // A releitura mostrou o arquivo ainda reservado: nada foi guardado nem confirmado.
+    expect(state).toMatchObject({ file: "reserved", uploads: 0, confirmations: 0 });
 
     const again = await client(send).importXml(
       { companyId: "company", files },
@@ -738,6 +749,81 @@ describe("importXml", () => {
     );
     expect(again.reused).toBe(true);
     expect(state).toMatchObject({ uploads: 1, confirmations: 1, operationsCreated: 1 });
+  });
+
+  it("um envio falho cuja reserva venceu no caminho falha com UPLOAD_EXPIRED", async () => {
+    const { send, state } = importApi();
+    state.expireOnUpload = true;
+    const failure = await client(send)
+      .importXml({ companyId: "company", files }, { idempotencyKey: "pedido-42" })
+      .catch((error: unknown) => error);
+    expect(failure).toMatchObject({ code: "UPLOAD_EXPIRED" });
+    expect((failure as Error).cause).toMatchObject({ code: "NETWORK_ERROR" });
+    expect(state).toMatchObject({ uploads: 0, confirmations: 0 });
+  });
+
+  it("duas confirmações sem resposta: a nova leitura acha a operação e não confirma de novo", async () => {
+    const { send, state } = importApi();
+    // A primeira releitura ainda não vê a operação; a confirmação seguinte também se perde.
+    const routes = send.getMockImplementation()!;
+    let hide = true;
+    send.mockImplementation(async (input, init = {}) => {
+      if (href(input).endsWith("/v1/imports/import") && state.confirmations === 1 && hide) {
+        hide = false;
+        return ok({
+          id: "import",
+          createdAt: 1,
+          files: [
+            {
+              ...(await (await routes(input, init)).json()).data.files[0],
+              operationId: null,
+              state: "uploaded",
+            },
+          ],
+        });
+      }
+      return routes(input, init);
+    });
+    state.loseConfirmations = 2;
+    const result = await client(send).importXml(
+      { companyId: "company", files },
+      { idempotencyKey: "pedido-42", wait: false },
+    );
+    expect(result.batch.files[0]).toMatchObject({ operationId: "op" });
+    expect(state).toMatchObject({ confirmations: 2, operationsCreated: 1 });
+  });
+
+  it("duas confirmações sem resposta e nenhuma operação no lote: o erro volta", async () => {
+    const { send, state } = importApi();
+    intercept(
+      send,
+      "/confirm",
+      () => new Response("Bad Gateway", { status: 502 }),
+      () => new Response("Gateway Timeout", { status: 504 }),
+    );
+    await expect(
+      client(send).importXml(
+        { companyId: "company", files },
+        { idempotencyKey: "pedido-42", wait: false },
+      ),
+    ).rejects.toMatchObject({ status: 504 });
+    expect(state).toMatchObject({ confirmations: 0, operationsCreated: 0 });
+    // Três leituras do lote: a inicial e uma depois de cada confirmação perdida.
+    expect(
+      send.mock.calls.filter(([url]) => href(url).endsWith("/v1/imports/import")),
+    ).toHaveLength(3);
+  });
+
+  it("recusa enviar bytes a um arquivo reservado para outro conteúdo", async () => {
+    const { send, state } = importApi();
+    state.reservedSha256 = "b".repeat(64);
+    await expect(
+      client(send).importXml({ companyId: "company", files }, { idempotencyKey: "pedido-42" }),
+    ).rejects.toMatchObject({
+      code: "IDEMPOTENCY_CONFLICT",
+      detail: expect.stringContaining("reserva outro conteúdo"),
+    });
+    expect(send.mock.calls.some(([url]) => href(url).endsWith("/upload"))).toBe(false);
   });
 
   /** Answers the next calls to `suffix` with `answers`, in order, before the fake API. */

@@ -280,6 +280,21 @@ const uncertain = (error: unknown) =>
   error instanceof FreecorpsError &&
   (["NETWORK_ERROR", "TIMEOUT"].includes(error.code) || [502, 503, 504].includes(error.status));
 
+/** The reservation lasted its 24 hours: only a new key imports the file again. */
+const uploadExpired = (name: string, cause?: unknown) =>
+  new FreecorpsError(
+    0,
+    "UPLOAD_EXPIRED",
+    null,
+    false,
+    null,
+    [],
+    null,
+    null,
+    `a reserva de ${name} venceu; importe com outra chave de idempotência`,
+    cause === undefined ? {} : { cause },
+  );
+
 export type ImportBatch = ResponseOf<"getImport">["data"];
 export interface ImportXmlFile {
   /** File name, ending in `.xml`. */
@@ -352,18 +367,22 @@ export async function importXml(
   for (const [index, fileId] of reserved.fileIds.entries()) {
     const path = { importId, fileId };
     let file = fileOf(batch, fileId);
-    if (file.state === "expired")
+    const local = files[index]!;
+    // The API refuses other content under the same key (IDEMPOTENCY_CONFLICT); this check only
+    // makes sure no byte goes to a file reserved for something else, with a clear message.
+    if (file.size !== local.size || file.sha256 !== local.sha256)
       throw new FreecorpsError(
         0,
-        "UPLOAD_EXPIRED",
+        "IDEMPOTENCY_CONFLICT",
         null,
         false,
         null,
         [],
         null,
         null,
-        `a reserva de ${file.name} venceu; importe com outra chave de idempotência`,
+        `a chave ${idempotencyKey} reserva outro conteúdo para ${file.name}; use outra chave`,
       );
+    if (file.state === "expired") throw uploadExpired(file.name);
     if (file.state === "reserved") {
       // A new ticket replaces the previous one of the same file, so asking again is harmless.
       const { data: ticket } = await admitted(
@@ -376,7 +395,8 @@ export async function importXml(
         // A lost answer may hide stored bytes: the persisted state decides (IMPORTS.md).
         batch = await reread(error);
         file = fileOf(batch, fileId);
-        if (file.state === "reserved" || file.state === "expired") throw error;
+        if (file.state === "expired") throw uploadExpired(file.name, error);
+        if (file.state === "reserved") throw error;
       }
     }
     let operationId = file.operationId;
@@ -395,7 +415,17 @@ export async function importXml(
         // The confirmation may have landed. Read first; a repeated confirmation answers the
         // operation it accepted the first time, never a second one (IMPORTS.md).
         batch = await reread(error);
-        operationId = fileOf(batch, fileId).operationId ?? (await confirm());
+        operationId = fileOf(batch, fileId).operationId;
+        if (operationId === null)
+          try {
+            operationId = await confirm();
+          } catch (again) {
+            // Lost twice: one more read decides, and without an operation the error stands.
+            if (!uncertain(again)) throw again;
+            batch = await reread(again);
+            operationId = fileOf(batch, fileId).operationId;
+            if (operationId === null) throw again;
+          }
       }
     }
     operationIds.push(operationId);

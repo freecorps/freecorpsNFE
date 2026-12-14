@@ -481,9 +481,14 @@ idempotência; os métodos só decidem o passo seguinte
   `expired` falha com `UPLOAD_EXPIRED`. O ticket e a confirmação não têm
   retentativa automática no `call`, mas um 429 da admissão os repete depois do
   `Retry-After` (até 60 s, três vezes), porque a recusa vem antes de qualquer
-  efeito. Um envio com resposta perdida relê o lote e segue se o arquivo ficou
-  `uploaded`. Uma confirmação sem resposta (rede, prazo ou 502/503/504) relê
-  o lote antes de repetir, e a repetição devolve a operação da primeira
+  efeito. Antes de enviar, confere tamanho e SHA-256 de cada XML com o lote:
+  outro conteúdo sob a mesma chave falha com `IDEMPOTENCY_CONFLICT`, como a
+  reserva no servidor já recusa. Um envio com resposta perdida relê o lote e
+  segue se o arquivo ficou `uploaded`; se a reserva venceu no caminho, falha
+  com `UPLOAD_EXPIRED`. Uma confirmação sem resposta (rede, prazo ou 502/503/504) relê
+  o lote antes de repetir, e a repetição devolve a operação da primeira; se
+  a repetição também ficar sem resposta, uma nova leitura decide, e sem
+  operação no lote o erro volta
   ([IMPORTS.md](../plataforma/IMPORTS.md)). Se a releitura falhar, o erro dela
   traz o do passo perdido em `cause`. O `WAIT_TIMEOUT` diz o `importId`. Repetir a chamada
   inteira com a mesma chave e os mesmos arquivos retoma a mesma importação, sem
