@@ -7239,7 +7239,7 @@
       "get": {
         "operationId": "getIssuanceReadiness",
         "summary": "Consultar prontidão da emissão",
-        "description": "Diz se a empresa pode emitir NFS-e no ambiente da chave antes do pedido. `ready` é `false` quando alguma verificação que não depende do pedido o recusaria; `blockers` traz cada uma na ordem em que o `createIssuance` recusa, com o código de erro que ele responderia e uma causa estável (perfil NFS-e ausente, certificado A1 ausente, vencido ou inutilizável, produção não liberada ou bloqueada para a empresa, emissão fiscal desligada na instalação, plano sem produção, empresa de demonstração). `transport` e `fiscalValidity` dizem se a nota teria validade fiscal: no sandbox ela é simulada. `profile` lista as atividades do perfil (até 50), cujo `code` vai em `activityCode`, e diz se o pedido precisa de `issuerEmail` e quando leva `issRate`. Rota, IBS/CBS, datas e valores dependem do pedido e só ele confere. Exige `documents:issue`.",
+        "description": "Diz se a empresa pode emitir NFS-e no ambiente da chave antes do pedido. `ready` é `false` quando alguma verificação que não depende do pedido o recusaria; `blockers` traz cada uma na ordem em que o `createIssuance` recusa, com o código de erro que ele responderia e uma causa estável: produção não liberada, bloqueada ou com a emissão fiscal desligada na instalação, plano ausente, fora da vigência ou sem produção, inventário de capacidade pendente, empresa de demonstração, perfil NFS-e ausente, certificado A1 ausente, vencido ou inutilizável, termos de uso pendentes. `transport` e `fiscalValidity` dizem se a nota teria validade fiscal: no sandbox ela é simulada. `profile` lista as atividades do perfil (até 50), cujo `code` vai em `activityCode`, e diz se o pedido precisa de `issuerEmail`, quando leva `issRate` e se a exportação exige `invoiceDate`. Atividade, rota, IBS/CBS, datas, valores e o volume contra estoque, cotas e taxa dependem do pedido e só ele confere. Sem plano sob a política de capacidade, ou com a organização arquivada, a própria leitura é recusada, como toda chamada REST da organização. Exige `documents:issue`.",
         "parameters": [
           {
             "name": "X-Environment",
@@ -7299,6 +7299,7 @@
                       "version": 3,
                       "issuerEmailRequired": false,
                       "issRate": "always",
+                      "invoiceDate": "not-allowed",
                       "activities": [
                         {
                           "code": "010101",
@@ -27283,7 +27284,7 @@
               },
               "ready": {
                 "type": "boolean",
-                "description": "true quando nenhuma das verificações que não dependem do pedido o recusaria; o pedido ainda confere atividade, rota, datas e valores."
+                "description": "true quando nenhuma verificação que não depende do pedido o recusaria. O pedido ainda confere atividade, rota, IBS/CBS, datas e valores, e o volume contra o estoque, as cotas e a taxa de operações. Sem plano sob a política de capacidade, ou com a organização arquivada, a própria leitura é recusada como toda chamada REST da organização."
               },
               "blockers": {
                 "type": "array",
@@ -27292,11 +27293,11 @@
                   "properties": {
                     "code": {
                       "type": "string",
-                      "description": "Código de erro que o POST /v1/issuances responderia: ISSUANCE_PRODUCTION_DISABLED, PLAN_REQUIRED, ISSUANCE_DEMONSTRATION_DENIED, NFSE_PROFILE_REQUIRED ou CERTIFICATE_UNAVAILABLE."
+                      "description": "Código de erro que o POST /v1/issuances responderia por este motivo: ISSUANCE_PRODUCTION_DISABLED, SCOPE_DENIED (plano, vigência, inventário de capacidade ou termos de uso), ISSUANCE_DEMONSTRATION_DENIED, NFSE_PROFILE_REQUIRED ou CERTIFICATE_UNAVAILABLE."
                     },
                     "cause": {
                       "type": "string",
-                      "description": "Causa estável: PRODUCTION_NOT_RELEASED, PRODUCTION_BLOCKED, FISCAL_ISSUANCE_DISABLED, PLAN_REQUIRED, DEMONSTRATION_COMPANY, PROFILE_MISSING, CERTIFICATE_MISSING, CERTIFICATE_EXPIRED ou CERTIFICATE_UNUSABLE."
+                      "description": "Causa estável: PRODUCTION_NOT_RELEASED, PRODUCTION_BLOCKED, FISCAL_ISSUANCE_DISABLED, PLAN_REQUIRED, PLAN_INACTIVE, CAPACITY_INVENTORY_REQUIRED, PLAN_WITHOUT_PRODUCTION, DEMONSTRATION_COMPANY, PROFILE_MISSING, CERTIFICATE_MISSING, CERTIFICATE_EXPIRED, CERTIFICATE_UNUSABLE ou TERMS_OF_USE_REQUIRED."
                     },
                     "message": {
                       "type": "string"
@@ -27305,7 +27306,7 @@
                   "required": ["code", "cause", "message"],
                   "additionalProperties": false
                 },
-                "description": "Na ordem em que o pedido recusa; o primeiro é o código que ele responderia."
+                "description": "Na ordem em que o pedido recusa; o primeiro é o erro que ele responderia."
               },
               "profile": {
                 "anyOf": [
@@ -27325,6 +27326,11 @@
                         "type": "string",
                         "enum": ["always", "when-withheld"],
                         "description": "Mercado interno: always exige issRate em todo pedido; when-withheld só com issWithheld true e recusa nos demais. Exportação não leva issRate."
+                      },
+                      "invoiceDate": {
+                        "type": "string",
+                        "enum": ["required-on-export", "not-allowed"],
+                        "description": "required-on-export: a exportação em moeda estrangeira exige invoiceDate, porque a regra de câmbio do perfil usa a PTAX da data da fatura; not-allowed: o pedido não leva invoiceDate."
                       },
                       "activities": {
                         "maxItems": 50,
@@ -27368,7 +27374,13 @@
                         }
                       }
                     },
-                    "required": ["version", "issuerEmailRequired", "issRate", "activities"],
+                    "required": [
+                      "version",
+                      "issuerEmailRequired",
+                      "issRate",
+                      "invoiceDate",
+                      "activities"
+                    ],
                     "additionalProperties": false
                   },
                   {

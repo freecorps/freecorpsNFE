@@ -10,8 +10,9 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import { baseEnvironment } from "./lib/environmentAccess";
-import { checkCapacity, reserveCapacity } from "./lib/capacityCore";
-import { productionPlanMissing, requireProductionPlan } from "./lib/usageCore";
+import { capacityAdmission, checkCapacity, reserveCapacity } from "./lib/capacityCore";
+import { activePlanRefusal, productionPlanMissing, requireProductionPlan } from "./lib/usageCore";
+import { termsOfUseRefusal } from "./lib/termsOfUse";
 import {
   buildSnapshot,
   municipalReadingsFor,
@@ -24,6 +25,7 @@ import {
   issuanceCertificate,
   issuanceEvent,
   issuanceView,
+  invoiceDateRule,
   issuerRefusals,
   normalizeIssuanceInput,
   PRODUCTION_TARGET,
@@ -171,7 +173,7 @@ export async function requestIssuance(
   if (!company) return deny("NOT_FOUND");
   const profile = await nfseProfileOf(ctx, scope.companyId);
   const [refusal] = issuerRefusals(company, profile);
-  if (refusal) return deny(ISSUANCE_BLOCKERS[refusal].code);
+  if (refusal) return deny(ISSUANCE_BLOCKERS[refusal].refusal);
   // Only narrows the type: `issuerRefusals` already named a missing profile.
   if (!profile) return deny("NFSE_PROFILE_REQUIRED");
   const transport = transportModeFor(scope);
@@ -386,13 +388,18 @@ export async function requestCancellation(
 /**
  * What an API key learns before asking for an issuance (`GET /v1/issuance-readiness`): whether
  * a request for the company and environment would get past the checks that do not depend on the
- * request, and, when not, every blocker in the order the request refuses them, so the first one is
- * the code the request would answer. Each blocker comes from the same predicate `requestIssuance`
- * calls; route, IBS/CBS, Campinas fields, dates and amounts depend on the request and are checked
- * only there. It also lists the profile's activities with what a request needs from them. Access
- * is the request's own (`documents:issue`, environment, company in the key, active grant), and a
- * production that does not exist for the company answers `NOT_FOUND` here too. `now` is the
- * instant the certificate validity is read at, from the caller: a query does not read the clock.
+ * request, and, when not, every blocker in the order the request meets them, so the first one is
+ * the error the request would answer. Each blocker comes from the same predicate the request calls,
+ * in its order: the production gate, the capacity admission of the organization (plan, term and
+ * inventory, before any volume is counted), the production plan, the company and its profile, the
+ * A1 of a real transport, then what `operations.reserve` checks (plan term, terms of use). Route,
+ * IBS/CBS, Campinas fields, dates and amounts depend on the request; whether the volume fits the
+ * stock, the quotas and the rate depends on it and on the moment: only the request checks them.
+ * It also lists the profile's activities with what a request needs from them. Access is the
+ * request's own (`documents:issue`, environment, company in the key, active grant), an archived
+ * organization gets the same refusal, and a production that does not exist for the company
+ * answers `NOT_FOUND` here too. `now` is the instant the validities are read at, from the caller:
+ * a query does not read the clock.
  */
 export async function issuanceReadiness(
   ctx: QueryCtx,
@@ -403,19 +410,27 @@ export async function issuanceReadiness(
   const scope = scopeOf(scopeArgs);
   await issuanceAccess(ctx, scope, "issue", keyHash);
   const gate = await productionGateRefusal(ctx, scope, "issue");
+  // `checkCapacity` of the request, without the quantity: the files and the database bytes share
+  // the same plan and inventory.
+  const capacity = (await capacityAdmission(ctx, scope.organizationId, "filesBytes", now)).refusal;
   const company = await ctx.db.get("companies", scope.companyId);
   if (!company) return deny("NOT_FOUND");
   const profile = await nfseProfileOf(ctx, scope.companyId);
   const transport = transportModeFor(scope);
   const certificate = transport === "simulated" ? null : await issuanceCertificate(ctx, scope, now);
-  const causes: IssuanceBlockerCause[] = [
+  const causes = new Set<IssuanceBlockerCause>([
     ...(gate ? [gate] : []),
+    ...(capacity ? [capacity] : []),
     ...((await productionPlanMissing(ctx, scope.organizationId, scope.environment))
-      ? (["PLAN_REQUIRED"] as const)
+      ? (["PLAN_WITHOUT_PRODUCTION"] as const)
       : []),
     ...issuerRefusals(company, profile),
     ...(certificate && "cause" in certificate ? [certificate.cause] : []),
-  ];
+  ]);
+  // `operations.reserve`, after the snapshot and the certificate; the same plan state counts once.
+  const active = await activePlanRefusal(ctx, scope.organizationId, now);
+  if (active) causes.add(active);
+  if (await termsOfUseRefusal(ctx, scope.organizationId, now)) causes.add("TERMS_OF_USE_REQUIRED");
   return {
     companyId: scope.companyId,
     environment: scope.environment,
@@ -423,13 +438,14 @@ export async function issuanceReadiness(
     // Only the production transport gives the invoice fiscal validity; the sandbox simulates it
     // or, for an allowed company, talks to the tax authority's homologation.
     fiscalValidity: transport === "producao",
-    ready: causes.length === 0,
-    blockers: causes.map(issuanceBlocker),
+    ready: causes.size === 0,
+    blockers: [...causes].map(issuanceBlocker),
     profile: profile
       ? {
           version: profile.version,
           issuerEmailRequired: !profile.issuerEmail,
           issRate: issRateRule(profile),
+          invoiceDate: invoiceDateRule(profile),
           // At most `MAX_ACTIVITIES` (50) by the profile's own rule: one bounded list, no page.
           activities: profile.activities.map((activity) => ({
             code: activity.code,

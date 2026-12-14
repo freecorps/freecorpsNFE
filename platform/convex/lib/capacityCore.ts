@@ -182,14 +182,22 @@ export const capacityEvent = (
     )
     .unique();
 
-export async function capacityPlan(
+/** Why the organization's plan refuses new fiscal work, whatever its volume. */
+export type CapacityRefusal = "PLAN_REQUIRED" | "PLAN_INACTIVE" | "CAPACITY_INVENTORY_REQUIRED";
+/**
+ * The plan under the capacity policy, or why it refuses at `now`, without throwing. An archived
+ * organization still throws `ORGANIZATION_ARCHIVED`, as every caller answers it. `capacityPlan`
+ * and the issuance readiness read it, so the refusal and the reading never disagree.
+ */
+export async function capacityPlanState(
   ctx: QueryCtx,
   organizationId: Id<"organizations">,
+  now: number,
   admitted = false,
   options: CustodyOption = {},
-) {
+): Promise<{ plan: PlanRow; refusal: null } | { plan: null; refusal: CapacityRefusal }> {
   if (options.archived !== "allowed") await assertOrganizationHot(ctx, organizationId);
-  if (!(await capacityPolicy(ctx))) return null;
+  if (!(await capacityPolicy(ctx))) return { plan: null, refusal: null };
   const plan = await planRow(ctx, organizationId);
   if (
     !plan?.catalogTier ||
@@ -197,10 +205,38 @@ export async function capacityPlan(
     Object.values(plan.capacity).some((n) => !Number.isSafeInteger(n) || n < 0) ||
     Object.values(plan.limits).some((n) => n === null || !Number.isSafeInteger(n) || n < 0)
   )
-    deny("PLAN_REQUIRED");
-  if (!admitted && (plan.startsAt > Date.now() || planEnded(plan, Date.now())))
-    deny("PLAN_INACTIVE");
-  return plan;
+    return { plan: null, refusal: "PLAN_REQUIRED" };
+  if (!admitted && (plan.startsAt > now || planEnded(plan, now)))
+    return { plan: null, refusal: "PLAN_INACTIVE" };
+  return { plan, refusal: null };
+}
+export async function capacityPlan(
+  ctx: QueryCtx,
+  organizationId: Id<"organizations">,
+  admitted = false,
+  options: CustodyOption = {},
+) {
+  const state = await capacityPlanState(ctx, organizationId, Date.now(), admitted, options);
+  return state.refusal ? deny(state.refusal) : state.plan;
+}
+/**
+ * What `checkCapacity` refuses before it counts anything: the plan (`capacityPlanState`) and, for
+ * a stock metric, an organization whose inventory was never proven. Whether the quantity fits the
+ * stock depends on the request and stays in `checkCapacity`.
+ */
+export async function capacityAdmission(
+  ctx: QueryCtx,
+  organizationId: Id<"organizations">,
+  metric: Metric,
+  now: number,
+  admitted = false,
+  options: CustodyOption = {},
+): Promise<{ plan: PlanRow; refusal: null } | { plan: null; refusal: CapacityRefusal }> {
+  const state = await capacityPlanState(ctx, organizationId, now, admitted, options);
+  if (!state.plan) return state;
+  if (stock(metric) && !(await capacityAccount(ctx, organizationId))?.ready)
+    return { plan: null, refusal: "CAPACITY_INVENTORY_REQUIRED" };
+  return state;
 }
 
 /** Proves a new organization has no fiscal sources. Legacy organizations must inventory first. */
@@ -510,11 +546,17 @@ export async function checkCapacity(
     "temporaryBytes",
     "restReads",
   ].includes(metric);
-  const plan = await capacityPlan(ctx, organizationId, admitted || accessToExisting, options);
-  if (!plan) return;
-  if (stock(metric) && !(await capacityAccount(ctx, organizationId))?.ready)
-    deny("CAPACITY_INVENTORY_REQUIRED");
   const now = Date.now();
+  const { plan, refusal } = await capacityAdmission(
+    ctx,
+    organizationId,
+    metric,
+    now,
+    admitted || accessToExisting,
+    options,
+  );
+  if (refusal) deny(refusal);
+  if (!plan) return;
   // Units set aside for the transaction's lane under the current grant fit by construction
   // (`changeTotal`), without reading the other lanes. A zero quantity still reads them all: it
   // refuses a total already past the limit.

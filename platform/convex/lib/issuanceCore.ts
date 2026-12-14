@@ -29,6 +29,7 @@ import { exchangeRuleOf } from "./issuanceExchange";
 import { checkIssuance, municipalReadingOf, serviceCodeOf } from "./municipalParameters";
 import { adhesionWorldOf } from "./municipalAdhesion";
 import { deny } from "./organizationAccess";
+import { publicError } from "./publicErrors";
 import { currentRow } from "./coldArchiveCurrent";
 import { originalId } from "./coldArchiveOrigin";
 import { authenticateKey, keyAccess, memberAccess } from "./operationAccess";
@@ -206,60 +207,76 @@ export type ProductionPurpose = "issue" | "cancel";
 
 /**
  * Why a request the issuance refuses before reading it would be refused, for the company and
- * environment (`GET /v1/issuance-readiness`). Each cause names the error code the request itself
- * answers, so the reading and the refusal share one vocabulary; the predicates behind them are the
- * same functions the request calls (`productionRequestRefusal`, `productionPlanMissing`,
- * `issuerRefusals`, `issuanceCertificate`).
+ * environment (`GET /v1/issuance-readiness`). `refusal` is the code the request throws; the REST
+ * answers it through `publicError`, which gives the reading its public `code`, so the two never
+ * name different errors. The predicates behind the causes are the same functions the request calls
+ * (`productionRequestRefusal`, `capacityAdmission`, `productionPlanMissing`, `issuerRefusals`,
+ * `issuanceCertificate`, `activePlanRefusal`, `termsOfUseRefusal`). Whether the volume fits the
+ * stock, the quotas and the rate depends on the request and the moment, and stays out.
  */
 export const ISSUANCE_BLOCKERS = {
   PRODUCTION_NOT_RELEASED: {
-    code: "ISSUANCE_PRODUCTION_DISABLED",
+    refusal: "ISSUANCE_PRODUCTION_DISABLED",
     message:
       "A emissão em produção não está liberada para a empresa. Quem administra a empresa libera no painel.",
   },
   PRODUCTION_BLOCKED: {
-    code: "ISSUANCE_PRODUCTION_DISABLED",
+    refusal: "ISSUANCE_PRODUCTION_DISABLED",
     message: "A Freecorps bloqueou a emissão em produção desta empresa.",
   },
   FISCAL_ISSUANCE_DISABLED: {
-    code: "ISSUANCE_PRODUCTION_DISABLED",
+    refusal: "ISSUANCE_PRODUCTION_DISABLED",
     message: "A emissão com validade fiscal está desligada nesta instalação.",
   },
   PLAN_REQUIRED: {
-    code: "PLAN_REQUIRED",
-    message: "O plano da organização não inclui produção.",
+    refusal: "PLAN_REQUIRED",
+    message: "A organização não tem um plano atribuído com cotas explícitas.",
+  },
+  PLAN_INACTIVE: {
+    refusal: "PLAN_INACTIVE",
+    message: "O plano da organização está fora da vigência.",
+  },
+  CAPACITY_INVENTORY_REQUIRED: {
+    refusal: "CAPACITY_INVENTORY_REQUIRED",
+    message: "O inventário de capacidade da organização precisa ser concluído pela Freecorps.",
+  },
+  PLAN_WITHOUT_PRODUCTION: {
+    refusal: "PLAN_REQUIRED",
+    message: "O plano da organização não inclui produção; o plano Sandbox só inclui o Sandbox.",
   },
   DEMONSTRATION_COMPANY: {
-    code: "ISSUANCE_DEMONSTRATION_DENIED",
+    refusal: "ISSUANCE_DEMONSTRATION_DENIED",
     message: "Empresa de demonstração não emite NFS-e.",
   },
   PROFILE_MISSING: {
-    code: "NFSE_PROFILE_REQUIRED",
+    refusal: "NFSE_PROFILE_REQUIRED",
     message: "A empresa não tem perfil NFS-e. Cadastre-o no painel antes de emitir.",
   },
   CERTIFICATE_MISSING: {
-    code: "CERTIFICATE_UNAVAILABLE",
+    refusal: "CERTIFICATE_UNAVAILABLE",
     message: "A empresa não tem certificado A1 ativo no cofre.",
   },
   CERTIFICATE_EXPIRED: {
-    code: "CERTIFICATE_UNAVAILABLE",
+    refusal: "CERTIFICATE_UNAVAILABLE",
     message: "O certificado A1 ativo da empresa está vencido.",
   },
   CERTIFICATE_UNUSABLE: {
-    code: "CERTIFICATE_UNAVAILABLE",
+    refusal: "CERTIFICATE_UNAVAILABLE",
     message:
       "O certificado A1 ativo da empresa não pode ser usado agora: ainda não começou a valer ou não está completo no cofre.",
   },
+  TERMS_OF_USE_REQUIRED: {
+    refusal: "TERMS_OF_USE_REQUIRED",
+    message:
+      "A organização precisa aceitar os termos de uso em vigor. Um proprietário aceita no painel.",
+  },
 } as const;
 export type IssuanceBlockerCause = keyof typeof ISSUANCE_BLOCKERS;
-export type IssuanceBlocker = {
-  code: (typeof ISSUANCE_BLOCKERS)[IssuanceBlockerCause]["code"];
-  cause: IssuanceBlockerCause;
-  message: string;
-};
+export type IssuanceBlocker = { code: string; cause: IssuanceBlockerCause; message: string };
 export const issuanceBlocker = (cause: IssuanceBlockerCause): IssuanceBlocker => ({
+  code: publicError(new ConvexError({ code: ISSUANCE_BLOCKERS[cause].refusal })).error.code,
   cause,
-  ...ISSUANCE_BLOCKERS[cause],
+  message: ISSUANCE_BLOCKERS[cause].message,
 });
 
 /**
@@ -332,6 +349,14 @@ export async function issuanceCertificate(
  * always does; one in the Simples only with withholding, since without it the rate is omitted
  * (E0625). An export never states it (ISS not levied).
  */
+/**
+ * Whether a request carries `invoiceDate`: only an export in foreign currency whose profile
+ * converts by the PTAX of the invoice date, and then it is required (#381); never otherwise.
+ */
+export const invoiceDateRule = (profile: Doc<"nfseProfiles">) =>
+  exchangeRuleIn(profile).reference === "invoice"
+    ? ("required-on-export" as const)
+    : ("not-allowed" as const);
 export const issRateRule = (profile: Pick<Doc<"nfseProfiles">, "opSimpNac">) =>
   profile.opSimpNac === 1 ? ("always" as const) : ("when-withheld" as const);
 
@@ -717,10 +742,10 @@ export function buildSnapshot(args: {
   // The profile's exchange rule (#369), frozen so a later profile change never moves the value.
   const exchangeRule = request.amount.currency === "BRL" ? null : exchangeRuleIn(profile);
   // The invoice date goes with the request exactly when the rule takes it (#381).
-  const invoiceDate = exchangeRule?.reference === "invoice" ? request.invoiceDate : undefined;
-  if (exchangeRule?.reference === "invoice" && !invoiceDate)
-    invalid("ISSUANCE_INVOICE_DATE_REQUIRED", "invoiceDate");
-  if (exchangeRule?.reference !== "invoice" && request.invoiceDate !== undefined)
+  const invoiceTaken = exchangeRule !== null && invoiceDateRule(profile) === "required-on-export";
+  const invoiceDate = invoiceTaken ? request.invoiceDate : undefined;
+  if (invoiceTaken && !invoiceDate) invalid("ISSUANCE_INVOICE_DATE_REQUIRED", "invoiceDate");
+  if (!invoiceTaken && request.invoiceDate !== undefined)
     invalid("ISSUANCE_INVOICE_DATE_NOT_ALLOWED", "invoiceDate");
   if (invoiceDate && invoiceDate > today) invalid("ISSUANCE_DATE_FUTURE", "invoiceDate");
   const simples = profile.opSimpNac !== 1;

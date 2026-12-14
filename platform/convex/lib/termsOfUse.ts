@@ -58,11 +58,19 @@ export function pendingTermsOfUse(accepted: string | null) {
  * admission). No read while no version is current.
  */
 export async function requireTermsOfUse(ctx: QueryCtx, organizationId: Id<"organizations">) {
-  if (!currentTermsOfUse()) return;
+  if (await termsOfUseRefusal(ctx, organizationId, Date.now())) deny(TERMS_OF_USE_REQUIRED);
+}
+/** Whether the cut above holds at `now`, without throwing (the issuance readiness reads it). */
+export async function termsOfUseRefusal(
+  ctx: QueryCtx,
+  organizationId: Id<"organizations">,
+  now: number,
+) {
+  if (!currentTermsOfUse()) return null;
   const pending = pendingTermsOfUse(
     (await termsOfUseAcceptance(ctx, organizationId))?.version ?? null,
   );
-  if (pending && Date.now() >= pending.effectiveAt) deny(TERMS_OF_USE_REQUIRED);
+  return pending && now >= pending.effectiveAt ? TERMS_OF_USE_REQUIRED : null;
 }
 
 /**

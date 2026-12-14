@@ -43,26 +43,32 @@ Quem administra também desativa a emissão real no mesmo lugar. Desativada, nen
 (`documents:issue`), diz se a empresa pode emitir no ambiente da chave antes de qualquer pedido. A
 resposta traz:
 
-| Campo            | O que diz                                                                                                                                   |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ready`          | `true` quando nada da empresa, do perfil, do certificado ou da liberação recusaria o pedido                                                 |
-| `blockers`       | O que falta, na ordem em que o pedido recusa. `code` é o erro que a emissão responderia; `cause`, o motivo; `message`, o texto para mostrar |
-| `fiscalValidity` | `false` no sandbox, onde a nota é simulada; `true` só em produção                                                                           |
-| `profile`        | As atividades do perfil de emissão, cujo `code` vai em `activityCode`, se o pedido precisa de `issuerEmail` e quando leva `issRate`         |
+| Campo            | O que diz                                                                                                                                                                |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ready`          | `true` quando nada da organização, da empresa, do perfil, do certificado ou da liberação recusaria o pedido                                                              |
+| `blockers`       | O que falta, na ordem em que o pedido recusa. `code` é o erro que a emissão responderia; `cause`, o motivo; `message`, o texto para mostrar                              |
+| `fiscalValidity` | `false` no sandbox, onde a nota é simulada; `true` só em produção                                                                                                        |
+| `profile`        | As atividades do perfil de emissão, cujo `code` vai em `activityCode`, se o pedido precisa de `issuerEmail`, quando leva `issRate` e se a exportação exige `invoiceDate` |
 
-| `cause`                    | O que fazer                                                               |
-| -------------------------- | ------------------------------------------------------------------------- |
-| `PROFILE_MISSING`          | Preencher o <Ui>Perfil de emissão</Ui> da empresa                         |
-| `DEMONSTRATION_COMPANY`    | Emitir por uma empresa declarada                                          |
-| `CERTIFICATE_MISSING`      | Enviar o certificado A1 da empresa (só onde a nota vai ao fisco)          |
-| `CERTIFICATE_EXPIRED`      | Enviar um A1 dentro da validade                                           |
-| `CERTIFICATE_UNUSABLE`     | Enviar o A1 de novo; o ativo ainda não começou a valer ou está incompleto |
-| `PRODUCTION_NOT_RELEASED`  | Ativar a emissão real da empresa ([Emitir em produção](#producao))        |
-| `PRODUCTION_BLOCKED`       | Falar com a Freecorps, que bloqueou a emissão da empresa                  |
-| `FISCAL_ISSUANCE_DISABLED` | Aguardar: a emissão com validade fiscal está desligada na plataforma      |
-| `PLAN_REQUIRED`            | Contratar um plano que inclua produção                                    |
+| `cause`                       | O que fazer                                                               |
+| ----------------------------- | ------------------------------------------------------------------------- |
+| `PRODUCTION_NOT_RELEASED`     | Ativar a emissão real da empresa ([Emitir em produção](#producao))        |
+| `PRODUCTION_BLOCKED`          | Falar com a Freecorps, que bloqueou a emissão da empresa                  |
+| `FISCAL_ISSUANCE_DISABLED`    | Aguardar: a emissão com validade fiscal está desligada na plataforma      |
+| `PLAN_REQUIRED`               | Falar com a Freecorps, que atribui o plano da organização                 |
+| `PLAN_INACTIVE`               | Renovar o plano, que está fora da vigência                                |
+| `CAPACITY_INVENTORY_REQUIRED` | Aguardar a Freecorps concluir o inventário de capacidade da organização   |
+| `PLAN_WITHOUT_PRODUCTION`     | Contratar um plano que inclua produção                                    |
+| `DEMONSTRATION_COMPANY`       | Emitir por uma empresa declarada                                          |
+| `PROFILE_MISSING`             | Preencher o <Ui>Perfil de emissão</Ui> da empresa                         |
+| `CERTIFICATE_MISSING`         | Enviar o certificado A1 da empresa (só onde a nota vai ao fisco)          |
+| `CERTIFICATE_EXPIRED`         | Enviar um A1 dentro da validade                                           |
+| `CERTIFICATE_UNUSABLE`        | Enviar o A1 de novo; o ativo ainda não começou a valer ou está incompleto |
+| `TERMS_OF_USE_REQUIRED`       | Um proprietário da organização aceita os termos de uso no painel          |
 
-`ready: true` não garante o aceite: atividade, município, datas, valores e o IBS/CBS dependem do pedido e só a emissão os confere.
+As recusas de plano, inventário e termos de uso chegam na emissão como `SCOPE_DENIED`, e a `cause` diz qual é. Quando a organização está sem plano ou arquivada, a própria consulta é recusada, como qualquer chamada da API.
+
+`ready: true` não garante o aceite: atividade, município, datas, valores e o IBS/CBS dependem do pedido, e o volume contra a capacidade, as cotas do plano e o limite de operações por minuto dependem do momento. Só a emissão os confere.
 
 ## Pedir a emissão [#pedir]
 

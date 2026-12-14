@@ -1,4 +1,9 @@
-import { capacityPlan, capacityPolicy } from "./capacityCore";
+import {
+  capacityPlan,
+  capacityPlanState,
+  capacityPolicy,
+  type CapacityRefusal,
+} from "./capacityCore";
 import { ConvexError } from "convex/values";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { deploymentSwitches } from "../environment";
@@ -191,12 +196,25 @@ export async function notesQuotaStop(
   return total.committed + total.reserved >= limit;
 }
 
-export async function requireActivePlan(ctx: QueryCtx, organizationId: Id<"organizations">) {
-  if (await capacityPolicy(ctx)) return capacityPlan(ctx, organizationId);
+/**
+ * Why `requireActivePlan` would refuse at `now`, without throwing: under the capacity policy, the
+ * plan state of `capacityPlanState`; otherwise a plan outside its term.
+ */
+export async function activePlanRefusal(
+  ctx: QueryCtx,
+  organizationId: Id<"organizations">,
+  now: number,
+): Promise<CapacityRefusal | null> {
+  if (await capacityPolicy(ctx)) return (await capacityPlanState(ctx, organizationId, now)).refusal;
   const plan = await planFor(ctx, organizationId);
   // Other domains meter without a plan; production capture also calls requireCapturePlan.
-  if (plan && (plan.startsAt > Date.now() || planEnded(plan, Date.now()))) deny("PLAN_INACTIVE");
-  return plan;
+  return plan && (plan.startsAt > now || planEnded(plan, now)) ? "PLAN_INACTIVE" : null;
+}
+export async function requireActivePlan(ctx: QueryCtx, organizationId: Id<"organizations">) {
+  if (await capacityPolicy(ctx)) return capacityPlan(ctx, organizationId);
+  const refusal = await activePlanRefusal(ctx, organizationId, Date.now());
+  if (refusal) deny(refusal);
+  return planFor(ctx, organizationId);
 }
 /**
  * Production issuance (#708): refused under the Sandbox plan, which keeps Production out. Without a

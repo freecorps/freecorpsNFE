@@ -16,12 +16,33 @@ import {
 } from "../../tests/helpers/platform";
 import {
   NOW,
-  code,
+  NAMED,
+  production,
   fixture as productionFixture,
   stub,
   type Fixture as ProductionFixture,
 } from "../../tests/helpers/issuanceProduction";
 import { errorResponse, routes } from "../../packages/contracts/src/external";
+import { publicError } from "./lib/publicErrors";
+import { ensureCapacityReady } from "./lib/capacityCore";
+import { signApiRequest } from "../auth-transport";
+
+/**
+ * The terms of use archive, empty as in `tests/setup/terms-of-use.ts` until a test publishes a
+ * synthetic version, as `termsOfUse.test.ts` does.
+ */
+const terms = vi.hoisted(() => ({
+  version: null as string | null,
+  archive: {} as Record<string, { sha256: string; since: string }>,
+}));
+vi.mock("./lib/termsOfUseArchive", () => ({
+  get TERMS_OF_USE_ARCHIVE() {
+    return terms.archive;
+  },
+  get TERMS_OF_USE_VERSION() {
+    return terms.version;
+  },
+}));
 
 /**
  * `GET /v1/issuance-readiness`: what an API key learns before asking for an NFS-e, and that it is
@@ -146,6 +167,7 @@ describe("sandbox", () => {
         version: 1,
         issuerEmailRequired: true,
         issRate: "always",
+        invoiceDate: "not-allowed",
         activities: [
           {
             code: softwareLicense.code,
@@ -287,6 +309,203 @@ describe("sandbox", () => {
   });
 });
 
+/** Readiness summary (`code/cause` of each blocker, or `OK`) and the request's REST answer. */
+async function pair(
+  f: Awaited<ReturnType<typeof sandbox>>,
+  overrides: Record<string, unknown> = {},
+) {
+  const read = await answer(await f.readiness());
+  const summary =
+    typeof read === "string"
+      ? read
+      : read.ready
+        ? "OK"
+        : read.blockers.map((b) => `${b.code}/${b.cause}`).join(",");
+  const posted = await f.call("/v1/issuances", {
+    method: "POST",
+    key: `par-${crypto.randomUUID()}`,
+    body: request(f.scope.companyId, overrides),
+  });
+  return [summary, await status(posted)];
+}
+
+describe("organização: plano, capacidade e termos", () => {
+  /** The capacity policy of the platform switched on (ADR 0012), as `capacity.test.ts` does. */
+  const enablePolicy = (t: PlatformTest) =>
+    t.run((ctx) =>
+      ctx.db.insert("platformPlanSettings", {
+        key: "platform",
+        enabled: true,
+        version: 1,
+        filesBytes: 1e12,
+        databaseBytes: 1e12,
+        freeMonthlyCents: 1e9,
+        allocatedFilesBytes: 0,
+        allocatedDatabaseBytes: 0,
+        allocatedFreeMonthlyCents: 0,
+        admissionsUntil: Date.now() + 86400000,
+        evidence: "synthetic-capacity-proof",
+        updatedAt: Date.now(),
+      }),
+    );
+  const plan = (f: Awaited<ReturnType<typeof sandbox>>, fields: Partial<Doc<"usagePlans">> = {}) =>
+    f.t.run(async (ctx) => {
+      for (const row of await ctx.db.query("usagePlans").collect())
+        await ctx.db.delete("usagePlans", row._id);
+      await ctx.db.insert("usagePlans", {
+        organizationId: f.scope.organizationId,
+        catalogTier: "free",
+        name: "Prova sintética",
+        startsAt: 0,
+        endsAt: null,
+        limits: PLATFORM_PLANS.free.limits,
+        capacity: PLATFORM_PLANS.free.capacity,
+        concurrency: 1,
+        version: 1,
+        updatedAt: Date.now(),
+        ...fields,
+      });
+    });
+
+  it("com a política de capacidade: plano ausente, fora da vigência e inventário pendente, como o pedido", async () => {
+    const f = await sandbox();
+    await enablePolicy(f.t);
+    // Without a plan, the REST admission already refuses every call of the organization, the
+    // reading included: the same answer the request gets.
+    expect(await pair(f)).toEqual(["403:SCOPE_DENIED", "403:SCOPE_DENIED"]);
+    await plan(f, { endsAt: NOW - 1 });
+    expect(await pair(f)).toEqual(["SCOPE_DENIED/PLAN_INACTIVE", "403:SCOPE_DENIED"]);
+    await plan(f);
+    await f.t.run(async (ctx) => {
+      await ensureCapacityReady(ctx, f.scope.organizationId);
+      const account = (await ctx.db.query("capacityAccounts").first())!;
+      await ctx.db.patch("capacityAccounts", account._id, { ready: false });
+    });
+    expect(await pair(f)).toEqual(["SCOPE_DENIED/CAPACITY_INVENTORY_REQUIRED", "403:SCOPE_DENIED"]);
+    // With the plan and the inventory in order, the reading is ready and the request goes through.
+    await f.t.run(async (ctx) => {
+      const account = (await ctx.db.query("capacityAccounts").first())!;
+      await ctx.db.patch("capacityAccounts", account._id, { ready: true });
+    });
+    expect(await pair(f)).toEqual(["OK", "202"]);
+    expect(await f.t.run((ctx) => ctx.db.query("issuances").collect())).toHaveLength(1);
+  });
+
+  it("sem a política: plano fora da vigência recusa na reserva da operação, e a leitura diz isso", async () => {
+    const f = await sandbox();
+    await plan(f, { startsAt: NOW + 86400000 });
+    expect(await pair(f)).toEqual(["SCOPE_DENIED/PLAN_INACTIVE", "403:SCOPE_DENIED"]);
+    await plan(f, { endsAt: NOW - 1 });
+    // Without a profile as well: the profile comes first, as in the request.
+    const profile = (await f.t.run((ctx) => ctx.db.query("nfseProfiles").first()))!;
+    await f.t.run((ctx) => ctx.db.delete("nfseProfiles", profile._id));
+    expect(await pair(f)).toEqual([
+      "NFSE_PROFILE_REQUIRED/PROFILE_MISSING,SCOPE_DENIED/PLAN_INACTIVE",
+      "409:NFSE_PROFILE_REQUIRED",
+    ]);
+    expect(await f.t.run((ctx) => ctx.db.query("issuances").collect())).toEqual([]);
+  });
+
+  it("organização arquivada: a leitura recusa como o pedido", async () => {
+    const f = await sandbox();
+    await f.t.run((ctx) =>
+      ctx.db.insert("coldArchiveRuns", {
+        organizationId: f.scope.organizationId,
+        key: "synthetic-cold",
+        version: 1,
+        state: "frozen",
+        reason: "free_inactive",
+        noticeAt: 0,
+        eligibleAt: 0,
+        retainUntil: NOW + 86400000,
+        createdAt: 0,
+        updatedAt: 0,
+        phase: 0,
+        cursor: null,
+        rows: 0,
+        files: 0,
+        bytes: 0,
+        digest: "",
+      }),
+    );
+    const [reading, posted] = await pair(f);
+    expect(reading).toBe(posted);
+    expect(reading).toMatch(/^4\d\d:/);
+    expect(await f.t.run((ctx) => ctx.db.query("issuances").collect())).toEqual([]);
+  });
+
+  it("termos de uso em vigor sem aceite: a leitura e o pedido recusam", async () => {
+    const f = await sandbox();
+    // A synthetic version in the console since long before today, past its notice, and an
+    // organization that never accepted it.
+    terms.archive = { "termos-de-uso-sintetico": { sha256: "a".repeat(64), since: "2026-01-01" } };
+    terms.version = "termos-de-uso-sintetico";
+    try {
+      expect(await pair(f)).toEqual(["SCOPE_DENIED/TERMS_OF_USE_REQUIRED", "403:SCOPE_DENIED"]);
+      expect(await f.t.run((ctx) => ctx.db.query("issuances").collect())).toEqual([]);
+    } finally {
+      terms.version = null;
+      terms.archive = {};
+    }
+    expect(await pair(f)).toEqual(["OK", "202"]);
+  });
+});
+
+describe("perfil: invoiceDate pela regra de câmbio", () => {
+  const exportRequest = (companyId: string, invoiceDate?: string) => {
+    const { issRate: _rate, ...base } = request(companyId);
+    return {
+      ...base,
+      market: "export",
+      ...(invoiceDate ? { invoiceDate } : {}),
+      taker: {
+        kind: "foreign",
+        nifAbsence: 2,
+        name: "Synthetic Buyer Inc.",
+        address: {
+          country: "US",
+          city: "New York",
+          postalCode: "10001",
+          state: "NY",
+          street: "Synthetic Avenue",
+          number: "100",
+          district: "N/A",
+        },
+      },
+      amount: { currency: "USD", value: "100.00" },
+    };
+  };
+  const exportPost = (f: Awaited<ReturnType<typeof sandbox>>, invoiceDate?: string) =>
+    f.call("/v1/issuances", {
+      method: "POST",
+      key: `exportacao-${crypto.randomUUID()}`,
+      body: exportRequest(f.scope.companyId, invoiceDate),
+    });
+
+  it("data da fatura: a leitura diz required-on-export e a exportação sem ela é recusada", async () => {
+    const t = platformTest();
+    const f = await sandbox({ profile: false }, t);
+    await nfseProfile(t, f.scope, {
+      exchangeRule: { quote: "sale", rounding: "half-up", reference: "invoice" },
+    });
+    expect(await answer(await f.readiness())).toMatchObject({
+      ready: true,
+      profile: { invoiceDate: "required-on-export" },
+    });
+    expect(await status(await exportPost(f))).toBe("400:ISSUANCE_INVOICE_DATE_REQUIRED");
+  });
+
+  it("data da emissão (padrão): a leitura diz not-allowed e a exportação com a data é recusada", async () => {
+    const f = await sandbox();
+    expect(await answer(await f.readiness())).toMatchObject({
+      profile: { invoiceDate: "not-allowed" },
+    });
+    expect(await status(await exportPost(f, "2026-10-01"))).toBe(
+      "400:ISSUANCE_INVOICE_DATE_NOT_ALLOWED",
+    );
+  });
+});
+
 describe("produção no site", () => {
   /** The release fixture: company with profile, active A1 and a production key, on the site. */
   async function released() {
@@ -308,9 +527,14 @@ describe("produção no site", () => {
     const both = async () => {
       const read = await readiness().then(
         (data) => (data.ready ? "OK" : data.blockers.map((b) => `${b.code}/${b.cause}`).join(",")),
-        (error: { data?: { code?: string } }) => error.data?.code ?? "ERROR",
+        (error: unknown) => publicError(error).error.code,
       );
-      return [read, await code(f.request(`paridade-${++n}`))];
+      // The request's refusal as the REST answers it, the vocabulary of `blockers[].code`.
+      const posted = await f.request(`paridade-${++n}`).then(
+        () => "OK",
+        (error: unknown) => publicError(error).error.code,
+      );
+      return [read, posted];
     };
     const plan = (tier: "free" | "essential", expectedVersion: number) =>
       f.t.mutation(internal.usage.assignPlan, {
@@ -366,7 +590,7 @@ describe("produção no site", () => {
     f.onProduction();
     // The Sandbox plan keeps production out (#708).
     await f.plan("free", 0);
-    expect(await f.both()).toEqual(["PLAN_REQUIRED/PLAN_REQUIRED", "PLAN_REQUIRED"]);
+    expect(await f.both()).toEqual(["SCOPE_DENIED/PLAN_WITHOUT_PRODUCTION", "SCOPE_DENIED"]);
     await f.plan("essential", 1);
     // Without the profile, then without the active A1: both are listed, the profile first.
     const head = await certificate(f);
@@ -408,5 +632,59 @@ describe("produção no site", () => {
     const rows = await f.rows();
     expect(rows.issuances).toEqual([]);
     expect(rows.numbers).toEqual([]);
+  });
+
+  it("pronta em produção liberada pela REST, com X-Environment: production e o pedido do Worker", async () => {
+    const f = await released();
+    await f.gate(true);
+    // A key of its own, so the test knows the secret; the request is signed like the Worker's.
+    const secret = syntheticApiKey("d");
+    const keyHash = await hashApiKey(secret);
+    await f.t.run((ctx) => ctx.db.patch("apiKeys", f.scope.keyId, { keyHash }));
+    const site = `https://${NAMED}.convex.site`;
+    const call = async (path: string, method = "GET", body?: unknown, key?: string) =>
+      f.t.fetch(path, {
+        method,
+        headers: {
+          ...(await signApiRequest(
+            { method, url: site + path },
+            "203.0.113.9",
+            production.AUTH_PROXY_SECRET,
+          )),
+          Authorization: `Bearer ${secret}`,
+          "X-Environment": "production",
+          "Content-Type": "application/json",
+          ...(key ? { "Idempotency-Key": key } : {}),
+        },
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      });
+    const path = `/v1/issuance-readiness?companyId=${f.scope.companyId}`;
+    const read = await call(path);
+    expect(read.status).toBe(200);
+    expect(await answer(read)).toMatchObject({
+      companyId: f.scope.companyId,
+      environment: "production",
+      transport: "producao",
+      fiscalValidity: true,
+      ready: true,
+      blockers: [],
+      profile: { activities: [{ code: "licenca" }] },
+    });
+    // Ready, and the request with the same key and headers is accepted for the Sefin Nacional.
+    const posted = await call("/v1/issuances", "POST", request(f.scope.companyId), "http-pronta");
+    expect(await status(posted)).toBe("202");
+    // Withdrawn: the same call answers the refusal, and the request the same code.
+    await f.gate(false);
+    expect(await answer(await call(path))).toMatchObject({
+      ready: false,
+      blockers: [{ code: "ISSUANCE_PRODUCTION_DISABLED", cause: "PRODUCTION_NOT_RELEASED" }],
+    });
+    const refused = await call(
+      "/v1/issuances",
+      "POST",
+      request(f.scope.companyId),
+      "http-retirada",
+    );
+    expect(await status(refused)).toBe("403:ISSUANCE_PRODUCTION_DISABLED");
   });
 });

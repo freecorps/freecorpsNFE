@@ -1208,7 +1208,7 @@ export const operationDocs: { [K in RouteName]: RouteDoc<K> } = {
   getIssuanceReadiness: {
     summary: "Consultar prontidão da emissão",
     description:
-      "Diz se a empresa pode emitir NFS-e no ambiente da chave antes do pedido. `ready` é `false` quando alguma verificação que não depende do pedido o recusaria; `blockers` traz cada uma na ordem em que o `createIssuance` recusa, com o código de erro que ele responderia e uma causa estável (perfil NFS-e ausente, certificado A1 ausente, vencido ou inutilizável, produção não liberada ou bloqueada para a empresa, emissão fiscal desligada na instalação, plano sem produção, empresa de demonstração). `transport` e `fiscalValidity` dizem se a nota teria validade fiscal: no sandbox ela é simulada. `profile` lista as atividades do perfil (até 50), cujo `code` vai em `activityCode`, e diz se o pedido precisa de `issuerEmail` e quando leva `issRate`. Rota, IBS/CBS, datas e valores dependem do pedido e só ele confere. Exige `documents:issue`.",
+      "Diz se a empresa pode emitir NFS-e no ambiente da chave antes do pedido. `ready` é `false` quando alguma verificação que não depende do pedido o recusaria; `blockers` traz cada uma na ordem em que o `createIssuance` recusa, com o código de erro que ele responderia e uma causa estável: produção não liberada, bloqueada ou com a emissão fiscal desligada na instalação, plano ausente, fora da vigência ou sem produção, inventário de capacidade pendente, empresa de demonstração, perfil NFS-e ausente, certificado A1 ausente, vencido ou inutilizável, termos de uso pendentes. `transport` e `fiscalValidity` dizem se a nota teria validade fiscal: no sandbox ela é simulada. `profile` lista as atividades do perfil (até 50), cujo `code` vai em `activityCode`, e diz se o pedido precisa de `issuerEmail`, quando leva `issRate` e se a exportação exige `invoiceDate`. Atividade, rota, IBS/CBS, datas, valores e o volume contra estoque, cotas e taxa dependem do pedido e só ele confere. Sem plano sob a política de capacidade, ou com a organização arquivada, a própria leitura é recusada, como toda chamada REST da organização. Exige `documents:issue`.",
     example: {
       request: { path: none, query: company, body: none },
       response: ok({
@@ -1222,6 +1222,7 @@ export const operationDocs: { [K in RouteName]: RouteDoc<K> } = {
           version: 3,
           issuerEmailRequired: false,
           issRate: "always",
+          invoiceDate: "not-allowed",
           activities: [
             {
               code: "010101",

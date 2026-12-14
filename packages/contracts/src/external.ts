@@ -1066,21 +1066,21 @@ export const issuanceReadiness = object({
   ready: z
     .boolean()
     .describe(
-      "true quando nenhuma das verificações que não dependem do pedido o recusaria; o pedido ainda confere atividade, rota, datas e valores.",
+      "true quando nenhuma verificação que não depende do pedido o recusaria. O pedido ainda confere atividade, rota, IBS/CBS, datas e valores, e o volume contra o estoque, as cotas e a taxa de operações. Sem plano sob a política de capacidade, ou com a organização arquivada, a própria leitura é recusada como toda chamada REST da organização.",
     ),
   blockers: z
     .array(
       object({
         code: text.describe(
-          "Código de erro que o POST /v1/issuances responderia: ISSUANCE_PRODUCTION_DISABLED, PLAN_REQUIRED, ISSUANCE_DEMONSTRATION_DENIED, NFSE_PROFILE_REQUIRED ou CERTIFICATE_UNAVAILABLE.",
+          "Código de erro que o POST /v1/issuances responderia por este motivo: ISSUANCE_PRODUCTION_DISABLED, SCOPE_DENIED (plano, vigência, inventário de capacidade ou termos de uso), ISSUANCE_DEMONSTRATION_DENIED, NFSE_PROFILE_REQUIRED ou CERTIFICATE_UNAVAILABLE.",
         ),
         cause: text.describe(
-          "Causa estável: PRODUCTION_NOT_RELEASED, PRODUCTION_BLOCKED, FISCAL_ISSUANCE_DISABLED, PLAN_REQUIRED, DEMONSTRATION_COMPANY, PROFILE_MISSING, CERTIFICATE_MISSING, CERTIFICATE_EXPIRED ou CERTIFICATE_UNUSABLE.",
+          "Causa estável: PRODUCTION_NOT_RELEASED, PRODUCTION_BLOCKED, FISCAL_ISSUANCE_DISABLED, PLAN_REQUIRED, PLAN_INACTIVE, CAPACITY_INVENTORY_REQUIRED, PLAN_WITHOUT_PRODUCTION, DEMONSTRATION_COMPANY, PROFILE_MISSING, CERTIFICATE_MISSING, CERTIFICATE_EXPIRED, CERTIFICATE_UNUSABLE ou TERMS_OF_USE_REQUIRED.",
         ),
         message: text,
       }),
     )
-    .describe("Na ordem em que o pedido recusa; o primeiro é o código que ele responderia."),
+    .describe("Na ordem em que o pedido recusa; o primeiro é o erro que ele responderia."),
   profile: object({
     version: positive,
     issuerEmailRequired: z
@@ -1092,6 +1092,11 @@ export const issuanceReadiness = object({
       .enum(["always", "when-withheld"])
       .describe(
         "Mercado interno: always exige issRate em todo pedido; when-withheld só com issWithheld true e recusa nos demais. Exportação não leva issRate.",
+      ),
+    invoiceDate: z
+      .enum(["required-on-export", "not-allowed"])
+      .describe(
+        "required-on-export: a exportação em moeda estrangeira exige invoiceDate, porque a regra de câmbio do perfil usa a PTAX da data da fatura; not-allowed: o pedido não leva invoiceDate.",
       ),
     activities: z
       .array(
