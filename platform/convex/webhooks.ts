@@ -169,7 +169,7 @@ export const list = query({
 export async function listEndpoints(ctx: QueryCtx, scope: WebhookScope) {
   const endpoints = await ctx.db
     .query("webhookEndpoints")
-    .withIndex("by_projectId_and_companyId_and_environment_and_deletedAt", (q) =>
+    .withIndex("by_projectId_and_companyId_and_environment_and_deletedAt_active", (q) =>
       q
         .eq("projectId", scope.projectId)
         .eq("companyId", scope.companyId)

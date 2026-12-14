@@ -211,9 +211,11 @@ desativados) por empresa e ambiente; passar de um deles, no cadastro ou ao
 reativar um destino, responde `ENDPOINT_LIMIT` (409). O limite de 20 é o custo
 da entrega: a transação do evento lê só os destinos ativos, pelo índice
 `by_companyId_and_environment_and_deletedAt_and_active`, e um destino
-desativado não gera entrega nem conta nele. O de 50 limita o que a listagem e
-a métrica de saúde do projeto leem, inclusive os desativados. Excluir um
-destino libera a vaga nos dois. Listagens de entregas são paginadas, com até
+desativado não gera entrega nem conta nele. O de 50 limita o que a listagem
+lê, inclusive os desativados. A métrica de webhook do monitor
+([OBSERVABILITY.md](OBSERVABILITY.md)) lê só os destinos ativos do projeto,
+os que entregam: um desativado ou excluído não esconde a entrega presa de um
+ativo. Excluir um destino libera a vaga nos dois limites. Listagens de entregas são paginadas, com até
 50 por página. Cadastro, edição, exclusão, rotação, teste e reenvio usam o
 rate limiter existente. Não há contador global por entrega.
 
@@ -426,7 +428,9 @@ Erros e respostas carregam `requestId`, com `Cache-Control: no-store`.
 | `POST /v1/webhook-deliveries/:id/retry`                         | `{ expectedGeneration }` e `Idempotency-Key`                                |
 
 Teste e reenvio exigem `Idempotency-Key`. O cadastro aceita a chave como
-opcional, no mesmo formato, para não quebrar quem já cadastra sem ela; o SDK
+opcional, no mesmo formato, para não quebrar quem já cadastra sem ela; a
+chave fora do formato, antes ignorada, recusa o cadastro com 400
+`INVALID_REQUEST` (`IDEMPOTENCY_KEY_INVALID`). O SDK
 não a exige nem repete o cadastro sozinho. Com a chave, única por projeto, um
 cadastro repetido com o mesmo pedido (empresa, ambiente, nome, URL e eventos,
 em qualquer ordem) devolve o mesmo destino e o segredo daquele cadastro,

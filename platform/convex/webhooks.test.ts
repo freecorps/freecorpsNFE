@@ -6,6 +6,7 @@ import schema from "./schema";
 import { internal, api } from "./_generated/api";
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import { emitEvent } from "./lib/webhookOutbox";
+import { defaultThresholds, operationalMetrics } from "./lib/operationalMetrics";
 import { pools } from "./lib/operationCore";
 import { verifyWebhook, webhookEvents } from "../../packages/contracts/src/webhooks";
 import { fixture as xmlFixture } from "../../tests/helpers/nfe-corpus";
@@ -1254,7 +1255,7 @@ it("nenhuma entrega pendente sai depois da exclusão, nem a que já estava em an
   expect(deliveries).toHaveLength(2);
   expect(post).not.toHaveBeenCalled();
 });
-it("exclusão nega outra organização, chave sem escopo ou sem a empresa, viewer e developer sem projeto", async () => {
+it("exclusão nega outra organização, ambiente errado, chave sem escopo e chave sem a empresa", async () => {
   const f = await fixture(),
     e = await f.create(),
     other = await fixture(f.t),
@@ -1434,4 +1435,30 @@ it("a criação repetida de um destino excluído responde ENDPOINT_CHANGED, sem 
     key,
   );
   expect(await errorCode(again)).toBe("409 ENDPOINT_CHANGED");
+});
+it("a métrica de webhook do monitor vê o destino ativo mesmo atrás de muitos desativados", async () => {
+  const f = await fixture(),
+    old = await created(f.rest, f.scope.companyId);
+  await copies(f, old.endpoint.id, 25, false);
+  await f.t.run((ctx) => ctx.db.patch("webhookEndpoints", old.endpoint.id, { active: false }));
+  const recent = await created(f.rest, f.scope.companyId);
+  const stuck = await f.event(recent.endpoint.id);
+  const metrics = await f.t.run((ctx) =>
+    operationalMetrics(
+      ctx,
+      {
+        organizationId: f.scope.organizationId,
+        projectId: f.scope.projectId,
+        companyId: f.scope.companyId,
+        environment: "sandbox",
+        thresholds: defaultThresholds,
+      } as Parameters<typeof operationalMetrics>[1],
+      Date.now() + 60_000,
+    ),
+  );
+  expect(metrics.find((m) => m.kind === "webhook")).toMatchObject({
+    target: stuck._id,
+    value: 60_000,
+    capped: false,
+  });
 });

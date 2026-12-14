@@ -37,11 +37,12 @@ export const webhookTables = {
       "deletedAt",
       "active",
     ])
-    .index("by_projectId_and_companyId_and_environment_and_deletedAt", [
+    .index("by_projectId_and_companyId_and_environment_and_deletedAt_active", [
       "projectId",
       "companyId",
       "environment",
       "deletedAt",
+      "active",
     ])
     .index("by_projectId_and_idempotencyKey", ["projectId", "idempotencyKey"]),
   outboxEvents: defineTable({

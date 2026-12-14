@@ -173,6 +173,8 @@ it("encerrar exige o owner e a confirmação, bloqueia operações e revoga as i
   }));
   expect(state.projects.every((p) => p.state === "disabled")).toBe(true);
   expect(state.keys.every((k) => k.revokedAt !== null)).toBe(true);
+  // The fixture's active endpoint, found by the index of active destinations, is switched off.
+  expect(state.endpoints.length).toBeGreaterThan(0);
   expect(state.endpoints.every((e) => !e.active)).toBe(true);
   expect(state.invitations.every((i) => i.status === "revoked")).toBe(true);
   expect((await closureOf(f))?.revoked).toBe(true);

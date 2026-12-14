@@ -321,7 +321,11 @@ linhas de auditoria sem lote, o painel deixa de mostrar a fila da fonte
 - Webhooks assinados com HMAC-SHA256, rotação de segredo com coexistência,
   retentativas limitadas, reenvio manual, histórico de tentativas, exclusão de
   destino e cadastro idempotente com `Idempotency-Key` opcional. O limite de
-  20 destinos por empresa e ambiente conta só os ativos. A entrega
+  20 destinos por empresa e ambiente conta só os ativos. Mudança de
+  comportamento: o cadastro com `Idempotency-Key` fora do formato (8 a 128
+  caracteres alfanuméricos, `_` ou `-`) agora responde 400
+  `INVALID_REQUEST` com `reason` `IDEMPOTENCY_KEY_INVALID`; antes a chave era
+  ignorada e o destino, criado. A entrega
   é pelo menos uma vez, sem garantia de ordem; o receptor deduplica por
   `eventId`.
 - Consultas auxiliares: municípios IBGE, NCM vigente na coleta e consulta

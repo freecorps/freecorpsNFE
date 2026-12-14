@@ -145,7 +145,10 @@ cabe no major publicado; nenhuma operação existente mudou. O método
 `sdk:compat` classifica a mudança como aditiva; com a 0.3.0, chame a rota por
 `fetch`. O cadastro de destino passou a aceitar `Idempotency-Key` opcional,
 sem mudar o OpenAPI publicado: a 0.3.0 já a envia quando recebe
-`{ idempotencyKey }` nas opções.
+`{ idempotencyKey }` nas opções. Mudança de comportamento: uma chave fora do
+formato (8 a 128 caracteres alfanuméricos, `_` ou `-`), antes ignorada no
+cadastro, agora é recusada com 400 `INVALID_REQUEST` e `reason`
+`IDEMPOTENCY_KEY_INVALID`, sem criar o destino.
 
 `packages/contracts/src/external.ts` é a única definição editável das estruturas
 REST. Os schemas Zod 4.6.0 validam a borda HTTP e o cliente; `z.infer` deriva os

@@ -2,6 +2,18 @@ import { it, expect, vi } from "vite-plus/test";
 import { recoverSeed } from "../lib/hosted-recover-seed.mjs";
 import { prepareMonitorFixtures, assertMonitorSamples } from "../lib/hosted-monitor-drill.mjs";
 import { OPERATION_SOURCES } from "../../platform/convex/lib/operationSources";
+import schema from "../../platform/convex/schema";
+
+type IndexDefinition = { indexDescriptor: string; fields: string[] };
+/** The fields of a declared index; the hosted reader would fail on a missing one. */
+function indexFields(table: string, index: string) {
+  const definition = (schema.tables as Record<string, unknown>)[table] as
+    | { " indexes": () => IndexDefinition[] }
+    | undefined;
+  const found = definition?.[" indexes"]().find((i) => i.indexDescriptor === index);
+  if (!found) throw new Error(`Índice inexistente: ${table}.${index}`);
+  return found.fields;
+}
 
 type Row = Record<string, unknown> & { _id: string };
 function memoryStore(failAfter?: string) {
@@ -10,7 +22,10 @@ function memoryStore(failAfter?: string) {
     interrupted = false;
   return {
     tables,
-    async rows(table: string, _index: string, fields: Record<string, unknown>, limit: number) {
+    async rows(table: string, index: string, fields: Record<string, unknown>, limit: number) {
+      // As the hosted query does: the fields are an equality prefix of a declared index.
+      const declared = indexFields(table, index);
+      expect(Object.keys(fields)).toEqual(declared.slice(0, Object.keys(fields).length));
       return (tables[table] ?? [])
         .filter((r) => Object.entries(fields).every(([k, v]) => r[k] === v))
         .slice(0, limit);
@@ -140,4 +155,11 @@ it("checks baseline and bounded candidate samples without accepting the wrong mo
   const missing = samples(2, 4);
   missing[0]!.metrics[1]!.sources!.pop();
   expect(() => assertMonitorSamples(missing, "candidate", limits)).toThrow();
+});
+
+it("o falso do banco recusa índice que o schema não declara", async () => {
+  const h = memoryStore();
+  await expect(
+    h.rows("webhookEndpoints", "by_projectId_and_companyId_and_environment", {}, 1),
+  ).rejects.toThrow("Índice inexistente");
 });
