@@ -4,6 +4,7 @@ import { buildSha } from "./buildInfo";
 import { requirePlatformEnvironment } from "./environment";
 import { freecorpsTarget } from "./issuanceFiscal";
 import { certificateHead } from "./lib/certificateAccess";
+import { planFor } from "./lib/usageCore";
 import { certificateState } from "./lib/certificateValues";
 import { companyKind } from "./lib/companyValues";
 import { captureFiscalHalted } from "./lib/fiscalCaptureRelease";
@@ -432,6 +433,250 @@ export const companyMunicipalities = internalQuery({
         const [state = "", city = ""] = key.split("\u0000");
         return { state, city, companies: count };
       }),
+    };
+  },
+});
+
+/**
+ * How many rows of each kind `billingOrganization` returns, newest first. Events and Checkouts
+ * are indexed by state, so each state reads the whole cap: the newest N overall may all be in one
+ * state. At most 200 events and 40 Checkouts are read, for one operator call.
+ */
+const BILLING_CAP = { events: 50, grants: 20, checkouts: 10 };
+const billingEventStates = ["received", "processed", "ignored", "failed"] as const;
+const checkoutStates = ["creating", "open", "complete", "expired"] as const;
+const newestFirst = (a: { createdAt: number }, b: { createdAt: number }) =>
+  b.createdAt - a.createdAt;
+/** The later of the conference's mark and the legacy one on the account (#600), or null. */
+function lastSyncedAt(...marks: Array<number | undefined>) {
+  const known = marks.filter((mark): mark is number => mark !== undefined);
+  return known.length ? Math.max(...known) : null;
+}
+
+/**
+ * The card billing of one organization as the deployment holds it (#653), for
+ * `bunx convex run operatorSummary:billingOrganization '{"slug":"…"}'` while a person exercises
+ * Stripe: the plan in force, each account (`livemode`), the last Checkouts, the paid invoices
+ * weighed and the events received, with their states and codes. It is the read AGENTS.md asks for
+ * instead of `convex data` over the billing tables: no Customer, subscription, invoice, charge,
+ * session or event id and no payment URL, so the output can go into an issue comment.
+ */
+export const billingOrganization = internalQuery({
+  args: {
+    organizationId: v.optional(v.id("organizations")),
+    slug: v.optional(v.string()),
+  },
+  returns: v.object({
+    organizationId: v.id("organizations"),
+    plan: v.union(
+      v.null(),
+      v.object({
+        tier: v.string(),
+        startsAt: v.number(),
+        endsAt: v.union(v.number(), v.null()),
+        periodAnchor: v.union(v.number(), v.null()),
+        annual: v.boolean(),
+      }),
+    ),
+    accounts: v.array(
+      v.object({
+        livemode: v.boolean(),
+        renewalTier: v.union(v.string(), v.null()),
+        subscription: v.union(
+          v.null(),
+          v.object({
+            status: v.string(),
+            tier: v.union(v.string(), v.null()),
+            cancelAtPeriodEnd: v.boolean(),
+            periodEnd: v.union(v.number(), v.null()),
+            annual: v.boolean(),
+          }),
+        ),
+        openInvoice: v.union(
+          v.null(),
+          v.object({ amountDueCents: v.number(), hasUrl: v.boolean() }),
+        ),
+        syncError: v.union(v.string(), v.null()),
+        syncRetry: v.union(
+          v.null(),
+          v.object({ code: v.string(), attempts: v.number(), nextAt: v.number() }),
+        ),
+        syncedAt: v.union(v.number(), v.null()),
+      }),
+    ),
+    checkouts: v.array(
+      v.object({
+        kind: v.string(),
+        tier: v.string(),
+        cycle: v.union(v.literal("monthly"), v.literal("annual")),
+        state: v.string(),
+        grantCents: v.number(),
+        createdAt: v.number(),
+        expiresAt: v.number(),
+      }),
+    ),
+    grants: v.array(
+      v.object({
+        tier: v.union(v.string(), v.null()),
+        period: v.union(v.string(), v.null()),
+        amountCents: v.number(),
+        state: v.string(),
+        code: v.union(v.string(), v.null()),
+        annual: v.boolean(),
+        resolved: v.boolean(),
+        createdAt: v.number(),
+      }),
+    ),
+    events: v.array(
+      v.object({
+        type: v.string(),
+        livemode: v.boolean(),
+        state: v.string(),
+        code: v.union(v.string(), v.null()),
+        /** The last failed attempt's code, kept after a later success: read it with `state`. */
+        lastError: v.union(v.string(), v.null()),
+        review: v.boolean(),
+        resolved: v.boolean(),
+        amountCents: v.union(v.number(), v.null()),
+        attempts: v.number(),
+        createdAt: v.number(),
+        updatedAt: v.number(),
+      }),
+    ),
+  }),
+  handler: async (ctx, { organizationId, slug }) => {
+    if ((organizationId === undefined) === (slug === undefined))
+      throw new Error("BILLING_SUMMARY_TARGET: informe organizationId ou slug");
+    const organization =
+      organizationId !== undefined
+        ? await ctx.db.get("organizations", organizationId)
+        : await ctx.db
+            .query("organizations")
+            .withIndex("by_slug", (q) => q.eq("slug", slug!))
+            .unique();
+    if (!organization) throw new Error("BILLING_SUMMARY_NOT_FOUND");
+    const orgId = organization._id;
+    const [plan, accounts, grants, eventLists, checkoutLists] = await Promise.all([
+      planFor(ctx, orgId),
+      ctx.db
+        .query("billingAccounts")
+        .withIndex("by_organizationId_and_livemode", (q) => q.eq("organizationId", orgId))
+        .take(2),
+      ctx.db
+        .query("billingGrants")
+        .withIndex("by_organizationId", (q) => q.eq("organizationId", orgId))
+        .order("desc")
+        .take(BILLING_CAP.grants),
+      Promise.all(
+        billingEventStates.map((state) =>
+          ctx.db
+            .query("billingEvents")
+            .withIndex("by_organizationId_and_state", (q) =>
+              q.eq("organizationId", orgId).eq("state", state),
+            )
+            .order("desc")
+            .take(BILLING_CAP.events),
+        ),
+      ),
+      Promise.all(
+        checkoutStates.map((state) =>
+          ctx.db
+            .query("billingCheckouts")
+            .withIndex("by_organizationId_and_state", (q) =>
+              q.eq("organizationId", orgId).eq("state", state),
+            )
+            .order("desc")
+            .take(BILLING_CAP.checkouts),
+        ),
+      ),
+    ]);
+    const conferences = await Promise.all(
+      accounts.map((account) =>
+        ctx.db
+          .query("billingConferences")
+          .withIndex("by_accountId", (q) => q.eq("accountId", account._id))
+          .unique(),
+      ),
+    );
+    return {
+      organizationId: orgId,
+      plan: plan
+        ? {
+            tier: plan.catalogTier ?? "custom",
+            startsAt: plan.startsAt,
+            endsAt: plan.endsAt,
+            periodAnchor: plan.periodAnchor ?? null,
+            annual: plan.termId !== undefined,
+          }
+        : null,
+      accounts: accounts.map((account, i) => ({
+        livemode: account.livemode,
+        renewalTier: account.renewalTier ?? null,
+        subscription: account.subscription
+          ? {
+              status: account.subscription.status,
+              tier: account.subscription.tier,
+              cancelAtPeriodEnd: account.subscription.cancelAtPeriodEnd,
+              periodEnd: account.subscription.periodEnd,
+              annual: account.subscription.annual === true,
+            }
+          : null,
+        openInvoice: account.openInvoice
+          ? {
+              amountDueCents: account.openInvoice.amountDueCents,
+              hasUrl: account.openInvoice.url !== null,
+            }
+          : null,
+        syncError: account.syncError ?? null,
+        syncRetry: account.syncRetry
+          ? {
+              code: account.syncRetry.code,
+              attempts: account.syncRetry.attempts,
+              nextAt: account.syncRetry.nextAt,
+            }
+          : null,
+        syncedAt: lastSyncedAt(conferences[i]?.syncedAt, account.syncedAt),
+      })),
+      checkouts: checkoutLists
+        .flat()
+        .sort(newestFirst)
+        .slice(0, BILLING_CAP.checkouts)
+        .map((checkout) => ({
+          kind: checkout.kind,
+          tier: checkout.tier,
+          cycle: checkout.cycle ?? ("monthly" as const),
+          state: checkout.state,
+          grantCents: checkout.grantCents,
+          createdAt: checkout.createdAt,
+          expiresAt: checkout.expiresAt,
+        })),
+      grants: grants.map((grant) => ({
+        tier: grant.tier,
+        period: grant.period,
+        amountCents: grant.amountCents,
+        state: grant.state,
+        code: grant.code ?? null,
+        annual: grant.termId !== undefined,
+        resolved: grant.resolvedBy !== undefined,
+        createdAt: grant.createdAt,
+      })),
+      events: eventLists
+        .flat()
+        .sort(newestFirst)
+        .slice(0, BILLING_CAP.events)
+        .map((event) => ({
+          type: event.type,
+          livemode: event.livemode,
+          state: event.state,
+          code: event.code ?? null,
+          lastError: event.error ?? null,
+          review: event.review,
+          resolved: event.resolvedBy !== undefined,
+          amountCents: event.amountCents ?? null,
+          attempts: event.attempts,
+          createdAt: event.createdAt,
+          updatedAt: event.updatedAt,
+        })),
     };
   },
 });
