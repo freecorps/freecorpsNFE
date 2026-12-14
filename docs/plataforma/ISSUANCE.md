@@ -383,26 +383,28 @@ certificado, do CNPJ ou da classificação IBS/CBS sai nessa leitura.
 PTAX da data da fatura, a exportação em moeda estrangeira exige
 `invoiceDate`; com a da emissão, o pedido que a envia é recusado.
 
-| `cause`                       | `code`                          | Quando                                                                                                                                              |
-| ----------------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PRODUCTION_NOT_RELEASED`     | `ISSUANCE_PRODUCTION_DISABLED`  | `production` com a liberação retirada pela empresa                                                                                                  |
-| `PRODUCTION_BLOCKED`          | `ISSUANCE_PRODUCTION_DISABLED`  | `production` bloqueada pela Freecorps                                                                                                               |
-| `FISCAL_ISSUANCE_DISABLED`    | `ISSUANCE_PRODUCTION_DISABLED`  | `production` com a [chave geral](#chave-geral-do-site) desligada                                                                                    |
-| `PLAN_REQUIRED`               | `SCOPE_DENIED`                  | Política de capacidade ligada e organização sem plano (ADR 0012); pela REST, a chamada inteira já é recusada com `SCOPE_DENIED` e a causa não chega |
-| `PLAN_INACTIVE`               | `SCOPE_DENIED`                  | Plano fora da vigência, em qualquer ambiente                                                                                                        |
-| `CAPACITY_INVENTORY_REQUIRED` | `SCOPE_DENIED`                  | Política de capacidade ligada e inventário da organização pendente                                                                                  |
-| `PLAN_WITHOUT_PRODUCTION`     | `SCOPE_DENIED`                  | `production` no plano Sandbox (#708)                                                                                                                |
-| `DEMONSTRATION_COMPANY`       | `ISSUANCE_DEMONSTRATION_DENIED` | Empresa de demonstração                                                                                                                             |
-| `PROFILE_MISSING`             | `NFSE_PROFILE_REQUIRED`         | Empresa sem perfil NFS-e                                                                                                                            |
-| `CERTIFICATE_MISSING`         | `CERTIFICATE_UNAVAILABLE`       | Transporte real sem A1 ativo da empresa                                                                                                             |
-| `CERTIFICATE_EXPIRED`         | `CERTIFICATE_UNAVAILABLE`       | Transporte real com o A1 ativo vencido no instante da leitura                                                                                       |
-| `CERTIFICATE_UNUSABLE`        | `CERTIFICATE_UNAVAILABLE`       | Transporte real com o A1 ativo ainda fora da validade ou incompleto no cofre                                                                        |
-| `TERMS_OF_USE_REQUIRED`       | `SCOPE_DENIED`                  | Versão dos termos de uso em vigor sem o aceite da organização                                                                                       |
+| `cause`                       | `code`                          | Quando                                                                                                                                                                                            |
+| ----------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PRODUCTION_NOT_RELEASED`     | `ISSUANCE_PRODUCTION_DISABLED`  | `production` com a liberação retirada pela empresa                                                                                                                                                |
+| `PRODUCTION_BLOCKED`          | `ISSUANCE_PRODUCTION_DISABLED`  | `production` bloqueada pela Freecorps                                                                                                                                                             |
+| `FISCAL_ISSUANCE_DISABLED`    | `ISSUANCE_PRODUCTION_DISABLED`  | `production` com a [chave geral](#chave-geral-do-site) desligada                                                                                                                                  |
+| `PLAN_REQUIRED`               | `SCOPE_DENIED`                  | Política de capacidade ligada e organização sem plano (ADR 0012); pela REST, a chamada inteira já é recusada com `SCOPE_DENIED` e a causa não chega                                               |
+| `PLAN_INACTIVE`               | `SCOPE_DENIED`                  | Plano fora da vigência, em qualquer ambiente                                                                                                                                                      |
+| `CAPACITY_INVENTORY_REQUIRED` | `SCOPE_DENIED`                  | Política de capacidade ligada e inventário da organização pendente                                                                                                                                |
+| `PLAN_WITHOUT_PRODUCTION`     | `SCOPE_DENIED`                  | `production` no plano Sandbox (#708)                                                                                                                                                              |
+| `DEMONSTRATION_COMPANY`       | `ISSUANCE_DEMONSTRATION_DENIED` | Empresa de demonstração                                                                                                                                                                           |
+| `PROFILE_MISSING`             | `NFSE_PROFILE_REQUIRED`         | Empresa sem perfil NFS-e                                                                                                                                                                          |
+| `MUNICIPALITY_NOT_ADHERENT`   | `NFSE_ROUTE_UNSUPPORTED`        | Não optante do Simples cujas atividades vão todas à Sefin Nacional hoje e cujo município, na leitura do ADN das últimas 24 horas, não aderiu ao Emissor Nacional ([adesão](#adesão-do-município)) |
+| `CERTIFICATE_MISSING`         | `CERTIFICATE_UNAVAILABLE`       | Transporte real sem A1 ativo da empresa                                                                                                                                                           |
+| `CERTIFICATE_EXPIRED`         | `CERTIFICATE_UNAVAILABLE`       | Transporte real com o A1 ativo vencido no instante da leitura                                                                                                                                     |
+| `CERTIFICATE_UNUSABLE`        | `CERTIFICATE_UNAVAILABLE`       | Transporte real com o A1 revogado, sem envelope no cofre ou que ainda não começou a valer; vencido e também assim, continua aqui                                                                  |
+| `TERMS_OF_USE_REQUIRED`       | `SCOPE_DENIED`                  | Versão dos termos de uso em vigor sem o aceite da organização                                                                                                                                     |
 
 `code` é o código público: o `POST` responde `SCOPE_DENIED` às recusas de
 plano, inventário e termos, e a `cause` distingue. Os motivos saem dos mesmos
 predicados que o pedido chama (`productionRequestRefusal`, `issuerRefusals`
 e `issuanceCertificate` em `platform/convex/lib/issuanceCore.ts`,
+`municipalAdhesionRefusal` em `municipalAdhesion.ts`,
 `capacityAdmission` em `capacityCore.ts`, `productionPlanMissing` e
 `activePlanRefusal` em `usageCore.ts` e `termsOfUseRefusal` em
 `termsOfUse.ts`), e `issuanceReadiness.test.ts` confere, estado a estado, que
@@ -413,8 +415,12 @@ como toda chamada REST da organização.
 `ready: true` não garante o aceite: atividade, rota e canal (inclusive
 Campinas em `production`), grupo IBSCBS, e-mail, datas e valores dependem do
 pedido, e o estoque de capacidade, as cotas do plano e a taxa de operações
-dependem do volume e do instante; só o `POST` confere. A numeração não
-aparece como motivo porque a série é obrigatória no perfil.
+dependem do volume e do instante; só o `POST` confere. A adesão do município
+só aparece quando todas as atividades do perfil vão à Sefin Nacional na data
+de hoje (em Campinas a rota depende do subitem); sem leitura recente do ADN,
+a leitura não diz nada, a consulta ao ADN é agendada pelo pedido e a Sefin
+decide. A numeração não aparece como motivo porque a série é obrigatória no
+perfil.
 
 ## Webhooks
 

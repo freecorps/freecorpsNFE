@@ -288,6 +288,17 @@ describe("sandbox", () => {
     await f.t.run((ctx) => ctx.db.patch("projectCompanies", grant._id, { active: true }));
     expect((await f.readiness()).status).toBe(200);
 
+    // The contract parses the query before the route reads `companyId`: missing, repeated or
+    // beside an unknown parameter, the answer is 400 and no reading runs.
+    for (const query of [
+      "",
+      `?companyId=${f.scope.companyId}&companyId=${f.scope.companyId}`,
+      `?companyId=${f.scope.companyId}&limit=1`,
+    ])
+      expect(await status(await f.call(`/v1/issuance-readiness${query}`))).toBe(
+        "400:INVALID_REQUEST",
+      );
+
     // Another organization: its key with this company, and this key with its company.
     const other = await sandbox({}, f.t);
     await same(other.secret, "404:NOT_FOUND", f.scope.companyId);
@@ -448,6 +459,46 @@ describe("organização: plano, capacidade e termos", () => {
       terms.archive = {};
     }
     expect(await pair(f)).toEqual(["OK", "202"]);
+  });
+});
+
+describe("município sem adesão ao Emissor Nacional (#814)", () => {
+  /** The ADN answer for the profile's municipality, read `age` ago (simulated: world `producao`). */
+  const adhesion = (f: Awaited<ReturnType<typeof sandbox>>, emissorNacional: number, age = 0) =>
+    f.t.run(async (ctx) => {
+      for (const row of await ctx.db.query("municipalAdhesions").collect())
+        await ctx.db.delete("municipalAdhesions", row._id);
+      await ctx.db.insert("municipalAdhesions", {
+        world: "producao",
+        municipalityCode: "3550308",
+        emissorNacional,
+        readAt: NOW - age,
+        attemptedAt: NOW - age,
+        outcome: "200",
+      });
+    });
+
+  it("não optante com leitura recente sem adesão: a leitura e o pedido recusam, antes do número", async () => {
+    const f = await sandbox();
+    await adhesion(f, 0);
+    expect(await pair(f)).toEqual([
+      "NFSE_ROUTE_UNSUPPORTED/MUNICIPALITY_NOT_ADHERENT",
+      "409:NFSE_ROUTE_UNSUPPORTED",
+    ]);
+    expect(await f.t.run((ctx) => ctx.db.query("issuances").collect())).toEqual([]);
+    // A read older than 24 hours decides nothing, and neither does an adherent municipality.
+    await adhesion(f, 0, 86400000 + 1);
+    expect(await pair(f)).toEqual(["OK", "202"]);
+    await adhesion(f, 1);
+    expect(await pair(f)).toEqual(["OK", "202"]);
+  });
+
+  it("Simples Nacional não é retido pela adesão", async () => {
+    const t = platformTest();
+    const f = await sandbox({ profile: false }, t);
+    await nfseProfile(t, f.scope, { opSimpNac: 3, regApTribSN: 1 });
+    await adhesion(f, 0);
+    expect(await answer(await f.readiness())).toMatchObject({ ready: true, blockers: [] });
   });
 });
 
@@ -621,6 +672,21 @@ describe("produção no site", () => {
       "CERTIFICATE_UNAVAILABLE/CERTIFICATE_EXPIRED",
       "CERTIFICATE_UNAVAILABLE",
     ]);
+    // Past its date but also revoked, or without its envelope: unusable, not merely expired.
+    const past = { ...cert.metadata!, notAfter: NOW - 1 };
+    for (const fields of [
+      { state: "revoked" as const, metadata: past },
+      { envelope: undefined, metadata: past },
+    ]) {
+      await f.t.run(async (ctx) => {
+        const { _id, _creationTime, ...original } = cert;
+        await ctx.db.replace("certificates", cert._id, { ...original, ...fields });
+      });
+      expect(await f.both()).toEqual([
+        "CERTIFICATE_UNAVAILABLE/CERTIFICATE_UNUSABLE",
+        "CERTIFICATE_UNAVAILABLE",
+      ]);
+    }
     // Without its envelope in the vault, the A1 cannot be used either.
     await f.t.run((ctx) =>
       ctx.db.patch("certificates", cert._id, { metadata: cert.metadata, envelope: undefined }),

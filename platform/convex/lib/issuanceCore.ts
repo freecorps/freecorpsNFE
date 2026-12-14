@@ -252,6 +252,11 @@ export const ISSUANCE_BLOCKERS = {
     refusal: "NFSE_PROFILE_REQUIRED",
     message: "A empresa não tem perfil NFS-e. Cadastre-o no painel antes de emitir.",
   },
+  MUNICIPALITY_NOT_ADHERENT: {
+    refusal: "NFSE_ROUTE_UNSUPPORTED",
+    message:
+      "O município do prestador não aderiu ao Emissor Nacional, na leitura do ADN das últimas 24 horas: prestador não optante do Simples Nacional emite pelo emissor da prefeitura, que esta plataforma não suporta.",
+  },
   CERTIFICATE_MISSING: {
     refusal: "CERTIFICATE_UNAVAILABLE",
     message: "A empresa não tem certificado A1 ativo no cofre.",
@@ -340,8 +345,43 @@ export async function issuanceCertificate(
     return { cause: "CERTIFICATE_MISSING" };
   const pin = { id: cert._id, version: cert.version };
   if (await certificateUsable(ctx, scope, pin, now)) return { pin };
-  if (cert.metadata && cert.metadata.notAfter <= now) return { cause: "CERTIFICATE_EXPIRED" };
+  // Expired only when the validity is the one thing missing: a revoked, incomplete or
+  // not-yet-valid certificate past its date is still unusable, not merely expired.
+  if (
+    cert.state === "active" &&
+    cert.envelope &&
+    cert.metadata &&
+    cert.metadata.notBefore <= now &&
+    cert.metadata.notAfter <= now
+  )
+    return { cause: "CERTIFICATE_EXPIRED" };
   return { cause: "CERTIFICATE_UNUSABLE" };
+}
+
+/**
+ * The target every activity of the profile routes to on `now`'s date in Brasília, or `null` when
+ * they differ (Campinas sends some subitems to its own channel) or one has no route: what the
+ * request's `resolveRoute` would pick whichever activity it names, issued today.
+ */
+export function profileTarget(profile: Doc<"nfseProfiles">, now: number) {
+  const date = hojeBrasilia(new Date(now));
+  const regime = profile.opSimpNac !== 1 ? "simples-nacional" : "nao-optante";
+  const targets = new Set<string | null>();
+  for (const activity of profile.activities) {
+    try {
+      const route = resolveRoute({
+        municipioIbge: profile.municipalityCode,
+        regime,
+        subitem: subitemFromCTribNac(activity.cTribNac),
+        date,
+      });
+      targets.add(route.kind === "nacional" ? route.target : null);
+    } catch {
+      targets.add(null);
+    }
+  }
+  const [only] = targets;
+  return targets.size === 1 && only ? only : null;
 }
 
 /**

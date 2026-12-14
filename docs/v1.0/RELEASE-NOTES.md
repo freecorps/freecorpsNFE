@@ -345,7 +345,8 @@ linhas de auditoria sem lote, o painel deixa de mostrar a fila da fonte
   para a empresa e o ambiente da chave, se o pedido de emissão passaria pelas
   verificações que não dependem dele (liberação de produção, chave geral,
   plano e sua vigência, inventário de capacidade, empresa de demonstração,
-  perfil NFS-e, certificado A1 e termos de uso), com o código de erro que o
+  perfil NFS-e, adesão do município ao Emissor Nacional, certificado A1 e
+  termos de uso), com o código de erro que o
   pedido responderia, e lista as atividades do perfil para o `activityCode`,
   com a regra de `issRate` e de `invoiceDate`. Estoque, cotas e taxa de
   operações dependem do volume e ficam com o pedido. Exige

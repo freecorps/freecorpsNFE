@@ -55,6 +55,29 @@ const fresh = (row: Doc<"municipalAdhesions"> | null, now: number) =>
 
 const brDate = (at: number) => hojeBrasilia(new Date(at)).split("-").reverse().join("/");
 
+type AdhesionArgs = {
+  transport: TransportMode;
+  target: string;
+  municipalityCode: string;
+  simples: boolean;
+  now: number;
+};
+
+/**
+ * Whether a fresh read holds a non-opting provider bound to the Sefin Nacional, without throwing:
+ * the date of that read, or `null`. `requireMunicipalAdhesion` refuses on it, and the issuance
+ * readiness (`issuance.issuanceReadiness`) lists it, so the two never disagree.
+ */
+export async function municipalAdhesionRefusal(ctx: QueryCtx, args: AdhesionArgs) {
+  return (await adhesionCheck(ctx, args)).refusedAt ?? null;
+}
+async function adhesionCheck(ctx: QueryCtx, args: AdhesionArgs) {
+  if (args.target !== "sefin-nacional" || args.simples) return { applies: false as const };
+  const row = await adhesionOf(ctx, adhesionWorldOf(args.transport), args.municipalityCode);
+  const refusedAt = fresh(row, args.now) && row!.emissorNacional === 0 ? row!.readAt! : null;
+  return { applies: true as const, row, refusedAt };
+}
+
 /**
  * Called on acceptance, after the route and before the number. Refuses a non-opting provider
  * bound to the Sefin Nacional whose municipality a fresh read says did not adhere; otherwise
@@ -62,27 +85,22 @@ const brDate = (at: number) => hojeBrasilia(new Date(at)).split("-").reverse().j
  */
 export async function requireMunicipalAdhesion(
   ctx: MutationCtx,
-  args: {
+  args: AdhesionArgs & {
     organizationId: Id<"organizations">;
     companyId: Id<"companies">;
     environment: "sandbox" | "production";
-    transport: TransportMode;
-    target: string;
-    municipalityCode: string;
-    simples: boolean;
-    now: number;
   },
 ) {
-  if (args.target !== "sefin-nacional" || args.simples) return;
-  const row = await adhesionOf(ctx, adhesionWorldOf(args.transport), args.municipalityCode);
-  if (fresh(row, args.now) && row!.emissorNacional === 0)
+  const check = await adhesionCheck(ctx, args);
+  if (!check.applies) return;
+  if (check.refusedAt !== null)
     throw new ConvexError({
       code: "NFSE_ROUTE_UNSUPPORTED",
       reason: "ROUTE_NO_ADHESION",
-      message: `O município ${args.municipalityCode} não aderiu ao Emissor Nacional (leitura do ADN em ${brDate(row!.readAt!)}): prestador não optante do Simples Nacional emite pelo emissor da prefeitura, que esta plataforma não suporta.`,
+      message: `O município ${args.municipalityCode} não aderiu ao Emissor Nacional (leitura do ADN em ${brDate(check.refusedAt)}): prestador não optante do Simples Nacional emite pelo emissor da prefeitura, que esta plataforma não suporta.`,
     });
-  if (args.transport !== "simulated" && !fresh(row, args.now))
-    await scheduleAdhesionRead(ctx, args, row, args.now);
+  if (args.transport !== "simulated" && !fresh(check.row, args.now))
+    await scheduleAdhesionRead(ctx, args, check.row, args.now);
 }
 
 /**

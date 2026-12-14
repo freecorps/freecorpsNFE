@@ -20,6 +20,7 @@ import {
   hasSimulationMarker,
   ISSUANCE_BLOCKERS,
   issRateRule,
+  profileTarget,
   issuanceAccess,
   issuanceBlocker,
   issuanceCertificate,
@@ -50,7 +51,7 @@ import {
   type TransportMode,
 } from "./lib/issuanceValues";
 import { nfseProfileOf } from "./lib/nfseProfile";
-import { requireMunicipalAdhesion } from "./lib/municipalAdhesion";
+import { municipalAdhesionRefusal, requireMunicipalAdhesion } from "./lib/municipalAdhesion";
 import { recordAudit } from "./lib/operationalAudit";
 import { scopeFields } from "./lib/operationValues";
 import { boundedPagination, deny } from "./lib/organizationAccess";
@@ -425,6 +426,18 @@ export async function issuanceReadiness(
       ? (["PLAN_WITHOUT_PRODUCTION"] as const)
       : []),
     ...issuerRefusals(company, profile),
+    // `requireMunicipalAdhesion`, after the route and before the certificate; only when every
+    // activity of the profile goes to the same target, so the answer holds for any activityCode.
+    ...(profile &&
+    (await municipalAdhesionRefusal(ctx, {
+      transport,
+      target: profileTarget(profile, now) ?? "",
+      municipalityCode: profile.municipalityCode,
+      simples: profile.opSimpNac !== 1,
+      now,
+    })) !== null
+      ? (["MUNICIPALITY_NOT_ADHERENT"] as const)
+      : []),
     ...(certificate && "cause" in certificate ? [certificate.cause] : []),
   ]);
   // `operations.reserve`, after the snapshot and the certificate; the same plan state counts once.

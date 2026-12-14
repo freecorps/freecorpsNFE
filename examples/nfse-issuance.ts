@@ -99,7 +99,12 @@ const wanted = process.env.FREECORPS_ACTIVITY_CODE;
 const activity = wanted
   ? readiness.profile.activities.find((item) => item.code.toUpperCase() === wanted.toUpperCase())
   : readiness.profile.activities[0];
-if (!activity) throw new Error(`Atividade ${wanted} fora do perfil de emissão`);
+if (!activity)
+  throw new Error(
+    wanted
+      ? `Atividade ${wanted} fora do perfil de emissão`
+      : "O perfil de emissão não tem atividades; cadastre uma no painel",
+  );
 // A provider in the Simples states the ISS rate only with withholding; the others always do.
 const issRate = !exporting && readiness.profile.issRate === "always" ? { issRate: "2" } : {};
 
