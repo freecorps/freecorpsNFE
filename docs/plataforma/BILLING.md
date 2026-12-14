@@ -1293,6 +1293,16 @@ Eventos assinados: `checkout.session.completed`, `checkout.session.expired`,
 
 ### Operador
 
+- `bunx convex run operatorSummary:billingOrganization '{"slug":"…"}'` (ou
+  `organizationId`) mostra a cobrança de uma organização como o deployment a
+  guarda: o plano em vigor, cada conta (`livemode`) com a assinatura, a fatura
+  em aberto (valor e se tem link), `syncRetry` e a última conferência, os 10
+  Checkouts, as 20 faturas pesadas e os 50 eventos mais recentes, com estados,
+  códigos, valores e datas. Não devolve id de Customer, assinatura, fatura,
+  cobrança, sessão ou evento nem URL de pagamento, então a saída pode ir para
+  um comentário de issue. É a leitura da produção por consulta, não por
+  tabela, usada na compra real da
+  [#653](https://github.com/freecorps/freecorpsNFE/issues/653).
 - `billing:failedEvents` lista os 100 eventos `failed` mais recentes, com
   tipo, organização, motivo (`error`) e tentativas. Os de uma organização
   conhecida saem da lista na próxima conferência bem-sucedida dela; os sem
