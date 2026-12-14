@@ -9,6 +9,7 @@ import {
   endpointInput,
   subscriptionType,
   MAX_ENDPOINTS,
+  MAX_ATTEMPT_ROWS,
   MAX_RESENDS,
   deliveryState,
 } from "./lib/webhookValues";
@@ -348,10 +349,14 @@ export const attempts = query({
     const d = await ctx.db.get("webhookDeliveries", args.deliveryId);
     if (!d) return deny("NOT_FOUND");
     await endpointAccess(ctx, d.endpointId);
-    const rows = await ctx.db
-      .query("webhookAttempts")
-      .withIndex("by_deliveryId", (q) => q.eq("deliveryId", d._id))
-      .take(24);
+    // The newest attempts, listed oldest first: they explain the current state.
+    const rows = (
+      await ctx.db
+        .query("webhookAttempts")
+        .withIndex("by_deliveryId", (q) => q.eq("deliveryId", d._id))
+        .order("desc")
+        .take(MAX_ATTEMPT_ROWS)
+    ).reverse();
     return rows.map((a) => ({
       number: a.number,
       startedAt: a.startedAt,

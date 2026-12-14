@@ -138,7 +138,7 @@ A tolerância padrão é de <Tolerance /> minutos para passado e futuro, então 
 
 - A entrega é **pelo menos uma vez**. Não há garantia de ordem nem de exatamente uma vez.
 - Respostas `2xx` confirmam. Cada tentativa espera a resposta por até 15 segundos; sem resposta nesse prazo, conta como falha de rede.
-- `429`, `5xx` e falhas de rede geram até seis tentativas, com espera crescente a partir de 5 segundos. Um `Retry-After` do seu receptor, em segundos ou data HTTP, adia a próxima tentativa por até 24 horas. Outros `3xx` e `4xx` encerram a entrega como falha.
+- `429`, `5xx` e falhas de rede geram até 16 tentativas, com espera de 5 segundos que dobra até o teto de seis horas: um receptor fora do ar é tentado por cerca de um dia. Um `Retry-After` do seu receptor, em segundos ou data HTTP, adia a próxima tentativa por até 24 horas. Outros `3xx` e `4xx` encerram a entrega como falha.
 - Uma nova tentativa leva timestamp novo e conserva `eventId` e `deliveryId`.
 - O painel e a API permitem reenviar manualmente uma entrega entregue, com falha ou pausada, até três vezes por entrega, enquanto o destino estiver ativo.
 - Cada empresa admite até 20 destinos por ambiente. Os limites por minuto das rotas de webhook estão no [contrato](/docs/contrato#limites).
