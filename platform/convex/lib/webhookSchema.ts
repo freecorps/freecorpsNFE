@@ -20,9 +20,30 @@ export const webhookTables = {
     grantEpoch: v.number(),
     createdAt: v.number(),
     updatedAt: v.number(),
+    /**
+     * Logical deletion: the row stays, inactive and without its secret, because deliveries,
+     * attempts and audit point at it and closure drains them through it. A deleted destination
+     * leaves the listing and the limits, and never sends again.
+     */
+    deletedAt: v.optional(v.number()),
+    /** The `Idempotency-Key` of the REST creation, unique per project, and its request hash. */
+    idempotencyKey: v.optional(v.string()),
+    requestHash: v.optional(v.string()),
   })
-    .index("by_companyId_and_environment", ["companyId", "environment"])
-    .index("by_projectId_and_companyId_and_environment", ["projectId", "companyId", "environment"]),
+    // `deletedAt` undefined selects the kept destinations; `active` true, the ones that receive.
+    .index("by_companyId_and_environment_and_deletedAt_and_active", [
+      "companyId",
+      "environment",
+      "deletedAt",
+      "active",
+    ])
+    .index("by_projectId_and_companyId_and_environment_and_deletedAt", [
+      "projectId",
+      "companyId",
+      "environment",
+      "deletedAt",
+    ])
+    .index("by_projectId_and_idempotencyKey", ["projectId", "idempotencyKey"]),
   outboxEvents: defineTable({
     organizationId: v.id("organizations"),
     companyId: v.id("companies"),

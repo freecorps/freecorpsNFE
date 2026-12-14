@@ -10,6 +10,7 @@ import { webhookEvents, type WebhookEventType } from "@freecorps/contracts";
 import {
   createEndpoint,
   editEndpoint,
+  removeEndpoint,
   rotateEndpoint,
   testEndpoint,
   retryDelivery,
@@ -84,6 +85,7 @@ export const dispatch = internalMutation({
             },
             endpointInput(body),
             args.keyHash,
+            args.key,
           ),
         );
       }
@@ -108,7 +110,8 @@ export const dispatch = internalMutation({
         return deny("INVALID_REQUEST");
       const endpointId = ctx.db.normalizeId("webhookEndpoints", params.get("endpointId") ?? "");
       if (!endpointId) return deny("NOT_FOUND");
-      await endpointAccess(ctx, endpointId, args.keyHash);
+      // The history of a deleted destination stays readable.
+      await endpointAccess(ctx, endpointId, args.keyHash, { deleted: "kept" });
       const limit = Number(params.get("limit") ?? 20);
       if (!Number.isInteger(limit) || limit < 1 || limit > 50) return deny("INVALID_PAGINATION");
       const page = await ctx.db
@@ -132,12 +135,24 @@ export const dispatch = internalMutation({
         nextCursor: page.isDone ? null : page.continueCursor,
       });
     }
-    const endpointMatch = /^\/v1\/webhook-endpoints\/([^/]+)(?:\/(rotate-secret|test))?$/.exec(
-      args.path,
-    );
+    const endpointMatch =
+      /^\/v1\/webhook-endpoints\/([^/]+)(?:\/(rotate-secret|test|delete))?$/.exec(args.path);
     if (endpointMatch) {
       const id = ctx.db.normalizeId("webhookEndpoints", endpointMatch[1]!);
       if (!id) return deny("NOT_FOUND");
+      // Before the general access, which answers a deleted destination as `NOT_FOUND`: a repeated
+      // deletion answers the deleted destination again.
+      if (args.method === "POST" && endpointMatch[2] === "delete") {
+        fields(body, ["expectedVersion"]);
+        if (!Number.isSafeInteger(body.expectedVersion)) return deny("INVALID_REQUEST");
+        return JSON.stringify(
+          await removeEndpoint(
+            ctx,
+            { endpointId: id, expectedVersion: body.expectedVersion as number },
+            args.keyHash,
+          ),
+        );
+      }
       const { endpoint } = await keptEndpointAccess(ctx, id, args.keyHash);
       if (args.method === "GET" && !endpointMatch[2] && !args.search)
         return JSON.stringify(summarizeEndpoint(endpoint));

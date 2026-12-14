@@ -266,7 +266,9 @@ export async function companyHistory(ctx: QueryCtx, company: Doc<"companies">) {
       .first(),
     ctx.db
       .query("webhookEndpoints")
-      .withIndex("by_companyId_and_environment", (q) => q.eq("companyId", companyId))
+      .withIndex("by_companyId_and_environment_and_deletedAt_and_active", (q) =>
+        q.eq("companyId", companyId),
+      )
       .first(),
     ctx.db
       .query("stripeConnections")

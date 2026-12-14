@@ -1273,6 +1273,15 @@ export const operationDocs: { [K in RouteName]: RouteDoc<K> } = {
       }),
     },
   },
+  deleteWebhookEndpoint: {
+    summary: "Excluir destino",
+    description:
+      "Exclui o destino: ele para de receber eventos, nenhuma entrega pendente sai depois da exclusão, o segredo é apagado e o destino some da listagem e dos limites. `expectedVersion` é a versão lida; outra versão responde `ENDPOINT_CHANGED`. O histórico de entregas continua em `listWebhookDeliveries`, e a leitura do destino passa a responder `NOT_FOUND`. Repetir a exclusão devolve o mesmo destino excluído, sem erro.",
+    example: {
+      request: { path: { endpointId: ids.endpoint }, query: none, body: { expectedVersion: 1 } },
+      response: ok({ ...endpoint, active: false, version: 2 }),
+    },
+  },
   testWebhookEndpoint: {
     summary: "Testar destino",
     description:

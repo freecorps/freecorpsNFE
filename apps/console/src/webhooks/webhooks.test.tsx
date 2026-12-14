@@ -2,11 +2,23 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ConvexError } from "convex/values";
 import { afterEach, expect, it, vi } from "vite-plus/test";
-import { EndpointForm, Rotation, urlRefused, webhookError } from "./webhooks";
+import { EndpointDetail, EndpointForm, Rotation, urlRefused, webhookError } from "./webhooks";
 
-const server = vi.hoisted(() => ({ refusal: {} as Record<string, string> }));
+const server = vi.hoisted(() => ({
+  refusal: {} as Record<string, string>,
+  calls: [] as unknown[],
+}));
 vi.mock("convex/react", () => ({
-  useMutation: () => () => Promise.reject(new ConvexError(server.refusal)),
+  useMutation: () => (args: unknown) => {
+    server.calls.push(args);
+    return server.refusal.code
+      ? Promise.reject(new ConvexError(server.refusal))
+      : Promise.resolve(null);
+  },
+}));
+vi.mock("../lib/convex-query", () => ({
+  useQuery: () => undefined,
+  usePaginatedQuery: () => ({ results: [], status: "Exhausted", loadMore: () => {} }),
 }));
 afterEach(cleanup);
 
@@ -107,4 +119,56 @@ it("INVALID_REQUEST diz o que cada ação recusou", () => {
     "Este reenvio não foi aceito. Recarregue a página e tente novamente.",
   );
   expect(webhookError(new Error("rede"), "retry")).toContain("Confira sua conexão");
+});
+
+function detail(onRemoval = vi.fn()) {
+  server.calls = [];
+  render(
+    <EndpointDetail
+      org={{ id: "org", slug: "org" } as unknown as Parameters<typeof EndpointDetail>[0]["org"]}
+      endpoint={endpoint!}
+      scope={scope}
+      available={["document.received"]}
+      onRemoval={onRemoval}
+    />,
+  );
+  return onRemoval;
+}
+async function confirmRemoval() {
+  fireEvent.click(screen.getByRole("button", { name: "Excluir destino" }));
+  const dialog = screen.getByRole("alertdialog", { name: "Excluir ERP?" });
+  expect(dialog.textContent).toContain("as entregas pendentes não serão enviadas");
+  await act(async () => {
+    fireEvent.click(
+      Array.from(dialog.querySelectorAll("button")).find(
+        (b) => b.textContent === "Excluir destino",
+      )!,
+    );
+  });
+  await flushFrames();
+}
+
+it("excluir pede confirmação e só avisa a lista depois de o servidor aceitar", async () => {
+  server.refusal = {};
+  const onRemoval = detail();
+  await confirmRemoval();
+  expect(server.calls).toEqual([{ endpointId: "e1", expectedVersion: 1 }]);
+  expect(onRemoval.mock.calls).toEqual([
+    [{ id: "e1", name: "ERP", done: false }],
+    [{ id: "e1", name: "ERP", done: true }],
+  ]);
+});
+
+it("a exclusão recusada fica no diálogo e a lista volta ao destino", async () => {
+  server.refusal = { code: "ENDPOINT_CHANGED" };
+  const onRemoval = detail();
+  await confirmRemoval();
+  expect(onRemoval.mock.calls.at(-1)).toEqual([null]);
+  expect(screen.getByRole("alertdialog").textContent).toContain("O destino mudou.");
+});
+
+it("o limite de destinos diz quantos cabem e o que fazer", () => {
+  expect(webhookError(new ConvexError({ code: "ENDPOINT_LIMIT" }), "save")).toBe(
+    "Esta empresa atingiu o limite de destinos neste ambiente: 20 ativos e 50 cadastrados. Desative ou exclua um destino que não usa mais.",
+  );
 });

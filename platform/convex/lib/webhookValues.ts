@@ -11,7 +11,18 @@ export const deliveryState = v.union(
   v.literal("failed"),
   v.literal("paused"),
 );
+/**
+ * Active destinations per company and environment. Each event reads only the active ones
+ * (`emitEvent`), so this bounds the fan-out cost of every event; an inactive destination costs no
+ * delivery and does not count. Creating or reactivating beyond it answers `ENDPOINT_LIMIT`.
+ */
 export const MAX_ENDPOINTS = 20;
+/**
+ * Kept (not deleted) destinations per company and environment, active or not. It bounds the
+ * listing and the health metric, which read inactive destinations too; deleting one frees its
+ * place in both limits.
+ */
+export const MAX_KEPT_ENDPOINTS = 50;
 /**
  * Attempts of one cycle. With the backoff below, a receiver that does not answer is tried for
  * about a day (5 s doubling up to 6 h: some 23 h plus jitter), so a long deploy or an outage of

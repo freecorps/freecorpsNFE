@@ -8,7 +8,7 @@ contract: true
 
 Um destino de webhook pertence a um projeto, numa empresa e num ambiente. Para cadastrá-lo, a concessão do projeto para a empresa precisa do grupo <Ui>Webhooks</Ui> (`webhooks:manage`), além do escopo de cada evento escolhido, na tabela abaixo. No percurso <Ui>Conectar meu sistema</Ui> da [primeira chamada](/docs/primeira-chamada#chave), escolha as permissões <Ui>Importar, consultar e receber webhooks</Ui>; a opção <Ui>Importar XML e consultar documentos</Ui> não inclui webhooks. Num projeto que já existe, acrescente o grupo <Ui>Webhooks</Ui> em <Ui>Projetos</Ui> → o projeto → aba <Ui>Empresas e acesso</Ui>.
 
-- **Pelo painel**, a aba <Ui>Webhooks</Ui> do mesmo projeto lista e cadastra os destinos de cada empresa concedida e ambiente. Uma empresa sem `webhooks:manage` no ambiente aparece marcada como <Ui>sem permissão de webhooks</Ui>, com o link para editar o acesso.
+- **Pelo painel**, a aba <Ui>Webhooks</Ui> do mesmo projeto lista, cadastra e exclui os destinos de cada empresa concedida e ambiente; <Ui>Excluir destino</Ui> pede confirmação. Uma empresa sem `webhooks:manage` no ambiente aparece marcada como <Ui>sem permissão de webhooks</Ui>, com o link para editar o acesso.
 - **Pela API**, a chave também precisa de `webhooks:manage`. Uma chave gerada antes de ampliar a concessão não ganha o escopo: gere outra em <Ui>Chaves de API</Ui>. As chamadas estão em [Pela API](#api).
 
 A URL do destino é HTTPS, na porta 443, sem query, sem credenciais e com um nome DNS público: IP literal, `localhost` e nomes `.local` ou `.internal` são recusados com `INVALID_REQUEST` e `field: "url"`. Um túnel como o do [teste na sua máquina](#testar) atende a essas regras.
@@ -141,7 +141,7 @@ A tolerância padrão é de <Tolerance /> minutos para passado e futuro, então 
 - `429`, `5xx` e falhas de rede geram até 16 tentativas, com espera de 5 segundos que dobra até o teto de seis horas: um receptor fora do ar é tentado por cerca de um dia. Um `Retry-After` do seu receptor, em segundos ou data HTTP, adia a próxima tentativa por até 24 horas. Outros `3xx` e `4xx` encerram a entrega como falha.
 - Uma nova tentativa leva timestamp novo e conserva `eventId` e `deliveryId`.
 - O painel e a API permitem reenviar manualmente uma entrega entregue, com falha ou pausada, até três vezes por entrega, enquanto o destino estiver ativo.
-- Cada empresa admite até 20 destinos por ambiente. Os limites por minuto das rotas de webhook estão no [contrato](/docs/contrato#limites).
+- Cada empresa admite, por ambiente, até 20 destinos ativos e 50 cadastrados, contando os desativados. Um destino excluído não conta. Os limites por minuto das rotas de webhook estão no [contrato](/docs/contrato#limites).
 
 <Callout type="warn" title="Assinatura válida não impede efeito duplicado">
   Grave o `eventId` e a última versão do recurso na mesma transação do seu efeito. Se o evento já
@@ -185,6 +185,8 @@ curl -sS -X POST "$FREECORPS_BASE_URL/v1/webhook-endpoints" \
 ```
 
 Guarde `secret` e `secretVersion` no cofre do receptor e copie o ID: `ENDPOINT_ID='…'`.
+
+O cadastro aceita uma `Idempotency-Key` opcional, no formato da do teste abaixo. Com ela, repetir o mesmo pedido, por exemplo depois de perder a resposta, devolve o mesmo destino e o mesmo segredo, sem cadastrar outro. A mesma chave com outro corpo responde `IDEMPOTENCY_CONFLICT`, e a repetição depois de rotacionar o segredo ou excluir o destino responde `ENDPOINT_CHANGED`. Sem a chave, cada pedido cadastra um destino novo: confira a lista antes de repetir.
 
 <Op id="testWebhookEndpoint" /> envia o evento `webhook.test`, com `synthetic: true`. A
 `Idempotency-Key` é obrigatória, com 8 a 128 letras, dígitos, `-` ou `_`; a mesma chave devolve o
@@ -244,6 +246,7 @@ As outras operações:
 
 - <Op id="retryWebhookDelivery" /> reenvia uma entrega com `canRetry: true`, num destino ativo. O corpo leva o `generation` lido na lista, como `{"expectedGeneration": 2}`, e a `Idempotency-Key` segue o mesmo formato do teste. Cada entrega aceita até três reenvios.
 - <Op id="editWebhookEndpoint" /> altera nome, URL, eventos e `active`, com o `version` lido em `expectedVersion`. Envie todos os campos: `{"name": …, "url": …, "events": […], "active": false, "expectedVersion": 1}` desativa o destino.
+- <Op id="deleteWebhookEndpoint" /> exclui o destino, com `{"expectedVersion": 1}`. Ele para de receber eventos, nenhuma entrega pendente sai depois da exclusão e o segredo é apagado. O destino some da lista e a leitura dele responde `NOT_FOUND`, mas as entregas continuam em <Op id="listWebhookDeliveries" />. Repetir a exclusão devolve o mesmo destino excluído, sem erro. No SDK, o método `client.webhooks.deleteEndpoint` chega na 0.3.1, ainda não publicada; com a 0.3.0, chame a rota.
 - <Op id="rotateWebhookSecret" /> gera um segredo novo, com `{"expectedVersion": 1, "overlapMs": 3600000}`. Durante `overlapMs`, até 24 horas, as entregas trazem as duas assinaturas, e `previousUntil` diz quando o segredo anterior deixa de valer. A rota não usa `Idempotency-Key`, e o segredo novo só aparece na resposta. Se ela se perder, leia o destino com <Op id="getWebhookEndpoint" />: se `secretVersion` subiu, o segredo anterior vale até `previousUntil`, e uma nova rotação só é aceita depois disso (antes, `ROTATION_IN_PROGRESS`).
 
 Um `version` ou `generation` desatualizado responde `ENDPOINT_CHANGED` ou `OPERATION_CONFLICT`: leia de novo e repita com o valor atual.

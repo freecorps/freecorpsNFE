@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "lockSha256": "04c6dcce955763acbd8cec60d0177a2da08b7d475a73b085b3e3f6c1f8877c32",
+  "lockSha256": "59836b09c6642259364c3cfe22533bf5cdfb65acf3d042c9b64c44415fbe5c72",
   "method": "Exact registry manifests matched to every locked tarball integrity, including optional platforms and development tools. License declarations require the review in LICENSING.md; this is not a compatibility verdict.",
   "packages": [
     {

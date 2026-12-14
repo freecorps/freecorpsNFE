@@ -509,6 +509,11 @@ linha da organização sobra.
 | `decision`   | `organizationClosures`, `retentionHolds`                                                                                                            | Fim da guarda fiscal mais um ano, só com ids e datas, depois expurgo ([prazo](#prazo-da-classe-decision-decidido-em-19102026)) |
 | Demais       | Cache cadastral, controle de jobs, tabelas de referência pública e tabelas locais/de validação                                                      | Ciclo próprio, sem dado da organização                                                                                         |
 
+Um destino de webhook excluído pelo projeto continua na tabela, desativado,
+com `deletedAt` e sem segredo, porque as entregas, as tentativas e a auditoria
+apontam para ele; sai com eles no expurgo do encerramento
+([WEBHOOKS.md](WEBHOOKS.md#exclusão)).
+
 O mapa de IDs antigos do arquivo econômico (`coldArchiveIdMap`, ADR 0009, §6)
 é da classe `fiscal`: acompanha a organização enquanto ela e a guarda
 existirem e sai com as linhas fiscais no fim da guarda.

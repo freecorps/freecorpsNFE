@@ -348,7 +348,9 @@ export const revoke = internalMutation({
       for (const company of companies.page)
         for await (const endpoint of ctx.db
           .query("webhookEndpoints")
-          .withIndex("by_companyId_and_environment", (q) => q.eq("companyId", company._id)))
+          .withIndex("by_companyId_and_environment_and_deletedAt_and_active", (q) =>
+            q.eq("companyId", company._id),
+          ))
           if (endpoint.active)
             await ctx.db.patch("webhookEndpoints", endpoint._id, {
               active: false,
@@ -499,7 +501,9 @@ async function purgeBatch(ctx: MutationCtx, organizationId: Id<"organizations">,
               (n) =>
                 ctx.db
                   .query("webhookEndpoints")
-                  .withIndex("by_companyId_and_environment", (q) => q.eq("companyId", company._id))
+                  .withIndex("by_companyId_and_environment_and_deletedAt_and_active", (q) =>
+                    q.eq("companyId", company._id),
+                  )
                   .take(n),
               parent("webhookEndpoints", (endpoint) => [
                 () =>

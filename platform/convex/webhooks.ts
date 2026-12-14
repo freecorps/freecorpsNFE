@@ -10,6 +10,7 @@ import {
   subscriptionType,
   MAX_ENDPOINTS,
   MAX_ATTEMPT_ROWS,
+  MAX_KEPT_ENDPOINTS,
   MAX_RESENDS,
   deliveryState,
 } from "./lib/webhookValues";
@@ -25,7 +26,8 @@ import {
 import { projectAccess } from "./lib/operationAccess";
 import { integrationAudit } from "./lib/projectAccess";
 import { deny, limitOrganizationAction, boundedPagination } from "./lib/organizationAccess";
-import { encryptSecret, newWebhookSecret } from "./lib/webhookSecrets";
+import { decryptSecret, encryptSecret, newWebhookSecret } from "./lib/webhookSecrets";
+import { hashApiKey } from "./lib/apiKeyCrypto";
 import { emitEvent } from "./lib/webhookOutbox";
 import { assertOrganizationHot } from "./lib/coldArchiveCore";
 export const endpointSummary = v.object({
@@ -53,23 +55,78 @@ export function summarizeEndpoint(e: Doc<"webhookEndpoints">) {
   };
 }
 export const created = v.object({ endpoint: endpointSummary, secret: v.string() });
+/** Destinations of the company and environment that receive events, up to the limit. */
+async function activeEndpoints(ctx: QueryCtx, scope: WebhookScope) {
+  return ctx.db
+    .query("webhookEndpoints")
+    .withIndex("by_companyId_and_environment_and_deletedAt_and_active", (q) =>
+      q
+        .eq("companyId", scope.companyId)
+        .eq("environment", scope.environment)
+        .eq("deletedAt", undefined)
+        .eq("active", true),
+    )
+    .take(MAX_ENDPOINTS);
+}
+/**
+ * Creates a destination. With an `Idempotency-Key` (REST, optional), the key is unique per
+ * project: the same key and request answer the destination already created, with the secret of
+ * that creation, as long as it was neither rotated nor deleted (`ENDPOINT_CHANGED` then: the
+ * secret of a later rotation never comes out of a repeated creation); the same key with another
+ * request answers `IDEMPOTENCY_CONFLICT`. A repetition revalidates the current access first.
+ */
 export async function createEndpoint(
   ctx: MutationCtx,
   scope: WebhookScope,
   input: { name: string; url: string; events: Infer<typeof subscriptionType>[] },
   keyHash?: string,
+  idempotencyKey = "",
 ) {
   const actor = await webhookAccess(ctx, scope, keyHash);
+  if (idempotencyKey && !/^[A-Za-z0-9_-]{8,128}$/.test(idempotencyKey))
+    return denyIdempotencyKey(idempotencyKey);
   const fields = validateEndpoint(input);
   await subscribedAccess(ctx, scope, fields.events, keyHash);
+  let requestHash: string | undefined;
+  if (idempotencyKey) {
+    // The request's identity: the events are a set, and name and URL are compared normalized.
+    requestHash = await hashApiKey(
+      JSON.stringify([
+        scope.companyId,
+        scope.environment,
+        fields.name,
+        fields.url,
+        [...fields.events].sort(),
+      ]),
+    );
+    const prior = await ctx.db
+      .query("webhookEndpoints")
+      .withIndex("by_projectId_and_idempotencyKey", (q) =>
+        q.eq("projectId", scope.projectId).eq("idempotencyKey", idempotencyKey),
+      )
+      .unique();
+    if (prior) {
+      if (prior.requestHash !== requestHash) return deny("IDEMPOTENCY_CONFLICT");
+      if (prior.deletedAt !== undefined || prior.secretVersion !== 1)
+        return deny("ENDPOINT_CHANGED");
+      return {
+        endpoint: summarizeEndpoint(prior),
+        secret: await decryptSecret(prior.secret, `${prior._id}:1`),
+      };
+    }
+  }
   await limitOrganizationAction(ctx, "webhook-create", scope.projectId);
-  const current = await ctx.db
+  if ((await activeEndpoints(ctx, scope)).length >= MAX_ENDPOINTS) return deny("ENDPOINT_LIMIT");
+  const kept = await ctx.db
     .query("webhookEndpoints")
-    .withIndex("by_companyId_and_environment", (q) =>
-      q.eq("companyId", scope.companyId).eq("environment", scope.environment),
+    .withIndex("by_companyId_and_environment_and_deletedAt_and_active", (q) =>
+      q
+        .eq("companyId", scope.companyId)
+        .eq("environment", scope.environment)
+        .eq("deletedAt", undefined),
     )
-    .take(MAX_ENDPOINTS);
-  if (current.length >= MAX_ENDPOINTS) return deny("ENDPOINT_LIMIT");
+    .take(MAX_KEPT_ENDPOINTS);
+  if (kept.length >= MAX_KEPT_ENDPOINTS) return deny("ENDPOINT_LIMIT");
   const { project, grant } = await projectAccess(ctx, {
     ...scope,
     task: { scope: "webhooks:manage" },
@@ -90,6 +147,7 @@ export async function createEndpoint(
     grantEpoch: grant.accessEpoch,
     createdAt: now,
     updatedAt: now,
+    ...(idempotencyKey ? { idempotencyKey, requestHash } : {}),
   });
   await ctx.db.patch("webhookEndpoints", id, { secret: await encryptSecret(secret, `${id}:1`) });
   await integrationAudit(ctx, project, actor, "webhook.created", id);
@@ -111,13 +169,14 @@ export const list = query({
 export async function listEndpoints(ctx: QueryCtx, scope: WebhookScope) {
   const endpoints = await ctx.db
     .query("webhookEndpoints")
-    .withIndex("by_projectId_and_companyId_and_environment", (q) =>
+    .withIndex("by_projectId_and_companyId_and_environment_and_deletedAt", (q) =>
       q
         .eq("projectId", scope.projectId)
         .eq("companyId", scope.companyId)
-        .eq("environment", scope.environment),
+        .eq("environment", scope.environment)
+        .eq("deletedAt", undefined),
     )
-    .take(MAX_ENDPOINTS);
+    .take(MAX_KEPT_ENDPOINTS);
   return endpoints.map(summarizeEndpoint);
 }
 export const editArgs = {
@@ -176,6 +235,13 @@ export async function editEndpoint(
     fields.events.some((event) => !endpoint.events.includes(event));
   if (args.active || eventsChanged) await subscribedAccess(ctx, endpoint, fields.events, keyHash);
   await limitOrganizationAction(ctx, "webhook-edit", endpoint._id);
+  // Reactivating takes a place among the active destinations, as a creation does.
+  if (
+    args.active &&
+    !endpoint.active &&
+    (await activeEndpoints(ctx, endpoint)).length >= MAX_ENDPOINTS
+  )
+    return deny("ENDPOINT_LIMIT");
   const { project, grant } = await projectAccess(ctx, {
     ...endpoint,
     task: { scope: "webhooks:manage" },
@@ -246,6 +312,52 @@ export const rotate = mutation({
   args: rotateArgs,
   returns: created,
   handler: (ctx, args) => rotateEndpoint(ctx, args),
+});
+export const removeArgs = { endpointId: v.id("webhookEndpoints"), expectedVersion: v.number() };
+/**
+ * Deletes a destination logically: it switches off, loses its secret (and the one of a rotation
+ * still coexisting) and leaves the listing and the limits. The row stays, as the deliveries,
+ * attempts and audit that point at it, until the organization's closure (RETENTION.md, class
+ * `closure`). A pending delivery never goes out: the claim and the check before sending refuse an
+ * inactive destination, and the new version fences an attempt already running. Repeating the
+ * deletion answers the deleted destination again. Refused in cold custody, which keeps only
+ * listing, switching off and rotating (ADR 0009, §2).
+ */
+export async function removeEndpoint(
+  ctx: MutationCtx,
+  args: { [K in keyof typeof removeArgs]: Infer<(typeof removeArgs)[K]> },
+  keyHash?: string,
+) {
+  const { endpoint, actor } = await endpointAccess(ctx, args.endpointId, keyHash, {
+    deleted: "kept",
+  });
+  if (endpoint.deletedAt !== undefined) return summarizeEndpoint(endpoint);
+  if (endpoint.version !== args.expectedVersion) return deny("ENDPOINT_CHANGED");
+  await limitOrganizationAction(ctx, "webhook-edit", endpoint._id);
+  const now = Date.now();
+  await ctx.db.patch("webhookEndpoints", endpoint._id, {
+    active: false,
+    deletedAt: now,
+    secret: "",
+    previousSecret: undefined,
+    previousVersion: undefined,
+    previousUntil: undefined,
+    version: endpoint.version + 1,
+    updatedAt: now,
+  });
+  await integrationAudit(
+    ctx,
+    (await ctx.db.get("projects", endpoint.projectId))!,
+    actor,
+    "webhook.deleted",
+    endpoint._id,
+  );
+  return summarizeEndpoint((await ctx.db.get("webhookEndpoints", endpoint._id))!);
+}
+export const remove = mutation({
+  args: removeArgs,
+  returns: endpointSummary,
+  handler: (ctx, args) => removeEndpoint(ctx, args),
 });
 export async function testEndpoint(
   ctx: MutationCtx,
@@ -324,7 +436,8 @@ export const deliveries = query({
   args: { endpointId: v.id("webhookEndpoints"), paginationOpts: paginationOptsValidator },
   returns: paginationResultValidator(deliverySummary),
   handler: async (ctx, args) => {
-    await endpointAccess(ctx, args.endpointId);
+    // The history of a deleted destination stays readable.
+    await endpointAccess(ctx, args.endpointId, undefined, { deleted: "kept" });
     const page = await ctx.db
       .query("webhookDeliveries")
       .withIndex("by_endpointId", (q) => q.eq("endpointId", args.endpointId))
@@ -348,7 +461,7 @@ export const attempts = query({
   handler: async (ctx, args) => {
     const d = await ctx.db.get("webhookDeliveries", args.deliveryId);
     if (!d) return deny("NOT_FOUND");
-    await endpointAccess(ctx, d.endpointId);
+    await endpointAccess(ctx, d.endpointId, undefined, { deleted: "kept" });
     // The newest attempts, listed oldest first: they explain the current state.
     const rows = (
       await ctx.db
@@ -376,7 +489,8 @@ export async function retryDelivery(
 ) {
   const d = await ctx.db.get("webhookDeliveries", id);
   if (!d) return deny("NOT_FOUND");
-  const { endpoint, actor } = await endpointAccess(ctx, d.endpointId, keyHash);
+  // A delivery of a deleted destination is listed but not resent: it is inactive (conflict).
+  const { endpoint, actor } = await endpointAccess(ctx, d.endpointId, keyHash, { deleted: "kept" });
   if (!/^[A-Za-z0-9_-]{8,128}$/.test(key)) return denyIdempotencyKey(key);
   if (d.lastRetryKey === key) return summarizeDelivery(ctx, d);
   if (

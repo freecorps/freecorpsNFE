@@ -108,11 +108,12 @@ export async function operationalMetrics(
       : null;
   const endpoints = await ctx.db
     .query("webhookEndpoints")
-    .withIndex("by_projectId_and_companyId_and_environment", (q) =>
+    .withIndex("by_projectId_and_companyId_and_environment_and_deletedAt", (q) =>
       q
         .eq("projectId", scope.projectId)
         .eq("companyId", scope.companyId)
-        .eq("environment", scope.environment),
+        .eq("environment", scope.environment)
+        .eq("deletedAt", undefined),
     )
     .take(MAX_ENDPOINTS + 1);
   let delivery: Doc<"webhookDeliveries"> | null = null;
