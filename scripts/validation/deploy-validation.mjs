@@ -53,7 +53,11 @@ async function main() {
     const notice = receipt?.termsOfUseNotice
       ? `\nAviso dos termos de uso: ${receipt.termsOfUseNotice.state}${receipt.termsOfUseNotice.version ? ` (${receipt.termsOfUseNotice.version})` : ""}\n`
       : "";
-    const report = summary + diagnostic + cleanup + notice;
+    const policy = receipt?.termsOfUseNotice?.privacyPolicy;
+    const policyNotice = policy
+      ? `\nAviso da política de privacidade: ${policy.state}${policy.version ? ` (${policy.version})` : ""}\n`
+      : "";
+    const report = summary + diagnostic + cleanup + notice + policyNotice;
     writeFileSync(join(output, "summary.md"), report);
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, report);
     else console.log(report);
@@ -176,7 +180,8 @@ async function main() {
       process.exitCode = 1;
     }
   }
-  // The e-mail notice of a new version of the terms of use (#594), once the revision serves, through
+  // The e-mail notices of a new version of the terms of use (#594) and of the privacy policy (#753),
+  // once the revision serves, through
   // the validation's account e-mail: only addresses in ACCOUNT_EMAIL_RECIPIENTS receive it. A
   // failed call is recorded in the journal, never a failed publication.
   if (result.state !== "obsolete")

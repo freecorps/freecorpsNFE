@@ -545,6 +545,22 @@ existiam têm até 12/01/2027, meia-noite de Brasília, para aceitar.
   hospedada independente (`APP_ENV=installation`) segue a regra de fora do
   desenvolvimento: Cloudflare e allowlist, ou nada com `EMAIL_MODE=disabled`.
 
+- **Aviso da política de privacidade (#753).** A seção 9 da política promete
+  o mesmo aviso, com 30 dias, a uma mudança no tratamento. A mesma chamada a
+  `start` abre uma segunda varredura, com as mesmas tabelas, lotes, canal e
+  regras, para a versão mais nova de `PRIVACY_POLICY_ARCHIVE`
+  (`PRIVACY_POLICY_VERSION`) enquanto ela ainda não vale e o arquivo não
+  registra `noticeWaived`, o motivo de o mantenedor dispensar o e-mail (uma
+  correção que não muda o tratamento, por exemplo). A política não é aceita:
+  toda organização aberta com proprietário ou administrador ativo recebe,
+  tenha ou não aceitado os termos. As linhas levam `subject:
+  "privacy-policy"`, a mensagem traz a data de publicação, a de vigência e o
+  link `/privacidade`, e o coletor local usa o tipo `privacy-policy`. O
+  desfecho volta em `privacyPolicy` na resposta de `start` e em
+  `termsOfUseNotice.privacyPolicy` no recibo. Uma versão mais nova publicada
+  antes do envio encerra a varredura da anterior sem mandar; a dela começa na
+  publicação seguinte. Uma versão que já vale não é avisada.
+
 ### Aviso dos termos: linhas presas
 
 Duas situações deixam uma linha sem desfecho. `pending` antigo: o `deliver`
@@ -565,7 +581,9 @@ criadas antes de `before` (`stuck`), com `createdAt` e, nas `sending`,
 delas (`rows`), em qualquer estado, com `organizationId`, `state`,
 `recipients` e `withheld`, das que barraram mais destinatários para as que
 barraram menos; além das 100, não há página seguinte. `version` aceita
-outra versão; sem ela, vale a vigente.
+outra versão; sem ela, vale a vigente. Para o aviso da política, passe
+`"subject":"privacy-policy"` (sem `version`, vale a mais nova publicada), em
+`status` e em `resumePending`.
 
 - **`pending`:** `bunx convex run termsOfUseNotice:resumePending '{}'
   --deployment <deployment>` agenda de novo o envio das linhas `pending` da versão vigente criadas há mais de 60

@@ -11,6 +11,7 @@ import {
 import { requirePlatformEnvironment } from "./environment";
 import { sendAccountMail } from "./lib/accountMail";
 import { closureOf } from "./lib/organizationClosure";
+import { currentPrivacyPolicy, privacyPolicyNoticeDue } from "./lib/privacyPolicy";
 import { currentTermsOfUse, termsOfUseAcceptance } from "./lib/termsOfUse";
 
 /**
@@ -30,7 +31,22 @@ import { currentTermsOfUse, termsOfUseAcceptance } from "./lib/termsOfUse";
  * get mail, unless the installation sets it to `*`: the others are counted in the row's `withheld` and never get this version's notice,
  * not even once the allowlist is lifted, since the row is final. `status` lists those rows and,
  * with `resumePending`, is the operator's (`ORGANIZATIONS.md`).
+ *
+ * The same sweep, rows and channel carry the notice of a new version of the privacy policy (#753),
+ * promised by its section 9: `start` also starts it, for every open organization, while the newest
+ * version does not hold yet and its notice was not waived (`privacyPolicyNoticeDue`). The policy is
+ * not accepted, so no organization is left out for having accepted it. Its rows carry `subject:
+ * "privacy-policy"`; the versions of the two texts never share a name, so the rows of one never
+ * answer for the other.
  */
+
+const subject = v.union(v.literal("terms-of-use"), v.literal("privacy-policy"));
+type Subject = Infer<typeof subject>;
+
+/** The version whose notice is due for a subject, if any, with the day it takes effect. */
+function due(kind: Subject) {
+  return kind === "privacy-policy" ? privacyPolicyNoticeDue() : currentTermsOfUse();
+}
 
 /** Organizations visited per batch: one read each, and one scheduled `notify` per organization. */
 export const NOTICE_BATCH = 100;
@@ -54,58 +70,70 @@ const startOutcome = v.union(
   v.literal("done"),
 );
 
+const started = v.object({ version: v.union(v.string(), v.null()), outcome: startOutcome });
+
 /**
- * Starts, or resumes from its cursor, the sweep of the current version. Idempotent: a finished
- * sweep is never run again, and a resumed one fences the previous chain by its generation.
+ * Starts, or resumes from its cursor, the sweep of the version due of one subject. Idempotent: a
+ * finished sweep is never run again, and a resumed one fences the previous chain by its generation.
+ */
+async function startSweep(ctx: MutationCtx, kind: Subject): Promise<Infer<typeof started>> {
+  const notice = due(kind);
+  if (!notice) return { version: null, outcome: "none" };
+  const { local, accounts } = requirePlatformEnvironment();
+  // Without a channel nothing is recorded, so enabling it and publishing again sends.
+  if (!local && !accounts.enabled) return { version: notice.version, outcome: "disabled" };
+  const run = await ctx.db
+    .query("termsOfUseNoticeRuns")
+    .withIndex("by_version", (q) => q.eq("version", notice.version))
+    .unique();
+  if (run?.state === "done") return { version: notice.version, outcome: "done" };
+  let generation = 1;
+  if (run) {
+    generation = run.generation + 1;
+    await ctx.db.patch("termsOfUseNoticeRuns", run._id, { generation });
+  } else
+    await ctx.db.insert("termsOfUseNoticeRuns", {
+      version: notice.version,
+      generation,
+      cursor: null,
+      state: "running",
+      organizations: 0,
+      startedAt: Date.now(),
+    });
+  await ctx.scheduler.runAfter(0, internal.termsOfUseNotice.batch, {
+    version: notice.version,
+    generation,
+    ...(kind === "privacy-policy" ? { subject: kind } : {}),
+  });
+  return { version: notice.version, outcome: run ? "resumed" : "started" };
+}
+
+/**
+ * Starts the sweeps after a publication: the terms of use's (the top-level answer, as before #753)
+ * and the privacy policy's (`privacyPolicy`).
  */
 export const start = internalMutation({
   args: {},
-  returns: v.object({ version: v.union(v.string(), v.null()), outcome: startOutcome }),
+  returns: v.object({ ...started.fields, privacyPolicy: started }),
   handler: async (ctx) => {
-    const terms = currentTermsOfUse();
-    if (!terms) return { version: null, outcome: "none" as const };
-    const { local, accounts } = requirePlatformEnvironment();
-    // Without a channel nothing is recorded, so enabling it and publishing again sends.
-    if (!local && !accounts.enabled)
-      return { version: terms.version, outcome: "disabled" as const };
-    const run = await ctx.db
-      .query("termsOfUseNoticeRuns")
-      .withIndex("by_version", (q) => q.eq("version", terms.version))
-      .unique();
-    if (run?.state === "done") return { version: terms.version, outcome: "done" as const };
-    let generation = 1;
-    if (run) {
-      generation = run.generation + 1;
-      await ctx.db.patch("termsOfUseNoticeRuns", run._id, { generation });
-    } else
-      await ctx.db.insert("termsOfUseNoticeRuns", {
-        version: terms.version,
-        generation,
-        cursor: null,
-        state: "running",
-        organizations: 0,
-        startedAt: Date.now(),
-      });
-    await ctx.scheduler.runAfter(0, internal.termsOfUseNotice.batch, {
-      version: terms.version,
-      generation,
-    });
-    return { version: terms.version, outcome: run ? ("resumed" as const) : ("started" as const) };
+    const terms = await startSweep(ctx, "terms-of-use");
+    const privacyPolicy = await startSweep(ctx, "privacy-policy");
+    return { ...terms, privacyPolicy };
   },
 });
 
 /** One page of organizations: schedules their `notify` and the next page, in one transaction. */
 export const batch = internalMutation({
-  args: { version: v.string(), generation: v.number() },
+  args: { version: v.string(), generation: v.number(), subject: v.optional(subject) },
   returns: v.null(),
-  handler: async (ctx, { version, generation }) => {
+  handler: async (ctx, { version, generation, subject: kind = "terms-of-use" }) => {
     const run = await ctx.db
       .query("termsOfUseNoticeRuns")
       .withIndex("by_version", (q) => q.eq("version", version))
       .unique();
     if (!run || run.state === "done" || run.generation !== generation) return null;
-    // A newer version replaced this one: its own sweep notifies.
-    if (currentTermsOfUse()?.version !== version) {
+    // A newer version replaced this one (its own sweep notifies), or this one already holds.
+    if (due(kind)?.version !== version) {
       await ctx.db.patch("termsOfUseNoticeRuns", run._id, {
         state: "done",
         finishedAt: Date.now(),
@@ -119,6 +147,7 @@ export const batch = internalMutation({
       await ctx.scheduler.runAfter(0, internal.termsOfUseNotice.notify, {
         organizationId: organization._id,
         version,
+        ...(kind === "privacy-policy" ? { subject: kind } : {}),
       });
     await ctx.db.patch("termsOfUseNoticeRuns", run._id, {
       cursor: page.continueCursor,
@@ -126,34 +155,52 @@ export const batch = internalMutation({
       ...(page.isDone ? { state: "done" as const, finishedAt: Date.now() } : {}),
     });
     if (!page.isDone)
-      await ctx.scheduler.runAfter(0, internal.termsOfUseNotice.batch, { version, generation });
+      await ctx.scheduler.runAfter(0, internal.termsOfUseNotice.batch, {
+        version,
+        generation,
+        ...(kind === "privacy-policy" ? { subject: kind } : {}),
+      });
     return null;
   },
 });
 
-/** Whether the organization still gets the notice of `version`: open and not accepted. */
-async function eligible(ctx: MutationCtx, organizationId: Id<"organizations">, version: string) {
-  if (currentTermsOfUse()?.version !== version) return false;
+/**
+ * Whether the organization still gets the notice of `version`: open and, for the terms of use, not
+ * accepted. The privacy policy is not accepted.
+ */
+async function eligible(
+  ctx: MutationCtx,
+  organizationId: Id<"organizations">,
+  version: string,
+  kind: Subject,
+) {
+  if (due(kind)?.version !== version) return false;
   if (!(await ctx.db.get("organizations", organizationId))) return false;
   if (await closureOf(ctx, organizationId)) return false;
+  if (kind === "privacy-policy") return true;
   return (await termsOfUseAcceptance(ctx, organizationId))?.version !== version;
 }
 
 /** Records the organization's notice, once per version, and schedules its send. */
 export const notify = internalMutation({
-  args: { organizationId: v.id("organizations"), version: v.string() },
+  args: {
+    organizationId: v.id("organizations"),
+    version: v.string(),
+    subject: v.optional(subject),
+  },
   returns: v.null(),
-  handler: async (ctx, { organizationId, version }) => {
+  handler: async (ctx, { organizationId, version, subject: kind = "terms-of-use" }) => {
     const existing = await ctx.db
       .query("termsOfUseNotices")
       .withIndex("by_organizationId_and_version", (q) =>
         q.eq("organizationId", organizationId).eq("version", version),
       )
       .unique();
-    if (existing || !(await eligible(ctx, organizationId, version))) return null;
+    if (existing || !(await eligible(ctx, organizationId, version, kind))) return null;
     const noticeId = await ctx.db.insert("termsOfUseNotices", {
       organizationId,
       version,
+      ...(kind === "privacy-policy" ? { subject: kind } : {}),
       state: "pending",
       recipients: 0,
       confirmed: 0,
@@ -178,13 +225,15 @@ export const claim = internalMutation({
       organizationId: v.id("organizations"),
       organization: v.string(),
       version: v.string(),
+      subject,
     }),
   ),
   handler: async (ctx, { noticeId }) => {
     const notice = await ctx.db.get("termsOfUseNotices", noticeId);
     if (notice?.state !== "pending") return null;
+    const kind: Subject = notice.subject ?? "terms-of-use";
     const organization = await ctx.db.get("organizations", notice.organizationId);
-    if (!organization || !(await eligible(ctx, notice.organizationId, notice.version))) {
+    if (!organization || !(await eligible(ctx, notice.organizationId, notice.version, kind))) {
       await ctx.db.patch("termsOfUseNotices", noticeId, {
         state: "skipped",
         finishedAt: Date.now(),
@@ -196,6 +245,7 @@ export const claim = internalMutation({
       organizationId: notice.organizationId,
       organization: organization.name,
       version: notice.version,
+      subject: kind,
     };
   },
 });
@@ -267,7 +317,7 @@ export const deliver = internalAction({
     const claimed = await ctx.runMutation(internal.termsOfUseNotice.claim, { noticeId });
     if (!claimed) return null;
     const { local, accounts, siteUrl } = requirePlatformEnvironment();
-    const terms = currentTermsOfUse();
+    const notice = due(claimed.subject);
     const end = (state: Infer<typeof outcome>, recipients = 0, confirmed = 0, withheld = 0) =>
       ctx.runMutation(internal.termsOfUseNotice.finish, {
         noticeId,
@@ -277,7 +327,7 @@ export const deliver = internalAction({
         withheld,
       });
     // A newer version, or account e-mail turned off since `notify`: nothing goes out.
-    if (terms?.version !== claimed.version || (!local && !accounts.enabled)) {
+    if (!notice || notice.version !== claimed.version || (!local && !accounts.enabled)) {
       await end("skipped");
       return null;
     }
@@ -306,12 +356,20 @@ export const deliver = internalAction({
       await end("skipped", 0, 0, withheld);
       return null;
     }
-    const message = termsOfUseNoticeMail({
-      organization: claimed.organization,
-      version: claimed.version,
-      effectiveAt: terms.effectiveAt,
-      siteUrl,
-    });
+    const message =
+      claimed.subject === "privacy-policy"
+        ? privacyPolicyNoticeMail({
+            organization: claimed.organization,
+            since: currentPrivacyPolicy().since,
+            effectiveAt: notice.effectiveAt,
+            siteUrl,
+          })
+        : termsOfUseNoticeMail({
+            organization: claimed.organization,
+            version: claimed.version,
+            effectiveAt: notice.effectiveAt,
+            siteUrl,
+          });
     let confirmed = 0;
     for (let index = 0; index < to.length; index += SEND_CONCURRENCY) {
       const sends = await Promise.allSettled(
@@ -320,7 +378,7 @@ export const deliver = internalAction({
             ? ctx.runMutation(internal.mail.capture, {
                 email,
                 otp: claimed.version,
-                type: "terms-of-use",
+                type: claimed.subject,
               })
             : sendAccountMail(accounts, { name: "Freecorps Fiscal", to: [email], ...message }),
         ),
@@ -362,7 +420,7 @@ const noticeState = v.union(
  * listed up to `STUCK_LIST`, whatever their state. Those recipients are never sent this version.
  */
 export const status = internalQuery({
-  args: { version: v.optional(v.string()), before: v.number() },
+  args: { version: v.optional(v.string()), before: v.number(), subject: v.optional(subject) },
   returns: v.object({
     version: v.union(v.string(), v.null()),
     sweep: v.union(
@@ -399,7 +457,12 @@ export const status = internalQuery({
     }),
   }),
   handler: async (ctx, args) => {
-    const version = args.version ?? currentTermsOfUse()?.version ?? null;
+    // Without a version, the newest of the subject; a query never reads the clock (#45).
+    const version =
+      args.version ??
+      (args.subject === "privacy-policy"
+        ? currentPrivacyPolicy().version
+        : (currentTermsOfUse()?.version ?? null));
     if (version === null)
       return {
         version,
@@ -481,10 +544,10 @@ export const status = internalQuery({
  * rows are never resumed: their messages may have gone out.
  */
 export const resumePending = internalMutation({
-  args: { olderThanMinutes: v.optional(v.number()) },
+  args: { olderThanMinutes: v.optional(v.number()), subject: v.optional(subject) },
   returns: v.object({ version: v.union(v.string(), v.null()), resumed: v.number() }),
-  handler: async (ctx, { olderThanMinutes = 60 }) => {
-    const version = currentTermsOfUse()?.version ?? null;
+  handler: async (ctx, { olderThanMinutes = 60, subject: kind = "terms-of-use" }) => {
+    const version = due(kind)?.version ?? null;
     if (version === null) return { version, resumed: 0 };
     const rows = await ctx.db
       .query("termsOfUseNotices")
@@ -530,6 +593,32 @@ export function termsOfUseNoticeMail(notice: {
       "Um proprietário da organização aceita a versão no console, no aviso que aparece ao entrar. Sem o aceite, a partir dessa data a organização mantém a leitura, a exportação e os pedidos de titulares, mas não cria operações novas. Quem não concordar pode cancelar o plano ou encerrar a organização antes da vigência, sem multa.",
       "",
       "Você recebe este e-mail por ser proprietário ou administrador da organização.",
+    ].join("\n"),
+  };
+}
+
+/**
+ * The notice of a new version of the privacy policy (#753): the day it was published, the day it
+ * takes effect and the link to `/privacidade`, where it is the version shown. Nobody accepts it.
+ */
+export function privacyPolicyNoticeMail(notice: {
+  organization: string;
+  since: number;
+  effectiveAt: number;
+  siteUrl: string;
+}) {
+  const date = brasiliaDate(notice.effectiveAt);
+  const link = `${new URL(notice.siteUrl).origin}/privacidade`;
+  return {
+    subject: `Nova versão da política de privacidade da Freecorps Fiscal, vigente em ${date}`,
+    text: [
+      `A política de privacidade da Freecorps Fiscal tem uma versão nova, publicada em ${brasiliaDate(notice.since)}, que passa a valer em ${date}. Até lá, vale a versão anterior.`,
+      "",
+      `Leia a versão nova: ${link}`,
+      "",
+      "A política vale para todos que usam o serviço e não pede aceite. A página mostra também as versões anteriores.",
+      "",
+      `Você recebe este e-mail por ser proprietário ou administrador da organização ${notice.organization}.`,
     ].join("\n"),
   };
 }

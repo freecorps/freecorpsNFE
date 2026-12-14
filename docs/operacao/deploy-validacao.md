@@ -137,8 +137,9 @@ prova de que nada mudou. O artifact sanitizado tem retenção de 30 dias e guard
 SHA, fases, estado e hashes, sem respostas de autenticação ou dados da sonda.
 
 Depois que a revisão serve, a publicação chama `termsOfUseNotice:start`, o
-aviso por e-mail de versão nova dos termos de uso, e grava o desfecho em
-`termsOfUseNotice` no `deployment.json` e no sumário. Na validação, só as
+aviso por e-mail de versão nova dos termos de uso e da política de privacidade,
+e grava o desfecho em `termsOfUseNotice` (o da política em
+`termsOfUseNotice.privacyPolicy`) no `deployment.json` e no sumário. Na validação, só as
 contas de `ACCOUNT_EMAIL_RECIPIENTS` recebem. `failed` não reprova a
 publicação; a próxima chama de novo, sem repetir envios.
 
