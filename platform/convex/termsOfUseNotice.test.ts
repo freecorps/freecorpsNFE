@@ -813,7 +813,7 @@ describe("Aviso por e-mail de versão nova da política de privacidade (#753)", 
       (await ctx.db.query("developmentMail").collect())
         .filter((mail) => mail.type === "privacy-policy")
         .map(({ email, otp }) => ({ email, version: otp }))
-        .sort((a, b) => a.email.localeCompare(b.email)),
+        .sort((a, b) => a.email.localeCompare(b.email) || a.version.localeCompare(b.version)),
     );
 
   it("avisa uma vez os owners e admins de cada organização aberta, aceitem ou não os termos", async () => {
@@ -888,7 +888,7 @@ describe("Aviso por e-mail de versão nova da política de privacidade (#753)", 
     const t = platformTest();
     const open = await organization(t, "Aberta", ["owner"]);
     publishPolicy(POLICY_NEW, { since: "2026-12-09", effective: "2027-01-08" });
-    // Its sweep is cut short before any batch runs, as if the channel had failed at that deploy.
+    // Its batches have not run yet when the newer version is published; they still notify.
     await t.mutation(internal.termsOfUseNotice.start, {});
     publishPolicy(POLICY_NEWER, { since: "2026-12-10", effective: "2027-01-09" });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
@@ -904,6 +904,44 @@ describe("Aviso por e-mail de versão nova da política de privacidade (#753)", 
       privacyPolicy: { version: POLICY_NEWER, outcome: "done" },
     });
     expect(await policyMailbox(t)).toHaveLength(2);
+  });
+
+  it("duas versões devidas sem varredura aberta, como duas publicações num deploy, são avisadas", async () => {
+    reset();
+    const t = platformTest();
+    const open = await organization(t, "Aberta", ["owner"]);
+    publishPolicy(POLICY_NEW, { since: "2026-12-09", effective: "2027-01-08" });
+    publishPolicy(POLICY_NEWER, { since: "2026-12-10", effective: "2027-01-09" });
+    expect(await runBoth(t)).toMatchObject({
+      privacyPolicy: { version: POLICY_NEWER, outcome: "started" },
+    });
+    expect(await policyMailbox(t)).toEqual(
+      [POLICY_NEW, POLICY_NEWER].map((version) => ({ email: open.email("owner-0"), version })),
+    );
+    // Rows left pending in both versions are resumed by one call, up to the shared limit.
+    const other = await organization(t, "Outra", ["owner"]);
+    for (const version of [POLICY_NEW, POLICY_NEWER])
+      await t.run((ctx) =>
+        ctx.db.insert("termsOfUseNotices", {
+          organizationId: other.organizationId,
+          version,
+          subject: "privacy-policy",
+          state: "pending",
+          recipients: 0,
+          confirmed: 0,
+          withheld: 0,
+          createdAt: Date.now() - 2 * 3_600_000,
+        }),
+      );
+    expect(
+      await t.mutation(internal.termsOfUseNotice.resumePending, { subject: "privacy-policy" }),
+    ).toEqual({ version: POLICY_NEWER, resumed: 2 });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(
+      (await policyMailbox(t)).filter(({ email }) => email === other.email("owner-0")),
+    ).toEqual(
+      [POLICY_NEW, POLICY_NEWER].map((version) => ({ email: other.email("owner-0"), version })),
+    );
   });
 
   it("mudança exigida por lei ou segurança, vigente na publicação, é avisada nesse dia", async () => {

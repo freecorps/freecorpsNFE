@@ -561,8 +561,9 @@ existiam têm até 12/01/2027, meia-noite de Brasília, para aceitar.
   "privacy-policy"`, a mensagem traz a data de publicação, a de vigência e o
   link `/privacidade/<versão>`, e o coletor local usa o tipo `privacy-policy`.
   O desfecho da versão mais nova devida volta em `privacyPolicy` na resposta
-  de `start` e em `termsOfUseNotice.privacyPolicy` no recibo. O campo `subject` e o tipo `privacy-policy` do coletor ampliam o
-  schema: depois de gravados, um código anterior à #753 não publica mais.
+  de `start` e em `termsOfUseNotice.privacyPolicy` no recibo. O campo
+  `subject` e o tipo `privacy-policy` do coletor ampliam o schema: depois de
+  gravados, um código anterior à #753 não publica mais.
 
 ### Aviso dos termos: linhas presas
 
@@ -588,12 +589,13 @@ outra versão; sem ela, vale a vigente. Para o aviso da política, passe
 `"subject":"privacy-policy"` em `status` (sem `version`, vale a mais nova
 não dispensada, ainda que outra anterior também esteja em envio; passe
 `version` para ela) e em `resumePending`, que retoma todas as versões cujo
-aviso ainda é devido. Depois da vigência,
-`resumePending` da política não retoma nada: as linhas `pending` que sobrarem
+aviso ainda é devido. Quando o aviso de uma versão deixa de ser devido (ela
+passou a valer, ou terminou o dia da publicação de uma versão de vigência
+imediata), `resumePending` não a retoma: as linhas `pending` que sobrarem
 ficam assim em `status`, sem envio, porque o aviso já não tem efeito.
 
 - **`pending`:** `bunx convex run termsOfUseNotice:resumePending '{}'
-  --deployment <deployment>` agenda de novo o envio das linhas `pending` da versão vigente criadas há mais de 60
+  --deployment <deployment>` agenda de novo o envio das linhas `pending` da versão vigente (na política, de todas as versões cujo aviso ainda é devido) criadas há mais de 60
   minutos (`olderThanMinutes` muda o prazo), até 100 por chamada; repita
   enquanto `resumed` não for zero. Repetir é seguro: só uma reserva da linha
   vence, então um envio original atrasado e o retomado não mandam duas vezes.

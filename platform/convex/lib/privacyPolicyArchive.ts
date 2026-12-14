@@ -10,9 +10,9 @@
  * version takes effect less than 30 days after `since` without `shortNotice`, the reason (a change
  * required by law or security) for the shorter notice.
  *
- * The publication that puts the newest version on the air e-mails its notice to the owners and
- * admins of every open organization (#753, `termsOfUseNotice.ts`), unless `noticeWaived` records
- * why the maintainer waived it.
+ * Each publication e-mails the notice of every version still due (#753, `lib/privacyPolicy.ts`,
+ * `termsOfUseNotice.ts`) to the owners and admins of every open organization, once per version,
+ * unless `noticeWaived` records why the maintainer waived it.
  */
 export type PrivacyPolicyEntry = {
   sha256: string;

@@ -561,11 +561,13 @@ export const status = internalQuery({
 });
 
 /**
- * Schedules again the send of the current version's `pending` rows created more than
+ * Schedules again the send of the `pending` rows created more than
  * `olderThanMinutes` ago: their `deliver` never claimed them (it failed before the claim, or the
  * claim threw). Safe to repeat and to race the original `deliver`, since only one claim succeeds.
- * Up to `STUCK_LIST` rows per call; the operator calls again while `resumed` is not zero. `sending`
- * rows are never resumed: their messages may have gone out.
+ * The terms of use resume their current version; the privacy policy, every version still due
+ * (`version` names the newest). Up to `STUCK_LIST` rows per call, across versions; the operator
+ * calls again while `resumed` is not zero. `sending` rows are never resumed: their messages may
+ * have gone out.
  */
 export const resumePending = internalMutation({
   args: { olderThanMinutes: v.optional(v.number()), subject: v.optional(subject) },
