@@ -291,7 +291,10 @@ recebem as mesmas cobranças, inclusive em projetos diferentes. Antes de emitir,
 a conexão confere as outras conexões da empresa e do ambiente; se uma delas já
 emitiu a cobrança, pelo mesmo id ou pelo mesmo PaymentIntent, a linha fica
 `ignored` com `DUPLICATE_CHARGE` e o reembolso segue só a conexão que emitiu.
-A primeira a emitir fica com a nota. Entre conexões, o Checkout com fatura só se
+A primeira a emitir fica com a nota; se o fisco rejeitar essa NFS-e, ela
+deixa de contar, e a próxima conexão que emitir, em outro projeto, fica com o
+pagamento (no mesmo projeto a chave de idempotência é a mesma: emita de novo
+pela primeira conexão). Entre conexões, o Checkout com fatura só se
 reconhece pelo PaymentIntent: se uma conexão emite só faturas e a outra só
 checkouts, e o `invoice.paid` chega sem PaymentIntent antes do
 `invoice_payment.paid`, as duas emitem. Conexões que recebem os mesmos eventos

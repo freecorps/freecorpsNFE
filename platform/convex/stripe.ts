@@ -867,15 +867,28 @@ async function reversed(ctx: QueryCtx, event: Doc<"stripeEvents">) {
 
 /**
  * Whether another connection of the company and environment, in any project, already issued this
- * payment: the same charge id, or the same PaymentIntent under another id (`cs_…` and `in_…`).
- * Every issuance runs this in the same transaction that marks its own row `issued`, so two
- * connections racing on one payment conflict and the second one reads the first.
+ * payment: the same charge id, or the same PaymentIntent under another id (`cs_…` and `in_…`). An
+ * NFS-e the tax authority rejected does not count: the payment still has no note, and the
+ * connection that issues next keeps it.
+ *
+ * Every issuance runs this in the same transaction that marks its own row `issued`. Each row of
+ * the other connection with this charge (recorded when its event arrived) is in the index range
+ * read here, so two connections issuing at once conflict and Convex reruns the second one, which
+ * then reads the first `issued`.
  */
 async function issuedElsewhere(
   ctx: QueryCtx,
   connection: Doc<"stripeConnections">,
   charge: StripeCharge,
 ) {
+  const holds = async (rows: Doc<"stripeEvents">[]) => {
+    for (const e of rows) {
+      if (e.state !== "issued") continue;
+      const issuance = e.issuanceId ? await ctx.db.get("issuances", e.issuanceId) : null;
+      if (issuance?.state !== "rejected") return true;
+    }
+    return false;
+  };
   const others = await ctx.db
     .query("stripeConnections")
     .withIndex("by_companyId_and_environment", (q) =>
@@ -890,10 +903,10 @@ async function issuedElsewhere(
         q.eq("connectionId", other._id).eq("chargeId", charge.id),
       )
       .take(20);
-    if (rows.some((e) => e.state === "issued")) return true;
+    if (await holds(rows)) return true;
     if (
       charge.paymentIntentId &&
-      (await chargeRowsOf(ctx, other._id, charge.paymentIntentId)).some((e) => e.state === "issued")
+      (await holds(await chargeRowsOf(ctx, other._id, charge.paymentIntentId)))
     )
       return true;
   }
