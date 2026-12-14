@@ -1,8 +1,7 @@
 # Provedor de Assinatura e Autorização (PAA)
 
-Data: 10/12/2026 · Status: **Proposta** na
-[#12](https://github.com/freecorps/freecorpsNFE/issues/12), aguardando o aceite
-do dono do projeto.
+Data: 10/12/2026 · Status: **Aceita** pelo dono do projeto em 14/12/2026, na
+[#12](https://github.com/freecorps/freecorpsNFE/issues/12).
 
 Esta ADR registra a avaliação do PAA da NF-e e decide adiar a adoção. Ela não
 habilita emissão nem muda contrato: o recorte da emissão NF-e 55 está na
