@@ -1,5 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import {
+  brasiliaDayEnd,
+  brasiliaDayStart,
   formatBRL,
   formatBRLExact,
   formatCep,
@@ -79,6 +81,16 @@ it("takes the civil date of Brasília, not of the browser", () => {
   // 02:30 UTC on 09/10 is still 08/10 in Brasília (UTC-3).
   expect(todayInBrasilia(Date.UTC(2026, 9, 9, 2, 30))).toBe("2026-10-08");
   expect(todayInBrasilia(Date.UTC(2026, 9, 9, 3, 0))).toBe("2026-10-09");
+});
+
+it("cuts a filter day at Brasília's midnight, not UTC's", () => {
+  // 09/10 begins at 03:00 UTC in Brasília and ends right before 03:00 UTC of 10/10.
+  expect(brasiliaDayStart("2026-10-09")).toBe(Date.UTC(2026, 9, 9, 3));
+  expect(brasiliaDayEnd("2026-10-09")).toBe(Date.UTC(2026, 9, 10, 3) - 1);
+  expect(brasiliaDayStart("09/10/2026")).toBeNaN();
+  expect(brasiliaDayEnd("")).toBeNaN();
+  expect(brasiliaDayStart("2026-02-30")).toBeNaN();
+  expect(brasiliaDayEnd("2026-02-30")).toBeNaN();
 });
 
 it("groups the 50-digit NFS-e access key", () => {

@@ -10,7 +10,7 @@ import type {
   ReferenceDataset,
   ReferenceDetails,
 } from "@freecorps/contracts/references";
-import { formatRate } from "../lib/format";
+import { formatRate, todayInBrasilia } from "../lib/format";
 import type { Organization } from "../organizations/organizations";
 import { CompanyContext, rememberedCompany } from "../companies/company-context";
 import {
@@ -337,7 +337,8 @@ type Scope = {
 function Search(scope: Scope) {
   const [dataset, setDataset] = useState<ReferenceDataset>("municipalities");
   const [search, setSearch] = useState({
-    date: new Date().toISOString().slice(0, 10),
+    // The tables' validity is a civil date of Brasília: after 21:00 there, UTC is already tomorrow.
+    date: todayInBrasilia(),
     text: "",
     exact: false,
   });

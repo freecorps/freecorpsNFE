@@ -24,6 +24,23 @@ function NavigateHref({ href }: { href: string }) {
   return <Pending />;
 }
 
+/**
+ * The sign-in's refusal, as the person can act on it. Only Better Auth's refusal of the
+ * credentials asks to check e-mail and password. Any other refusal is of the server or of the way
+ * to it: a 5xx, the Worker's or the auth route's own codes (`AUTH_*`, `INVALID_ORIGIN`, as
+ * `auth-proxy.ts` and `lib/authRequest.ts` answer). It says the sign-in is unavailable, so nobody
+ * resets a right password against a server that is down.
+ */
+const credentialCodes = new Set(["INVALID_EMAIL_OR_PASSWORD", "INVALID_EMAIL", "INVALID_PASSWORD"]);
+export function loginFailure(error: { status?: number; code?: string }) {
+  if (error.status === 429) return "Muitas tentativas. Aguarde alguns minutos e tente novamente.";
+  if (error.code === "EMAIL_NOT_VERIFIED")
+    return "Verifique seu e-mail antes de entrar. Use o link de verificação abaixo.";
+  if (error.code ? credentialCodes.has(error.code) : error.status === 401)
+    return "Não foi possível entrar. Confira seu e-mail e senha.";
+  return "O login está indisponível agora. Aguarde alguns minutos e tente novamente.";
+}
+
 export function Login() {
   const capabilities = useQuery(api.account.capabilities);
   const { isAuthenticated, isLoading } = useConvexAuth();
@@ -92,13 +109,7 @@ export function Login() {
       }
       if (result.error) {
         rememberEmail(email);
-        setError(
-          result.error.status === 429
-            ? "Muitas tentativas. Aguarde alguns minutos e tente novamente."
-            : result.error.code === "EMAIL_NOT_VERIFIED"
-              ? "Verifique seu e-mail antes de entrar. Use o link de verificação abaixo."
-              : "Não foi possível entrar. Confira seu e-mail e senha.",
-        );
+        setError(loginFailure(result.error));
       }
     } catch {
       setError("Não foi possível conectar. Verifique sua conexão e tente novamente.");

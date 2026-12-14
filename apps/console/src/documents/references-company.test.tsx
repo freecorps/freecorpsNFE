@@ -50,6 +50,28 @@ it("troca de organização usa a empresa lembrada da nova organização", () => 
   expect(screen.getByLabelText("Empresa da consulta")).toBeTruthy();
 });
 
+it("a data de referência nasce no dia de Brasília, não no de UTC", () => {
+  // 22:30 de 09/12 em Brasília já é 10/12 em UTC.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.UTC(2026, 11, 10, 1, 30));
+  localStorage.setItem("fnfe:console-company:a", "empresa-a");
+  state.answers = {
+    "deployment:current": { environment: "sandbox" },
+    "consoleCompany:context": {
+      id: "empresa-a",
+      name: "Empresa Fictícia",
+      cnpj: "11222333000181",
+      kind: "declared",
+      canRead: true,
+    },
+  };
+  render(<References org={org("a")} contextKey="k" />);
+  vi.useRealTimers();
+  expect((screen.getByLabelText(/Data de referência/) as HTMLInputElement).value).toBe(
+    "2026-12-09",
+  );
+});
+
 it("CFOP mostra título, indicadores da IT e nota explicativa com a versão da fonte", () => {
   localStorage.setItem("fnfe:console-company:a", "empresa-a");
   state.answers = {

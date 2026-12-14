@@ -26,7 +26,11 @@ vi.mock("@tanstack/react-router", () => ({
     search?: { ref?: string };
     "aria-label"?: string;
   }) => (
-    <a href={search?.ref ? `?ref=${search.ref}` : "#"} aria-label={label}>
+    <a
+      href={search?.ref ? `?ref=${search.ref}` : "#"}
+      data-search={JSON.stringify(search ?? {})}
+      aria-label={label}
+    >
       {children}
     </a>
   ),
@@ -416,8 +420,15 @@ it("nomeia as métricas do monitor sem jargão e explica o alerta (#732)", () =>
   expect(screen.queryByText(/Leases|cursor|backoff/)).toBeNull();
 });
 
+/** The router of the test: the page renders again with the search it navigated to. */
+function followNavigation(view: ReturnType<typeof render>) {
+  const [{ search }] = state.navigate.mock.lastCall as [{ search: Record<string, unknown> }];
+  state.search = search;
+  view.rerender(<Operations org={org} contextKey="ctx" />);
+}
+
 it("filtra a auditoria por dias no horário de Brasília (#732)", () => {
-  render(<Operations org={org} contextKey="ctx" />);
+  const view = render(<Operations org={org} contextKey="ctx" />);
   fireEvent.change(screen.getByLabelText("De, no horário de Brasília"), {
     target: { value: "2026-10-09" },
   });
@@ -425,12 +436,96 @@ it("filtra a auditoria por dias no horário de Brasília (#732)", () => {
     target: { value: "2026-10-10" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Filtrar auditoria" }));
+  followNavigation(view);
   const last = state.paginated.filter((call) => call.name === "observability:audit").at(-1);
   // 09/10 às 00:00 em Brasília é 03:00 UTC; o fim é o último milissegundo de 10/10 em Brasília.
   expect(last?.args).toMatchObject({
     from: Date.UTC(2026, 9, 9, 3),
     until: Date.UTC(2026, 9, 11, 3) - 1,
   });
+});
+
+it("os filtros da auditoria ficam na URL: recarregar mantém período, ator e ação", () => {
+  state.search = { ref: "op1" };
+  render(<Operations org={org} contextKey="ctx" />);
+  fireEvent.change(screen.getByLabelText("Ação"), { target: { value: "export.requested" } });
+  fireEvent.change(screen.getByLabelText("De, no horário de Brasília"), {
+    target: { value: "2026-10-09" },
+  });
+  fireEvent.change(screen.getByLabelText("Até, no horário de Brasília"), {
+    target: { value: "2026-10-10" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Filtrar auditoria" }));
+  // The investigation stays, and empty filters stay out of the address.
+  expect(state.navigate).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      search: { ref: "op1", action: "export.requested", from: "2026-10-09", until: "2026-10-10" },
+      resetScroll: false,
+    }),
+  );
+  // A reload: a new page with only the address.
+  cleanup();
+  state.paginated = [];
+  state.search = { action: "export.requested", from: "2026-10-09", until: "2026-10-10" };
+  render(<Operations org={org} contextKey="ctx" />);
+  expect(state.paginated.find((call) => call.name === "observability:audit")?.args).toMatchObject({
+    action: "export.requested",
+    actor: undefined,
+    from: Date.UTC(2026, 9, 9, 3),
+    until: Date.UTC(2026, 9, 11, 3) - 1,
+  });
+  expect((screen.getByLabelText("Ação") as HTMLInputElement).value).toBe("export.requested");
+  expect((screen.getByLabelText("De, no horário de Brasília") as HTMLInputElement).value).toBe(
+    "2026-10-09",
+  );
+  // Investigating keeps the audit's filters in the address.
+  fireEvent.change(screen.getByLabelText("Referência da solicitação, operação ou evento"), {
+    target: { value: "req-9" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Investigar" }));
+  expect(state.navigate).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      search: { action: "export.requested", from: "2026-10-09", until: "2026-10-10", ref: "req-9" },
+    }),
+  );
+});
+
+it("investigar a referência de uma linha mantém os filtros da auditoria na URL", () => {
+  state.search = { action: "export.requested", from: "2026-10-09", until: "2026-10-10" };
+  render(<Operations org={org} contextKey="ctx" />);
+  const audit = screen.getByRole("region", { name: "Auditoria" });
+  const [link] = within(audit).getAllByRole("link", { name: /^Investigar esta referência: / });
+  expect(JSON.parse(link!.getAttribute("data-search")!)).toEqual({
+    ...state.search,
+    ref: expect.any(String),
+  });
+});
+
+it("voltar no histórico mostra nos campos os filtros da URL, sem remontar o formulário", () => {
+  state.search = { action: "export.requested", from: "2026-10-09", until: "2026-10-10" };
+  const view = render(<Operations org={org} contextKey="ctx" />);
+  const button = screen.getByRole("button", { name: "Filtrar auditoria" });
+  button.focus();
+  state.search = { from: "2026-09-01", until: "2026-09-02" };
+  view.rerender(<Operations org={org} contextKey="ctx" />);
+  expect((screen.getByLabelText("Ação") as HTMLInputElement).value).toBe("");
+  expect((screen.getByLabelText("De, no horário de Brasília") as HTMLInputElement).value).toBe(
+    "2026-09-01",
+  );
+  expect(document.activeElement).toBe(button);
+});
+
+it("um período da URL que a auditoria recusa volta ao padrão, sem ator inválido", () => {
+  state.search = { actor: "com espaço", from: "2026-10-10", until: "2026-10-09" };
+  render(<Operations org={org} contextKey="ctx" />);
+  const args = state.paginated.find((call) => call.name === "observability:audit")?.args as {
+    actor?: string;
+    from: number;
+    until: number;
+  };
+  expect(args.actor).toBeUndefined();
+  // The default: the last 7 days by the hour.
+  expect(args.until - args.from).toBe(8 * 24 * 3_600_000);
 });
 
 it("remover um monitor pausado pede confirmação antes de apagar (#732)", async () => {
@@ -548,7 +643,7 @@ it("leituras da API: período que começa nesta hora diz que ela ainda não foi 
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(Date.UTC(2026, 11, 13, 3, 10));
   state.queries["observability:readTotals"] = { capped: false, totals: [] };
-  render(<Operations org={org} contextKey="ctx" />);
+  const view = render(<Operations org={org} contextKey="ctx" />);
   expect(screen.getByText("Nenhuma leitura neste período")).toBeTruthy();
   fireEvent.change(screen.getByLabelText("De, no horário de Brasília"), {
     target: { value: "2026-12-13" },
@@ -557,6 +652,7 @@ it("leituras da API: período que começa nesta hora diz que ela ainda não foi 
     target: { value: "2026-12-13" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Filtrar auditoria" }));
+  followNavigation(view);
   expect(screen.getByText("Leituras desta hora ainda não somadas")).toBeTruthy();
   vi.useRealTimers();
 });

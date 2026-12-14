@@ -35,7 +35,7 @@ import {
   usageAsOf,
   plansOverviewArgs,
   billingOverviewArgs,
-  defaultAuditFilters,
+  auditFiltersFrom,
   exportsListArgs,
   firstPageArgs,
   alertsArgs,
@@ -496,14 +496,13 @@ const operationsRoute = createRoute({
         <m.Operations org={scope.org} contextKey={scope.contextKey} />,
       ),
   ),
-  loader: organizationLoader((scope) => {
+  loader: organizationLoader((scope, search) => {
     if (!scope.org.capabilities.manageOrganization) return;
     prewarm(api.observability.overview, operationsOverviewArgs(scope));
-    prewarm(
-      api.observability.audit,
-      firstPageArgs(auditArgs(scope, defaultAuditFilters()), AUDIT_PAGE_SIZE),
-    );
-    prewarm(api.observability.readTotals, readTotalsArgs(scope, defaultAuditFilters()));
+    // The audit's filters of the URL, as the page reads them.
+    const filters = auditFiltersFrom(search);
+    prewarm(api.observability.audit, firstPageArgs(auditArgs(scope, filters), AUDIT_PAGE_SIZE));
+    prewarm(api.observability.readTotals, readTotalsArgs(scope, filters));
   }),
 });
 const usageRoute = createRoute({
@@ -716,11 +715,23 @@ const issuancesRoute = createRoute({
   loader: companyChoiceLoader,
   validateSearch: (
     search: Record<string, unknown>,
-  ): { company?: string; project?: string; issuance?: string; view?: string } => ({
+  ): {
+    company?: string;
+    project?: string;
+    issuance?: string;
+    view?: string;
+    state?: string;
+    from?: string;
+    to?: string;
+  } => ({
     company: typeof search.company === "string" ? search.company : undefined,
     project: typeof search.project === "string" ? search.project : undefined,
     issuance: typeof search.issuance === "string" ? search.issuance : undefined,
     view: search.view === "new" ? "new" : undefined,
+    // The list's filters (`filtersFrom` drops a state it does not know).
+    state: typeof search.state === "string" ? search.state : undefined,
+    from: typeof search.from === "string" ? search.from : undefined,
+    to: typeof search.to === "string" ? search.to : undefined,
   }),
 });
 export const router = createRouter({

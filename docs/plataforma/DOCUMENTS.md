@@ -783,7 +783,9 @@ nesta etapa. A prova local não é medição de custo ou carga de produção.
 
 ## Painel e evidências
 
-`/app/{organizationSlug}/documents` conserva seletores e filtros na URL.
+`/app/{organizationSlug}/documents` conserva seletores e filtros na URL. O
+período "Recebido" conta dias inteiros de Brasília, em qualquer fuso do
+navegador.
 Detalhe e versão histórica usam `document`/`version`. O detalhe é a página do
 documento: no lugar do título da lista, das etapas e do seletor de empresa,
 "Voltar à lista de documentos" (que conserva os filtros) e o h1 do documento.
